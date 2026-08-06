@@ -3759,28 +3759,188 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
     return True
 
 
-def transferir_cliente(cliente_id, admin_destino):
-    """Mueve un cliente de un Admin a otro. SOLO el superadmin puede hacerlo.
+class PermisoDenegado(Exception):
+    """Se intentó una operación reservada al superadmin desde otro rol."""
+
+
+def _exigir_superadmin(rol):
+    """Candado único de las migraciones. Mover un cliente o un vendedor cambia a
+    quién le entra la plata, así que NADIE más que el superadmin puede hacerlo:
+    ni el admin dueño del cliente, ni el vendedor que lo trajo. Va como parámetro
+    obligatorio y no como chequeo en la pantalla, para que ninguna pantalla nueva
+    (ni el servidor del teléfono) pueda saltárselo por olvido."""
+    if rol != "superadmin":
+        raise PermisoDenegado(
+            "Solo el superadmin puede mover clientes o vendedores de un responsable a otro.")
+
+
+def _admin_de_vendedor(vendedor_id):
+    v = next((x for x in listar_vendedores() if x["id"] == vendedor_id), {}) or {}
+    return v.get("admin_id") or None
+
+
+def _alinear_admin_de_cliente(cliente_id):
+    """Un cliente con vendedor SIEMPRE cuenta para el Admin de ese vendedor.
+
+    Si no se fuerza, se puede llegar a un cliente cuyo vendedor depende del Admin A
+    pero que suma en la lista del Admin B: los dos cobrarían por él y los topes de
+    10/25 quedarían mal contados. Devuelve (admin_viejo, admin_nuevo)."""
+    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
+    if not cli:
+        return (None, None)
+    vid = cli.get("vendedor_id") or None
+    if not vid:
+        return (cli.get("admin_id"), cli.get("admin_id"))
+    correcto = _admin_de_vendedor(vid)
+    actual = cli.get("admin_id") or None
+    if correcto == actual:
+        return (actual, actual)
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.execute("UPDATE clientes SET admin_id=? WHERE id=?", (correcto, cliente_id))
+        conn.commit(); conn.close()
+    except Exception:
+        return (actual, actual)
+    return (actual, correcto)
+
+
+def condiciones_de_cliente(cliente_id):
+    """Cómo queda un cliente AHORA: quién lo cobra, en qué posición está dentro de
+    su Admin y qué reparto le aplica. Sirve para mostrar el antes y el después de
+    una migración sin que la pantalla tenga que calcular nada."""
+    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), {}) or {}
+    r = reparto_cliente(cli) if cli else {}
+    tipo, eid, quien = encargado_de_cliente(cliente_id, cli)
+    return {
+        "cliente_id": cliente_id,
+        "nombre": (cli.get("nombre_negocio") or cli.get("usuario") or f"Cliente {cliente_id}"),
+        "encargado_tipo": tipo, "encargado_id": eid, "encargado": quien,
+        "admin_id": cli.get("admin_id"),
+        "admin": (_nombre_vendedor(cli["admin_id"]) if cli.get("admin_id") else "—"),
+        "origen": r.get("origen", "directo"),
+        "posicion": r.get("posicion", 0),
+        "pct_superadmin": r.get("pct_superadmin", 100.0),
+        "pct_total": r.get("pct_total", 0.0),
+    }
+
+
+def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
+    """Mueve un cliente de un Admin a otro (o lo deja directo del superadmin con
+    admin_destino=None). SOLO el superadmin.
 
     El histórico NO se toca: las liquidaciones ya confirmadas guardan el porcentaje
     que se aplicó en su momento. Lo que cambia es de acá en adelante — el cliente
     entra al final de la lista del Admin destino y toma el reparto que le toque por
     esa posición.
     """
+    _exigir_superadmin(rol)
     cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
     if not cli:
         return False, "No se encontró el cliente."
-    origen_admin = cli.get("admin_id")
-    if origen_admin == admin_destino:
-        return False, "El cliente ya está en ese Admin."
+    if (cli.get("admin_id") or None) == (admin_destino or None):
+        return False, "El cliente ya está ahí."
+    # Un cliente con vendedor va donde vaya su vendedor: para moverlo de Admin hay
+    # que mover al vendedor, o quitarle el vendedor primero. Si no, quedarían el
+    # vendedor y el cliente contando para Admins distintos.
+    if cli.get("vendedor_id"):
+        return False, ("Este cliente lo trajo un vendedor. Mueve al vendedor de Admin, "
+                       "o cámbiale el vendedor al cliente.")
+    antes = condiciones_de_cliente(cliente_id)
     if not asignar_cliente_a_admin(cliente_id, admin_destino):
         return False, "No se pudo transferir."
-    nuevo = next((c for c in listar_clientes() if c["id"] == cliente_id), {})
+    despues = condiciones_de_cliente(cliente_id)
     notificar_evento_async(
         "cliente_transferido", "🔄 Cliente transferido", cliente_id,
-        f"{cli.get('nombre_negocio') or cli.get('usuario')} pasó a "
+        f"{antes['nombre']}: {antes['admin']} → {despues['admin']} · "
+        f"posición {despues['posicion']} · le corresponde al superadmin "
+        f"{despues['pct_superadmin']:.2f}% de la comisión (antes {antes['pct_superadmin']:.2f}%)")
+    return True, ""
+
+
+def transferir_cliente_a_vendedor(cliente_id, vendedor_destino, rol="superadmin"):
+    """Pasa un cliente de un vendedor a otro (vendedor_destino=None lo deja sin
+    vendedor). SOLO el superadmin.
+
+    Se readapta solo a las condiciones del destino: el cliente pasa a contar para
+    el Admin del vendedor que lo recibe, se renumera en las dos listas y cambia el
+    grupo del tope (los directos y los traídos por vendedor cuentan por separado).
+
+    Lo que el cliente PAGA no se toca: su precio es un acuerdo con él y no cambia
+    porque adentro cambie quién lo atiende. El vendedor que lo recibe ajusta su
+    margen si quiere.
+    """
+    _exigir_superadmin(rol)
+    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
+    if not cli:
+        return False, "No se encontró el cliente."
+    if (cli.get("vendedor_id") or None) == (vendedor_destino or None):
+        return False, "El cliente ya está con ese vendedor."
+    if vendedor_destino:
+        v = next((x for x in listar_vendedores() if x["id"] == vendedor_destino), None)
+        if not v:
+            return False, "No se encontró el vendedor de destino."
+        if not v.get("habilitado", 1):
+            return False, "Ese vendedor está inhabilitado."
+    antes = condiciones_de_cliente(cliente_id)
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.execute("UPDATE clientes SET vendedor_id=? WHERE id=?",
+                     (vendedor_destino or 0, cliente_id))
+        conn.commit(); conn.close()
+    except Exception:
+        return False, "No se pudo transferir."
+    viejo_admin, nuevo_admin = _alinear_admin_de_cliente(cliente_id)
+    for a in {antes.get("admin_id"), viejo_admin, nuevo_admin}:
+        if a:
+            renumerar_clientes_admin(a)
+    despues = condiciones_de_cliente(cliente_id)
+    notificar_evento_async(
+        "cliente_transferido", "🔄 Cliente reasignado", cliente_id,
+        f"{antes['nombre']}: {antes['encargado']} → {despues['encargado']} · "
+        f"cuenta como {despues['origen']} en {despues['admin']} "
+        f"(posición {despues['posicion']}) · paga {despues['pct_total']:.2f}% igual que antes")
+    return True, ""
+
+
+def transferir_vendedor(vendedor_id, admin_destino, rol="superadmin"):
+    """Mueve un vendedor de un Admin a otro (o lo deja colgando del superadmin con
+    admin_destino=None). SOLO el superadmin.
+
+    Se lleva a TODOS sus clientes: dejarlos atrás partiría la cartera y los topes
+    de los dos Admins quedarían mal contados. Las dos listas se renumeran, así que
+    el reparto de cada cliente se recalcula solo según su nueva posición.
+    """
+    _exigir_superadmin(rol)
+    v = next((x for x in listar_vendedores() if x["id"] == vendedor_id), None)
+    if not v:
+        return False, "No se encontró el vendedor."
+    if v.get("tipo") == "admin":
+        return False, "Eso es un Admin, no un vendedor. Los Admins dependen del superadmin."
+    origen = v.get("admin_id") or None
+    if origen == (admin_destino or None):
+        return False, "El vendedor ya depende de ahí."
+    if admin_destino:
+        a = next((x for x in listar_vendedores() if x["id"] == admin_destino), None)
+        if not a or a.get("tipo") != "admin":
+            return False, "El destino no es un Admin válido."
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.execute("UPDATE vendedores SET admin_id=? WHERE id=?", (admin_destino, vendedor_id))
+        conn.execute("UPDATE clientes SET admin_id=? WHERE vendedor_id=?",
+                     (admin_destino, vendedor_id))
+        conn.commit(); conn.close()
+    except Exception:
+        return False, "No se pudo mover el vendedor."
+    for a in (origen, admin_destino):
+        if a:
+            renumerar_clientes_admin(a)
+    n = len(clientes_de_vendedor(vendedor_id))
+    notificar_evento_async(
+        "cliente_transferido", "🔄 Vendedor reasignado", None,
+        f"{v.get('nombre') or vendedor_id}: "
+        f"{_nombre_vendedor(origen) if origen else 'directo del superadmin'} → "
         f"{_nombre_vendedor(admin_destino) if admin_destino else 'directo del superadmin'} "
-        f"· queda en la posición {nuevo.get('orden_admin', '?')}")
+        f"· se llevó {n} cliente(s)")
     return True, ""
 
 
@@ -4156,8 +4316,11 @@ def listar_entregas(vendedor_id=None, estado=None):
 
 
 def _nombre_vendedor(vid):
+    """Nombre Y APELLIDO. Con solo el nombre de pila, dos vendedores que se llamen
+    igual son indistinguibles en las listas y se termina cobrándole al equivocado."""
     v = next((x for x in listar_vendedores() if x["id"] == vid), {}) or {}
-    return v.get("nombre") or v.get("usuario") or f"Vendedor {vid}"
+    completo = " ".join(x for x in (v.get("nombre"), v.get("apellido")) if x).strip()
+    return completo or v.get("usuario") or f"Vendedor {vid}"
 
 
 def cuenta_vendedor(vendedor_id):
@@ -6223,12 +6386,10 @@ def encargado_de_cliente(cliente_id, cli=None):
         cli = next((c for c in listar_clientes() if c["id"] == cliente_id), {}) or {}
     vid = cli.get("vendedor_id")
     if vid:
-        v = next((x for x in listar_vendedores() if x["id"] == vid), {}) or {}
-        return ("vendedor", vid, v.get("nombre") or f"Vendedor {vid}")
+        return ("vendedor", vid, _nombre_vendedor(vid))
     aid = cli.get("admin_id")
     if aid:
-        a = next((x for x in listar_vendedores() if x["id"] == aid), {}) or {}
-        return ("admin", aid, a.get("nombre") or f"Admin {aid}")
+        return ("admin", aid, _nombre_vendedor(aid))
     return ("superadmin", None, "Superadmin")
 
 
@@ -18312,7 +18473,7 @@ class SuperAdminApp:
         tx.pack(fill="both", expand=True); sc.config(command=tx.yview)
         for c in clientes_de_vendedor(vendedor_id):
             tx.insert("end", f"{c.get('nombre_negocio') or c['usuario']}  [{c['usuario']}]  "
-                             f"%{c.get('porcentaje',0):.1f}  "
+                             f"{c.get('porcentaje',0):.2f}%  "
                              f"{'HAB' if c['habilitado'] else 'INHAB'}\n")
         tx.configure(state="disabled")
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",

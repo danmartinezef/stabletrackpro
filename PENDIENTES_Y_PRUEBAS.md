@@ -1015,3 +1015,34 @@ Danny aclaró que en Superadmin el arreglo debía ser SOLO alternar colores de f
 3. Panel de cobranza del Superadmin: qué debe entregar cada Vendedor y cada Admin.
 4. Día de cobro en el formulario de cliente Y de local, en ambas versiones.
 5. Enganchar `avisar_cobros_manana()` — está escrita pero NADIE la llama.
+
+### 2026-08-06 (cont.) — Migraciones y el porcentaje del Vendedor
+
+**Migraciones (solo superadmin, con candado real).** `_exigir_superadmin(rol)` va
+como parámetro obligatorio de cada función, no como chequeo en la pantalla, para que
+ninguna pantalla nueva ni el servidor móvil puedan saltárselo por olvido. Probado que
+admin, vendedor y dueño quedan bloqueados.
+- `transferir_cliente(cid, admin_destino, rol)` — entre Admins.
+- `transferir_cliente_a_vendedor(cid, vend_destino, rol)` — entre Vendedores.
+- `transferir_vendedor(vid, admin_destino, rol)` — se lleva TODOS sus clientes.
+- Invariante: un cliente con vendedor cuenta SIEMPRE para el Admin de ese vendedor
+  (`_alinear_admin_de_cliente`). Sin eso, dos Admins cobrarían por el mismo cliente.
+- Todo se renumera en origen y destino, así que el reparto se readapta solo.
+- `condiciones_de_cliente(cid)` da el antes/después para mostrarlo sin recalcular.
+
+**El porcentaje del Vendedor (el bug que Danny reportó tres veces).**
+Dos fallas distintas, las dos mías:
+1. *Decía 0%* — el móvil recibía `porcentaje` y lo guardaba como TOTAL. El vendedor
+   escribía 0,15 pensando "cobro 0,15 por encima" y el cliente quedaba pagando 0,15%
+   en total; el margen daba negativo y se recortaba a 0. Arreglado en desktop hace
+   sesiones, NUNCA en móvil. Ahora crear y editar reciben `margen` y guardan
+   `pct_total_desde_margen(margen)`.
+2. *Decía 0.1499999999999999* — todos los porcentajes del móvil se pintaban en crudo.
+   Nueva función `pct()` y los 12 sitios pasan por ella. En escritorio había un
+   `:.1f` que convertía 0,45% en 0,5%.
+- Dato reparado: "Cliente de Prueba (luisvg)" estaba en 0,15% → 0,60%.
+- Superadmin ya no manda `porcentaje` al crear ni editar: es el fijo.
+- `/api/config/comision` sirve el fijo al teléfono (no queda escrito a mano).
+
+**Apellido**: `_nombre_vendedor()` devuelve nombre + apellido, y los 3 sitios que
+armaban el nombre por su cuenta ahora la usan.

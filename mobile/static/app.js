@@ -3,6 +3,15 @@
 
 const API = "";
 let SESION = JSON.parse(localStorage.getItem("st_sesion") || "null");
+
+// Comisión fija de StableTrack. Se pide al servidor al arrancar en vez de dejarla
+// escrita acá: el número vive en un solo lugar y el teléfono no puede quedar
+// desfasado de la computadora.
+let PCT_STABLETRACK = 0.45;
+fetch(API + "/api/config/comision")
+  .then((r) => r.json())
+  .then((j) => { if (j && j.pct_stabletrack) PCT_STABLETRACK = Number(j.pct_stabletrack); })
+  .catch(() => {});
 let VISTA_ACTUAL = null;
 
 // ── Utilidades ────────────────────────────────────────────────────────────
@@ -847,7 +856,7 @@ async function vistaCuenta() {
     </div>
     <div class="card">
       <div class="card-titulo">Comisión</div>
-      <div class="card-sub">${c.porcentaje}% · Deuda actual: ${c.deuda_fmt}</div>
+      <div class="card-sub">${pct(c.porcentaje)}% · Deuda actual: ${c.deuda_fmt}</div>
     </div>
     ${formClaveHtml("dc")}
     <div class="card">
@@ -1315,7 +1324,7 @@ async function vistaSAClientes() {
       <div class="fila" data-cid="${c.id}" style="cursor:pointer">
         <div class="fila-izq">
           <div class="fila-nombre">${c.nombre_negocio || c.usuario}</div>
-          <div class="fila-detalle">${c.porcentaje}% · deuda ${c.deuda_fmt}</div>
+          <div class="fila-detalle">${pct(c.porcentaje)}% · deuda ${c.deuda_fmt}</div>
         </div>
         ${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}
       </div>
@@ -1326,6 +1335,43 @@ async function vistaSAClientes() {
   }
   document.getElementById("sa-btn-nuevo-cliente").addEventListener("click", () => abrirFormNuevoClienteSA(cargar));
   await cargar();
+}
+
+
+// El vendedor NUNCA escribe el total que paga el cliente: escribe SU MARGEN, y
+// debajo ve el total resultante. La comisión fija de StableTrack no se toca desde
+// ninguna pantalla, así que sumarla acá es la única forma de que el número guardado
+// sea coherente con el de la computadora.
+// TODO porcentaje que se muestra pasa por acá. Restar dos decimales en coma
+// flotante da cosas como 0.1499999999999999, y eso llegaba tal cual a la pantalla.
+function pct(v) {
+  return Number(v || 0).toFixed(2);
+}
+
+function campoMargenHtml(id, margen) {
+  const m = (margen === undefined || margen === null || margen === "") ? "" : margen;
+  return `
+    <label class="campo">
+      <span class="campo-lbl">Tu margen (%) por encima de la comisión fija</span>
+      <input class="campo-inp" id="${id}" type="number" step="0.01" min="0" value="${m}" placeholder="0.15">
+    </label>
+    <div class="ayuda-margen" id="${id}-calc"></div>`;
+}
+
+function activarCampoMargen(id) {
+  const inp = document.getElementById(id);
+  const out = document.getElementById(id + "-calc");
+  if (!inp || !out) return;
+  const pintar = () => {
+    const margen = Number(inp.value || 0);
+    const fijo = Number(PCT_STABLETRACK || 0.45);
+    const total = pct(fijo + margen);
+    out.innerHTML = `Comisión fija StableTrack <b>${pct(fijo)}%</b>`
+      + ` + tu margen <b>${pct(margen)}%</b>`
+      + ` &rarr; el cliente paga <b>${total}%</b>`;
+  };
+  inp.addEventListener("input", pintar);
+  pintar();
 }
 
 function campoHtml(id, label, valor = "", tipo = "text") {
@@ -1451,7 +1497,7 @@ async function abrirDetalleClienteSA(cid, alTerminar) {
   card.className = "card";
   card.innerHTML = `
     <div class="card-titulo">${c.nombre_negocio || c.usuario}</div>
-    <div class="card-sub">Usuario: ${c.usuario} · ${c.porcentaje}% comisión</div>
+    <div class="card-sub">Usuario: ${c.usuario} · ${pct(c.porcentaje)}% comisión</div>
     <div class="card-sub">Deuda actual: ${c.deuda_fmt}</div>
     <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>
     <div class="acciones-ticket">
@@ -1620,7 +1666,7 @@ async function vistaSACobranza() {
     </div>` : ""}
 
     <div class="kpi-grid">
-      <div class="card"><div class="card-titulo">Comisión por cobrar (${r.pct_stabletrack}%)</div>
+      <div class="card"><div class="card-titulo">Comisión por cobrar (${pct(r.pct_stabletrack)}%)</div>
         <div class="card-valor" style="color:#FBBF24">${r.total_para_stabletrack_fmt}</div></div>
       <div class="card"><div class="card-titulo">Deuda de clientes</div>
         <div class="card-valor">${r.total_deuda_fmt}</div></div>
@@ -1650,9 +1696,9 @@ async function vistaSACobranza() {
               ${c.debe > 0 ? c.debe_fmt : "Al día"}</div>
           </div>
           <div class="fila-detalle">${c.vendedor} · apostado ${c.apostado_fmt}</div>
-          <div class="fila-detalle">${c.porcentaje}% total →
+          <div class="fila-detalle">${pct(c.porcentaje)}% total →
             <b style="color:#93C5FD">StableTrack ${c.para_stabletrack_fmt}</b>
-            (${c.pct_stabletrack}%) · vendedor ${c.para_vendedor_fmt} (${c.pct_vendedor}%)</div>
+            (${pct(c.pct_stabletrack)}%) · vendedor ${c.para_vendedor_fmt} (${pct(c.pct_vendedor)}%)</div>
           <div class="fila-detalle">Ya cobrado: ${c.cobrado_fmt}</div>
         </div>`).join("")}
     </div>`;
@@ -1932,7 +1978,7 @@ async function vistaVendResumen() {
     <div class="card">
       <div class="card-titulo">Mi comisión</div>
       <div class="card-valor" style="color:#4ADE80">${r.mi_margen_fmt}</div>
-      <div class="card-sub">Margen sobre el ${r.pct_stabletrack}% de StableTrack.</div>
+      <div class="card-sub">Margen sobre el ${pct(r.pct_stabletrack)}% de StableTrack.</div>
     </div>
     <div class="card">
       <div class="card-titulo">Liquidación con StableTrack</div>
@@ -2011,7 +2057,7 @@ async function vistaVendClientes() {
       <div class="fila" data-cid="${c.id}" style="cursor:pointer">
         <div class="fila-izq">
           <div class="fila-nombre">${c.nombre_negocio || c.usuario}</div>
-          <div class="fila-detalle">${c.porcentaje}% total = ${c.pct_stabletrack}% StableTrack + ${c.pct_vendedor}% vendedor</div>
+          <div class="fila-detalle">${pct(c.porcentaje)}% total = ${pct(c.pct_stabletrack)}% StableTrack (fijo) + ${pct(c.pct_vendedor)}% tuyo</div>
           <div class="fila-detalle" style="color:${c.debe > 0 ? '#FBBF24' : '#4ADE80'}">
             ${textoDeuda(c.debe, c.debe_fmt)}${c.debe > 0 ? ` · comisión StableTrack ${c.para_stabletrack_fmt}` : ""}
           </div>
@@ -2042,13 +2088,14 @@ function abrirFormNuevoClienteVend(alTerminar) {
     ${campoHtml("vnc-num_cajas", "N. cajeros x local", "3")}
     ${campoHtml("vnc-usuario", "Usuario (login)")}
     ${campoHtml("vnc-password", "Contraseña")}
-    ${campoHtml("vnc-porcentaje", "% comisión", "5")}
+    ${campoMargenHtml("vnc-margen", "")}
     <div class="acciones-ticket">
       <button class="btn btn-verde" id="vnc-crear">Crear cliente</button>
       <button class="btn btn-secundario" id="vnc-cancelar">Cancelar</button>
     </div>`;
   cont.prepend(card);
   card.scrollIntoView({ behavior: "smooth", block: "start" });
+  activarCampoMargen("vnc-margen");
   document.getElementById("vnc-cancelar").addEventListener("click", () => card.remove());
   document.getElementById("vnc-crear").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
@@ -2059,7 +2106,7 @@ function abrirFormNuevoClienteVend(alTerminar) {
           usuario: v("vnc-usuario"), password: v("vnc-password"),
           nombre_negocio: v("vnc-nombre_negocio"), nombre: v("vnc-nombre"), apellido: v("vnc-apellido"),
           pais: v("vnc-pais"), num_locales: Number(v("vnc-num_locales") || 1),
-          num_cajas: Number(v("vnc-num_cajas") || 3), porcentaje: Number(v("vnc-porcentaje") || 5),
+          num_cajas: Number(v("vnc-num_cajas") || 3), margen: Number(v("vnc-margen") || 0),
         }),
       });
       alert(`Cliente '${v("vnc-usuario")}' creado y asignado a usted.`);
@@ -2074,7 +2121,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
   card.className = "card";
   card.innerHTML = `
     <div class="card-titulo">${c.nombre_negocio || c.usuario}</div>
-    <div class="card-sub">${c.porcentaje}% de comisión</div>
+    <div class="card-sub">${pct(c.porcentaje)}% de comisión</div>
     <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
     <div class="acciones-ticket">
       <button class="btn ${c.habilitado ? 'btn-ambar' : 'btn-verde'}" id="vd-toggle">${c.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
@@ -2125,7 +2172,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
     const r = await api(`/api/vendedor/clientes/${c.id}/comisiones`);
     slot.innerHTML = `
       <div class="card-sub">Apostado total: ${r.apostado_fmt}</div>
-      <div class="card-sub">Comisión ${r.porcentaje}%: ${r.generado_fmt}</div>
+      <div class="card-sub">Comisión ${pct(r.porcentaje)}%: ${r.generado_fmt}</div>
       <div class="card-sub" style="margin-top:6px;font-weight:700">Pagos registrados</div>
       ${r.pagos.length ? r.pagos.map(p => `<div class="card-sub">${p.fecha} · ${p.medio_pago} · ${p.monto_fmt}${p.nota ? " · " + p.nota : ""}</div>`).join("")
         : '<div class="card-sub">Sin pagos registrados todavía.</div>'}`;
@@ -2137,9 +2184,10 @@ function abrirDetalleClienteVend(c, alTerminar) {
       ${campoHtml("ve-nombre", "Nombre", c.nombre)}
       ${campoHtml("ve-apellido", "Apellido", c.apellido)}
       ${campoHtml("ve-pais", "País", c.pais)}
-      ${campoHtml("ve-porcentaje", "% comisión", c.porcentaje)}
+      ${campoMargenHtml("ve-margen", pct(Math.max(0, c.porcentaje - PCT_STABLETRACK)))}
       ${campoHtml("ve-contacto", "Contacto", c.contacto)}
       <button class="btn btn-verde" id="ve-guardar">Guardar cambios</button>`;
+    activarCampoMargen("ve-margen");
     document.getElementById("ve-guardar").addEventListener("click", async () => {
       const v = (id) => document.getElementById(id).value.trim();
       try {
@@ -2147,7 +2195,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
           method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             nombre_negocio: v("ve-nombre_negocio"), nombre: v("ve-nombre"), apellido: v("ve-apellido"),
-            pais: v("ve-pais"), porcentaje: Number(v("ve-porcentaje") || c.porcentaje),
+            pais: v("ve-pais"), margen: Number(v("ve-margen") || 0),
             contacto: v("ve-contacto"),
           }),
         });
@@ -2178,7 +2226,7 @@ async function cargarLocalesVend(c, alTerminar) {
       <div class="fila-izq">
         <div class="fila-nombre">🏢 ${l.nombre}</div>
         <div class="fila-detalle">${l.tickets || 0} tickets · ${l.apostado_fmt || "—"} apostado</div>
-        <div class="fila-detalle">Comisión ${l.porcentaje}%: ${l.comision_fmt || "—"}</div>
+        <div class="fila-detalle">Comisión ${pct(l.porcentaje)}%: ${l.comision_fmt || "—"}</div>
       </div>
       ${l.activo ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
     </div>`).join("");

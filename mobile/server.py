@@ -104,6 +104,14 @@ def solo_vendedor(u: dict = Depends(usuario_actual)) -> dict:
     return u
 
 
+@app.get("/api/config/comision")
+def config_comision():
+    """La comisión fija de StableTrack, para que el teléfono no la lleve escrita a
+    mano. Si algún día cambia, cambia en un solo lugar y las dos versiones la leen
+    de ahí."""
+    return {"pct_stabletrack": core.pct_stabletrack()}
+
+
 @app.post("/api/auth/login")
 def login(datos: LoginIn):
     u, p = datos.usuario.strip(), datos.password
@@ -1337,9 +1345,9 @@ def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
 @app.get("/api/superadmin/cobranza")
 def sa_cobranza(u: dict = Depends(solo_superadmin)):
     """Lo que deben los clientes de TODOS los vendedores, en vivo. Por cada cliente:
-    su deuda total, cuánto de eso es el 4.5% de StableTrack y de quién es cliente."""
+    su deuda total, cuánto de eso es la comisión fija de StableTrack y de quién es cliente."""
     por_id = {c["id"]: c for c in core.listar_clientes()}
-    vend = {v["id"]: (v.get("nombre") or v.get("usuario") or f"Vendedor {v['id']}")
+    vend = {v["id"]: core._nombre_vendedor(v["id"])
             for v in core.listar_vendedores()}
     filas = []
     for d in core.desglose_clientes():
@@ -1363,7 +1371,7 @@ def sa_cobranza(u: dict = Depends(solo_superadmin)):
 def sa_entregas(u: dict = Depends(solo_superadmin)):
     """Entregas declaradas por los vendedores. Las 'declaradas' son las que esperan
     tu confirmación."""
-    nombres = {v["id"]: (v.get("nombre") or v.get("usuario") or f"Vendedor {v['id']}")
+    nombres = {v["id"]: core._nombre_vendedor(v["id"])
                for v in core.listar_vendedores()}
     return [{"id": e["id"], "vendedor": nombres.get(e["vendedor_id"], "—"),
              "vendedor_id": e["vendedor_id"], "monto_fmt": _fmt(e["monto"]),
@@ -1445,7 +1453,9 @@ class ClienteCrearIn(BaseModel):
     nombre: str = ""
     apellido: str = ""
     pais: str = ""
-    porcentaje: float = 0.45
+    # El porcentaje NO se pide: es el fijo de StableTrack. Un cliente que crea el
+    # superadmin es directo suyo y paga el fijo; si después se le asigna un vendedor,
+    # ese vendedor le suma su margen desde su propia pantalla.
     num_locales: int = 1
     num_cajas: int = 1
     email: str = ""
@@ -1462,7 +1472,8 @@ def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
         raise HTTPException(400, "Usuario y contraseña son obligatorios.")
     if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
         raise HTTPException(400, "Ese usuario está reservado.")
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), datos.porcentaje,
+    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(),
+                             core.pct_stabletrack(),
                              nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
                              pais=datos.pais.strip(), num_locales=datos.num_locales,
                              num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
@@ -1482,7 +1493,8 @@ class ClienteEditarIn(BaseModel):
     nombre: Optional[str] = None
     apellido: Optional[str] = None
     pais: Optional[str] = None
-    porcentaje: Optional[float] = None
+    # Sin `porcentaje`: el fijo de StableTrack no se edita desde ninguna pantalla, y
+    # el margen es cosa del vendedor (va por /api/vendedor/clientes/{cid}).
     email: Optional[str] = None
     contacto: Optional[str] = None
     password: Optional[str] = None
@@ -1867,7 +1879,11 @@ class VendClienteCrearIn(BaseModel):
     pais: str = ""
     num_locales: int = 1
     num_cajas: int = 3
-    porcentaje: float = 0.45
+    # El vendedor SOLO decide su margen. El total que paga el cliente es la comisión
+    # fija de StableTrack MÁS ese margen. Antes acá llegaba el total y se guardaba tal
+    # cual: si el vendedor escribía 0,15 pensando "cobro 0,15 por encima", el cliente
+    # quedaba pagando 0,15% en total y la comisión fija de StableTrack desaparecía.
+    margen: float = 0.0
 
 
 @app.post("/api/vendedor/clientes")
@@ -1877,7 +1893,8 @@ def vend_crear_cliente(datos: VendClienteCrearIn, u: dict = Depends(solo_vendedo
         raise HTTPException(400, "Usuario y contraseña son obligatorios.")
     if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
         raise HTTPException(400, "Ese usuario está reservado.")
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), datos.porcentaje,
+    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(),
+                             core.pct_total_desde_margen(datos.margen),
                              nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
                              pais=datos.pais.strip(), num_locales=datos.num_locales,
                              num_cajas=datos.num_cajas, limite_locales=datos.num_locales,
@@ -1998,7 +2015,7 @@ class VendClienteEditarIn(BaseModel):
     nombre: Optional[str] = None
     apellido: Optional[str] = None
     pais: Optional[str] = None
-    porcentaje: Optional[float] = None
+    margen: Optional[float] = None      # su parte POR ENCIMA del fijo, no el total
     contacto: Optional[str] = None
     limite_locales: Optional[int] = None
     limite_cajeros_local: Optional[int] = None
@@ -2009,6 +2026,10 @@ def vend_editar_cliente(cid: int, datos: VendClienteEditarIn, u: dict = Depends(
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
         raise HTTPException(403, "Ese cliente no le pertenece.")
     campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    # El margen se traduce al total ANTES de guardar: en la base vive el porcentaje
+    # que paga el cliente, nunca el margen suelto.
+    if "margen" in campos:
+        campos["porcentaje"] = core.pct_total_desde_margen(campos.pop("margen"))
     ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
     if not ok:
         raise HTTPException(400, mot or "No se pudo actualizar.")
