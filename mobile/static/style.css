@@ -40,11 +40,15 @@ html, body {
 .login-form { width: 100%; max-width: 340px; }
 .campo { margin-bottom: 14px; text-align: left; }
 .campo label { display: block; font-size: 12px; color: var(--texto-sec); margin-bottom: 5px; }
-.campo input {
+/* El desplegable comparte estilo con los campos de texto: si no, se ve como un
+   control del sistema, con otro alto y otro color, en medio del formulario. */
+.campo input, .campo select {
   width: 100%; padding: 13px 14px; border-radius: 10px; border: 1px solid var(--borde);
   background: var(--panel); color: white; font-size: 16px; outline: none;
+  appearance: none; -webkit-appearance: none;
 }
-.campo input:focus { border-color: var(--azul-claro); }
+.campo select { background-image: none; }
+.campo input:focus, .campo select:focus { border-color: var(--azul-claro); }
 .campo-clave-envoltura { position: relative; }
 .campo-clave-envoltura input { padding-right: 44px; width: 100%; }
 .btn-ojo {

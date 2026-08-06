@@ -408,17 +408,18 @@ CAMPOS_CLIENTE = [
 
 
 def campos_cliente(rol):
-    """La misma ficha para los dos perfiles; solo cambia el campo de porcentaje.
+    """La misma ficha para los dos perfiles; lo único que cambia es el porcentaje.
 
-    · Superadmin escribe el % TOTAL que paga el cliente (es dueño de la relación).
-    · Vendedor escribe SOLO SU MARGEN: el porcentaje de StableTrack es fijo y no
-      se toca desde ninguna pantalla.
+    · Superadmin: NO hay campo de porcentaje. Su comisión es fija y el cliente que
+      él crea es directo suyo, así que paga exactamente esa fija.
+    · Vendedor: escribe SOLO SU GANANCIA por encima de la fija. Nunca el total —
+      si escribiera el total podría dejarlo por debajo del fijo y hacer desaparecer
+      la comisión de StableTrack.
     """
-    pct = (("% que paga", "porcentaje", f"{PCT_STABLETRACK_DEFAULT}", "numero")
-           if rol == "superadmin" else
-           ("Mi comisión (%)", "margen", "0", "numero"))
     campos = list(CAMPOS_CLIENTE)
-    campos.insert(8, pct)   # después de Email, antes de los números
+    if rol != "superadmin":
+        campos.insert(8, ("Tu ganancia (%) por encima de la fija",
+                          "margen", "0", "numero"))   # después de Email
     return campos
 
 
@@ -18583,80 +18584,53 @@ class SuperAdminApp:
                   ).pack(fill="x", padx=18, pady=(0, 14))
 
     def _agregar_cliente(self):
-        """Alta de cliente con TODA la ficha comercial (la creas TÚ, no el cliente)."""
+        """Alta de cliente con TODA la ficha comercial (la creas TÚ, no el cliente).
+
+        Usa la MISMA ficha que el Vendedor (`campos_cliente`): antes esta pantalla
+        tenía su propia lista de campos escrita aparte, así que cada vez que se
+        agregaba un dato a la ficha había que acordarse de tocarlo en dos lugares —
+        y por eso acá faltaban el día de cobro y sobraba el porcentaje editable.
+        """
         from tkinter import messagebox
         dlg = tk.Toplevel(self.root); dlg.title("Agregar cliente")
         dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
         tk.Label(dlg, text="NUEVO CLIENTE", bg=COLOR_AZUL, fg="white",
                  font=self.f_tit, pady=8).pack(fill="x")
+        tk.Label(dlg, text=f"Paga la comisión fija de {pct_stabletrack():.2f}%. "
+                 "Si más adelante le asignas un vendedor, ese vendedor le suma su ganancia.",
+                 bg="#0F172A", fg="#94A3B8", font=self.f_norm, wraplength=560,
+                 justify="left").pack(fill="x", padx=24, pady=(8, 0))
         frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=12); frm.pack()
-        campos = [
-            ("Nombre del local:",   "nombre_negocio", ""),
-            ("Usuario (login):",    "usuario", ""),
-            ("Nombre:",             "nombre", ""),
-            ("Contraseña:",         "password", ""),
-            ("Apellido:",           "apellido", ""),
-            ("% que paga:",         "porcentaje", "0.45"),
-            ("País:",               "pais", ""),
-            ("N° de locales:",      "num_locales", "1"),
-            ("Teléfono / contacto:","contacto", ""),
-            ("N° de cajeros (dispositivos):", "num_cajas", "1"),
-            ("Email:",              "email", ""),
-            ("Recomendado por:",    "referido_por", ""),
-            ("Medios de pago preferidos:", "medios_pago", ""),
-            # El "% del recomendador" se quitó: el margen del vendedor YA NO se
-            # carga a mano, sale de la resta (% total del cliente − % de StableTrack).
-            # Tenerlo suelto solo servía para que los dos números se contradijeran.
-            ("Notas / comentarios:","notas", ""),
-        ]
-        vars_ = {}
-        # Dos columnas de campos para que el formulario no quede demasiado alto.
-        for i, (lbl, key, dflt) in enumerate(campos):
-            col = (i % 2) * 2
-            row = i // 2
-            tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
-                     anchor="e", width=22).grid(row=row, column=col, sticky="e",
-                                                pady=3, padx=(0, 8))
-            v = tk.StringVar(value=dflt); vars_[key] = v
-            tk.Entry(frm, textvariable=v, font=self.f_norm, width=22,
-                     bg="#1E293B", fg="white", insertbackground="white",
-                     relief="flat").grid(row=row, column=col + 1, sticky="w",
-                                         pady=3, padx=(0, 14), ipady=3)
+        campos = campos_cliente("superadmin")
+        vars_ = _pintar_campos_cliente(frm, campos)
         lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm)
         lbl_e.pack()
+
         def _crear():
-            usr = vars_["usuario"].get().strip(); pw = vars_["password"].get()
-            if not usr or not pw:
-                lbl_e.configure(text="Usuario y contraseña son obligatorios"); return
-            if usr.upper() in (SUPER_ADMIN["usuario"], "DUEÑO"):
-                lbl_e.configure(text="Ese usuario está reservado"); return
-            try:
-                pct = float(vars_["porcentaje"].get() or 5)
-                nloc = int(vars_["num_locales"].get() or 1)
-                ncaj = int(vars_["num_cajas"].get() or 1)
-            except ValueError:
-                lbl_e.configure(text="Revisa los campos numéricos (%, locales, cajas)"); return
+            datos, err = leer_campos_cliente(vars_, "superadmin")
+            if err:
+                lbl_e.configure(text=err); return
+            nloc = int(datos.get("num_locales", 1) or 1)
+            ncaj = int(datos.get("num_cajas", 1) or 1)
+            # El cliente que crea el superadmin es directo suyo: paga el fijo.
+            pct = pct_stabletrack()
             cid = crear_cliente(
-                usr, pw, vars_["nombre_negocio"].get().strip(), pct,
-                nombre=vars_["nombre"].get().strip(), apellido=vars_["apellido"].get().strip(),
-                pais=vars_["pais"].get().strip(), num_locales=nloc, num_cajas=ncaj,
-                contacto=vars_["contacto"].get().strip(),
-                referido_por=vars_["referido_por"].get().strip())
+                datos["usuario"], datos["password"], datos.get("nombre_negocio", ""), pct,
+                nombre=datos.get("nombre", ""), apellido=datos.get("apellido", ""),
+                pais=datos.get("pais", ""), num_locales=nloc, num_cajas=ncaj,
+                contacto=datos.get("contacto", ""),
+                referido_por=datos.get("referido_por", ""),
+                email=datos.get("email", ""), medios_pago=datos.get("medios_pago", ""),
+                notas=datos.get("notas", ""), dia_cobro=datos.get("dia_cobro", -1))
             if cid is None:
                 lbl_e.configure(text="Ese usuario ya existe"); return
-            # Datos de contacto adicionales (email, medios de pago, notas).
-            actualizar_cliente(cid,
-                               email=vars_["email"].get().strip(),
-                               medios_pago=vars_["medios_pago"].get().strip(),
-                               notas=vars_["notas"].get().strip())
-            # Fija el límite de dispositivos (cajeros) y genera el CÓDIGO ligado a este
-            # cliente. El superadmin se lo entrega al cliente para activar sus equipos.
             set_dispositivos_codigo(cid, ncaj)
             codigo = generar_codigo_cliente(cid, num_cajeros=ncaj, porcentaje=pct,
                                             num_locales=nloc)
             dlg.destroy()
             self._refrescar()
-            self._mostrar_codigo(codigo, ncaj, vars_["nombre_negocio"].get().strip() or usr)
+            self._mostrar_codigo(codigo, ncaj, datos.get("nombre_negocio") or datos["usuario"])
+
         RoundedButton(dlg, text="CREAR CLIENTE", bg=COLOR_VERDE, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2",
                   command=_crear).pack(fill="x", padx=24, pady=(6, 16))

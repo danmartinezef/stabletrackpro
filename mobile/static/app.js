@@ -8,6 +8,11 @@ let SESION = JSON.parse(localStorage.getItem("st_sesion") || "null");
 // escrita acá: el número vive en un solo lugar y el teléfono no puede quedar
 // desfasado de la computadora.
 let PCT_STABLETRACK = 0.45;
+let DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+fetch(API + "/api/config/dias")
+  .then((r) => r.json())
+  .then((j) => { if (j && j.dias && j.dias.length === 7) DIAS_SEMANA = j.dias; })
+  .catch(() => {});
 fetch(API + "/api/config/comision")
   .then((r) => r.json())
   .then((j) => { if (j && j.pct_stabletrack) PCT_STABLETRACK = Number(j.pct_stabletrack); })
@@ -1348,14 +1353,25 @@ function pct(v) {
   return Number(v || 0).toFixed(2);
 }
 
+// Día de la semana en que se le cobra al cliente. Se guarda como NÚMERO
+// (0=lunes … 6=domingo, -1 = sin día fijo), igual que en la computadora, porque de
+// ese número sale el aviso de Telegram del día anterior.
+function campoDiaHtml(id, valor) {
+  const sel = Number(valor === undefined || valor === null ? -1 : valor);
+  const ops = DIAS_SEMANA.map((d, i) =>
+    `<option value="${i}"${i === sel ? " selected" : ""}>${d}</option>`).join("");
+  return `<div class="campo"><label>Día de cobro</label>
+    <select id="${id}"><option value="-1"${sel < 0 ? " selected" : ""}>Sin día fijo</option>${ops}</select></div>`;
+}
+
 function campoMargenHtml(id, margen) {
+  // MISMA estructura que campoHtml. La primera versión usaba clases inventadas
+  // (campo-lbl, campo-inp) que no existen en la hoja de estilos, y metía el input
+  // DENTRO del <label>: en el teléfono el campo quedaba inservible.
   const m = (margen === undefined || margen === null || margen === "") ? "" : margen;
-  return `
-    <label class="campo">
-      <span class="campo-lbl">Tu margen (%) por encima de la comisión fija</span>
-      <input class="campo-inp" id="${id}" type="number" step="0.01" min="0" value="${m}" placeholder="0.15">
-    </label>
-    <div class="ayuda-margen" id="${id}-calc"></div>`;
+  return `<div class="campo"><label>Tu ganancia (%) por encima de la comisión fija</label>
+    <input type="number" step="0.01" min="0" inputmode="decimal" id="${id}" value="${m}" placeholder="0.15"></div>
+    <div class="card-sub" id="${id}-calc"></div>`;
 }
 
 function activarCampoMargen(id) {
@@ -1367,7 +1383,7 @@ function activarCampoMargen(id) {
     const fijo = Number(PCT_STABLETRACK || 0.45);
     const total = pct(fijo + margen);
     out.innerHTML = `Comisión fija StableTrack <b>${pct(fijo)}%</b>`
-      + ` + tu margen <b>${pct(margen)}%</b>`
+      + ` + tu ganancia <b>${pct(margen)}%</b>`
       + ` &rarr; el cliente paga <b>${total}%</b>`;
   };
   inp.addEventListener("input", pintar);
@@ -1458,7 +1474,7 @@ function abrirFormNuevoClienteSA(alTerminar) {
     ${campoHtml("nc-nombre", "Nombre")}
     ${campoHtml("nc-apellido", "Apellido")}
     ${campoHtml("nc-pais", "País")}
-    ${campoHtml("nc-porcentaje", "% que paga", "0.45")}
+    ${campoDiaHtml("nc-dia_cobro", -1)}
     ${campoHtml("nc-num_locales", "N° de locales", "1")}
     ${campoHtml("nc-num_cajas", "N° de cajeros (dispositivos)", "1")}
     ${campoHtml("nc-email", "Email")}
@@ -1478,7 +1494,7 @@ function abrirFormNuevoClienteSA(alTerminar) {
         body: JSON.stringify({
           usuario: v("nc-usuario"), password: v("nc-password"),
           nombre_negocio: v("nc-nombre_negocio"), nombre: v("nc-nombre"), apellido: v("nc-apellido"),
-          pais: v("nc-pais"), porcentaje: Number(v("nc-porcentaje") || 0.45),
+          pais: v("nc-pais"), dia_cobro: Number(v("nc-dia_cobro")),
           num_locales: Number(v("nc-num_locales") || 1), num_cajas: Number(v("nc-num_cajas") || 1),
           email: v("nc-email"), referido_por: v("nc-referido_por"),
         }),
@@ -1521,7 +1537,7 @@ async function abrirDetalleClienteSA(cid, alTerminar) {
       ${campoHtml("ed-nombre", "Nombre", c.nombre)}
       ${campoHtml("ed-apellido", "Apellido", c.apellido)}
       ${campoHtml("ed-pais", "País", c.pais)}
-      ${campoHtml("ed-porcentaje", "% que paga", c.porcentaje)}
+      ${campoDiaHtml("ed-dia_cobro", c.dia_cobro)}
       ${campoHtml("ed-email", "Email", c.email)}
       <button class="btn btn-verde" id="ed-guardar">Guardar cambios</button>`;
     document.getElementById("ed-guardar").addEventListener("click", async () => {
@@ -1531,7 +1547,7 @@ async function abrirDetalleClienteSA(cid, alTerminar) {
           method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             nombre_negocio: v("ed-nombre_negocio"), nombre: v("ed-nombre"), apellido: v("ed-apellido"),
-            pais: v("ed-pais"), porcentaje: Number(v("ed-porcentaje") || c.porcentaje),
+            pais: v("ed-pais"), dia_cobro: Number(v("ed-dia_cobro")),
             email: v("ed-email"),
           }),
         });
@@ -2089,6 +2105,7 @@ function abrirFormNuevoClienteVend(alTerminar) {
     ${campoHtml("vnc-usuario", "Usuario (login)")}
     ${campoHtml("vnc-password", "Contraseña")}
     ${campoMargenHtml("vnc-margen", "")}
+    ${campoDiaHtml("vnc-dia_cobro", -1)}
     <div class="acciones-ticket">
       <button class="btn btn-verde" id="vnc-crear">Crear cliente</button>
       <button class="btn btn-secundario" id="vnc-cancelar">Cancelar</button>
@@ -2107,6 +2124,7 @@ function abrirFormNuevoClienteVend(alTerminar) {
           nombre_negocio: v("vnc-nombre_negocio"), nombre: v("vnc-nombre"), apellido: v("vnc-apellido"),
           pais: v("vnc-pais"), num_locales: Number(v("vnc-num_locales") || 1),
           num_cajas: Number(v("vnc-num_cajas") || 3), margen: Number(v("vnc-margen") || 0),
+          dia_cobro: Number(v("vnc-dia_cobro")),
         }),
       });
       alert(`Cliente '${v("vnc-usuario")}' creado y asignado a usted.`);
@@ -2185,6 +2203,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
       ${campoHtml("ve-apellido", "Apellido", c.apellido)}
       ${campoHtml("ve-pais", "País", c.pais)}
       ${campoMargenHtml("ve-margen", pct(Math.max(0, c.porcentaje - PCT_STABLETRACK)))}
+      ${campoDiaHtml("ve-dia_cobro", c.dia_cobro)}
       ${campoHtml("ve-contacto", "Contacto", c.contacto)}
       <button class="btn btn-verde" id="ve-guardar">Guardar cambios</button>`;
     activarCampoMargen("ve-margen");
@@ -2196,6 +2215,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
           body: JSON.stringify({
             nombre_negocio: v("ve-nombre_negocio"), nombre: v("ve-nombre"), apellido: v("ve-apellido"),
             pais: v("ve-pais"), margen: Number(v("ve-margen") || 0),
+            dia_cobro: Number(v("ve-dia_cobro")),
             contacto: v("ve-contacto"),
           }),
         });

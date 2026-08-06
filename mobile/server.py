@@ -104,6 +104,14 @@ def solo_vendedor(u: dict = Depends(usuario_actual)) -> dict:
     return u
 
 
+@app.get("/api/config/dias")
+def config_dias():
+    """Los días de la semana, en el mismo orden y con los mismos números que usa la
+    computadora (0=lunes … 6=domingo). Así el teléfono no los lleva escritos aparte
+    y no hay forma de que se desfasen."""
+    return {"dias": core.DIAS_SEMANA}
+
+
 @app.get("/api/config/comision")
 def config_comision():
     """La comisión fija de StableTrack, para que el teléfono no la lleve escrita a
@@ -904,6 +912,8 @@ def dueno_cuenta(u: dict = Depends(solo_dueno)):
     return {"nombre_negocio": cli.get("nombre_negocio", ""), "usuario": cli.get("usuario", ""),
             "nombre": cli.get("nombre", ""), "apellido": cli.get("apellido", ""),
             "pais": cli.get("pais", ""), "porcentaje": cli.get("porcentaje", 0),
+            "dia_cobro": cli.get("dia_cobro", -1),
+            "dia_cobro_txt": core.nombre_dia_cobro(cli.get("dia_cobro", -1)),
             "deuda_fmt": _fmt(core.calcular_deuda_cliente(u["cliente_id"]))}
 
 
@@ -1319,6 +1329,8 @@ def sa_clientes(u: dict = Depends(solo_superadmin)):
             "nombre_negocio": c.get("nombre_negocio", ""),
             "habilitado": bool(c.get("habilitado", 1)),
             "porcentaje": c.get("porcentaje", 0),
+            "dia_cobro": c.get("dia_cobro", -1),
+            "dia_cobro_txt": core.nombre_dia_cobro(c.get("dia_cobro", -1)),
             "deuda_fmt": _fmt(core.calcular_deuda_cliente(c["id"])),
         })
     return out
@@ -1326,8 +1338,8 @@ def sa_clientes(u: dict = Depends(solo_superadmin)):
 
 @app.get("/api/superadmin/deuda_vendedores")
 def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
-    """Cuánto le tiene que entregar cada vendedor. Solo interesa el 4.5%: lo que
-    el vendedor cargue por encima es asunto suyo."""
+    """Cuánto le tiene que entregar cada vendedor. Solo interesa la comisión fija:
+    lo que el vendedor cargue por encima es asunto suyo."""
     out = []
     for v in core.listar_vendedores():
         c = core.cuenta_vendedor(v["id"])
@@ -1458,6 +1470,7 @@ class ClienteCrearIn(BaseModel):
     # ese vendedor le suma su margen desde su propia pantalla.
     num_locales: int = 1
     num_cajas: int = 1
+    dia_cobro: int = -1          # 0=lunes … 6=domingo, -1 = sin día fijo
     email: str = ""
     contacto: str = ""
     medios_pago: str = ""
@@ -1477,7 +1490,8 @@ def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
                              nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
                              pais=datos.pais.strip(), num_locales=datos.num_locales,
                              num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
-                             referido_por=datos.referido_por.strip())
+                             referido_por=datos.referido_por.strip(),
+                             dia_cobro=datos.dia_cobro)
     if cid is None:
         raise HTTPException(400, "Ese usuario ya existe.")
     core.actualizar_cliente(cid, email=datos.email.strip(), medios_pago=datos.medios_pago.strip(),
@@ -1493,6 +1507,7 @@ class ClienteEditarIn(BaseModel):
     nombre: Optional[str] = None
     apellido: Optional[str] = None
     pais: Optional[str] = None
+    dia_cobro: Optional[int] = None
     # Sin `porcentaje`: el fijo de StableTrack no se edita desde ninguna pantalla, y
     # el margen es cosa del vendedor (va por /api/vendedor/clientes/{cid}).
     email: Optional[str] = None
@@ -1745,6 +1760,8 @@ def _fila_desglose(d, cli):
         "para_vendedor_fmt": _fmt(d["generado_vendedor"]),
         "cobrado_fmt": _fmt(d["cobrado"]),
         "debe": d["debe"], "debe_fmt": _fmt(d["debe"]),
+        "dia_cobro": cli.get("dia_cobro", -1),
+        "dia_cobro_txt": core.nombre_dia_cobro(cli.get("dia_cobro", -1)),
     }
 
 
@@ -1879,6 +1896,7 @@ class VendClienteCrearIn(BaseModel):
     pais: str = ""
     num_locales: int = 1
     num_cajas: int = 3
+    dia_cobro: int = -1          # 0=lunes … 6=domingo, -1 = sin día fijo
     # El vendedor SOLO decide su margen. El total que paga el cliente es la comisión
     # fija de StableTrack MÁS ese margen. Antes acá llegaba el total y se guardaba tal
     # cual: si el vendedor escribía 0,15 pensando "cobro 0,15 por encima", el cliente
@@ -1898,7 +1916,8 @@ def vend_crear_cliente(datos: VendClienteCrearIn, u: dict = Depends(solo_vendedo
                              nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
                              pais=datos.pais.strip(), num_locales=datos.num_locales,
                              num_cajas=datos.num_cajas, limite_locales=datos.num_locales,
-                             limite_cajeros_local=datos.num_cajas, vendedor_id=u["vendedor_id"])
+                             limite_cajeros_local=datos.num_cajas, vendedor_id=u["vendedor_id"],
+                             dia_cobro=datos.dia_cobro)
     if cid is None:
         raise HTTPException(400, "Ese usuario ya existe.")
     core.crear_local(cid, "Local Principal", datos.num_cajas)
@@ -2015,6 +2034,7 @@ class VendClienteEditarIn(BaseModel):
     nombre: Optional[str] = None
     apellido: Optional[str] = None
     pais: Optional[str] = None
+    dia_cobro: Optional[int] = None
     margen: Optional[float] = None      # su parte POR ENCIMA del fijo, no el total
     contacto: Optional[str] = None
     limite_locales: Optional[int] = None
