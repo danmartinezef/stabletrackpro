@@ -384,6 +384,184 @@ _MEDIOS_PAGO_SUGERIDOS = ["Efectivo", "Transferencia", "Zelle", "Pago móvil",
                           "Nequi", "Daviplata", "Binance", "PayPal"]
 
 
+# ── Ficha del cliente: UNA sola definición para las 4 pantallas ───────────────
+# Superadmin y Vendedor, en computadora y en teléfono, piden EXACTAMENTE lo mismo.
+# Antes cada pantalla tenía su propia lista y se fueron separando: en el teléfono
+# faltaban contacto, medios de pago y notas, y el día de cobro no estaba en ninguna.
+# (etiqueta, clave, valor_por_defecto, tipo)  tipo: texto | numero | dia | clave
+CAMPOS_CLIENTE = [
+    ("Nombre del local",            "nombre_negocio", "",  "texto"),
+    ("Usuario (para entrar)",       "usuario",        "",  "texto"),
+    ("Contraseña",                  "password",       "",  "clave"),
+    ("Nombre",                      "nombre",         "",  "texto"),
+    ("Apellido",                    "apellido",       "",  "texto"),
+    ("País",                        "pais",           "",  "texto"),
+    ("Teléfono / contacto",         "contacto",       "",  "texto"),
+    ("Email",                       "email",          "",  "texto"),
+    ("N° de locales",               "num_locales",    "1", "numero"),
+    ("N° de cajeros por local",     "num_cajas",      "3", "numero"),
+    ("Día de cobro",                "dia_cobro",      "",  "dia"),
+    ("Medios de pago preferidos",   "medios_pago",    "",  "texto"),
+    ("Recomendado por",             "referido_por",   "",  "texto"),
+    ("Notas / comentarios",         "notas",          "",  "texto"),
+]
+
+
+def campos_cliente(rol):
+    """La misma ficha para los dos perfiles; solo cambia el campo de porcentaje.
+
+    · Superadmin escribe el % TOTAL que paga el cliente (es dueño de la relación).
+    · Vendedor escribe SOLO SU MARGEN: el porcentaje de StableTrack es fijo y no
+      se toca desde ninguna pantalla.
+    """
+    pct = (("% que paga", "porcentaje", f"{PCT_STABLETRACK_DEFAULT}", "numero")
+           if rol == "superadmin" else
+           ("Mi comisión (%)", "margen", "0", "numero"))
+    campos = list(CAMPOS_CLIENTE)
+    campos.insert(8, pct)   # después de Email, antes de los números
+    return campos
+
+
+def _pintar_campos_cliente(frm, campos, valores=None, colores=None, columnas=2):
+    """Dibuja la ficha del cliente y devuelve {clave: StringVar}.
+
+    Compartido por Superadmin y Vendedor para que las dos pinten lo mismo. `colores`
+    permite adaptarlo al tema de cada panel (oscuro / verde claro).
+    """
+    import tkinter as _tk
+    from tkinter import ttk as _ttk
+    c = colores or {"fondo": "#0F172A", "etiqueta": "#CBD5E1",
+                    "campo_bg": "#1E293B", "campo_fg": "white"}
+    valores = valores or {}
+    vs = {}
+    for i, (lbl, key, dflt, tipo) in enumerate(campos):
+        col = (i % columnas) * 2
+        row = i // columnas
+        _tk.Label(frm, text=lbl + ":", bg=c["fondo"], fg=c["etiqueta"],
+                  font=("Segoe UI", 10), anchor="e", width=24
+                  ).grid(row=row, column=col, sticky="e", pady=3, padx=(0, 8))
+        actual = valores.get(key)
+        v = _tk.StringVar(value=(str(actual) if actual not in (None, "") else dflt))
+        vs[key] = v
+        if tipo == "dia":
+            cb = _ttk.Combobox(frm, textvariable=v, values=["Sin día fijo"] + DIAS_SEMANA,
+                               state="readonly", font=("Segoe UI", 10), width=20)
+            cb.grid(row=row, column=col + 1, sticky="w", pady=3, padx=(0, 14))
+            try:
+                d = int(actual)
+                v.set(DIAS_SEMANA[d] if 0 <= d <= 6 else "Sin día fijo")
+            except Exception:
+                v.set("Sin día fijo")
+        else:
+            _tk.Entry(frm, textvariable=v, font=("Segoe UI", 10), width=22,
+                      bg=c["campo_bg"], fg=c["campo_fg"], insertbackground=c["campo_fg"],
+                      relief="flat", show=("*" if tipo == "clave" else "")
+                      ).grid(row=row, column=col + 1, sticky="w", pady=3,
+                             padx=(0, 14), ipady=3)
+    return vs
+
+
+def leer_campos_cliente(vs, rol):
+    """Convierte lo escrito en el formulario a los datos que espera la base.
+    Devuelve (datos, error). El día se guarda como número (0=lunes … 6=domingo)."""
+    d = {k: (v.get().strip() if hasattr(v, "get") else v) for k, v in vs.items()}
+    if not d.get("usuario"):
+        return None, "El usuario es obligatorio."
+    if d["usuario"].upper() in (SUPER_ADMIN["usuario"], "DUEÑO", "DUENO"):
+        return None, "Ese usuario está reservado. Elige otro."
+    try:
+        d["num_locales"] = int(d.get("num_locales") or 1)
+        d["num_cajas"] = int(d.get("num_cajas") or 3)
+    except ValueError:
+        return None, "Los números de locales y cajeros deben ser números."
+    try:
+        if rol == "superadmin":
+            d["porcentaje"] = float(d.get("porcentaje") or PCT_STABLETRACK_DEFAULT)
+        else:
+            # El vendedor solo escribe su margen: el fijo se suma acá.
+            d["porcentaje"] = pct_total_desde_margen(d.pop("margen", 0))
+    except ValueError:
+        return None, "El porcentaje debe ser un número."
+    _d = d.get("dia_cobro", "")
+    d["dia_cobro"] = DIAS_SEMANA.index(_d) if _d in DIAS_SEMANA else -1
+    return d, ""
+
+
+def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
+    """Crea un local para un cliente. Compartido por Superadmin y Vendedor: antes
+    NINGUNO de los dos podía hacerlo (solo el propio dueño desde su panel), así que
+    dar de alta un local nuevo obligaba a entrar como el cliente.
+
+    Respeta el límite de locales del plan del cliente.
+    """
+    import tkinter as _tk
+    from tkinter import messagebox as _mb
+
+    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
+    if not cli:
+        return
+    actuales = listar_locales(cliente_id)
+    limite = int(cli.get("limite_locales", 1) or 1)
+    if len(actuales) >= limite:
+        _mb.showwarning("Límite de locales",
+            f"«{cli.get('nombre_negocio') or cli.get('usuario')}» ya tiene sus {limite} "
+            f"local(es) del plan.\n\nPara agregar más hay que subirle el límite primero "
+            f"(Editar cliente → N° de locales).", parent=parent)
+        return
+
+    dlg = _tk.Toplevel(parent); dlg.title("Nuevo local")
+    dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
+    _tk.Label(dlg, text="NUEVO LOCAL", bg=COLOR_AZUL, fg="white",
+              font=("Segoe UI", 11, "bold"), pady=9).pack(fill="x")
+    _tk.Label(dlg, text=f"Para {cli.get('nombre_negocio') or cli.get('usuario')}  "
+              f"({len(actuales)} de {limite} usados)",
+              bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9)).pack(pady=(8, 0))
+    frm = _tk.Frame(dlg, bg="#0F172A", padx=22, pady=12); frm.pack()
+    campos = [("Nombre del local", "nombre", ""), ("Encargado", "encargado", ""),
+              ("Dirección", "direccion", ""), ("Ciudad", "ciudad", ""),
+              ("País", "pais", cli.get("pais", "") or ""), ("Teléfono", "telefono", ""),
+              ("Límite de cajeros", "limite_cajeros",
+               str(cli.get("limite_cajeros_local", 3) or 3))]
+    vs = {}
+    for i, (lbl, key, dflt) in enumerate(campos):
+        _tk.Label(frm, text=lbl + ":", bg="#0F172A", fg="#CBD5E1", font=("Segoe UI", 10),
+                  anchor="e", width=17).grid(row=i, column=0, sticky="e", pady=4, padx=(0, 8))
+        v = _tk.StringVar(value=dflt); vs[key] = v
+        _tk.Entry(frm, textvariable=v, font=("Segoe UI", 10), width=26, relief="flat",
+                  bg="#1E293B", fg="white", insertbackground="white"
+                  ).grid(row=i, column=1, sticky="w", pady=4, ipady=3)
+    lbl_e = _tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=("Segoe UI", 9))
+    lbl_e.pack()
+
+    def _crear():
+        nombre = vs["nombre"].get().strip()
+        if not nombre:
+            lbl_e.configure(text="El local necesita un nombre."); return
+        try:
+            lim = int(vs["limite_cajeros"].get() or 3)
+        except ValueError:
+            lbl_e.configure(text="El límite de cajeros debe ser un número."); return
+        lid = crear_local(cliente_id, nombre, lim, vs["direccion"].get().strip(),
+                          vs["ciudad"].get().strip(), vs["pais"].get().strip(),
+                          vs["telefono"].get().strip())
+        if not lid:
+            lbl_e.configure(text="No se pudo crear el local."); return
+        if vs["encargado"].get().strip():
+            actualizar_local(lid, encargado=vs["encargado"].get().strip())
+        dlg.destroy()
+        _mb.showinfo("Local creado", f"Local «{nombre}» creado.", parent=parent)
+        if al_terminar:
+            try: al_terminar()
+            except Exception: pass
+
+    RoundedButton(dlg, text="CREAR LOCAL", bg=COLOR_VERDE, fg="white",
+                  font=("Segoe UI", 10, "bold"), pady=8, cursor="hand2",
+                  command=_crear).pack(fill="x", padx=22, pady=(8, 6))
+    RoundedButton(dlg, text="Cancelar", bg="#334155", fg="white",
+                  font=("Segoe UI", 9), pady=6, cursor="hand2",
+                  command=dlg.destroy).pack(fill="x", padx=22, pady=(0, 14))
+
+
 def _pedir_clave_nueva(parent, titulo, mensaje, minimo=4):
     """Pide una contraseña NUEVA escribiéndola DOS VECES y verifica que coincidan.
 
@@ -977,7 +1155,8 @@ def init_db():
     for _lc, _ldef in (("direccion", "TEXT DEFAULT ''"), ("ciudad", "TEXT DEFAULT ''"),
                        ("pais", "TEXT DEFAULT ''"), ("telefono", "TEXT DEFAULT ''"),
                        ("encargado", "TEXT DEFAULT ''"), ("email", "TEXT DEFAULT ''"),
-                       ("fecha_creacion", "TEXT DEFAULT ''")):
+                       ("fecha_creacion", "TEXT DEFAULT ''"),
+                       ("dia_cobro", "INTEGER DEFAULT -1")):
         if _lc not in _loc_cols:
             conn.execute(f"ALTER TABLE locales ADD COLUMN {_lc} {_ldef}")
     # Tickets → local_id / cajero_id (para reportes por local y por caja).
@@ -1090,6 +1269,12 @@ def init_db():
     _vend_cols = {row[1] for row in conn.execute("PRAGMA table_info(vendedores)").fetchall()}
     if "tipo" not in _vend_cols:
         conn.execute("ALTER TABLE vendedores ADD COLUMN tipo TEXT DEFAULT 'beacon'")
+    # De qué Admin cuelga cada vendedor (NULL = cuelga del superadmin, como antes).
+    if "admin_id" not in _vend_cols:
+        conn.execute("ALTER TABLE vendedores ADD COLUMN admin_id INTEGER")
+    # Los ADMIN viven en esta misma tabla con tipo='admin': tienen usuario y clave
+    # igual que un vendedor, y así se reusa todo el login y la gestión que ya existe
+    # en vez de crear una tabla y un flujo paralelos.
     # Códigos de activación que el vendedor genera y envía al cliente (dueño).
     conn.execute("""
         CREATE TABLE IF NOT EXISTS codigos_activacion (
@@ -1113,6 +1298,19 @@ def init_db():
                       ("telefono",             "TEXT DEFAULT ''"),
                       ("email",                "TEXT DEFAULT ''"),
                       ("medios_pago",          "TEXT DEFAULT ''"),
+                      # Día de la semana en que se le cobra a este cliente (0=lunes
+                      # … 6=domingo, -1 = sin día fijo). Se avisa por Telegram el
+                      # día ANTERIOR, a quien corresponda: su vendedor si lo tiene,
+                      # o el superadmin si es cliente directo.
+                      ("dia_cobro",            "INTEGER DEFAULT -1"),
+                      # Jerarquía: de qué Admin cuelga el cliente (NULL = directo del
+                      # superadmin, como era todo antes de que existieran los admins).
+                      # `orden_admin` es su número DENTRO de ese admin: define si paga
+                      # el reparto de arranque o el de excedente. Se guarda y no se
+                      # deduce de la fecha, porque al transferir un cliente hay que
+                      # renumerar sin tocar el histórico.
+                      ("admin_id",             "INTEGER"),
+                      ("orden_admin",          "INTEGER DEFAULT 0"),
                       ("notas",                "TEXT DEFAULT ''")]:
         if col not in _cli_cols3:
             conn.execute(f"ALTER TABLE clientes ADD COLUMN {col} {defn}")
@@ -1153,10 +1351,13 @@ def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRA
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         cur = conn.execute(
+            # medios_pago, notas y dia_cobro se guardaban solo al EDITAR: al crear el
+            # cliente se perdían, aunque el formulario los pidiera.
             "INSERT INTO clientes (usuario, password, nombre_negocio, porcentaje, habilitado, "
             "fecha_registro, nombre, apellido, pais, num_locales, num_cajas, contacto, "
-            "referido_por, referido_pct, vendedor_id, telefono, email) "
-            "VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "referido_por, referido_pct, vendedor_id, telefono, email, "
+            "medios_pago, notas, dia_cobro) "
+            "VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (usuario, _hash_password(password), nombre_negocio or usuario, float(porcentaje),
              datetime.now().strftime("%Y-%m-%d"),
              extra.get("nombre", ""), extra.get("apellido", ""), extra.get("pais", ""),
@@ -1164,7 +1365,8 @@ def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRA
              extra.get("contacto", ""), extra.get("referido_por", ""),
              float(extra.get("referido_pct", 0) or 0),
              extra.get("vendedor_id"), extra.get("telefono", ""),
-             extra.get("email", "")))
+             extra.get("email", ""), extra.get("medios_pago", ""),
+             extra.get("notas", ""), int(extra.get("dia_cobro", -1) or -1)))
         conn.commit()
         cid = cur.lastrowid
         conn.close()
@@ -1324,7 +1526,7 @@ def actualizar_cliente(cliente_id, **campos):
     permitidos = {"usuario", "password", "nombre_negocio", "porcentaje", "nombre",
                   "apellido", "pais", "num_locales", "num_cajas", "contacto",
                   "referido_por", "referido_pct", "telefono", "email",
-                  "medios_pago", "notas"}
+                  "medios_pago", "notas", "dia_cobro"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
     if not sets:
         return True, ""
@@ -3447,7 +3649,8 @@ def desglose_cliente(cliente_id, cli=None):
         # carga), igual se toma el fijo y el margen del vendedor da 0 — nunca se
         # recorta la comisión de StableTrack. `pct_bajo_minimo` avisa para corregirlo.
         pct_st = pct_stabletrack()
-        pct_vend = max(0.0, pct_total - pct_st)
+        # Se redondea: 0,60 − 0,45 da 0,14999999… en coma flotante y se veía así.
+        pct_vend = max(0.0, round(pct_total - pct_st, 4))
 
     apostado = apostado_cliente(cliente_id)
     cobrado = cobrado_cliente(cliente_id)
@@ -3467,6 +3670,407 @@ def desglose_cliente(cliente_id, cli=None):
         "cobrado": cobrado,
         "debe": max(0.0, generado - cobrado),
     }
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# JERARQUÍA: SUPERADMIN → ADMIN → VENDEDOR → CLIENTE
+# ══════════════════════════════════════════════════════════════════════════════
+# Todo el dinero sale del MISMO 0,45% de lo apostado. Lo que el vendedor cobre por
+# encima es suyo y no entra en ningún reparto de acá.
+#
+# De ese 0,45%, lo que el Admin le entrega al Superadmin depende de CUÁNTOS clientes
+# lleva el Admin, contados por separado según de dónde vino el cliente:
+#
+#   · DIRECTOS del Admin        → los primeros 10 pagan REPARTO_DIRECTO_TOPE
+#                                 del 11 en adelante, REPARTO_EXCEDENTE
+#   · traídos por sus VENDEDORES→ los primeros 25 pagan REPARTO_VENDEDOR_TOPE
+#                                 del 26 en adelante, REPARTO_EXCEDENTE
+#
+# Los porcentajes viven SOLO acá: si el trato cambia, se cambian estas cuatro
+# líneas y se recalcula todo el programa (escritorio y teléfono).
+LIMITE_CLIENTES_DIRECTOS = 10     # hasta acá el reparto es el de arranque
+LIMITE_CLIENTES_VENDEDOR = 25     # ídem para los que traen los vendedores
+REPARTO_DIRECTO_TOPE   = 66.66    # % del 0,45% que va al superadmin (directos 1-10)
+REPARTO_VENDEDOR_TOPE  = 50.00    # % del 0,45% que va al superadmin (por vendedor 1-25)
+REPARTO_EXCEDENTE      = 15.00    # % del 0,45% pasados los topes (derechos del programa)
+
+
+def reparto_superadmin(origen, posicion):
+    """Qué porcentaje DEL 0,45% le corresponde al superadmin para ese cliente.
+
+    `origen`: 'directo' (cliente propio del admin) o 'vendedor'.
+    `posicion`: su número dentro del admin, contando solo los de ese mismo origen.
+    """
+    if origen == "directo":
+        return REPARTO_DIRECTO_TOPE if posicion <= LIMITE_CLIENTES_DIRECTOS else REPARTO_EXCEDENTE
+    return REPARTO_VENDEDOR_TOPE if posicion <= LIMITE_CLIENTES_VENDEDOR else REPARTO_EXCEDENTE
+
+
+def listar_admins():
+    """Los Admin viven en la tabla `vendedores` con tipo='admin'."""
+    return [v for v in listar_vendedores() if (v.get("tipo") or "") == "admin"]
+
+
+def vendedores_de_admin(admin_id):
+    return [v for v in listar_vendedores()
+            if v.get("admin_id") == admin_id and (v.get("tipo") or "") != "admin"]
+
+
+def _origen_cliente(cli):
+    """'directo' si el cliente es del propio Admin; 'vendedor' si lo trajo uno suyo."""
+    return "vendedor" if cli.get("vendedor_id") else "directo"
+
+
+def renumerar_clientes_admin(admin_id):
+    """Reasigna 1,2,3… a los clientes de un Admin, contando POR SEPARADO los directos
+    y los que trajeron sus vendedores (cada grupo tiene su propio tope). Se llama al
+    vincular, al desvincular y al transferir."""
+    if not admin_id:
+        return
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            "SELECT id, vendedor_id FROM clientes WHERE admin_id=? ORDER BY id",
+            (admin_id,)).fetchall()
+        n = {"directo": 0, "vendedor": 0}
+        for r in filas:
+            origen = "vendedor" if r["vendedor_id"] else "directo"
+            n[origen] += 1
+            conn.execute("UPDATE clientes SET orden_admin=? WHERE id=?", (n[origen], r["id"]))
+        conn.commit(); conn.close()
+    except Exception:
+        pass
+
+
+def asignar_cliente_a_admin(cliente_id, admin_id):
+    """Vincula un cliente a un Admin y lo numera al final de su lista."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        anterior = conn.execute("SELECT admin_id FROM clientes WHERE id=?",
+                                (cliente_id,)).fetchone()
+        conn.execute("UPDATE clientes SET admin_id=? WHERE id=?", (admin_id, cliente_id))
+        conn.commit(); conn.close()
+    except Exception:
+        return False
+    # Renumerar los dos lados: el que lo pierde se reordena, el que lo recibe lo agrega.
+    if anterior and anterior[0] and anterior[0] != admin_id:
+        renumerar_clientes_admin(anterior[0])
+    renumerar_clientes_admin(admin_id)
+    return True
+
+
+def transferir_cliente(cliente_id, admin_destino):
+    """Mueve un cliente de un Admin a otro. SOLO el superadmin puede hacerlo.
+
+    El histórico NO se toca: las liquidaciones ya confirmadas guardan el porcentaje
+    que se aplicó en su momento. Lo que cambia es de acá en adelante — el cliente
+    entra al final de la lista del Admin destino y toma el reparto que le toque por
+    esa posición.
+    """
+    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
+    if not cli:
+        return False, "No se encontró el cliente."
+    origen_admin = cli.get("admin_id")
+    if origen_admin == admin_destino:
+        return False, "El cliente ya está en ese Admin."
+    if not asignar_cliente_a_admin(cliente_id, admin_destino):
+        return False, "No se pudo transferir."
+    nuevo = next((c for c in listar_clientes() if c["id"] == cliente_id), {})
+    notificar_evento_async(
+        "cliente_transferido", "🔄 Cliente transferido", cliente_id,
+        f"{cli.get('nombre_negocio') or cli.get('usuario')} pasó a "
+        f"{_nombre_vendedor(admin_destino) if admin_destino else 'directo del superadmin'} "
+        f"· queda en la posición {nuevo.get('orden_admin', '?')}")
+    return True, ""
+
+
+def reparto_cliente(cli):
+    """Cómo se reparte el 0,45% de ESE cliente. Devuelve los tres montos ya en plata.
+
+    · Sin Admin de por medio: todo es del superadmin (como funcionaba antes).
+    · Con Admin: el superadmin se lleva el % que le toque según la posición del
+      cliente dentro de ese Admin, y el resto queda para el Admin.
+    """
+    d = desglose_cliente(cli["id"], cli)
+    base = d["generado_stabletrack"]          # el 0,45% de lo apostado
+    admin_id = cli.get("admin_id")
+    origen = _origen_cliente(cli)
+    if not admin_id:
+        return {**d, "admin_id": None, "origen": origen, "posicion": 0,
+                "pct_superadmin": 100.0, "base_reparto": base,
+                "para_superadmin": base, "para_admin": 0.0}
+    pos = int(cli.get("orden_admin", 0) or 0)
+    pct = reparto_superadmin(origen, pos)
+    para_sa = base * pct / 100.0
+    return {**d, "admin_id": admin_id, "origen": origen, "posicion": pos,
+            "pct_superadmin": pct, "base_reparto": base,
+            "para_superadmin": para_sa, "para_admin": base - para_sa}
+
+
+def cuenta_admin(admin_id):
+    """Estado de cuenta de un Admin: sus clientes, cuántos son de cada origen, y
+    cuánto le corresponde a él y cuánto al superadmin."""
+    clientes = [c for c in listar_clientes() if c.get("admin_id") == admin_id]
+    filas = [reparto_cliente(c) for c in clientes]
+    directos = [f for f in filas if f["origen"] == "directo"]
+    por_vend = [f for f in filas if f["origen"] == "vendedor"]
+    entregas = listar_entregas(admin_id)
+    confirmado = sum(e["monto"] for e in entregas if e["estado"] == "confirmada")
+    para_sa = sum(f["para_superadmin"] for f in filas)
+    return {
+        "admin_id": admin_id, "nombre": _nombre_vendedor(admin_id),
+        "clientes": len(filas),
+        "directos": len(directos), "por_vendedor": len(por_vend),
+        "directos_en_tope": min(len(directos), LIMITE_CLIENTES_DIRECTOS),
+        "directos_excedente": max(0, len(directos) - LIMITE_CLIENTES_DIRECTOS),
+        "vend_en_tope": min(len(por_vend), LIMITE_CLIENTES_VENDEDOR),
+        "vend_excedente": max(0, len(por_vend) - LIMITE_CLIENTES_VENDEDOR),
+        "vendedores": len(vendedores_de_admin(admin_id)),
+        "base_total": sum(f["base_reparto"] for f in filas),
+        "para_superadmin": para_sa,
+        "para_admin": sum(f["para_admin"] for f in filas),
+        "entregado_confirmado": confirmado,
+        "debe_entregar": max(0.0, para_sa - confirmado),
+        "detalle": filas,
+    }
+
+
+def pct_total_desde_margen(margen):
+    """El vendedor SOLO decide su margen. El total que paga el cliente es la comisión
+    fija de StableTrack más ese margen — el 0,45% no se edita desde ninguna pantalla.
+
+    Antes el vendedor escribía el total a mano, así que podía dejarlo por debajo del
+    fijo (recortando la comisión de StableTrack) o simplemente equivocarse.
+    """
+    try:
+        m = max(0.0, float(margen or 0))
+    except Exception:
+        m = 0.0
+    return round(pct_stabletrack() + m, 4)
+
+
+def margen_desde_pct_total(pct_total):
+    """Lo inverso: cuánto está cargando el vendedor por encima del fijo."""
+    try:
+        return max(0.0, round(float(pct_total or 0) - pct_stabletrack(), 4))
+    except Exception:
+        return 0.0
+
+
+# ── Día de cobro ──────────────────────────────────────────────────────────────
+DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
+
+def nombre_dia_cobro(dia):
+    """'Lunes'… o 'Sin día fijo' si es -1/None."""
+    try:
+        d = int(dia)
+    except Exception:
+        return "Sin día fijo"
+    return DIAS_SEMANA[d] if 0 <= d <= 6 else "Sin día fijo"
+
+
+def clientes_a_cobrar_manana():
+    """Clientes cuyo día de cobro es MAÑANA. Se avisa un día antes para dar tiempo
+    a organizarse."""
+    manana = (datetime.now() + timedelta(days=1)).weekday()   # 0 = lunes
+    out = []
+    for c in listar_clientes():
+        try:
+            d = int(c.get("dia_cobro", -1) if c.get("dia_cobro") is not None else -1)
+        except Exception:
+            continue
+        if d == manana:
+            out.append(c)
+    return out
+
+
+_AVISO_COBRO_PATH = _ruta_datos("aviso_cobro_enviado.json")
+
+
+def _aviso_cobro_ya_enviado(clave):
+    """Evita repetir el aviso si la app se abre varias veces el mismo día."""
+    try:
+        with open(_AVISO_COBRO_PATH, encoding="utf-8") as f:
+            return clave in (json.load(f) or [])
+    except Exception:
+        return False
+
+
+def _marcar_aviso_cobro(clave):
+    try:
+        try:
+            with open(_AVISO_COBRO_PATH, encoding="utf-8") as f:
+                ya = json.load(f) or []
+        except Exception:
+            ya = []
+        hoy = datetime.now().strftime("%Y-%m-%d")
+        ya = [k for k in ya if k.startswith(hoy)][-200:] + [clave]
+        with open(_AVISO_COBRO_PATH, "w", encoding="utf-8") as f:
+            json.dump(ya, f)
+    except Exception:
+        pass
+
+
+def avisar_cobros_manana():
+    """Avisa por Telegram que mañana toca cobrar.
+
+    A CADA UNO LO SUYO: cada quien es responsable de cobrarle a SU cliente
+    directo, así que el aviso va únicamente al encargado de ese cliente — su
+    vendedor, o su admin, o el superadmin si es directo suyo. Nadie ve la cartera
+    de otro. El aviso dice a quién hay que cobrarle y cuánto.
+    """
+    enviados = 0
+    for c in clientes_a_cobrar_manana():
+        cid = c["id"]
+        clave = f"{datetime.now():%Y-%m-%d}|{cid}"
+        if _aviso_cobro_ya_enviado(clave):
+            continue
+        d = desglose_cliente(cid, c)
+        chat = chat_encargado(cid, c)
+        if not chat:
+            continue
+        tipo, _eid, _quien = encargado_de_cliente(cid, c)
+        dia = nombre_dia_cobro(c.get("dia_cobro"))
+        propio = " (cliente directo tuyo)" if tipo == "superadmin" else ""
+        cuerpo = [f"📅 Mañana ({dia}) toca cobrarle a {d['nombre']}{propio}.",
+                  f"Te debe {formato_monto(d['debe'])}."]
+        if d["pct_vendedor"] > 0:
+            cuerpo.append(f"De eso, {formato_monto(d['generado_stabletrack'])} "
+                          f"hay que entregarlos y {formato_monto(d['generado_vendedor'])} "
+                          f"quedan para ti.")
+        # Si el cliente tiene locales con día propio, se dice cuál paga mañana.
+        try:
+            manana = (datetime.now() + timedelta(days=1)).weekday()
+            locs = [l for l in listar_locales(cid)
+                    if int(l.get("dia_cobro", -1) or -1) == manana]
+            for l in locs:
+                dl = desglose_local(cid, l["id"])
+                cuerpo.append(f"· Local {dl['nombre']}: {formato_monto(dl['genera'])}")
+        except Exception:
+            pass
+        _tg_enviar(chat, chr(10).join(cuerpo))
+        enviados += 1
+        _marcar_aviso_cobro(clave)
+    return enviados
+
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# QUIÉN VE QUÉ, Y QUIÉN LE DEBE A QUIÉN
+# ══════════════════════════════════════════════════════════════════════════════
+# Una sola definición del alcance de cada rol. Antes cada pantalla filtraba por su
+# cuenta y era cuestión de tiempo que una se olvidara de filtrar y mostrara plata
+# ajena. Todo lo que se pinte en escritorio o teléfono sale de acá.
+
+
+def clientes_visibles(rol, actor_id=None):
+    """Los clientes que a este rol le corresponde ver, y ninguno más.
+
+        superadmin → todos
+        admin      → los suyos directos + los de SUS vendedores
+        vendedor   → solo los suyos
+    """
+    todos = listar_clientes()
+    if rol == "superadmin":
+        return todos
+    if rol == "admin":
+        mios = {v["id"] for v in vendedores_de_admin(actor_id)}
+        return [c for c in todos
+                if c.get("admin_id") == actor_id or c.get("vendedor_id") in mios]
+    if rol == "vendedor":
+        return [c for c in todos if c.get("vendedor_id") == actor_id]
+    return []
+
+
+def desglose_local(cliente_id, local_id):
+    """Cuánto produce y cuánto paga UN local. El % es del cliente (el local no
+    tiene el suyo), así que la parte de cada uno se calcula sobre lo que apostó
+    ese local en particular."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        fila = conn.execute(
+            "SELECT COALESCE(SUM(monto),0), COUNT(*) FROM tickets "
+            "WHERE cliente_id=? AND local_id=? AND anulado=0",
+            (cliente_id, local_id)).fetchone()
+        conn.close()
+        apostado, ntk = (fila[0] or 0), (fila[1] or 0)
+    except Exception:
+        apostado, ntk = 0, 0
+    d = desglose_cliente(cliente_id)
+    loc = next((l for l in listar_locales(cliente_id) if l["id"] == local_id), {}) or {}
+    return {
+        "local_id": local_id,
+        "nombre": loc.get("nombre") or f"Local {local_id}",
+        "dia_cobro": loc.get("dia_cobro", -1),
+        "tickets": ntk,
+        "apostado": apostado,
+        "pct_total": d["pct_total"],
+        "genera": apostado * d["pct_total"] / 100.0,            # lo que paga este local
+        "para_stabletrack": apostado * d["pct_stabletrack"] / 100.0,
+        "para_vendedor": apostado * d["pct_vendedor"] / 100.0,
+    }
+
+
+def cuenta_de(rol, actor_id=None):
+    """Estado de cuenta ÚNICO, sirva para el rol que sirva.
+
+    Contesta las tres preguntas que importan y siempre en el mismo orden:
+
+        gano        → lo que queda para mí
+        debo        → lo que tengo que entregarle a quien está por encima
+        por_cobrar  → lo que mis clientes DIRECTOS todavía no me pagaron
+
+    El superadmin no le debe a nadie: su `debo` es 0 y su `a_quien` es None.
+    """
+    clientes = clientes_visibles(rol, actor_id)
+    filas = [reparto_cliente(c) for c in clientes]
+
+    # Solo se cobra a los clientes que uno tiene DIRECTAMENTE.
+    directos = [c for c in clientes
+                if encargado_de_cliente(c["id"], c)[1] == actor_id
+                or (rol == "superadmin" and encargado_de_cliente(c["id"], c)[0] == "superadmin")]
+    por_cobrar = sum(desglose_cliente(c["id"], c)["debe"] for c in directos)
+
+    if rol == "vendedor":
+        gano = sum(f["generado_vendedor"] for f in filas)
+        # El vendedor cobra el total y entrega la base: el 0,45% no es suyo.
+        debo_bruto = sum(f["generado_stabletrack"] for f in filas)
+        _, sup_id, sup_nom = _superior_de_vendedor(actor_id)
+    elif rol == "admin":
+        gano = sum(f["para_admin"] for f in filas)
+        debo_bruto = sum(f["para_superadmin"] for f in filas)
+        sup_id, sup_nom = None, "Superadmin"
+    else:  # superadmin
+        gano = sum(f["para_superadmin"] for f in filas)
+        debo_bruto, sup_id, sup_nom = 0.0, None, None
+
+    entregas = listar_entregas(actor_id) if actor_id else []
+    entregado = sum(e["monto"] for e in entregas if e["estado"] == "confirmada")
+    pendiente_conf = sum(e["monto"] for e in entregas if e["estado"] == "declarada")
+
+    return {
+        "rol": rol, "actor_id": actor_id,
+        "clientes": len(clientes), "clientes_directos": len(directos),
+        "apostado": sum(f["apostado"] for f in filas),
+        "gano": gano,
+        "debo": max(0.0, debo_bruto - entregado),
+        "debo_total": debo_bruto,
+        "entregado": entregado,
+        "pendiente_confirmar": pendiente_conf,
+        "a_quien_id": sup_id, "a_quien": sup_nom,
+        "por_cobrar": por_cobrar,
+        "detalle": filas,
+    }
+
+
+def _superior_de_vendedor(vendedor_id):
+    """De quién depende un vendedor: de su Admin, o del superadmin si no tiene."""
+    v = next((x for x in listar_vendedores() if x["id"] == vendedor_id), {}) or {}
+    aid = v.get("admin_id")
+    if aid:
+        return ("admin", aid, _nombre_vendedor(aid))
+    return ("superadmin", None, "Superadmin")
 
 
 def desglose_clientes(vendedor_id=None):
@@ -5259,26 +5863,45 @@ def _iniciar_tvg_poll():
     t.start()
 
 
-def _listar_procesos_cmdline():
+_PROCS_CACHE = {"t": 0.0, "txt": ""}
+_PROCS_CACHE_SEG = 15      # una consulta cada 15 s alcanza para el watchdog
+_PROCS_LOCK = threading.Lock()
+
+
+def _listar_procesos_cmdline(max_edad=_PROCS_CACHE_SEG):
     """Devuelve líneas 'PID<TAB>CommandLine' de los procesos python(w) y cmd
-    usando PowerShell. Reemplaza a wmic, que ya no existe en Windows 11 reciente."""
-    import subprocess
+    usando PowerShell. Reemplaza a wmic, que ya no existe en Windows 11 reciente.
+
+    El resultado se CACHEA: levantar PowerShell tarda ~0,7 s en una máquina
+    descansada y varios segundos en una cargada. El watchdog llamaba a esto tres
+    veces seguidas (un daemon por vez) y cada llamada levantaba su propio
+    PowerShell, así que el perfil del Dueño se trababa cada 20 segundos.
+    Con `max_edad=0` se fuerza una consulta fresca (al matar procesos, por
+    ejemplo, donde una lista vieja apuntaría a PIDs que ya no existen)."""
+    import subprocess, time as _t
+    with _PROCS_LOCK:
+        if max_edad and _PROCS_CACHE["txt"] and (_t.time() - _PROCS_CACHE["t"]) < max_edad:
+            return _PROCS_CACHE["txt"]
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe' or "
           "Name='pythonw.exe' or Name='cmd.exe'\" | ForEach-Object "
           "{ \"$($_.ProcessId)`t$($_.CommandLine)\" }")
     try:
-        return subprocess.check_output(
+        salida = subprocess.check_output(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
             stderr=subprocess.DEVNULL, timeout=12, encoding="utf-8", errors="ignore",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # sin ventana
     except Exception:
         return ""
+    with _PROCS_LOCK:
+        _PROCS_CACHE["txt"] = salida
+        _PROCS_CACHE["t"] = _t.time()
+    return salida
 
 
 def _matar_daemon_resultados():
     """Termina los cmd.exe de run_daemon.bat y los python de daemon_resultados.py."""
     import subprocess
-    for line in _listar_procesos_cmdline().splitlines():
+    for line in _listar_procesos_cmdline(max_edad=0).splitlines():
         if "daemon_resultados" in line or "run_daemon.bat" in line:
             pid = line.split("\t", 1)[0].strip()
             if pid.isdigit():
@@ -5503,20 +6126,32 @@ def _equipo_tg_push(texto):
 #   avisos    → chat del equipo para lo informativo (nadie tiene que actuar).
 
 # evento: (dueño, vendedor, acciones, avisos)
+# A dónde va cada evento. Los destinos se nombran para que se lea solo:
+#
+#   "dueno"      → el Telegram privado del cliente al que le pasó
+#   "encargado"  → SOLO el responsable directo de ese cliente (su vendedor, o su
+#                  admin si no tiene vendedor, o el superadmin si es directo suyo)
+#   "acciones"   → chat del equipo para lo que alguien tiene que resolver
+#   "avisos"     → chat del equipo para lo informativo
+#
+# El soporte y las solicitudes van al ENCARGADO y a nadie más: quien atiende a un
+# cliente es el que lo tiene directamente, no el equipo entero.
 RUTEO_NOTIFICACIONES = {
-    "accion_cajero":      (True,  False, False, False),
-    "accion_dueno":       (True,  False, False, False),
-    "alerta_negocio":     (True,  False, False, False),
-    "solicitud_eliminar": (True,  False, True,  False),
-    "solicitud_reset":    (True,  False, True,  False),
-    "soporte_escalado":   (False, False, True,  False),
-    "cliente_nuevo":      (False, True,  True,  False),
-    "pago_registrado":    (False, True,  True,  False),
-    "entrega_declarada":  (False, False, True,  False),
-    "cliente_deuda_alta": (False, True,  True,  False),
-    "cliente_estado":     (False, True,  True,  False),
-    "fuente_caida":       (False, False, False, True),
-    "sistema":            (False, False, False, True),
+    "accion_cajero":       ("dueno",),
+    "accion_dueno":        ("dueno",),
+    "alerta_negocio":      ("dueno",),
+    "solicitud_eliminar":  ("dueno", "encargado"),
+    "solicitud_reset":     ("dueno", "encargado"),
+    "soporte_escalado":    ("encargado",),
+    "cobro_manana":        ("encargado",),
+    "cliente_nuevo":       ("encargado", "acciones"),
+    "pago_registrado":     ("encargado",),
+    "entrega_declarada":   ("acciones",),
+    "cliente_transferido": ("encargado", "acciones"),
+    "cliente_deuda_alta":  ("encargado",),
+    "cliente_estado":      ("encargado",),
+    "fuente_caida":        ("avisos",),
+    "sistema":             ("avisos",),
 }
 
 
@@ -5575,30 +6210,59 @@ def _nombre_negocio(cliente_id):
     return cli.get("nombre_negocio") or cli.get("usuario") or f"cliente {cliente_id}"
 
 
+def encargado_de_cliente(cliente_id, cli=None):
+    """Quién responde por este cliente: el que se lo trajo, le cobra y lo atiende.
+
+    La cadena es una sola y siempre termina en el superadmin:
+        tiene vendedor  → ese vendedor
+        si no, tiene admin → ese admin
+        si no            → es cliente directo del superadmin
+
+    Devuelve (tipo, id, nombre). El id es None para el superadmin."""
+    if cli is None:
+        cli = next((c for c in listar_clientes() if c["id"] == cliente_id), {}) or {}
+    vid = cli.get("vendedor_id")
+    if vid:
+        v = next((x for x in listar_vendedores() if x["id"] == vid), {}) or {}
+        return ("vendedor", vid, v.get("nombre") or f"Vendedor {vid}")
+    aid = cli.get("admin_id")
+    if aid:
+        a = next((x for x in listar_vendedores() if x["id"] == aid), {}) or {}
+        return ("admin", aid, a.get("nombre") or f"Admin {aid}")
+    return ("superadmin", None, "Superadmin")
+
+
+def chat_encargado(cliente_id, cli=None):
+    """Telegram del responsable directo. Vendedores y admins viven en la misma
+    tabla, así que el chat se busca igual para los dos."""
+    tipo, eid, _ = encargado_de_cliente(cliente_id, cli)
+    if tipo == "superadmin":
+        return _chat_acciones()
+    return vendedor_tg_chat(eid)
+
+
 def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     """Punto ÚNICO de salida de notificaciones. Decide a quién le toca según
     RUTEO_NOTIFICACIONES y manda solo a esos destinos."""
-    a_dueno, a_vendedor, a_acciones, a_avisos = RUTEO_NOTIFICACIONES.get(
-        evento, (False, False, False, True))
-    cuerpo = texto if not detalle else f"{texto}\n{detalle}"
+    destinos = RUTEO_NOTIFICACIONES.get(evento, ("avisos",))
+    cuerpo = texto if not detalle else f"{texto}" + chr(10) + f"{detalle}"
+    etiqueta = (f"{_nombre_negocio(cliente_id)} (cliente {cliente_id})" + chr(10)) if cliente_id else ""
 
-    if a_dueno and cliente_id:
+    if "dueno" in destinos and cliente_id:
         # SIN respaldo al chat del equipo: la operación del cliente es del cliente.
         chat = neg_get(cliente_id, "alertas_tg_chat_id", None)
         if chat:
             _tg_enviar(chat, "🔔 " + cuerpo)
 
-    etiqueta = f"{_nombre_negocio(cliente_id)} (cliente {cliente_id})\n" if cliente_id else ""
+    if "encargado" in destinos and cliente_id:
+        chat_e = chat_encargado(cliente_id)
+        if chat_e:
+            _tg_enviar(chat_e, "🤝 " + etiqueta + cuerpo)
 
-    if a_vendedor and cliente_id:
-        chat_v = vendedor_tg_chat(_vendedor_de_cliente(cliente_id))
-        if chat_v:
-            _tg_enviar(chat_v, "🤝 " + etiqueta + cuerpo)
-
-    if a_acciones:
+    if "acciones" in destinos:
         _tg_enviar(_chat_acciones(), "📌 " + etiqueta + cuerpo)
 
-    if a_avisos:
+    if "avisos" in destinos:
         _tg_enviar(_chat_avisos(), "📡 " + etiqueta + cuerpo)
 
 
@@ -12701,10 +13365,16 @@ class DueñoApp:
 
     # ── Chat de soporte (puente a Telegram) ──────────────────────────────────
     def _soporte_tg_cfg(self):
-        """(token, chat_id) del bot de soporte: primero de la DB (lo configura el
-        superadmin, compartido), con respaldo a config.json por compatibilidad."""
+        """(token, chat_id) del bot de soporte.
+
+        El token es uno solo para todo el sistema. El CHAT, en cambio, es el del
+        ENCARGADO DIRECTO de este cliente: quien lo atiende es quien lo tiene,
+        no el equipo entero. Antes todo caía en un chat compartido y cualquiera
+        veía las conversaciones de clientes que no le tocaban. Si el encargado
+        todavía no conectó su Telegram, cae al chat de acciones para que el
+        mensaje no se pierda."""
         tok = neg_get(0, "soporte_tg_token", None) or _cargar_config().get("soporte_tg_token")
-        chat = neg_get(0, "soporte_tg_chat_id", None) or _cargar_config().get("soporte_tg_chat_id")
+        chat = chat_encargado(self.cliente_id) or _chat_acciones()             or _cargar_config().get("soporte_tg_chat_id")
         return (str(tok).strip() if tok else ""), (str(chat).strip() if chat else "")
 
     def _soporte_archivo(self):
@@ -12991,12 +13661,29 @@ class DueñoApp:
         # esta pantalla es del NEGOCIO (lo comparten todas las cajas), pero la
         # impresora es de la MÁQUINA — cada caja tiene la suya enchufada. Se elige
         # de una lista real en vez de escribir el nombre a mano.
-        ci_imp = self._card(colL, "🖨 Impresora de este equipo", fill="x")
-        _impresoras = listar_impresoras_windows()
-        _detectada = resolver_impresora()
+        # El título va SIN emoji: es el único de esta pantalla que no lo necesita
+        # y un glifo que la máquina no tenga deja el encabezado en blanco.
+        ci_imp = self._card(colL, "Impresora de este equipo", fill="x")
+        try:
+            _impresoras = listar_impresoras_windows()
+        except Exception:
+            _impresoras = []
+        try:
+            _detectada = resolver_impresora()
+        except Exception:
+            _detectada = None
         self._sys_impresora = tk.StringVar(value=str(_cfgs.get("impresora_nombre", "") or ""))
+
+        # La explicación se muestra SIEMPRE, haya impresoras o no. Antes vivía solo
+        # dentro de la rama "hay impresoras": si la consulta a Windows fallaba, la
+        # tarjeta quedaba sin una sola línea y parecía un recuadro vacío.
+        tk.Label(ci_imp, text="Cada caja imprime con la impresora enchufada a SU computadora, "
+                 "así que esto se configura equipo por equipo (no se comparte con tus locales).",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                 justify="left", wraplength=300).pack(anchor="w", pady=(0, 6))
+
         if _impresoras:
-            fila_i = tk.Frame(ci_imp, bg=T["panel"]); fila_i.pack(fill="x", pady=4)
+            fila_i = tk.Frame(ci_imp, bg=T["panel"]); fila_i.pack(fill="x", pady=2)
             from tkinter import ttk as _ttk
             _ttk.Combobox(fila_i, textvariable=self._sys_impresora,
                           values=["(elegir automáticamente)"] + _impresoras,
@@ -13004,21 +13691,20 @@ class DueñoApp:
                           ).pack(side="left", fill="x", expand=True)
             tk.Label(ci_imp,
                      text=(f"Ahora se está usando: {_detectada}" if _detectada
-                           else "No se encontró ninguna impresora térmica. El ticket saldrá en PDF."),
+                           else "No se encontró ninguna impresora de tickets. El ticket saldrá en PDF."),
                      bg=T["panel"], fg=(COLOR_VERDE if _detectada else COLOR_AMBAR),
-                     font=self.f_mini, justify="left", wraplength=300).pack(anchor="w", pady=(4, 0))
-            tk.Label(ci_imp, text="Si la dejas en automático, el programa busca sola una impresora "
-                     "de tickets entre las instaladas en ESTA computadora. Cada caja se configura "
-                     "en su propia máquina.",
+                     font=self.f_mini, justify="left", wraplength=300).pack(anchor="w", pady=(6, 0))
+            tk.Label(ci_imp, text="En automático el programa elige sola una impresora de tickets "
+                     "entre las instaladas en esta computadora.",
                      bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
                      justify="left", wraplength=300).pack(anchor="w", pady=(2, 0))
-            RoundedButton(ci_imp, text="🖨  Imprimir una prueba", bg=T["suave"], fg=T["texto"],
+            RoundedButton(ci_imp, text="Imprimir una prueba", bg=T["suave"], fg=T["texto"],
                           font=self.f_pequena, pady=6, cursor="hand2",
                           command=self._probar_impresora).pack(fill="x", pady=(8, 0))
         else:
-            tk.Label(ci_imp, text="Windows no reporta impresoras instaladas en este equipo. "
+            tk.Label(ci_imp, text="Windows no está reportando impresoras instaladas en este equipo. "
                      "El ticket se intentará por USB directo y, si tampoco, saldrá en PDF.",
-                     bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                     bg=T["panel"], fg=COLOR_AMBAR, font=self.f_mini,
                      justify="left", wraplength=300).pack(anchor="w", pady=(2, 0))
 
         # ── Límites de apuesta por ticket (mínimo y máximo) ──
@@ -13269,7 +13955,7 @@ class DueñoApp:
                  font=self.f_subtitulo).pack(anchor="w", padx=22, pady=(16, 2))
         cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {}) or {}
         pct = cli.get("porcentaje", 0) or 0
-        tk.Label(win, text=f"Le pagas a StableTrack el {pct:.1f}% de lo apostado (ese % lo fija tu "
+        tk.Label(win, text=f"Le pagas a StableTrack el {pct:.2f}% de lo apostado (ese % lo fija tu "
                  "proveedor). Aquí puedes cambiar el nombre y los datos de cada local.",
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena, justify="left",
                  wraplength=780).pack(anchor="w", padx=22, pady=(0, 8))
@@ -13312,7 +13998,7 @@ class DueñoApp:
                          ("Teléfono", l.get("telefono") or "—"),
                          ("Email", l.get("email") or "—"),
                          ("Límite de cajas", str(l.get("limite_cajeros") or "—")),
-                         ("% que pagas a StableTrack", f"{pct:.1f}%")]
+                         ("% que pagas a StableTrack", f"{pct:.2f}%")]
                 for k, v in filas:
                     r = tk.Frame(card.inner, bg=T["panel"]); r.pack(fill="x", pady=1)
                     tk.Label(r, text=k + ":", bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
@@ -14596,8 +15282,17 @@ class DueñoApp:
             except Exception:
                 pass
         threading.Thread(target=_bg, daemon=True).start()
-        _iniciar_tvg_poll()
-        _iniciar_daemon_resultados()
+
+        def _daemons():
+            # Antes esto corría en el hilo de la interfaz: arrancar el daemon de
+            # resultados consulta la lista de procesos con PowerShell, y el perfil
+            # quedaba congelado (botones sin pintar) hasta que esa consulta
+            # terminaba. No hay nada que dibujar con esto, así que va aparte.
+            try: _iniciar_tvg_poll()
+            except Exception: pass
+            try: _iniciar_daemon_resultados()
+            except Exception: pass
+        threading.Thread(target=_daemons, daemon=True).start()
 
     def _tick(self):
         try:
@@ -16087,6 +16782,23 @@ class SuperAdminApp:
         init_db()
         self._ui()
         self._refrescar()
+        self.root.after(10_000, self._auto_refrescar)
+
+    def _auto_refrescar(self):
+        """Relee la lista cada 10 segundos. Sin esto, un cliente creado por un
+        vendedor (o desde el teléfono) no aparecía hasta cerrar y volver a abrir
+        sesión: los dos programas comparten la misma base, pero la pantalla se
+        pintaba una sola vez al entrar."""
+        try:
+            if not self.root.winfo_exists():
+                return
+        except Exception:
+            return
+        try:
+            self._refrescar()
+        except Exception:
+            pass
+        self.root.after(10_000, self._auto_refrescar)
 
     def _filtro_fecha(self):
         if self.periodo == "hoy":    return "date(fecha)=date('now')"
@@ -16138,9 +16850,9 @@ class SuperAdminApp:
         self.kpis.pack(fill="x", padx=12, pady=(10, 6))
 
         # Columnas fijas (minsize en px) compartidas por cabecera y filas → alinean.
-        self.COLS = [("NEGOCIO", 190), ("USUARIO", 110), ("%", 85), ("TICKETS", 75),
-                     ("APOSTADO", 130), ("TU COMISIÓN", 130), ("ESTADO", 120),
-                     ("ACCIONES", 440)]
+        self.COLS = [("NEGOCIO", 175), ("USUARIO", 105), ("VENDEDOR", 105),
+                     ("TICKETS", 65), ("APOSTADO", 115), ("TU COMISIÓN", 115),
+                     ("ESTADO", 105), ("ACCIONES", 470)]
         cab = tk.Frame(self.root, bg="#0B1220"); cab.pack(fill="x")
         for i, (txt, w) in enumerate(self.COLS):
             cab.grid_columnconfigure(i, minsize=w)
@@ -16150,7 +16862,10 @@ class SuperAdminApp:
                 tk.Frame(cab, bg="#334155", width=1).grid(row=0, column=i, sticky="nse")
         wrap = tk.Frame(self.root, bg="#0F172A"); wrap.pack(fill="both", expand=True)
         cv = tk.Canvas(wrap, bg="#0F172A", highlightthickness=0)
-        sb = tk.Scrollbar(wrap, orient="vertical", command=cv.yview)
+        # ttk y no tk: el Scrollbar clásico de Windows sale grueso y con flechas,
+        # distinto a los del resto del programa.
+        from tkinter import ttk as _ttk
+        sb = _ttk.Scrollbar(wrap, orient="vertical", command=cv.yview)
         cv.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
         cv.pack(side="left", fill="both", expand=True)
         self.filas = tk.Frame(cv, bg="#0F172A")
@@ -16236,7 +16951,8 @@ class SuperAdminApp:
             ("👥", "Clientes", str(n_cli), f"{n_act} activos", "#3B82F6", None),
             ("🎫", "Tickets", str(n_tk), per, "#8B5CF6", None),
             ("💵", "Apostado", formato_monto(apostado), per, "#F59E0B", None),
-            ("🤝", "Tu comisión", formato_monto(comision), per, "#10B981", None),
+            ("🤝", "Tu comisión", formato_monto(comision),
+             f"{pct_stabletrack():.2f}% fijo de lo apostado", "#10B981", None),
             ("⚠", "Deuda de clientes", formato_monto(deuda), "por cobrar · ver pagos",
              ("#EF4444" if deuda > 0 else "#64748B"), self._ventana_historial_pagos),
             ("💸", "Por liquidar", formato_monto(_por_liquidar), "vendedores · ver detalle",
@@ -16271,7 +16987,7 @@ class SuperAdminApp:
         win.configure(bg="#0F172A"); win.geometry("700x620")
         tk.Label(win, text="Saldos por liquidar", bg=COLOR_MORADO,
                  fg="white", font=self.f_tit, pady=10).pack(fill="x")
-        tk.Label(win, text=f"La comisión de StableTrack es el {pct_stabletrack():.1f}% de lo apostado por los "
+        tk.Label(win, text=f"La comisión de StableTrack es el {pct_stabletrack():.2f}% de lo apostado por los "
                  "clientes de cada vendedor. El margen que el vendedor cobre por encima es suyo.",
                  bg="#0F172A", fg="#94A3B8", font=self.f_norm, wraplength=660,
                  justify="left").pack(fill="x", padx=16, pady=(8, 4))
@@ -16443,9 +17159,9 @@ class SuperAdminApp:
             tk.Label(f, text=str(ntk), bg=bg, fg="#93C5FD", font=self.f_mono,
                      anchor="w").grid(row=0, column=3, sticky="w", padx=10)
             tk.Label(f, text=formato_monto(apostado), bg=bg, fg="#FBBF24", font=self.f_mono,
-                     anchor="w").grid(row=0, column=4, sticky="w", padx=10)
+                     anchor="w").grid(row=0, column=3, sticky="w", padx=10)
             tk.Label(f, text=formato_monto(comision), bg=bg, fg="#4ADE80", font=self.f_mono,
-                     anchor="w").grid(row=0, column=5, sticky="w", padx=10)
+                     anchor="w").grid(row=0, column=3, sticky="w", padx=10)
             acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=7, sticky="w", padx=6)
             def _bl(parent, txt, color, cmd):
                 RoundedButton(parent, text=txt, bg=color, fg="white", app_bg=bg,
@@ -16595,19 +17311,26 @@ class SuperAdminApp:
             tk.Label(f, text=txt, bg=bg, fg=fg, font=fnt or self.f_norm,
                      anchor="w").grid(row=0, column=col, sticky="w", padx=10, pady=8)
         # Columna 0: flecha para desplegar los LOCALES + nombre del negocio (clic = ver/ocultar).
-        c0 = tk.Frame(f, bg=bg); c0.grid(row=0, column=0, sticky="w", padx=10, pady=8)
+        # Ancho FIJO por el mismo motivo que en Vendedor: un nombre largo desalineaba
+        # todas las columnas de esa fila respecto a las otras filas.
+        c0 = tk.Frame(f, bg=bg, width=self.COLS[0][1], height=32)
+        c0.grid(row=0, column=0, sticky="w", padx=10, pady=8)
+        c0.pack_propagate(False)
         flecha = "▾" if cid in self._exp() else "▸"
         tk.Label(c0, text=flecha, bg=bg, fg="#93C5FD", font=("Segoe UI", 10, "bold"),
                  cursor="hand2").pack(side="left", padx=(0, 5))
-        tk.Label(c0, text=cli.get("nombre_negocio") or "-", bg=bg, fg="white",
-                 font=self.f_sub, cursor="hand2").pack(side="left")
+        tk.Label(c0, text=_acortar(cli.get("nombre_negocio") or "-", 18), bg=bg, fg="white",
+                 font=self.f_sub, cursor="hand2", anchor="w").pack(side="left")
         for _w in (c0, *c0.winfo_children()):
             _w.bind("<Button-1>", lambda e, c=cid: self._toggle_expand(c))
         cel(1, cli.get("usuario") or "-", "#CBD5E1")
-        var_pct = tk.StringVar(value=f'{(cli.get("porcentaje",0) or 0):.1f}')
-        tk.Entry(f, textvariable=var_pct, width=6, font=self.f_norm, bg="#1E293B", fg="white",
-                 insertbackground="white", relief="flat", justify="center"
-                 ).grid(row=0, column=2, sticky="w", padx=10, ipady=2)
+        # De qué vendedor es cada cliente, a la vista en la lista principal: antes
+        # había que abrir la ficha o irse a Cobranza para saberlo.
+        _vid = cli.get("vendedor_id")
+        cel(2, (_nombre_vendedor(_vid) if _vid else "Directo"),
+            ("#C4B5FD" if _vid else "#64748B"))
+        # El % ya no está por fila: es FIJO (0,45%) y se muestra una sola vez
+        # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
         cel(3, str(ntk), "#93C5FD", self.f_mono)
         cel(4, formato_monto(apostado), "#FBBF24", self.f_mono)
         cel(5, formato_monto(comision), "#4ADE80", self.f_mono)
@@ -16622,13 +17345,16 @@ class SuperAdminApp:
             RoundedButton(parent, text=txt, bg=color, fg="white",
                       padx=8, pady=3, font=("Segoe UI", 8, "bold"), cursor="hand2",
                       command=cmd).pack(side="left", padx=2)
-        _b(r1, "Guardar %", "#1D4ED8", lambda: self._guardar_pct(cid, var_pct))
         _b(r1, "Editar", "#7C3AED", lambda: self._editar_cliente(cid))
         _b(r1, "Info", "#0EA5E9", lambda: self._ver_info(cid))
         _b(r1, "📄 Ver tickets", "#334155", lambda: self._ver_tickets(cid, nombre))
+        _b(r1, "＋ Local", "#0891B2",
+           lambda c=cid: _dialogo_nuevo_local(self.root, c, self._refrescar))
         _b(r2, "💵 Pago", "#059669", lambda: self._registrar_pago_cliente(cid, nombre))
-        _b(r2, "🔑 Código", "#B45309", lambda: self._generar_codigo(cid))
-        _b(r2, "🖥 Dispositivos", "#0D9488", lambda: self._dispositivos(cid, nombre))
+        # Código y dispositivos van juntos: son lo mismo (el código habilita equipos,
+        # el límite dice cuántos). Antes eran dos botones separados sin motivo.
+        _b(r2, "🔑 Código y dispositivos", "#0D9488",
+           lambda: self._dispositivos(cid, nombre))
         _b(r2, ("Habilitar" if not hab else "Inhabilitar"), (COLOR_VERDE if not hab else COLOR_AMBAR),
            lambda: (set_cliente_habilitado(cid, not hab), self._refrescar()))
         _b(r2, "🗑 Eliminar", "#7F1D1D",
@@ -16737,10 +17463,13 @@ class SuperAdminApp:
             self._mostrar_codigo(cod, ncaj, nombre)
 
     def _dispositivos(self, cid, nombre):
+        """Código de activación Y dispositivos en la MISMA ventana: son la misma cosa
+        (el código habilita equipos y el límite dice cuántos), tenerlos en dos botones
+        separados obligaba a saltar de uno a otro para entender el estado."""
         from tkinter import messagebox
-        win = tk.Toplevel(self.root); win.title(f"Dispositivos — {nombre}")
-        win.configure(bg="#0F172A"); win.geometry("580x540")
-        tk.Label(win, text=f"🖥  Dispositivos — {nombre}", bg=COLOR_AZUL, fg="white",
+        win = tk.Toplevel(self.root); win.title(f"Código y dispositivos — {nombre}")
+        win.configure(bg="#0F172A"); win.geometry("620x600")
+        tk.Label(win, text=f"🔑  Código y dispositivos — {nombre}", bg=COLOR_AZUL, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
         cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=16, pady=12)
 
@@ -16750,6 +17479,42 @@ class SuperAdminApp:
             info = codigo_de_cliente(cid) or {}
             limite = info.get("num_cajeros", 0) or 0
             equipos = equipos_activados(cid)
+
+            # ── El código, arriba de todo ────────────────────────────────────
+            cf = tk.Frame(cont, bg="#1E293B", highlightbackground="#334155",
+                          highlightthickness=1)
+            cf.pack(fill="x", pady=(0, 12))
+            tk.Label(cf, text="CÓDIGO DE ACTIVACIÓN", bg="#1E293B", fg="#93C5FD",
+                     font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
+            cod = info.get("codigo")
+            if cod:
+                ent_c = tk.Entry(cf, font=("Consolas", 15, "bold"), justify="center",
+                                 bg="#0F172A", fg="#4ADE80", relief="flat")
+                ent_c.insert(0, cod); ent_c.configure(state="readonly")
+                ent_c.pack(fill="x", padx=12, pady=4, ipady=6)
+                tk.Label(cf, text="El cliente lo usa en «ACTIVAR CUENTA NUEVA». Es SIEMPRE el "
+                         "mismo: no vence y no se gasta. Lo único que cambia es cuántos "
+                         "equipos permite (abajo).", bg="#1E293B", fg="#94A3B8",
+                         font=("Segoe UI", 8), wraplength=560, justify="left"
+                         ).pack(anchor="w", padx=12, pady=(0, 6))
+
+                def _copiar():
+                    try:
+                        self.root.clipboard_clear(); self.root.clipboard_append(cod)
+                        messagebox.showinfo("Copiado", "Código copiado.", parent=win)
+                    except Exception:
+                        pass
+                RoundedButton(cf, text="📋 Copiar código", bg="#334155", fg="white",
+                          font=("Segoe UI", 9), pady=5, cursor="hand2",
+                          command=_copiar).pack(fill="x", padx=12, pady=(0, 10))
+            else:
+                tk.Label(cf, text="Este cliente todavía no tiene código.", bg="#1E293B",
+                         fg="#94A3B8", font=self.f_norm).pack(anchor="w", padx=12, pady=(0, 6))
+                RoundedButton(cf, text="🔑 Generar código", bg=COLOR_AZUL, fg="white",
+                          font=("Segoe UI", 9, "bold"), pady=6, cursor="hand2",
+                          command=lambda: (self._generar_codigo(cid), _pintar())
+                          ).pack(fill="x", padx=12, pady=(0, 10))
+
             fl = tk.Frame(cont, bg="#0F172A"); fl.pack(fill="x", pady=(0, 10))
             tk.Label(fl, text="Dispositivos permitidos:", bg="#0F172A", fg="#CBD5E1",
                      font=self.f_norm).pack(side="left")
@@ -17807,10 +18572,10 @@ class SuperAdminApp:
             ("Usuario", cli.get("usuario")),
             # Se muestra el reparto REAL (calculado), no un porcentaje suelto que
             # nadie mantenía: total = mi parte fija + el margen del vendedor.
-            ("% que paga", f'{_dsg_info["pct_total"]:.1f}%'),
-            ("  → StableTrack", f'{_dsg_info["pct_stabletrack"]:.1f}%  '
+            ("% que paga", f'{_dsg_info["pct_total"]:.2f}%'),
+            ("  → StableTrack", f'{_dsg_info["pct_stabletrack"]:.2f}%  '
                              f'({formato_monto(_dsg_info["generado_stabletrack"])})'),
-            ("  → del vendedor", f'{_dsg_info["pct_vendedor"]:.1f}%  '
+            ("  → del vendedor", f'{_dsg_info["pct_vendedor"]:.2f}%  '
                                  f'({formato_monto(_dsg_info["generado_vendedor"])})'),
             ("Recomendado por", cli.get("referido_por") or "—"),
             ("Registrado", cli.get("fecha_registro")),
@@ -17998,13 +18763,23 @@ def _pintar_burbujas(inner, cv, mensajes, mio, bg, estilos):
         pass
 
 
+def _acortar(texto, maximo):
+    """Acorta con puntos suspensivos. Recortar por ancho fijo dejaba nombres
+    cortados por los dos lados ("iente de Prueba (luisv"), ilegibles."""
+    t = str(texto or "")
+    return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
+
+
 def _configurar_scrollbars(root):
     """Scrollbars VISIBLES y consistentes en TODA la app (dueño/cajero/superadmin).
     Antes eran una línea imperceptible. Se aplica global: los tk.Scrollbar clásicos vía
     option_add (afecta a todas las ventanas que se creen después) y los ttk.Scrollbar
     vía estilo. Pulgar gris medio (visible en fondo claro y oscuro) + canal contrastado
     + ancho 15px."""
-    THUMB = "#64748B"; THUMB_ACT = "#475569"; CANAL = "#CBD5E1"; ANCHO = 15
+    # Barra FINA y discreta. Antes era de 15px con el canal en gris CLARO (#CBD5E1):
+    # sobre los paneles oscuros quedaba una franja ancha y brillante que cantaba.
+    # Ahora el canal es del color del panel y solo se ve el pulgar.
+    THUMB = "#64748B"; THUMB_ACT = "#94A3B8"; CANAL = "#1E293B"; ANCHO = 9
     try:
         root.option_add("*Scrollbar.width", ANCHO)
         root.option_add("*Scrollbar.borderWidth", 0)
@@ -18021,8 +18796,8 @@ def _configurar_scrollbars(root):
         st = ttk.Style()
         for orient in ("Vertical", "Horizontal"):
             st.configure(f"{orient}.TScrollbar", background=THUMB, troughcolor=CANAL,
-                         bordercolor=CANAL, arrowcolor="#334155", relief="flat",
-                         width=ANCHO, arrowsize=ANCHO)
+                         bordercolor=CANAL, arrowcolor=CANAL, relief="flat",
+                         borderwidth=0, width=ANCHO, arrowsize=ANCHO)
             st.map(f"{orient}.TScrollbar",
                    background=[("active", THUMB_ACT), ("pressed", THUMB_ACT)])
     except Exception:
@@ -18123,6 +18898,19 @@ def _pantalla_login(root: tk.Tk):
         e = tk.Entry(box.inner, textvariable=var, show=show,
                      font=("Segoe UI", 12), bg=C_INPUT, fg=C_TEXTO,
                      insertbackground=C_ACENTO, relief="flat", highlightthickness=0)
+        # Ojito para ver lo que se escribe — igual que en el teléfono. En la
+        # computadora no existía, así que si la clave se tipeaba mal no había forma
+        # de darse cuenta.
+        if show:
+            ojo = tk.Label(box.inner, text="👁", bg=C_INPUT, fg=C_SEC,
+                           font=("Segoe UI", 11), cursor="hand2")
+            ojo.pack(side="right", padx=(6, 2))
+
+            def _alternar(_ev=None):
+                visible = e.cget("show") == ""
+                e.configure(show=show if visible else "")
+                ojo.configure(fg=C_SEC if visible else C_ACENTO)
+            ojo.bind("<Button-1>", _alternar)
         e.pack(fill="both", expand=True)
         # Resaltar el borde (azul) al enfocar, gris al salir.
         e.bind("<FocusIn>",  lambda ev: box.itemconfigure("card", outline=C_AZUL2))
@@ -18410,9 +19198,28 @@ class VendedorApp:
         self.f_norm = tkfont.Font(family="Segoe UI", size=10)
         self.f_mono = tkfont.Font(family="Consolas", size=10)
         self.f_peq  = tkfont.Font(family="Segoe UI", size=9)
+        # Alias: las vistas que se reutilizan de SuperAdminApp (Info, Ver tickets)
+        # esperan estos nombres. Sin esto reventaban con AttributeError.
+        self.f_tit = self.f_titulo
+        self.f_mini = self.f_peq
         init_db()
         self._ui()
         self._refrescar()
+        self.root.after(10_000, self._auto_refrescar)
+
+    def _auto_refrescar(self):
+        """Igual que en Superadmin: relee la lista cada 10 segundos para ver al
+        instante lo que se creó desde otro perfil o desde el teléfono."""
+        try:
+            if not self.root.winfo_exists():
+                return
+        except Exception:
+            return
+        try:
+            self._refrescar()
+        except Exception:
+            pass
+        self.root.after(10_000, self._auto_refrescar)
 
     def _ui(self):
         top = tk.Frame(self.root, bg=COLOR_VERDE_OSCURO, height=54)
@@ -18446,9 +19253,9 @@ class VendedorApp:
         self.lbl_res = tk.Label(barra, text="", bg="#064E3B", fg="#6EE7B7",
                                 font=self.f_sub)
         self.lbl_res.pack(side="left", padx=6)
-        self.COLS = [("CLIENTE", 200), ("PAIS", 90), ("% (ST+VEND)", 120),
-                     ("APOSTADO", 130), ("COMISIÓN", 130), ("POR COBRAR", 130),
-                     ("ESTADO", 110), ("ACCIONES", 360)]
+        self.COLS = [("CLIENTE", 175), ("PAIS", 80), ("% (ST+VEND)", 110),
+                     ("APOSTADO", 110), ("COMISIÓN", 110), ("POR COBRAR", 110),
+                     ("ESTADO", 100), ("ACCIONES", 470)]
         cab = tk.Frame(self.root, bg="#022C22"); cab.pack(fill="x")
         for i, (txt, w) in enumerate(self.COLS):
             cab.grid_columnconfigure(i, minsize=w)
@@ -18458,7 +19265,8 @@ class VendedorApp:
                 tk.Frame(cab, bg="#064E3B", width=1).grid(row=0, column=i, sticky="nse")
         wrap = tk.Frame(self.root, bg="#ECFDF5"); wrap.pack(fill="both", expand=True)
         cv = tk.Canvas(wrap, bg="#ECFDF5", highlightthickness=0)
-        sb = tk.Scrollbar(wrap, orient="vertical", command=cv.yview)
+        from tkinter import ttk as _ttk
+        sb = _ttk.Scrollbar(wrap, orient="vertical", command=cv.yview)
         cv.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
         cv.pack(side="left", fill="both", expand=True)
         self.filas = tk.Frame(cv, bg="#ECFDF5")
@@ -18509,7 +19317,7 @@ class VendedorApp:
                  font=self.f_sub, pady=9).pack(fill="x")
         res = tk.Frame(win, bg="#ECFDF5"); res.pack(fill="x", padx=16, pady=(12, 6))
         for etq, val, col in [
-            (f"Comisión StableTrack ({pct_stabletrack():.1f}% de lo apostado)", cta["para_stabletrack"], "#064E3B"),
+            (f"Comisión StableTrack ({pct_stabletrack():.2f}% de lo apostado)", cta["para_stabletrack"], "#064E3B"),
             ("Liquidado y confirmado", cta["entregado_confirmado"], "#047857"),
             ("Pendiente de confirmación", cta["entregado_pendiente"], COLOR_AMBAR),
             ("SALDO POR LIQUIDAR", cta["debe_entregar"], "#B91C1C"),
@@ -18574,6 +19382,21 @@ class VendedorApp:
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
                   ).pack(fill="x", padx=16, pady=(8, 14))
+
+    # ── Mismas vistas que el superadmin, pero SOLO sobre sus propios clientes ──
+    # Se reutilizan tal cual las de SuperAdminApp (son métodos independientes de la
+    # clase) en vez de duplicarlas: así las dos pantallas no se separan con el tiempo.
+    def _ver_info(self, cliente_id):
+        """Ficha del cliente. Solo si es suyo."""
+        if not any(c["id"] == cliente_id for c in clientes_de_vendedor(self.vendedor_id)):
+            return
+        SuperAdminApp._ver_info(self, cliente_id)
+
+    def _ver_tickets(self, cliente_id, nombre, local_id="ALL"):
+        """Historial de tickets del cliente. Solo si es suyo."""
+        if not any(c["id"] == cliente_id for c in clientes_de_vendedor(self.vendedor_id)):
+            return
+        SuperAdminApp._ver_tickets(self, cliente_id, nombre, local_id)
 
     def _conectar_telegram_vendedor(self):
         """El vendedor conecta SU Telegram para recibir avisos SOLO de sus clientes
@@ -18810,18 +19633,23 @@ class VendedorApp:
         nombre_cli = cli.get("nombre_negocio") or cli.get("nombre") or cli["usuario"]
         # Columna 0: flecha + nombre del cliente. Al hacer clic se despliegan sus
         # LOCALES abajo, cada uno con sus propios números y acciones.
-        c0 = tk.Frame(f, bg=bg); c0.grid(row=0, column=0, sticky="w", padx=10, pady=6)
+        # Ancho FIJO: cada fila es un Frame independiente, así que un nombre largo
+        # hacía crecer su columna y desalineaba TODAS las columnas de esa fila
+        # respecto a las demás (se veía en la captura con dos clientes).
+        c0 = tk.Frame(f, bg=bg, width=self.COLS[0][1], height=30)
+        c0.grid(row=0, column=0, sticky="w", padx=10, pady=6)
+        c0.pack_propagate(False)
         flecha = "▾" if cli["id"] in self._exp() else "▸"
         tk.Label(c0, text=flecha, bg=bg, fg="#047857", font=("Segoe UI", 10, "bold"),
                  cursor="hand2").pack(side="left", padx=(0, 5))
-        tk.Label(c0, text="🏢 " + nombre_cli, bg=bg, fg="#065F46", font=self.f_sub,
-                 cursor="hand2").pack(side="left")
+        tk.Label(c0, text="🏢 " + _acortar(nombre_cli, 18), bg=bg, fg="#065F46", font=self.f_sub,
+                 cursor="hand2", anchor="w").pack(side="left")
         for _w in (c0, *c0.winfo_children()):
             _w.bind("<Button-1>", lambda e, c=cli["id"]: self._toggle_expand(c))
         cel(1, cli.get("pais") or "-")
         # El % se muestra desglosado: total = lo de StableTrack + lo mío. Así el
         # vendedor ve de dónde sale cada peso sin tener que hacer la cuenta.
-        cel(2, f'{d["pct_total"]:.1f} ({d["pct_stabletrack"]:.1f}+{d["pct_vendedor"]:.1f})')
+        cel(2, f'{d["pct_total"]:.2f} ({d["pct_stabletrack"]:.2f}+{d["pct_vendedor"]:.2f})')
         cel(3, formato_monto(apostado), "#065F46", self.f_mono)
         cel(4, formato_monto(d["generado_vendedor"]), "#047857", self.f_mono)
         cel(5, formato_monto(deuda), "#B91C1C" if deuda > 0 else "#064E3B", self.f_mono)
@@ -18829,13 +19657,20 @@ class VendedorApp:
         cel(6, estado, "#047857" if hab else "#B91C1C")
         acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=7, sticky="w", padx=6, pady=4)
         acc.grid_columnconfigure(0, weight=0)
+        # El vendedor tiene LAS MISMAS acciones que el superadmin sobre sus clientes,
+        # salvo lo IRREVERSIBLE (eliminar cliente / eliminar local) y los CÓDIGOS de
+        # activación, que son del superadmin. Inhabilitar sí, porque se deshace.
+        _cid = cli["id"]
         botones = [
-            ("Código", COLOR_AZUL, lambda c=cli["id"]: self._generar_codigo(c)),
-            ("Comisiones", "#0EA5E9", lambda c=cli["id"]: self._ver_comisiones(c)),
-            ("Pago", COLOR_VERDE, lambda c=cli["id"]: self._registrar_pago(c)),
-            ("Editar", "#7C3AED", lambda c=cli["id"]: self._editar_cliente(c)),
+            ("Editar", "#7C3AED", lambda c=_cid: self._editar_cliente(c)),
+            ("Info", "#0EA5E9", lambda c=_cid: self._ver_info(c)),
+            ("📄 Ver tickets", "#334155",
+             lambda c=_cid, n=nombre_cli: self._ver_tickets(c, n)),
+            ("＋ Local", "#0891B2", lambda c=_cid: _dialogo_nuevo_local(self.root, c, self._refrescar)),
+            ("Comisiones", "#0EA5E9", lambda c=_cid: self._ver_comisiones(c)),
+            ("💵 Pago", COLOR_VERDE, lambda c=_cid: self._registrar_pago(c)),
             (("Inhabilitar" if hab else "Habilitar"), (COLOR_AMBAR if hab else COLOR_VERDE),
-             lambda c=cli["id"], h=hab: (set_cliente_habilitado(c, not h), self._refrescar())),
+             lambda c=_cid, h=hab: (set_cliente_habilitado(c, not h), self._refrescar())),
         ]
         # Dos filas de botones chicos en vez de una sola línea — así no se cortan
         # aunque la ventana no esté maximizada (antes se salían del borde derecho).
@@ -18848,58 +19683,52 @@ class VendedorApp:
                       command=cmd).pack(side="left", padx=2)
 
     def _nuevo_cliente(self):
+        """Misma ficha que usa el superadmin (ver CAMPOS_CLIENTE): el vendedor pide
+        EXACTAMENTE la misma información. Lo único distinto es el porcentaje — él
+        escribe su margen y el 0,45% de StableTrack se suma solo."""
         from tkinter import messagebox
         dlg = tk.Toplevel(self.root); dlg.title("Nuevo cliente")
         dlg.configure(bg="#ECFDF5"); dlg.grab_set(); dlg.resizable(False, False)
-        tk.Label(dlg, text="NUEVO CLIENTE (DUENO)", bg=COLOR_VERDE_OSCURO, fg="white",
+        tk.Label(dlg, text="NUEVO CLIENTE", bg=COLOR_VERDE_OSCURO, fg="white",
                  font=self.f_titulo, pady=8).pack(fill="x")
-        frm = tk.Frame(dlg, bg="#ECFDF5", padx=24, pady=12); frm.pack()
-        # "Contacto" no se pide acá a propósito: a esta altura ya se pidió Nombre y
-        # Apellido del dueño (eso YA es su contacto), y cada local tiene su propio
-        # "Encargado" — se pone después, al editar ese local — así que un tercer
-        # campo de "contacto" al crear el cliente era redundante y confuso.
-        campos = [
-            ("Nombre del local:", "nombre_negocio", ""),
-            ("Nombre:", "nombre", ""), ("Apellido:", "apellido", ""),
-            ("Pais:", "pais", ""), ("N. locales:", "num_locales", "1"),
-            ("N. cajeros x local:", "num_cajeros", "3"),
-            ("Usuario (login):", "usuario", ""), ("Contraseña:", "password", ""),
-            ("% comision:", "porcentaje", "0.45"),
-        ]
-        vs = {}
-        for i, (lbl, key, dflt) in enumerate(campos):
-            tk.Label(frm, text=lbl, bg="#ECFDF5", fg="#064E3B", font=self.f_norm,
-                     anchor="e", width=20).grid(row=i, column=0, sticky="e", pady=3, padx=(0, 8))
-            v = tk.StringVar(value=dflt); vs[key] = v
-            tk.Entry(frm, textvariable=v, font=self.f_norm, width=26, relief="flat"
-                     ).grid(row=i, column=1, sticky="w", pady=3, ipady=3)
+        frm = tk.Frame(dlg, bg="#ECFDF5", padx=22, pady=12); frm.pack()
+        campos = campos_cliente("vendedor")
+        vs = _pintar_campos_cliente(frm, campos, colores={
+            "fondo": "#ECFDF5", "etiqueta": "#064E3B",
+            "campo_bg": "white", "campo_fg": "#064E3B"})
+        tk.Label(dlg, text=f"El cliente pagará {pct_stabletrack():.2f}% de StableTrack "
+                 "(fijo, no editable) más tu comisión.",
+                 bg="#ECFDF5", fg="#64748B", font=("Segoe UI", 8),
+                 wraplength=560, justify="left").pack(anchor="w", padx=24, pady=(0, 4))
         lbl_e = tk.Label(dlg, text="", bg="#ECFDF5", fg="#B91C1C", font=self.f_norm)
         lbl_e.pack()
+
         def _crear():
-            usr = vs["usuario"].get().strip(); pw = vs["password"].get()
-            if not usr or not pw:
-                lbl_e.configure(text="Usuario y contraseña son obligatorios"); return
-            if usr.upper() in (SUPER_ADMIN["usuario"], "DUENO"):
-                lbl_e.configure(text="Usuario reservado"); return
-            try:
-                pct = float(vs["porcentaje"].get() or 5)
-                nloc = int(vs["num_locales"].get() or 1)
-                ncaj = int(vs["num_cajeros"].get() or 3)
-            except ValueError:
-                lbl_e.configure(text="Revisa % / locales / cajeros"); return
+            datos, err = leer_campos_cliente(vs, "vendedor")
+            if err:
+                lbl_e.configure(text=err); return
+            if not datos.get("password"):
+                lbl_e.configure(text="La contraseña es obligatoria."); return
             cid = crear_cliente(
-                usr, pw, vs["nombre_negocio"].get().strip(), pct,
-                nombre=vs["nombre"].get().strip(), apellido=vs["apellido"].get().strip(),
-                pais=vs["pais"].get().strip(), num_locales=nloc, num_cajas=ncaj,
-                limite_locales=nloc, limite_cajeros_local=ncaj,
-                vendedor_id=self.vendedor_id)
+                datos["usuario"], datos["password"],
+                datos.get("nombre_negocio") or datos["usuario"], datos["porcentaje"],
+                nombre=datos.get("nombre", ""), apellido=datos.get("apellido", ""),
+                pais=datos.get("pais", ""), contacto=datos.get("contacto", ""),
+                email=datos.get("email", ""), medios_pago=datos.get("medios_pago", ""),
+                notas=datos.get("notas", ""), referido_por=datos.get("referido_por", ""),
+                num_locales=datos["num_locales"], num_cajas=datos["num_cajas"],
+                limite_locales=datos["num_locales"], limite_cajeros_local=datos["num_cajas"],
+                dia_cobro=datos["dia_cobro"], vendedor_id=self.vendedor_id)
             if cid is None:
                 lbl_e.configure(text="Ese usuario ya existe"); return
-            crear_local(cid, "Local Principal", ncaj)
+            crear_local(cid, "Local Principal", datos["num_cajas"])
             dlg.destroy()
             messagebox.showinfo("Cliente creado",
-                                f"Cliente '{usr}' creado y asignado a ti.", parent=self.root)
+                f"Cliente «{datos['usuario']}» creado y asignado a ti.\n\n"
+                "Puedes agregarle más locales desde el botón «＋ Local».",
+                parent=self.root)
             self._refrescar()
+
         RoundedButton(dlg, text="CREAR CLIENTE", bg=COLOR_VERDE, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=_crear
                   ).pack(fill="x", padx=24, pady=(6, 16))
@@ -18958,7 +19787,7 @@ class VendedorApp:
         pct = cli.get("porcentaje", 0) or 0
         generado = apostado * pct / 100.0
         tx.insert("end", f"Apostado total : {formato_monto(apostado)}\n")
-        tx.insert("end", f"Comision {pct:.1f}% : {formato_monto(generado)}\n")
+        tx.insert("end", f"Comision {pct:.2f}% : {formato_monto(generado)}\n")
         tx.insert("end", "-" * 60 + "\n")
         for p in pagos:
             tx.insert("end", f"{str(p.get('fecha_pago',''))[:10]:<12}{str(p.get('medio_pago','') or '—'):<14}"
@@ -19071,33 +19900,38 @@ class VendedorApp:
         tk.Label(dlg, text="EDITAR CLIENTE", bg=COLOR_VERDE_OSCURO, fg="white",
                  font=self.f_sub, pady=8).pack(fill="x")
         frm = tk.Frame(dlg, bg="#ECFDF5", padx=20, pady=10); frm.pack()
-        campos = [("Nombre local:", "nombre_negocio"), ("Nombre:", "nombre"),
-                  ("Apellido:", "apellido"), ("Pais:", "pais"),
-                  ("N. locales:", "limite_locales"), ("N. cajeros:", "limite_cajeros_local"),
-                  ("Contacto:", "contacto"), ("% comision:", "porcentaje")]
-        vs = {}
-        for i, (lbl, key) in enumerate(campos):
-            tk.Label(frm, text=lbl, bg="#ECFDF5", fg="#064E3B", anchor="e", width=18
-                     ).grid(row=i, column=0, sticky="e", pady=3, padx=(0, 6))
-            v = tk.StringVar(value=str(cli.get(key, "") if cli.get(key) is not None else ""))
-            vs[key] = v
-            tk.Entry(frm, textvariable=v, font=self.f_norm, width=24, relief="flat"
-                     ).grid(row=i, column=1, sticky="w", pady=3, ipady=3)
+        # MISMA ficha que al crear (ver CAMPOS_CLIENTE). El campo del porcentaje es
+        # SU MARGEN, no el total: el 0,45% de StableTrack se suma solo. Antes acá
+        # decía "% comisión" y guardaba el total tal cual, así que escribir 0,15
+        # dejaba al cliente pagando 0,15% en vez de 0,60%.
+        campos = [c for c in campos_cliente("vendedor") if c[1] != "password"]
+        valores = dict(cli)
+        valores["margen"] = f'{margen_desde_pct_total(cli.get("porcentaje", 0)):g}'
+        valores["num_locales"] = cli.get("limite_locales", cli.get("num_locales", 1))
+        valores["num_cajas"] = cli.get("limite_cajeros_local", cli.get("num_cajas", 3))
+        vs = _pintar_campos_cliente(frm, campos, valores, colores={
+            "fondo": "#ECFDF5", "etiqueta": "#064E3B",
+            "campo_bg": "white", "campo_fg": "#064E3B"})
+        tk.Label(dlg, text=f"El cliente paga {pct_stabletrack():.2f}% de StableTrack "
+                 f"(fijo) + tu comisión. Total actual: {cli.get('porcentaje', 0):.2f}%.",
+                 bg="#ECFDF5", fg="#64748B", font=("Segoe UI", 8),
+                 wraplength=560, justify="left").pack(anchor="w", padx=24, pady=(0, 4))
         lbl_e = tk.Label(dlg, text="", bg="#ECFDF5", fg="#B91C1C", font=self.f_norm)
         lbl_e.pack()
         def _guardar():
-            try:
-                campos_ok = dict(
-                    nombre_negocio=vs["nombre_negocio"].get().strip(),
-                    nombre=vs["nombre"].get().strip(),
-                    apellido=vs["apellido"].get().strip(),
-                    pais=vs["pais"].get().strip(),
-                    limite_locales=int(vs["limite_locales"].get() or 1),
-                    limite_cajeros_local=int(vs["limite_cajeros_local"].get() or 3),
-                    contacto=vs["contacto"].get().strip(),
-                    porcentaje=float(vs["porcentaje"].get() or 0))
-            except ValueError:
-                lbl_e.configure(text="Revisa campos numericos"); return
+            datos, err = leer_campos_cliente(vs, "vendedor")
+            if err:
+                lbl_e.configure(text=err); return
+            campos_ok = dict(
+                nombre_negocio=datos.get("nombre_negocio", ""),
+                usuario=datos.get("usuario", ""),
+                nombre=datos.get("nombre", ""), apellido=datos.get("apellido", ""),
+                pais=datos.get("pais", ""), contacto=datos.get("contacto", ""),
+                email=datos.get("email", ""), medios_pago=datos.get("medios_pago", ""),
+                notas=datos.get("notas", ""), referido_por=datos.get("referido_por", ""),
+                dia_cobro=datos["dia_cobro"],
+                num_locales=datos["num_locales"], num_cajas=datos["num_cajas"],
+                porcentaje=datos["porcentaje"])   # ya viene como fijo + margen
             ok, msg = actualizar_cliente(cliente_id, **campos_ok)
             if not ok:
                 lbl_e.configure(text=msg); return

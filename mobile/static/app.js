@@ -111,7 +111,7 @@ function mostrarModal({ titulo, texto, pedirClave = false, textoOk = "Confirmar"
       resolve(resultado);
     }
     function onOk() {
-      if (pedirClave && !inClave.value) { err.textContent = "Ingresá tu contraseña."; return; }
+      if (pedirClave && !inClave.value) { err.textContent = "Ingrese su contraseña."; return; }
       cerrar({ ok: true, clave: inClave.value });
     }
     function onCancel() { cerrar({ ok: false }); }
@@ -349,7 +349,7 @@ async function vistaHistorial() {
         : { hoy: "de hoy", ayer: "de ayer", semana: "de los últimos 7 días",
             mes: "de los últimos 30 días", todo: "" }[periodo];
       lista.innerHTML = `<div class="vacio">No hay tickets ${cuando}${cuando ? "" : "con estos filtros"}.<br>
-        <span style="font-size:12px">Probá con otro período arriba.</span></div>`;
+        <span style="font-size:12px">Pruebe con otro período arriba.</span></div>`;
       return;
     }
     lista.innerHTML = tickets.map((t, i) => `
@@ -712,7 +712,7 @@ function abrirFormNuevoCajero(locales, alTerminar) {
       <select id="nc-local" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
         ${locales.map(l => `<option value="${l.id}">${l.nombre}</option>`).join("")}
       </select></div>` : ""}
-    <div class="card-sub">Si dejás el usuario vacío se genera uno solo. El número de caja lo asigna el sistema.</div>
+    <div class="card-sub">Si deja el usuario vacío se genera uno solo. El número de caja lo asigna el sistema.</div>
     <div class="acciones-ticket">
       <button class="btn btn-verde" id="nc-crear">Crear cajero</button>
       <button class="btn btn-secundario" id="nc-cancelar">Cancelar</button>
@@ -722,7 +722,7 @@ function abrirFormNuevoCajero(locales, alTerminar) {
   document.getElementById("nc-cancelar").addEventListener("click", () => card.remove());
   document.getElementById("nc-crear").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id)?.value.trim() ?? "";
-    if (!v("nc-nombre")) { mostrarError("Ponele un nombre al cajero."); return; }
+    if (!v("nc-nombre")) { mostrarError("Escriba un nombre para el cajero."); return; }
     if (v("nc-password").length < 4) { mostrarError("La contraseña debe tener al menos 4 caracteres."); return; }
     try {
       const r = await api("/api/dueno/cajeros", {
@@ -814,7 +814,7 @@ function abrirDetalleCajero(c, alTerminar) {
   document.getElementById("cj-eliminar").addEventListener("click", async () => {
     const r = await mostrarModal({
       titulo: "Eliminar cajero",
-      texto: `¿Eliminar a ${c.nombre} (${c.login}) para siempre?\n\nLos tickets que ya emitió quedan en el historial. Si solo querés cerrarle el acceso un rato, usá «Desactivar».`,
+      texto: `¿Eliminar a ${c.nombre} (${c.login}) para siempre?\n\nLos tickets que ya emitió quedan en el historial. Si solo desea cerrarle el acceso temporalmente, use «Desactivar».`,
       pedirClave: true,
       etiquetaClave: "Tu contraseña de dueño",
       textoOk: "Eliminar",
@@ -852,7 +852,7 @@ async function vistaCuenta() {
     ${formClaveHtml("dc")}
     <div class="card">
       <div class="card-titulo">Mis locales</div>
-      <div class="card-sub" style="margin-bottom:8px">Tocá un local para corregir sus datos. Para
+      <div class="card-sub" style="margin-bottom:8px">Toque un local para corregir sus datos. Para
         tener MÁS locales hay que pedírselos al superadmin.</div>
       <div id="dc-locales"><div class="cargando">Cargando…</div></div>
     </div>
@@ -1051,7 +1051,7 @@ async function vistaHipodromos() {
 
 // ── Configuración del negocio (Dueño) ──────────────────────────────────────
 // Un solo botón de guardar para toda la pantalla, igual que en la computadora.
-// El nombre de la impresora NO está acá a propósito: depende de la PC de cada caja.
+// El nombre de la impresora NO está aquí a propósito: depende de la PC de cada caja.
 async function vistaConfig() {
   setTitulo("Ajustes del negocio");
   const cont = document.getElementById("contenido");
@@ -1085,10 +1085,10 @@ async function vistaConfig() {
       ${campoHtml("cf-horas", "Horas para cobrar un premio", c.horas_cobro, "number")}
       ${campoHtml("cf-offline", "Minutos de cierre sin internet", c.offline_cierre_minutos, "number")}
       <div class="card-sub">El nombre de la impresora se configura en la computadora de cada caja,
-        no desde acá.</div>
+        no desde aquí.</div>
     </div>
     <div class="card">
-      <div class="card-titulo">🔔 Alertas que querés recibir</div>
+      <div class="card-titulo">🔔 Alertas que desea recibir</div>
       ${c.alertas.map((a, i) => `
         <div style="padding:8px 0; border-bottom:1px solid var(--borde)">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
@@ -1105,8 +1105,8 @@ async function vistaConfig() {
     </div>
     ${c.topes_puestos ? `<div class="card">
       <div class="card-titulo">📊 Topes de pool</div>
-      <div class="card-sub">Tenés <b>${c.topes_puestos}</b> tope(s) puestos y siguen aplicándose.
-        Se configuran desde la computadora: son por hipódromo y por carrera, y acá quedaban
+      <div class="card-sub">Tiene <b>${c.topes_puestos}</b> tope(s) puestos y siguen aplicándose.
+        Se configuran desde la computadora: son por hipódromo y por carrera, y aquí quedaban
         demasiado enredados de usar.</div>
     </div>` : ""}
     <button class="btn btn-verde" id="cf-guardar">💾 GUARDAR TODA LA CONFIGURACIÓN</button>`;
@@ -1141,7 +1141,7 @@ async function vistaConfig() {
 const NOMBRE_SOPORTE = { dueno: "Vos", marce: "Marce (asistente)", soporte: "Equipo StableTrack" };
 
 function htmlChatSoporte(mensajes, deMi) {
-  if (!mensajes.length) return '<div class="vacio">Todavía no hay mensajes. Escribí abajo.</div>';
+  if (!mensajes.length) return '<div class="vacio">Todavía no hay mensajes. Escriba abajo.</div>';
   return mensajes.map(m => {
     const mio = m.de === deMi;
     // Se muestra quién habla en los mensajes ajenos: en el chat del dueño puede
@@ -1162,7 +1162,7 @@ async function vistaSoporte() {
     <div id="sop-estado"></div>
     <div id="sop-chat" class="chat-lista"><div class="cargando">Cargando…</div></div>
     <div class="chat-envio">
-      <input id="sop-texto" placeholder="Escribí tu mensaje…" autocomplete="off">
+      <input id="sop-texto" placeholder="Escriba su mensaje…" autocomplete="off">
       <button class="btn btn-verde" id="sop-enviar" style="width:auto;padding:12px 16px">Enviar</button>
     </div>`;
   async function cargar() {
@@ -1174,7 +1174,7 @@ async function vistaSoporte() {
     // Igual que en la computadora: primero contesta Marce y solo si el dueño lo
     // pide, la conversación pasa a una persona del equipo.
     estado.innerHTML = r.escalado
-      ? '<div class="card"><div class="card-sub">👤 Tu conversación está con el equipo. Te responden por acá.</div></div>'
+      ? '<div class="card"><div class="card-sub">👤 Tu conversación está con el equipo. Te responden por aquí.</div></div>'
       : '<button class="btn btn-gris" id="sop-escalar" style="margin-bottom:10px">🙋 Hablar con una persona</button>';
     document.getElementById("sop-escalar")?.addEventListener("click", async () => {
       try {
@@ -1234,7 +1234,7 @@ async function abrirChatSA(c) {
       <button class="btn btn-verde" id="sac-cerrar" style="flex:1">✓ Dar por resuelta</button>
     </div>
     <div class="card-sub" style="margin-top:6px">Al resolverla, el cliente vuelve a ser atendido
-      por el asistente automático. Si no, todos sus mensajes seguirán llegando acá.</div>
+      por el asistente automático. Si no, todos sus mensajes seguirán llegando aquí.</div>
     <div id="sac-chat" class="chat-lista" style="margin-top:10px"><div class="cargando">Cargando…</div></div>
     <div class="chat-envio">
       <input id="sac-texto" placeholder="Responder…" autocomplete="off">
@@ -1387,7 +1387,7 @@ function formClaveHtml(prefix, titulo = "Cambiar mi contraseña") {
 function leerClaveForm(prefix) {
   const v = (id) => document.getElementById(`${prefix}-${id}`).value;
   const actual = v("actual"), nueva = v("nueva"), repetir = v("repetir");
-  if (!actual) { mostrarError("Escribí tu contraseña actual."); return null; }
+  if (!actual) { mostrarError("Escriba su contraseña actual."); return null; }
   if (nueva.length < 4) { mostrarError("La nueva contraseña debe tener al menos 4 caracteres."); return null; }
   if (nueva !== repetir) { mostrarError("Las dos contraseñas nuevas no coinciden."); return null; }
   return { actual, nueva };
@@ -1509,7 +1509,7 @@ async function abrirDetalleClienteSA(cid, alTerminar) {
     document.getElementById("cli-form-slot").innerHTML = formPagoHtml("cp");
     document.getElementById("cp-guardar").addEventListener("click", async () => {
       const datos = leerPagoForm("cp");
-      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingresá un monto válido."); return; }
+      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
       try {
         await api(`/api/superadmin/clientes/${cid}/pago`, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1605,7 +1605,7 @@ async function vistaSACobranza() {
   cont.innerHTML = `
     ${pendientes.length ? `<div class="card" style="border-color:var(--ambar)">
       <div class="card-titulo">⏳ Liquidaciones pendientes</div>
-      <div class="card-sub" style="margin-bottom:8px">Confirmá la recepción solo si el monto coincide.</div>
+      <div class="card-sub" style="margin-bottom:8px">Confirme la recepción solo si el monto coincide.</div>
       ${pendientes.map(e => `
         <div class="fila">
           <div class="fila-izq">
@@ -1775,7 +1775,7 @@ async function abrirDetalleVendedorSA(vid, v, alTerminar) {
     } catch (err) { mostrarError(err.message); }
   });
   // La plata va del VENDEDOR hacia StableTrack, no al revés: el vendedor le cobra
-  // al cliente y entrega la parte fija. Por eso acá no se le paga a nadie — se
+  // al cliente y entrega la parte fija. Por eso aquí no se le paga a nadie — se
   // confirma lo que entregó, desde la pestaña Cobranza.
   document.getElementById("vd-cobranza").addEventListener("click", () => {
     card.remove();
@@ -1983,7 +1983,7 @@ async function vistaVendResumen() {
     document.getElementById("ve-confirmar").addEventListener("click", async () => {
       const v = (id) => document.getElementById(id).value.trim();
       const monto = Number(v("ve-monto") || 0);
-      if (monto <= 0) { mostrarError("Ingresá el monto liquidado."); return; }
+      if (monto <= 0) { mostrarError("Ingrese el monto liquidado."); return; }
       try {
         await api("/api/vendedor/entregas", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -2006,7 +2006,7 @@ async function vistaVendClientes() {
     const lista = document.getElementById("vc-lista");
     lista.innerHTML = '<div class="cargando">Cargando…</div>';
     const clientes = await api("/api/vendedor/clientes");
-    if (!clientes.length) { lista.innerHTML = '<div class="vacio">Todavía no tenés clientes.</div>'; return; }
+    if (!clientes.length) { lista.innerHTML = '<div class="vacio">Todavía no tiene clientes.</div>'; return; }
     lista.innerHTML = clientes.map(c => `
       <div class="fila" data-cid="${c.id}" style="cursor:pointer">
         <div class="fila-izq">
@@ -2062,7 +2062,7 @@ function abrirFormNuevoClienteVend(alTerminar) {
           num_cajas: Number(v("vnc-num_cajas") || 3), porcentaje: Number(v("vnc-porcentaje") || 5),
         }),
       });
-      alert(`Cliente '${v("vnc-usuario")}' creado y asignado a vos.`);
+      alert(`Cliente '${v("vnc-usuario")}' creado y asignado a usted.`);
       card.remove(); if (alTerminar) alTerminar();
     } catch (err) { mostrarError(err.message); }
   });
@@ -2102,7 +2102,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
     document.getElementById("vd-form-slot").innerHTML = formPagoHtml("vcp");
     document.getElementById("vcp-guardar").addEventListener("click", async () => {
       const datos = leerPagoForm("vcp");
-      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingresá un monto válido."); return; }
+      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
       try {
         await api(`/api/vendedor/clientes/${c.id}/pago`, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -2155,7 +2155,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
         card.remove(); if (alTerminar) alTerminar();
       } catch (err) { mostrarError(err.message); }
     });
-    // A propósito NO hay forma de cambiarle la clave al cliente desde acá — una
+    // A propósito NO hay forma de cambiarle la clave al cliente desde aquí — una
     // vez entregada la cuenta es del cliente (pedido explícito de Danny).
   });
 }
@@ -2293,7 +2293,7 @@ async function vistaVendCuenta() {
           telefono: v("vd-telefono"), email: v("vd-email"), pais: v("vd-pais"),
         }),
       });
-      alert("Tus datos quedaron actualizados.\n\nSi cambiaste el usuario, la próxima vez entrá con el nuevo.");
+      alert("Sus datos quedaron actualizados.\n\nSi cambió el usuario, la próxima vez ingrese con el nuevo.");
     } catch (err) { mostrarError(err.message); }
   });
   document.getElementById("vc-guardar").addEventListener("click", async () => {

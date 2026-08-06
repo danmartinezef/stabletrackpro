@@ -165,16 +165,18 @@ def _verificar_clave_dueno(cliente_id: int, password: str) -> bool:
     return False
 
 
-def _soporte_tg_cfg() -> tuple:
-    """Igual que DueñoApp._soporte_tg_cfg pero sin depender de una instancia GUI."""
+def _soporte_tg_cfg(cliente_id: int = 0) -> tuple:
+    """(token, chat_id) del bot de soporte. El chat es el del ENCARGADO DIRECTO
+    del cliente, igual que en la computadora — se delega al núcleo para que las
+    dos versiones no puedan separarse."""
     tok = core.neg_get(0, "soporte_tg_token", None) or core._cargar_config().get("soporte_tg_token")
-    chat = core.neg_get(0, "soporte_tg_chat_id", None) or core._cargar_config().get("soporte_tg_chat_id")
+    chat = (core.chat_encargado(cliente_id) if cliente_id else None) or core._chat_acciones()
     return (str(tok).strip() if tok else ""), (str(chat).strip() if chat else "")
 
 
 def _soporte_tg_push(cliente_id: int, texto: str):
     """Igual que DueñoApp._soporte_tg_push, sin GUI. Best-effort (nunca lanza)."""
-    tok, chat = _soporte_tg_cfg()
+    tok, chat = _soporte_tg_cfg(cliente_id)
     if not tok or not chat:
         return
     try:
@@ -456,13 +458,14 @@ def dueno_solicitar_eliminacion(datos: TicketAccionIn, u: dict = Depends(solo_du
                f"Carrera {t.get('carrera','')} · {core.formato_monto(t.get('monto',0))} · "
                f"Estado {_estado_ticket(t)} · [enviado desde el móvil]")
     core.crear_solicitud("eliminar_ticket", cid, t.get("codigo", ""), detalle)
-    # Va por el MISMO ruteo que el escritorio (chat de ACCIONES), no al chat único
-    # de antes: las dos versiones tienen que comportarse igual.
+    # Va por el MISMO ruteo que el escritorio: al ENCARGADO DIRECTO del cliente,
+    # no a un chat compartido donde lo ve todo el equipo.
     core.notificar_evento_async("solicitud_eliminar", "🗑 SOLICITUD DE ELIMINACIÓN DE TICKET",
                                 cid, detalle)
-    tok, chat = _soporte_tg_cfg()
+    tok, chat = _soporte_tg_cfg(cid)
+    _, _, quien = core.encargado_de_cliente(cid, cli)
     _log_accion_dueno(cid, "SOLICITUD ELIMINACION (móvil)", t, 0)
-    return {"ok": True, "mensaje": "Tu solicitud quedó registrada para el superadmin"
+    return {"ok": True, "mensaje": f"Tu solicitud quedó registrada para {quien}"
             + (" y le avisamos por Telegram." if (tok and chat) else ".")}
 
 
@@ -938,7 +941,7 @@ def dueno_cambiar_clave(datos: ClaveIn, u: dict = Depends(solo_dueno)):
 def _local_del_dueno(cid: int, lid: int):
     l = next((x for x in core.listar_locales(cid) if x["id"] == lid), None)
     if not l:
-        raise HTTPException(403, "Ese local no es tuyo.")
+        raise HTTPException(403, "Ese local no le pertenece.")
     return l
 
 
@@ -985,11 +988,11 @@ def dueno_crear_cajero(datos: CajeroCrearIn, u: dict = Depends(solo_dueno)):
              if isinstance(d, dict) and d.get("local_id") == lid)
     if ya >= limite:
         raise HTTPException(400, f"Ese local ya tiene sus {limite} cajeros. "
-                                 "Pídele más al superadmin o desactiva uno.")
+                                 "Pida más al superadmin o desactive uno.")
     login = core.crear_cajero(cid, datos.nombre.strip(), datos.password,
                               local_id=lid, usuario_login=datos.usuario_login.strip() or None)
     if not login:
-        raise HTTPException(400, "Ese usuario de acceso ya está tomado. Probá con otro.")
+        raise HTTPException(400, "Ese usuario de acceso ya está tomado. Pruebe con otro.")
     _log_accion_dueno(cid, "CREAR CAJERO (móvil)", f"[{login}] {datos.nombre}")
     return {"ok": True, "login": login}
 
@@ -1174,19 +1177,19 @@ def dueno_enviar_soporte(datos: MensajeIn, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
     texto = datos.texto.strip()
     if not texto:
-        raise HTTPException(400, "Escribí un mensaje.")
+        raise HTTPException(400, "Escriba un mensaje.")
     escalado = core.soporte_escalado(cid)
     core.crear_mensaje_soporte(cid, "dueno", texto)
     if escalado:
         core.crear_mensaje_soporte(cid, "soporte",
-            "Tu mensaje ya está con nuestro equipo. En breve te responden aquí mismo, "
-            "gracias por tu paciencia.")
+            "Su mensaje ya está con nuestro equipo. En breve le responden aquí mismo, "
+            "gracias por su paciencia.")
         core.notificar_evento_async("soporte_escalado", "💬 Mensaje de soporte (desde el teléfono)",
                                     cid, texto)
     else:
         resp = core._marce_responder(texto, core._marce_tema(texto) or "")
         core.crear_mensaje_soporte(cid, "marce", resp or
-            "No tengo una respuesta para eso. Tocá «Hablar con una persona» para que el "
+            "No tengo una respuesta para eso. Toque «Hablar con una persona» para que el "
             "equipo te ayude directamente.")
     return {"ok": True}
 
@@ -1199,11 +1202,11 @@ def dueno_escalar_soporte(u: dict = Depends(solo_dueno)):
         return {"ok": True, "ya_estaba": True}
     core.escalar_soporte(cid)
     core.crear_mensaje_soporte(cid, "marce",
-        "¡Listo! Te conecté con el equipo 👤. Escribiles tu consulta por acá y te responden "
+        "¡Listo! Te conecté con el equipo 👤. Escríbanos su consulta por aquí y le responden "
         "lo antes posible.")
     core.notificar_evento_async("soporte_escalado",
                                 "🙋 El cliente pidió hablar con una PERSONA",
-                                cid, "Revisá el chat de soporte.")
+                                cid, "Revise el chat de soporte.")
     return {"ok": True}
 
 
@@ -1228,7 +1231,7 @@ def sa_soporte_chat(cid: int, u: dict = Depends(solo_superadmin)):
 def sa_soporte_responder(cid: int, datos: MensajeIn, u: dict = Depends(solo_superadmin)):
     texto = datos.texto.strip()
     if not texto:
-        raise HTTPException(400, "Escribí un mensaje.")
+        raise HTTPException(400, "Escriba un mensaje.")
     core.crear_mensaje_soporte(cid, "soporte", texto)
     return {"ok": True}
 
@@ -1246,8 +1249,8 @@ def sa_soporte_cerrar(cid: int, u: dict = Depends(solo_superadmin)):
     core.desescalar_soporte(cid)
     core.borrar_mensajes_soporte(cid)
     core.crear_mensaje_soporte(cid, "marce",
-        "Damos por resuelta la consulta anterior. Si necesitás algo más, escribime "
-        "por acá y te ayudo.")
+        "Damos por resuelta la consulta anterior. Si necesita algo más, escribime "
+        "por aquí y te ayudo.")
     return {"ok": True}
 
 
@@ -1773,7 +1776,7 @@ def vend_declarar_entrega(datos: EntregaIn, u: dict = Depends(solo_vendedor)):
     """El vendedor avisa que ya le entregó su parte a StableTrack. Queda pendiente
     hasta que el superadmin lo confirme."""
     if datos.monto <= 0:
-        raise HTTPException(400, "El monto tiene que ser mayor que cero.")
+        raise HTTPException(400, "El monto debe ser mayor que cero.")
     eid = core.declarar_entrega(u["vendedor_id"], datos.monto,
                                 datos.medio_pago.strip(), datos.nota.strip())
     if not eid:
@@ -1822,7 +1825,7 @@ def vend_editar_cuenta(datos: VendCuentaIn, u: dict = Depends(solo_vendedor)):
     if not usuario:
         raise HTTPException(400, "El usuario no puede quedar vacío.")
     if usuario.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
-        raise HTTPException(400, "Ese usuario está reservado. Elegí otro.")
+        raise HTTPException(400, "Ese usuario está reservado. Elija otro.")
     ok, motivo = core.actualizar_vendedor(u["vendedor_id"], **campos)
     if not ok:
         raise HTTPException(400, motivo or "No se pudo guardar.")
@@ -1841,7 +1844,7 @@ def vend_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
     mis_clientes = {c["id"]: (c.get("nombre_negocio") or c.get("usuario") or "—")
                     for c in core.clientes_de_vendedor(vid)}
     if cliente_id and cliente_id not in mis_clientes:
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     out = []
     ids = [cliente_id] if cliente_id else list(mis_clientes.keys())
     for cid in ids:
@@ -1891,7 +1894,7 @@ def vend_cliente_locales(cid: int, u: dict = Depends(solo_vendedor)):
     igual que el desplegable del escritorio — así el vendedor ve el negocio local
     por local y no solo el total del cliente."""
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     cli = next((c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid), None)
     pct = float((cli or {}).get("porcentaje", 0) or 0)
     import sqlite3
@@ -1920,7 +1923,7 @@ def _local_del_vendedor(vid: int, lid: int):
         for l in core.listar_locales(c["id"]):
             if l["id"] == lid:
                 return c["id"], l
-    raise HTTPException(403, "Ese local no es de un cliente tuyo.")
+    raise HTTPException(403, "Ese local no pertenece a un cliente suyo.")
 
 
 @app.put("/api/vendedor/locales/{lid}")
@@ -1951,7 +1954,7 @@ def vend_generar_codigo(cid: int, u: dict = Depends(solo_vendedor)):
     """Mismo criterio que Superadmin: el código es siempre el mismo mientras el
     cliente ya tenga uno — solo se genera nuevo si todavía no tiene ninguno."""
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     cli = next(c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid)
     info = core.codigo_de_cliente(cid)
     if info and info.get("codigo"):
@@ -1966,7 +1969,7 @@ def vend_generar_codigo(cid: int, u: dict = Depends(solo_vendedor)):
 @app.post("/api/vendedor/clientes/{cid}/pago")
 def vend_pago_cliente(cid: int, datos: PagoIn, u: dict = Depends(solo_vendedor)):
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     if datos.monto <= 0:
         raise HTTPException(400, "El monto debe ser mayor a 0.")
     core.registrar_pago(cid, datos.monto, periodo=datos.periodo, nota=datos.nota, fecha=datos.fecha or None, medio_pago=datos.medio_pago, registrado_por="vendedor_movil")
@@ -1976,7 +1979,7 @@ def vend_pago_cliente(cid: int, datos: PagoIn, u: dict = Depends(solo_vendedor))
 @app.get("/api/vendedor/clientes/{cid}/comisiones")
 def vend_comisiones(cid: int, u: dict = Depends(solo_vendedor)):
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     cli = next(c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid)
     tickets = [t for t in core.load_tickets(cid) if not t.get("anulado")]
     apostado = sum(t.get("monto", 0) for t in tickets)
@@ -2004,7 +2007,7 @@ class VendClienteEditarIn(BaseModel):
 @app.put("/api/vendedor/clientes/{cid}")
 def vend_editar_cliente(cid: int, datos: VendClienteEditarIn, u: dict = Depends(solo_vendedor)):
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
     ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
     if not ok:
@@ -2021,7 +2024,7 @@ def vend_editar_cliente(cid: int, datos: VendClienteEditarIn, u: dict = Depends(
 @app.post("/api/vendedor/clientes/{cid}/habilitado")
 def vend_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_vendedor)):
     if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no es tuyo.")
+        raise HTTPException(403, "Ese cliente no le pertenece.")
     core.set_cliente_habilitado(cid, datos.habilitado)
     return {"ok": True}
 

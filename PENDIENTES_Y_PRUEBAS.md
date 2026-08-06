@@ -984,3 +984,34 @@ Es un buen recordatorio: **compilar no es probar**.
 
 ## Confirmación: alcance de la tabla ya estaba correcto
 Danny aclaró que en Superadmin el arreglo debía ser SOLO alternar colores de fila (nada más), y en Vendedor todo lo demás (botones en 2 líneas, clic en cliente, etc.). Revisado: así quedó aplicado — en Superadmin únicamente se tocó el color de fila y el grosor del separador, sin tocar botones ni estructura (que ya estaban bien ahí).
+
+## 2026-08-06 — Control de dinero por jerarquía, ruteo por encargado y lag del Dueño
+
+### Arreglado y verificado
+- **Lag del perfil Dueño (regresión).** `_listar_procesos_cmdline()` levanta PowerShell
+  (~0,7 s medidos, más en máquina cargada). Se llamaba SIN hilo al abrir el perfil y
+  hasta 3 veces seguidas en el watchdog cada 20 s. Ahora se cachea 15 s y el arranque
+  de daemons va en hilo aparte. Arranque de DueñoApp: **1,77 s → 0,69 s**.
+- **Tarjeta de impresora vacía.** La explicación vivía solo dentro de la rama
+  "hay impresoras": si Windows no reportaba ninguna, la tarjeta quedaba muda. Ahora
+  el texto se muestra siempre y las consultas van en try. Probado forzando 0 impresoras.
+- **Soporte y solicitudes → SOLO al encargado directo.** Antes todo caía en un chat
+  compartido del equipo. Nuevo `encargado_de_cliente()` / `chat_encargado()`:
+  vendedor → admin → superadmin. Aplicado en escritorio Y móvil.
+- **`RUTEO_NOTIFICACIONES` con destinos por nombre** en vez de tuplas de 4 booleanos.
+
+### Núcleo nuevo (lo leen las dos versiones)
+- `clientes_visibles(rol, actor_id)` — alcance único: superadmin todo, admin lo suyo
+  y lo de sus vendedores, vendedor solo lo suyo.
+- `cuenta_de(rol, actor_id)` — gano / debo (y a quién) / por cobrar.
+- `desglose_local(cliente_id, local_id)` — producción y pago por local.
+- `dia_cobro` también por LOCAL (migración aditiva).
+- `avisar_cobros_manana()` reescrita: avisa al encargado, con monto y a quién.
+
+### FALTA (nada de esto está en pantalla todavía)
+1. **Perfil Vendedor** — Danny insiste en que está mal. El núcleo ya da los números
+   correctos; faltan las pantallas.
+2. Perfil Admin (escritorio y móvil).
+3. Panel de cobranza del Superadmin: qué debe entregar cada Vendedor y cada Admin.
+4. Día de cobro en el formulario de cliente Y de local, en ambas versiones.
+5. Enganchar `avisar_cobros_manana()` — está escrita pero NADIE la llama.
