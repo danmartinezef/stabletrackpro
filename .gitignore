@@ -1,0 +1,59 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Qué NO se guarda en el historial y por qué.
+# El historial guarda el CÓDIGO del programa. Los datos del negocio y los
+# archivos que el programa crea solo mientras corre quedan afuera.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Entornos de Python y librerías: pesan cientos de MB y se vuelven a instalar
+# solos con pip. No son código tuyo.
+.venv/
+.venv-1/
+.venv-2/
+__pycache__/
+*.pyc
+*.pyo
+
+# Interfaz web experimental y salida de graphify: 400 MB entre las dos.
+ui/
+graphify-out/
+node_modules/
+
+# Resultados de empaquetar el instalador: se regeneran al compilar.
+build/
+dist/
+Instalador/
+*.exe
+
+# ─── DATOS DEL NEGOCIO ───────────────────────────────────────────────────────
+# La base tiene los tickets, clientes y plata de verdad. NO va al historial:
+# son 6 MB que cambian a cada rato, y el historial de código no es un sistema
+# de respaldo de datos. La base necesita SU PROPIO respaldo.
+stabletrack.db
+stabletrack.db.*
+*.db-journal
+*.db-wal
+
+# ─── ARCHIVOS CON CLAVES ─────────────────────────────────────────────────────
+# config.json guarda claves de cajeros y la licencia. Nunca al historial.
+config.json
+.superadmin_flags.json
+device_id.txt
+
+# Conversaciones de soporte: son datos de clientes.
+soporte_chat_*.json
+
+# ─── ESTADO QUE EL PROGRAMA CREA MIENTRAS CORRE ──────────────────────────────
+# Cambian a cada minuto y no aportan nada al historial.
+*.log
+*.hb
+*.lock
+stake_latido.json
+stake_cerradas.json
+stake_diag_resultado.json
+twinspires_off.json
+multi_fuente_off.json
+carreras_suspendidas.json
+cierres_locales.json
+cierres_manuales.json
+alertas_fuentes_caidas.json
+Tickets/

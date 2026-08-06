@@ -1,0 +1,13 @@
+{
+  "name": "StableTrack Pro",
+  "short_name": "StableTrack",
+  "description": "StableTrack Pro — Dueño, Superadmin y Vendedor",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

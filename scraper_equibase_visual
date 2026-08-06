@@ -1,0 +1,229 @@
+"""
+SCRAPER VISUAL DE EQUIBASE - USA/CANADÁ
+Muestra en pantalla toda la información que estamos extrayendo
+"""
+
+import requests
+from bs4 import BeautifulSoup
+import webbrowser
+import os
+from datetime import datetime
+
+def obtener_y_mostrar_equibase():
+    """Obtiene Equibase y muestra la información en el navegador."""
+    
+    print("=" * 70)
+    print("🏇 SCRAPER VISUAL DE EQUIBASE - USA/CANADÁ")
+    print("=" * 70)
+    print("📡 Obteniendo datos de Equibase...")
+    
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    
+    try:
+        # URL de entradas de Equibase
+        url = "https://www.equibase.com/entries/"
+        response = requests.get(url, headers=headers, timeout=15)
+        
+        if response.status_code == 200:
+            print(f"✅ Conexión exitosa ({len(response.text)} caracteres)")
+            
+            # Guardar el HTML original
+            with open("equibase_original.html", "w", encoding="utf-8") as f:
+                f.write(response.text)
+            print("💾 HTML original guardado en equibase_original.html")
+            
+            # Parsear y mostrar
+            soup = BeautifulSoup(response.text, 'html.parser')
+            
+            # Generar HTML visual
+            html_visual = generar_html_visual(soup)
+            
+            # Guardar HTML visual
+            with open("equibase_visual.html", "w", encoding="utf-8") as f:
+                f.write(html_visual)
+            print("💾 HTML visual guardado en equibase_visual.html")
+            
+            # Abrir en navegador
+            ruta_completa = os.path.abspath("equibase_visual.html")
+            webbrowser.open(f"file://{ruta_completa}")
+            print(f"🌐 Abriendo en navegador: {ruta_completa}")
+            
+            # Mostrar resumen en consola
+            mostrar_resumen(soup)
+            
+        else:
+            print(f"❌ Error: {response.status_code}")
+            
+    except Exception as e:
+        print(f"❌ Error: {e}")
+
+
+def generar_html_visual(soup):
+    """Genera un HTML visual con los datos extraídos."""
+    
+    html = """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <title>Equibase - Carreras USA/CANADÁ</title>
+        <style>
+            body { font-family: Arial; margin: 20px; background: #f5f5f5; }
+            h1 { color: #1a3a5c; border-bottom: 3px solid #1a3a5c; }
+            .track { background: white; margin: 15px 0; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+            .track-name { font-size: 20px; font-weight: bold; color: #1a3a5c; }
+            .race { margin: 10px 0 10px 20px; padding: 10px; background: #f9f9f9; border-left: 4px solid #1a3a5c; }
+            .race-number { font-weight: bold; color: #c0392b; }
+            .horse { margin: 5px 0 5px 20px; padding: 5px; border-bottom: 1px solid #eee; }
+            .horse-number { display: inline-block; width: 30px; font-weight: bold; color: #2980b9; }
+            .horse-name { font-weight: bold; }
+            .horse-odds { color: #27ae60; }
+            .horse-jockey { color: #8e44ad; }
+            .horse-trainer { color: #e67e22; }
+            .info { color: #7f8c8d; font-size: 12px; margin-top: 5px; }
+    """
+    
+    # Buscar todos los tracks
+    tracks = soup.find_all('div', class_=lambda x: x and ('track' in x.lower() or 'entry' in x.lower()))
+    
+    if not tracks:
+        # Intentar con tablas
+        tracks = soup.find_all('table', class_=lambda x: x and ('track' in x.lower() or 'entry' in x.lower()))
+    
+    if not tracks:
+        html += """
+        <div class="track">
+            <div class="track-name">⚠️ No se encontraron tracks</div>
+            <p>El HTML de Equibase puede haber cambiado. Revisa equibase_original.html</p>
+            <div class="info">
+                <p>Primeros 500 caracteres del HTML:</p>
+                <pre style="background:#eee;padding:10px;font-size:11px;overflow:auto;">"""
+        html += str(soup)[:2000]
+        html += """</pre></div></div>"""
+    else:
+        for track in tracks[:10]:  # Limitar a 10 tracks
+            track_name = "Desconocido"
+            name_elem = track.find('h2') or track.find('h3') or track.find('strong')
+            if name_elem:
+                track_name = name_elem.text.strip()
+            
+            html += f'<div class="track">'
+            html += f'<div class="track-name">🏇 {track_name}</div>'
+            
+            # Buscar carreras
+            races = track.find_all('div', class_=lambda x: x and ('race' in x.lower() if x else False))
+            if not races:
+                races = track.find_all('tr', class_=lambda x: x and ('race' in x.lower() if x else False))
+            
+            if not races:
+                html += '<div class="info">⚠️ No se encontraron carreras en este track</div>'
+            else:
+                for race in races[:8]:  # Limitar a 8 carreras
+                    race_num = "?"
+                    num_elem = race.find('span', class_=lambda x: x and ('num' in x.lower() or 'number' in x.lower()) if x else False)
+                    if num_elem:
+                        race_num = num_elem.text.strip()
+                    else:
+                        num_match = re.search(r'Race\s*#?\s*(\d+)', race.text)
+                        if num_match:
+                            race_num = num_match.group(1)
+                    
+                    html += f'<div class="race">'
+                    html += f'<div class="race-number">🏁 Carrera #{race_num}</div>'
+                    
+                    # Buscar caballos
+                    horses = race.find_all('div', class_=lambda x: x and ('horse' in x.lower() or 'runner' in x.lower()) if x else False)
+                    if not horses:
+                        horses = race.find_all('tr', class_=lambda x: x and ('horse' in x.lower() or 'runner' in x.lower()) if x else False)
+                    
+                    if not horses:
+                        html += '<div class="info">⚠️ No se encontraron caballos en esta carrera</div>'
+                    else:
+                        for horse in horses[:12]:  # Limitar a 12 caballos
+                            # Número
+                            num = "?"
+                            num_elem = horse.find('span', class_=lambda x: x and ('num' in x.lower() or 'number' in x.lower()) if x else False)
+                            if num_elem:
+                                num = num_elem.text.strip()
+                            
+                            # Nombre
+                            name = "?"
+                            name_elem = horse.find('span', class_=lambda x: x and ('name' in x.lower() or 'horse' in x.lower()) if x else False)
+                            if name_elem:
+                                name = name_elem.text.strip()
+                            else:
+                                link = horse.find('a')
+                                if link:
+                                    name = link.text.strip()
+                            
+                            # Odds
+                            odds = "?"
+                            odds_elem = horse.find('span', class_=lambda x: x and ('odds' in x.lower() or 'price' in x.lower()) if x else False)
+                            if odds_elem:
+                                odds = odds_elem.text.strip()
+                            
+                            # Jinete
+                            jockey = "?"
+                            jockey_elem = horse.find('span', class_=lambda x: x and ('jockey' in x.lower() or 'rider' in x.lower()) if x else False)
+                            if jockey_elem:
+                                jockey = jockey_elem.text.strip()
+                            
+                            # Entrenador
+                            trainer = "?"
+                            trainer_elem = horse.find('span', class_=lambda x: x and ('trainer' in x.lower()) if x else False)
+                            if trainer_elem:
+                                trainer = trainer_elem.text.strip()
+                            
+                            html += f'''
+                            <div class="horse">
+                                <span class="horse-number">#{num}</span>
+                                <span class="horse-name">{name}</span>
+                                <span class="horse-odds">Odds: {odds}</span>
+                                <span class="horse-jockey">👤 {jockey}</span>
+                                <span class="horse-trainer">🏋️ {trainer}</span>
+                            </div>'''
+                    
+                    html += '</div>'
+            
+            html += '</div>'
+    
+    html += """
+    </body>
+    </html>
+    """
+    
+    return html
+
+
+def mostrar_resumen(soup):
+    """Muestra un resumen en consola."""
+    print("\n" + "=" * 70)
+    print("📊 RESUMEN DE EQUIBASE")
+    print("=" * 70)
+    
+    # Buscar títulos
+    titles = soup.find_all('h2') + soup.find_all('h3') + soup.find_all('strong')
+    
+    tracks_encontrados = []
+    for t in titles:
+        texto = t.text.strip()
+        if texto and len(texto) > 3:
+            tracks_encontrados.append(texto)
+    
+    if tracks_encontrados:
+        print(f"🏇 Hipódromos encontrados:")
+        for i, track in enumerate(tracks_encontrados[:15], 1):
+            print(f"   {i}. {track}")
+        if len(tracks_encontrados) > 15:
+            print(f"   ... y {len(tracks_encontrados) - 15} más")
+    else:
+        print("⚠️ No se encontraron hipódromos en el HTML")
+        print("💡 Sugerencia: Abre equibase_original.html para ver el HTML original")
+
+
+if __name__ == "__main__":
+    import re  # Asegurar que re está importado
+    obtener_y_mostrar_equibase()

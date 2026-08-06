@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>StableTrack Pro</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <div id="app">
+
+    <!-- ── LOGIN ── -->
+    <div id="pantalla-login">
+      <div class="login-logo">🏇</div>
+      <div class="login-titulo">StableTrack Pro</div>
+      <div class="login-sub">Dueño · Superadmin · Vendedor</div>
+      <form class="login-form" id="form-login">
+        <div class="campo">
+          <label>Usuario</label>
+          <input type="text" id="in-usuario" autocomplete="username" autocapitalize="none" required>
+        </div>
+        <div class="campo">
+          <label>Contraseña</label>
+          <div class="campo-clave-envoltura">
+            <input type="password" id="in-password" autocomplete="current-password"
+                   autocapitalize="off" autocorrect="off" spellcheck="false" required>
+            <button type="button" id="btn-ver-clave" class="btn-ojo" aria-label="Mostrar contraseña">👁</button>
+          </div>
+        </div>
+        <button type="submit" class="btn">Entrar</button>
+        <div class="error-msg" id="login-error"></div>
+      </form>
+    </div>
+
+    <!-- ── APP (tras login) ── -->
+    <div id="pantalla-app" class="oculto" style="display:flex; flex-direction:column; height:100%;">
+      <div id="barra-superior">
+        <div>
+          <div id="titulo-vista">—</div>
+          <div id="sub-vista"></div>
+        </div>
+        <button id="btn-salir" title="Cerrar sesión">⏻</button>
+      </div>
+
+      <div id="contenido">
+        <div class="cargando">Cargando…</div>
+      </div>
+
+      <div id="barra-inferior"></div>
+    </div>
+
+    <!-- ── MODAL genérico (confirmar / pedir clave) ── -->
+    <div id="modal-overlay" class="oculto">
+      <div id="modal-caja">
+        <div id="modal-titulo"></div>
+        <div id="modal-texto"></div>
+        <div id="modal-campo-clave" class="campo oculto">
+          <label id="modal-clave-label">Tu contraseña</label>
+          <div class="campo-clave-envoltura">
+            <input type="password" id="modal-clave" autocomplete="current-password"
+                   autocapitalize="off" autocorrect="off" spellcheck="false">
+            <button type="button" id="modal-btn-ver-clave" class="btn-ojo" aria-label="Mostrar contraseña">👁</button>
+          </div>
+        </div>
+        <div id="modal-error" class="error-msg"></div>
+        <div id="modal-botones">
+          <button type="button" id="modal-btn-cancelar" class="btn btn-secundario">Cancelar</button>
+          <button type="button" id="modal-btn-ok" class="btn">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

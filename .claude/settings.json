@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep *)",
+      "Bash(find *)",
+      "PowerShell(Get-ChildItem *)",
+      "PowerShell(Get-Command *)",
+      "PowerShell(Test-Path *)",
+      "PowerShell(& \"C:\\Users\\ASUS\\AppData\\Local\\Programs\\Python\\Python314\\python.exe\" -m py_compile *)"
+    ]
+  }
+}

@@ -1,0 +1,2095 @@
+# -*- coding: utf-8 -*-
+"""
+StableTrack Pro — Servidor móvil (API)
+=======================================
+API que le da servicio a la app web para teléfono (carpeta mobile/static).
+NO reemplaza al programa de escritorio: lee y escribe la MISMA base de datos
+(stabletrack.db), reusando directamente las funciones de negocio que ya están
+en StableTrackPro.py (cálculo de deuda, listados, autenticación, etc.) — así
+no se duplica ni se reinventa ninguna lógica ya probada.
+
+Perfiles con acceso: Dueño, Superadmin, Vendedor.
+El perfil Cajero NO tiene acceso — a propósito, nunca se intenta autenticar
+un cajero acá (ver /api/auth/login).
+
+Por ahora corre en esta misma PC (no hay VPS todavía). Para probarlo desde el
+celular, ambos deben estar en la misma red WiFi, y hay que usar la IP local
+de esta PC en vez de "localhost" (ver el mensaje que imprime al arrancar).
+"""
+import os
+import re
+import sys
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
+
+from fastapi import FastAPI, HTTPException, Depends, Header, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from jose import jwt, JWTError
+
+# ── Config del servidor ──────────────────────────────────────────────────────
+SECRET_KEY = os.environ.get("STABLETRACK_MOBILE_SECRET", "cambia-esto-en-produccion-" + "x" * 20)
+ALGORITHM = "HS256"
+TOKEN_HORAS = 24 * 14  # 2 semanas — un dueño no debería tener que loguearse todo el tiempo en su telefono
+
+app = FastAPI(title="StableTrack Pro — Móvil")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # dentro de la red local; se acota cuando haya VPS con dominio propio
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def _sin_cache(request, call_next):
+    """El navegador del celular (sobre todo Safari/Chrome iOS) cachea agresivo
+    los .html/.css/.js estáticos — si no se apaga eso, cada vez que se actualiza
+    la app el celular puede seguir mostrando una versión vieja hasta que el
+    usuario borre caché a mano. Con esto, siempre pide la versión más nueva."""
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+core.init_db()  # asegura que la base tenga todas las migraciones al día
+
+
+# ── Autenticación ────────────────────────────────────────────────────────────
+class LoginIn(BaseModel):
+    usuario: str
+    password: str
+
+
+def _crear_token(payload: dict) -> str:
+    data = payload.copy()
+    data["exp"] = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HORAS)
+    return jwt.encode(data, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def _leer_token(authorization: Optional[str]) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Sin sesión — iniciá sesión de nuevo.")
+    token = authorization.split(" ", 1)[1]
+    try:
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        raise HTTPException(401, "Sesión vencida o inválida — iniciá sesión de nuevo.")
+
+
+def usuario_actual(authorization: Optional[str] = Header(None)) -> dict:
+    return _leer_token(authorization)
+
+
+def solo_dueno(u: dict = Depends(usuario_actual)) -> dict:
+    if u.get("rol") != "dueño":
+        raise HTTPException(403, "Esta sección es solo para el perfil Dueño.")
+    return u
+
+
+def solo_superadmin(u: dict = Depends(usuario_actual)) -> dict:
+    if u.get("rol") != "superadmin":
+        raise HTTPException(403, "Esta sección es solo para el Superadmin.")
+    return u
+
+
+def solo_vendedor(u: dict = Depends(usuario_actual)) -> dict:
+    if u.get("rol") != "vendedor":
+        raise HTTPException(403, "Esta sección es solo para el perfil Vendedor.")
+    return u
+
+
+@app.post("/api/auth/login")
+def login(datos: LoginIn):
+    u, p = datos.usuario.strip(), datos.password
+    if not u:
+        raise HTTPException(400, "Falta el usuario.")
+
+    # 1) Superadmin — comparación de usuario SIN distinguir mayúsculas: en el
+    #    teclado del celular es fácil escribir "superadmin" en vez de
+    #    "SUPERADMIN" (el campo usa autocapitalize="none" a propósito para no
+    #    estorbar a los demás usuarios). El escritorio exige mayúsculas exactas
+    #    porque ahí es costumbre del usuario, pero acá conviene ser tolerante.
+    if u.upper() == core.SUPER_ADMIN["usuario"].upper():
+        if core._verificar_password_superadmin(p):
+            token = _crear_token({"sub": core.SUPER_ADMIN["usuario"], "rol": "superadmin",
+                                  "nombre": "Super Administrador"})
+            return {"token": token, "rol": "superadmin", "nombre": "Super Administrador"}
+        raise HTTPException(401, "Contraseña incorrecta.")
+
+    # 2) Dueño
+    cli = core.autenticar_cliente(u, p)
+    if cli is not None:
+        if cli.get("_deshabilitado"):
+            raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
+        token = _crear_token({"sub": u, "rol": "dueño", "cliente_id": cli["cliente_id"],
+                              "nombre": cli.get("nombre") or "Propietario"})
+        return {"token": token, "rol": "dueño", "nombre": cli.get("nombre") or "Propietario",
+                "nombre_negocio": cli.get("nombre_negocio") or ""}
+
+    # 3) Vendedor (NO se intenta cajero nunca — a propósito, el celular no es para cajeros)
+    vend = core.autenticar_vendedor(u, p)
+    if vend is not None:
+        if vend.get("_deshabilitado"):
+            raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
+        token = _crear_token({"sub": u, "rol": "vendedor", "vendedor_id": vend["vendedor_id"],
+                              "nombre": vend.get("nombre") or u})
+        return {"token": token, "rol": "vendedor", "nombre": vend.get("nombre") or u}
+
+    raise HTTPException(401, "Usuario o contraseña incorrectos.")
+
+
+# ── Helpers compartidos ───────────────────────────────────────────────────────
+def _verificar_clave_dueno(cliente_id: int, password: str) -> bool:
+    """Mismo chequeo que el escritorio (_pedir_clave_dueno): valida la clave del
+    dueño contra la DB y migra una clave vieja sin hashear si corresponde."""
+    import sqlite3
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        row = conn.execute("SELECT password FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        conn.close()
+    except Exception:
+        row = None
+    real = row[0] if row else None
+    if real is None or not password:
+        return False
+    if core._verificar_password(password, real):
+        if core._password_necesita_migrar(real):
+            core.actualizar_cliente(cliente_id, password=password)
+        return True
+    return False
+
+
+def _soporte_tg_cfg() -> tuple:
+    """Igual que DueñoApp._soporte_tg_cfg pero sin depender de una instancia GUI."""
+    tok = core.neg_get(0, "soporte_tg_token", None) or core._cargar_config().get("soporte_tg_token")
+    chat = core.neg_get(0, "soporte_tg_chat_id", None) or core._cargar_config().get("soporte_tg_chat_id")
+    return (str(tok).strip() if tok else ""), (str(chat).strip() if chat else "")
+
+
+def _soporte_tg_push(cliente_id: int, texto: str):
+    """Igual que DueñoApp._soporte_tg_push, sin GUI. Best-effort (nunca lanza)."""
+    tok, chat = _soporte_tg_cfg()
+    if not tok or not chat:
+        return
+    try:
+        import urllib.request, urllib.parse
+        cli = next((c for c in core.listar_clientes() if c["id"] == cliente_id), {}) or {}
+        negocio = cli.get("nombre_negocio") or cli.get("usuario") or "Dueño"
+        prefijo = f"💬 {negocio} (cliente {cliente_id}):\n"
+        data = urllib.parse.urlencode({"chat_id": chat, "text": prefijo + texto}).encode()
+        req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
+        urllib.request.urlopen(req, timeout=15)
+    except Exception:
+        pass
+
+
+def _alerta_tg_push(cliente_id: int, texto: str):
+    """Alerta al Telegram DEL DUEÑO. Si no lo conectó, no se manda a ningún lado:
+    se queda en su app. Antes caía al chat del equipo como respaldo y eso volcaba
+    la operación diaria del cliente en el chat del proveedor. Reusa el ruteo del
+    escritorio para que las dos versiones decidan exactamente igual."""
+    core._alerta_tg_push(cliente_id, texto)
+
+
+def _log_accion_dueno(cliente_id: int, accion: str, ticket=None, monto=None):
+    """Igual que DueñoApp._log_accion_dueno, sin GUI (auditoría + Telegram).
+
+    `ticket` puede ser el dict de un ticket (acciones sobre tickets/carreras) o un
+    texto suelto: las acciones de configuración —cajeros, locales, topes, alertas—
+    no tienen ticket que referenciar y solo necesitan describirse.
+    """
+    if isinstance(ticket, dict):
+        detalle = f"{accion} · {ticket.get('codigo', '')} (id {ticket.get('id', '')})"
+    elif ticket:
+        detalle = f"{accion} · {ticket}"
+    else:
+        detalle = accion
+    if monto is not None:
+        detalle += f" · {core.formato_monto(monto)}"
+    try:
+        with open(os.path.join(core._DIR, "acciones_dueno.log"), "a", encoding="utf-8") as f:
+            f.write(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] cliente={cliente_id} · MÓVIL · {detalle}\n")
+    except Exception:
+        pass
+    import threading
+    threading.Thread(target=_alerta_tg_push, args=(cliente_id, f"📱 {detalle}"), daemon=True).start()
+
+
+def _estado_ticket(t: dict) -> str:
+    """Mismo vocabulario de 8 estados que _estado_ticket_display en el escritorio."""
+    if t.get("anulado"):
+        return "Anulado"
+    if t.get("cobrado"):
+        return "Cobrado"
+    r = t.get("resultado", "pendiente")
+    return {"reembolso": "Reembolso", "suspendida": "Suspendida", "vencido": "Vencido",
+            "ganador": "Pendiente", "perdedor": "Perdedor"}.get(r, "Abierto")
+
+
+def _fmt(v) -> str:
+    return core.formato_monto(v or 0)
+
+
+# ── DUEÑO ─────────────────────────────────────────────────────────────────────
+@app.get("/api/dueno/resumen")
+def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    tickets = core.load_tickets(cid)
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    hoy_t = [t for t in tickets if t.get("fecha", "").startswith(hoy)]
+    activos = [t for t in hoy_t if not t.get("anulado")]
+    apostado = sum(t.get("monto", 0) for t in activos)
+    pagado = sum(t.get("premio", 0) for t in activos if t.get("cobrado"))
+    deuda = core.calcular_deuda_cliente(cid)
+    vencidos_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "vencido")
+    reembolso_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "reembolso")
+    monto_reembolso_hoy = sum(t.get("monto", 0) for t in hoy_t
+                              if not t.get("anulado") and t.get("resultado") == "reembolso")
+    return {
+        "emitidos_hoy": len(hoy_t),
+        "anulados_hoy": sum(1 for t in hoy_t if t.get("anulado")),
+        "vencidos_hoy": vencidos_hoy,
+        "reembolso_hoy": reembolso_hoy, "reembolso_hoy_fmt": _fmt(monto_reembolso_hoy),
+        "apostado_hoy": apostado, "apostado_hoy_fmt": _fmt(apostado),
+        "pagado_hoy": pagado, "pagado_hoy_fmt": _fmt(pagado),
+        "utilidad_hoy": apostado - pagado, "utilidad_hoy_fmt": _fmt(apostado - pagado),
+        "deuda": deuda, "deuda_fmt": _fmt(deuda),
+    }
+
+
+@app.get("/api/dueno/locales")
+def dueno_locales(u: dict = Depends(solo_dueno)):
+    return core.listar_locales(u["cliente_id"])
+
+
+@app.get("/api/dueno/cajeros")
+def dueno_cajeros(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
+    cajeros = core.listar_cajeros(u["cliente_id"])
+    out = []
+    for login, d in cajeros.items():
+        if not isinstance(d, dict):
+            d = {"nombre": str(d)}
+        if local_id and d.get("local_id") not in (local_id, None):
+            continue
+        out.append({"login": login, "nombre": d.get("nombre", login),
+                    "activo": bool(d.get("activo", True)), "caja_num": d.get("caja_num", 0),
+                    "local_id": d.get("local_id"),
+                    "usuario_login": d.get("usuario_login", "") or ""})
+    return out
+
+
+@app.get("/api/dueno/historial_filtros")
+def dueno_historial_filtros(u: dict = Depends(solo_dueno)):
+    """Opciones para llenar los desplegables de filtro del Historial (igual que
+    en el escritorio): hipódromos con tickets, cajeros y tipos de apuesta.
+
+    El listado de hipódromos combina dos fuentes: los que YA tienen algún
+    ticket (para poder filtrar historial viejo) y los que están ACTIVOS
+    AHORA MISMO o pronto (mismo criterio que "Cerrar carrera" en escritorio:
+    solo los permitidos, nunca los que el dueño tiene desactivados) — así no
+    faltan hipódromos con carreras hoy aunque todavía no se les haya emitido
+    ningún ticket, pero tampoco aparecen hipódromos que ya terminaron de
+    correr hace rato (ej. una pista con carreras solo en la mañana no debe
+    seguir apareciendo en la noche)."""
+    cid = u["cliente_id"]
+    tickets = core.load_tickets(cid)
+    hip_historial = {t.get("hipodromo", "") for t in tickets if t.get("hipodromo")}
+    permitidos = core._cargar_config().get("hipodromos_permitidos")
+    try:
+        import sqlite3
+        # OJO: NO usar date('now') de SQLite — es la fecha en UTC, y la columna
+        # `fecha` de carreras se llena con la fecha LOCAL de esta PC (mismo criterio
+        # que el resto del programa, ver _hay_datos_hoy). A la medianoche UTC
+        # (que NO es medianoche acá) esas dos fechas quedan desfasadas un día y la
+        # consulta dejaba de encontrar las carreras de "hoy" — o traía otro día.
+        hoy_local = datetime.now().strftime("%Y-%m-%d")
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        filas_hoy = conn.execute(
+            "SELECT DISTINCT h.codigo, h.nombre, c.hora_utc FROM carreras c "
+            "JOIN hipodromos h ON h.id = c.id_hipodromo WHERE c.fecha = ?", (hoy_local,)
+        ).fetchall()
+        conn.close()
+    except Exception:
+        filas_hoy = []
+    ahora_utc = datetime.now(timezone.utc)
+    hip_hoy = set()
+    for codigo, nombre, hora_utc in filas_hoy:
+        if permitidos is not None and codigo not in permitidos:
+            continue
+        if hora_utc:
+            try:
+                hu = datetime.fromisoformat(hora_utc.replace("Z", "+00:00"))
+                if hu.tzinfo is None:
+                    hu = hu.replace(tzinfo=timezone.utc)
+                # Misma ventana que "Cerrar carrera": de 1h atrás a 8h adelante.
+                # Fuera de ahí, la pista ya terminó de correr por hoy (o falta
+                # demasiado) y no tiene sentido mostrarla como "activa".
+                delta_h = (hu - ahora_utc).total_seconds() / 3600
+                if delta_h < -1 or delta_h > 8:
+                    continue
+            except Exception:
+                pass
+        hip_hoy.add(nombre)
+    hipodromos = sorted(hip_historial | hip_hoy)
+    cajeros_map = core.listar_cajeros(cid)
+    cajeros = [{"login": login, "nombre": (d.get("nombre", login) if isinstance(d, dict) else login)}
+               for login, d in cajeros_map.items()]
+    cajeros.sort(key=lambda c: c["nombre"].lower())
+    return {"hipodromos": hipodromos, "cajeros": cajeros, "tipos": core.TIPOS_APUESTA,
+            "estados": ["Abierto", "Pendiente", "Cobrado", "Perdedor", "Reembolso",
+                        "Suspendida", "Vencido", "Anulado"]}
+
+
+@app.get("/api/dueno/historial")
+def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None,
+                     tipo: Optional[str] = None, cajero: Optional[str] = None,
+                     hipodromo: Optional[str] = None,
+                     desde: Optional[str] = None, hasta: Optional[str] = None,
+                     buscar: Optional[str] = None, limite: int = 100,
+                     u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    tickets = [t for t in core.load_tickets(cid)]
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    if cajero:
+        tickets = [t for t in tickets if t.get("caja_id") == cajero]
+    if tipo:
+        tickets = [t for t in tickets if t.get("tipo") == tipo]
+    if hipodromo:
+        tickets = [t for t in tickets if t.get("hipodromo") == hipodromo]
+    if desde:
+        tickets = [t for t in tickets if t.get("fecha", "") >= desde]
+    if hasta:
+        tickets = [t for t in tickets if t.get("fecha", "") <= hasta + " 23:59:59"]
+    if buscar:
+        q = buscar.strip().lower()
+        tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
+                  or q in str(t.get("hipodromo", "")).lower()]
+    if estado and estado != "Todos":
+        tickets = [t for t in tickets if _estado_ticket(t) == estado]
+    tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
+
+    cajeros_map = core.listar_cajeros(cid)
+    def nombre_caja(login):
+        d = cajeros_map.get(login)
+        return (d.get("nombre", login) if isinstance(d, dict) else login) or login
+
+    return [{
+        "id": t.get("id"), "codigo": t.get("codigo", ""), "fecha": t.get("fecha", ""),
+        "cajero": nombre_caja(t.get("caja_id", "")), "id_caja": t.get("caja_num", 0),
+        "hipodromo": t.get("hipodromo", ""), "tipo": t.get("tipo", ""),
+        "carrera_num": core._num_carrera_ticket(t),
+        "monto": t.get("monto", 0), "monto_fmt": _fmt(t.get("monto", 0)),
+        "premio": t.get("premio", 0), "premio_fmt": _fmt(t.get("premio", 0)),
+        "cobrado": bool(t.get("cobrado")), "anulado": bool(t.get("anulado")),
+        "estado": _estado_ticket(t),
+    } for t in tickets]
+
+
+# ── Acciones sobre un ticket (cobrar / anular / solicitar eliminación) ────────
+# Mismas reglas y mismo requisito de clave que el escritorio (_dueno_cobrar_ticket
+# / _dueno_anular_ticket / _dueno_solicitar_eliminacion). Se identifica el ticket
+# por su código (único) en vez de por posición en memoria, porque acá no hay una
+# lista "cargada" persistente como en la ventana de escritorio.
+class TicketAccionIn(BaseModel):
+    codigo: str
+    password: str
+
+
+def _buscar_ticket(cid: int, codigo: str) -> dict:
+    t = next((t for t in core.load_tickets(cid) if t.get("codigo") == codigo), None)
+    if t is None:
+        raise HTTPException(404, "No se encontró ese ticket.")
+    return t
+
+
+@app.post("/api/dueno/ticket/cobrar")
+def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    t = _buscar_ticket(cid, datos.codigo)
+    if t.get("anulado"):
+        raise HTTPException(400, "Este ticket está anulado; no se puede cobrar.")
+    if t.get("cobrado"):
+        raise HTTPException(400, "Este ticket ya fue cobrado.")
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    premio = t.get("premio", 0) or 0
+    core.update_ticket_status(t["id"], cobrado=True)
+    _log_accion_dueno(cid, "COBRO (móvil)", t, premio)
+    return {"ok": True, "mensaje": f"Ticket {t['codigo']} marcado como cobrado."}
+
+
+@app.post("/api/dueno/ticket/anular")
+def dueno_anular_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    t = _buscar_ticket(cid, datos.codigo)
+    if t.get("anulado"):
+        raise HTTPException(400, "Este ticket ya está anulado.")
+    era_cobrado = bool(t.get("cobrado"))
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    if era_cobrado:
+        core.update_ticket_status(t["id"], anulado=True, cobrado=False)
+    else:
+        core.update_ticket_status(t["id"], anulado=True)
+    _log_accion_dueno(cid, "ANULACION (móvil)", t, 0)
+    return {"ok": True, "mensaje": f"Ticket {t['codigo']} anulado."}
+
+
+@app.post("/api/dueno/ticket/solicitar_eliminacion")
+def dueno_solicitar_eliminacion(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    t = _buscar_ticket(cid, datos.codigo)
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    cli = next((c for c in core.listar_clientes() if c["id"] == cid), {}) or {}
+    negocio = cli.get("nombre_negocio") or cli.get("usuario") or "Dueño"
+    detalle = (f"{negocio} (cliente {cid}) · Ticket {t.get('codigo','')} · "
+               f"Carrera {t.get('carrera','')} · {core.formato_monto(t.get('monto',0))} · "
+               f"Estado {_estado_ticket(t)} · [enviado desde el móvil]")
+    core.crear_solicitud("eliminar_ticket", cid, t.get("codigo", ""), detalle)
+    # Va por el MISMO ruteo que el escritorio (chat de ACCIONES), no al chat único
+    # de antes: las dos versiones tienen que comportarse igual.
+    core.notificar_evento_async("solicitud_eliminar", "🗑 SOLICITUD DE ELIMINACIÓN DE TICKET",
+                                cid, detalle)
+    tok, chat = _soporte_tg_cfg()
+    _log_accion_dueno(cid, "SOLICITUD ELIMINACION (móvil)", t, 0)
+    return {"ok": True, "mensaje": "Tu solicitud quedó registrada para el superadmin"
+            + (" y le avisamos por Telegram." if (tok and chat) else ".")}
+
+
+# ── Cerrar / suspender carrera manualmente ─────────────────────────────────────
+# El escritorio arma esta lista desde HIPODROMOS (memoria viva, poblada por el
+# scraper de TVG dentro del proceso de escritorio). El servidor móvil es OTRO
+# proceso — no comparte esa memoria — así que acá se arma la lista leyendo
+# directamente la tabla `carreras` de la DB (misma fuente de la que TVG termina
+# enlazando el db_carrera_id), filtrando por hipódromos permitidos y por una
+# ventana de horario razonable. La acción de cerrar/suspender en sí escribe a
+# los mismos archivos compartidos que usa el escritorio, así que el cajero (otro
+# proceso también) lo respeta igual sin importar desde dónde se cerró.
+def _ts_off_mobile(nombre: str, numero) -> Optional[bool]:
+    """Igual que core._ts_esta_off(), pero sin depender de la lista HIPODROMOS en
+    memoria (vacía en este proceso — el mobile server nunca corre el scraper de
+    TVG). Recibe el nombre directo desde nuestra propia consulta a la DB y lo
+    cruza contra los MISMOS archivos compartidos que escriben los daemons de
+    TwinSpires y multi-fuente. None = sin dato (ni abierta ni cerrada, según esta fuente)."""
+    import json as _json
+    estados: dict = {}
+    try:
+        with open(core.TS_OFF_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+        if __import__("time").time() - float(d.get("ts", 0)) <= 30:
+            estados = d.get("pistas", {}) or {}
+    except Exception:
+        pass
+    try:
+        with open(core.MULTI_FUENTE_OFF_PATH, encoding="utf-8") as f:
+            dm = _json.load(f)
+        if __import__("time").time() - float(dm.get("ts", 0)) <= 30:
+            for nn2, carreras in (dm.get("pistas", {}) or {}).items():
+                bucket = estados.setdefault(nn2, {})
+                for num, est in carreras.items():
+                    if est and num not in bucket:
+                        bucket[num] = est
+    except Exception:
+        pass
+    if not estados:
+        return None
+    nn = core._norm_pista(nombre)
+    if not nn:
+        return None
+    match = None
+    if nn in estados:
+        match = nn
+    elif core._TS_ALIAS.get(nn) in estados:
+        match = core._TS_ALIAS[nn]
+    else:
+        for k in estados:
+            if len(k) >= 8 and (k in nn or nn in k) and (match is None or len(k) > len(match)):
+                match = k
+    if not match:
+        return None
+    st = estados[match].get(str(numero))
+    return None if st is None else st in ("Off", "Closed")
+
+
+def _stake_cerrada_mobile(nombre: str, numero) -> bool:
+    """Igual que core._stake_esta_cerrada(), sin depender de HIPODROMOS."""
+    nn = core._norm_pista(nombre)
+    if not nn:
+        return False
+    try:
+        numero = int(numero)
+    except Exception:
+        return False
+    ahora_s = __import__("time").time()
+    for (sn, num), ts in core._leer_stake_cerradas().items():
+        if num == numero and (ahora_s - ts) < core._STAKE_TTL and (nn in sn or sn in nn):
+            return True
+    return False
+
+
+def _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
+    """True si la carrera TODAVÍA acepta apuestas, usando las mismas señales
+    compartidas por archivo que el escritorio (manual, Stake, TwinSpires/multi-
+    fuente, suspendida) más un respaldo por reloj (25 min tras la hora programada)."""
+    clave = f"db:{db_id}"
+    if clave in core._cargar_cierres_manuales():
+        return False
+    if _stake_cerrada_mobile(nombre, numero):
+        return False
+    # Suspendida (Abandoned / manual) — mismo archivo que _carrera_suspendida(),
+    # reimplementado acá porque esa función también depende de HIPODROMOS.
+    nn = core._norm_pista(nombre)
+    if nn:
+        ahora_s = __import__("time").time()
+        for (sn, num), ts in core._leer_suspendidas().items():
+            if num == numero and (ahora_s - ts) < core._STAKE_TTL and (nn in sn or sn in nn):
+                return False
+    ts_off = _ts_off_mobile(nombre, numero)
+    if ts_off:
+        return False
+    if hora_utc_str:
+        try:
+            hu = datetime.fromisoformat(hora_utc_str.replace("Z", "+00:00"))
+            if hu.tzinfo is None:
+                hu = hu.replace(tzinfo=timezone.utc)
+            espera_min = 25
+            if datetime.now(timezone.utc) >= hu + timedelta(minutes=espera_min):
+                return False
+        except Exception:
+            pass
+    return True
+
+
+@app.get("/api/dueno/carreras_cerrables")
+def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
+    import sqlite3
+    permitidos = core._cargar_config().get("hipodromos_permitidos") or None
+    ahora_utc = datetime.now(timezone.utc)
+    # Fecha LOCAL, no la date('now') de SQLite (UTC) — ver nota igual en
+    # dueno_historial_filtros más arriba.
+    hoy_local = datetime.now().strftime("%Y-%m-%d")
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    filas = conn.execute(
+        "SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc "
+        "FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo "
+        "WHERE c.fecha = ? ORDER BY h.nombre, c.numero", (hoy_local,)
+    ).fetchall()
+    conn.close()
+    por_hip = {}
+    for f in filas:
+        if permitidos is not None and f["codigo"] not in permitidos:
+            continue
+        # Ventana razonable: no mostrar carreras de hace más de 1h ni de más de 8h en el futuro
+        # (evita cargar cientos de carreras del día; la más fina es _carrera_sigue_abierta abajo).
+        if f["hora_utc"]:
+            try:
+                hu = datetime.fromisoformat(f["hora_utc"].replace("Z", "+00:00"))
+                if hu.tzinfo is None:
+                    hu = hu.replace(tzinfo=timezone.utc)
+                delta_h = (hu - ahora_utc).total_seconds() / 3600
+                if delta_h < -1 or delta_h > 8:
+                    continue
+            except Exception:
+                pass
+        if not _carrera_sigue_abierta(f["codigo"], f["nombre"], f["numero"], f["id"], f["hora_utc"]):
+            continue
+        d = por_hip.setdefault(f["codigo"], {"codigo": f["codigo"], "nombre": f["nombre"], "carreras": []})
+        d["carreras"].append({"db_id": f["id"], "numero": f["numero"], "hora": f["hora"] or ""})
+    return sorted(por_hip.values(), key=lambda h: h["nombre"])
+
+
+class CarreraAccionIn(BaseModel):
+    db_id: int
+    track_codigo: str
+    numero: int
+    hipodromo_nombre: str = ""
+    local_id: Optional[int] = None
+    password: str
+
+
+@app.post("/api/dueno/cerrar_carrera")
+def dueno_cerrar_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    carrera = {"db_carrera_id": datos.db_id, "track_codigo": datos.track_codigo, "numero": datos.numero}
+    core._cerrar_carrera_manual_local(carrera, datos.local_id)
+    donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
+    _log_accion_dueno(cid, "CIERRE CARRERA (móvil)",
+                       {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]", "id": datos.db_id}, 0)
+    return {"ok": True, "mensaje": f"Carrera #{datos.numero} cerrada en {donde}."}
+
+
+@app.post("/api/dueno/suspender_carrera")
+def dueno_suspender_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    carrera = {"db_carrera_id": datos.db_id, "track_codigo": datos.track_codigo, "numero": datos.numero}
+    core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, datos.local_id)
+    donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
+    _log_accion_dueno(cid, "SUSPENSION CARRERA (móvil)",
+                       {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]", "id": datos.db_id}, 0)
+    return {"ok": True, "mensaje": f"Carrera #{datos.numero} suspendida (reembolso) en {donde}."}
+
+
+@app.get("/api/dueno/cierres")
+def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
+                   desde: Optional[str] = None, hasta: Optional[str] = None,
+                   u: dict = Depends(solo_dueno)):
+    """dias=0 con desde/hasta usa el rango exacto (igual que "Personalizado" del
+    escritorio); dias=-1 significa "Todo" (sin filtro de fecha)."""
+    cid = u["cliente_id"]
+    tickets = core.load_tickets(cid)
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    if desde or hasta:
+        if desde:
+            tickets = [t for t in tickets if t.get("fecha", "") >= desde]
+        if hasta:
+            tickets = [t for t in tickets if t.get("fecha", "") <= hasta + " 23:59:59"]
+    elif dias > 0:
+        desde_calc = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+        tickets = [t for t in tickets if t.get("fecha", "") >= desde_calc]
+    # dias <= 0 sin desde/hasta explícitos ("Todo"): no se filtra por fecha.
+    cajeros_map = core.listar_cajeros(cid)
+    _ESTADOS = ["Abierto", "Pendiente", "Cobrado", "Perdedor", "Reembolso",
+                "Suspendida", "Vencido", "Anulado"]
+    out = {}
+    for t in tickets:
+        login = t.get("caja_id", "")
+        if login not in cajeros_map:
+            continue
+        d = out.setdefault(login, {
+            "login": login,
+            "nombre": (cajeros_map[login].get("nombre", login)
+                      if isinstance(cajeros_map[login], dict) else login),
+            "tickets": 0, "apostado": 0, "pagado": 0,
+            "estados": {e: 0 for e in _ESTADOS}})
+        d["tickets"] += 1
+        d["estados"][_estado_ticket(t)] += 1
+        if not t.get("anulado"):
+            d["apostado"] += t.get("monto", 0)
+            if t.get("cobrado"):
+                d["pagado"] += t.get("premio", 0)
+    filas = list(out.values())
+    for f in filas:
+        f["utilidad"] = f["apostado"] - f["pagado"]
+        f["apostado_fmt"] = _fmt(f["apostado"]); f["pagado_fmt"] = _fmt(f["pagado"])
+        f["utilidad_fmt"] = _fmt(f["utilidad"])
+        # Solo los estados con algún ticket, para no saturar la tarjeta de la app.
+        f["estados_resumen"] = [{"estado": e, "n": n} for e, n in f["estados"].items() if n]
+    return sorted(filas, key=lambda x: x["apostado"], reverse=True)
+
+
+@app.get("/api/dueno/cierres/notas")
+def dueno_cierres_notas(local_id: Optional[int] = None, dias: int = 1,
+                        desde: Optional[str] = None, hasta: Optional[str] = None,
+                        u: dict = Depends(solo_dueno)):
+    """Eventos que NO se ven en los números del cierre — hoy solo tickets
+    eliminados definitivamente (ya no aparecen en ningún lado del historial,
+    así que sin esto desaparecerían sin dejar rastro)."""
+    cid = u["cliente_id"]
+    if desde or hasta:
+        d0, h0 = desde or "0000-01-01", (hasta + " 23:59:59") if hasta else "9999-12-31"
+    elif dias > 0:
+        d0 = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+        h0 = "9999-12-31"
+    else:
+        d0, h0 = "0000-01-01", "9999-12-31"
+    notas = []
+    for s in core.listar_solicitudes("resuelta"):
+        if s.get("cliente_id") != cid or s.get("tipo") != "eliminar_ticket":
+            continue
+        fecha = s.get("resuelto_fecha") or s.get("fecha") or ""
+        if not (d0 <= fecha <= h0):
+            continue
+        notas.append({"fecha": fecha, "texto": f"Ticket {s.get('referencia','')} eliminado — {s.get('detalle','')}"})
+    return sorted(notas, key=lambda x: x["fecha"], reverse=True)
+
+
+@app.get("/api/dueno/cierres/pdf")
+def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
+                       desde: Optional[str] = None, hasta: Optional[str] = None,
+                       u: dict = Depends(solo_dueno)):
+    """PDF descargable del cierre por caja (mismo período/local que la pantalla),
+    reusando el mismo escritor de PDF y la misma paleta que el escritorio."""
+    import tempfile
+    cid = u["cliente_id"]
+    tickets = core.load_tickets(cid)
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    if desde or hasta:
+        if desde:
+            tickets = [t for t in tickets if t.get("fecha", "") >= desde]
+        if hasta:
+            tickets = [t for t in tickets if t.get("fecha", "") <= hasta + " 23:59:59"]
+    elif dias > 0:
+        desde_calc = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+        tickets = [t for t in tickets if t.get("fecha", "") >= desde_calc]
+
+    cajeros_map = core.listar_cajeros(cid)
+    por_caja = {}
+    for t in tickets:
+        login = t.get("caja_id", "")
+        if login not in cajeros_map:
+            continue
+        d = por_caja.setdefault(login, {
+            "nombre": (cajeros_map[login].get("nombre", login)
+                      if isinstance(cajeros_map[login], dict) else login),
+            "tickets": 0, "apostado": 0, "pagado": 0})
+        d["tickets"] += 1
+        if not t.get("anulado"):
+            d["apostado"] += t.get("monto", 0)
+            if t.get("cobrado"):
+                d["pagado"] += t.get("premio", 0)
+    filas_caja = sorted(por_caja.values(), key=lambda x: x["apostado"], reverse=True)
+
+    emitidos = len(tickets)
+    conteo_estado = {}
+    for t in tickets:
+        e = _estado_ticket(t)
+        conteo_estado[e] = conteo_estado.get(e, 0) + 1
+    cobrados = conteo_estado.get("Cobrado", 0)
+    anulados = conteo_estado.get("Anulado", 0)
+    apostado_tot = sum(t.get("monto", 0) for t in tickets if not t.get("anulado"))
+    pagado_tot = sum(t.get("premio", 0) for t in tickets if t.get("cobrado"))
+    utilidad_tot = apostado_tot - pagado_tot
+
+    cli = next((c for c in core.listar_clientes() if c["id"] == cid), {})
+    negocio = cli.get("nombre_negocio") or cli.get("usuario") or "StableTrack"
+    nombre_local = ""
+    if local_id:
+        loc = next((l for l in core.listar_locales(cid) if l["id"] == local_id), None)
+        nombre_local = loc.get("nombre", "") if loc else ""
+    periodo_txt = (f"{desde or '…'} a {hasta or '…'}" if (desde or hasta)
+                  else ("Todo" if dias <= 0 else f"Últimos {dias} día(s)"))
+
+    AZL = (30, 58, 138); VRD = (5, 150, 105); RJO = (185, 28, 28)
+    BLC = (255, 255, 255); GRS = (110, 110, 110); HDR = (219, 234, 254); HDRT = AZL
+    p = core._PDFWriter()
+    MG, W = p.MARGIN, p.PAGE_W - 2 * p.MARGIN
+
+    band_h = 52
+    p.rect(MG, p.y - band_h, W, band_h, fill_rgb=AZL)
+    p.text(MG + 10, p.y - 14, "StableTrack Pro", size=16, bold=True, rgb=BLC)
+    p.text(MG + 10, p.y - 33, "CIERRE DE CAJA" + (f" — {nombre_local}" if nombre_local else ""),
+           size=11, rgb=(180, 210, 255))
+    p.y -= band_h + 8
+
+    p.text(MG, p.y, "Negocio:", size=9, rgb=GRS)
+    p.text(MG + 70, p.y, negocio, size=9, bold=True)
+    p.text(MG + 300, p.y, "Período:", size=9, rgb=GRS)
+    p.text(MG + 355, p.y, periodo_txt, size=9, bold=True)
+    p.y -= 13
+    p.text(MG, p.y, "Generado:", size=9, rgb=GRS)
+    p.text(MG + 70, p.y, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), size=9, bold=True)
+    p.y -= 10
+    p.gap(4)
+    p.hline(rgb=AZL, w=1.5)
+
+    p.gap(4)
+    sec_h = 14
+    p.rect(MG, p.y - sec_h, W, sec_h, fill_rgb=AZL)
+    p.text(MG + 6, p.y - 11, "RESUMEN", size=10, bold=True, rgb=BLC)
+    p.y -= sec_h + 8
+    u_rgb = VRD if utilidad_tot >= 0 else RJO
+    # Todos los estados posibles, no solo Cobrado/Anulado (pedido de Danny — antes
+    # el cierre no mostraba Pendiente/Perdedor/Reembolso/Suspendida/Vencido/Abierto).
+    kv = [("Tickets emitidos", str(emitidos))]
+    for _est in ("Abierto", "Pendiente", "Cobrado", "Perdedor", "Reembolso", "Suspendida", "Vencido", "Anulado"):
+        if conteo_estado.get(_est):
+            kv.append((_est, str(conteo_estado[_est])))
+    kv += [("Total apostado", core.formato_monto(apostado_tot)),
+           ("Total pagado", core.formato_monto(pagado_tot))]
+    for etq, val in kv:
+        p.check(14)
+        p.text(MG, p.y, f"{etq}:", size=9, rgb=GRS)
+        p.text(MG + 140, p.y, val, size=9, bold=True)
+        p.y -= 14
+    p.text(MG, p.y, "Utilidad del período:", size=9, rgb=GRS)
+    p.text(MG + 140, p.y, core.formato_monto(utilidad_tot), size=9, bold=True, rgb=u_rgb)
+    p.y -= 14
+    p.gap(6)
+    p.hline(rgb=AZL, w=1)
+
+    p.gap(2)
+    p.rect(MG, p.y - sec_h, W, sec_h, fill_rgb=AZL)
+    p.text(MG + 6, p.y - 11, "DETALLE POR CAJA", size=10, bold=True, rgb=BLC)
+    p.y -= sec_h + 6
+    C = [MG, MG + 220, MG + 330, MG + 420]
+    p.rect(MG, p.y - 14, W, 14, fill_rgb=HDR)
+    p.cols(list(zip(C, ["CAJA", "TICKETS", "APOSTADO", "UTILIDAD"])), size=8, bold=True, fg_rgb=HDRT)
+    p.y -= 2
+    for i, f in enumerate(filas_caja):
+        p.check(14)
+        if i % 2 == 0:
+            p.rect(MG, p.y - 12, W, 13, fill_rgb=(245, 247, 252))
+        util_f = f["apostado"] - f["pagado"]
+        p.cols(list(zip(C, [f["nombre"][:28], str(f["tickets"]), core.formato_monto(f["apostado"]),
+                            core.formato_monto(util_f)])), size=8,
+               fg_rgb=VRD if util_f >= 0 else RJO)
+    if not filas_caja:
+        p.text(MG, p.y, "Sin tickets en este período.", size=9, rgb=GRS)
+        p.y -= 13
+
+    # ── NOTAS: eventos que no se ven en los números (hoy: tickets eliminados) ──
+    if desde or hasta:
+        _d0, _h0 = desde or "0000-01-01", (hasta + " 23:59:59") if hasta else "9999-12-31"
+    elif dias > 0:
+        _d0 = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d"); _h0 = "9999-12-31"
+    else:
+        _d0, _h0 = "0000-01-01", "9999-12-31"
+    notas = []
+    for s in core.listar_solicitudes("resuelta"):
+        if s.get("cliente_id") != cid or s.get("tipo") != "eliminar_ticket":
+            continue
+        fecha_s = s.get("resuelto_fecha") or s.get("fecha") or ""
+        if _d0 <= fecha_s <= _h0:
+            notas.append(f"{fecha_s} — Ticket {s.get('referencia','')} eliminado")
+    if notas:
+        p.gap(6)
+        p.hline(rgb=AZL, w=1)
+        p.gap(2)
+        p.check(sec_h + 20)
+        p.rect(MG, p.y - sec_h, W, sec_h, fill_rgb=AZL)
+        p.text(MG + 6, p.y - 11, "NOTAS", size=10, bold=True, rgb=BLC)
+        p.y -= sec_h + 6
+        for nota in notas:
+            p.check(13)
+            p.text(MG, p.y, nota[:110], size=8, rgb=(60, 60, 60))
+            p.y -= 13
+
+    tmp_path = os.path.join(tempfile.gettempdir(), f"cierre_movil_{cid}_{int(datetime.now().timestamp())}.pdf")
+    p.save(tmp_path)
+    try:
+        with open(tmp_path, "rb") as f:
+            data = f.read()
+    finally:
+        try:
+            os.remove(tmp_path)
+        except Exception:
+            pass
+    slug_local = re.sub(r"[^\w]+", "_", nombre_local).strip("_") if nombre_local else ""
+    fname = "cierre_" + (f"{slug_local}_" if slug_local else "") + datetime.now().strftime("%Y-%m-%d") + ".pdf"
+    return Response(content=data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@app.get("/api/dueno/cuenta")
+def dueno_cuenta(u: dict = Depends(solo_dueno)):
+    cli = next((c for c in core.listar_clientes() if c["id"] == u["cliente_id"]), {})
+    return {"nombre_negocio": cli.get("nombre_negocio", ""), "usuario": cli.get("usuario", ""),
+            "nombre": cli.get("nombre", ""), "apellido": cli.get("apellido", ""),
+            "pais": cli.get("pais", ""), "porcentaje": cli.get("porcentaje", 0),
+            "deuda_fmt": _fmt(core.calcular_deuda_cliente(u["cliente_id"]))}
+
+
+class ClaveIn(BaseModel):
+    """Cambio de contraseña. La clave nueva se escribe DOS veces en la pantalla; acá
+    llega ya validada, pero se vuelve a comprobar por si alguien llama la API directo."""
+    actual: str
+    nueva: str
+
+
+class LocalEditarIn(BaseModel):
+    """Datos editables de un local. La usan el Dueño (sus propios locales) y el
+    Vendedor (los de sus clientes)."""
+    nombre: str = ""
+    encargado: str = ""
+    direccion: str = ""
+    ciudad: str = ""
+    pais: str = ""
+    telefono: str = ""
+    email: str = ""
+    limite_cajeros: int = 0
+
+
+@app.post("/api/dueno/clave")
+def dueno_cambiar_clave(datos: ClaveIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
+    if not cli:
+        raise HTTPException(404, "No se encontró tu cuenta.")
+    if not core._verificar_password(datos.actual, cli.get("password") or ""):
+        raise HTTPException(400, "La contraseña actual no es correcta.")
+    if len(datos.nueva) < 4:
+        raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
+    ok, motivo = core.actualizar_cliente(cid, password=datos.nueva)
+    if not ok:
+        raise HTTPException(400, motivo or "No se pudo cambiar la contraseña.")
+    return {"ok": True}
+
+
+# ── Dueño · locales ───────────────────────────────────────────────────────────
+# El dueño NO puede CREAR locales (eso lo define el superadmin al vender el plan),
+# pero sí corregir los datos de los que ya tiene.
+def _local_del_dueno(cid: int, lid: int):
+    l = next((x for x in core.listar_locales(cid) if x["id"] == lid), None)
+    if not l:
+        raise HTTPException(403, "Ese local no es tuyo.")
+    return l
+
+
+@app.put("/api/dueno/locales/{lid}")
+def dueno_editar_local(lid: int, datos: LocalEditarIn, u: dict = Depends(solo_dueno)):
+    _local_del_dueno(u["cliente_id"], lid)
+    if not datos.nombre.strip():
+        raise HTTPException(400, "El nombre del local no puede quedar vacío.")
+    campos = datos.model_dump()
+    # El límite de cajeros lo fija el superadmin al vender el plan: el dueño no lo
+    # toca desde acá, venga lo que venga en el formulario.
+    campos.pop("limite_cajeros", None)
+    core.actualizar_local(lid, **campos)
+    _log_accion_dueno(u["cliente_id"], "EDITAR LOCAL (móvil)", f"local {lid}")
+    return {"ok": True}
+
+
+# ── Dueño · cajeros ───────────────────────────────────────────────────────────
+class CajeroCrearIn(BaseModel):
+    nombre: str
+    password: str
+    local_id: Optional[int] = None
+    usuario_login: str = ""
+
+
+class CajeroEditarIn(BaseModel):
+    nombre: str = ""
+    usuario_login: str = ""
+    activo: Optional[bool] = None
+
+
+@app.post("/api/dueno/cajeros")
+def dueno_crear_cajero(datos: CajeroCrearIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if not datos.nombre.strip():
+        raise HTTPException(400, "El cajero necesita un nombre.")
+    if len(datos.password) < 4:
+        raise HTTPException(400, "La contraseña debe tener al menos 4 caracteres.")
+    # Mismo tope que en escritorio: no se pueden crear más cajas de las contratadas.
+    locales = core.listar_locales(cid)
+    lid = datos.local_id if datos.local_id else (locales[0]["id"] if locales else None)
+    limite = next((l.get("limite_cajeros", 3) for l in locales if l["id"] == lid), 3) or 3
+    ya = sum(1 for _lg, d in core.listar_cajeros(cid).items()
+             if isinstance(d, dict) and d.get("local_id") == lid)
+    if ya >= limite:
+        raise HTTPException(400, f"Ese local ya tiene sus {limite} cajeros. "
+                                 "Pídele más al superadmin o desactiva uno.")
+    login = core.crear_cajero(cid, datos.nombre.strip(), datos.password,
+                              local_id=lid, usuario_login=datos.usuario_login.strip() or None)
+    if not login:
+        raise HTTPException(400, "Ese usuario de acceso ya está tomado. Probá con otro.")
+    _log_accion_dueno(cid, "CREAR CAJERO (móvil)", f"[{login}] {datos.nombre}")
+    return {"ok": True, "login": login}
+
+
+@app.put("/api/dueno/cajeros/{login}")
+def dueno_editar_cajero(login: str, datos: CajeroEditarIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if login not in core.listar_cajeros(cid):
+        raise HTTPException(404, "Ese cajero no existe.")
+    core.editar_cajero(cid, login,
+                       nombre=(datos.nombre.strip() or None),
+                       usuario_login=(datos.usuario_login.strip() or None),
+                       activo=datos.activo)
+    _log_accion_dueno(cid, "EDITAR CAJERO (móvil)", f"[{login}]")
+    return {"ok": True}
+
+
+@app.post("/api/dueno/cajeros/{login}/clave")
+def dueno_clave_cajero(login: str, datos: ClaveIn, u: dict = Depends(solo_dueno)):
+    """Cambia la clave de un cajero. `actual` es la clave DEL DUEÑO: él es la
+    autoridad sobre sus cajeros (igual que el «olvidó su clave» del escritorio)."""
+    cid = u["cliente_id"]
+    if login not in core.listar_cajeros(cid):
+        raise HTTPException(404, "Ese cajero no existe.")
+    if not _verificar_clave_dueno(cid, datos.actual):
+        raise HTTPException(400, "Tu contraseña de dueño no es correcta.")
+    if len(datos.nueva) < 4:
+        raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
+    core.editar_cajero(cid, login, password=datos.nueva)
+    _log_accion_dueno(cid, "CAMBIO CLAVE CAJERO (móvil)", f"[{login}]")
+    return {"ok": True}
+
+
+class ClaveDuenoIn(BaseModel):
+    clave: str
+
+
+@app.post("/api/dueno/cajeros/{login}/eliminar")
+def dueno_eliminar_cajero(login: str, datos: ClaveDuenoIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.clave):
+        raise HTTPException(400, "Tu contraseña de dueño no es correcta.")
+    if not core.eliminar_cajero_db(cid, login):
+        raise HTTPException(400, "No se pudo eliminar ese cajero.")
+    _log_accion_dueno(cid, "ELIMINAR CAJERO (móvil)", f"[{login}]")
+    return {"ok": True}
+
+
+# ── Dueño · hipódromos permitidos ─────────────────────────────────────────────
+@app.get("/api/dueno/hipodromos")
+def dueno_hipodromos(u: dict = Depends(solo_dueno)):
+    """Todas las pistas de la tabla local + si están permitidas. permitidos=None en
+    la config significa SIN restricción (todas activas)."""
+    import sqlite3
+    permitidos = core._cargar_config().get("hipodromos_permitidos")
+    sin_restriccion = not permitidos
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        rows = conn.execute("SELECT codigo, nombre, pais FROM hipodromos ORDER BY pais, nombre").fetchall()
+        conn.close()
+    except Exception:
+        rows = []
+    return {"sin_restriccion": sin_restriccion,
+            "hipodromos": [{"codigo": r[0], "nombre": r[1], "pais": r[2] or "—",
+                            "activo": sin_restriccion or r[0] in set(permitidos)} for r in rows]}
+
+
+class HipodromosIn(BaseModel):
+    codigos: list[str]
+
+
+@app.post("/api/dueno/hipodromos")
+def dueno_guardar_hipodromos(datos: HipodromosIn, u: dict = Depends(solo_dueno)):
+    """Mismo criterio que el escritorio: si están TODOS (o ninguno) marcados se guarda
+    None = sin restricción, para que también entren pistas del feed en vivo que no
+    estén en la tabla local. Solo se guarda una lista cuando es un subconjunto real."""
+    import sqlite3
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        total = conn.execute("SELECT COUNT(*) FROM hipodromos").fetchone()[0]
+        conn.close()
+    except Exception:
+        total = 0
+    elegidos = [c for c in datos.codigos if c]
+    cfg = core._cargar_config()
+    cfg["hipodromos_permitidos"] = elegidos if (elegidos and len(elegidos) < total) else None
+    core._guardar_config(cfg)
+    _log_accion_dueno(u["cliente_id"], "HIPODROMOS PERMITIDOS (móvil)",
+                      "sin restricción" if cfg["hipodromos_permitidos"] is None
+                      else f"{len(elegidos)} pistas")
+    return {"ok": True}
+
+
+# ── Dueño · configuración del negocio ─────────────────────────────────────────
+@app.get("/api/dueno/config")
+def dueno_config(u: dict = Depends(solo_dueno)):
+    """Todo lo de la pantalla «Configuración» del escritorio MENOS el nombre de la
+    impresora: eso depende de la PC donde está la caja, no tiene sentido tocarlo
+    desde el teléfono."""
+    cid = u["cliente_id"]
+    cfg = core._cargar_config()
+    lim = core.neg_get(cid, "limite_apuesta", {}) or {}
+    alertas = core.alertas_config(cid)
+    return {
+        "incentivo": cfg.get("incentivo", 0) or 0,
+        "incentivo_tipo": cfg.get("incentivo_tipo", "fijo"),
+        "horas_cobro": cfg.get("horas_cobro", 24),
+        "offline_cierre_minutos": cfg.get("offline_cierre_minutos", 5),
+        "limite_min": lim.get("min", 0) or 0,
+        "limite_max": lim.get("default", 0) or 0,
+        "min_caballos_suspender": core.neg_get(cid, "min_caballos_suspender", 0) or 0,
+        # Los topes de pool NO se editan desde el teléfono (ver más abajo), pero se
+        # informan para que el dueño sepa que están puestos y no crea que se perdieron.
+        "topes_puestos": len(core.neg_get(cid, "pool_limite", {}) or {})
+                         + len(core.neg_get(cid, "pool_limite_carrera", {}) or {}),
+        "alertas": [{"tipo": t, "etiqueta": etq, "umbral_label": ul,
+                     "on": alertas[t]["on"], "umbral": alertas[t]["umbral"]}
+                    for t, etq, _tu, ul, _ud in core.ALERTAS_CATALOGO],
+    }
+
+
+class ConfigIn(BaseModel):
+    incentivo: float = 0
+    incentivo_tipo: str = "fijo"
+    horas_cobro: int = 24
+    offline_cierre_minutos: int = 5
+    limite_min: float = 0
+    limite_max: float = 0
+    min_caballos_suspender: int = 0
+    alertas: list[dict] = []
+
+
+@app.post("/api/dueno/config")
+def dueno_guardar_config(datos: ConfigIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if datos.limite_min and datos.limite_max and datos.limite_min > datos.limite_max:
+        raise HTTPException(400, "El mínimo por ticket no puede ser mayor que el máximo.")
+    if datos.min_caballos_suspender < 0:
+        raise HTTPException(400, "La suspensión automática no puede ser un número negativo.")
+    # Config global de la app (misma que lee el escritorio: son el MISMO programa).
+    cfg = core._cargar_config()
+    cfg["incentivo"] = datos.incentivo
+    cfg["incentivo_tipo"] = datos.incentivo_tipo if datos.incentivo_tipo in ("fijo", "pct") else "fijo"
+    cfg["horas_cobro"] = max(1, int(datos.horas_cobro or 24))
+    cfg["offline_cierre_minutos"] = max(1, min(30, int(datos.offline_cierre_minutos or 5)))
+    # El nombre de la impresora NO se toca acá a propósito (ver dueno_config).
+    core._guardar_config(cfg)
+    # Config por cliente (en la DB).
+    core.neg_set(cid, "limite_apuesta", {"min": datos.limite_min, "default": datos.limite_max})
+    core.neg_set(cid, "min_caballos_suspender", int(datos.min_caballos_suspender))
+    if datos.alertas:
+        core.neg_set(cid, "alertas_config",
+                     {a["tipo"]: {"on": bool(a.get("on")), "umbral": float(a.get("umbral") or 0)}
+                      for a in datos.alertas if a.get("tipo")})
+    _log_accion_dueno(cid, "CONFIGURACION (móvil)", "guardada desde el teléfono")
+    return {"ok": True}
+
+
+# Los TOPES DE POOL se manejan solo desde la computadora: son por hipódromo y por
+# carrera, y en una pantalla de teléfono resultaban demasiado enredados de usar.
+# Los que ya estén puestos siguen aplicándose igual; simplemente no se editan acá.
+
+
+# ── Soporte (chat con el equipo) ──────────────────────────────────────────────
+class MensajeIn(BaseModel):
+    texto: str
+
+
+@app.get("/api/dueno/soporte")
+def dueno_soporte(u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    return {"escalado": core.soporte_escalado(cid),
+            "mensajes": [{"de": m.get("de", ""), "texto": m.get("texto", ""),
+                          "fecha": m.get("fecha", "")}
+                         for m in core.listar_mensajes_soporte(cid)]}
+
+
+@app.post("/api/dueno/soporte")
+def dueno_enviar_soporte(datos: MensajeIn, u: dict = Depends(solo_dueno)):
+    """Mismo flujo que el escritorio: si la charla NO está escalada responde Marce
+    (el asistente); si ya está con una persona, se confirma y se avisa por Telegram."""
+    cid = u["cliente_id"]
+    texto = datos.texto.strip()
+    if not texto:
+        raise HTTPException(400, "Escribí un mensaje.")
+    escalado = core.soporte_escalado(cid)
+    core.crear_mensaje_soporte(cid, "dueno", texto)
+    if escalado:
+        core.crear_mensaje_soporte(cid, "soporte",
+            "Tu mensaje ya está con nuestro equipo. En breve te responden aquí mismo, "
+            "gracias por tu paciencia.")
+        core.notificar_evento_async("soporte_escalado", "💬 Mensaje de soporte (desde el teléfono)",
+                                    cid, texto)
+    else:
+        resp = core._marce_responder(texto, core._marce_tema(texto) or "")
+        core.crear_mensaje_soporte(cid, "marce", resp or
+            "No tengo una respuesta para eso. Tocá «Hablar con una persona» para que el "
+            "equipo te ayude directamente.")
+    return {"ok": True}
+
+
+@app.post("/api/dueno/soporte/escalar")
+def dueno_escalar_soporte(u: dict = Depends(solo_dueno)):
+    """El dueño pide hablar con una persona: la conversación pasa al superadmin."""
+    cid = u["cliente_id"]
+    if core.soporte_escalado(cid):
+        return {"ok": True, "ya_estaba": True}
+    core.escalar_soporte(cid)
+    core.crear_mensaje_soporte(cid, "marce",
+        "¡Listo! Te conecté con el equipo 👤. Escribiles tu consulta por acá y te responden "
+        "lo antes posible.")
+    core.notificar_evento_async("soporte_escalado",
+                                "🙋 El cliente pidió hablar con una PERSONA",
+                                cid, "Revisá el chat de soporte.")
+    return {"ok": True}
+
+
+@app.get("/api/superadmin/soporte")
+def sa_soporte_conversaciones(u: dict = Depends(solo_superadmin)):
+    """Lista de dueños con mensajes (los mismos que ve el escritorio)."""
+    try:
+        convs = core.soporte_conversaciones()
+    except Exception:
+        convs = []
+    return [{"cliente_id": c[0], "nombre": c[1], "total": c[2],
+             "no_leidos": c[3], "ultimo": c[4]} for c in convs]
+
+
+@app.get("/api/superadmin/soporte/{cid}")
+def sa_soporte_chat(cid: int, u: dict = Depends(solo_superadmin)):
+    return [{"de": m.get("de", ""), "texto": m.get("texto", ""), "fecha": m.get("fecha", "")}
+            for m in core.listar_mensajes_soporte(cid)]
+
+
+@app.post("/api/superadmin/soporte/{cid}")
+def sa_soporte_responder(cid: int, datos: MensajeIn, u: dict = Depends(solo_superadmin)):
+    texto = datos.texto.strip()
+    if not texto:
+        raise HTTPException(400, "Escribí un mensaje.")
+    core.crear_mensaje_soporte(cid, "soporte", texto)
+    return {"ok": True}
+
+
+@app.post("/api/superadmin/soporte/{cid}/cerrar")
+def sa_soporte_cerrar(cid: int, u: dict = Depends(solo_superadmin)):
+    """Da por resuelta la conversación: vuelve a modo automático (Marce) y limpia
+    el hilo.
+
+    Sin esto, un cliente que alguna vez pidió hablar con una persona quedaba
+    escalado PARA SIEMPRE: Marce no volvía a contestarle nunca y cada mensaje suyo
+    caía directo en el chat del equipo, aunque fuera una pregunta de las que el
+    asistente resuelve solo.
+    """
+    core.desescalar_soporte(cid)
+    core.borrar_mensajes_soporte(cid)
+    core.crear_mensaje_soporte(cid, "marce",
+        "Damos por resuelta la consulta anterior. Si necesitás algo más, escribime "
+        "por acá y te ayudo.")
+    return {"ok": True}
+
+
+# ── SUPERADMIN ────────────────────────────────────────────────────────────────
+@app.get("/api/superadmin/resumen")
+def sa_resumen(u: dict = Depends(solo_superadmin)):
+    """Mismos KPIs que el panel principal de escritorio (n° de clientes, tickets,
+    apostado, tu comisión, deuda total que te deben, y lo que le debemos a los
+    vendedores) — antes el móvil no tenía ningún resumen general, iba directo a
+    la lista de clientes."""
+    clientes = core.listar_clientes()
+    n_cli = len(clientes)
+    n_act = sum(1 for c in clientes if c.get("habilitado", 1))
+    total_tk = total_ap = total_com = 0.0
+    for c in clientes:
+        tickets = [t for t in core.load_tickets(c["id"]) if not t.get("anulado")]
+        apostado = sum(t.get("monto", 0) for t in tickets)
+        total_tk += len(tickets)
+        total_ap += apostado
+        # La comisión de StableTrack es su porcentaje fijo, no el total que el
+        # vendedor le cobra al cliente (eso incluye el margen del vendedor).
+        total_com += apostado * core.pct_stabletrack() / 100.0
+    deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
+    # Lo que falta que los vendedores liquiden (modelo nuevo: ellos cobran y liquidan).
+    deuda_vendedores = sum(core.cuenta_vendedor(v["id"])["debe_entregar"]
+                           for v in core.listar_vendedores())
+    n_pend = len(core.listar_solicitudes("pendiente"))
+    return {
+        "clientes": n_cli, "clientes_activos": n_act, "tickets": int(total_tk),
+        "apostado_fmt": _fmt(total_ap), "comision_fmt": _fmt(total_com),
+        "deuda_total": deuda_total, "deuda_total_fmt": _fmt(deuda_total),
+        "deuda_vendedores": deuda_vendedores, "deuda_vendedores_fmt": _fmt(deuda_vendedores),
+        "notificaciones_pendientes": n_pend,
+    }
+
+
+@app.get("/api/superadmin/pagos")
+def sa_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
+                       u: dict = Depends(solo_superadmin)):
+    """Historial de TODOS los pagos que los clientes le hicieron a StableTrack —
+    fecha, cliente, medio de pago, nota."""
+    nombres = {c["id"]: (c.get("nombre_negocio") or c.get("usuario") or "—")
+               for c in core.listar_clientes()}
+    pagos = core.listar_pagos(cliente_id)[:limite]
+    return [{
+        "fecha": p.get("fecha_pago", ""), "cliente": nombres.get(p.get("cliente_id"), "—"),
+        "cliente_id": p.get("cliente_id"), "monto_fmt": _fmt(p.get("monto", 0)),
+        "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
+    } for p in pagos]
+
+
+@app.get("/api/superadmin/clientes")
+def sa_clientes(u: dict = Depends(solo_superadmin)):
+    out = []
+    for c in core.listar_clientes():
+        out.append({
+            "id": c["id"], "usuario": c["usuario"],
+            "nombre_negocio": c.get("nombre_negocio", ""),
+            "habilitado": bool(c.get("habilitado", 1)),
+            "porcentaje": c.get("porcentaje", 0),
+            "deuda_fmt": _fmt(core.calcular_deuda_cliente(c["id"])),
+        })
+    return out
+
+
+@app.get("/api/superadmin/deuda_vendedores")
+def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
+    """Cuánto le tiene que entregar cada vendedor. Solo interesa el 4.5%: lo que
+    el vendedor cargue por encima es asunto suyo."""
+    out = []
+    for v in core.listar_vendedores():
+        c = core.cuenta_vendedor(v["id"])
+        out.append({
+            "vendedor_id": v["id"], "nombre": c["nombre"], "clientes": c["clientes"],
+            "para_stabletrack_fmt": _fmt(c["para_stabletrack"]),
+            "entregado_confirmado_fmt": _fmt(c["entregado_confirmado"]),
+            "entregado_pendiente": c["entregado_pendiente"],
+            "entregado_pendiente_fmt": _fmt(c["entregado_pendiente"]),
+            "debe_entregar": c["debe_entregar"], "debe_entregar_fmt": _fmt(c["debe_entregar"]),
+        })
+    return sorted(out, key=lambda x: x["debe_entregar"], reverse=True)
+
+
+@app.get("/api/superadmin/cobranza")
+def sa_cobranza(u: dict = Depends(solo_superadmin)):
+    """Lo que deben los clientes de TODOS los vendedores, en vivo. Por cada cliente:
+    su deuda total, cuánto de eso es el 4.5% de StableTrack y de quién es cliente."""
+    por_id = {c["id"]: c for c in core.listar_clientes()}
+    vend = {v["id"]: (v.get("nombre") or v.get("usuario") or f"Vendedor {v['id']}")
+            for v in core.listar_vendedores()}
+    filas = []
+    for d in core.desglose_clientes():
+        cli = por_id.get(d["cliente_id"], {})
+        f = _fila_desglose(d, cli)
+        f["vendedor"] = vend.get(d["vendedor_id"], "Sin vendedor")
+        f["vendedor_id"] = d["vendedor_id"]
+        filas.append(f)
+    filas.sort(key=lambda x: x["debe"], reverse=True)
+    ds = core.desglose_clientes()
+    return {
+        "pct_stabletrack": core.pct_stabletrack(),
+        "total_deuda_fmt": _fmt(sum(d["debe"] for d in ds)),
+        "total_para_stabletrack_fmt": _fmt(sum(d["generado_stabletrack"] for d in ds)),
+        "total_cobrado_fmt": _fmt(sum(d["cobrado"] for d in ds)),
+        "clientes": filas,
+    }
+
+
+@app.get("/api/superadmin/entregas")
+def sa_entregas(u: dict = Depends(solo_superadmin)):
+    """Entregas declaradas por los vendedores. Las 'declaradas' son las que esperan
+    tu confirmación."""
+    nombres = {v["id"]: (v.get("nombre") or v.get("usuario") or f"Vendedor {v['id']}")
+               for v in core.listar_vendedores()}
+    return [{"id": e["id"], "vendedor": nombres.get(e["vendedor_id"], "—"),
+             "vendedor_id": e["vendedor_id"], "monto_fmt": _fmt(e["monto"]),
+             "estado": e["estado"], "fecha": e.get("fecha_declarada", ""),
+             "confirmada": e.get("fecha_confirmada", ""),
+             "medio_pago": e.get("medio_pago", ""), "nota": e.get("nota", "")}
+            for e in core.listar_entregas()]
+
+
+class ConfirmarEntregaIn(BaseModel):
+    confirmada: bool = True
+
+
+@app.post("/api/superadmin/entregas/{eid}/confirmar")
+def sa_confirmar_entrega(eid: int, datos: ConfirmarEntregaIn,
+                         u: dict = Depends(solo_superadmin)):
+    if not core.confirmar_entrega(eid, datos.confirmada):
+        raise HTTPException(400, "No se pudo actualizar la entrega.")
+    return {"ok": True}
+
+
+# No hay endpoint para cambiar el porcentaje de StableTrack: es FIJO en 0,45% y no se
+# cobra ni más ni menos a nadie. La función core.set_pct_stabletrack() existe por si
+# algún día cambia la política, pero no se expone como API para que no quede una
+# superficie que nadie usa y cualquiera podría tocar.
+
+
+@app.get("/api/superadmin/salud")
+def sa_salud(u: dict = Depends(solo_superadmin)):
+    ahora = __import__("time").time()
+    try:
+        tvg_ok = not core._tvg_esta_caido()
+    except Exception:
+        tvg_ok = False
+    try:
+        ts_edad = ahora - os.path.getmtime(core.TS_OFF_PATH)
+        ts_ok = ts_edad < 90
+    except Exception:
+        ts_ok = False; ts_edad = None
+    try:
+        res_edad = ahora - os.path.getmtime(core.RESULTADOS_HB_PATH)
+        res_ok = res_edad < 180
+    except Exception:
+        res_ok = False; res_edad = None
+    receptor_ok = core._stake_receptor_vivo()
+    latido = core._stake_ultimo_latido_hace()
+    stake_ok = latido is not None and latido < 60
+    return {
+        "tvg": {"ok": tvg_ok},
+        "twinspires": {"ok": ts_ok, "hace_seg": ts_edad},
+        "resultados": {"ok": res_ok, "hace_seg": res_edad},
+        "stake": {"receptor_vivo": receptor_ok, "latido_hace_seg": latido, "ok": stake_ok},
+    }
+
+
+# ── SUPERADMIN — gestión de clientes ───────────────────────────────────────────
+@app.get("/api/superadmin/clientes/{cid}")
+def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
+    cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
+    if not cli:
+        raise HTTPException(404, "Cliente no encontrado.")
+    campos = ("id", "usuario", "nombre_negocio", "nombre", "apellido", "pais", "porcentaje",
+              "habilitado", "email", "contacto", "medios_pago", "notas", "referido_por",
+              "num_locales", "num_cajas")
+    out = {k: cli.get(k) for k in campos}
+    out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
+    return out
+
+
+@app.get("/api/superadmin/clientes/{cid}/locales")
+def sa_cliente_locales(cid: int, u: dict = Depends(solo_superadmin)):
+    return core.listar_locales(cid)
+
+
+class ClienteCrearIn(BaseModel):
+    usuario: str
+    password: str
+    nombre_negocio: str = ""
+    nombre: str = ""
+    apellido: str = ""
+    pais: str = ""
+    porcentaje: float = 0.45
+    num_locales: int = 1
+    num_cajas: int = 1
+    email: str = ""
+    contacto: str = ""
+    medios_pago: str = ""
+    notas: str = ""
+    referido_por: str = ""
+
+
+@app.post("/api/superadmin/clientes")
+def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
+    usr = datos.usuario.strip()
+    if not usr or not datos.password:
+        raise HTTPException(400, "Usuario y contraseña son obligatorios.")
+    if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
+        raise HTTPException(400, "Ese usuario está reservado.")
+    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), datos.porcentaje,
+                             nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
+                             pais=datos.pais.strip(), num_locales=datos.num_locales,
+                             num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
+                             referido_por=datos.referido_por.strip())
+    if cid is None:
+        raise HTTPException(400, "Ese usuario ya existe.")
+    core.actualizar_cliente(cid, email=datos.email.strip(), medios_pago=datos.medios_pago.strip(),
+                            notas=datos.notas.strip())
+    core.set_dispositivos_codigo(cid, datos.num_cajas)
+    codigo = core.generar_codigo_cliente(cid, num_cajeros=datos.num_cajas,
+                                         porcentaje=datos.porcentaje, num_locales=datos.num_locales)
+    return {"ok": True, "id": cid, "codigo": codigo}
+
+
+class ClienteEditarIn(BaseModel):
+    nombre_negocio: Optional[str] = None
+    nombre: Optional[str] = None
+    apellido: Optional[str] = None
+    pais: Optional[str] = None
+    porcentaje: Optional[float] = None
+    email: Optional[str] = None
+    contacto: Optional[str] = None
+    password: Optional[str] = None
+
+
+@app.put("/api/superadmin/clientes/{cid}")
+def sa_editar_cliente(cid: int, datos: ClienteEditarIn, u: dict = Depends(solo_superadmin)):
+    campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
+    if not ok:
+        raise HTTPException(400, mot or "No se pudo actualizar.")
+    return {"ok": True}
+
+
+class HabilitadoIn(BaseModel):
+    habilitado: bool
+
+
+@app.post("/api/superadmin/clientes/{cid}/habilitado")
+def sa_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_superadmin)):
+    core.set_cliente_habilitado(cid, datos.habilitado)
+    return {"ok": True}
+
+
+class ClaveIn(BaseModel):
+    password: str
+
+
+@app.post("/api/superadmin/clientes/{cid}/eliminar")
+def sa_eliminar_cliente(cid: int, datos: ClaveIn, u: dict = Depends(solo_superadmin)):
+    if not core._verificar_password_superadmin(datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    if not core.eliminar_cliente_db(cid):
+        raise HTTPException(400, "No se pudo eliminar.")
+    return {"ok": True}
+
+
+class PagoIn(BaseModel):
+    monto: float
+    nota: str = ""
+    periodo: str = ""     # se mantiene por compatibilidad; ya no se usa en la UI
+    fecha: str = ""        # fecha REAL del pago (YYYY-MM-DD), del calendario o a mano
+    medio_pago: str = ""   # efectivo, transferencia, etc.
+
+
+@app.post("/api/superadmin/clientes/{cid}/pago")
+def sa_pago_cliente(cid: int, datos: PagoIn, u: dict = Depends(solo_superadmin)):
+    if datos.monto <= 0:
+        raise HTTPException(400, "El monto debe ser mayor a 0.")
+    core.registrar_pago(cid, datos.monto, periodo=datos.periodo, nota=datos.nota, fecha=datos.fecha or None, medio_pago=datos.medio_pago, registrado_por="superadmin_movil")
+    return {"ok": True, "deuda_fmt": _fmt(core.calcular_deuda_cliente(cid))}
+
+
+@app.post("/api/superadmin/clientes/{cid}/codigo")
+def sa_generar_codigo(cid: int, u: dict = Depends(solo_superadmin)):
+    """El código es SIEMPRE el mismo para un cliente que ya tiene uno — lo único
+    que cambia con el tiempo es la cantidad de dispositivos permitidos (eso se
+    ajusta aparte). Solo se genera uno nuevo si el cliente todavía no tiene
+    ninguno (igual que en escritorio, ver SuperAdminApp._generar_codigo)."""
+    cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
+    if not cli:
+        raise HTTPException(404, "Cliente no encontrado.")
+    info = core.codigo_de_cliente(cid)
+    if info and info.get("codigo"):
+        return {"ok": True, "codigo": info["codigo"], "num_cajeros": info.get("num_cajeros", 1)}
+    codigo = core.generar_codigo_cliente(cid, num_cajeros=cli.get("num_cajas", 1),
+                                         porcentaje=cli.get("porcentaje", core.PCT_STABLETRACK_DEFAULT),
+                                         num_locales=cli.get("num_locales", 1))
+    return {"ok": True, "codigo": codigo, "num_cajeros": cli.get("num_cajas", 1)}
+
+
+@app.get("/api/superadmin/clientes/{cid}/tickets")
+def sa_cliente_tickets(cid: int, local_id: Optional[int] = None, estado: Optional[str] = None,
+                       buscar: Optional[str] = None, limite: int = 100,
+                       u: dict = Depends(solo_superadmin)):
+    tickets = core.load_tickets(cid)
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    if buscar:
+        q = buscar.strip().lower()
+        tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
+                  or q in str(t.get("hipodromo", "")).lower()]
+    if estado and estado != "Todos":
+        tickets = [t for t in tickets if _estado_ticket(t) == estado]
+    tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
+    return [{
+        "codigo": t.get("codigo", ""), "fecha": t.get("fecha", ""),
+        "hipodromo": t.get("hipodromo", ""), "tipo": t.get("tipo", ""),
+        "carrera_num": core._num_carrera_ticket(t),
+        "monto_fmt": _fmt(t.get("monto", 0)), "estado": _estado_ticket(t),
+    } for t in tickets]
+
+
+# ── SUPERADMIN — gestión de vendedores/beacons ─────────────────────────────────
+@app.get("/api/superadmin/vendedores/lista")
+def sa_vendedores_lista(u: dict = Depends(solo_superadmin)):
+    out = []
+    for v in core.listar_vendedores():
+        out.append({"id": v["id"], "usuario": v.get("usuario", ""), "nombre": v.get("nombre", ""),
+                    "apellido": v.get("apellido", ""), "pais": v.get("pais", ""),
+                    "email": v.get("email", ""), "telefono": v.get("telefono", ""),
+                    "tipo": v.get("tipo", "beacon"), "habilitado": bool(v.get("habilitado", 1)),
+                    "clientes": len(core.clientes_de_vendedor(v["id"]))})
+    return sorted(out, key=lambda x: x["nombre"].lower() or x["usuario"].lower())
+
+
+class VendedorCrearIn(BaseModel):
+    tipo: str = "beacon"   # "beacon" | "vendedor"
+    usuario: str
+    nombre: str = ""
+    apellido: str = ""
+    pais: str = ""
+    email: str = ""
+    telefono: str = ""
+    porcentaje: float = 0.45
+    password: str = ""
+
+
+@app.post("/api/superadmin/vendedores")
+def sa_crear_vendedor(datos: VendedorCrearIn, u: dict = Depends(solo_superadmin)):
+    if datos.tipo not in ("beacon", "vendedor"):
+        raise HTTPException(400, "Tipo inválido.")
+    if datos.tipo == "vendedor" and not datos.password:
+        raise HTTPException(400, "Un vendedor con acceso necesita una contraseña.")
+    vid = core.crear_vendedor(datos.usuario.strip(), datos.password, nombre=datos.nombre.strip(),
+                              apellido=datos.apellido.strip(), email=datos.email.strip(),
+                              telefono=datos.telefono.strip(), pais=datos.pais.strip(),
+                              porcentaje=datos.porcentaje, tipo=datos.tipo)
+    if vid is None:
+        raise HTTPException(400, "Ese usuario ya existe.")
+    return {"ok": True, "id": vid}
+
+
+class VendedorEditarIn(BaseModel):
+    nombre: Optional[str] = None
+    apellido: Optional[str] = None
+    pais: Optional[str] = None
+    email: Optional[str] = None
+    telefono: Optional[str] = None
+    password: Optional[str] = None
+
+
+@app.put("/api/superadmin/vendedores/{vid}")
+def sa_editar_vendedor(vid: int, datos: VendedorEditarIn, u: dict = Depends(solo_superadmin)):
+    campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    ok, mot = core.actualizar_vendedor(vid, **campos) if campos else (True, "")
+    if not ok:
+        raise HTTPException(400, mot or "No se pudo actualizar.")
+    return {"ok": True}
+
+
+@app.post("/api/superadmin/vendedores/{vid}/habilitado")
+def sa_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(solo_superadmin)):
+    core.set_vendedor_habilitado(vid, datos.habilitado)
+    return {"ok": True}
+
+
+@app.post("/api/superadmin/vendedores/{vid}/eliminar")
+def sa_eliminar_vendedor(vid: int, datos: ClaveIn, u: dict = Depends(solo_superadmin)):
+    if not core._verificar_password_superadmin(datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    if not core.eliminar_vendedor(vid):
+        raise HTTPException(400, "No se pudo eliminar.")
+    return {"ok": True}
+
+
+# El endpoint de "pagarle al vendedor" se eliminó junto con el modelo viejo: hoy
+# la plata va al revés — el vendedor cobra y liquida la comisión de StableTrack,
+# que se confirma en /api/superadmin/entregas/{eid}/confirmar.
+
+
+# ── SUPERADMIN — notificaciones (bandeja) ──────────────────────────────────────
+@app.get("/api/superadmin/notificaciones")
+def sa_notificaciones(u: dict = Depends(solo_superadmin)):
+    out = []
+    for s in core.listar_solicitudes("pendiente"):
+        cli = next((c for c in core.listar_clientes() if c["id"] == s.get("cliente_id")), {})
+        out.append({
+            "id": s["id"], "tipo": s.get("tipo", ""), "referencia": s.get("referencia", ""),
+            "detalle": s.get("detalle", ""), "fecha": s.get("fecha", ""),
+            "cliente_id": s.get("cliente_id"),
+            "cliente_nombre": cli.get("nombre_negocio") or cli.get("usuario") or "—",
+        })
+    return sorted(out, key=lambda x: x["fecha"], reverse=True)
+
+
+class NotifResolverIn(BaseModel):
+    password: str
+    nueva_clave: str = ""   # solo para tipo "reset_clave"
+
+
+@app.post("/api/superadmin/notificaciones/{sid}/aprobar")
+def sa_aprobar_notificacion(sid: int, datos: NotifResolverIn, u: dict = Depends(solo_superadmin)):
+    if not core._verificar_password_superadmin(datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    s = next((x for x in core.listar_solicitudes("pendiente") if x["id"] == sid), None)
+    if not s:
+        raise HTTPException(404, "Esa solicitud ya no está pendiente.")
+    if s["tipo"] == "eliminar_ticket":
+        core.eliminar_ticket_db(s.get("referencia", ""), s.get("cliente_id"))
+        core.resolver_solicitud(sid, "resuelta")
+        return {"ok": True, "mensaje": f"Ticket {s.get('referencia','')} eliminado."}
+    if s["tipo"] == "reset_clave":
+        if not datos.nueva_clave or len(datos.nueva_clave) < 4:
+            raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
+        ok, mot = core.actualizar_cliente(s.get("cliente_id"), password=datos.nueva_clave)
+        if not ok:
+            raise HTTPException(400, mot or "No se pudo restablecer.")
+        core.resolver_solicitud(sid, "resuelta")
+        return {"ok": True, "mensaje": f"Nueva contraseña de {s.get('referencia','')}: {datos.nueva_clave}"}
+    core.resolver_solicitud(sid, "resuelta")
+    return {"ok": True, "mensaje": "Resuelta."}
+
+
+@app.post("/api/superadmin/notificaciones/{sid}/rechazar")
+def sa_rechazar_notificacion(sid: int, u: dict = Depends(solo_superadmin)):
+    core.resolver_solicitud(sid, "rechazada")
+    return {"ok": True}
+
+
+class CambiarClaveIn(BaseModel):
+    actual: str
+    nueva: str
+
+
+@app.post("/api/superadmin/clave")
+def sa_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_superadmin)):
+    if not core._verificar_password_superadmin(datos.actual):
+        raise HTTPException(400, "Contraseña actual incorrecta.")
+    if len(datos.nueva) < 4:
+        raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
+    core._set_superadmin_password(datos.nueva)
+    return {"ok": True}
+
+
+# ── VENDEDOR ──────────────────────────────────────────────────────────────────
+def _fila_desglose(d, cli):
+    """Un cliente con toda su plata repartida, listo para pintar."""
+    return {
+        "id": d["cliente_id"], "usuario": cli.get("usuario", ""),
+        "nombre_negocio": cli.get("nombre_negocio", ""),
+        "habilitado": bool(cli.get("habilitado", 1)),
+        "porcentaje": d["pct_total"],
+        "pct_stabletrack": d["pct_stabletrack"], "pct_vendedor": d["pct_vendedor"],
+        "apostado_fmt": _fmt(d["apostado"]),
+        "generado": d["generado"], "generado_fmt": _fmt(d["generado"]),
+        "para_stabletrack_fmt": _fmt(d["generado_stabletrack"]),
+        "para_vendedor_fmt": _fmt(d["generado_vendedor"]),
+        "cobrado_fmt": _fmt(d["cobrado"]),
+        "debe": d["debe"], "debe_fmt": _fmt(d["debe"]),
+    }
+
+
+@app.get("/api/vendedor/clientes")
+def vend_clientes(u: dict = Depends(solo_vendedor)):
+    vid = u["vendedor_id"]
+    por_id = {c["id"]: c for c in core.clientes_de_vendedor(vid)}
+    return [_fila_desglose(d, por_id.get(d["cliente_id"], {}))
+            for d in core.desglose_clientes(vid)]
+
+
+@app.get("/api/vendedor/resumen")
+def vend_resumen(u: dict = Depends(solo_vendedor)):
+    """Estado de cuenta del vendedor: qué le deben sus clientes, cuánto le queda a
+    él y cuánto tiene que entregarle a StableTrack."""
+    c = core.cuenta_vendedor(u["vendedor_id"])
+    return {
+        "clientes": c["clientes"],
+        "pct_stabletrack": core.pct_stabletrack(),
+        "apostado_fmt": _fmt(c["apostado"]),
+        "generado_total_fmt": _fmt(c["generado_total"]),
+        "mi_margen_fmt": _fmt(c["mi_margen"]),
+        "cobrado_a_clientes_fmt": _fmt(c["cobrado_a_clientes"]),
+        "deuda_clientes": c["deuda_clientes"], "deuda_clientes_fmt": _fmt(c["deuda_clientes"]),
+        "para_stabletrack_fmt": _fmt(c["para_stabletrack"]),
+        "entregado_confirmado_fmt": _fmt(c["entregado_confirmado"]),
+        "entregado_pendiente": c["entregado_pendiente"],
+        "entregado_pendiente_fmt": _fmt(c["entregado_pendiente"]),
+        "debe_entregar": c["debe_entregar"], "debe_entregar_fmt": _fmt(c["debe_entregar"]),
+    }
+
+
+class EntregaIn(BaseModel):
+    monto: float
+    medio_pago: str = ""
+    nota: str = ""
+
+
+@app.post("/api/vendedor/entregas")
+def vend_declarar_entrega(datos: EntregaIn, u: dict = Depends(solo_vendedor)):
+    """El vendedor avisa que ya le entregó su parte a StableTrack. Queda pendiente
+    hasta que el superadmin lo confirme."""
+    if datos.monto <= 0:
+        raise HTTPException(400, "El monto tiene que ser mayor que cero.")
+    eid = core.declarar_entrega(u["vendedor_id"], datos.monto,
+                                datos.medio_pago.strip(), datos.nota.strip())
+    if not eid:
+        raise HTTPException(400, "No se pudo registrar la entrega.")
+    return {"ok": True, "id": eid}
+
+
+@app.get("/api/vendedor/entregas")
+def vend_listar_entregas(u: dict = Depends(solo_vendedor)):
+    return [{"id": e["id"], "monto_fmt": _fmt(e["monto"]), "estado": e["estado"],
+             "fecha": e.get("fecha_declarada", ""), "confirmada": e.get("fecha_confirmada", ""),
+             "medio_pago": e.get("medio_pago", ""), "nota": e.get("nota", "")}
+            for e in core.listar_entregas(u["vendedor_id"])]
+
+
+@app.get("/api/vendedor/cuenta")
+def vend_cuenta(u: dict = Depends(solo_vendedor)):
+    import sqlite3
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        r = conn.execute("SELECT * FROM vendedores WHERE id=?", (u["vendedor_id"],)).fetchone()
+        conn.close()
+    except Exception:
+        r = None
+    if not r:
+        raise HTTPException(404, "No se encontró tu cuenta.")
+    d = dict(r)
+    return {k: (d.get(k) or "") for k in ("usuario", "nombre", "apellido", "email", "telefono", "pais")}
+
+
+class VendCuentaIn(BaseModel):
+    usuario: str = ""
+    nombre: str = ""
+    apellido: str = ""
+    email: str = ""
+    telefono: str = ""
+    pais: str = ""
+
+
+@app.put("/api/vendedor/cuenta")
+def vend_editar_cuenta(datos: VendCuentaIn, u: dict = Depends(solo_vendedor)):
+    """El vendedor corrige su usuario de acceso y sus datos de contacto. La clave NO
+    se toca acá: tiene su propia sección con el formato de siempre."""
+    campos = datos.model_dump()
+    usuario = (campos.get("usuario") or "").strip()
+    if not usuario:
+        raise HTTPException(400, "El usuario no puede quedar vacío.")
+    if usuario.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
+        raise HTTPException(400, "Ese usuario está reservado. Elegí otro.")
+    ok, motivo = core.actualizar_vendedor(u["vendedor_id"], **campos)
+    if not ok:
+        raise HTTPException(400, motivo or "No se pudo guardar.")
+    return {"ok": True}
+
+
+def _cliente_es_del_vendedor(vid: int, cid: int) -> bool:
+    return any(c["id"] == cid for c in core.clientes_de_vendedor(vid))
+
+
+@app.get("/api/vendedor/pagos")
+def vend_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
+                         u: dict = Depends(solo_vendedor)):
+    """Historial de pagos, pero SOLO de los clientes de este vendedor."""
+    vid = u["vendedor_id"]
+    mis_clientes = {c["id"]: (c.get("nombre_negocio") or c.get("usuario") or "—")
+                    for c in core.clientes_de_vendedor(vid)}
+    if cliente_id and cliente_id not in mis_clientes:
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    out = []
+    ids = [cliente_id] if cliente_id else list(mis_clientes.keys())
+    for cid in ids:
+        for p in core.listar_pagos(cid):
+            out.append({
+                "fecha": p.get("fecha_pago", ""), "cliente": mis_clientes.get(cid, "—"),
+                "cliente_id": cid, "monto_fmt": _fmt(p.get("monto", 0)),
+                "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
+            })
+    out.sort(key=lambda x: x["fecha"], reverse=True)
+    return out[:limite]
+
+
+class VendClienteCrearIn(BaseModel):
+    usuario: str
+    password: str
+    nombre_negocio: str = ""
+    nombre: str = ""
+    apellido: str = ""
+    pais: str = ""
+    num_locales: int = 1
+    num_cajas: int = 3
+    porcentaje: float = 0.45
+
+
+@app.post("/api/vendedor/clientes")
+def vend_crear_cliente(datos: VendClienteCrearIn, u: dict = Depends(solo_vendedor)):
+    usr = datos.usuario.strip()
+    if not usr or not datos.password:
+        raise HTTPException(400, "Usuario y contraseña son obligatorios.")
+    if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
+        raise HTTPException(400, "Ese usuario está reservado.")
+    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), datos.porcentaje,
+                             nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
+                             pais=datos.pais.strip(), num_locales=datos.num_locales,
+                             num_cajas=datos.num_cajas, limite_locales=datos.num_locales,
+                             limite_cajeros_local=datos.num_cajas, vendedor_id=u["vendedor_id"])
+    if cid is None:
+        raise HTTPException(400, "Ese usuario ya existe.")
+    core.crear_local(cid, "Local Principal", datos.num_cajas)
+    return {"ok": True, "id": cid}
+
+
+@app.get("/api/vendedor/clientes/{cid}/locales")
+def vend_cliente_locales(cid: int, u: dict = Depends(solo_vendedor)):
+    """Locales del cliente CON sus propios números (apostado, tickets, comisión),
+    igual que el desplegable del escritorio — así el vendedor ve el negocio local
+    por local y no solo el total del cliente."""
+    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    cli = next((c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid), None)
+    pct = float((cli or {}).get("porcentaje", 0) or 0)
+    import sqlite3
+    salida = []
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        for l in core.listar_locales(cid):
+            r = conn.execute(
+                "SELECT COALESCE(SUM(monto),0), COUNT(*) FROM tickets "
+                "WHERE cliente_id=? AND local_id=? AND anulado=0", (cid, l["id"])).fetchone()
+            apostado, ntk = (r[0] or 0), (r[1] or 0)
+            comision = apostado * pct / 100.0
+            salida.append({**l, "apostado": apostado, "apostado_fmt": _fmt(apostado),
+                           "tickets": ntk, "comision": comision,
+                           "comision_fmt": _fmt(comision), "porcentaje": pct})
+        conn.close()
+    except Exception:
+        salida = [dict(l) for l in core.listar_locales(cid)]
+    return salida
+
+
+def _local_del_vendedor(vid: int, lid: int):
+    """Devuelve (cliente_id, local) si ese local pertenece a un cliente de este
+    vendedor. Si no, corta con 403 — un vendedor no toca locales ajenos."""
+    for c in core.clientes_de_vendedor(vid):
+        for l in core.listar_locales(c["id"]):
+            if l["id"] == lid:
+                return c["id"], l
+    raise HTTPException(403, "Ese local no es de un cliente tuyo.")
+
+
+@app.put("/api/vendedor/locales/{lid}")
+def vend_editar_local(lid: int, datos: LocalEditarIn, u: dict = Depends(solo_vendedor)):
+    _local_del_vendedor(u["vendedor_id"], lid)
+    if not datos.nombre.strip():
+        raise HTTPException(400, "El nombre del local no puede quedar vacío.")
+    campos = datos.model_dump()
+    if not campos.get("limite_cajeros"):
+        campos.pop("limite_cajeros", None)
+    core.actualizar_local(lid, **campos)
+    return {"ok": True}
+
+
+class ActivoIn(BaseModel):
+    activo: bool
+
+
+@app.post("/api/vendedor/locales/{lid}/activo")
+def vend_local_activo(lid: int, datos: ActivoIn, u: dict = Depends(solo_vendedor)):
+    _local_del_vendedor(u["vendedor_id"], lid)
+    core.set_local_activo(lid, datos.activo)
+    return {"ok": True}
+
+
+@app.post("/api/vendedor/clientes/{cid}/codigo")
+def vend_generar_codigo(cid: int, u: dict = Depends(solo_vendedor)):
+    """Mismo criterio que Superadmin: el código es siempre el mismo mientras el
+    cliente ya tenga uno — solo se genera nuevo si todavía no tiene ninguno."""
+    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    cli = next(c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid)
+    info = core.codigo_de_cliente(cid)
+    if info and info.get("codigo"):
+        return {"ok": True, "codigo": info["codigo"], "num_cajeros": info.get("num_cajeros", 1)}
+    codigo = core.generar_codigo_cliente(cid, num_cajeros=cli.get("limite_cajeros_local", 3),
+                                         porcentaje=cli.get("porcentaje", core.PCT_STABLETRACK_DEFAULT),
+                                         num_locales=cli.get("limite_locales", 1),
+                                         vendedor_id=u["vendedor_id"])
+    return {"ok": True, "codigo": codigo, "num_cajeros": cli.get("limite_cajeros_local", 3)}
+
+
+@app.post("/api/vendedor/clientes/{cid}/pago")
+def vend_pago_cliente(cid: int, datos: PagoIn, u: dict = Depends(solo_vendedor)):
+    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    if datos.monto <= 0:
+        raise HTTPException(400, "El monto debe ser mayor a 0.")
+    core.registrar_pago(cid, datos.monto, periodo=datos.periodo, nota=datos.nota, fecha=datos.fecha or None, medio_pago=datos.medio_pago, registrado_por="vendedor_movil")
+    return {"ok": True}
+
+
+@app.get("/api/vendedor/clientes/{cid}/comisiones")
+def vend_comisiones(cid: int, u: dict = Depends(solo_vendedor)):
+    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    cli = next(c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid)
+    tickets = [t for t in core.load_tickets(cid) if not t.get("anulado")]
+    apostado = sum(t.get("monto", 0) for t in tickets)
+    pct = cli.get("porcentaje", 0) or 0
+    generado = apostado * pct / 100.0
+    pagos = core.listar_pagos(cid)
+    return {
+        "apostado_fmt": _fmt(apostado), "porcentaje": pct, "generado_fmt": _fmt(generado),
+        "pagos": [{"fecha": p.get("fecha_pago", "")[:10], "medio_pago": p.get("medio_pago", "") or "—",
+                   "monto_fmt": _fmt(p.get("monto", 0)), "nota": p.get("nota", "")} for p in pagos],
+    }
+
+
+class VendClienteEditarIn(BaseModel):
+    nombre_negocio: Optional[str] = None
+    nombre: Optional[str] = None
+    apellido: Optional[str] = None
+    pais: Optional[str] = None
+    porcentaje: Optional[float] = None
+    contacto: Optional[str] = None
+    limite_locales: Optional[int] = None
+    limite_cajeros_local: Optional[int] = None
+
+
+@app.put("/api/vendedor/clientes/{cid}")
+def vend_editar_cliente(cid: int, datos: VendClienteEditarIn, u: dict = Depends(solo_vendedor)):
+    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
+    if not ok:
+        raise HTTPException(400, mot or "No se pudo actualizar.")
+    return {"ok": True}
+
+
+# A PROPÓSITO no existe un endpoint para que el vendedor (ni el superadmin) le
+# cambie la clave a un cliente ya entregado — es un riesgo de seguridad (pedido
+# explícito de Danny). Para eso está el flujo de "olvidé mi clave" → solicitud →
+# el cliente la recibe.
+
+
+@app.post("/api/vendedor/clientes/{cid}/habilitado")
+def vend_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_vendedor)):
+    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
+        raise HTTPException(403, "Ese cliente no es tuyo.")
+    core.set_cliente_habilitado(cid, datos.habilitado)
+    return {"ok": True}
+
+
+@app.post("/api/vendedor/clave")
+def vend_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_vendedor)):
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    row = conn.execute("SELECT password FROM vendedores WHERE id=?", (u["vendedor_id"],)).fetchone()
+    conn.close()
+    if not row or not core._verificar_password(datos.actual, row[0]):
+        raise HTTPException(400, "Contraseña actual incorrecta.")
+    if len(datos.nueva) < 4:
+        raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
+    core.actualizar_vendedor(u["vendedor_id"], password=datos.nueva)
+    return {"ok": True}
+
+
+# ── Frontend estático (la app web en sí) ──────────────────────────────────────
+_STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+app.mount("/", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
+
+
+_MDNS_NOMBRE = "stabletrack"   # da http://stabletrack.local:8100 — no cambia aunque cambie la IP
+
+
+def _anunciar_mdns(ip_local: str):
+    """Publica esta PC en la red como 'stabletrack.local' (protocolo mDNS/Bonjour,
+    el mismo que usan las impresoras/Chromecasts para que los dispositivos se
+    encuentren sin memorizar una IP). Así el celular entra SIEMPRE a
+    http://stabletrack.local:8100, sin importar que la IP de la PC cambie cada
+    vez que se reinicia el router — no hace falta avisar una IP nueva nunca más.
+    Requiere que el celular esté en la MISMA red WiFi (funciona en iPhone de
+    fábrica; en Android normalmente también, algunos routers viejos lo bloquean).
+    Se corre en un hilo aparte y si falla (paquete no instalado, red rara) el
+    servidor sigue funcionando igual por IP, sin romper nada."""
+    try:
+        from zeroconf import Zeroconf, ServiceInfo
+        import socket as _socket
+        info = ServiceInfo(
+            "_http._tcp.local.",
+            f"StableTrack Pro._http._tcp.local.",
+            addresses=[_socket.inet_aton(ip_local)],
+            port=8100,
+            server=f"{_MDNS_NOMBRE}.local.",
+        )
+        zc = Zeroconf()
+        zc.register_service(info)
+        print(f"  (también accesible como: http://{_MDNS_NOMBRE}.local:8100 — no cambia aunque cambie la IP)")
+    except Exception as e:
+        print(f"  (aviso: no se pudo anunciar {_MDNS_NOMBRE}.local — {e}. Usá la IP de arriba.)")
+
+
+if __name__ == "__main__":
+    import socket
+    import threading
+    import uvicorn
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip_local = s.getsockname()[0]
+        s.close()
+    except Exception:
+        ip_local = "127.0.0.1"
+    print("=" * 60)
+    print("StableTrack Pro — Servidor móvil")
+    print(f"  En esta PC:        http://localhost:8100")
+    print(f"  Desde el celular:  http://{ip_local}:8100   (misma red WiFi)")
+    threading.Thread(target=_anunciar_mdns, args=(ip_local,), daemon=True).start()
+    print("=" * 60)
+    uvicorn.run(app, host="0.0.0.0", port=8100)

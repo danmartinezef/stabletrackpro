@@ -1,0 +1,265 @@
+/* StableTrack Pro — Móvil. Mismos colores que el programa de escritorio. */
+:root {
+  --azul: #1E3A8A;
+  --azul-claro: #2563EB;
+  --verde: #10B981;
+  --verde-oscuro: #047857;
+  --rojo: #EF4444;
+  --ambar: #B45309;
+  --morado: #7C3AED;
+  --naranja: #EA580C;
+  --fondo: #0F172A;
+  --panel: #1E293B;
+  --panel-claro: #F8FAFC;
+  --borde: #334155;
+  --texto: #E5E7EB;
+  --texto-sec: #94A3B8;
+  --fila-par: #FFF2E0;
+  --fila-impar: #FCD9A8;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+  overscroll-behavior-y: contain;
+}
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.oculto { display: none !important; }
+
+/* ── Login ── */
+#pantalla-login {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 24px; text-align: center;
+}
+.login-logo { font-size: 48px; margin-bottom: 8px; }
+.login-titulo { font-size: 22px; font-weight: 700; color: white; margin-bottom: 2px; }
+.login-sub { color: var(--texto-sec); font-size: 13px; margin-bottom: 28px; }
+.login-form { width: 100%; max-width: 340px; }
+.campo { margin-bottom: 14px; text-align: left; }
+.campo label { display: block; font-size: 12px; color: var(--texto-sec); margin-bottom: 5px; }
+.campo input {
+  width: 100%; padding: 13px 14px; border-radius: 10px; border: 1px solid var(--borde);
+  background: var(--panel); color: white; font-size: 16px; outline: none;
+}
+.campo input:focus { border-color: var(--azul-claro); }
+.campo-clave-envoltura { position: relative; }
+.campo-clave-envoltura input { padding-right: 44px; width: 100%; }
+.btn-ojo {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; font-size: 17px; padding: 8px; cursor: pointer;
+  color: var(--texto-sec); line-height: 1;
+}
+.btn-ojo.activo { opacity: 1; filter: none; }
+.btn-ojo:not(.activo) { opacity: 0.55; }
+.btn {
+  display: block; width: 100%; padding: 14px; border-radius: 10px; border: none;
+  font-size: 15px; font-weight: 700; cursor: pointer; text-align: center;
+  color: white; background: var(--azul-claro);
+}
+.btn:active { opacity: 0.8; }
+.btn-verde { background: var(--verde); }
+.btn-gris { background: var(--panel); color: var(--texto); border: 1px solid var(--borde); }
+.error-msg { color: #FCA5A5; font-size: 13px; margin: 10px 0 0; min-height: 18px; }
+
+/* ── Barra superior ── */
+#barra-superior {
+  background: var(--azul); color: white; padding: 14px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0; padding-top: max(14px, env(safe-area-inset-top));
+}
+#barra-superior.rol-superadmin { background: var(--morado); }
+#barra-superior.rol-vendedor { background: var(--verde-oscuro); }
+#titulo-vista { font-size: 17px; font-weight: 700; }
+#sub-vista { font-size: 11px; opacity: 0.85; margin-top: 1px; }
+#btn-salir { background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 6px; }
+
+/* ── Contenido ── */
+#contenido { flex: 1; overflow-y: auto; padding: 12px; padding-bottom: 90px; -webkit-overflow-scrolling: touch; }
+
+.card {
+  background: var(--panel); border-radius: 14px; padding: 14px; margin-bottom: 10px;
+  border: 1px solid var(--borde);
+}
+.card-titulo { font-size: 11px; color: var(--texto-sec); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 4px; }
+.card-valor { font-size: 22px; font-weight: 800; }
+.card-sub { font-size: 12px; color: var(--texto-sec); margin-top: 2px; }
+
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+
+.fila {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px; border-radius: 10px; margin-bottom: 6px; background: var(--panel);
+  border: 1px solid var(--borde);
+}
+.fila-izq { display: flex; flex-direction: column; gap: 2px; }
+.fila-nombre { font-weight: 700; font-size: 14px; }
+.fila-detalle { font-size: 11px; color: var(--texto-sec); }
+.fila-monto { font-weight: 700; font-size: 14px; }
+
+.chip {
+  display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 10px; font-weight: 700;
+}
+.chip-verde { background: rgba(16,185,129,0.18); color: #4ADE80; }
+.chip-rojo { background: rgba(239,68,68,0.18); color: #FCA5A5; }
+.chip-ambar { background: rgba(180,83,9,0.22); color: #FBBF24; }
+.chip-gris { background: rgba(148,163,184,0.18); color: var(--texto-sec); }
+.chip-azul { background: rgba(37,99,235,0.2); color: #93C5FD; }
+.chip-negro { background: rgba(255,255,255,0.08); color: #E5E7EB; border: 1px solid var(--borde); }
+.chip-naranja { background: rgba(234,88,12,0.2); color: #FDBA74; }
+
+/* Ticket rows con el mismo naranja alterno de los historiales de escritorio */
+.ticket-row { padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; color: #3A2410; }
+.ticket-row.par { background: var(--fila-par); }
+.ticket-row.impar { background: var(--fila-impar); }
+.ticket-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13px; }
+/* El texto de la izquierda puede ser largo (cajero · hipódromo · apuesta · carrera):
+   se le deja envolver en su propia columna y el chip de estado queda fijo a la
+   derecha. Antes el texto empujaba el chip y las filas quedaban descuadradas. */
+.ticket-bottom {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  font-size: 11px; color: #6b4a25; margin-top: 2px;
+}
+.ticket-bottom > span:first-child { flex: 1; min-width: 0; }
+.ticket-bottom > .chip { flex-shrink: 0; }
+
+.filtros { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
+.filtros select, .filtros input {
+  background: var(--panel); color: var(--texto); border: 1px solid var(--borde);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; flex-shrink: 0;
+}
+.buscador { width: 100%; margin-bottom: 8px; }
+.buscador input {
+  width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--borde);
+  background: var(--panel); color: white; font-size: 14px;
+}
+
+.vacio { text-align: center; color: var(--texto-sec); padding: 40px 20px; font-size: 13px; }
+.cargando { text-align: center; color: var(--texto-sec); padding: 40px 20px; font-size: 13px; }
+
+/* ── Barra inferior (navegación) ── */
+/* El Dueño tiene 9 secciones: en un teléfono angosto no caben todas a la vez, así
+   que la barra se desplaza en horizontal en vez de apretar los textos hasta que no
+   se lean. En pantallas anchas los tabs se reparten el ancho como antes. */
+#barra-inferior {
+  display: flex; background: var(--panel); border-top: 1px solid var(--borde);
+  flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom);
+  overflow-x: auto; scrollbar-width: none;
+}
+#barra-inferior::-webkit-scrollbar { display: none; }
+.tab {
+  flex: 1 0 auto; min-width: 62px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 10px 4px 8px; background: none; border: none; color: var(--texto-sec);
+  font-size: 10px; cursor: pointer; white-space: nowrap;
+}
+.tab.activo { color: var(--azul-claro); }
+#barra-inferior.rol-superadmin .tab.activo { color: var(--morado); }
+#barra-inferior.rol-vendedor .tab.activo { color: var(--verde); }
+.tab .icono { font-size: 19px; }
+
+@media (min-width: 700px) {
+  #contenido { max-width: 640px; margin: 0 auto; width: 100%; }
+  .kpi-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+
+/* ── Modal genérico (confirmar / pedir clave) ── */
+#modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+#modal-caja {
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 16px 16px 0 0;
+  width: 100%; max-width: 420px; padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+}
+@media (min-width: 480px) {
+  #modal-overlay { align-items: center; }
+  #modal-caja { border-radius: 16px; }
+}
+#modal-titulo { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+#modal-texto { font-size: 13px; color: var(--texto-sec); line-height: 1.5; margin-bottom: 14px; white-space: pre-line; }
+#modal-botones { display: flex; gap: 8px; margin-top: 4px; }
+#modal-botones .btn { margin: 0; }
+.btn-secundario { background: transparent; color: var(--texto-sec); border: 1px solid var(--borde); }
+.btn-rojo { background: var(--rojo); }
+.btn-ambar { background: var(--ambar); }
+
+/* ── Ticket clicable (abre acciones) ── */
+.ticket-row { cursor: pointer; }
+.ticket-row:active { opacity: 0.75; }
+
+/* ── Filtros extendidos del Historial ── */
+.filtros-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.filtros-grid select, .filtros-grid input {
+  background: var(--panel); color: var(--texto); border: 1px solid var(--borde);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; flex: 1 1 46%; min-width: 130px;
+}
+.filtros-grid input[type="date"] { color-scheme: dark; }
+
+/* ── Selector de período (chips) ── */
+.periodo-chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; }
+.periodo-chip {
+  flex-shrink: 0; padding: 7px 13px; border-radius: 20px; font-size: 12px; font-weight: 600;
+  background: var(--panel); border: 1px solid var(--borde); color: var(--texto-sec); cursor: pointer;
+}
+.periodo-chip.activo { background: var(--azul-claro); border-color: var(--azul-claro); color: white; }
+
+/* ── Pantalla de Carreras (cerrar / suspender) ── */
+.hip-card { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.hip-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.hip-card-nombre { font-weight: 800; font-size: 14px; color: #93C5FD; }
+.carrera-fila {
+  display: flex; justify-content: space-between; align-items: center;
+  background: var(--fondo); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px;
+}
+.carrera-fila-info { font-size: 12.5px; }
+.carrera-fila-botones { display: flex; gap: 6px; }
+.btn-mini {
+  border: none; border-radius: 7px; padding: 6px 10px; font-size: 11px; font-weight: 700;
+  color: white; cursor: pointer;
+}
+.btn-mini.rojo { background: var(--rojo); }
+.btn-mini.ambar { background: var(--ambar); }
+
+/* ── Botones de acción dentro del detalle de ticket ── */
+.acciones-ticket { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+/* ── Hipódromos permitidos: verde = se aceptan apuestas, gris = desactivado ── */
+.hip-fila {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 11px 12px; border-radius: 10px; margin-bottom: 6px;
+  border: 1px solid var(--borde); cursor: pointer; user-select: none;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.hip-fila:active { opacity: 0.75; }
+.hip-fila.on {
+  background: rgba(16, 185, 129, 0.16); border-color: var(--verde);
+}
+.hip-fila.on .fila-nombre { color: #6EE7B7; }
+.hip-fila.off {
+  background: var(--panel); border-color: var(--borde);
+}
+.hip-fila.off .fila-nombre { color: var(--texto-sec); }
+.hip-fila.off .fila-detalle { opacity: 0.6; }
+.hip-marca { font-size: 15px; font-weight: 700; flex-shrink: 0; }
+.hip-fila.on .hip-marca { color: #4ADE80; }
+.hip-fila.off .hip-marca { color: var(--texto-sec); opacity: 0.5; }
+
+/* ── Chat de soporte (Dueño ⇄ equipo) ── */
+.chat-lista { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.chat-burbuja { max-width: 82%; padding: 9px 12px; border-radius: 14px; font-size: 13px; }
+.chat-burbuja.mia { align-self: flex-end; background: var(--azul-claro); color: white; border-bottom-right-radius: 4px; }
+.chat-burbuja.suya { align-self: flex-start; background: var(--panel); border: 1px solid var(--borde); border-bottom-left-radius: 4px; }
+.chat-quien { font-size: 10px; font-weight: 700; color: var(--texto-sec); margin-bottom: 3px; }
+.chat-texto { white-space: pre-wrap; word-break: break-word; }
+.chat-fecha { font-size: 10px; opacity: 0.7; margin-top: 3px; text-align: right; }
+.chat-envio {
+  position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 0;
+  background: var(--fondo);
+}
+.chat-envio input {
+  flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--borde); background: var(--panel); color: white; font-size: 15px;
+}

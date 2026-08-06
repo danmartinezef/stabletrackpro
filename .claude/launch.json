@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "stabletrack-mobile",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["mobile/server.py"],
+      "port": 8100
+    }
+  ]
+}
