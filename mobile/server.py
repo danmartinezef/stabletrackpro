@@ -1527,6 +1527,9 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
               "num_locales", "num_cajas", "dia_cobro")
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
+    # Se CUENTA, no se lee de la columna: el dato guardado se escribía a mano y se
+    # quedaba viejo en cuanto se agregaba o quitaba un local.
+    out["num_locales"] = len(core.listar_locales(cid))
     return out
 
 
@@ -2470,6 +2473,7 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
               "num_cajas", "dia_cobro")
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
+    out["num_locales"] = len(core.listar_locales(cid))   # contado, no escrito a mano
     out["directo"] = not cli.get("vendedor_id")
     return out
 
@@ -2697,6 +2701,23 @@ def admin_notificaciones(u: dict = Depends(solo_admin)):
             "cliente_nombre": cli.get("nombre_negocio") or cli.get("usuario") or "—",
         })
     return sorted(out, key=lambda x: x["fecha"], reverse=True)
+
+
+@app.get("/api/admin/pagos")
+def admin_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
+                          u: dict = Depends(solo_admin)):
+    """Los pagos que le hicieron SUS clientes: quién pagó, cuándo, cuánto y cómo."""
+    mios = {c["id"]: (c.get("nombre_negocio") or c.get("usuario") or "—")
+            for c in _mis_clientes(u["admin_id"])}
+    if cliente_id is not None and cliente_id not in mios:
+        raise HTTPException(403, "Ese cliente no es de su cartera.")
+    pagos = [p for p in core.listar_pagos(cliente_id)
+             if p.get("cliente_id") in mios][:limite]
+    return [{
+        "fecha": p.get("fecha_pago", ""), "cliente": mios.get(p.get("cliente_id"), "—"),
+        "cliente_id": p.get("cliente_id"), "monto_fmt": _fmt(p.get("monto", 0)),
+        "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
+    } for p in pagos]
 
 
 @app.get("/api/admin/salud")

@@ -190,6 +190,7 @@ const TABS = {
     { id: "admin_resumen", icono: "📊", nombre: "Resumen" },
     { id: "admin_cartera", icono: "🏢", nombre: "Mi cartera" },
     { id: "sa_cobranza", icono: "🧾", nombre: "Cobranza" },
+    { id: "sa_vendedores", icono: "🤝", nombre: "Equipo" },
     { id: "admin_pagos", icono: "💰", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
     { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
@@ -1583,7 +1584,6 @@ function abrirFormNuevoClienteSA(alTerminar) {
     ${campoHtml("nc-apellido", "Apellido")}
     ${campoHtml("nc-pais", "País")}
     ${campoDiaHtml("nc-dia_cobro", -1)}
-    ${campoHtml("nc-num_locales", "N° de locales", "1")}
     ${campoHtml("nc-email", "Email")}
     <div class="acciones-ticket">
       <button class="btn btn-verde" id="nc-crear">Crear cliente</button>
@@ -1601,7 +1601,7 @@ function abrirFormNuevoClienteSA(alTerminar) {
           usuario: v("nc-usuario"), password: v("nc-password"),
           nombre_negocio: v("nc-nombre_negocio"), nombre: v("nc-nombre"), apellido: v("nc-apellido"),
           pais: v("nc-pais"), dia_cobro: Number(v("nc-dia_cobro")),
-          num_locales: Number(v("nc-num_locales") || 1), num_cajas: 3,   // cajeros por local
+          num_cajas: 3,   // cajeros por local
           email: v("nc-email"),
         }),
       });
@@ -2393,7 +2393,6 @@ function abrirFormNuevoClienteVend(alTerminar) {
     ${campoHtml("vnc-nombre", "Nombre")}
     ${campoHtml("vnc-apellido", "Apellido")}
     ${campoHtml("vnc-pais", "País")}
-    ${campoHtml("vnc-num_locales", "N. locales", "1")}
     ${campoHtml("vnc-usuario", "Usuario (login)")}
     ${campoHtml("vnc-password", "Contraseña")}
     ${campoMargenHtml("vnc-margen", "")}
@@ -2414,7 +2413,7 @@ function abrirFormNuevoClienteVend(alTerminar) {
         body: JSON.stringify({
           usuario: v("vnc-usuario"), password: v("vnc-password"),
           nombre_negocio: v("vnc-nombre_negocio"), nombre: v("vnc-nombre"), apellido: v("vnc-apellido"),
-          pais: v("vnc-pais"), num_locales: Number(v("vnc-num_locales") || 1),
+          pais: v("vnc-pais"),
           num_cajas: 3, margen: Number(v("vnc-margen") || 0),   // cajeros por local, no acá
           dia_cobro: Number(v("vnc-dia_cobro")),
         }),
@@ -2890,7 +2889,6 @@ function abrirFormNuevoClienteAdmin(alTerminar) {
     ${campoHtml("nca-apellido", "Apellido")}
     ${campoHtml("nca-pais", "País")}
     ${campoDiaHtml("nca-dia_cobro", -1)}
-    ${campoHtml("nca-num_locales", "N° de locales", "1")}
     ${campoHtml("nca-email", "Email")}
     <div class="acciones-ticket">
       <button class="btn btn-verde" id="nca-crear">Crear cliente</button>
@@ -2908,7 +2906,7 @@ function abrirFormNuevoClienteAdmin(alTerminar) {
           usuario: v("nca-usuario"), password: v("nca-password"),
           nombre_negocio: v("nca-nombre_negocio"), nombre: v("nca-nombre"), apellido: v("nca-apellido"),
           pais: v("nca-pais"), dia_cobro: Number(v("nca-dia_cobro")),
-          num_locales: Number(v("nca-num_locales") || 1), num_cajas: 3, email: v("nca-email"),
+          num_cajas: 3, email: v("nca-email"),
         }),
       });
       alert("Cliente creado.\nEntrégale su código desde «Códigos por local» en el detalle del cliente.");

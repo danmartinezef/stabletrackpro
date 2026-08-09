@@ -19839,7 +19839,7 @@ class SuperAdminApp:
             ("Local", cli.get("nombre_negocio")),
             ("Nombre", f"{cli.get('nombre','')} {cli.get('apellido','')}".strip()),
             ("País", cli.get("pais")),
-            ("N° de locales", cli.get("num_locales")),
+            ("N° de locales", len(listar_locales(cliente_id))),
             ("Contacto", cli.get("contacto")),
             ("Teléfono", cli.get("telefono")),
             ("Email", cli.get("email") or "—"),
@@ -19909,14 +19909,14 @@ class SuperAdminApp:
         frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=12); frm.pack()
         # Los cajeros son POR LOCAL (se definen al crear cada local); "Recomendado por"
         # se quitó por no usarse. Por eso ya no están en esta ficha.
+        # NO se pide el porcentaje: la comisión de StableTrack es fija y el margen
+        # de arriba es del vendedor (se edita desde SU pantalla). Tenerlo acá dejaba
+        # que el superadmin o el admin le borraran el margen al vendedor sin querer.
+        # Tampoco el número de locales: se cuenta solo cada vez que se agrega uno.
         campos = [
             ("Nombre del local:", "nombre_negocio"), ("Nombre:", "nombre"),
             ("Apellido:", "apellido"), ("País:", "pais"),
-            ("N° de locales:", "num_locales"), ("Contacto:", "contacto"),
-            ("Usuario:", "usuario"),
-            # "% que paga" es el TOTAL que el vendedor le cobra al cliente. De ahí
-            # sale todo: mi parte fija y el margen del vendedor (la resta).
-            ("% que paga:", "porcentaje"),
+            ("Contacto:", "contacto"), ("Usuario:", "usuario"),
         ]
         vs = {}
         for i, (lbl, key) in enumerate(campos):
@@ -19937,9 +19937,7 @@ class SuperAdminApp:
                 campos_ok = dict(
                     usuario=usr, nombre_negocio=vs["nombre_negocio"].get().strip(),
                     nombre=vs["nombre"].get().strip(), apellido=vs["apellido"].get().strip(),
-                    pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip(),
-                    porcentaje=float(vs["porcentaje"].get() or 0),
-                    num_locales=int(vs["num_locales"].get() or 1))
+                    pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip())
             except ValueError:
                 lbl_e.configure(text="Revisa los campos numéricos"); return
             ok, msg = actualizar_cliente(cliente_id, **campos_ok)
