@@ -17677,59 +17677,81 @@ class DataManagerMixin:
 
     def _texto_cierre_caja(self, tickets):
         """Arma el tirillo del cierre. Mismos números que el PDF —salen de las
-        mismas cuentas— para que el papel y el archivo nunca se contradigan."""
+        mismas cuentas— para que el papel y el archivo nunca se contradigan.
+
+        Cada ticket se clasifica con `_estado_ticket_display`, la MISMA función
+        que usa la pantalla. Así no puede quedarse ningún estado afuera, y si
+        mañana se agrega uno nuevo aparece solo en el cierre sin tocar esto.
+        """
         L = []
         C = lambda t: t.center(self.ANCHO_TICKET)
         SEP = "-" * self.ANCHO_TICKET
+        DOBLE = "=" * self.ANCHO_TICKET
 
-        emitidos = len(tickets)
-        cobrados = sum(1 for t in tickets if t.get("cobrado"))
-        anulados = sum(1 for t in tickets if t["anulado"])
-        perdedor = sum(1 for t in tickets
-                       if t.get("resultado") == "perdedor" and not t["anulado"])
-        vencidos = sum(1 for t in tickets
-                       if t.get("resultado") == "vencido" and not t["anulado"])
-        pendient = sum(1 for t in tickets
-                       if not t["anulado"] and not t.get("cobrado")
-                       and t.get("resultado", "pendiente") == "pendiente")
-        apostado = sum(t["monto"] for t in tickets if not t["anulado"])
-        monto_an = sum(t["monto"] for t in tickets if t["anulado"])
-        pagado = sum(t["premio"] for t in tickets if t.get("cobrado"))
-        en_caja = apostado - pagado
+        # Conteo y monto POR ESTADO, sin dar ninguno por sabido.
+        por_estado = {}
+        for t in tickets:
+            est = self._estado_ticket_display(t)[0]
+            d = por_estado.setdefault(est, {"n": 0, "monto": 0.0, "premio": 0.0})
+            d["n"] += 1
+            d["monto"] += t.get("monto", 0) or 0
+            d["premio"] += t.get("premio", 0) or 0
 
+        vivos = [t for t in tickets if not t["anulado"]]
+        vendido = sum(t.get("monto", 0) or 0 for t in vivos)
+        pagado = sum(t.get("premio", 0) or 0 for t in tickets if t.get("cobrado"))
+        en_caja = vendido - pagado
+        # Lo que TODAVÍA puede salir de la caja: premios ganados sin cobrar, más
+        # reembolsos y carreras suspendidas (esa plata hay que devolverla).
+        por_pagar = sum(
+            (t.get("premio", 0) or 0) if self._estado_ticket_display(t)[0] == "PENDIENTE"
+            else (t.get("monto", 0) or 0)
+            for t in tickets
+            if self._estado_ticket_display(t)[0] in ("PENDIENTE", "REEMBOLSO", "SUSPENDIDA"))
+
+        ahora = datetime.now()
         L.append(C("STABLETRACK PRO"))
         L.append(C("CIERRE DE CAJA"))
+        L.append("")
+        # Quién y dónde: un cierre sin eso no sirve para reclamar nada después.
+        cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {}) or {}
+        negocio = cli.get("nombre_negocio") or cli.get("usuario") or ""
+        if negocio:
+            L.append(C(negocio[:self.ANCHO_TICKET]))
         local = self._nombre_local_actual()
-        if local:
-            L.append(C(local[:self.ANCHO_TICKET]))
+        L.append(C(("Local: " + local)[:self.ANCHO_TICKET] if local else "Todos los locales"))
         L.append("")
         L.append(self._linea_cierre("Caja", str(self.usuario_actual.get("usuario", "-"))))
-        L.append(self._linea_cierre("Fecha", datetime.now().strftime("%d/%m/%Y")))
-        L.append(self._linea_cierre("Hora", datetime.now().strftime("%H:%M")))
+        L.append(self._linea_cierre("Emitido", ahora.strftime("%d/%m/%Y %H:%M:%S")))
         L.append(SEP)
 
-        L.append(C("MOVIMIENTO"))
-        L.append(self._linea_cierre("Tickets emitidos", str(emitidos)))
-        L.append(self._linea_cierre("Cobrados", str(cobrados)))
-        L.append(self._linea_cierre("Pendientes", str(pendient)))
-        L.append(self._linea_cierre("Perdedores", str(perdedor)))
-        L.append(self._linea_cierre("Vencidos", str(vencidos)))
-        L.append(self._linea_cierre("Anulados", str(anulados)))
+        L.append(C("MOVIMIENTOS"))
+        L.append(self._linea_cierre("Tickets del periodo", str(len(tickets))))
+        L.append("")
+        # Se listan TODOS los estados que aparecieron, con su monto al lado: el
+        # conteo solo no alcanza para cuadrar, hay que ver cuánta plata hay en
+        # cada estado.
+        for est in sorted(por_estado):
+            d = por_estado[est]
+            L.append(self._linea_cierre(f"{est} ({d['n']})", formato_monto(d["monto"])))
         L.append(SEP)
 
         L.append(C("DINERO"))
-        L.append(self._linea_cierre("Vendido", formato_monto(apostado)))
+        L.append(self._linea_cierre("Vendido", formato_monto(vendido)))
         L.append(self._linea_cierre("Pagado en premios", "-" + formato_monto(pagado)))
-        if monto_an:
-            L.append(self._linea_cierre("(anulado)", formato_monto(monto_an)))
-        L.append(SEP)
-        # Lo que TIENE que haber en la gaveta: lo vendido menos lo que se pagó.
-        # Es el número contra el que se cuenta el efectivo.
+        L.append(DOBLE)
+        # El número contra el que se cuenta el efectivo de la gaveta.
         L.append(self._linea_cierre("DEBE HABER EN CAJA", formato_monto(en_caja)))
+        L.append(DOBLE)
+        if por_pagar:
+            L.append("")
+            L.append(self._linea_cierre("Puede salir aun", formato_monto(por_pagar)))
+            L.append(C("(premios sin cobrar,"))
+            L.append(C("reembolsos y suspendidas)"))
         L.append(SEP)
         L.append("")
-        # Espacio para escribir a mano lo que se contó y la diferencia: eso es lo
-        # que convierte el tirillo en un cuadre y no en un simple reporte.
+        # Espacio para escribir a mano lo contado y la diferencia: eso convierte
+        # el tirillo en un cuadre y no en un simple reporte.
         L.append(self._linea_cierre("Contado", "_" * 12))
         L.append("")
         L.append(self._linea_cierre("Diferencia", "_" * 12))
@@ -17738,10 +17760,6 @@ class DataManagerMixin:
         L.append(C("Firma del cajero"))
         L.append(C("_" * 20))
         L.append("")
-        if pendient:
-            L.append(C("OJO: quedan %d ticket(s)" % pendient))
-            L.append(C("por cobrar"))
-            L.append("")
         L.append("")
         return "\n".join(L)
 
