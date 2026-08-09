@@ -23968,6 +23968,11 @@ class SuperAdminApp:
         _b(r2, ("Habilitar" if not hab else "Inhabilitar"), (COLOR_VERDE if not hab else COLOR_AMBAR),
            lambda c=cid, h=hab: self._cambiar_estado(
                "inhabilitar este cliente", lambda: set_cliente_habilitado(c, not h), h))
+        # Mover un cliente de responsable es SOLO del superadmin: cambia a quién le
+        # entra la comisión, así que ni siquiera se le pinta el botón al Admin.
+        if not self.es_admin:
+            _b(r2, "🔀 Transferir", "#4338CA",
+               lambda c=cid, n=nombre: self._transferir_cliente(c, n))
         # Eliminar PERMANENTE lo pueden hacer el Superadmin y el Admin (sobre su
         # cartera). Pide clave porque no hay vuelta atrás. Distinto de Inhabilitar.
         _b(r2, "🗑 Eliminar", "#7F1D1D",
@@ -25041,6 +25046,78 @@ class SuperAdminApp:
         RoundedButton(dlg, text="Cancelar", bg="#334155", fg="white",
                   font=self.f_norm, pady=6, cursor="hand2", command=dlg.destroy
                   ).pack(fill="x", padx=24, pady=(4, 14))
+
+    def _transferir_cliente(self, cid, nombre, al_terminar=None):
+        """Mueve un CLIENTE de responsable. Solo el superadmin (el candado real está
+        en el núcleo, `_exigir_superadmin`; esconder el botón no alcanza).
+
+        Se ofrecen los tres destinos posibles: dejarlo directo del superadmin,
+        pasarlo a otro vendedor, o meterlo bajo otro Admin como cliente directo
+        suyo. Lo que el cliente PAGA no cambia — solo cambia quién lo atiende y a
+        quién le entra la comisión.
+        """
+        from tkinter import messagebox
+        antes = condiciones_de_cliente(cid)
+        win = tk.Toplevel(self.root); win.title("Transferir cliente")
+        win.configure(bg="#0F172A"); win.grab_set(); win.resizable(False, True)
+        win.geometry("460x520")
+        tk.Label(win, text="TRANSFERIR A…", bg=COLOR_AZUL, fg="white",
+                 font=self.f_sub, pady=8).pack(fill="x")
+        tk.Label(win, text=(f"«{nombre}» lo lleva hoy {antes['encargado']}." + chr(10) +
+                            "Lo que paga el cliente no cambia: solo cambia quién lo atiende."),
+                 bg="#0F172A", fg="#94A3B8", font=self.f_norm, wraplength=410,
+                 justify="left").pack(padx=20, pady=(10, 6))
+
+        cv = tk.Canvas(win, bg="#0F172A", highlightthickness=0)
+        from tkinter import ttk as _ttk
+        sb = _ttk.Scrollbar(win, orient="vertical", command=cv.yview)
+        cont = tk.Frame(cv, bg="#0F172A")
+        cont.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
+        cv.create_window((0, 0), window=cont, anchor="nw", width=420)
+        cv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y"); cv.pack(fill="both", expand=True, padx=16, pady=6)
+
+        def _hecho(ok, mot):
+            if not ok:
+                messagebox.showerror("Transferir", mot, parent=win); return
+            d = condiciones_de_cliente(cid)
+            win.destroy()
+            if al_terminar:
+                try: al_terminar()
+                except Exception: pass
+            self._refrescar()
+            messagebox.showinfo("Listo",
+                f"{d['nombre']} ahora lo lleva {d['encargado']}." + chr(10) +
+                f"Cuenta como {d['origen']} en {d['admin']} (posición {d['posicion']}).",
+                parent=self.root)
+
+        RoundedButton(cont, text="Directo del superadmin (sin vendedor)", bg="#334155",
+                  fg="white", font=self.f_norm, pady=7, cursor="hand2",
+                  command=lambda: _hecho(*transferir_cliente_a_vendedor(cid, None, rol=self.rol))
+                  ).pack(fill="x", pady=3)
+        tk.Label(cont, text="Pasarlo a un VENDEDOR", bg="#0F172A", fg="#93C5FD",
+                 font=self.f_norm, anchor="w").pack(fill="x", pady=(10, 2))
+        for v in listar_vendedores():
+            if (v.get("tipo") or "") == "admin":
+                continue
+            de_quien = (_nombre_vendedor(v["admin_id"]) if v.get("admin_id")
+                        else "directo del superadmin")
+            RoundedButton(cont, text=f"🤝 {_nombre_vendedor(v['id'])}  ({de_quien})",
+                      bg="#1D4ED8", fg="white", font=self.f_norm, pady=7, cursor="hand2",
+                      command=lambda vid=v["id"]: _hecho(
+                          *transferir_cliente_a_vendedor(cid, vid, rol=self.rol))
+                      ).pack(fill="x", pady=3)
+        tk.Label(cont, text="O ponerlo como cliente DIRECTO de un Admin", bg="#0F172A",
+                 fg="#93C5FD", font=self.f_norm, anchor="w").pack(fill="x", pady=(10, 2))
+        for a in listar_admins():
+            RoundedButton(cont, text=f"🛡 {_nombre_vendedor(a['id'])}", bg="#3730A3",
+                      fg="white", font=self.f_norm, pady=7, cursor="hand2",
+                      command=lambda aid=a["id"]: _hecho(
+                          *transferir_cliente(cid, aid, rol=self.rol))
+                      ).pack(fill="x", pady=3)
+        RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white", font=self.f_sub,
+                  pady=7, cursor="hand2", command=win.destroy
+                  ).pack(fill="x", padx=16, pady=(4, 12))
 
     def _reasignar_vendedor(self, vid, v, dlg_padre, parent):
         """Picker de destino para mover un vendedor: directo del superadmin o a un

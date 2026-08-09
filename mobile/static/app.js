@@ -1725,6 +1725,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn" id="cli-local">🏪 Agregar local</button>
         <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
+        ${esSuper ? '<button class="btn" id="cli-transferir">🔀 Transferir a otro responsable</button>' : ""}
         ${esSuper ? '<button class="btn btn-rojo" id="cli-eliminar">🗑 Eliminar cliente (permanente)</button>' : ""}
       </div>
       <div id="cli-form-slot"></div></div>`,
@@ -1829,6 +1830,45 @@ async function abrirDetalleCliente(cid, alTerminar) {
 
   document.getElementById("cli-tickets").addEventListener("click", () =>
     abrirTicketsCliente(cid, c.nombre_negocio || c.usuario));
+
+  // Mover un cliente de responsable: SOLO el superadmin, y el candado de verdad
+  // está en el núcleo (no basta con esconder el botón). Se muestra a quién lo
+  // lleva hoy para que se vea qué está cambiando.
+  const btnTransf = document.getElementById("cli-transferir");
+  if (btnTransf) btnTransf.addEventListener("click", async () => {
+    const d = await api("/api/superadmin/destinos");
+    const opV = d.vendedores.map(v =>
+      `<option value="v${v.id}">Vendedor: ${v.nombre} (${v.admin})</option>`).join("");
+    const opA = d.admins.map(x =>
+      `<option value="a${x.id}">Admin: ${x.nombre} — como cliente directo suyo</option>`).join("");
+    document.getElementById("cli-form-slot").innerHTML = `
+      <div class="card" style="margin-top:10px">
+      <div class="card-titulo">Transferir a otro responsable</div>
+      <div class="card-sub" style="margin-bottom:8px">
+        Hoy lo lleva <b>${c.vendedor || c.encargado || "—"}</b>. Lo que el cliente paga
+        no cambia: solo cambia quién lo atiende y a quién le entra la comisión.</div>
+      <div class="campo"><label>Nuevo responsable</label>
+        <select id="tr-destino">
+          <option value="s0">Cliente directo del Superadmin (sin vendedor)</option>
+          ${opV}${opA}
+        </select></div>
+      <button class="btn btn-verde" id="tr-ok">Transferir</button></div>`;
+    document.getElementById("tr-ok").addEventListener("click", async () => {
+      const val = document.getElementById("tr-destino").value;
+      const id = Number(val.slice(1));
+      const cuerpo = val[0] === "v" ? { vendedor_id: id }
+                   : val[0] === "a" ? { admin_id: id }
+                   : { vendedor_id: null, admin_id: null };
+      try {
+        const r = await api(`/api/superadmin/clientes/${cid}/transferir`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cuerpo),
+        });
+        alert(r.mensaje);
+        volver();
+      } catch (err) { mostrarError(err.message); }
+    });
+  });
 
   const btnBorrar = document.getElementById("cli-eliminar");
   if (btnBorrar) btnBorrar.addEventListener("click", async () => {

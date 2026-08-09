@@ -2988,6 +2988,53 @@ def tg_capturar(u: dict = Depends(usuario_actual)):
     return {"ok": True, "mensaje": "Conectado. Te enviamos un mensaje de prueba."}
 
 
+class TransferirClienteIn(BaseModel):
+    admin_id: Optional[int] = None       # None = directo del superadmin
+    vendedor_id: Optional[int] = None    # None = sin vendedor
+
+
+@app.get("/api/superadmin/destinos")
+def sa_destinos(u: dict = Depends(solo_superadmin)):
+    """A dónde se puede mover un cliente: la lista de Admins y la de Vendedores.
+    La arma el servidor para que la pantalla no tenga que cruzar datos por su
+    cuenta y quedarse desactualizada."""
+    return {
+        "admins": [{"id": a["id"], "nombre": core._nombre_vendedor(a["id"])}
+                   for a in core.listar_admins()],
+        "vendedores": [{"id": v["id"], "nombre": core._nombre_vendedor(v["id"]),
+                        "admin": (core._nombre_vendedor(v["admin_id"])
+                                  if v.get("admin_id") else "directo del superadmin")}
+                       for v in core.listar_vendedores()
+                       if (v.get("tipo") or "") != "admin"],
+    }
+
+
+@app.post("/api/superadmin/clientes/{cid}/transferir")
+def sa_transferir_cliente(cid: int, datos: TransferirClienteIn,
+                          u: dict = Depends(solo_superadmin)):
+    """Mueve un cliente de responsable. SOLO el superadmin — el candado real está
+    en el núcleo (`_exigir_superadmin`), no acá.
+
+    Se manda `vendedor_id` para cambiarlo de vendedor, o `admin_id` para moverlo
+    entre Admins. Un cliente con vendedor no se mueve de Admin por su cuenta: va
+    donde vaya su vendedor, y el núcleo lo explica si se intenta.
+    """
+    try:
+        if datos.vendedor_id is not None or datos.admin_id is None:
+            ok, mot = core.transferir_cliente_a_vendedor(
+                cid, datos.vendedor_id, rol="superadmin")
+        else:
+            ok, mot = core.transferir_cliente(cid, datos.admin_id, rol="superadmin")
+    except core.PermisoDenegado as e:
+        raise HTTPException(403, str(e))
+    if not ok:
+        raise HTTPException(400, mot or "No se pudo transferir.")
+    d = core.condiciones_de_cliente(cid)
+    return {"ok": True,
+            "mensaje": f"{d['nombre']} ahora lo lleva {d['encargado']}"
+                       f" · cuenta como {d['origen']} en {d['admin']}"}
+
+
 app.mount("/", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
 
 
