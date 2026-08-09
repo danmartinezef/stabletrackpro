@@ -17104,6 +17104,13 @@ class DataManagerMixin:
                   padx=16, pady=7, cursor="hand2",
                   command=self._exportar_cierre_caja_pdf
                   ).pack(side="left", padx=6)
+        # El PDF es para archivar; ESTE es el que se usa para cuadrar la caja al
+        # final del turno: sale por la ticketera y se cuenta el efectivo contra él.
+        RoundedButton(f_btns, text="🖨  IMPRIMIR CIERRE", font=self.f_normal_bold,
+                  bg=COLOR_AZUL, fg="white", app_bg=T["panel"],
+                  padx=16, pady=7, cursor="hand2",
+                  command=self._imprimir_cierre_caja
+                  ).pack(side="left", padx=6)
 
         RoundedButton(f_btns, text="Cerrar", font=self.f_normal_bold,
                   bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
@@ -17652,6 +17659,103 @@ class DataManagerMixin:
         except Exception:
             pass
         return ""
+
+    # ── Cierre de caja en la TICKETERA ────────────────────────────────────────
+    # El PDF sirve para archivar, pero para cuadrar la caja al final del turno
+    # hace falta el papel en la mano: se cuenta el efectivo contra lo que dice el
+    # tirillo. Sale por la misma impresora térmica de los tickets.
+    ANCHO_TICKET = 32          # caracteres que entran en el papel de 58 mm
+
+    def _linea_cierre(self, etiqueta, valor):
+        """Etiqueta a la izquierda, valor pegado a la derecha. Si no cabe en el
+        ancho del papel se recorta la etiqueta, nunca el número: el número es el
+        dato que se está cuadrando."""
+        val = str(valor)
+        libre = self.ANCHO_TICKET - len(val) - 1
+        etq = str(etiqueta)[:libre] if libre > 0 else ""
+        return etq + " " * max(1, self.ANCHO_TICKET - len(etq) - len(val)) + val
+
+    def _texto_cierre_caja(self, tickets):
+        """Arma el tirillo del cierre. Mismos números que el PDF —salen de las
+        mismas cuentas— para que el papel y el archivo nunca se contradigan."""
+        L = []
+        C = lambda t: t.center(self.ANCHO_TICKET)
+        SEP = "-" * self.ANCHO_TICKET
+
+        emitidos = len(tickets)
+        cobrados = sum(1 for t in tickets if t.get("cobrado"))
+        anulados = sum(1 for t in tickets if t["anulado"])
+        perdedor = sum(1 for t in tickets
+                       if t.get("resultado") == "perdedor" and not t["anulado"])
+        vencidos = sum(1 for t in tickets
+                       if t.get("resultado") == "vencido" and not t["anulado"])
+        pendient = sum(1 for t in tickets
+                       if not t["anulado"] and not t.get("cobrado")
+                       and t.get("resultado", "pendiente") == "pendiente")
+        apostado = sum(t["monto"] for t in tickets if not t["anulado"])
+        monto_an = sum(t["monto"] for t in tickets if t["anulado"])
+        pagado = sum(t["premio"] for t in tickets if t.get("cobrado"))
+        en_caja = apostado - pagado
+
+        L.append(C("STABLETRACK PRO"))
+        L.append(C("CIERRE DE CAJA"))
+        local = self._nombre_local_actual()
+        if local:
+            L.append(C(local[:self.ANCHO_TICKET]))
+        L.append("")
+        L.append(self._linea_cierre("Caja", str(self.usuario_actual.get("usuario", "-"))))
+        L.append(self._linea_cierre("Fecha", datetime.now().strftime("%d/%m/%Y")))
+        L.append(self._linea_cierre("Hora", datetime.now().strftime("%H:%M")))
+        L.append(SEP)
+
+        L.append(C("MOVIMIENTO"))
+        L.append(self._linea_cierre("Tickets emitidos", str(emitidos)))
+        L.append(self._linea_cierre("Cobrados", str(cobrados)))
+        L.append(self._linea_cierre("Pendientes", str(pendient)))
+        L.append(self._linea_cierre("Perdedores", str(perdedor)))
+        L.append(self._linea_cierre("Vencidos", str(vencidos)))
+        L.append(self._linea_cierre("Anulados", str(anulados)))
+        L.append(SEP)
+
+        L.append(C("DINERO"))
+        L.append(self._linea_cierre("Vendido", formato_monto(apostado)))
+        L.append(self._linea_cierre("Pagado en premios", "-" + formato_monto(pagado)))
+        if monto_an:
+            L.append(self._linea_cierre("(anulado)", formato_monto(monto_an)))
+        L.append(SEP)
+        # Lo que TIENE que haber en la gaveta: lo vendido menos lo que se pagó.
+        # Es el número contra el que se cuenta el efectivo.
+        L.append(self._linea_cierre("DEBE HABER EN CAJA", formato_monto(en_caja)))
+        L.append(SEP)
+        L.append("")
+        # Espacio para escribir a mano lo que se contó y la diferencia: eso es lo
+        # que convierte el tirillo en un cuadre y no en un simple reporte.
+        L.append(self._linea_cierre("Contado", "_" * 12))
+        L.append("")
+        L.append(self._linea_cierre("Diferencia", "_" * 12))
+        L.append("")
+        L.append("")
+        L.append(C("Firma del cajero"))
+        L.append(C("_" * 20))
+        L.append("")
+        if pendient:
+            L.append(C("OJO: quedan %d ticket(s)" % pendient))
+            L.append(C("por cobrar"))
+            L.append("")
+        L.append("")
+        return "\n".join(L)
+
+    def _imprimir_cierre_caja(self):
+        """Saca el cierre por la ticketera para hacer el cuadre en físico."""
+        tickets = self._tickets_filtrados()
+        if not tickets:
+            self._mostrar_aviso("No hay tickets para el cierre")
+            return
+        try:
+            self._enviar_a_impresora(self._texto_cierre_caja(tickets))
+            self._mostrar_aviso("Cierre enviado a la impresora")
+        except Exception as e:
+            self._mostrar_aviso(f"No se pudo imprimir: {e}")
 
     def _exportar_cierre_caja_pdf(self):
         """Genera PDF profesional de cierre de caja con lista detallada de tickets."""
