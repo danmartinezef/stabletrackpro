@@ -29,7 +29,16 @@ async function api(path, opts = {}) {
     throw new Error("Sesión vencida");
   }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.detail || "Error de conexión");
+  if (!r.ok) {
+    // Un 404 aquí casi nunca es "no hay datos": es que el servidor está corriendo
+    // una versión anterior y no conoce esta ruta todavía. Decir "Not Found" no le
+    // sirve a nadie — se explica qué pasó y qué hacer.
+    if (r.status === 404 && !data.detail) {
+      throw new Error("Esta sección no existe en el servidor que está corriendo. "
+        + "Cierra la ventana negra del servidor y vuelve a abrirla (SERVIDOR_MOVIL.bat).");
+    }
+    throw new Error(data.detail || `No se pudo cargar (error ${r.status})`);
+  }
   return data;
 }
 
@@ -1405,7 +1414,7 @@ async function vistaSAResumen() {
     <div class="kpi-grid">
       <div class="card"><div class="card-titulo">Clientes</div><div class="card-valor">${r.clientes_activos}/${r.clientes}</div></div>
       <div class="card"><div class="card-titulo">Tickets</div><div class="card-valor">${r.tickets}</div></div>
-      <div class="card"><div class="card-titulo">Apostado</div><div class="card-valor" style="font-size:16px">${r.apostado_fmt}</div></div>
+      <div class="card"><div class="card-titulo">Apostado</div><div class="card-valor" style="font-size:16px">${dato(r.apostado_fmt)}</div></div>
       <div class="card"><div class="card-titulo">Tu comisión</div><div class="card-valor" style="font-size:16px;color:#4ADE80">${r.comision_fmt}</div></div>
     </div>
     <div class="card">
@@ -1513,7 +1522,14 @@ async function vistaSAClientes() {
 // ninguna pantalla, así que sumarla acá es la única forma de que el número guardado
 // sea coherente con el de la computadora.
 // TODO porcentaje que se muestra pasa por acá. Restar dos decimales en coma
-// flotante da cosas como 0.1499999999999999, y eso llegaba tal cual a la pantalla.
+// flotante da cosas como 0.1499999999999999, y eso llegaba tal cual a la pantalla.// Un dato que no llega NUNCA debe pintarse como "undefined": queda un texto
+// roto en pantalla y no dice qué pasó. Sale un guion, que se entiende como
+// "todavía no hay dato".
+function dato(v, sino = "—") {
+  return (v === undefined || v === null || v === "") ? sino : v;
+}
+
+
 function pct(v) {
   return Number(v || 0).toFixed(2);
 }
@@ -2699,7 +2715,7 @@ function abrirDetalleClienteVend(c, alTerminar) {
     slot.innerHTML = '<div class="cargando">Cargando…</div>';
     const r = await api(`/api/vendedor/clientes/${c.id}/comisiones`);
     slot.innerHTML = `
-      <div class="card-sub">Apostado total: ${r.apostado_fmt}</div>
+      <div class="card-sub">Apostado total: ${dato(r.apostado_fmt)}</div>
       <div class="card-sub">Comisión ${pct(r.porcentaje)}%: ${r.generado_fmt}</div>
       <div class="card-sub" style="margin-top:6px;font-weight:700">Pagos registrados</div>
       ${r.pagos.length ? r.pagos.map(p => `<div class="card-sub">${p.fecha} · ${p.medio_pago} · ${p.monto_fmt}${p.nota ? " · " + p.nota : ""}</div>`).join("")
@@ -3042,23 +3058,23 @@ async function vistaAdminResumen() {
       <!-- Estos dos SÍ dependen del período elegido arriba; los de abajo no,
            porque son saldos acumulados y no movimiento del día. -->
       <div class="card"><div class="card-titulo">Tickets</div>
-        <div class="card-valor" style="color:#93C5FD">${r.n_tickets}</div></div>
+        <div class="card-valor" style="color:#93C5FD">${dato(r.n_tickets)}</div></div>
       <div class="card"><div class="card-titulo">Apostado</div>
-        <div class="card-valor" style="color:#FBBF24">${r.apostado_fmt}</div></div>
+        <div class="card-valor" style="color:#FBBF24">${dato(r.apostado_fmt)}</div></div>
     </div>
     <div class="card">
       <div class="card-titulo">Tu comisión</div>
-      <div class="card-valor" style="color:#4ADE80">${r.mi_comision_fmt}</div>
+      <div class="card-valor" style="color:#4ADE80">${dato(r.mi_comision_fmt)}</div>
       <div class="card-sub">Lo que te queda a ti después de la parte del Superadmin.</div>
     </div>
     <div class="card">
       <div class="card-titulo">Deuda de tu cartera</div>
-      <div class="card-valor" style="color:${r.deuda_cartera > 0 ? '#FBBF24' : '#4ADE80'}">${r.deuda_cartera_fmt}</div>
+      <div class="card-valor" style="color:${r.deuda_cartera > 0 ? '#FBBF24' : '#4ADE80'}">${dato(r.deuda_cartera_fmt)}</div>
       <div class="card-sub">Suma de lo que deben todos los clientes de tu cartera, en vivo.</div>
     </div>
     <div class="card">
       <div class="card-titulo">Yo debo al Superadmin</div>
-      <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${cta.debo_superadmin_fmt}</div>
+      <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${dato(cta.debo_superadmin_fmt)}</div>
     </div>
     <button class="btn btn-verde" id="adm-pago-cli" style="margin-bottom:8px">💵 Reportar pago de un cliente</button>
     <button class="btn btn-ambar" id="adm-pago-super" style="margin-bottom:10px">💸 Reportar pago al Superadmin</button>
@@ -3228,7 +3244,7 @@ async function vistaAdminPagos() {
       <div class="card"><div class="card-titulo">Me deben mis vendedores</div>
         <div class="card-valor">${cta.me_deben_vendedores_fmt}</div></div>
       <div class="card"><div class="card-titulo">Yo debo al Superadmin</div>
-        <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${cta.debo_superadmin_fmt}</div></div>
+        <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${dato(cta.debo_superadmin_fmt)}</div></div>
     </div>
     <div class="card">
       <div class="card-titulo">⏳ Pagos de mis vendedores por confirmar</div>
