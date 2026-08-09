@@ -146,7 +146,9 @@ def main():
                 fuera.append((b, motivo))
                 continue
             # Está si el teléfono tiene un texto que lo contiene o al revés.
-            if any(b in t or t in b for t in movil if len(t) > 3):
+            # >= 3 y no > 3: palabras cortas como "Mes" son nombres reales de
+            # botón y quedaban fuera de la comparación, dando falsos avisos.
+            if any(b in t or t in b for t in movil if len(t) >= 3):
                 continue
             faltan.append(b)
 

@@ -169,6 +169,38 @@ function rutaRol(seccion) {
   return base + seccion;
 }
 
+// Períodos del PANEL (Resumen), los mismos cinco de la computadora y con el
+// mismo corte: "mes" son 30 días corridos, no el mes del calendario.
+const PERIODOS_PANEL = [
+  { id: "hoy", nombre: "Hoy" }, { id: "ayer", nombre: "Ayer" },
+  { id: "semana", nombre: "Semana" }, { id: "mes", nombre: "Mes" },
+  { id: "total", nombre: "Total" },
+];
+
+// Guarda el período elegido POR VISTA, para que al volver a entrar siga donde
+// lo dejaste en vez de saltar siempre a "Hoy".
+const PERIODO_ELEGIDO = {};
+
+function chipsPeriodoHtml(vista) {
+  const sel = PERIODO_ELEGIDO[vista] || "hoy";
+  return `<div class="periodo-chips" data-panel="${vista}">
+    ${PERIODOS_PANEL.map(p =>
+      `<div class="periodo-chip${p.id === sel ? " activo" : ""}" data-id="${p.id}">${p.nombre}</div>`
+    ).join("")}</div>`;
+}
+
+function activarChipsPeriodo(vista, alCambiar) {
+  document.querySelectorAll(`[data-panel="${vista}"] .periodo-chip`).forEach(chip =>
+    chip.addEventListener("click", () => {
+      PERIODO_ELEGIDO[vista] = chip.dataset.id;
+      alCambiar(chip.dataset.id);
+    }));
+}
+
+function periodoDe(vista) {
+  return PERIODO_ELEGIDO[vista] || "hoy";
+}
+
 const TABS = {
   "dueño": [
     { id: "resumen", icono: "📊", nombre: "Resumen" },
@@ -1348,8 +1380,9 @@ async function abrirChatSA(c) {
 // ── Vistas: SUPERADMIN ───────────────────────────────────────────────────
 async function vistaSAResumen() {
   setTitulo("Resumen general", "Superadmin");
-  const r = await api("/api/superadmin/resumen");
+  const r = await api(`/api/superadmin/resumen?periodo=${periodoDe("sa_resumen")}`);
   document.getElementById("contenido").innerHTML = `
+    ${chipsPeriodoHtml("sa_resumen")}
     <div class="kpi-grid">
       <div class="card"><div class="card-titulo">Clientes</div><div class="card-valor">${r.clientes_activos}/${r.clientes}</div></div>
       <div class="card"><div class="card-titulo">Tickets</div><div class="card-valor">${r.tickets}</div></div>
@@ -1377,8 +1410,10 @@ async function vistaSAResumen() {
       ({ id: c.id, nombre: c.nombre_negocio || c.usuario, debe_fmt: c.deuda_fmt }));
     flujoPagoCliente(slot, clientes, (cid) => `/api/superadmin/clientes/${cid}/pago`, vistaSAResumen);
   });
-}
 
+  // Los mismos cinco cortes de tiempo del panel de la computadora.
+  activarChipsPeriodo("sa_resumen", () => vistaSAResumen());
+}
 async function vistaSAClientes() {
   setTitulo("Clientes del sistema");
   const cont = document.getElementById("contenido");
@@ -2330,10 +2365,11 @@ async function vistaVendResumen() {
   setTitulo("Mi resumen", SESION.nombre || "");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const r = await api("/api/vendedor/resumen");
+  const r = await api(`/api/vendedor/resumen?periodo=${periodoDe("vend_resumen")}`);
   // Tres bloques que siguen la plata en el orden en que se mueve de verdad:
   // le cobro al cliente → me queda mi margen → le entrego su parte a StableTrack.
   cont.innerHTML = `
+    ${chipsPeriodoHtml("vend_resumen")}
     <div class="card">
       <div class="card-titulo">Cartera de clientes</div>
       <div class="kpi-grid" style="margin-bottom:0">
@@ -2384,8 +2420,10 @@ async function vistaVendResumen() {
   }
 
   await cargarEntregas();
-}
 
+  // Los mismos cinco cortes de tiempo del panel de la computadora.
+  activarChipsPeriodo("vend_resumen", () => vistaVendResumen());
+}
 async function vistaVendClientes() {
   setTitulo("Mis clientes");
   const cont = document.getElementById("contenido");
@@ -2836,13 +2874,26 @@ async function vistaAdminResumen() {
   setTitulo("Mi resumen", SESION.nombre || "");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const [r, cta] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/cuenta")]);
+  const [r, cta] = await Promise.all([
+    api(`/api/admin/resumen?periodo=${periodoDe("admin_resumen")}`), api("/api/admin/cuenta")]);
   cont.innerHTML = `
+    ${chipsPeriodoHtml("admin_resumen")}
     <div class="kpi-grid">
       <div class="card"><div class="card-titulo">Vendedores</div>
         <div class="card-valor">${r.n_vendedores}</div></div>
       <div class="card"><div class="card-titulo">Clientes</div>
         <div class="card-valor">${r.n_clientes}</div></div>
+      <!-- Estos dos SÍ dependen del período elegido arriba; los de abajo no,
+           porque son saldos acumulados y no movimiento del día. -->
+      <div class="card"><div class="card-titulo">Tickets</div>
+        <div class="card-valor" style="color:#93C5FD">${r.n_tickets}</div></div>
+      <div class="card"><div class="card-titulo">Apostado</div>
+        <div class="card-valor" style="color:#FBBF24">${r.apostado_fmt}</div></div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">Tu comisión</div>
+      <div class="card-valor" style="color:#4ADE80">${r.mi_comision_fmt}</div>
+      <div class="card-sub">Lo que te queda a ti después de la parte del Superadmin.</div>
     </div>
     <div class="card">
       <div class="card-titulo">Deuda de tu cartera</div>
@@ -2865,8 +2916,10 @@ async function vistaAdminResumen() {
   document.getElementById("adm-pago-super").addEventListener("click", () => {
     flujoPagoSuperior(slot, cta.debo_superadmin, "Reportar pago al Superadmin", "/api/admin/entregas_declarar", vistaAdminResumen);
   });
-}
 
+  // Los mismos cinco cortes de tiempo del panel de la computadora.
+  activarChipsPeriodo("admin_resumen", () => vistaAdminResumen());
+}
 async function vistaAdminCartera() {
   setTitulo("Mi cartera", SESION.nombre || "");
   const cont = document.getElementById("contenido");

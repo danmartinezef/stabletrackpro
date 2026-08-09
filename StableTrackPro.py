@@ -25692,6 +25692,41 @@ def _pintar_burbujas(inner, cv, mensajes, mio, bg, estilos):
         pass
 
 
+PERIODOS_PANEL = ["hoy", "ayer", "semana", "mes", "total"]
+
+
+def rango_periodo(periodo):
+    """(desde, hasta) del período del panel, en fechas AAAA-MM-DD locales.
+
+    Misma regla que `_filtro_fecha` del escritorio, pero en fechas en vez de SQL,
+    para que el servidor del teléfono corte EXACTAMENTE por donde corta la
+    computadora. "mes" son 30 días corridos, no el mes del calendario: el día 1
+    el panel aparecía en cero aunque hubiera movimiento reciente.
+    """
+    hoy = datetime.now()
+    fin = hoy.strftime("%Y-%m-%d")
+    if periodo == "hoy":
+        return fin, fin
+    if periodo == "ayer":
+        ayer = (hoy - timedelta(days=1)).strftime("%Y-%m-%d")
+        return ayer, ayer
+    if periodo == "semana":
+        return (hoy - timedelta(days=6)).strftime("%Y-%m-%d"), fin
+    if periodo == "mes":
+        return (hoy - timedelta(days=29)).strftime("%Y-%m-%d"), fin
+    return "", ""          # total: sin recorte
+
+
+def tickets_en_periodo(cliente_id, periodo="total"):
+    """Tickets NO anulados del cliente dentro del período."""
+    desde, hasta = rango_periodo(periodo)
+    tk = [t for t in load_tickets(cliente_id) if not t.get("anulado")]
+    if not desde:
+        return tk
+    return [t for t in tk if desde <= str(t.get("fecha", ""))[:10] <= hasta]
+
+
+
 def generar_pdf_cierre(tickets, dia, ruta=None, titulo="CIERRE DE CAJA", resumen=None):
     """Arma el PDF del cierre. Si `ruta` es None devuelve los bytes (lo que necesita
     el teléfono para descargarlo); si se le da una ruta, lo escribe ahí.

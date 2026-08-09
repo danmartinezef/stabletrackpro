@@ -1345,7 +1345,7 @@ def sa_soporte_cerrar(cid: int, u: dict = Depends(solo_superadmin)):
 
 # ── SUPERADMIN ────────────────────────────────────────────────────────────────
 @app.get("/api/superadmin/resumen")
-def sa_resumen(u: dict = Depends(solo_superadmin)):
+def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
     """Mismos KPIs que el panel principal de escritorio (n° de clientes, tickets,
     apostado, tu comisión, deuda total que te deben, y lo que le debemos a los
     vendedores) — antes el móvil no tenía ningún resumen general, iba directo a
@@ -1355,7 +1355,9 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
     n_act = sum(1 for c in clientes if c.get("habilitado", 1))
     total_tk = total_ap = total_com = 0.0
     for c in clientes:
-        tickets = [t for t in core.load_tickets(c["id"]) if not t.get("anulado")]
+        # Recortado por período, igual que el panel de la computadora: sin esto el
+        # teléfono siempre mostraba el acumulado total y no se podía comparar.
+        tickets = core.tickets_en_periodo(c["id"], periodo)
         apostado = sum(t.get("monto", 0) for t in tickets)
         total_tk += len(tickets)
         total_ap += apostado
@@ -1979,12 +1981,24 @@ def vend_clientes(u: dict = Depends(solo_vendedor)):
 
 
 @app.get("/api/vendedor/resumen")
-def vend_resumen(u: dict = Depends(solo_vendedor)):
+def vend_resumen(periodo: str = "total", u: dict = Depends(solo_vendedor)):
     """Estado de cuenta del vendedor: qué le deben sus clientes, cuánto le queda a
-    él y cuánto tiene que entregarle a StableTrack."""
+    él y cuánto tiene que entregarle a StableTrack.
+
+    `apostado` y `n_tickets` se recortan por período (como el panel del
+    escritorio). Las deudas y lo que hay que entregar NO se recortan: son saldos
+    acumulados, no movimiento del día — mostrarlos por período haría creer que se
+    debe menos de lo que se debe.
+    """
     c = core.cuenta_vendedor(u["vendedor_id"])
+    tk = [t for cl in core.clientes_de_vendedor(u["vendedor_id"])
+          for t in core.tickets_en_periodo(cl["id"], periodo)]
+    ap_periodo = sum(t.get("monto", 0) for t in tk)
     return {
         "clientes": c["clientes"],
+        "periodo": periodo,
+        "n_tickets": len(tk),
+        "apostado_periodo_fmt": _fmt(ap_periodo),
         "pct_stabletrack": core.pct_stabletrack(),
         "apostado_fmt": _fmt(c["apostado"]),
         "generado_total_fmt": _fmt(c["generado_total"]),
@@ -2295,19 +2309,39 @@ def vend_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_vendedor)):
 
 # ── ADMIN (jerarquía: ve su cartera = sus clientes + los de sus vendedores) ────
 @app.get("/api/admin/resumen")
-def admin_resumen(u: dict = Depends(solo_admin)):
+def admin_resumen(periodo: str = "total", u: dict = Depends(solo_admin)):
     aid = u["admin_id"]
     vends = core.vendedores_de_admin(aid)
     clientes = core.clientes_visibles("admin", aid)
-    deuda = 0.0
+    deuda = apostado = comision = 0.0
+    n_tk = 0
     for c in clientes:
-        try: deuda += core.calcular_deuda_cliente(c["id"])
-        except Exception: pass
+        try:
+            deuda += core.calcular_deuda_cliente(c["id"])
+        except Exception:
+            pass
+        tk = core.tickets_en_periodo(c["id"], periodo)
+        n_tk += len(tk)
+        ap_c = sum(t.get("monto", 0) for t in tk)
+        apostado += ap_c
+        # La comisión también sigue al período: se calcula sobre lo apostado EN ESE
+        # tramo, con el reparto que le toca a este cliente. Antes salía siempre el
+        # acumulado total y no cambiaba al tocar "Hoy" o "Semana".
+        rep = core.reparto_cliente(c)
+        base = ap_c * core.pct_stabletrack() / 100.0
+        pct_sa = rep.get("pct_superadmin", 100.0)
+        comision += base * (100.0 - pct_sa) / 100.0
+    cta = core.cuenta_de("admin", aid)
     return {
+        "periodo": periodo,
         "n_vendedores": len(vends),
         "n_clientes": len(clientes),
+        "n_tickets": n_tk,
+        "apostado": apostado, "apostado_fmt": _fmt(apostado),
+        "mi_comision_fmt": _fmt(comision),
         "deuda_cartera": deuda,
         "deuda_cartera_fmt": _fmt(deuda),
+        "debo_superadmin_fmt": _fmt(cta["debo"]),
     }
 
 
