@@ -1482,8 +1482,9 @@ def sa_confirmar_entrega(eid: int, datos: ConfirmarEntregaIn,
 # superficie que nadie usa y cualquiera podría tocar.
 
 
-@app.get("/api/superadmin/salud")
-def sa_salud(u: dict = Depends(solo_superadmin)):
+def _salud_sistema():
+    """Estado de las fuentes. Es del SISTEMA, no de un rol: lo consultan tanto el
+    superadmin como el admin, así que vive acá y no dentro de una ruta."""
     ahora = __import__("time").time()
     try:
         tvg_ok = not core._tvg_esta_caido()
@@ -1508,6 +1509,11 @@ def sa_salud(u: dict = Depends(solo_superadmin)):
         "resultados": {"ok": res_ok, "hace_seg": res_edad},
         "stake": {"receptor_vivo": receptor_ok, "latido_hace_seg": latido, "ok": stake_ok},
     }
+
+
+@app.get("/api/superadmin/salud")
+def sa_salud(u: dict = Depends(solo_superadmin)):
+    return _salud_sistema()
 
 
 # ── SUPERADMIN — gestión de clientes ───────────────────────────────────────────
@@ -2532,6 +2538,227 @@ def admin_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(s
 
 # ── Frontend estático (la app web en sí) ──────────────────────────────────────
 _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+# ══════════════════════════════════════════════════════════════════════════════
+# ADMIN — las MISMAS secciones que el superadmin, acotadas a su cartera
+# ══════════════════════════════════════════════════════════════════════════════
+# El Admin hace todo lo que hace el superadmin salvo tres cosas: crear Admins,
+# eliminar de forma permanente y mover clientes o vendedores de un responsable a
+# otro. Lo demás es idéntico, así que estas rutas devuelven exactamente la misma
+# forma de datos que sus gemelas de /api/superadmin/ y el teléfono puede pintar
+# la MISMA pantalla para los dos roles. Duplicar las pantallas fue justo lo que
+# hizo que la versión móvil se quedara atrás.
+
+
+def _mis_vendedores(admin_id):
+    return core.vendedores_de_admin(admin_id)
+
+
+def _mis_clientes(admin_id):
+    return core.clientes_visibles("admin", admin_id)
+
+
+def _es_mio(admin_id, cliente_id) -> bool:
+    return any(c["id"] == cliente_id for c in _mis_clientes(admin_id))
+
+
+def _vendedor_es_mio(admin_id, vid) -> bool:
+    return any(v["id"] == vid for v in _mis_vendedores(admin_id))
+
+
+@app.get("/api/admin/equipo")
+def admin_equipo(u: dict = Depends(solo_admin)):
+    """Su equipo. Misma forma que /api/superadmin/equipo para que la pantalla sea
+    la misma, pero sin la lista de Admins: un Admin no ve ni gestiona a otros."""
+    aid = u["admin_id"]
+    vends = [{"id": v["id"], "nombre": v.get("nombre") or v["usuario"], "usuario": v["usuario"],
+              "habilitado": bool(v.get("habilitado", 1)), "tipo": v.get("tipo", "vendedor"),
+              "clientes": len(core.clientes_de_vendedor(v["id"]))}
+             for v in _mis_vendedores(aid)]
+    return {"admins": [], "vendedores_directos": vends}
+
+
+@app.get("/api/admin/cobranza")
+def admin_cobranza(u: dict = Depends(solo_admin)):
+    """Lo que le deben SUS clientes (los suyos directos y los de sus vendedores)."""
+    aid = u["admin_id"]
+    mios = {c["id"]: c for c in _mis_clientes(aid)}
+    filas = []
+    for d in core.desglose_clientes():
+        if d["cliente_id"] not in mios:
+            continue
+        f = _fila_desglose(d, mios[d["cliente_id"]])
+        f["vendedor"] = (core._nombre_vendedor(d["vendedor_id"])
+                         if d["vendedor_id"] else "Cliente directo tuyo")
+        f["vendedor_id"] = d["vendedor_id"]
+        filas.append(f)
+    filas.sort(key=lambda x: x["debe"], reverse=True)
+    ds = [d for d in core.desglose_clientes() if d["cliente_id"] in mios]
+    return {
+        "pct_stabletrack": core.pct_stabletrack(),
+        "total_deuda_fmt": _fmt(sum(d["debe"] for d in ds)),
+        "total_para_stabletrack_fmt": _fmt(sum(d["generado_stabletrack"] for d in ds)),
+        "total_cobrado_fmt": _fmt(sum(d["cobrado"] for d in ds)),
+        "clientes": filas,
+    }
+
+
+@app.get("/api/admin/deuda_vendedores")
+def admin_deuda_vendedores(u: dict = Depends(solo_admin)):
+    """Cuánto le tiene que entregar cada uno de SUS vendedores."""
+    out = []
+    for v in _mis_vendedores(u["admin_id"]):
+        c = core.cuenta_vendedor(v["id"])
+        out.append({
+            "vendedor_id": v["id"], "nombre": c["nombre"], "clientes": c["clientes"],
+            "para_stabletrack_fmt": _fmt(c["para_stabletrack"]),
+            "entregado_confirmado_fmt": _fmt(c["entregado_confirmado"]),
+            "entregado_pendiente": c["entregado_pendiente"],
+            "entregado_pendiente_fmt": _fmt(c["entregado_pendiente"]),
+            "debe_entregar": c["debe_entregar"], "debe_entregar_fmt": _fmt(c["debe_entregar"]),
+        })
+    return sorted(out, key=lambda x: x["debe_entregar"], reverse=True)
+
+
+@app.get("/api/admin/soporte")
+def admin_soporte(u: dict = Depends(solo_admin)):
+    """Los chats de SUS clientes y de nadie más: quien atiende a un cliente es
+    quien lo tiene. Misma forma que /api/superadmin/soporte."""
+    aid = u["admin_id"]
+    ids = {c["id"] for c in _mis_clientes(aid)}
+    try:
+        convs = core.soporte_conversaciones()
+    except Exception:
+        convs = []
+    return [{"cliente_id": c[0], "nombre": c[1], "total": c[2],
+             "no_leidos": c[3], "ultimo": c[4]} for c in convs if c[0] in ids]
+
+
+@app.get("/api/admin/notificaciones")
+def admin_notificaciones(u: dict = Depends(solo_admin)):
+    """Avisos de SUS clientes."""
+    aid = u["admin_id"]
+    ids = {c["id"] for c in _mis_clientes(aid)}
+    out = []
+    for s in core.listar_solicitudes("pendiente"):
+        if s.get("cliente_id") not in ids:
+            continue
+        cli = next((c for c in core.listar_clientes() if c["id"] == s.get("cliente_id")), {})
+        out.append({
+            "id": s["id"], "tipo": s.get("tipo", ""), "referencia": s.get("referencia", ""),
+            "detalle": s.get("detalle", ""), "fecha": s.get("fecha", ""),
+            "cliente_id": s.get("cliente_id"),
+            "cliente_nombre": cli.get("nombre_negocio") or cli.get("usuario") or "—",
+        })
+    return sorted(out, key=lambda x: x["fecha"], reverse=True)
+
+
+@app.get("/api/admin/salud")
+def admin_salud(u: dict = Depends(solo_admin)):
+    """El estado de las fuentes es del sistema entero, así que es el mismo dato que
+    ve el superadmin: si TVG se cae, se le cae a todos por igual."""
+    return _salud_sistema()
+
+
+class AdminVendedorEditarIn(BaseModel):
+    nombre: Optional[str] = None
+    apellido: Optional[str] = None
+    pais: Optional[str] = None
+    email: Optional[str] = None
+    telefono: Optional[str] = None
+    password: Optional[str] = None
+
+
+@app.put("/api/admin/vendedores/{vid}")
+def admin_editar_vendedor(vid: int, datos: AdminVendedorEditarIn,
+                          u: dict = Depends(solo_admin)):
+    if not _vendedor_es_mio(u["admin_id"], vid):
+        raise HTTPException(403, "Ese vendedor no es de su equipo.")
+    campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    ok, mot = core.actualizar_vendedor(vid, **campos) if campos else (True, "")
+    if not ok:
+        raise HTTPException(400, mot or "No se pudo actualizar.")
+    return {"ok": True}
+
+
+# A PROPÓSITO no hay /api/admin/vendedores/{vid}/eliminar ni forma de mover un
+# vendedor de un Admin a otro: borrar para siempre y reasignar responsables son
+# potestad del superadmin. Inhabilitar sí puede (ya existe más arriba).
+
+
+@app.get("/api/admin/soporte/{cid}")
+def admin_soporte_chat(cid: int, u: dict = Depends(solo_admin)):
+    if not _es_mio(u["admin_id"], cid):
+        raise HTTPException(403, "Ese cliente no es de su cartera.")
+    return [{"de": m.get("de", ""), "texto": m.get("texto", ""), "fecha": m.get("fecha", "")}
+            for m in core.listar_mensajes_soporte(cid)]
+
+
+@app.post("/api/admin/soporte/{cid}")
+def admin_soporte_responder(cid: int, datos: MensajeIn, u: dict = Depends(solo_admin)):
+    if not _es_mio(u["admin_id"], cid):
+        raise HTTPException(403, "Ese cliente no es de su cartera.")
+    texto = datos.texto.strip()
+    if not texto:
+        raise HTTPException(400, "Escriba un mensaje.")
+    core.crear_mensaje_soporte(cid, "soporte", texto)
+    return {"ok": True}
+
+
+@app.post("/api/admin/soporte/{cid}/cerrar")
+def admin_soporte_cerrar(cid: int, u: dict = Depends(solo_admin)):
+    if not _es_mio(u["admin_id"], cid):
+        raise HTTPException(403, "Ese cliente no es de su cartera.")
+    core.desescalar_soporte(cid)
+    return {"ok": True}
+
+
+class AdminNotifResolverIn(BaseModel):
+    password: str
+    nueva_clave: str = ""
+
+
+@app.post("/api/admin/notificaciones/{sid}/aprobar")
+def admin_aprobar_notificacion(sid: int, datos: AdminNotifResolverIn,
+                               u: dict = Depends(solo_admin)):
+    """El Admin resuelve las solicitudes de SUS clientes, con una excepción: borrar
+    un ticket es permanente y eso queda reservado al superadmin, así que esa
+    solicitud se le deja a él en vez de resolverse acá."""
+    s = next((x for x in core.listar_solicitudes("pendiente") if x["id"] == sid), None)
+    if not s:
+        raise HTTPException(404, "Esa solicitud ya no está pendiente.")
+    if not _es_mio(u["admin_id"], s.get("cliente_id")):
+        raise HTTPException(403, "Esa solicitud no es de su cartera.")
+    if not core._verificar_password_vendedor_id(u["admin_id"], datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    if s["tipo"] == "eliminar_ticket":
+        raise HTTPException(
+            403, "Borrar un ticket es permanente: solo lo puede aprobar el Superadmin.")
+    if s["tipo"] == "reset_clave":
+        if not datos.nueva_clave or len(datos.nueva_clave) < 4:
+            raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
+        ok, mot = core.actualizar_cliente(s.get("cliente_id"), password=datos.nueva_clave)
+        if not ok:
+            raise HTTPException(400, mot or "No se pudo restablecer.")
+        core.resolver_solicitud(sid, "resuelta")
+        return {"ok": True,
+                "mensaje": f"Nueva contraseña de {s.get('referencia','')}: {datos.nueva_clave}"}
+    core.resolver_solicitud(sid, "resuelta")
+    return {"ok": True, "mensaje": "Resuelta."}
+
+
+@app.post("/api/admin/notificaciones/{sid}/rechazar")
+def admin_rechazar_notificacion(sid: int, u: dict = Depends(solo_admin)):
+    s = next((x for x in core.listar_solicitudes("pendiente") if x["id"] == sid), None)
+    if not s:
+        raise HTTPException(404, "Esa solicitud ya no está pendiente.")
+    if not _es_mio(u["admin_id"], s.get("cliente_id")):
+        raise HTTPException(403, "Esa solicitud no es de su cartera.")
+    core.resolver_solicitud(sid, "rechazada")
+    return {"ok": True}
+
+
+# OJO: todo lo que se registre DESPUÉS del app.mount("/") de abajo queda
+# inalcanzable — ese mount atrapa cualquier ruta. Las rutas nuevas van ACÁ.
 app.mount("/", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
 
 

@@ -147,6 +147,15 @@ function mostrarError(msg) {
 }
 
 // ── Configuración de pestañas por rol ────────────────────────────────────
+// El Admin ve las MISMAS pantallas que el superadmin, solo que acotadas a su
+// cartera. En vez de duplicar cada vista (que fue justo lo que dejó la versión de
+// teléfono atrás), la vista es una sola y acá se elige la rama del servidor: el
+// backend ya se encarga de recortar el alcance según quién entró.
+function rutaRol(seccion) {
+  const base = SESION && SESION.rol === "admin" ? "/api/admin/" : "/api/superadmin/";
+  return base + seccion;
+}
+
 const TABS = {
   "dueño": [
     { id: "resumen", icono: "📊", nombre: "Resumen" },
@@ -180,7 +189,12 @@ const TABS = {
   "admin": [
     { id: "admin_resumen", icono: "📊", nombre: "Resumen" },
     { id: "admin_cartera", icono: "🏢", nombre: "Mi cartera" },
+    { id: "sa_cobranza", icono: "🧾", nombre: "Cobranza" },
+    { id: "sa_vendedores", icono: "🤝", nombre: "Equipo" },
     { id: "admin_pagos", icono: "💰", nombre: "Pagos" },
+    { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
+    { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
+    { id: "sa_salud", icono: "📡", nombre: "Salud" },
     { id: "admin_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
 };
@@ -221,6 +235,28 @@ async function irA(vista) {
     cont.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`;
   }
 }
+
+// ── Pantallas de detalle ───────────────────────────────────────────────────
+// Al tocar un vendedor, un admin o un cliente hay que IR a su ficha, no colgar
+// una tarjeta encima de la lista. Antes se hacía con cont.prepend(...), y eso
+// tenía dos problemas: la ficha aparecía arriba (lejos de lo que tocaste) y, si
+// tocabas varios, se apilaban todas en vez de reemplazarse.
+//
+// `abrirDetalle` reemplaza el contenido por la ficha y deja un botón de volver
+// que vuelve a pintar la vista de donde saliste.
+function abrirDetalle({ titulo, sub, html, volverA }) {
+  const destino = volverA || VISTA_ACTUAL;
+  setTitulo(titulo, sub);
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = `
+    <button class="btn btn-secundario" id="det-volver">← Volver</button>
+    <div id="det-cuerpo" style="margin-top:10px">${html}</div>`;
+  cont.scrollTop = 0;
+  window.scrollTo({ top: 0 });
+  document.getElementById("det-volver").addEventListener("click", () => irA(destino));
+  return document.getElementById("det-cuerpo");
+}
+
 
 function setTitulo(t, sub) {
   document.getElementById("titulo-vista").textContent = t;
@@ -1230,7 +1266,7 @@ async function vistaSASoporte() {
   setTitulo("Soporte", "Mensajes de los dueños");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const convs = await api("/api/superadmin/soporte");
+  const convs = await api(rutaRol("soporte"));
   if (!convs.length) { cont.innerHTML = '<div class="vacio">Ningún dueño escribió todavía.</div>'; return; }
   cont.innerHTML = convs.map(c => `
     <div class="fila" data-cid="${c.cliente_id}" style="cursor:pointer">
@@ -1262,7 +1298,7 @@ async function abrirChatSA(c) {
       <button class="btn btn-verde" id="sac-enviar" style="width:auto;padding:12px 16px">Enviar</button>
     </div>`;
   async function cargar() {
-    const msgs = await api(`/api/superadmin/soporte/${c.cliente_id}`);
+    const msgs = await api(rutaRol(`soporte/${c.cliente_id}`));
     const chat = document.getElementById("sac-chat");
     if (!chat) return;
     chat.innerHTML = htmlChatSoporte(msgs, "soporte");
@@ -1273,7 +1309,7 @@ async function abrirChatSA(c) {
     const texto = inp.value.trim();
     if (!texto) return;
     try {
-      await api(`/api/superadmin/soporte/${c.cliente_id}`, {
+      await api(rutaRol(`soporte/${c.cliente_id}`), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ texto }),
       });
@@ -1731,9 +1767,9 @@ async function vistaSACobranza() {
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   const [r, vendedores, entregas] = await Promise.all([
-    api("/api/superadmin/cobranza"),
-    api("/api/superadmin/deuda_vendedores"),
-    api("/api/superadmin/entregas"),
+    api(rutaRol("cobranza")),
+    api(rutaRol("deuda_vendedores")),
+    api(rutaRol("entregas")),
   ]);
   const pendientes = entregas.filter(e => e.estado === "declarada");
 
@@ -1798,7 +1834,7 @@ async function vistaSACobranza() {
       const ok = !!b.dataset.ok;
       if (!ok && !confirm("¿Rechazar este pago? El saldo del vendedor no se modifica.")) return;
       try {
-        await api(`/api/superadmin/entregas/${id}/confirmar`, {
+        await api(rutaRol(`entregas/${id}/confirmar`), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ confirmada: ok }),
         });
@@ -1830,7 +1866,7 @@ async function vistaSAVendedores() {
   async function cargar() {
     const box = document.getElementById("sa-equipo");
     box.innerHTML = '<div class="cargando">Cargando…</div>';
-    const eq = await api("/api/superadmin/equipo");
+    const eq = await api(rutaRol("equipo"));
     let html = "";
     html += eq.admins.map(a => {
       const vends = a.vendedores.map(v => filaVendedorHtml(v, true)).join("")
@@ -1868,15 +1904,19 @@ function abrirAgregarPerfilSA(alTerminar) {
   const cont = document.getElementById("contenido");
   const card = document.createElement("div");
   card.className = "card";
+  // Crear Admins es potestad EXCLUSIVA del superadmin. Si el que está dentro es
+  // un Admin, la opción no se pinta (y el servidor la rechaza igual).
+  const esSuper = SESION.rol === "superadmin";
   card.innerHTML = `<div class="card-titulo">¿Qué quieres agregar?</div>
     <button class="btn btn-verde" id="ap-vend" style="margin-bottom:8px">🤝 Vendedor</button>
-    <button class="btn" id="ap-admin" style="margin-bottom:8px">🛡️ Admin</button>
+    ${esSuper ? '<button class="btn" id="ap-admin" style="margin-bottom:8px">🛡️ Admin</button>' : ''}
     <button class="btn btn-secundario" id="ap-cancel">Cancelar</button>`;
   cont.prepend(card);
   card.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("ap-cancel").addEventListener("click", () => card.remove());
   document.getElementById("ap-vend").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "vendedor"); });
-  document.getElementById("ap-admin").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "admin"); });
+  const btnAdm = document.getElementById("ap-admin");
+  if (btnAdm) btnAdm.addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "admin"); });
 }
 
 function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
@@ -1909,7 +1949,7 @@ function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
   document.getElementById("nv-crear").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
     try {
-      await api("/api/superadmin/vendedores", {
+      await api(rutaRol("vendedores"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tipo, usuario: v("nv-usuario"), nombre: v("nv-nombre"),
@@ -1924,30 +1964,69 @@ function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
   });
 }
 
+// Editar los datos de un vendedor o admin. El superadmin puede con todos; el
+// Admin, solo con los de su propio equipo (el servidor lo verifica igual).
+function abrirEditarVendedor(vid, v, alTerminar) {
+  const slot = document.getElementById("vd-form-slot");
+  if (!slot) return;
+  slot.innerHTML = `<div class="card" style="margin-top:10px">
+    <div class="card-titulo">Editar datos</div>
+    ${campoHtml("vE-nombre", "Nombre", v.nombre || "")}
+    ${campoHtml("vE-apellido", "Apellido", v.apellido || "")}
+    ${campoHtml("vE-pais", "País", v.pais || "")}
+    ${campoHtml("vE-email", "Email", v.email || "")}
+    ${campoHtml("vE-telefono", "Teléfono", v.telefono || "")}
+    <div class="acciones-ticket">
+      <button class="btn btn-verde" id="vE-guardar">Guardar cambios</button>
+      <button class="btn btn-secundario" id="vE-cancelar">Cancelar</button>
+    </div></div>`;
+  slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  document.getElementById("vE-cancelar").addEventListener("click", () => { slot.innerHTML = ""; });
+  document.getElementById("vE-guardar").addEventListener("click", async () => {
+    const val = (id) => document.getElementById(id).value.trim();
+    try {
+      await api(rutaRol(`vendedores/${vid}`), {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre: val("vE-nombre"), apellido: val("vE-apellido"), pais: val("vE-pais"),
+          email: val("vE-email"), telefono: val("vE-telefono"),
+        }),
+      });
+      alert("Datos actualizados.");
+      if (alTerminar) alTerminar(); else irA(VISTA_ACTUAL);
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
 async function abrirDetalleVendedorSA(vid, v, alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
+  // Convertir en Admin, reasignar de responsable y eliminar para siempre son
+  // potestad EXCLUSIVA del superadmin: al Admin ni siquiera se le pintan.
+  const esSuper = SESION.rol === "superadmin";
+  const card = abrirDetalle({
+    titulo: v.nombre || v.usuario,
+    sub: v.tipo === "admin" ? "Admin" : "Vendedor",
+    html: `<div class="card">
     <div class="card-titulo">${v.nombre || v.usuario} · ${v.tipo}</div>
     <div class="card-sub">Usuario: ${v.usuario} · ${v.clientes} cliente(s)</div>
     <div style="margin:6px 0">${v.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
     <div class="acciones-ticket">
+      <button class="btn btn-verde" id="vd-editar">✏️ Editar datos</button>
       <button class="btn ${v.habilitado ? 'btn-ambar' : 'btn-verde'}" id="vd-toggle">${v.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
       <button class="btn" id="vd-cobranza">🧾 Ver pagos</button>
-      ${v.tipo !== 'admin' ? `
+      ${esSuper && v.tipo !== 'admin' ? `
       <button class="btn" id="vd-a-admin">🔼 Convertir en Admin</button>
       <button class="btn" id="vd-reasignar">🔀 Reasignar admin</button>` : ''}
-      <button class="btn btn-rojo" id="vd-eliminar">🗑 Eliminar (permanente)</button>
-      <button class="btn btn-secundario" id="vd-cerrar">Cerrar</button>
+      ${esSuper ? '<button class="btn btn-rojo" id="vd-eliminar">🗑 Eliminar (permanente)</button>' : ''}
     </div>
-    <div id="vd-form-slot"></div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("vd-cerrar").addEventListener("click", () => card.remove());
+    <div id="vd-form-slot"></div></div>`,
+  });
+  // `card.remove()` ya no aplica: la ficha ES la pantalla. Cuando una acción
+  // termina, se vuelve a la lista para ver el cambio reflejado.
+  const card_remove = () => {};
+  card.remove = card_remove;
   document.getElementById("vd-toggle").addEventListener("click", async () => {
     try {
-      await api(`/api/superadmin/vendedores/${vid}/habilitado`, {
+      await api(rutaRol(`vendedores/${vid}/habilitado`), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ habilitado: !v.habilitado }),
       });
@@ -1957,10 +2036,10 @@ async function abrirDetalleVendedorSA(vid, v, alTerminar) {
   // La plata va del VENDEDOR hacia StableTrack, no al revés: el vendedor le cobra
   // al cliente y entrega la parte fija. Por eso aquí no se le paga a nadie — se
   // confirma lo que entregó, desde la pestaña Cobranza.
-  document.getElementById("vd-cobranza").addEventListener("click", () => {
-    card.remove();
-    irA("sa_cobranza");
-  });
+  document.getElementById("vd-cobranza").addEventListener("click", () => irA("sa_cobranza"));
+
+  document.getElementById("vd-editar").addEventListener("click", () =>
+    abrirEditarVendedor(vid, v, alTerminar));
 
   const btnAAdmin = document.getElementById("vd-a-admin");
   if (btnAAdmin) btnAAdmin.addEventListener("click", async () => {
@@ -1974,7 +2053,7 @@ async function abrirDetalleVendedorSA(vid, v, alTerminar) {
 
   const btnReasig = document.getElementById("vd-reasignar");
   if (btnReasig) btnReasig.addEventListener("click", async () => {
-    const eq = await api("/api/superadmin/equipo");
+    const eq = await api(rutaRol("equipo"));
     let msg = "¿A qué Admin lo mueves? (se lleva sus clientes)\n\n0 = Directo del superadmin\n";
     eq.admins.forEach((a, i) => { msg += `${i + 1} = ${a.nombre}\n`; });
     const sel = prompt(msg, "0");
@@ -2013,7 +2092,7 @@ async function vistaSANotificaciones() {
   setTitulo("Notificaciones");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const items = await api("/api/superadmin/notificaciones");
+  const items = await api(rutaRol("notificaciones"));
   if (!items.length) { cont.innerHTML = '<div class="vacio">✅ No hay notificaciones pendientes.</div>'; return; }
   const iconos = { eliminar_ticket: "🗑", reset_clave: "🔑" };
   const accionTxt = {
@@ -2050,7 +2129,7 @@ async function vistaSANotificaciones() {
       });
       if (!r.ok) return;
       try {
-        const resp = await api(`/api/superadmin/notificaciones/${sid}/aprobar`, {
+        const resp = await api(rutaRol(`notificaciones/${sid}/aprobar`), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ password: r.clave, nueva_clave: nuevaClave }),
         });
@@ -2060,7 +2139,7 @@ async function vistaSANotificaciones() {
     });
     card.querySelector('[data-accion="rechazar"]').addEventListener("click", async () => {
       if (!confirm("¿Rechazar esta solicitud?")) return;
-      await api(`/api/superadmin/notificaciones/${sid}/rechazar`, { method: "POST" });
+      await api(rutaRol(`notificaciones/${sid}/rechazar`), { method: "POST" });
       vistaSANotificaciones();
     });
   });
@@ -2102,7 +2181,7 @@ async function vistaSACuenta() {
 
 async function vistaSASalud() {
   setTitulo("Salud de conexión");
-  const s = await api("/api/superadmin/salud");
+  const s = await api(rutaRol("salud"));
   const fila = (nombre, ok, detalle) => `
     <div class="fila">
       <div class="fila-izq">
