@@ -1395,8 +1395,16 @@ def sa_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
 
 @app.get("/api/superadmin/clientes")
 def sa_clientes(u: dict = Depends(solo_superadmin)):
+    """Los clientes CON su cadena de mando, no una lista de nombres suelta.
+
+    Cada uno dice de qué Admin y de qué Vendedor es, para poder agruparlos en
+    pantalla. Antes salían todos mezclados y no había forma de saber quién era
+    quién ni de quién dependía.
+    """
     out = []
     for c in core.listar_clientes():
+        tipo, _eid, quien = core.encargado_de_cliente(c["id"], c)
+        aid = c.get("admin_id")
         out.append({
             "id": c["id"], "usuario": c["usuario"],
             "nombre_negocio": c.get("nombre_negocio", ""),
@@ -1405,6 +1413,13 @@ def sa_clientes(u: dict = Depends(solo_superadmin)):
             "dia_cobro": c.get("dia_cobro", -1),
             "dia_cobro_txt": core.nombre_dia_cobro(c.get("dia_cobro", -1)),
             "deuda_fmt": _fmt(core.calcular_deuda_cliente(c["id"])),
+            # La cadena: de quién es y bajo qué Admin cuenta.
+            "encargado": quien,
+            "encargado_tipo": tipo,
+            "admin_id": aid,
+            "admin": core._nombre_vendedor(aid) if aid else "",
+            "vendedor_id": c.get("vendedor_id") or None,
+            "vendedor": core._nombre_vendedor(c["vendedor_id"]) if c.get("vendedor_id") else "",
         })
     return out
 

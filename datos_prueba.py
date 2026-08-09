@@ -50,12 +50,37 @@ def clientes_de_prueba():
 
 def limpiar():
     """Borra únicamente los tickets y pagos que creó este archivo."""
-    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn = sqlite3.connect(core.DB_PATH, timeout=60)
     n_t = conn.execute("DELETE FROM tickets WHERE codigo LIKE ?", (PREFIJO + "%",)).rowcount
     n_p = conn.execute("DELETE FROM pagos WHERE nota LIKE ?", ("%[datos de prueba]%",)).rowcount
     conn.commit()
     conn.close()
     print(f"Borrados {n_t} tickets y {n_p} pagos de prueba.")
+
+
+def _asegurar_vendedores_por_admin(minimo=2):
+    """Que cada Admin tenga al menos `minimo` vendedores.
+
+    Con uno solo no se nota si una pantalla mezcla carteras: hacen falta dos para
+    ver que cada vendedor muestra lo suyo y nada más.
+    """
+    creados = 0
+    for a in core.listar_admins():
+        faltan = minimo - len(core.vendedores_de_admin(a["id"]))
+        for i in range(max(0, faltan)):
+            nom = (a.get("nombre") or a["usuario"]).replace("PRUEBA ", "")
+            usuario = f"vend{a['id']}x{i}"
+            # El admin se pasa a `crear_vendedor`, NO con actualizar_vendedor:
+            # esa función solo acepta datos personales y descarta admin_id en
+            # silencio, así que el vendedor quedaba creado pero sin Admin.
+            vid = core.crear_vendedor(usuario, "1234", f"PRUEBA Vend {i+2} de {nom}",
+                                      apellido="Prueba", pais="Colombia",
+                                      admin_id=a["id"])
+            if not vid:
+                continue
+            creados += 1
+    if creados:
+        print(f"Creados {creados} vendedores para que cada Admin tenga al menos {minimo}.")
 
 
 def _asegurar_cartera():
@@ -111,6 +136,7 @@ def _normalizar_porcentajes():
 def cargar(por_cliente=14, dias=10):
     """Reparte tickets de los últimos `dias` días entre los clientes de prueba."""
     random.seed(20260808)          # misma semilla = mismos números en cada corrida
+    _asegurar_vendedores_por_admin()
     _asegurar_cartera()
     _normalizar_porcentajes()
     # La posición de cada cliente dentro de su Admin decide qué tramo de reparto
@@ -123,7 +149,11 @@ def cargar(por_cliente=14, dias=10):
         print("No hay clientes de prueba. Créalos primero desde Superadmin.")
         return
 
-    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    # timeout largo y WAL: si el programa esta abierto, la base esta tomada y la
+    # carga fallaba a la mitad dejando los tickets viejos borrados y los nuevos sin
+    # crear. Asi espera en vez de rendirse.
+    conn = sqlite3.connect(core.DB_PATH, timeout=60)
+    conn.execute("PRAGMA journal_mode=WAL")
     creados = 0
     for i, cli in enumerate(clientes):
         cid = cli["id"]

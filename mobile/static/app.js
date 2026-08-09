@@ -1443,15 +1443,62 @@ async function vistaSAClientes() {
     lista.innerHTML = '<div class="cargando">Cargando…</div>';
     const clientes = await api("/api/superadmin/clientes");
     if (!clientes.length) { lista.innerHTML = '<div class="vacio">Sin clientes.</div>'; return; }
-    lista.innerHTML = clientes.map(c => `
+    // AGRUPADO por la cadena de mando, no una lista de nombres suelta: primero
+    // cada Admin con sus vendedores debajo, después los vendedores que cuelgan
+    // directo del superadmin, y al final sus clientes propios. Sin esto no había
+    // forma de saber de quién era cada cliente.
+    const filaCli = (c) => `
       <div class="fila" data-cid="${c.id}" style="cursor:pointer">
         <div class="fila-izq">
-          <div class="fila-nombre">${c.nombre_negocio || c.usuario}</div>
+          <div class="fila-nombre">🏇 ${c.nombre_negocio || c.usuario}</div>
           <div class="fila-detalle">${pct(c.porcentaje)}% · deuda ${c.deuda_fmt}</div>
         </div>
-        ${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}
-      </div>
-    `).join("");
+        ${c.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
+      </div>`;
+
+    // Por vendedor dentro de un grupo, y los directos aparte.
+    const porVendedor = (lista_) => {
+      const vends = {};
+      const directos = [];
+      lista_.forEach(c => {
+        if (c.vendedor_id) (vends[c.vendedor] = vends[c.vendedor] || []).push(c);
+        else directos.push(c);
+      });
+      let h = "";
+      Object.keys(vends).sort().forEach(v => {
+        h += `<div class="card-sub" style="margin:8px 0 2px 6px">🤝 ${v}
+                <span style="opacity:.7">— ${vends[v].length} cliente(s)</span></div>`;
+        h += `<div style="border-left:3px solid #1D4ED8;margin-left:6px;padding-left:6px">
+                ${vends[v].map(filaCli).join("")}</div>`;
+      });
+      if (directos.length) {
+        h += `<div class="card-sub" style="margin:8px 0 2px 6px">👤 Sin vendedor (directos)</div>`;
+        h += directos.map(filaCli).join("");
+      }
+      return h;
+    };
+
+    const admins = {};
+    const sinAdmin = [];
+    clientes.forEach(c => {
+      if (c.admin_id) (admins[c.admin] = admins[c.admin] || []).push(c);
+      else sinAdmin.push(c);
+    });
+
+    let html = "";
+    Object.keys(admins).sort().forEach(nom => {
+      html += `<div class="card">
+        <div class="card-titulo">🛡️ ${nom}</div>
+        <div class="card-sub">${admins[nom].length} cliente(s) en su cartera</div>
+        ${porVendedor(admins[nom])}</div>`;
+    });
+    if (sinAdmin.length) {
+      html += `<div class="card">
+        <div class="card-titulo">Tuyos (sin Admin de por medio)</div>
+        <div class="card-sub">${sinAdmin.length} cliente(s)</div>
+        ${porVendedor(sinAdmin)}</div>`;
+    }
+    lista.innerHTML = html;
     lista.querySelectorAll(".fila[data-cid]").forEach(f => {
       f.addEventListener("click", () => abrirDetalleCliente(Number(f.dataset.cid), cargar));
     });

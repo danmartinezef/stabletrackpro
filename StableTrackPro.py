@@ -17208,9 +17208,11 @@ class SuperAdminApp:
                              command=cmd)
         # Compactos y en orden lógico para que TODOS quepan sin cortarse.
         _tb("Cerrar sesión", COLOR_ROJO, self._logout).pack(side="right", padx=(6, 14))
-        # Las herramientas GLOBALES del sistema (config, notificaciones, soporte, salud)
-        # son solo del superadmin: un Admin no debe ver datos de todo el sistema ni de
-        # otras carteras. Al Admin le queda: sus vendedores, su cobranza y sus clientes.
+        # Config es lo ÚNICO global de verdad (el bot de Telegram del sistema, la
+        # licencia): eso sí es solo del superadmin. Soporte, avisos y salud los tiene
+        # también el Admin, acotados a SU cartera — como en el teléfono, donde ya los
+        # tenía. Que el escritorio se los negara era una diferencia entre las dos
+        # versiones, no una regla.
         if not self.es_admin:
             _tb("⚙ Config", "#475569", self._config_superadmin).pack(side="right", padx=6)
         _tb(("🤝 Mis vendedores" if self.es_admin else "👥 Equipo"), "#047857",
@@ -17218,7 +17220,7 @@ class SuperAdminApp:
         # Hub de dinero: reportar/confirmar pagos y ver TODO el historial. El superadmin
         # solo confirma y controla (no le reporta pago a nadie); el admin además reporta al super.
         _tb("💰 Pagos", "#0EA5E9", self._ventana_pagos).pack(side="right", padx=6)
-        if not self.es_admin:
+        if True:
             try:
                 _nn = notificaciones_no_leidas()
             except Exception:
@@ -17231,8 +17233,7 @@ class SuperAdminApp:
             _tb("💬 Soporte", "#0EA5E9", lambda: self._ventana_soporte()).pack(side="right", padx=6)
             _tb("📡 Salud de conexión", "#0891B2", self._ventana_salud_conexion).pack(side="right", padx=6)
         _tb("➕ Agregar", COLOR_VERDE, self._agregar_perfil).pack(side="right", padx=6)
-        if not self.es_admin:
-            self.root.after(8000, self._campana_tick)   # refresca el contador de la campana
+        self.root.after(8000, self._campana_tick)   # refresca el contador de la campana
         barra = tk.Frame(self.root, bg="#1E293B"); barra.pack(fill="x")
         tk.Label(barra, text="Período:", bg="#1E293B", fg="#CBD5E1",
                  font=self.f_norm).pack(side="left", padx=(16, 6), pady=8)
@@ -17264,9 +17265,16 @@ class SuperAdminApp:
                  font=("Segoe UI", 9)).pack(side="left", padx=8)
 
         # Columnas fijas (minsize en px) compartidas por cabecera y filas → alinean.
-        self.COLS = [("NEGOCIO", 175), ("USUARIO", 105), ("VENDEDOR", 120),
-                     ("TICKETS", 65), ("APOSTADO", 115), ("TU COMISIÓN", 115),
-                     ("ESTADO", 130), ("ACCIONES", 450)]
+        # El superadmin ve además de QUÉ ADMIN es cada cliente: sin esa columna la
+        # lista era una fila de nombres y no se sabía quién dependía de quién.
+        # Al Admin no se le pone, porque todos sus clientes dirían su propio nombre.
+        self.COLS = ([("NEGOCIO", 175), ("USUARIO", 100)]
+                     + ([] if self.es_admin else [("ADMIN", 115)])
+                     + [("VENDEDOR", 120), ("TICKETS", 60), ("APOSTADO", 110),
+                        ("TU COMISIÓN", 110), ("ESTADO", 125), ("ACCIONES", 430)])
+        # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
+        # renumerar a mano todas las celdas (que es como se desalineó antes).
+        self.COL = {n: i for i, (n, _w) in enumerate(self.COLS)}
         cab = tk.Frame(self.root, bg="#0B1220"); cab.pack(fill="x")
         for i, (txt, w) in enumerate(self.COLS):
             cab.grid_columnconfigure(i, minsize=w)
@@ -17758,13 +17766,15 @@ class SuperAdminApp:
             tk.Label(f, text=f"        ↳ {nombre}{estado_loc}", bg=bg,
                      fg=("#93C5FD" if act else "#F87171"), font=self.f_sub,
                      anchor="w").grid(row=0, column=0, sticky="w", padx=10, pady=4)
+            # Cada dato en SU columna. Los tres estaban en la 3 y se pisaban unos a
+            # otros: se veía un número encima del otro en la fila del local.
             tk.Label(f, text=str(ntk), bg=bg, fg="#93C5FD", font=self.f_mono,
-                     anchor="w").grid(row=0, column=3, sticky="w", padx=10)
+                     anchor="w").grid(row=0, column=self.COL["TICKETS"], sticky="w", padx=10)
             tk.Label(f, text=formato_monto(apostado), bg=bg, fg="#FBBF24", font=self.f_mono,
-                     anchor="w").grid(row=0, column=3, sticky="w", padx=10)
+                     anchor="w").grid(row=0, column=self.COL["APOSTADO"], sticky="w", padx=10)
             tk.Label(f, text=formato_monto(comision), bg=bg, fg="#4ADE80", font=self.f_mono,
-                     anchor="w").grid(row=0, column=3, sticky="w", padx=10)
-            acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=7, sticky="w", padx=6)
+                     anchor="w").grid(row=0, column=self.COL["TU COMISIÓN"], sticky="w", padx=10)
+            acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=6)
             def _bl(parent, txt, color, cmd):
                 RoundedButton(parent, text=txt, bg=color, fg="white", app_bg=bg,
                           padx=11, pady=5, font=("Segoe UI", 10, "bold"), cursor="hand2",
@@ -17955,16 +17965,21 @@ class SuperAdminApp:
         # De qué vendedor es cada cliente, a la vista en la lista principal: antes
         # había que abrir la ficha o irse a Cobranza para saberlo.
         _vid = cli.get("vendedor_id")
-        cel(2, (_acortar(_nombre_vendedor(_vid), 14) if _vid else "Directo"),
+        if "ADMIN" in self.COL:
+            _aid = cli.get("admin_id")
+            cel(self.COL["ADMIN"],
+                (_acortar(_nombre_vendedor(_aid), 13) if _aid else "—"),
+                ("#FCA5A5" if _aid else "#475569"))
+        cel(self.COL["VENDEDOR"], (_acortar(_nombre_vendedor(_vid), 14) if _vid else "Directo"),
             ("#C4B5FD" if _vid else "#64748B"))
         # El % ya no está por fila: es FIJO (0,45%) y se muestra una sola vez
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
-        cel(3, str(ntk), "#93C5FD", self.f_mono)
-        cel(4, formato_monto(apostado), "#FBBF24", self.f_mono)
-        cel(5, formato_monto(comision), "#4ADE80", self.f_mono)
+        cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono)
+        cel(self.COL["APOSTADO"], formato_monto(apostado), "#FBBF24", self.f_mono)
+        cel(self.COL["TU COMISIÓN"], formato_monto(comision), "#4ADE80", self.f_mono)
         estado = "HABILITADO" if hab else "INHABILITADO"
-        cel(6, estado, "#4ADE80" if hab else "#F87171")
-        acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=7, sticky="w", padx=4)
+        cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171")
+        acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=4)
         r1 = tk.Frame(acc, bg=bg); r1.pack(anchor="w")
         r2 = tk.Frame(acc, bg=bg); r2.pack(anchor="w", pady=(3, 0))
         nombre = cli.get("nombre_negocio") or cli.get("usuario") or "-"
@@ -18244,7 +18259,9 @@ class SuperAdminApp:
         def _pintar_solicitudes():
             for w in sol_wrap.winfo_children():
                 w.destroy()
+            _ids = self._mis_ids()
             pend = [s for s in listar_solicitudes("pendiente")
+                    if (_ids is None or s.get("cliente_id") in _ids)
                     if s.get("tipo") == "eliminar_ticket" and s.get("cliente_id") == cid]
             if not pend:
                 return
@@ -18579,6 +18596,15 @@ class SuperAdminApp:
         except Exception:
             pass
 
+    def _mis_ids(self):
+        """Los cliente_id que este panel puede ver. Para el superadmin son todos;
+        para un Admin, solo su cartera. Se usa para filtrar soporte y avisos: sin
+        esto, al darle esas secciones al Admin veria conversaciones y solicitudes
+        de clientes de otras carteras."""
+        if not self.es_admin:
+            return None                      # None = sin recorte
+        return {c["id"] for c in clientes_visibles("admin", self.actor_id)}
+
     def _ventana_notificaciones(self):
         """CAMPANA unificada: mensajes de soporte + olvidos de contraseña + solicitudes de
         eliminar ticket, lo más nuevo arriba, con Leído/No leído. Clic → acción."""
@@ -18639,9 +18665,14 @@ class SuperAdminApp:
             for w in lista.winfo_children():
                 w.destroy()
             items = []
+            _ids = self._mis_ids()
             for c, nombre, tot, nlei, ult in soporte_conversaciones():
+                if _ids is not None and c not in _ids:
+                    continue
                 items.append(("soporte", ult or "", nlei > 0, {"cid": c, "nombre": nombre, "nlei": nlei}))
             for s in listar_solicitudes("pendiente"):
+                if _ids is not None and s.get("cliente_id") not in _ids:
+                    continue
                 items.append((s["tipo"], s.get("fecha", "") or "", not s.get("leido"), s))
             items.sort(key=lambda x: x[1], reverse=True)
             if not items:
@@ -18794,7 +18825,9 @@ class SuperAdminApp:
         def _pintar():
             for w in conv_wrap.winfo_children():
                 w.destroy()
-            convs = soporte_conversaciones()
+            _ids = self._mis_ids()
+            convs = [c for c in soporte_conversaciones()
+                     if (_ids is None or c[0] in _ids)]
             if not convs:
                 tk.Label(conv_wrap, text="No hay mensajes aún.", bg="#111827", fg="#64748B",
                          font=self.f_norm).pack(anchor="w", padx=12, pady=10)
