@@ -1633,9 +1633,22 @@ async function abrirDetalleCliente(cid, alTerminar) {
     sub: `Cliente · ${pct(c.porcentaje)}%`,
     html: `<div class="card">
       <div class="card-titulo">${c.nombre_negocio || c.usuario}</div>
-      <div class="card-sub">Usuario: ${c.usuario} · ${pct(c.porcentaje)}% comisión${c.directo ? " · directo" : ""}</div>
-      <div class="card-sub">Deuda actual: ${c.deuda_fmt}</div>
+      <!-- La MISMA ficha que el botón "Info" de la computadora: allá se ven doce
+           datos y acá solo se veían cuatro. -->
+      <div class="card-sub">Usuario: ${c.usuario}${c.directo ? " · directo" : ""}</div>
+      <div class="card-sub">Nombre: ${[c.nombre, c.apellido].filter(Boolean).join(" ") || "—"}</div>
+      <div class="card-sub">País: ${c.pais || "—"}</div>
+      <div class="card-sub">Locales: ${c.num_locales ?? "—"}</div>
+      <div class="card-sub">Contacto: ${c.contacto || "—"}</div>
+      <div class="card-sub">Email: ${c.email || "—"}</div>
+      <div class="card-sub">Medios de pago: ${c.medios_pago || "—"}</div>
+      <div class="card-sub">Notas: ${c.notas || "—"}</div>
       <div class="card-sub">Cobro: ${c.dia_cobro_txt || (c.dia_cobro >= 0 ? DIAS_SEMANA[c.dia_cobro] : "sin día fijo")}</div>
+      <div class="card-sub" style="margin-top:6px">Paga <b>${pct(c.porcentaje)}%</b>
+        &nbsp;→&nbsp; StableTrack ${pct(PCT_STABLETRACK)}% (fijo)${
+          c.porcentaje > PCT_STABLETRACK
+            ? ` · vendedor ${pct(c.porcentaje - PCT_STABLETRACK)}%` : ""}</div>
+      <div class="card-sub">Deuda actual: <b>${c.deuda_fmt}</b></div>
       <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>
       <div class="acciones-ticket">
         <button class="btn btn-verde" id="cli-editar">✏️ Editar datos</button>

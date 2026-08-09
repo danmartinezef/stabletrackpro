@@ -1,0 +1,172 @@
+"""Auditoría de paridad: computadora vs teléfono.
+
+Compara lo que se puede HACER en cada versión. No mira si el código compila —
+eso ya se prueba aparte— sino si cada acción que existe en el escritorio tiene
+su equivalente en el móvil.
+
+Cómo lee cada lado:
+  · Escritorio: recorre el árbol de widgets de cada perfil (construido de verdad,
+    sin mostrarlo) y anota cada botón con su texto. Es más fiel que leer el
+    código fuente: si un botón está detrás de un `if`, aparece o no según toque.
+  · Teléfono: saca los botones del app.js y las rutas del servidor.
+
+Quedan fuera a propósito, por pedido de Danny:
+  · el perfil CAJERO (el teléfono no emite tickets)
+  · los topes de pool
+
+Uso:  python auditoria_paridad.py
+"""
+
+import os
+import re
+import sys
+import tkinter as tk
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import StableTrackPro as core  # noqa: E402
+
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+APP_JS = os.path.join(RAIZ, "mobile", "static", "app.js")
+SERVER = os.path.join(RAIZ, "mobile", "server.py")
+
+# Cosas que NO tienen por qué estar en el teléfono, con el motivo.
+FUERA_DE_ALCANCE = {
+    "imprimir": "la impresora es de la máquina, no del teléfono",
+    "impresora": "la impresora es de la máquina, no del teléfono",
+    "pool": "los topes de pool quedan fuera por pedido de Danny",
+    "pdf": "el PDF se genera en la computadora",
+    "exportar": "la exportación es de escritorio",
+    "cerrar": "control de ventana",
+    "cancelar": "control de ventana",
+    "volver": "control de ventana",
+    "salir": "control de ventana",
+    "aceptar": "control de ventana",
+    "guardar": "acción genérica de formulario",
+    "copiar": "utilidad de escritorio",
+    "actualizar": "el teléfono recarga solo",
+    "refrescar": "el teléfono recarga solo",
+}
+
+
+def _limpiar(t):
+    """Deja el texto del botón comparable: sin emoji, sin acentos, en minúsculas."""
+    t = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ ]+", " ", str(t or ""))
+    t = t.lower().strip()
+    for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n")):
+        t = t.replace(a, b)
+    return re.sub(r"\s+", " ", t)
+
+
+def botones_escritorio(construir):
+    """Textos de todos los botones de un perfil, construyéndolo de verdad."""
+    root = tk.Tk()
+    root.withdraw()
+    core.HIPODROMOS = []
+    core._configurar_scrollbars(root)
+    encontrados = set()
+    try:
+        construir(root)
+        root.update_idletasks()
+
+        def rec(w):
+            for c in w.winfo_children():
+                clase = c.__class__.__name__
+                if clase in ("RoundedButton", "Button"):
+                    try:
+                        t = c.cget("text")
+                    except Exception:
+                        t = ""
+                    if t:
+                        encontrados.add(_limpiar(t))
+                # RoundedButton dibuja su texto en un canvas: se mira su atributo.
+                if clase == "RoundedButton":
+                    t2 = getattr(c, "_text", None) or getattr(c, "text", None)
+                    if t2:
+                        encontrados.add(_limpiar(t2))
+                rec(c)
+
+        rec(root)
+    finally:
+        try:
+            root.destroy()
+        except Exception:
+            pass
+    return {t for t in encontrados if t}
+
+
+def textos_movil():
+    """Todo lo que el teléfono muestra como acción: botones, títulos y rutas."""
+    js = open(APP_JS, encoding="utf-8").read()
+    sv = open(SERVER, encoding="utf-8").read()
+    textos = set()
+    # Texto dentro de <button ...>TEXTO</button>
+    for m in re.finditer(r"<button[^>]*>([^<]{2,60})</button>", js):
+        textos.add(_limpiar(m.group(1)))
+    # Nombres de pestañas
+    for m in re.finditer(r'nombre:\s*"([^"]+)"', js):
+        textos.add(_limpiar(m.group(1)))
+    # Títulos de tarjeta (describen la sección)
+    for m in re.finditer(r'card-titulo">([^<]{2,60})<', js):
+        textos.add(_limpiar(m.group(1)))
+    rutas = set(re.findall(r'@app\.(?:get|post|put|delete)\("([^"]+)"', sv))
+    return {t for t in textos if t}, rutas
+
+
+def main():
+    core.init_db()
+    admin = next((a for a in core.listar_admins()), None)
+    perfiles = {
+        "SUPERADMIN": lambda r: core.SuperAdminApp(
+            r, {"usuario": "SUPERADMIN", "rol": "superadmin"}),
+        "VENDEDOR": lambda r: core.VendedorApp(
+            r, {"usuario": "luisvg", "rol": "vendedor", "vendedor_id": 999943,
+                "nombre": "Luis"}),
+        "DUEÑO": lambda r: core.DueñoApp(
+            r, {"nombre": "X", "rol": "dueño", "cliente_id": 1}),
+    }
+    if admin:
+        perfiles["ADMIN"] = lambda r: core.SuperAdminApp(
+            r, {"usuario": admin["usuario"], "rol": "admin", "admin_id": admin["id"]})
+
+    movil, rutas = textos_movil()
+    print(f"El teléfono tiene {len(rutas)} rutas y {len(movil)} textos de acción.\n")
+
+    faltantes_total = []
+    for nombre, constructor in perfiles.items():
+        try:
+            btns = botones_escritorio(constructor)
+        except Exception as e:
+            print(f"### {nombre}: no se pudo construir ({type(e).__name__}: {e})\n")
+            continue
+
+        faltan, fuera = [], []
+        for b in sorted(btns):
+            motivo = next((m for clave, m in FUERA_DE_ALCANCE.items() if clave in b), None)
+            if motivo:
+                fuera.append((b, motivo))
+                continue
+            # Está si el teléfono tiene un texto que lo contiene o al revés.
+            if any(b in t or t in b for t in movil if len(t) > 3):
+                continue
+            faltan.append(b)
+
+        print(f"### {nombre}  —  {len(btns)} botones en la computadora")
+        if faltan:
+            print(f"    FALTAN EN EL TELÉFONO ({len(faltan)}):")
+            for b in faltan:
+                print(f"      · {b}")
+                faltantes_total.append((nombre, b))
+        else:
+            print("    Todo lo que hay en la computadora está en el teléfono.")
+        if fuera:
+            print(f"    (fuera de alcance: {len(fuera)})")
+        print()
+
+    print("=" * 62)
+    print(f"TOTAL A REVISAR: {len(faltantes_total)}")
+    for perfil, b in faltantes_total:
+        print(f"  {perfil:<12} {b}")
+
+
+if __name__ == "__main__":
+    main()
