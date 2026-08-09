@@ -1380,17 +1380,45 @@ def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
 
 @app.get("/api/superadmin/pagos")
 def sa_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
+                       desde: str = "", hasta: str = "", buscar: str = "",
                        u: dict = Depends(solo_superadmin)):
-    """Historial de TODOS los pagos que los clientes le hicieron a StableTrack —
-    fecha, cliente, medio de pago, nota."""
-    nombres = {c["id"]: (c.get("nombre_negocio") or c.get("usuario") or "—")
-               for c in core.listar_clientes()}
-    pagos = core.listar_pagos(cliente_id)[:limite]
-    return [{
-        "fecha": p.get("fecha_pago", ""), "cliente": nombres.get(p.get("cliente_id"), "—"),
-        "cliente_id": p.get("cliente_id"), "monto_fmt": _fmt(p.get("monto", 0)),
-        "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
-    } for p in pagos]
+    """Historial de pagos, con búsqueda por FECHA y por QUIÉN pagó.
+
+    Un historial sin filtros es una lista larga en la que no se encuentra nada:
+    para cuadrar con alguien hay que poder aislar sus pagos de un período.
+    `buscar` mira el cliente, su vendedor y su admin, para poder escribir el
+    nombre de cualquiera de los tres.
+    """
+    por_id = {c["id"]: c for c in core.listar_clientes()}
+
+    def quienes(cid):
+        """Todos los nombres bajo los que se puede buscar ese pago."""
+        c = por_id.get(cid, {})
+        nom = c.get("nombre_negocio") or c.get("usuario") or "—"
+        vend = core._nombre_vendedor(c["vendedor_id"]) if c.get("vendedor_id") else ""
+        adm = core._nombre_vendedor(c["admin_id"]) if c.get("admin_id") else ""
+        return nom, vend, adm
+
+    q = (buscar or "").strip().lower()
+    salida = []
+    for p in core.listar_pagos(cliente_id):
+        fecha = str(p.get("fecha_pago", ""))[:10]
+        if desde and fecha < desde:
+            continue
+        if hasta and fecha > hasta:
+            continue
+        nom, vend, adm = quienes(p.get("cliente_id"))
+        if q and q not in " ".join((nom, vend, adm, p.get("medio_pago", "") or "")).lower():
+            continue
+        salida.append({
+            "fecha": p.get("fecha_pago", ""), "cliente": nom,
+            "cliente_id": p.get("cliente_id"), "monto_fmt": _fmt(p.get("monto", 0)),
+            "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
+            "vendedor": vend or "—", "admin": adm or "—",
+        })
+        if len(salida) >= limite:
+            break
+    return salida
 
 
 @app.get("/api/superadmin/clientes")
