@@ -17261,17 +17261,20 @@ class SuperAdminApp:
         RoundedButton(busq, text="✕", bg="#334155", fg="white", app_bg="#1E293B",
                   padx=9, pady=3, cursor="hand2",
                   command=lambda: self.var_busqueda.set("")).pack(side="left", padx=6)
-        tk.Label(busq, text="por local, negocio o nombre", bg="#1E293B", fg="#64748B",
+        tk.Label(busq, text="por local, negocio, nombre, vendedor o admin", bg="#1E293B", fg="#64748B",
                  font=("Segoe UI", 9)).pack(side="left", padx=8)
 
         # Columnas fijas (minsize en px) compartidas por cabecera y filas → alinean.
         # El superadmin ve además de QUÉ ADMIN es cada cliente: sin esa columna la
         # lista era una fila de nombres y no se sabía quién dependía de quién.
         # Al Admin no se le pone, porque todos sus clientes dirían su propio nombre.
-        self.COLS = ([("NEGOCIO", 175), ("USUARIO", 100)]
-                     + ([] if self.es_admin else [("ADMIN", 115)])
-                     + [("VENDEDOR", 120), ("TICKETS", 60), ("APOSTADO", 110),
-                        ("TU COMISIÓN", 110), ("ESTADO", 125), ("ACCIONES", 430)])
+        # Los anchos están medidos para que TODO entre en 1280 px, que es la
+        # pantalla más chica en la que se usa. Antes sumaban 1345 y la última
+        # columna de botones se salía por la derecha.
+        self.COLS = ([("NEGOCIO", 160), ("USUARIO", 90)]
+                     + ([] if self.es_admin else [("ADMIN", 100)])
+                     + [("VENDEDOR", 105), ("TICKETS", 55), ("APOSTADO", 100),
+                        ("TU COMISIÓN", 100), ("ESTADO", 110), ("ACCIONES", 360)])
         # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
         # renumerar a mano todas las celdas (que es como se desalineó antes).
         self.COL = {n: i for i, (n, _w) in enumerate(self.COLS)}
@@ -17342,6 +17345,16 @@ class SuperAdminApp:
         nombres de locales. Se calcula UNA vez al pintar, para no tocar la DB por tecla."""
         campos = [cli.get("nombre_negocio"), cli.get("nombre"), cli.get("apellido"),
                   cli.get("usuario"), f"{cli.get('nombre','')} {cli.get('apellido','')}"]
+        # También por su VENDEDOR y su ADMIN: así se escribe el nombre de uno de
+        # ellos y salen todos sus clientes juntos, que es como se busca cuando hay
+        # que cuadrar con alguien.
+        try:
+            if cli.get("vendedor_id"):
+                campos.append(_nombre_vendedor(cli["vendedor_id"]))
+            if cli.get("admin_id"):
+                campos.append(_nombre_vendedor(cli["admin_id"]))
+        except Exception:
+            pass
         try:
             campos += [l.get("nombre") for l in listar_locales(cli["id"])]
         except Exception:
@@ -17986,8 +17999,8 @@ class SuperAdminApp:
 
         def _b(parent, txt, color, cmd):
             RoundedButton(parent, text=txt, bg=color, fg="white",
-                      padx=12, pady=6, font=("Segoe UI", 10, "bold"), cursor="hand2",
-                      command=cmd).pack(side="left", padx=3)
+                      padx=8, pady=5, font=("Segoe UI", 9, "bold"), cursor="hand2",
+                      command=cmd).pack(side="left", padx=2)
         # Un solo botón "Info": adentro de la ficha está el botón "Editar" (son lo mismo).
         _b(r1, "Info", "#0EA5E9", lambda: self._ver_info(cid))
         # Si el cliente pidió eliminar un ticket Y yo soy su encargado, el botón de tickets
@@ -17997,10 +18010,10 @@ class SuperAdminApp:
            (COLOR_ROJO if _pide_elim else "#334155"),
            lambda: self._ver_tickets(cid, nombre))
         # (Se quitó «＋ Local»: los locales se crean desde el botón «➕ Agregar» → «Local».)
-        _b(r2, "💵 Pago", "#059669", lambda: self._registrar_pago_cliente(cid, nombre))
+        _b(r1, "💵 Pago", "#059669", lambda: self._registrar_pago_cliente(cid, nombre))
         # Código y dispositivos van juntos: son lo mismo (el código habilita equipos,
         # el límite dice cuántos). Antes eran dos botones separados sin motivo.
-        _b(r2, "🔑 Código", "#0D9488",
+        _b(r1, "🔑 Código", "#0D9488",
            lambda: self._dispositivos(cid, nombre))
         # Inhabilitar SIEMPRE pide clave (regla de Danny); habilitar es directo.
         _b(r2, ("Habilitar" if not hab else "Inhabilitar"), (COLOR_VERDE if not hab else COLOR_AMBAR),
@@ -20841,7 +20854,7 @@ class VendedorApp:
         RoundedButton(busq, text="✕", bg="#334155", fg="white", app_bg="#064E3B",
                   padx=9, pady=3, cursor="hand2",
                   command=lambda: self.var_busqueda.set("")).pack(side="left", padx=6)
-        tk.Label(busq, text="por local, negocio o nombre", bg="#064E3B", fg="#6EE7B7",
+        tk.Label(busq, text="por local, negocio, nombre, vendedor o admin", bg="#064E3B", fg="#6EE7B7",
                  font=self.f_peq).pack(side="left", padx=8)
         # Tarjetas KPI grandes (mismo lenguaje visual que el Superadmin), reemplazan la
         # antigua línea "Resumen:" que era muy chica para ver todo de un vistazo.
@@ -20901,6 +20914,16 @@ class VendedorApp:
         """Texto (minúsculas) contra el que se busca; se calcula UNA vez al pintar."""
         campos = [cli.get("nombre_negocio"), cli.get("nombre"), cli.get("apellido"),
                   cli.get("usuario"), f"{cli.get('nombre','')} {cli.get('apellido','')}"]
+        # También por su VENDEDOR y su ADMIN: así se escribe el nombre de uno de
+        # ellos y salen todos sus clientes juntos, que es como se busca cuando hay
+        # que cuadrar con alguien.
+        try:
+            if cli.get("vendedor_id"):
+                campos.append(_nombre_vendedor(cli["vendedor_id"]))
+            if cli.get("admin_id"):
+                campos.append(_nombre_vendedor(cli["admin_id"]))
+        except Exception:
+            pass
         try:
             campos += [l.get("nombre") for l in listar_locales(cli["id"])]
         except Exception:
