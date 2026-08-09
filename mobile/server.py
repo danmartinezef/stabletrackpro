@@ -2854,6 +2854,57 @@ def admin_rechazar_notificacion(sid: int, u: dict = Depends(solo_admin)):
 
 # OJO: todo lo que se registre DESPUÉS del app.mount("/") de abajo queda
 # inalcanzable — ese mount atrapa cualquier ruta. Las rutas nuevas van ACÁ.
+# ── Cierre en PDF ─────────────────────────────────────────────────────────────
+# El MISMO documento que saca la computadora (core.generar_pdf_cierre). Lo pueden
+# sacar el Dueño, el Admin y el Superadmin. El Vendedor NO: él no opera cajas, su
+# relación con el cliente es comercial.
+
+
+def _pdf_cierre_de_cliente(cliente_id: int, dia: str = "", local_id: Optional[int] = None):
+    """Arma el cierre de UN cliente para un día y devuelve la respuesta descargable."""
+    dia = (dia or datetime.now().strftime("%Y-%m-%d")).strip()
+    tickets = [t for t in core.load_tickets(cliente_id)
+               if str(t.get("fecha", ""))[:10] == dia and not t.get("anulado")]
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    if not tickets:
+        raise HTTPException(404, f"No hay tickets del {dia} para ese cliente.")
+    apostado = sum(t.get("monto", 0) for t in tickets)
+    pagado = sum(t.get("premio", 0) for t in tickets if t.get("cobrado"))
+    cli = next((c for c in core.listar_clientes() if c["id"] == cliente_id), {}) or {}
+    negocio = cli.get("nombre_negocio") or cli.get("usuario") or f"Cliente {cliente_id}"
+    resumen = {
+        "Negocio": negocio,
+        "Tickets": str(len(tickets)),
+        "Apostado": core.formato_monto(apostado),
+        "Pagado": core.formato_monto(pagado),
+        "Utilidad": core.formato_monto(apostado - pagado),
+    }
+    datos = core.generar_pdf_cierre(tickets, dia, None,
+                                    "CIERRE CONSOLIDADO — TODAS LAS CAJAS", resumen)
+    nombre = f"cierre_{negocio.replace(' ', '_')}_{dia}.pdf"
+    return Response(content=datos, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+# El Dueño ya tenía su cierre en /api/dueno/cierres/pdf (por período), así que
+# no se le agrega otra ruta: se deja la que ya usa su pantalla.
+
+@app.get("/api/superadmin/clientes/{cid}/cierre.pdf")
+def sa_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_superadmin)):
+    return _pdf_cierre_de_cliente(cid, dia)
+
+
+@app.get("/api/admin/clientes/{cid}/cierre.pdf")
+def admin_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_admin)):
+    _cliente_en_cartera_admin(u["admin_id"], cid)
+    return _pdf_cierre_de_cliente(cid, dia)
+
+
+# A PROPÓSITO no hay /api/vendedor/.../cierre.pdf: el cierre de caja es de la
+# operación del negocio y el vendedor no la maneja.
+
+
 app.mount("/", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
 
 

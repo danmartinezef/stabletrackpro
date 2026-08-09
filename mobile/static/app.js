@@ -33,6 +33,19 @@ async function api(path, opts = {}) {
   return data;
 }
 
+// Botón de "Cierre en PDF" — el mismo documento que saca la computadora. Lo
+// tienen el Dueño, el Admin y el Superadmin; el Vendedor no (el servidor
+// tampoco se lo permite).
+function pedirCierrePdf(ruta, nombre) {
+  const hoy = fechaLocal(0);
+  const dia = prompt("¿De qué día quieres el cierre? (formato AAAA-MM-DD)", hoy);
+  if (!dia) return;
+  descargarArchivo(`${ruta}?dia=${encodeURIComponent(dia.trim())}`,
+                   `${nombre}_${dia.trim()}.pdf`)
+    .catch(err => mostrarError(err.message));
+}
+
+
 function guardarSesion(datos) {
   SESION = datos;
   localStorage.setItem("st_sesion", JSON.stringify(datos));
@@ -1654,6 +1667,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn btn-verde" id="cli-editar">✏️ Editar datos</button>
         <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
         <button class="btn" id="cli-tickets">📋 Ver tickets</button>
+        <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
         <button class="btn" id="cli-local">🏪 Agregar local</button>
         <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
@@ -1721,6 +1735,12 @@ async function abrirDetalleCliente(cid, alTerminar) {
       } catch (err) { mostrarError(err.message); }
     });
   });
+
+  // El cierre en PDF: mismo documento que la computadora. El Vendedor no llega
+  // a esta ficha, y el servidor igual le responde 403.
+  document.getElementById("cli-cierre").addEventListener("click", () =>
+    pedirCierrePdf(rutaRol(`clientes/${cid}/cierre.pdf`),
+                   `cierre_${(c.nombre_negocio || c.usuario).replace(/ /g, "_")}`));
 
   document.getElementById("cli-local").addEventListener("click", () => {
     document.getElementById("cli-form-slot").innerHTML = `
