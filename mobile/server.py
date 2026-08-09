@@ -1479,9 +1479,10 @@ def sa_confirmar_entrega(eid: int, datos: ConfirmarEntregaIn,
 
 
 # No hay endpoint para cambiar el porcentaje de StableTrack: es FIJO en 0,45% y no se
-# cobra ni más ni menos a nadie. La función core.set_pct_stabletrack() existe por si
-# algún día cambia la política, pero no se expone como API para que no quede una
-# superficie que nadie usa y cualquiera podría tocar.
+# cobra ni más ni menos a nadie. Tampoco existe una función para cambiarlo: la que
+# había (set_pct_stabletrack) se quitó porque nadie la llamaba y su sola presencia
+# hacía creer que el porcentaje se podía mover. Si algún día cambia la política, se
+# cambia PCT_STABLETRACK_DEFAULT y se recalcula todo el programa desde ahí.
 
 
 def _salud_sistema():

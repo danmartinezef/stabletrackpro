@@ -1463,17 +1463,6 @@ def init_db():
     conn.close()
 
 
-# ── Clientes (multi-tenant) y cajeros por cliente ─────────────────────────────
-def contar_clientes() -> int:
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        n = conn.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
-        conn.close()
-        return n
-    except Exception:
-        return 0
-
-
 def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRACK_DEFAULT, **extra):
     """Crea un cliente nuevo. Acepta datos comerciales opcionales en **extra:
     nombre, apellido, pais, num_locales, num_cajas, contacto, referido_por,
@@ -1678,15 +1667,6 @@ def actualizar_cliente(cliente_id, **campos):
         return False, str(e)
 
 
-def set_cliente_porcentaje(cliente_id, pct):
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE clientes SET porcentaje=? WHERE id=?", (float(pct), cliente_id))
-        conn.commit(); conn.close()
-    except Exception:
-        pass
-
-
 def set_cliente_habilitado(cliente_id, habilitado: bool):
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
@@ -1715,32 +1695,6 @@ def listar_cajeros(cliente_id):
                 for r in rows}
     except Exception:
         return {}
-
-
-def guardar_cajeros(cliente_id, cajeros: dict):
-    """Reemplaza los cajeros de un cliente. Conserva el caja_num existente por login
-    (el ID es FIJO, nunca cambia) y asigna uno ALEATORIO único al inscribir uno nuevo
-    (vía _caja_num_aleatorio, con exclusión para no repetir en el mismo guardado)."""
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        prev = {r["login"]: (r["caja_num"] if "caja_num" in r.keys() else 0)
-                for r in conn.execute("SELECT * FROM cajeros WHERE cliente_id=?", (cliente_id,))}
-        # Reservados en esta operación (evita colisión entre varios cajeros nuevos).
-        reservados = {r[0] for r in conn.execute("SELECT caja_num FROM cajeros WHERE caja_num>0")}
-        conn.execute("DELETE FROM cajeros WHERE cliente_id=?", (cliente_id,))
-        for login, d in (cajeros or {}).items():
-            cn = prev.get(login) or d.get("caja_num") or 0
-            if not cn:
-                cn = _caja_num_aleatorio(excluir=reservados)
-                reservados.add(cn)
-            conn.execute(
-                "INSERT INTO cajeros (cliente_id, login, nombre, password, activo, caja_num) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (cliente_id, login, d.get("nombre", login), _hash_password(d.get("password", "1234")),
-                 1 if d.get("activo", True) else 0, cn))
-        conn.commit(); conn.close()
-    except Exception:
-        pass
 
 
 # ── Configuración del negocio (comisiones, límites, pools) ───────────────────
@@ -3301,21 +3255,6 @@ def _generar_codigo_activacion():
             return codigo
 
 
-def generar_codigo_activacion(vendedor_id, porcentaje=PCT_STABLETRACK_DEFAULT, num_locales=1, num_cajeros=3):
-    codigo = _generar_codigo_activacion()
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute(
-            "INSERT INTO codigos_activacion (codigo, vendedor_id, porcentaje, "
-            "num_locales, num_cajeros, usado, fecha_creacion) VALUES (?,?,?,?,?,0,?)",
-            (codigo, vendedor_id, float(porcentaje), int(num_locales),
-             int(num_cajeros), datetime.now().strftime("%Y-%m-%d")))
-        conn.commit(); conn.close()
-    except Exception:
-        pass
-    return codigo
-
-
 def generar_codigo_cliente(cliente_id, num_cajeros=1, porcentaje=PCT_STABLETRACK_DEFAULT, num_locales=1,
                            vendedor_id=0):
     """Genera un código de activación LIGADO a un cliente que YA creó el superadmin.
@@ -3432,53 +3371,6 @@ def validar_codigo_activacion(codigo):
     return {"codigo": r["codigo"], "vendedor_id": r["vendedor_id"],
             "porcentaje": r["porcentaje"], "num_locales": r["num_locales"],
             "num_cajeros": r["num_cajeros"], "cliente_id": cid, "local_id": lid}
-
-
-def canjear_codigo_activacion(codigo, usuario, password, nombre_negocio="",
-                              nombre="", apellido="", pais="", num_locales=1,
-                              num_cajeros=3, contacto=""):
-    """Crea la CUENTA DEL DUEÑO a partir de un código de activación y crea su
-    primer local automáticamente. Devuelve cliente_id o None si falla."""
-    info = validar_codigo_activacion(codigo)
-    if not info:
-        return None
-    cid = crear_cliente(
-        usuario, password, nombre_negocio or usuario, info["porcentaje"],
-        nombre=nombre, apellido=apellido, pais=pais,
-        num_locales=num_locales or info["num_locales"],
-        num_cajas=num_cajeros or info["num_cajeros"],
-        contacto=contacto, limite_locales=info["num_locales"],
-        limite_cajeros_local=info["num_cajeros"],
-        vendedor_id=info["vendedor_id"])
-    if cid is None:
-        return None
-    lid_principal = None
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        lid_principal = conn.execute(
-            "INSERT INTO locales (cliente_id, nombre, limite_cajeros, activo, fecha_creacion) "
-            "VALUES (?, 'Local Principal', ?, 1, ?)",
-            (cid, int(num_cajeros or info["num_cajeros"] or 3),
-             datetime.now().strftime("%Y-%m-%d"))).lastrowid
-        conn.execute("UPDATE codigos_activacion SET usado=1, cliente_id=? WHERE codigo=?",
-                     (cid, codigo))
-        conn.execute("UPDATE vendedores SET num_clientes = num_clientes + 1 "
-                     "WHERE id=?", (info["vendedor_id"],))
-        conn.commit(); conn.close()
-    except Exception:
-        pass
-    # El Local Principal también nace con su código por local (además del código de
-    # alta que se acaba de canjear).
-    if lid_principal:
-        try:
-            generar_codigo_local(lid_principal, cliente_id=cid,
-                                 num_cajeros=num_cajeros or info["num_cajeros"] or 3)
-        except Exception:
-            pass
-    # Evento COMERCIAL: su vendedor y el superadmin quieren enterarse del alta.
-    notificar_evento_async("cliente_nuevo", "🎉 Cliente nuevo activado", cid,
-                           f"«{nombre_negocio or usuario}» activó su cuenta.")
-    return cid
 
 
 # ── Locales ───────────────────────────────────────────────────────────────────
@@ -3709,16 +3601,6 @@ def listar_pagos(cliente_id=None):
         return []
 
 
-def set_cliente_bloqueado(cliente_id, bloqueado: bool):
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE clientes SET bloqueado=? WHERE id=?",
-                     (1 if bloqueado else 0, cliente_id))
-        conn.commit(); conn.close()
-    except Exception:
-        pass
-
-
 def eliminar_cliente_db(cliente_id) -> bool:
     """Elimina un cliente y TODO lo que le pertenece, de forma PERMANENTE e
     irreversible: tickets, cajeros, locales, pagos, solicitudes, alertas,
@@ -3815,10 +3697,6 @@ def pct_stabletrack():
         return v if v > 0 else PCT_STABLETRACK_DEFAULT
     except Exception:
         return PCT_STABLETRACK_DEFAULT
-
-
-def set_pct_stabletrack(valor):
-    neg_set(0, "pct_stabletrack", float(valor or PCT_STABLETRACK_DEFAULT))
 
 
 def apostado_cliente(cliente_id):
@@ -5235,263 +5113,6 @@ def _cargar_desde_api():
         return None, "red"
 
 
-def _cargar_desde_db():
-    """
-    Carga hipódromos, carreras y caballos desde la base de datos del scraper.
-    Devuelve (hipodromos, estado) con el mismo formato que _cargar_desde_api(),
-    o (None, 'red') si no hay datos utilizables.
-    """
-    _MERCADO_A_TIPO = {
-        "win":          "Ganador",
-        "place":        "Place",
-        "show":         "Show",
-        "exacta":       "Exacta",
-        "trifecta":     "Trifecta",
-        "superfecta":   "Superfecta",
-        "daily_double": "Daily Double",
-        "pick3":        "Pick 3",
-        "pick4":        "Pick 4",
-        "pick5":        "Pick 5",
-        "pick6":        "Pick 6",
-    }
-    _BASE_TIPOS = ["Ganador", "Place", "Show", "Exacta", "Trifecta", "Superfecta"]
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.row_factory = sqlite3.Row
-        hoy = datetime.now().strftime("%Y-%m-%d")
-
-        # Verificar que existen las tablas del scraper
-        tablas = {r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()}
-        if not {"hipodromos", "carreras", "participantes"}.issubset(tablas):
-            conn.close()
-            return None, "red"
-
-        # Cargar hipódromos con carreras de hoy
-        hips_rows = conn.execute(
-            "SELECT id, codigo, nombre, pais FROM hipodromos ORDER BY nombre"
-        ).fetchall()
-
-        hipodromos = []
-        carrera_id_global = 90000   # rango separado del demo para evitar colisiones
-        hip_id_global     = 90
-
-        # Nota: el scraper ya convierte las horas a la zona horaria local del sistema
-        # antes de guardarlas en DB (formato HH:MM en 24h).
-        # Si la hora en DB está en formato 12h con AM/PM (datos antiguos),
-        # se aplica el offset de la pista como fallback.
-        _en_verano = 3 <= datetime.now().month <= 11
-        _et_h = -1 if _en_verano else 0   # Eastern vs Colombia (UTC-5)
-        _ct_h = 0                          # Central = Colombia en verano
-        _mt_h = +1 if _en_verano else +2  # Mountain
-        _pt_h = +2 if _en_verano else +3  # Pacific
-        _at_h = -1                         # AST (Puerto Rico, sin DST)
-        _tz_offset_h = {
-            # Eastern
-            "GP":_et_h,"BEL":_et_h,"SAR":_et_h,"AQU":_et_h,"LRL":_et_h,
-            "PIM":_et_h,"TIM":_et_h,"DEL":_et_h,"MTH":_et_h,"PHA":_et_h,
-            "PRX":_et_h,"PEN":_et_h,"PID":_et_h,"MNR":_et_h,"TDN":_et_h,
-            "MVR":_et_h,"BTP":_et_h,"CT":_et_h,"CNL":_et_h,"YON":_et_h,
-            "MED":_et_h,"FL":_et_h,"BUF":_et_h,"HAZ":_et_h,"DOV":_et_h,
-            "HAR":_et_h,"STP":_et_h,"WHE":_et_h,"HIA":_et_h,"TAM":_et_h,
-            "AJX":_et_h,"BAT":_et_h,"FAR":_et_h,"FER":_et_h,"PBI":_et_h,
-            # Eastern (KY/OH/IN)
-            "CD":_et_h,"KEE":_et_h,"KD":_et_h,"TRI":_et_h,"HOL":_et_h,"HOO":_et_h,"IND":_et_h,
-            # Central
-            "HAW":_ct_h,"FG":_ct_h,"EVD":_ct_h,"DED":_ct_h,
-            "LAD":_ct_h,"LS":_ct_h,"SH":_ct_h,"RET":_ct_h,"OAK":_ct_h,
-            "FMT":_ct_h,"PM":_ct_h,"PPO":_ct_h,
-            "PRM":_ct_h,"CBY":_ct_h,"RP":_ct_h,"WRO":_ct_h,"GPW":_ct_h,
-            "COL":_ct_h,"FON":_ct_h,"ATC":_ct_h,"RNA":_ct_h,
-            # Eastern — nuevos tracks harness (todos America/New_York)
-            "MMA":_et_h, "NFL":_et_h, "MEA":_et_h, "OCD":_et_h, "TGD":_et_h,
-            # Central — tracks que faltaban (USTA harness + otros)
-            "OGR":_ct_h,   # Oak Grove Racing, KY (America/Chicago)
-            "ASD":_ct_h,   # Assiniboia Downs, MB (America/Winnipeg = CDT en verano)
-            "OP":_ct_h,    # Oaklawn Park, AR (America/Chicago)
-            "BAQ":_ct_h,   # (America/Chicago según config)
-            # Puerto Rico (AST UTC-4, sin DST)
-            "CMR":_at_h,
-            # Mountain
-            "TUP":_mt_h,"SUN":_mt_h,"ELP":_mt_h,"RUI":_mt_h,"ZIA":_mt_h,
-            "ALB":_mt_h,"ARP":_mt_h,"AZD":_mt_h,"SDY":_mt_h,"SUNR":_mt_h,
-            "NP":_mt_h,
-            # Pacific
-            "SA":_pt_h,"DMR":_pt_h,"GG":_pt_h,"LRC":_pt_h,"EMD":_pt_h,
-            "PLR":_pt_h,"FRE":_pt_h,"FNO":_pt_h,"CAL":_pt_h,"SAC":_pt_h,
-            "SR":_pt_h,
-        }
-
-        for hip in hips_rows:
-            carreras_rows = conn.execute(
-                """SELECT id, numero, hora, distancia, superficie
-                     FROM carreras
-                    WHERE id_hipodromo = ? AND fecha = ?
-                    ORDER BY numero""",
-                (hip["id"], hoy),
-            ).fetchall()
-
-            if not carreras_rows:
-                continue
-
-            carreras = []
-            for car in carreras_rows:
-                # Participantes — leer odds de DB si existen
-                _cols_p = {r[1] for r in conn.execute("PRAGMA table_info(participantes)").fetchall()}
-                _sel_odds = ", odds" if "odds" in _cols_p else ""
-                parts = conn.execute(
-                    f"""SELECT numero_caballo, nombre_caballo, jinete, retirado{_sel_odds}
-                         FROM participantes
-                        WHERE id_carrera = ?
-                        ORDER BY CAST(numero_caballo AS INTEGER)""",
-                    (car["id"],),
-                ).fetchall()
-
-                caballos = []
-                for p in parts:
-                    # Odds: usar el valor de DB si existe y no está vacío
-                    odds_db = (p["odds"] if "odds" in _cols_p else None) or ""
-                    odds_str = ""  # formato fraccionario para mostrar
-                    odds_val = None
-                    try:
-                        if odds_db:
-                            norm = odds_db.replace("-", "/")
-                            fracs = norm.split("/")
-                            if len(fracs) == 2 and float(fracs[1]) != 0:
-                                # Fraccionario: "9/5" → float 2.8, str "9/5"
-                                odds_val = float(fracs[0]) / float(fracs[1])
-                                odds_str = norm
-                            else:
-                                odds_val = float(fracs[0])
-                                odds_str = f"{int(odds_val)}/1" if odds_val == int(odds_val) else norm
-                    except Exception:
-                        odds_val = None
-                    if odds_val is None:
-                        odds_val = round(random.uniform(2.0, 15.0), 1)
-                        odds_str = f"{int(odds_val)}/1" if odds_val == int(odds_val) else str(odds_val)
-                    cab = {
-                        "num":      int(p["numero_caballo"]) if str(p["numero_caballo"]).isdigit() else 0,
-                        "nombre":   p["nombre_caballo"] or "",
-                        "odds":     odds_val,
-                        "odds_str": odds_str,
-                        "pool":     100,
-                    }
-                    if p["retirado"]:
-                        cab["retirado"] = True
-                    caballos.append(cab)
-
-                # Hora → datetime
-                # El scraper ya convierte a hora local del sistema (COT) usando
-                # zoneinfo antes de guardar en DB. Las horas en formato HH:MM
-                # (24h) ya están en hora Colombia → NO aplicar offset adicional.
-                # Solo aplicar offset si la hora está en formato 12h (AM/PM),
-                # lo que indica datos muy antiguos sin conversión de TZ.
-                hora_str = car["hora"] or "12:00"
-                import re as _re
-                _ya_local = bool(_re.match(r'^\d{1,2}:\d{2}$', hora_str.strip()))
-                try:
-                    cierre = datetime.strptime(
-                        f"{hoy} {hora_str}", "%Y-%m-%d %I:%M %p"
-                    )
-                except ValueError:
-                    try:
-                        cierre = datetime.strptime(
-                            f"{hoy} {hora_str}", "%Y-%m-%d %H:%M"
-                        )
-                    except ValueError:
-                        cierre = datetime.now() + timedelta(hours=1)
-                        _ya_local = True
-
-                # Solo aplicar offset si la hora venía en formato 12h (AM/PM).
-                if not _ya_local:
-                    offset_h = _tz_offset_h.get(hip["codigo"], _et_h)
-                    cierre = cierre + timedelta(hours=offset_h)
-
-                apertura = cierre - timedelta(minutes=5)
-
-                # Tipos disponibles desde mercados
-                m_row = None
-                if "mercados" in tablas:
-                    m_row = conn.execute(
-                        """SELECT win,place,show,exacta,trifecta,superfecta,
-                                  daily_double,pick3,pick4,pick5,pick6
-                             FROM mercados WHERE id_carrera=?""",
-                        (car["id"],),
-                    ).fetchone()
-                if m_row:
-                    _cols_m = m_row.keys() if hasattr(m_row, "keys") else []
-                    _total_carreras = len(carreras_rows)
-                    _num_car = car["numero"]
-                    _MULTI_MINIMO = {
-                        "daily_double": 2, "pick3": 3, "pick4": 4, "pick5": 5, "pick6": 6,
-                    }
-                    tipos = []
-                    for k in _MERCADO_A_TIPO:
-                        if k not in _cols_m or not m_row[k]:
-                            continue
-                        min_rest = _MULTI_MINIMO.get(k, 1)
-                        if (_total_carreras - _num_car + 1) < min_rest:
-                            continue
-                        tipos.append(_MERCADO_A_TIPO[k])
-                    if not tipos:
-                        tipos = _BASE_TIPOS[:]
-                else:
-                    tipos = _BASE_TIPOS[:]
-
-                carrera_id_global += 1
-                distancia = car["distancia"] or "–"
-                superficie = car["superficie"] or ""
-                nombre_carrera = f"Carrera {car['numero']}" + (
-                    f" · {superficie}" if superficie else ""
-                )
-
-                carreras.append({
-                    "id":               carrera_id_global,
-                    "db_carrera_id":    car["id"],
-                    "numero":           car["numero"],
-                    "nombre":           nombre_carrera,
-                    "distancia":        distancia,
-                    "cierre":           cierre,
-                    "apertura":         apertura,
-                    "hora":             _hora_12(cierre),
-                    "caballos":         caballos,
-                    "tipos_disponibles": tipos,
-                    "track_codigo":     hip["codigo"],
-                })
-
-            if not carreras:
-                continue
-
-            hip_id_global += 1
-            hipodromos.append({
-                "id":       hip_id_global,
-                "codigo":   hip["codigo"],
-                "nombre":   hip["nombre"],
-                "ciudad":   f"{hip['nombre']}, {hip['pais']}",
-                "carreras": carreras,
-            })
-
-        conn.close()
-
-        if not hipodromos:
-            return None, "red"
-
-        # Ordenar: 1) por hora de primera carrera, 2) alfabético por nombre
-        hipodromos.sort(key=lambda h: (
-            h["carreras"][0]["hora"] if h.get("carreras") else "99:99",
-            h["nombre"]
-        ))
-
-        total_c   = sum(len(h["carreras"]) for h in hipodromos)
-        con_cab   = sum(1 for h in hipodromos for c in h["carreras"] if c["caballos"])
-        estado    = "green" if con_cab == total_c else "yellow"
-        return hipodromos, estado
-
-    except Exception:
-        return None, "red"
-
-
 HIPODROMOS          = []   # se llena SOLO desde TVG (sin datos demo)
 TIPOS_APUESTA       = ["Ganador", "Place", "Show", "Exacta", "Trifecta", "Superfecta",
                        "Daily Double", "Pick 3", "Pick 4", "Pick 5", "Pick 6"]
@@ -5677,25 +5298,6 @@ def _tvg_esta_caido() -> bool:
     if _tvg_inicio > 0:
         return (ahora - _tvg_inicio) > 30
     return False
-
-
-def _prepoblar_cerradas_db():
-    """Pre-pobla _tvg_cerradas con carreras que ya tienen resultado en DB."""
-    try:
-        _conn = sqlite3.connect(DB_PATH, timeout=15)
-        rows = _conn.execute("""
-            SELECT h.codigo, c.numero
-              FROM pagos_carrera p
-              JOIN carreras c ON c.id = p.id_carrera
-              JOIN hipodromos h ON h.id = c.id_hipodromo
-             WHERE p.ganador_num != '' AND c.fecha = date('now')
-        """).fetchall()
-        _conn.close()
-        with _tvg_lock:
-            for codigo, numero in rows:
-                _tvg_cerradas.setdefault(codigo, set()).add(numero)
-    except Exception:
-        pass
 
 
 def _actualizar_odds_tvg(races: list):
@@ -5988,31 +5590,6 @@ def _tvg_respuesta_ok(r):
         return txt.startswith("{")
     except Exception:
         return False
-
-
-def _tvg_lista_pistas():
-    """[(codigo_nuestro, nombre)] de TODAS las pistas de TVG (incluidas las
-    internacionales: Australia, Japón, UK, etc.). Consulta ligera solo de
-    trackCode+trackName. Devuelve [] si TVG no responde."""
-    try:
-        session, es_curl = _tvg_crear_sesion()
-        if session is None:
-            return []
-        _tvg_warmup(session, es_curl)
-        q = '{ races(profile: "PORT-Generic", filter: {allRaceClasses: true}) { trackCode trackName } }'
-        r = session.post(_TVG_GQL, json={"query": q}, timeout=20)
-        if not _tvg_respuesta_ok(r):
-            return []
-        races = (r.json().get("data") or {}).get("races") or []
-        vistos = {}
-        for rc in races:
-            tc  = rc.get("trackCode") or ""
-            cod = _TVG_A_NUESTRO.get(tc, tc)
-            if cod:
-                vistos[cod] = rc.get("trackName") or cod
-        return sorted(vistos.items(), key=lambda x: (x[1] or "").lower())
-    except Exception:
-        return []
 
 
 def _tvg_poll_loop():
@@ -6660,14 +6237,6 @@ def vendedor_tg_chat(vendedor_id):
 
 def set_vendedor_tg_chat(vendedor_id, chat_id):
     neg_set(0, f"vendedor_tg_{int(vendedor_id)}", str(chat_id) if chat_id else "")
-
-
-def _vendedor_de_cliente(cliente_id):
-    try:
-        cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
-        return (cli or {}).get("vendedor_id")
-    except Exception:
-        return None
 
 
 def _nombre_negocio(cliente_id):
@@ -23045,19 +22614,6 @@ class DueñoApp:
         self._refrescar_datos()
 
 
-def _toast(parent, texto):
-    try:
-        top = tk.Toplevel(parent)
-        top.overrideredirect(True)
-        top.configure(bg="#10B981")
-        top.attributes("-topmost", True)
-        top.geometry(f"+{parent.winfo_rootx()+parent.winfo_width()//2-120}+{parent.winfo_rooty()+parent.winfo_height()-80}")
-        tk.Label(top, text=texto, bg="#10B981", fg="white", font=("Segoe UI", 10, "bold"), padx=16, pady=8).pack()
-        top.after(1800, top.destroy)
-    except Exception:
-        pass
-
-
 class SuperAdminApp:
     """Panel del super-admin (dueño del SISTEMA): monitorea todos los clientes por
     separado, ve sus tickets, define el % de comisión por cliente y habilita/
@@ -23293,18 +22849,6 @@ class SuperAdminApp:
         if self.es_admin:
             return clientes_visibles("admin", self.actor_id)
         return listar_clientes()
-
-    def _coincide_busqueda(self, cli, q):
-        """True si `q` (ya en minúsculas) aparece en el negocio, el nombre de la persona,
-        el usuario o el nombre de alguno de sus locales."""
-        campos = [cli.get("nombre_negocio"), cli.get("nombre"), cli.get("apellido"),
-                  cli.get("usuario"),
-                  f"{cli.get('nombre','')} {cli.get('apellido','')}"]
-        try:
-            campos += [l.get("nombre") for l in listar_locales(cli["id"])]
-        except Exception:
-            pass
-        return any(q in str(x).lower() for x in campos if x)
 
     def _texto_busqueda(self, cli):
         """Texto ya listo (minúsculas) contra el que se busca: negocio, persona, usuario y
@@ -24001,15 +23545,6 @@ class SuperAdminApp:
             messagebox.showinfo("Eliminado", f"«{nombre}» fue eliminado permanentemente.", parent=self.root)
         else:
             messagebox.showerror("Error", "No se pudo eliminar.", parent=self.root)
-        self._refrescar()
-
-    def _guardar_pct(self, cid, var):
-        from tkinter import messagebox
-        try:
-            pct = float(var.get())
-        except ValueError:
-            messagebox.showerror("%", "El porcentaje debe ser un número.", parent=self.root); return
-        actualizar_cliente(cid, porcentaje=pct)
         self._refrescar()
 
     def _registrar_pago_cliente(self, cid, nombre, on_done=None):
@@ -27364,35 +26899,6 @@ class VendedorApp:
         messagebox.showinfo("Codigo generado",
                             f"Codigo {codigo} generado para {cli.get('nombre_negocio')}.",
                             parent=self.root)
-
-    def _ver_comisiones(self, cliente_id):
-        from tkinter import Toplevel, Text, Scrollbar
-        cli = next((c for c in clientes_de_vendedor(self.vendedor_id)
-                    if c["id"] == cliente_id), None)
-        if not cli:
-            return
-        win = Toplevel(self.root); win.title("Comisiones")
-        win.geometry("700x500"); win.configure(bg="#ECFDF5")
-        tk.Label(win, text=f"COMISIONES - {cli.get('nombre_negocio')}", bg=COLOR_VERDE_OSCURO,
-                 fg="white", font=self.f_sub, pady=8).pack(fill="x")
-        f = tk.Frame(win); f.pack(fill="both", expand=True, padx=10, pady=8)
-        sc = Scrollbar(f); sc.pack(side="right", fill="y")
-        tx = Text(f, yscrollcommand=sc.set, font=self.f_mono); tx.pack(fill="both", expand=True)
-        sc.config(command=tx.yview)
-        pagos = listar_pagos(cliente_id)
-        apostado = self._apostado_cliente(cliente_id)
-        pct = cli.get("porcentaje", 0) or 0
-        generado = apostado * pct / 100.0
-        tx.insert("end", f"Apostado total : {formato_monto(apostado)}\n")
-        tx.insert("end", f"Comision {pct:.2f}% : {formato_monto(generado)}\n")
-        tx.insert("end", "-" * 60 + "\n")
-        for p in pagos:
-            tx.insert("end", f"{str(p.get('fecha_pago',''))[:10]:<12}{str(p.get('medio_pago','') or '—'):<14}"
-                            f"{formato_monto(p.get('monto',0)):>14}{(p.get('nota') or '')[:20]:<20}\n")
-        tx.configure(state="disabled")
-        RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
-                  font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
-                  ).pack(fill="x", padx=10, pady=(0, 10))
 
     def _registrar_pago(self, cliente_id, on_done=None):
         from tkinter import messagebox
