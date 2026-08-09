@@ -65,3 +65,6 @@ _srv_err.txt
 
 # Copia de seguridad automatica antes de cargar datos de prueba.
 stabletrack.db.antes-*
+
+# Respaldos automaticos de la base: son datos, no codigo (igual que el .db).
+respaldos/

@@ -15627,6 +15627,8 @@ class DueñoApp:
             except Exception: pass
             try: _iniciar_avisos_cobro()
             except Exception: pass
+            try: _iniciar_respaldo_automatico()
+            except Exception: pass
         threading.Thread(target=_daemons, daemon=True).start()
 
     def _tick(self):
@@ -17147,6 +17149,10 @@ class SuperAdminApp:
         # el que esté corriendo.
         try:
             _iniciar_avisos_cobro()
+        except Exception:
+            pass
+        try:
+            _iniciar_respaldo_automatico()
         except Exception:
             pass
         self.root.after(10_000, self._auto_refrescar)
@@ -19866,6 +19872,132 @@ def capturar_chat_telegram(marca):
 
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# RESPALDO AUTOMÁTICO DE LA BASE
+# ══════════════════════════════════════════════════════════════════════════════
+# El historial de código (git) NO guarda la base: ahí están los tickets, los
+# clientes y la plata de verdad, y son datos, no código. Si el disco falla o
+# alguien borra el archivo, sin esto no hay de dónde volver.
+#
+# Se guarda comprimido (pesa menos de la mitad) y se conservan los últimos
+# RESPALDO_DIAS días. Con la base de hoy (~7 MB → ~3 MB comprimida), 30 días son
+# menos de 100 MB.
+
+RESPALDO_DIR = os.path.join(_DIR, "respaldos")
+RESPALDO_DIAS = 30
+_hilo_respaldo = None
+
+
+def _copia_segura_db(destino_sqlite):
+    """Copia la base con la API `backup` de SQLite, NO con copiar el archivo.
+
+    Copiar el .db a mano mientras el programa lo está usando puede dar un archivo
+    corrupto: SQLite escribe en varios pasos y se puede agarrar a mitad. `backup`
+    hace una copia consistente aunque haya escrituras en curso — un respaldo que
+    no se puede restaurar no sirve de nada.
+    """
+    origen = sqlite3.connect(DB_PATH, timeout=30)
+    copia = sqlite3.connect(destino_sqlite)
+    try:
+        origen.backup(copia)
+    finally:
+        copia.close()
+        origen.close()
+
+
+def hacer_respaldo():
+    """Guarda un respaldo comprimido del día. Devuelve la ruta, o None si falló.
+
+    Si el de hoy ya existe no lo repite: así se puede llamar cuantas veces sea
+    sin llenar el disco.
+    """
+    import gzip
+    import shutil
+    os.makedirs(RESPALDO_DIR, exist_ok=True)
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    final = os.path.join(RESPALDO_DIR, f"stabletrack_{hoy}.db.gz")
+    if os.path.exists(final):
+        return final
+    tmp = os.path.join(RESPALDO_DIR, f"_tmp_{hoy}.db")
+    try:
+        _copia_segura_db(tmp)
+        # Se escribe con nombre temporal y se renombra al final: si se corta la
+        # luz a mitad, no queda un .gz a medias haciéndose pasar por respaldo.
+        parcial = final + ".parcial"
+        with open(tmp, "rb") as f, gzip.open(parcial, "wb", compresslevel=6) as g:
+            shutil.copyfileobj(f, g)
+        os.replace(parcial, final)
+        return final
+    except Exception:
+        return None
+    finally:
+        for basura in (tmp,):
+            try:
+                if os.path.exists(basura):
+                    os.remove(basura)
+            except Exception:
+                pass
+
+
+def limpiar_respaldos_viejos(dias=None):
+    """Borra los respaldos de más de `dias`. Devuelve cuántos borró."""
+    dias = RESPALDO_DIAS if dias is None else dias
+    corte = datetime.now() - timedelta(days=dias)
+    n = 0
+    try:
+        for nombre in os.listdir(RESPALDO_DIR):
+            if not nombre.startswith("stabletrack_") or not nombre.endswith(".db.gz"):
+                continue
+            fecha = nombre[len("stabletrack_"):-len(".db.gz")]
+            try:
+                if datetime.strptime(fecha, "%Y-%m-%d") < corte:
+                    os.remove(os.path.join(RESPALDO_DIR, nombre))
+                    n += 1
+            except ValueError:
+                continue      # nombre raro: no se toca
+    except FileNotFoundError:
+        pass
+    return n
+
+
+def listar_respaldos():
+    """Los respaldos que hay, del más nuevo al más viejo: (fecha, ruta, MB)."""
+    salida = []
+    try:
+        for nombre in sorted(os.listdir(RESPALDO_DIR), reverse=True):
+            if nombre.startswith("stabletrack_") and nombre.endswith(".db.gz"):
+                ruta = os.path.join(RESPALDO_DIR, nombre)
+                salida.append((nombre[len("stabletrack_"):-len(".db.gz")], ruta,
+                               os.path.getsize(ruta) / 1024 / 1024))
+    except FileNotFoundError:
+        pass
+    return salida
+
+
+def _iniciar_respaldo_automatico():
+    """Vigila el respaldo del día en su propio hilo.
+
+    Revisa cada hora en vez de una vez al arrancar: el programa puede quedar
+    abierto varios días seguidos, y con una sola pasada solo se respaldaría el
+    primero. `hacer_respaldo` no repite el del día, así que revisar de más no
+    cuesta nada.
+    """
+    global _hilo_respaldo
+    if _hilo_respaldo and _hilo_respaldo.is_alive():
+        return
+    def _bucle():
+        import time as _t
+        while True:
+            try:
+                hacer_respaldo()
+                limpiar_respaldos_viejos()
+            except Exception:
+                pass          # el respaldo nunca debe tumbar el programa
+            _t.sleep(3600)
+    _hilo_respaldo = threading.Thread(target=_bucle, daemon=True)
+    _hilo_respaldo.start()
+
+
 _hilo_avisos_cobro = None
 
 
@@ -20603,6 +20735,10 @@ class VendedorApp:
         # el que esté corriendo.
         try:
             _iniciar_avisos_cobro()
+        except Exception:
+            pass
+        try:
+            _iniciar_respaldo_automatico()
         except Exception:
             pass
         self.root.after(10_000, self._auto_refrescar)
