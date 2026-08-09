@@ -48,6 +48,18 @@ FUERA_DE_ALCANCE = {
 }
 
 
+# Botones que SÍ están en el teléfono pero con otro nombre. Se listan uno por uno
+# —en vez de aflojar la comparación— para que el script siga avisando de los
+# huecos de verdad. Cada línea dice dónde vive en el móvil.
+EQUIVALENCIAS = {
+    "conectar telegram": "Mi cuenta → «Conectar tu Telegram»",
+    "info": "la ficha del cliente muestra los mismos datos al tocarlo",
+    "rango": "Historial → los dos campos de fecha (Desde / Hasta)",
+    "w play": "no es un botón: es el nombre de un local del cliente",
+    "eliminacion pedida": "Avisos → la solicitud aparece ahí para aprobar o rechazar",
+}
+
+
 def _limpiar(t):
     """Deja el texto del botón comparable: sin emoji, sin acentos, en minúsculas."""
     t = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ ]+", " ", str(t or ""))
@@ -144,6 +156,9 @@ def main():
             motivo = next((m for clave, m in FUERA_DE_ALCANCE.items() if clave in b), None)
             if motivo:
                 fuera.append((b, motivo))
+                continue
+            if b in EQUIVALENCIAS:
+                fuera.append((b, "en el móvil: " + EQUIVALENCIAS[b]))
                 continue
             # Está si el teléfono tiene un texto que lo contiene o al revés.
             # >= 3 y no > 3: palabras cortas como "Mes" son nombres reales de
