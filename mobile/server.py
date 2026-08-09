@@ -2939,6 +2939,55 @@ def admin_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_admin)):
 # operación del negocio y el vendedor no la maneja.
 
 
+# ── Conectar Telegram ─────────────────────────────────────────────────────────
+# Mismo auto-servicio que en la computadora: se abre el bot, se pulsa START y el
+# programa captura el chat. Sirve para el Vendedor, el Admin y el Dueño — antes
+# solo se podía desde el escritorio, así que un vendedor que trabaja con el
+# teléfono no tenía forma de recibir los avisos de sus clientes.
+
+
+def _marca_telegram(u: dict) -> str:
+    rol = u.get("rol")
+    if rol in ("vendedor", "admin"):
+        return f"vend{u.get('vendedor_id') or u.get('admin_id')}"
+    return f"cli{u.get('cliente_id')}"
+
+
+@app.get("/api/telegram/enlace")
+def tg_enlace(u: dict = Depends(usuario_actual)):
+    enlace, usuario = core.enlace_conectar_telegram(_marca_telegram(u))
+    if not enlace:
+        raise HTTPException(400, "Todavía no hay un bot de Telegram activo. "
+                                 "El superadmin lo activa una sola vez.")
+    return {"enlace": enlace, "bot": usuario, "conectado": bool(_chat_actual(u))}
+
+
+def _chat_actual(u: dict):
+    rol = u.get("rol")
+    if rol in ("vendedor", "admin"):
+        return core.vendedor_tg_chat(u.get("vendedor_id") or u.get("admin_id"))
+    return core.neg_get(u.get("cliente_id"), "alertas_tg_chat_id", None)
+
+
+@app.post("/api/telegram/capturar")
+def tg_capturar(u: dict = Depends(usuario_actual)):
+    """Se llama DESPUÉS de pulsar START en el bot."""
+    chat_id = core.capturar_chat_telegram(_marca_telegram(u))
+    if not chat_id:
+        raise HTTPException(404, "Todavía no llega tu mensaje. Pulsa START en el bot "
+                                 "y vuelve a intentar.")
+    rol = u.get("rol")
+    if rol in ("vendedor", "admin"):
+        core.set_vendedor_tg_chat(u.get("vendedor_id") or u.get("admin_id"), chat_id)
+        aviso = "✅ Telegram conectado. Vas a recibir avisos de TUS clientes."
+    else:
+        core.neg_set(u.get("cliente_id"), "alertas_tg_chat_id", str(chat_id))
+        aviso = "✅ Telegram conectado. Vas a recibir las alertas de tu negocio."
+    import threading
+    threading.Thread(target=core._tg_enviar, args=(chat_id, aviso), daemon=True).start()
+    return {"ok": True, "mensaje": "Conectado. Te enviamos un mensaje de prueba."}
+
+
 app.mount("/", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
 
 

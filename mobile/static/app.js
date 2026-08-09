@@ -410,7 +410,8 @@ async function vistaHistorial() {
         <option value="">Local: Todos</option>
         ${locales.map(l => opt(l.id, l.nombre)).join("")}
       </select>` : ""}
-      <input type="date" id="hist-dia" title="Un día exacto">
+      <input type="date" id="hist-dia" title="Desde (o un día exacto)">
+      <input type="date" id="hist-hasta" title="Hasta — déjalo vacío para ver un solo día">
     </div>
     <div id="hist-lista"><div class="cargando">Cargando…</div></div>
   `;
@@ -419,7 +420,9 @@ async function vistaHistorial() {
   let periodo = "hoy";
   function pintarChips() {
     document.querySelectorAll("#hist-periodos .periodo-chip").forEach(c =>
-      c.classList.toggle("activo", c.dataset.id === periodo && !document.getElementById("hist-dia").value));
+      c.classList.toggle("activo", c.dataset.id === periodo
+        && !document.getElementById("hist-dia").value
+        && !document.getElementById("hist-hasta").value));
   }
   async function cargar() {
     const params = new URLSearchParams();
@@ -429,10 +432,22 @@ async function vistaHistorial() {
     const cajero = document.getElementById("hist-cajero").value;
     const localSel = document.getElementById("hist-local");
     const dia = document.getElementById("hist-dia").value;
+    const diaHasta = document.getElementById("hist-hasta").value;
     const buscar = document.getElementById("hist-buscar").value.trim();
-    // Un día exacto manda sobre los chips, y se manda como rango CERRADO
-    // (desde = hasta) para que salga ese día y nada más.
-    const { desde, hasta } = dia ? { desde: dia, hasta: dia } : rangoPeriodo(periodo);
+    // Las fechas mandan sobre los chips. Con solo la primera es UN día (rango
+    // cerrado); con las dos, el rango entre ellas — que es lo que permite la
+    // computadora y en el teléfono no se podía. Si vienen al revés, se ordenan
+    // solas en vez de devolver una lista vacía sin explicación.
+    let desde, hasta;
+    if (dia && diaHasta) {
+      [desde, hasta] = dia <= diaHasta ? [dia, diaHasta] : [diaHasta, dia];
+    } else if (dia) {
+      desde = hasta = dia;
+    } else if (diaHasta) {
+      desde = hasta = diaHasta;
+    } else {
+      ({ desde, hasta } = rangoPeriodo(periodo));
+    }
     if (estado) params.set("estado", estado);
     if (tipo) params.set("tipo", tipo);
     if (hipodromo) params.set("hipodromo", hipodromo);
@@ -475,10 +490,12 @@ async function vistaHistorial() {
     chip.addEventListener("click", () => {
       periodo = chip.dataset.id;
       document.getElementById("hist-dia").value = "";
+      document.getElementById("hist-hasta").value = "";
       cargar();
     });
   });
   document.getElementById("hist-dia").addEventListener("change", cargar);
+  document.getElementById("hist-hasta").addEventListener("change", cargar);
   let timer;
   document.getElementById("hist-buscar").addEventListener("input", () => {
     clearTimeout(timer); timer = setTimeout(cargar, 300);
@@ -952,6 +969,7 @@ async function vistaCuenta() {
       <div class="card-sub">${pct(c.porcentaje)}% · Deuda actual: ${c.deuda_fmt}</div>
     </div>
     ${formClaveHtml("dc")}
+    ${tarjetaTelegramHtml()}
     <div class="card">
       <div class="card-titulo">Mis locales</div>
       <div class="card-sub" style="margin-bottom:8px">Toque un local para corregir sus datos. Para
@@ -959,6 +977,7 @@ async function vistaCuenta() {
       <div id="dc-locales"><div class="cargando">Cargando…</div></div>
     </div>
   `;
+  activarTarjetaTelegram();
   document.getElementById("dc-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("dc");
     if (!datos) return;
@@ -2824,6 +2843,54 @@ async function vistaVendPagos() {
   await render();
 }
 
+// Conectar el Telegram propio. Igual que en la computadora: se abre el bot, se
+// pulsa START y el programa captura el chat. Sirve para Vendedor, Admin y Dueño —
+// antes solo se podía desde el escritorio, así que quien trabaja con el teléfono
+// no tenía forma de recibir sus avisos.
+function tarjetaTelegramHtml() {
+  return `<div class="card">
+    <div class="card-titulo">📱 Conectar tu Telegram</div>
+    <div class="card-sub" id="tg-estado">Comprobando…</div>
+    <div id="tg-pasos"></div>
+  </div>`;
+}
+
+async function activarTarjetaTelegram() {
+  const estado = document.getElementById("tg-estado");
+  const pasos = document.getElementById("tg-pasos");
+  if (!estado || !pasos) return;
+  let info;
+  try {
+    info = await api("/api/telegram/enlace");
+  } catch (err) {
+    estado.textContent = err.message;
+    return;
+  }
+  estado.innerHTML = info.conectado
+    ? '<span class="chip chip-verde">CONECTADO</span> Ya recibes los avisos.'
+    : "Todavía no está conectado.";
+  pasos.innerHTML = `
+    <div class="card-sub" style="margin-top:8px">
+      1) Abre el bot y pulsa <b>START</b>.<br>2) Vuelve aquí y toca «Ya pulsé Start».
+    </div>
+    <a class="btn btn-verde" href="${info.enlace}" target="_blank" rel="noopener"
+       style="display:block;text-align:center;margin-top:8px">Abrir el bot en Telegram</a>
+    <button class="btn" id="tg-capturar" style="margin-top:8px">Ya pulsé Start</button>`;
+  document.getElementById("tg-capturar").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const txt = btn.textContent;
+    btn.textContent = "Buscando tu mensaje…"; btn.disabled = true;
+    try {
+      const r = await api("/api/telegram/capturar", { method: "POST" });
+      estado.innerHTML = '<span class="chip chip-verde">CONECTADO</span> ' + r.mensaje;
+      pasos.innerHTML = "";
+    } catch (err) {
+      mostrarError(err.message);
+      btn.textContent = txt; btn.disabled = false;
+    }
+  });
+}
+
 async function vistaVendCuenta() {
   setTitulo("Mi cuenta", "Vendedor");
   const cont = document.getElementById("contenido");
@@ -2840,7 +2907,9 @@ async function vistaVendCuenta() {
       ${campoHtml("vd-pais", "País", c.pais)}
       <button class="btn btn-verde" id="vd-guardar-datos" style="margin-top:6px">Guardar mis datos</button>
     </div>
-    ${formClaveHtml("vc")}`;
+    ${formClaveHtml("vc")}
+    ${tarjetaTelegramHtml()}`;
+  activarTarjetaTelegram();
   document.getElementById("vd-guardar-datos").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
     if (!v("vd-usuario")) { mostrarError("El usuario no puede quedar vacío."); return; }
@@ -3043,7 +3112,9 @@ function abrirFormNuevoVendedorAdmin(alTerminar) {
 async function vistaAdminCuenta() {
   setTitulo("Mi cuenta", "Admin");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = `<div class="card"><div class="card-titulo">Seguridad</div>${formClaveHtml("ac")}</div>`;
+  cont.innerHTML = `<div class="card"><div class="card-titulo">Seguridad</div>${formClaveHtml("ac")}</div>`
+    + tarjetaTelegramHtml();
+  activarTarjetaTelegram();
   document.getElementById("ac-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("ac");
     if (!datos) return;

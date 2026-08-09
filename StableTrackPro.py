@@ -25727,6 +25727,49 @@ def tickets_en_periodo(cliente_id, periodo="total"):
 
 
 
+def enlace_conectar_telegram(marca):
+    """(enlace, usuario_del_bot) para que alguien conecte SU Telegram.
+
+    `marca` identifica a quién pertenece el chat (por ejemplo "vend12"): viaja en
+    el /start y así se sabe de quién es el mensaje que llega.
+    """
+    tok, _chat = _equipo_tg_cfg()
+    if not tok:
+        return "", ""
+    try:
+        import urllib.request
+        r = urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/getMe", timeout=10)
+        usuario = ((json.loads(r.read().decode("utf-8", "replace")).get("result") or {})
+                   .get("username", ""))
+    except Exception:
+        return "", ""
+    return (f"https://t.me/{usuario}?start={marca}" if usuario else ""), usuario
+
+
+def capturar_chat_telegram(marca):
+    """Busca en los mensajes recientes del bot el /start con esa marca y devuelve
+    el chat_id, o None si todavía no llegó."""
+    tok, _chat = _equipo_tg_cfg()
+    if not tok:
+        return None
+    try:
+        import urllib.request
+        r = urllib.request.urlopen(
+            f"https://api.telegram.org/bot{tok}/getUpdates?timeout=0", timeout=15)
+        j = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+    for upd in reversed(j.get("result", [])):
+        msg = upd.get("message") or {}
+        texto = str(msg.get("text", ""))
+        if texto.startswith("/start") and marca in texto:
+            chat_id = (msg.get("chat") or {}).get("id")
+            if chat_id:
+                return chat_id
+    return None
+
+
+
 def generar_pdf_cierre(tickets, dia, ruta=None, titulo="CIERRE DE CAJA", resumen=None):
     """Arma el PDF del cierre. Si `ruta` es None devuelve los bytes (lo que necesita
     el teléfono para descargarlo); si se le da una ruta, lo escribe ahí.
@@ -26796,13 +26839,13 @@ class VendedorApp:
         win.configure(bg="#ECFDF5"); win.geometry("540x300"); win.grab_set(); win.resizable(False, False)
         tk.Label(win, text="📱 Conectar tu Telegram", bg=COLOR_VERDE_OSCURO, fg="white",
                  font=self.f_sub, pady=10).pack(fill="x")
-        tk.Label(win, text="1) Abrí este enlace en tu teléfono (o buscá el bot en Telegram).\n"
-                 "2) Pulsá START.\n3) Volvé acá y tocá «Ya pulsé Start».\n\n"
+        tk.Label(win, text="1) Abre este enlace en tu teléfono (o busca el bot en Telegram).\n"
+                 "2) Pulsa START.\n3) Vuelve aquí y toca «Ya pulsé Start».\n\n"
                  "Vas a recibir avisos SOLO de tus propios clientes.",
                  bg="#ECFDF5", fg="#064E3B", font=self.f_norm, justify="left"
                  ).pack(anchor="w", padx=16, pady=(10, 6))
         ent = tk.Entry(win, font=self.f_norm, relief="flat", bg="white", fg="#064E3B")
-        ent.insert(0, link or "Pedile al superadmin el nombre del bot")
+        ent.insert(0, link or "Pide al superadmin el nombre del bot")
         ent.configure(state="readonly"); ent.pack(fill="x", padx=16, pady=4, ipady=5)
         est = tk.Label(win, text="", bg="#ECFDF5", fg="#64748B", font=self.f_norm)
         est.pack(anchor="w", padx=16, pady=(4, 0))
@@ -26814,7 +26857,7 @@ class VendedorApp:
                     f"https://api.telegram.org/bot{tok}/getUpdates?timeout=0", timeout=15)
                 j = _json.loads(r.read().decode("utf-8", "replace"))
             except Exception:
-                est.configure(text="No pude consultar Telegram. Revisá tu internet.", fg="#B91C1C")
+                est.configure(text="No se pudo consultar Telegram. Revisa tu conexión.", fg="#B91C1C")
                 return
             chat_id = None
             for upd in reversed(j.get("result", [])):
@@ -26824,7 +26867,7 @@ class VendedorApp:
                     if chat_id:
                         break
             if not chat_id:
-                est.configure(text="Todavía no te encuentro. Pulsá START en el bot y reintentá.",
+                est.configure(text="Todavía no te encuentro. Pulsa START en el bot y vuelve a intentar.",
                               fg=COLOR_AMBAR)
                 return
             set_vendedor_tg_chat(self.vendedor_id, chat_id)
