@@ -62,3 +62,6 @@ Tickets/
 # Registros que deja el servidor movil al arrancar: se regeneran solos.
 _srv_out.txt
 _srv_err.txt
+
+# Copia de seguridad automatica antes de cargar datos de prueba.
+stabletrack.db.antes-*

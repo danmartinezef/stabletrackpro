@@ -1771,7 +1771,13 @@ async function vistaSACobranza() {
     api(rutaRol("deuda_vendedores")),
     api(rutaRol("entregas")),
   ]);
-  const pendientes = entregas.filter(e => e.estado === "declarada");
+  // Las dos ramas del servidor no devuelven lo mismo: el superadmin manda una
+  // lista plana de TODAS las entregas, y el admin un objeto ya separado (lo de sus
+  // vendedores por un lado, sus propios pagos por otro). Acá se aplana a lo que
+  // esta pantalla necesita: lo que está esperando confirmación.
+  const pendientes = Array.isArray(entregas)
+    ? entregas.filter(e => e.estado === "declarada")
+    : (entregas.por_confirmar || []);
 
   cont.innerHTML = `
     ${pendientes.length ? `<div class="card" style="border-color:var(--ambar)">

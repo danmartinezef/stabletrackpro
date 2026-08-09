@@ -4,7 +4,9 @@
     {
       "name": "stabletrack-mobile",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["mobile/server.py"],
+      "runtimeArgs": [
+        "mobile/server.py"
+      ],
       "port": 8100
     }
   ]
