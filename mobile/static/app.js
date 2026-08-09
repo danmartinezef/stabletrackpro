@@ -163,7 +163,7 @@ const TABS = {
     { id: "sa_resumen", icono: "📊", nombre: "Resumen" },
     { id: "sa_clientes", icono: "🏢", nombre: "Clientes" },
     { id: "sa_cobranza", icono: "🧾", nombre: "Cobranza" },
-    { id: "sa_vendedores", icono: "🤝", nombre: "Vendedores" },
+    { id: "sa_vendedores", icono: "🤝", nombre: "Equipo" },
     { id: "sa_pagos", icono: "💵", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
     { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
@@ -173,8 +173,15 @@ const TABS = {
   "vendedor": [
     { id: "vend_resumen", icono: "📊", nombre: "Resumen" },
     { id: "vend_clientes", icono: "🏢", nombre: "Mis clientes" },
+    { id: "vend_agregar", icono: "➕", nombre: "Agregar" },
     { id: "vend_pagos", icono: "💵", nombre: "Pagos" },
     { id: "vend_cuenta", icono: "👤", nombre: "Mi cuenta" },
+  ],
+  "admin": [
+    { id: "admin_resumen", icono: "📊", nombre: "Resumen" },
+    { id: "admin_cartera", icono: "🏢", nombre: "Mi cartera" },
+    { id: "admin_pagos", icono: "💰", nombre: "Pagos" },
+    { id: "admin_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
 };
 
@@ -414,8 +421,8 @@ async function abrirDetalleTicket(codigo, alTerminar) {
     <div style="margin-top:6px">${chipEstado(t.estado)}</div>
     <div class="acciones-ticket">
       ${(!t.anulado && !t.cobrado) ? '<button class="btn btn-verde" id="accion-cobrar">💵 Cobrar ticket</button>' : ""}
-      ${(!t.anulado) ? '<button class="btn btn-ambar" id="accion-anular">🚫 Anular ticket</button>' : ""}
-      <button class="btn btn-rojo" id="accion-eliminar">🗑 Solicitar eliminación al superadmin</button>
+      ${(!t.anulado && !t.cobrado) ? '<button class="btn btn-ambar" id="accion-anular">🚫 Anular ticket</button>' : ""}
+      ${(!t.cobrado) ? '<button class="btn btn-rojo" id="accion-eliminar">🗑 Solicitar eliminación</button>' : ""}
       <button class="btn btn-secundario" id="accion-cerrar">Cerrar</button>
     </div>
   `;
@@ -448,7 +455,7 @@ async function abrirDetalleTicket(codigo, alTerminar) {
     "Anular", "btn-ambar"));
   document.getElementById("accion-eliminar")?.addEventListener("click", () => accionar(
     "/api/dueno/ticket/solicitar_eliminacion", "Solicitar eliminación",
-    `¿Enviar al equipo la solicitud de ELIMINAR el ticket ${t.codigo}?\nLa eliminación definitiva la hace el superadmin.`,
+    `¿Enviar al equipo de StableTrack la solicitud de ELIMINAR el ticket ${t.codigo}?`,
     "Enviar solicitud", "btn-rojo"));
   document.getElementById("accion-cerrar").addEventListener("click", () => detalle.remove());
 }
@@ -1305,14 +1312,22 @@ async function vistaSAResumen() {
       <div class="card-valor" style="color:${r.deuda_total > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_total_fmt}</div>
     </div>
     <div class="card">
-      <div class="card-titulo">💸 Por liquidar (vendedores)</div>
+      <div class="card-titulo">💸 Por pagar (vendedores)</div>
       <div class="card-valor" style="color:${r.deuda_vendedores > 0 ? '#FBBF24' : 'var(--texto-sec)'}">${r.deuda_vendedores_fmt}</div>
     </div>
     ${r.notificaciones_pendientes ? `<div class="card">
       <div class="card-titulo">🔔 Notificaciones</div>
       <div class="card-sub">${r.notificaciones_pendientes} pendiente(s) sin resolver</div>
     </div>` : ""}
+    <button class="btn btn-verde" id="sa-pago-cli" style="margin:4px 0 10px">💵 Reportar pago de cliente</button>
+    <div id="sa-pago-form"></div>
   `;
+  const slot = document.getElementById("sa-pago-form");
+  document.getElementById("sa-pago-cli").addEventListener("click", async () => {
+    const clientes = (await api("/api/superadmin/clientes")).map(c =>
+      ({ id: c.id, nombre: c.nombre_negocio || c.usuario, debe_fmt: c.deuda_fmt }));
+    flujoPagoCliente(slot, clientes, (cid) => `/api/superadmin/clientes/${cid}/pago`, vistaSAResumen);
+  });
 }
 
 async function vistaSAClientes() {
@@ -1431,6 +1446,64 @@ function leerPagoForm(prefix) {
   };
 }
 
+// ── Flujos de pago REUSABLES (Vendedor / Admin / Superadmin) ─────────────────
+// Reportar el pago de un cliente: SIEMPRE se elige PRIMERO quién pagó (de una lista
+// con su deuda), y al confirmar baja su deuda y se recalcula todo.
+// `clientes`: [{id, nombre, debe_fmt?}] · `pagoUrl(cid)` → endpoint POST.
+async function flujoPagoCliente(slot, clientes, pagoUrl, onDone) {
+  if (!clientes.length) { alert("No hay clientes para registrar un pago."); return; }
+  const opts = clientes.map(c =>
+    `<option value="${c.id}">${c.nombre}${c.debe_fmt ? " — debe " + c.debe_fmt : ""}</option>`).join("");
+  slot.innerHTML = `<div class="card">
+    <div class="card-titulo">💵 Reportar pago de cliente</div>
+    <div class="campo"><label>¿Quién pagó?</label><select id="fpc-cid">${opts}</select></div>
+    ${formPagoHtml("fpc")}
+    <button class="btn btn-secundario" id="fpc-cancel" style="margin-top:6px">Cancelar</button>
+  </div>`;
+  slot.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("fpc-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
+  document.getElementById("fpc-guardar").addEventListener("click", async () => {
+    const datos = leerPagoForm("fpc");
+    if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
+    const cid = Number(document.getElementById("fpc-cid").value);
+    try {
+      await api(pagoUrl(cid), { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(datos) });
+      alert("Pago registrado. Se actualizó la deuda.");
+      slot.innerHTML = ""; if (onDone) onDone();
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+// Reportar un pago HACIA ARRIBA (vendedor→StableTrack, admin→superadmin).
+function flujoPagoSuperior(slot, montoSugerido, titulo, declararUrl, onDone) {
+  slot.innerHTML = `<div class="card">
+    <div class="card-titulo">💸 ${titulo}</div>
+    ${campoHtml("fps-monto", "Monto pagado", montoSugerido || "", "number")}
+    <div class="campo"><label>Medio de pago</label>
+      <input type="text" id="fps-medio" list="medios-pago-sugeridos" placeholder="Efectivo, transferencia…" autocomplete="off">
+      <datalist id="medios-pago-sugeridos">${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}</datalist>
+    </div>
+    ${campoHtml("fps-nota", "Nota (opcional)")}
+    <button class="btn btn-verde" id="fps-guardar" style="margin-top:6px">Reportar pago</button>
+    <button class="btn btn-secundario" id="fps-cancel" style="margin-top:6px">Cancelar</button>
+    <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que se confirme la recepción.</div>
+  </div>`;
+  slot.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("fps-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
+  document.getElementById("fps-guardar").addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    const monto = Number(v("fps-monto") || 0);
+    if (monto <= 0) { mostrarError("Ingrese el monto pagado."); return; }
+    try {
+      await api(declararUrl, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monto, medio_pago: v("fps-medio"), nota: v("fps-nota") }) });
+      alert("Pago reportado. Queda pendiente de confirmación.");
+      slot.innerHTML = ""; if (onDone) onDone();
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
 // ── Formulario de cambio de contraseña, igual en todos los perfiles ─────────
 // La clave actual se pide UNA vez y la nueva DOS. Si la nueva se pidiera una sola
 // vez y el usuario la tipeara mal, no se enteraría hasta no poder entrar.
@@ -1476,9 +1549,7 @@ function abrirFormNuevoClienteSA(alTerminar) {
     ${campoHtml("nc-pais", "País")}
     ${campoDiaHtml("nc-dia_cobro", -1)}
     ${campoHtml("nc-num_locales", "N° de locales", "1")}
-    ${campoHtml("nc-num_cajas", "N° de cajeros (dispositivos)", "1")}
     ${campoHtml("nc-email", "Email")}
-    ${campoHtml("nc-referido_por", "Recomendado por")}
     <div class="acciones-ticket">
       <button class="btn btn-verde" id="nc-crear">Crear cliente</button>
       <button class="btn btn-secundario" id="nc-cancelar">Cancelar</button>
@@ -1495,8 +1566,8 @@ function abrirFormNuevoClienteSA(alTerminar) {
           usuario: v("nc-usuario"), password: v("nc-password"),
           nombre_negocio: v("nc-nombre_negocio"), nombre: v("nc-nombre"), apellido: v("nc-apellido"),
           pais: v("nc-pais"), dia_cobro: Number(v("nc-dia_cobro")),
-          num_locales: Number(v("nc-num_locales") || 1), num_cajas: Number(v("nc-num_cajas") || 1),
-          email: v("nc-email"), referido_por: v("nc-referido_por"),
+          num_locales: Number(v("nc-num_locales") || 1), num_cajas: 3,   // cajeros por local
+          email: v("nc-email"),
         }),
       });
       alert(`Cliente creado. Código de activación:\n\n${resp.codigo}`);
@@ -1518,10 +1589,10 @@ async function abrirDetalleClienteSA(cid, alTerminar) {
     <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>
     <div class="acciones-ticket">
       <button class="btn" id="cli-editar">✏️ Editar datos</button>
-      <button class="btn ${c.habilitado ? 'btn-ambar' : 'btn-verde'}" id="cli-toggle">${c.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
-      <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
-      <button class="btn" id="cli-codigo">🔑 Generar código</button>
       <button class="btn" id="cli-tickets">📋 Ver tickets</button>
+      <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
+      <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
+      <button class="btn ${c.habilitado ? 'btn-ambar' : 'btn-verde'}" id="cli-toggle">${c.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
       <button class="btn btn-rojo" id="cli-eliminar">🗑 Eliminar cliente (permanente)</button>
       <button class="btn btn-secundario" id="cli-cerrar">Cerrar</button>
     </div>
@@ -1585,8 +1656,10 @@ async function abrirDetalleClienteSA(cid, alTerminar) {
 
   document.getElementById("cli-codigo").addEventListener("click", async () => {
     try {
-      const resp = await api(`/api/superadmin/clientes/${cid}/codigo`, { method: "POST" });
-      alert(`Código de activación:\n\n${resp.codigo}`);
+      const locs = await api(`/api/superadmin/clientes/${cid}/codigos_local`);
+      if (!locs.length) { alert("Este cliente no tiene locales todavía."); return; }
+      const txt = locs.map(l => `• ${l.local}:  ${l.codigo}   (${l.num_cajeros} cajero/s)`).join("\n");
+      alert(`Códigos de activación POR LOCAL\nEntrégaselos al cliente. Cada local tiene el suyo.\n\n${txt}`);
     } catch (err) { mostrarError(err.message); }
   });
 
@@ -1666,7 +1739,7 @@ async function vistaSACobranza() {
 
   cont.innerHTML = `
     ${pendientes.length ? `<div class="card" style="border-color:var(--ambar)">
-      <div class="card-titulo">⏳ Liquidaciones pendientes</div>
+      <div class="card-titulo">⏳ Pagos pendientes</div>
       <div class="card-sub" style="margin-bottom:8px">Confirme la recepción solo si el monto coincide.</div>
       ${pendientes.map(e => `
         <div class="fila">
@@ -1723,7 +1796,7 @@ async function vistaSACobranza() {
     b.addEventListener("click", async () => {
       const id = b.dataset.ok || b.dataset.no;
       const ok = !!b.dataset.ok;
-      if (!ok && !confirm("¿Rechazar esta liquidación? El saldo del vendedor no se modifica.")) return;
+      if (!ok && !confirm("¿Rechazar este pago? El saldo del vendedor no se modifica.")) return;
       try {
         await api(`/api/superadmin/entregas/${id}/confirmar`, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1736,56 +1809,98 @@ async function vistaSACobranza() {
 }
 
 async function vistaSAVendedores() {
-  setTitulo("Vendedores");
+  setTitulo("Equipo");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = `<button class="btn btn-verde" id="sa-btn-nuevo-vend">➕ Nuevo vendedor</button>
-    <div id="sa-vend-lista" style="margin-top:10px"><div class="cargando">Cargando…</div></div>`;
-  async function cargar() {
-    const lista = document.getElementById("sa-vend-lista");
-    lista.innerHTML = '<div class="cargando">Cargando…</div>';
-    const [vendedores, deuda] = await Promise.all([
-      api("/api/superadmin/vendedores/lista"), api("/api/superadmin/deuda_vendedores"),
-    ]);
-    const deudaMap = Object.fromEntries(deuda.map(d => [d.vendedor_id, d]));
-    if (!vendedores.length) { lista.innerHTML = '<div class="vacio">Todavía no hay vendedores.</div>'; return; }
-    lista.innerHTML = vendedores.map(v => `
-      <div class="fila" data-vid="${v.id}" style="cursor:pointer">
-        <div class="fila-izq">
-          <div class="fila-nombre">${v.nombre || v.usuario} </div>
-          <div class="fila-detalle">${v.clientes} cliente(s)${deudaMap[v.id] && deudaMap[v.id].debe_entregar > 0 ? " · por liquidar " + deudaMap[v.id].debe_entregar_fmt : " · al día"}</div>
-        </div>
-        ${v.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
-      </div>
-    `).join("");
-    lista.querySelectorAll(".fila[data-vid]").forEach(f => {
-      f.addEventListener("click", () => abrirDetalleVendedorSA(Number(f.dataset.vid), vendedores.find(v => v.id === Number(f.dataset.vid)), cargar));
-    });
+  cont.innerHTML = `<button class="btn btn-verde" id="sa-btn-nuevo-vend">➕ Agregar</button>
+    <div id="sa-equipo" style="margin-top:10px"><div class="cargando">Cargando…</div></div>`;
+
+  function filaVendedorHtml(v, indent) {
+    const p = indent ? 'padding-left:10px' : '';
+    return `<div class="fila" data-vid="${v.id}" style="cursor:pointer">
+      <div class="fila-izq"><div class="fila-nombre" style="${p}">🤝 ${v.nombre}</div>
+        <div class="fila-detalle" style="${p}">${v.clientes} cliente(s)</div></div>
+      ${v.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
+    </div>`;
   }
-  document.getElementById("sa-btn-nuevo-vend").addEventListener("click", () => abrirFormNuevoVendedorSA(cargar));
+  function buscarEnEquipo(eq, vid) {
+    for (const a of eq.admins) { const f = a.vendedores.find(v => v.id === vid); if (f) return f; }
+    return eq.vendedores_directos.find(v => v.id === vid);
+  }
+
+  async function cargar() {
+    const box = document.getElementById("sa-equipo");
+    box.innerHTML = '<div class="cargando">Cargando…</div>';
+    const eq = await api("/api/superadmin/equipo");
+    let html = "";
+    html += eq.admins.map(a => {
+      const vends = a.vendedores.map(v => filaVendedorHtml(v, true)).join("")
+        || `<div class="fila" style="opacity:.6"><span class="card-sub" style="padding-left:16px">Sin vendedores</span></div>`;
+      return `<div class="card">
+        <div class="fila" data-adm="${a.id}" style="cursor:pointer">
+          <div class="fila-izq"><div class="fila-nombre">🛡️ ${a.nombre} <span class="card-sub">(Admin)</span></div>
+            <div class="fila-detalle">${a.vendedores.length} vendedor(es) · ${a.n_directos} cliente(s) directo(s)</div></div>
+          ${a.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
+        </div>
+        <div style="border-left:3px solid #3730A3;margin:8px 0 0 6px;padding-left:6px">${vends}</div>
+      </div>`;
+    }).join("");
+    html += `<div class="card"><div class="card-titulo">Mis vendedores directos</div>` +
+      (eq.vendedores_directos.map(v => filaVendedorHtml(v, false)).join("")
+       || `<div class="vacio">Ninguno.</div>`) + `</div>`;
+    box.innerHTML = html;
+    box.querySelectorAll(".fila[data-vid]").forEach(f =>
+      f.addEventListener("click", () => {
+        const v = buscarEnEquipo(eq, Number(f.dataset.vid));
+        if (v) abrirDetalleVendedorSA(v.id, v, cargar);
+      }));
+    box.querySelectorAll(".fila[data-adm]").forEach(f =>
+      f.addEventListener("click", () => {
+        const a = eq.admins.find(x => x.id === Number(f.dataset.adm));
+        if (a) abrirDetalleVendedorSA(a.id, { ...a, clientes: a.n_directos, tipo: "admin" }, cargar);
+      }));
+  }
+  document.getElementById("sa-btn-nuevo-vend").addEventListener("click", () => abrirAgregarPerfilSA(cargar));
   await cargar();
 }
 
-function abrirFormNuevoVendedorSA(alTerminar) {
+// Chooser: el Superadmin puede crear Vendedor O Admin (el Admin no puede crear Admin).
+function abrirAgregarPerfilSA(alTerminar) {
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `<div class="card-titulo">¿Qué quieres agregar?</div>
+    <button class="btn btn-verde" id="ap-vend" style="margin-bottom:8px">🤝 Vendedor</button>
+    <button class="btn" id="ap-admin" style="margin-bottom:8px">🛡️ Admin</button>
+    <button class="btn btn-secundario" id="ap-cancel">Cancelar</button>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("ap-cancel").addEventListener("click", () => card.remove());
+  document.getElementById("ap-vend").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "vendedor"); });
+  document.getElementById("ap-admin").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "admin"); });
+}
+
+function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
+  const esAdmin = tipo === "admin";
   const cont = document.getElementById("contenido");
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
-    <div class="card-titulo">Nuevo vendedor</div>
-    <div class="card-sub" style="margin-bottom:10px">Entra al sistema con su usuario y su
-      clave, y ve únicamente a sus propios clientes.</div>
+    <div class="card-titulo">${esAdmin ? "Nuevo Admin" : "Nuevo vendedor"}</div>
+    <div class="card-sub" style="margin-bottom:10px">${esAdmin
+      ? "Gestiona su propia cartera (sus clientes y sus vendedores). No puede crear otros Admin."
+      : "Entra con su usuario y clave, y ve únicamente a sus propios clientes."}</div>
     ${campoHtml("nv-usuario", "Usuario")}
     ${campoHtml("nv-nombre", "Nombre")}
     ${campoHtml("nv-apellido", "Apellido")}
     ${campoHtml("nv-pais", "País")}
     ${campoHtml("nv-email", "Email")}
     ${campoHtml("nv-telefono", "Teléfono")}
-    ${campoHtml("nv-porcentaje", "% comisión def.", "0.45")}
-    <div class="campo" id="nv-clave-campo">
-      <label>Clave de acceso (solo Vendedor)</label>
+    <div class="campo">
+      <label>Clave de acceso</label>
       <input type="password" id="nv-password">
     </div>
     <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nv-crear">Crear</button>
+      <button class="btn btn-verde" id="nv-crear">Crear ${esAdmin ? "Admin" : "vendedor"}</button>
       <button class="btn btn-secundario" id="nv-cancelar">Cancelar</button>
     </div>`;
   cont.prepend(card);
@@ -1797,13 +1912,13 @@ function abrirFormNuevoVendedorSA(alTerminar) {
       await api("/api/superadmin/vendedores", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tipo: v("nv-tipo"), usuario: v("nv-usuario"), nombre: v("nv-nombre"),
+          tipo, usuario: v("nv-usuario"), nombre: v("nv-nombre"),
           apellido: v("nv-apellido"), pais: v("nv-pais"), email: v("nv-email"),
-          telefono: v("nv-telefono"), porcentaje: Number(v("nv-porcentaje") || 0.45),
+          telefono: v("nv-telefono"), porcentaje: 0.45,
           password: v("nv-password"),
         }),
       });
-      alert("Referido creado.");
+      alert(`${esAdmin ? "Admin" : "Vendedor"} creado.`);
       card.remove(); if (alTerminar) alTerminar();
     } catch (err) { mostrarError(err.message); }
   });
@@ -1819,7 +1934,10 @@ async function abrirDetalleVendedorSA(vid, v, alTerminar) {
     <div style="margin:6px 0">${v.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
     <div class="acciones-ticket">
       <button class="btn ${v.habilitado ? 'btn-ambar' : 'btn-verde'}" id="vd-toggle">${v.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
-      <button class="btn" id="vd-cobranza">🧾 Ver liquidaciones</button>
+      <button class="btn" id="vd-cobranza">🧾 Ver pagos</button>
+      ${v.tipo !== 'admin' ? `
+      <button class="btn" id="vd-a-admin">🔼 Convertir en Admin</button>
+      <button class="btn" id="vd-reasignar">🔀 Reasignar admin</button>` : ''}
       <button class="btn btn-rojo" id="vd-eliminar">🗑 Eliminar (permanente)</button>
       <button class="btn btn-secundario" id="vd-cerrar">Cerrar</button>
     </div>
@@ -1842,6 +1960,36 @@ async function abrirDetalleVendedorSA(vid, v, alTerminar) {
   document.getElementById("vd-cobranza").addEventListener("click", () => {
     card.remove();
     irA("sa_cobranza");
+  });
+
+  const btnAAdmin = document.getElementById("vd-a-admin");
+  if (btnAAdmin) btnAAdmin.addEventListener("click", async () => {
+    if (!confirm(`¿Convertir a ${v.nombre || v.usuario} en Admin?\nSe lleva toda su cartera y pasa a colgar directamente del superadmin.`)) return;
+    try {
+      await api(`/api/superadmin/vendedores/${vid}/convertir_admin`, { method: "POST" });
+      alert(`${v.nombre || v.usuario} ahora es Admin.`);
+      card.remove(); if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
+  });
+
+  const btnReasig = document.getElementById("vd-reasignar");
+  if (btnReasig) btnReasig.addEventListener("click", async () => {
+    const eq = await api("/api/superadmin/equipo");
+    let msg = "¿A qué Admin lo mueves? (se lleva sus clientes)\n\n0 = Directo del superadmin\n";
+    eq.admins.forEach((a, i) => { msg += `${i + 1} = ${a.nombre}\n`; });
+    const sel = prompt(msg, "0");
+    if (sel === null) return;
+    const idx = Number(sel);
+    const admin_id = idx === 0 ? null : (eq.admins[idx - 1] ? eq.admins[idx - 1].id : undefined);
+    if (admin_id === undefined) { mostrarError("Opción inválida."); return; }
+    try {
+      await api(`/api/superadmin/vendedores/${vid}/admin`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ admin_id }),
+      });
+      alert("Vendedor reasignado.");
+      card.remove(); if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
   });
   document.getElementById("vd-eliminar").addEventListener("click", async () => {
     const r = await mostrarModal({
@@ -1868,10 +2016,15 @@ async function vistaSANotificaciones() {
   const items = await api("/api/superadmin/notificaciones");
   if (!items.length) { cont.innerHTML = '<div class="vacio">✅ No hay notificaciones pendientes.</div>'; return; }
   const iconos = { eliminar_ticket: "🗑", reset_clave: "🔑" };
+  const accionTxt = {
+    eliminar_ticket: "Solicita ELIMINAR un ticket",
+    reset_clave: "Solicita restablecer su contraseña",
+  };
   cont.innerHTML = items.map(n => `
     <div class="card" data-sid="${n.id}">
-      <div class="card-titulo">${iconos[n.tipo] || "🔔"} ${n.cliente_nombre}</div>
-      <div class="card-sub">${n.detalle || n.referencia}</div>
+      <div class="card-titulo">${iconos[n.tipo] || "🔔"} ${accionTxt[n.tipo] || "Solicitud"}</div>
+      <div class="card-sub" style="font-weight:600">Cliente: ${n.cliente_nombre}${n.tipo === "eliminar_ticket" && n.referencia ? ` · Ticket ${n.referencia}` : ""}</div>
+      <div class="card-sub">${n.detalle || ""}</div>
       <div class="card-sub" style="opacity:.7">${n.fecha}</div>
       <div class="acciones-ticket">
         <button class="btn btn-verde" data-accion="aprobar">✓ Aprobar</button>
@@ -1997,18 +2150,17 @@ async function vistaVendResumen() {
       <div class="card-sub">Margen sobre el ${pct(r.pct_stabletrack)}% de StableTrack.</div>
     </div>
     <div class="card">
-      <div class="card-titulo">Liquidación con StableTrack</div>
+      <div class="card-titulo">Pago a StableTrack</div>
       <div class="card-valor" style="color:${r.debe_entregar > 0 ? '#FBBF24' : '#4ADE80'}">${r.debe_entregar_fmt}</div>
       <div class="card-sub">Comisión StableTrack ${r.para_stabletrack_fmt} ·
         liquidado ${r.entregado_confirmado_fmt}</div>
       ${r.entregado_pendiente > 0
         ? `<div class="card-sub" style="color:#FBBF24;margin-top:4px">⏳ ${r.entregado_pendiente_fmt} declarado, pendiente de confirmación.</div>`
         : ""}
-      <button class="btn btn-verde" id="vr-entregar" style="margin-top:10px">💸 Registrar liquidación</button>
-      <div id="vr-form"></div>
+      <div class="card-sub" style="margin-top:8px">Para reportar un pago (de cliente o a StableTrack) usa la pestaña «💵 Pagos».</div>
     </div>
     <div class="card">
-      <div class="card-titulo">Historial de liquidaciones</div>
+      <div class="card-titulo">Historial de pagos</div>
       <div id="vr-entregas"><div class="cargando">Cargando…</div></div>
     </div>`;
 
@@ -2016,7 +2168,7 @@ async function vistaVendResumen() {
     const es = await api("/api/vendedor/entregas");
     const slot = document.getElementById("vr-entregas");
     if (!slot) return;
-    if (!es.length) { slot.innerHTML = '<div class="card-sub">Sin liquidaciones registradas.</div>'; return; }
+    if (!es.length) { slot.innerHTML = '<div class="card-sub">Sin pagos registrados.</div>'; return; }
     const chip = { declarada: '<span class="chip chip-ambar">PENDIENTE</span>',
                    confirmada: '<span class="chip chip-verde">CONFIRMADA</span>',
                    rechazada: '<span class="chip chip-rojo">RECHAZADA</span>' };
@@ -2030,40 +2182,14 @@ async function vistaVendResumen() {
       </div>`).join("");
   }
 
-  document.getElementById("vr-entregar").addEventListener("click", () => {
-    document.getElementById("vr-form").innerHTML = `
-      ${campoHtml("ve-monto", "Monto liquidado", r.debe_entregar || "", "number")}
-      <div class="campo"><label>Medio de pago</label>
-        <input type="text" id="ve-medio" list="medios-pago-sugeridos" placeholder="Efectivo, transferencia…" autocomplete="off">
-        <datalist id="medios-pago-sugeridos">
-          ${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}
-        </datalist>
-      </div>
-      ${campoHtml("ve-nota", "Nota (opcional)")}
-      <button class="btn btn-verde" id="ve-confirmar" style="margin-top:6px">Registrar liquidación</button>
-      <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que se confirme la recepción del monto.</div>`;
-    document.getElementById("ve-confirmar").addEventListener("click", async () => {
-      const v = (id) => document.getElementById(id).value.trim();
-      const monto = Number(v("ve-monto") || 0);
-      if (monto <= 0) { mostrarError("Ingrese el monto liquidado."); return; }
-      try {
-        await api("/api/vendedor/entregas", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ monto, medio_pago: v("ve-medio"), nota: v("ve-nota") }),
-        });
-        alert("Liquidación registrada. Queda pendiente de confirmación.");
-        await vistaVendResumen();
-      } catch (err) { mostrarError(err.message); }
-    });
-  });
   await cargarEntregas();
 }
 
 async function vistaVendClientes() {
   setTitulo("Mis clientes");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = `<button class="btn btn-verde" id="vc-btn-nuevo">➕ Nuevo cliente</button>
-    <div id="vc-lista" style="margin-top:10px"><div class="cargando">Cargando…</div></div>`;
+  cont.innerHTML = `<div class="card-sub" style="margin-bottom:8px">Para agregar un cliente o un local usa la pestaña «➕ Agregar».</div>
+    <div id="vc-lista"><div class="cargando">Cargando…</div></div>`;
   async function cargar() {
     const lista = document.getElementById("vc-lista");
     lista.innerHTML = '<div class="cargando">Cargando…</div>';
@@ -2086,7 +2212,6 @@ async function vistaVendClientes() {
       f.addEventListener("click", () => abrirDetalleClienteVend(c, cargar));
     });
   }
-  document.getElementById("vc-btn-nuevo").addEventListener("click", () => abrirFormNuevoClienteVend(cargar));
   await cargar();
 }
 
@@ -2101,7 +2226,6 @@ function abrirFormNuevoClienteVend(alTerminar) {
     ${campoHtml("vnc-apellido", "Apellido")}
     ${campoHtml("vnc-pais", "País")}
     ${campoHtml("vnc-num_locales", "N. locales", "1")}
-    ${campoHtml("vnc-num_cajas", "N. cajeros x local", "3")}
     ${campoHtml("vnc-usuario", "Usuario (login)")}
     ${campoHtml("vnc-password", "Contraseña")}
     ${campoMargenHtml("vnc-margen", "")}
@@ -2123,12 +2247,61 @@ function abrirFormNuevoClienteVend(alTerminar) {
           usuario: v("vnc-usuario"), password: v("vnc-password"),
           nombre_negocio: v("vnc-nombre_negocio"), nombre: v("vnc-nombre"), apellido: v("vnc-apellido"),
           pais: v("vnc-pais"), num_locales: Number(v("vnc-num_locales") || 1),
-          num_cajas: Number(v("vnc-num_cajas") || 3), margen: Number(v("vnc-margen") || 0),
+          num_cajas: 3, margen: Number(v("vnc-margen") || 0),   // cajeros por local, no acá
           dia_cobro: Number(v("vnc-dia_cobro")),
         }),
       });
       alert(`Cliente '${v("vnc-usuario")}' creado y asignado a usted.`);
       card.remove(); if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+async function vistaVendAgregar() {
+  setTitulo("Agregar");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = `
+    <div class="card">
+      <div class="card-titulo">¿Qué quieres agregar?</div>
+      <button class="btn btn-verde" id="ag-cliente" style="margin-top:8px">🏇 Nuevo cliente</button>
+      <div class="card-sub" style="margin:2px 0 10px">Un dueño de local nuevo, asignado a ti.</div>
+      <button class="btn btn-secundario" id="ag-local">🏪 Nuevo local (a un cliente)</button>
+      <div class="card-sub" style="margin-top:2px">A uno de tus clientes que ya existe. Ahí defines sus cajeros.</div>
+    </div>`;
+  document.getElementById("ag-cliente").addEventListener("click", () => abrirFormNuevoClienteVend());
+  document.getElementById("ag-local").addEventListener("click", abrirFormNuevoLocalVend);
+}
+
+async function abrirFormNuevoLocalVend() {
+  const clientes = await api("/api/vendedor/clientes");
+  if (!clientes.length) { mostrarError("Primero crea un cliente."); return; }
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-titulo">Nuevo local</div>
+    <div class="campo"><label>Cliente</label>
+      <select id="nl-cid">${clientes.map(c => `<option value="${c.id}">${c.nombre_negocio || c.usuario}</option>`).join("")}</select></div>
+    ${campoHtml("nl-nombre", "Nombre del local")}
+    ${campoHtml("nl-cajeros", "N° de cajeros de este local", "3")}
+    <div class="acciones-ticket">
+      <button class="btn btn-verde" id="nl-crear">Crear local</button>
+      <button class="btn btn-secundario" id="nl-cancelar">Cancelar</button>
+    </div>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("nl-cancelar").addEventListener("click", () => card.remove());
+  document.getElementById("nl-crear").addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    const cid = Number(document.getElementById("nl-cid").value);
+    if (!v("nl-nombre")) { mostrarError("El local necesita un nombre."); return; }
+    try {
+      await api(`/api/vendedor/clientes/${cid}/local`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: v("nl-nombre"), limite_cajeros: Number(v("nl-cajeros") || 3) }),
+      });
+      alert("Local creado.");
+      card.remove();
     } catch (err) { mostrarError(err.message); }
   });
 }
@@ -2144,7 +2317,6 @@ function abrirDetalleClienteVend(c, alTerminar) {
     <div class="acciones-ticket">
       <button class="btn ${c.habilitado ? 'btn-ambar' : 'btn-verde'}" id="vd-toggle">${c.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
       <button class="btn btn-verde" id="vd-pago">💵 Registrar pago</button>
-      <button class="btn" id="vd-codigo">🔑 Generar código</button>
       <button class="btn" id="vd-comisiones">📊 Ver comisiones</button>
       <button class="btn" id="vd-locales">🏢 Ver locales</button>
       <button class="btn" id="vd-editar">✏️ Editar cliente</button>
@@ -2177,12 +2349,6 @@ function abrirDetalleClienteVend(c, alTerminar) {
         card.remove(); if (alTerminar) alTerminar();
       } catch (err) { mostrarError(err.message); }
     });
-  });
-  document.getElementById("vd-codigo").addEventListener("click", async () => {
-    try {
-      const resp = await api(`/api/vendedor/clientes/${c.id}/codigo`, { method: "POST" });
-      alert(`Enviale este código a ${c.nombre_negocio || c.usuario}:\n\n${resp.codigo}\n\nLo usa en "ACTIVAR CUENTA NUEVA".`);
-    } catch (err) { mostrarError(err.message); }
   });
   document.getElementById("vd-comisiones").addEventListener("click", async () => {
     const slot = document.getElementById("vd-form-slot");
@@ -2317,20 +2483,107 @@ function abrirDetalleLocalVend(l, c, alTerminar) {
 }
 
 async function vistaVendPagos() {
-  setTitulo("Historial de pagos", "Mis clientes");
+  setTitulo("Pagos", "Vendedor");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const pagos = await api("/api/vendedor/pagos");
-  if (!pagos.length) { cont.innerHTML = '<div class="vacio">Sin pagos registrados todavía.</div>'; return; }
-  cont.innerHTML = pagos.map(p => `
-    <div class="fila" style="flex-direction:column; align-items:stretch; gap:2px;">
-      <div style="display:flex; justify-content:space-between;">
-        <div class="fila-nombre">${p.cliente}</div>
-        <div class="fila-monto" style="color:#4ADE80">${p.monto_fmt}</div>
+
+  // MISMO panel que el escritorio (VendedorApp._ventana_pagos): resumen + DOS botones
+  // (reportar pago de cliente / reportar pago a StableTrack) + historial unificado.
+  async function render() {
+    const [resumen, pagos, entregas] = await Promise.all([
+      api("/api/vendedor/resumen"), api("/api/vendedor/pagos"), api("/api/vendedor/entregas"),
+    ]);
+    const movs = [];
+    pagos.forEach(p => movs.push({ fecha: p.fecha, tipo: "Cobro de cliente", contra: p.cliente,
+      monto_fmt: p.monto_fmt, detalle: (p.medio_pago || "") + (p.nota ? " · " + p.nota : ""),
+      verde: true, estado: "Recibido" }));
+    const estOf = { declarada: "PENDIENTE", confirmada: "CONFIRMADA", rechazada: "RECHAZADA" };
+    entregas.forEach(e => movs.push({ fecha: e.fecha, tipo: "Pago a StableTrack", contra: "StableTrack",
+      monto_fmt: e.monto_fmt, detalle: e.medio_pago || "", verde: false, estado: estOf[e.estado] || "" }));
+    movs.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+    const hist = movs.length ? movs.map(m => `
+      <div class="fila" style="flex-direction:column;align-items:stretch;gap:2px">
+        <div style="display:flex;justify-content:space-between">
+          <div class="fila-nombre">${m.verde ? "💵" : "💸"} ${m.contra}</div>
+          <div class="fila-monto" style="color:${m.verde ? "#4ADE80" : "#FBBF24"}">${m.monto_fmt}</div>
+        </div>
+        <div class="fila-detalle">${m.fecha} · ${m.tipo}${m.detalle ? " · " + m.detalle : ""}${m.estado ? " · " + m.estado : ""}</div>
+      </div>`).join("") : '<div class="vacio">Sin movimientos todavía.</div>';
+
+    cont.innerHTML = `
+      <div class="card">
+        <div class="card-titulo">Resumen</div>
+        <div class="fila"><span>Por cobrar a clientes</span><span style="color:#FBBF24">${resumen.deuda_clientes_fmt}</span></div>
+        <div class="fila"><span>Por pagar a StableTrack</span><span style="color:${resumen.debe_entregar > 0 ? '#FBBF24' : '#4ADE80'}">${resumen.debe_entregar_fmt}</span></div>
       </div>
-      <div class="fila-detalle">${p.fecha} · ${p.medio_pago}${p.nota ? " · " + p.nota : ""}</div>
-    </div>
-  `).join("");
+      <button class="btn btn-verde" id="vp-cobro" style="margin-bottom:8px">💵 Reportar pago de cliente</button>
+      <button class="btn btn-ambar" id="vp-liq" style="margin-bottom:10px">💸 Reportar pago a StableTrack</button>
+      <div id="vp-form"></div>
+      <div class="card"><div class="card-titulo">Historial de movimientos</div>${hist}</div>`;
+
+    document.getElementById("vp-cobro").addEventListener("click", reportarPagoCliente);
+    document.getElementById("vp-liq").addEventListener("click", () => reportarLiquidacion(resumen.debe_entregar));
+  }
+
+  async function reportarPagoCliente() {
+    const slot = document.getElementById("vp-form");
+    const clientes = await api("/api/vendedor/clientes");
+    if (!clientes.length) { alert("Todavía no tienes clientes."); return; }
+    const opts = clientes.map(c => `<option value="${c.id}">${c.nombre_negocio || c.usuario}</option>`).join("");
+    slot.innerHTML = `<div class="card">
+      <div class="card-titulo">💵 Reportar pago de cliente</div>
+      <div class="campo"><label>¿De qué cliente es el pago?</label><select id="vpc-cid">${opts}</select></div>
+      ${formPagoHtml("vpc")}
+      <button class="btn btn-secundario" id="vpc-cancel" style="margin-top:6px">Cancelar</button>
+    </div>`;
+    slot.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("vpc-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
+    document.getElementById("vpc-guardar").addEventListener("click", async () => {
+      const datos = leerPagoForm("vpc");
+      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
+      const cid = Number(document.getElementById("vpc-cid").value);
+      try {
+        await api(`/api/vendedor/clientes/${cid}/pago`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
+        });
+        alert("Pago de cliente registrado.");
+        await render();
+      } catch (err) { mostrarError(err.message); }
+    });
+  }
+
+  function reportarLiquidacion(debe) {
+    const slot = document.getElementById("vp-form");
+    slot.innerHTML = `<div class="card">
+      <div class="card-titulo">💸 Reportar pago a StableTrack</div>
+      ${campoHtml("vpl-monto", "Monto liquidado", debe || "", "number")}
+      <div class="campo"><label>Medio de pago</label>
+        <input type="text" id="vpl-medio" list="medios-pago-sugeridos" placeholder="Efectivo, transferencia…" autocomplete="off">
+        <datalist id="medios-pago-sugeridos">${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}</datalist>
+      </div>
+      ${campoHtml("vpl-nota", "Nota (opcional)")}
+      <button class="btn btn-verde" id="vpl-guardar" style="margin-top:6px">Reportar pago</button>
+      <button class="btn btn-secundario" id="vpl-cancel" style="margin-top:6px">Cancelar</button>
+      <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que tu admin o el superadmin confirmen la recepción.</div>
+    </div>`;
+    slot.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("vpl-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
+    document.getElementById("vpl-guardar").addEventListener("click", async () => {
+      const v = (id) => document.getElementById(id).value.trim();
+      const monto = Number(v("vpl-monto") || 0);
+      if (monto <= 0) { mostrarError("Ingrese el monto liquidado."); return; }
+      try {
+        await api("/api/vendedor/entregas", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ monto, medio_pago: v("vpl-medio"), nota: v("vpl-nota") }),
+        });
+        alert("Pago a StableTrack reportado. Queda pendiente de confirmación.");
+        await render();
+      } catch (err) { mostrarError(err.message); }
+    });
+  }
+
+  await render();
 }
 
 async function vistaVendCuenta() {
@@ -2378,6 +2631,433 @@ async function vistaVendCuenta() {
   });
 }
 
+// ── PERFIL ADMIN (su cartera = sus clientes + los de sus vendedores) ────────
+async function vistaAdminResumen() {
+  setTitulo("Mi resumen", SESION.nombre || "");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = '<div class="cargando">Cargando…</div>';
+  const [r, cta] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/cuenta")]);
+  cont.innerHTML = `
+    <div class="kpi-grid">
+      <div class="card"><div class="card-titulo">Vendedores</div>
+        <div class="card-valor">${r.n_vendedores}</div></div>
+      <div class="card"><div class="card-titulo">Clientes</div>
+        <div class="card-valor">${r.n_clientes}</div></div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">Deuda de tu cartera</div>
+      <div class="card-valor" style="color:${r.deuda_cartera > 0 ? '#FBBF24' : '#4ADE80'}">${r.deuda_cartera_fmt}</div>
+      <div class="card-sub">Suma de lo que deben todos los clientes de tu cartera, en vivo.</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">Yo debo al Superadmin</div>
+      <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${cta.debo_superadmin_fmt}</div>
+    </div>
+    <button class="btn btn-verde" id="adm-pago-cli" style="margin-bottom:8px">💵 Reportar pago de un cliente</button>
+    <button class="btn btn-ambar" id="adm-pago-super" style="margin-bottom:10px">💸 Reportar pago al Superadmin</button>
+    <div id="adm-pago-form"></div>`;
+  const slot = document.getElementById("adm-pago-form");
+  document.getElementById("adm-pago-cli").addEventListener("click", async () => {
+    const cartera = await api("/api/admin/cartera");
+    const clientes = (cartera.clientes || []).map(c => ({ id: c.id, nombre: c.nombre, debe_fmt: c.deuda_fmt }));
+    flujoPagoCliente(slot, clientes, (cid) => `/api/admin/clientes/${cid}/pago`, vistaAdminResumen);
+  });
+  document.getElementById("adm-pago-super").addEventListener("click", () => {
+    flujoPagoSuperior(slot, cta.debo_superadmin, "Reportar pago al Superadmin", "/api/admin/entregas_declarar", vistaAdminResumen);
+  });
+}
+
+async function vistaAdminCartera() {
+  setTitulo("Mi cartera", SESION.nombre || "");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = '<div class="cargando">Cargando…</div>';
+  const r = await api("/api/admin/cartera");
+  const esc = (s) => (s || "").replace(/"/g, "&quot;");
+  const vends = (r.vendedores || []).map(v =>
+    `<div class="fila" data-vid="${v.id}" data-nombre="${esc(v.nombre)}" style="cursor:pointer">` +
+    `<span>🤝 ${v.nombre}</span><span class="card-sub">${v.n_clientes} cliente(s) ›</span></div>`
+  ).join("") || `<div class="vacio">Aún no tienes vendedores.</div>`;
+  const clis = (r.clientes || []).map(c =>
+    `<div class="fila" data-cid="${c.id}" style="cursor:pointer"><span>🏇 ${c.nombre}${c.directo ? ' <span class="card-sub">(directo)</span>' : ''}</span>` +
+    `<span style="color:${c.deuda > 0 ? '#FCA5A5' : '#4ADE80'}">debe ${c.deuda_fmt} ›</span></div>`
+  ).join("") || `<div class="vacio">Tu cartera está vacía por ahora.</div>`;
+  cont.innerHTML = `
+    <button class="btn btn-verde" id="adm-agregar" style="margin-bottom:10px">➕ Agregar</button>
+    <div class="card"><div class="card-titulo">Mis vendedores</div>${vends}</div>
+    <div class="card"><div class="card-titulo">Clientes de mi cartera</div>${clis}</div>`;
+  document.getElementById("adm-agregar").addEventListener("click", () => abrirAgregarAdmin(vistaAdminCartera));
+  cont.querySelectorAll(".fila[data-cid]").forEach(el =>
+    el.addEventListener("click", () => abrirDetalleClienteAdmin(Number(el.dataset.cid), vistaAdminCartera)));
+  cont.querySelectorAll(".fila[data-vid]").forEach(el =>
+    el.addEventListener("click", () => abrirDetalleVendedorAdmin(Number(el.dataset.vid), el.dataset.nombre, vistaAdminCartera)));
+}
+
+// ── Admin · Agregar (Cliente directo / Vendedor de su equipo) ─────────────────
+function abrirAgregarAdmin(alTerminar) {
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-titulo">¿Qué quieres agregar?</div>
+    <button class="btn btn-verde" id="ag-cli" style="margin-bottom:8px">🏇 Nuevo cliente (directo mío)</button>
+    <button class="btn" id="ag-vend" style="margin-bottom:8px">🤝 Nuevo vendedor de mi equipo</button>
+    <button class="btn btn-secundario" id="ag-cancel">Cancelar</button>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("ag-cancel").addEventListener("click", () => card.remove());
+  document.getElementById("ag-cli").addEventListener("click", () => { card.remove(); abrirFormNuevoClienteAdmin(alTerminar); });
+  document.getElementById("ag-vend").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorAdmin(alTerminar); });
+}
+
+function abrirFormNuevoClienteAdmin(alTerminar) {
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-titulo">Nuevo cliente (directo mío)</div>
+    ${campoHtml("nca-usuario", "Usuario (login)")}
+    ${campoHtml("nca-password", "Contraseña")}
+    ${campoHtml("nca-nombre_negocio", "Nombre del local")}
+    ${campoHtml("nca-nombre", "Nombre")}
+    ${campoHtml("nca-apellido", "Apellido")}
+    ${campoHtml("nca-pais", "País")}
+    ${campoDiaHtml("nca-dia_cobro", -1)}
+    ${campoHtml("nca-num_locales", "N° de locales", "1")}
+    ${campoHtml("nca-email", "Email")}
+    <div class="acciones-ticket">
+      <button class="btn btn-verde" id="nca-crear">Crear cliente</button>
+      <button class="btn btn-secundario" id="nca-cancelar">Cancelar</button>
+    </div>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("nca-cancelar").addEventListener("click", () => card.remove());
+  document.getElementById("nca-crear").addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    try {
+      await api("/api/admin/clientes", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          usuario: v("nca-usuario"), password: v("nca-password"),
+          nombre_negocio: v("nca-nombre_negocio"), nombre: v("nca-nombre"), apellido: v("nca-apellido"),
+          pais: v("nca-pais"), dia_cobro: Number(v("nca-dia_cobro")),
+          num_locales: Number(v("nca-num_locales") || 1), num_cajas: 3, email: v("nca-email"),
+        }),
+      });
+      alert("Cliente creado.\nEntrégale su código desde «Códigos por local» en el detalle del cliente.");
+      card.remove();
+      if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+function abrirFormNuevoVendedorAdmin(alTerminar) {
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-titulo">Nuevo vendedor de mi equipo</div>
+    ${campoHtml("nva-usuario", "Usuario (login)")}
+    ${campoHtml("nva-password", "Contraseña")}
+    ${campoHtml("nva-nombre", "Nombre")}
+    ${campoHtml("nva-apellido", "Apellido")}
+    ${campoHtml("nva-pais", "País")}
+    ${campoHtml("nva-telefono", "Teléfono")}
+    ${campoHtml("nva-email", "Email")}
+    <div class="acciones-ticket">
+      <button class="btn btn-verde" id="nva-crear">Crear vendedor</button>
+      <button class="btn btn-secundario" id="nva-cancelar">Cancelar</button>
+    </div>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("nva-cancelar").addEventListener("click", () => card.remove());
+  document.getElementById("nva-crear").addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    try {
+      await api("/api/admin/vendedores", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tipo: "vendedor", usuario: v("nva-usuario"), password: v("nva-password"),
+          nombre: v("nva-nombre"), apellido: v("nva-apellido"), pais: v("nva-pais"),
+          telefono: v("nva-telefono"), email: v("nva-email"),
+        }),
+      });
+      alert("Vendedor creado. Ya cuelga de tu equipo.");
+      card.remove();
+      if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+async function abrirDetalleVendedorAdmin(vid, nombre, alTerminar) {
+  const r = await mostrarModal({
+    titulo: nombre || "Vendedor",
+    texto: "¿Qué deseas hacer con este vendedor de tu equipo?",
+    textoOk: "Inhabilitar", claseOk: "btn-ambar", textoCancelar: "Cerrar",
+  });
+  if (!r.ok) return;
+  try {
+    await api(`/api/admin/vendedores/${vid}/habilitado`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ habilitado: false }),
+    });
+    alert("Vendedor inhabilitado.");
+    if (alTerminar) alTerminar();
+  } catch (err) { mostrarError(err.message); }
+}
+
+async function abrirDetalleClienteAdmin(cid, alTerminar) {
+  const c = await api(`/api/admin/clientes/${cid}`);
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-titulo">${c.nombre_negocio || c.usuario}</div>
+    <div class="card-sub">Usuario: ${c.usuario} · ${pct(c.porcentaje)}% comisión${c.directo ? ' · directo' : ''}</div>
+    <div class="card-sub">Deuda actual: ${c.deuda_fmt}</div>
+    <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>
+    <div class="acciones-ticket">
+      <button class="btn" id="cli-editar">✏️ Editar datos</button>
+      <button class="btn" id="cli-tickets">📋 Ver tickets</button>
+      <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
+      <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
+      <button class="btn ${c.habilitado ? 'btn-ambar' : 'btn-verde'}" id="cli-toggle">${c.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
+      <button class="btn btn-rojo" id="cli-eliminar">🗑 Eliminar cliente (permanente)</button>
+      <button class="btn btn-secundario" id="cli-cerrar">Cerrar</button>
+    </div>
+    <div id="cli-form-slot"></div>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("cli-cerrar").addEventListener("click", () => card.remove());
+
+  document.getElementById("cli-eliminar").addEventListener("click", async () => {
+    const r = await mostrarModal({
+      titulo: "Eliminar cliente", pedirClave: true, textoOk: "Eliminar", claseOk: "btn-rojo",
+      etiquetaClave: "Tu contraseña de admin",
+      texto: `¿ELIMINAR PERMANENTEMENTE a ${c.nombre_negocio || c.usuario}?\nSe borran todos sus tickets, cajeros y locales. No se puede deshacer.`,
+    });
+    if (!r.ok) return;
+    try {
+      await api(`/api/admin/clientes/${cid}/eliminar`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: r.clave }),
+      });
+      alert("Cliente eliminado.");
+      card.remove(); if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
+  });
+
+  document.getElementById("cli-editar").addEventListener("click", () => {
+    document.getElementById("cli-form-slot").innerHTML = `
+      ${campoHtml("eda-nombre_negocio", "Nombre del local", c.nombre_negocio)}
+      ${campoHtml("eda-nombre", "Nombre", c.nombre)}
+      ${campoHtml("eda-apellido", "Apellido", c.apellido)}
+      ${campoHtml("eda-pais", "País", c.pais)}
+      ${campoDiaHtml("eda-dia_cobro", c.dia_cobro)}
+      ${campoHtml("eda-email", "Email", c.email)}
+      <button class="btn btn-verde" id="eda-guardar">Guardar cambios</button>`;
+    document.getElementById("eda-guardar").addEventListener("click", async () => {
+      const v = (id) => document.getElementById(id).value.trim();
+      try {
+        await api(`/api/admin/clientes/${cid}`, {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nombre_negocio: v("eda-nombre_negocio"), nombre: v("eda-nombre"), apellido: v("eda-apellido"),
+            pais: v("eda-pais"), dia_cobro: Number(v("eda-dia_cobro")), email: v("eda-email"),
+          }),
+        });
+        alert("Datos actualizados.");
+        card.remove(); if (alTerminar) alTerminar();
+      } catch (err) { mostrarError(err.message); }
+    });
+  });
+
+  document.getElementById("cli-toggle").addEventListener("click", async () => {
+    try {
+      await api(`/api/admin/clientes/${cid}/habilitado`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ habilitado: !c.habilitado }),
+      });
+      card.remove(); if (alTerminar) alTerminar();
+    } catch (err) { mostrarError(err.message); }
+  });
+
+  document.getElementById("cli-pago").addEventListener("click", () => {
+    document.getElementById("cli-form-slot").innerHTML = formPagoHtml("cpa");
+    document.getElementById("cpa-guardar").addEventListener("click", async () => {
+      const datos = leerPagoForm("cpa");
+      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
+      try {
+        await api(`/api/admin/clientes/${cid}/pago`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(datos),
+        });
+        alert("Pago registrado.");
+        card.remove(); if (alTerminar) alTerminar();
+      } catch (err) { mostrarError(err.message); }
+    });
+  });
+
+  document.getElementById("cli-codigo").addEventListener("click", async () => {
+    try {
+      const locs = await api(`/api/admin/clientes/${cid}/codigos_local`);
+      if (!locs.length) { alert("Este cliente no tiene locales todavía."); return; }
+      const txt = locs.map(l => `• ${l.local}:  ${l.codigo}   (${l.num_cajeros} cajero/s)`).join("\n");
+      alert(`Códigos de activación POR LOCAL\nEntrégaselos al cliente. Cada local tiene el suyo.\n\n${txt}`);
+    } catch (err) { mostrarError(err.message); }
+  });
+
+  document.getElementById("cli-tickets").addEventListener("click", () => abrirTicketsClienteAdmin(cid, c.nombre_negocio || c.usuario));
+}
+
+async function abrirTicketsClienteAdmin(cid, nombre) {
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `<div class="card-titulo">Tickets — ${nombre}</div>
+    <div class="buscador"><input type="text" id="ata-buscar" placeholder="Buscar código o hipódromo…"></div>
+    <div id="ata-lista"><div class="cargando">Cargando…</div></div>
+    <button class="btn btn-secundario" id="ata-cerrar" style="margin-top:8px">Cerrar</button>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("ata-cerrar").addEventListener("click", () => card.remove());
+  async function cargar() {
+    const q = document.getElementById("ata-buscar").value.trim();
+    const params = new URLSearchParams();
+    if (q) params.set("buscar", q);
+    const tickets = await api(`/api/admin/clientes/${cid}/tickets?` + params.toString());
+    const lista = document.getElementById("ata-lista");
+    if (!tickets.length) { lista.innerHTML = '<div class="vacio">Sin tickets.</div>'; return; }
+    lista.innerHTML = tickets.map((t, i) => `
+      <div class="ticket-row ${i % 2 ? 'impar' : 'par'}" style="cursor:default">
+        <div class="ticket-top"><span>${t.codigo}</span><span>${t.monto_fmt}</span></div>
+        <div class="ticket-bottom">
+          <span>${t.hipodromo} · ${t.tipo}${t.carrera_num ? " · Carrera #" + t.carrera_num : ""}</span>
+          ${chipEstado(t.estado)}
+        </div>
+      </div>`).join("");
+  }
+  let timer;
+  document.getElementById("ata-buscar").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(cargar, 300); });
+  await cargar();
+}
+
+async function vistaAdminCuenta() {
+  setTitulo("Mi cuenta", "Admin");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = `<div class="card"><div class="card-titulo">Seguridad</div>${formClaveHtml("ac")}</div>`;
+  document.getElementById("ac-guardar").addEventListener("click", async () => {
+    const datos = leerClaveForm("ac");
+    if (!datos) return;
+    try {
+      await api("/api/admin/clave", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(datos),
+      });
+      alert("Contraseña actualizada.");
+      limpiarClaveForm("ac");
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+async function vistaAdminPagos() {
+  setTitulo("Pagos", "Admin");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = '<div class="cargando">Cargando…</div>';
+  const cta = await api("/api/admin/cuenta");
+  cont.innerHTML = `
+    <div class="kpi-grid">
+      <div class="card"><div class="card-titulo">Por cobrar a clientes</div>
+        <div class="card-valor">${cta.por_cobrar_fmt}</div></div>
+      <div class="card"><div class="card-titulo">Me deben mis vendedores</div>
+        <div class="card-valor">${cta.me_deben_vendedores_fmt}</div></div>
+      <div class="card"><div class="card-titulo">Yo debo al Superadmin</div>
+        <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${cta.debo_superadmin_fmt}</div></div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">⏳ Pagos de mis vendedores por confirmar</div>
+      <div class="card-sub">Confirma solo si el monto coincide con lo que recibiste.</div>
+      <div id="ap-confirmar"><div class="cargando">Cargando…</div></div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">💸 Reportar mi pago al Superadmin</div>
+      <div id="ap-form"></div>
+      <button class="btn btn-verde" id="ap-declarar" style="margin-top:6px">Reportar pago</button>
+      <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que el Superadmin lo confirme.</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">Historial de mis pagos al Superadmin</div>
+      <div id="ap-mispagos"><div class="cargando">Cargando…</div></div>
+    </div>`;
+
+  document.getElementById("ap-form").innerHTML = `
+    ${campoHtml("ap-monto", "Monto", cta.debo_superadmin || "", "number")}
+    <div class="campo"><label>Medio de pago</label>
+      <input type="text" id="ap-medio" list="medios-pago-sugeridos" placeholder="Efectivo, transferencia…" autocomplete="off">
+      <datalist id="medios-pago-sugeridos">${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}</datalist>
+    </div>
+    ${campoHtml("ap-nota", "Nota (opcional)")}`;
+
+  document.getElementById("ap-declarar").addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    const monto = Number(v("ap-monto") || 0);
+    if (monto <= 0) { mostrarError("Ingrese el monto."); return; }
+    try {
+      await api("/api/admin/entregas_declarar", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monto, medio_pago: v("ap-medio"), nota: v("ap-nota") }),
+      });
+      alert("Pago reportado. Queda pendiente hasta que el Superadmin lo confirme.");
+      await vistaAdminPagos();
+    } catch (err) { mostrarError(err.message); }
+  });
+
+  const e = await api("/api/admin/entregas");
+  const cslot = document.getElementById("ap-confirmar");
+  if (!e.por_confirmar.length) {
+    cslot.innerHTML = '<div class="card-sub">Nada por confirmar por ahora.</div>';
+  } else {
+    cslot.innerHTML = e.por_confirmar.map(x => `
+      <div class="fila" data-eid="${x.id}">
+        <div class="fila-izq">
+          <div class="fila-nombre">${x.vendedor} · ${x.monto_fmt}</div>
+          <div class="fila-detalle">${x.fecha}${x.medio_pago ? " · " + x.medio_pago : ""}${x.nota ? " · " + x.nota : ""}</div>
+        </div>
+        <div class="acciones-ticket">
+          <button class="btn btn-verde" data-a="conf">✓ Confirmar</button>
+          <button class="btn btn-secundario" data-a="rech">✕</button>
+        </div>
+      </div>`).join("");
+    cslot.querySelectorAll(".fila[data-eid]").forEach(f => {
+      const eid = Number(f.dataset.eid);
+      const conf = async (ok) => {
+        try {
+          await api(`/api/admin/entregas/${eid}/confirmar`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ confirmada: ok }),
+          });
+          await vistaAdminPagos();
+        } catch (err) { mostrarError(err.message); }
+      };
+      f.querySelector('[data-a="conf"]').addEventListener("click", () => conf(true));
+      f.querySelector('[data-a="rech"]').addEventListener("click", () => conf(false));
+    });
+  }
+  const mslot = document.getElementById("ap-mispagos");
+  const chip = { declarada: '<span class="chip chip-ambar">PENDIENTE</span>',
+                 confirmada: '<span class="chip chip-verde">CONFIRMADA</span>',
+                 rechazada: '<span class="chip chip-rojo">RECHAZADA</span>' };
+  if (!e.mis_pagos.length) {
+    mslot.innerHTML = '<div class="card-sub">Sin pagos registrados.</div>';
+  } else {
+    mslot.innerHTML = e.mis_pagos.map(x => `
+      <div class="fila">
+        <div class="fila-izq"><div class="fila-nombre">${x.monto_fmt}</div>
+          <div class="fila-detalle">${x.fecha}${x.medio_pago ? " · " + x.medio_pago : ""}</div></div>
+        ${chip[x.estado] || ""}
+      </div>`).join("");
+  }
+}
+
 const RENDER = {
   resumen: vistaResumen, historial: vistaHistorial, carreras: vistaCarreras, cierres: vistaCierres,
   cajeros: vistaCajeros, cuenta: vistaCuenta, hipodromos: vistaHipodromos,
@@ -2385,8 +3065,11 @@ const RENDER = {
   sa_resumen: vistaSAResumen, sa_soporte: vistaSASoporte, sa_cobranza: vistaSACobranza,
   sa_clientes: vistaSAClientes, sa_vendedores: vistaSAVendedores, sa_salud: vistaSASalud,
   sa_notificaciones: vistaSANotificaciones, sa_cuenta: vistaSACuenta, sa_pagos: vistaSAPagos,
-  vend_resumen: vistaVendResumen, vend_clientes: vistaVendClientes, vend_cuenta: vistaVendCuenta,
+  vend_resumen: vistaVendResumen, vend_clientes: vistaVendClientes,
+  vend_agregar: vistaVendAgregar, vend_cuenta: vistaVendCuenta,
   vend_pagos: vistaVendPagos,
+  admin_resumen: vistaAdminResumen, admin_cartera: vistaAdminCartera,
+  admin_pagos: vistaAdminPagos, admin_cuenta: vistaAdminCuenta,
 };
 
 // ── Arranque ──────────────────────────────────────────────────────────────

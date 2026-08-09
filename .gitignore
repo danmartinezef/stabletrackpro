@@ -32,6 +32,7 @@ stabletrack.db
 stabletrack.db.*
 *.db-journal
 *.db-wal
+*.db-shm
 
 # ─── ARCHIVOS CON CLAVES ─────────────────────────────────────────────────────
 # config.json guarda claves de cajeros y la licencia. Nunca al historial.
@@ -57,3 +58,7 @@ cierres_locales.json
 cierres_manuales.json
 alertas_fuentes_caidas.json
 Tickets/
+
+# Registros que deja el servidor movil al arrancar: se regeneran solos.
+_srv_out.txt
+_srv_err.txt
