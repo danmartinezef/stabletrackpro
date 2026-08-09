@@ -15931,6 +15931,8 @@ class DueñoApp:
             except Exception: pass
             try: _iniciar_daemon_resultados()
             except Exception: pass
+            try: _iniciar_avisos_cobro()
+            except Exception: pass
         threading.Thread(target=_daemons, daemon=True).start()
 
     def _tick(self):
@@ -21581,6 +21583,8 @@ class DueñoApp:
             except Exception: pass
             try: _iniciar_daemon_resultados()
             except Exception: pass
+            try: _iniciar_avisos_cobro()
+            except Exception: pass
         threading.Thread(target=_daemons, daemon=True).start()
 
     def _tick(self):
@@ -23107,6 +23111,13 @@ class SuperAdminApp:
             if sig is None or sig != getattr(self, "_firma_prev", None):
                 self._firma_prev = sig
                 self._refrescar()
+        except Exception:
+            pass
+        # El aviso de cobro del día siguiente se vigila desde acá también: así
+        # arranca con solo tener el panel abierto, sin depender de qué perfil sea
+        # el que esté corriendo.
+        try:
+            _iniciar_avisos_cobro()
         except Exception:
             pass
         self.root.after(10_000, self._auto_refrescar)
@@ -25770,6 +25781,35 @@ def capturar_chat_telegram(marca):
 
 
 
+_hilo_avisos_cobro = None
+
+
+def _iniciar_avisos_cobro():
+    """Arranca el vigilante que manda el aviso de cobro del día siguiente.
+
+    `avisar_cobros_manana()` estaba escrita y probada pero NADIE la llamaba, así
+    que el recordatorio por Telegram simplemente no existía. Corre en su propio
+    hilo, revisa cada 30 minutos y solo manda a partir de las 9 de la mañana, para
+    no despertar a nadie de madrugada. La función ya lleva su propio control de
+    "esto ya se envió hoy", así que revisar de más no duplica avisos.
+    """
+    global _hilo_avisos_cobro
+    if _hilo_avisos_cobro and _hilo_avisos_cobro.is_alive():
+        return
+    def _bucle():
+        import time as _t
+        while True:
+            try:
+                if datetime.now().hour >= 9:
+                    avisar_cobros_manana()
+            except Exception:
+                pass          # nunca debe tumbar el programa por un aviso
+            _t.sleep(1800)
+    _hilo_avisos_cobro = threading.Thread(target=_bucle, daemon=True)
+    _hilo_avisos_cobro.start()
+
+
+
 def generar_pdf_cierre(tickets, dia, ruta=None, titulo="CIERRE DE CAJA", resumen=None):
     """Arma el PDF del cierre. Si `ruta` es None devuelve los bytes (lo que necesita
     el teléfono para descargarlo); si se le da una ruta, lo escribe ahí.
@@ -26471,6 +26511,13 @@ class VendedorApp:
             if sig is None or sig != getattr(self, "_firma_prev", None):
                 self._firma_prev = sig
                 self._refrescar()
+        except Exception:
+            pass
+        # El aviso de cobro del día siguiente se vigila desde acá también: así
+        # arranca con solo tener el panel abierto, sin depender de qué perfil sea
+        # el que esté corriendo.
+        try:
+            _iniciar_avisos_cobro()
         except Exception:
             pass
         self.root.after(10_000, self._auto_refrescar)
