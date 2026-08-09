@@ -402,7 +402,6 @@ CAMPOS_CLIENTE = [
     ("País",                        "pais",           "",  "texto"),
     ("Teléfono / contacto",         "contacto",       "",  "texto"),
     ("Email",                       "email",          "",  "texto"),
-    ("N° de locales",               "num_locales",    "1", "numero"),
     # Los cajeros ya NO se piden acá: son POR LOCAL (se definen al crear cada local).
     # "Recomendado por" se quitó: no se usaba.
     ("Día de cobro",                "dia_cobro",      "",  "dia"),
@@ -512,7 +511,15 @@ def leer_campos_cliente(vs, rol):
         return None, "Los números de locales y cajeros deben ser números."
     try:
         if rol == "superadmin":
-            d["porcentaje"] = float(d.get("porcentaje") or PCT_STABLETRACK_DEFAULT)
+            # NO se devuelve `porcentaje`. El superadmin y el admin no lo escriben:
+            # su comisión es fija y el margen de arriba es del vendedor.
+            #
+            # Antes acá se ponía el fijo por defecto cuando el formulario no traía
+            # el campo. Al EDITAR un cliente de un vendedor eso le pisaba el total
+            # (0,60 %) con el fijo (0,45 %) y le borraba el margen al vendedor sin
+            # que nadie lo hubiera tocado. Quien crea el cliente pasa el porcentaje
+            # aparte; quien lo edita, no lo toca.
+            d.pop("porcentaje", None)
         else:
             # El vendedor solo escribe su margen: el fijo se suma acá.
             d["porcentaje"] = pct_total_desde_margen(d.pop("margen", 0))
@@ -4051,7 +4058,7 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
     """Mueve un cliente de un Admin a otro (o lo deja directo del superadmin con
     admin_destino=None). SOLO el superadmin.
 
-    El histórico NO se toca: las liquidaciones ya confirmadas guardan el porcentaje
+    El histórico NO se toca: los pagos ya confirmados guardan el porcentaje
     que se aplicó en su momento. Lo que cambia es de acá en adelante — el cliente
     entra al final de la lista del Admin destino y toma el reparto que le toque por
     esa posición.
@@ -17555,23 +17562,29 @@ class SuperAdminApp:
                  font=("Segoe UI", 9)).pack(side="left", padx=8)
 
         # Columnas fijas (minsize en px) compartidas por cabecera y filas → alinean.
-        self.COLS = [("NEGOCIO", 175), ("USUARIO", 105), ("VENDEDOR", 105),
+        self.COLS = [("NEGOCIO", 175), ("USUARIO", 105), ("VENDEDOR", 120),
                      ("TICKETS", 65), ("APOSTADO", 115), ("TU COMISIÓN", 115),
-                     ("ESTADO", 105), ("ACCIONES", 470)]
+                     ("ESTADO", 130), ("ACCIONES", 450)]
         cab = tk.Frame(self.root, bg="#0B1220"); cab.pack(fill="x")
         for i, (txt, w) in enumerate(self.COLS):
             cab.grid_columnconfigure(i, minsize=w)
-            tk.Label(cab, text=txt, bg="#0B1220", fg="#93C5FD", font=self.f_sub,
-                     anchor="w").grid(row=0, column=i, sticky="w", padx=10, pady=8)
+            # El encabezado también va en cajas de ancho FIJO. Con etiquetas sueltas,
+            # un título más ancho que su columna (le pasaba a "TU COMISIÓN") la
+            # ensanchaba y corría los títulos siguientes respecto a los datos.
+            caja = tk.Frame(cab, bg="#0B1220", width=w - 20, height=20)
+            caja.grid(row=0, column=i, sticky="w", padx=10, pady=8)
+            caja.pack_propagate(False)
+            tk.Label(caja, text=txt, bg="#0B1220", fg="#93C5FD", font=self.f_sub,
+                     anchor="w").pack(side="left", fill="x", expand=True)
             if i < len(self.COLS) - 1:   # separador vertical entre columnas
                 tk.Frame(cab, bg="#334155", width=1).grid(row=0, column=i, sticky="nse")
         wrap = tk.Frame(self.root, bg="#0F172A"); wrap.pack(fill="both", expand=True)
         cv = tk.Canvas(wrap, bg="#0F172A", highlightthickness=0)
-        # tk.Scrollbar (NO ttk): en Windows el ttk IGNORA el color; el clásico sí lo toma.
-        # Canal = fondo de la página (se funde) y solo se ve el pulgar, como en hipódromos.
-        sb = tk.Scrollbar(wrap, orient="vertical", command=cv.yview, bd=0, relief="flat",
-                          highlightthickness=0, elementborderwidth=0, width=13,
-                          troughcolor="#0F172A", bg="#475569", activebackground="#64748B")
+        # ttk con el estilo GLOBAL (_configurar_scrollbars): 9px, canal del color del
+        # panel y solo el pulgar visible. Antes esta pantalla montaba su propio
+        # tk.Scrollbar de 13px y se veía distinta al resto del programa.
+        from tkinter import ttk as _ttk
+        sb = _ttk.Scrollbar(wrap, orient="vertical", command=cv.yview)
         cv.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
         cv.pack(side="left", fill="both", expand=True)
         self.filas = tk.Frame(cv, bg="#0F172A")
@@ -17750,7 +17763,7 @@ class SuperAdminApp:
              f"{pct_stabletrack():.2f}% fijo de lo apostado", "#10B981", None),
             ("⚠", "Deuda de clientes", formato_monto(deuda), "por cobrar · ver pagos",
              ("#EF4444" if deuda > 0 else "#64748B"), self._ventana_pagos),
-            ("💸", "Por liquidar", formato_monto(_por_liquidar), _sub_liq,
+            ("💸", "Por pagar", formato_monto(_por_liquidar), _sub_liq,
              (COLOR_ROJO if _pend_conf else ("#F59E0B" if _por_liquidar > 0 else "#64748B")),
              self._ventana_pagos),
         ]
@@ -17775,7 +17788,7 @@ class SuperAdminApp:
         """TODO el dinero en UN panel: reportar cobros de clientes (entrante), CONFIRMAR
         los pagos que te reportan vendedores/admins, y —si eres Admin— reportar tu pago
         al Superadmin (saliente). Más un historial único de movimientos. Reemplaza las
-        ventanas sueltas de «Historial de pagos» y «Liquidaciones de vendedores»."""
+        ventanas sueltas de «Historial de pagos» y «Pagos de vendedores»."""
         from tkinter import ttk
         win = tk.Toplevel(self.root); win.title("Pagos")
         win.configure(bg="#0F172A"); win.geometry("940x640"); win.grab_set()
@@ -18005,7 +18018,7 @@ class SuperAdminApp:
         RoundedButton(dlg, text="Cancelar", bg="#334155", fg="white", font=self.f_norm, pady=6,
                   cursor="hand2", command=dlg.destroy).pack(fill="x", padx=24, pady=(0, 14))
 
-    # El historial de pagos de clientes y las liquidaciones de vendedores/admins viven
+    # El historial de pagos de clientes y los pagos de vendedores/admins viven
     # ahora JUNTOS en un solo panel: _ventana_pagos (reemplazó a _ventana_historial_pagos
     # y a _ventana_deuda_vendedores). La plata va: el cliente le paga a su vendedor/admin,
     # que liquida hacia arriba; el de arriba confirma. Todo en el mismo lugar.
@@ -18217,12 +18230,26 @@ class SuperAdminApp:
         for i in range(len(self.COLS) - 1):
             tk.Frame(f, bg="#233047", width=1).grid(row=0, column=i, sticky="nse")
         def cel(col, txt, fg="#E5E7EB", fnt=None):
-            tk.Label(f, text=txt, bg=bg, fg=fg, font=fnt or ("Segoe UI", 11),
-                     anchor="w").grid(row=0, column=col, sticky="w", padx=10, pady=8)
+            # ANCHO FIJO, siempre. `grid_columnconfigure(minsize=...)` fija un
+            # MÍNIMO, no un tope: un texto más largo que la columna la ensanchaba
+            # y corría todas las de esa fila respecto a las demás (se veía con el
+            # nombre del vendedor, largo en unas filas y "Directo" en otras).
+            # Metiendo la etiqueta en un marco de ancho fijo con pack_propagate(False),
+            # el texto se recorta y la lista no se mueve nunca.
+            ancho = self.COLS[col][1]
+            fuente = fnt or ("Segoe UI", 11)
+            caja = tk.Frame(f, bg=bg, width=ancho - 20, height=32)
+            caja.grid(row=0, column=col, sticky="w", padx=10, pady=8)
+            caja.pack_propagate(False)
+            tk.Label(caja, text=_recortar_a_ancho(txt, fuente, ancho - 22),
+                     bg=bg, fg=fg, font=fuente,
+                     anchor="w").pack(side="left", fill="x", expand=True)
         # Columna 0: flecha para desplegar los LOCALES + nombre del negocio (clic = ver/ocultar).
         # Ancho FIJO por el mismo motivo que en Vendedor: un nombre largo desalineaba
         # todas las columnas de esa fila respecto a las otras filas.
-        c0 = tk.Frame(f, bg=bg, width=self.COLS[0][1], height=32)
+        # -20 por los márgenes (padx=10 a cada lado): con el ancho completo, la
+        # columna 0 medía 195 y corría TODAS las demás 20px respecto al encabezado.
+        c0 = tk.Frame(f, bg=bg, width=self.COLS[0][1] - 20, height=32)
         c0.grid(row=0, column=0, sticky="w", padx=10, pady=8)
         c0.pack_propagate(False)
         flecha = "▾" if cid in self._exp() else "▸"
@@ -18238,7 +18265,7 @@ class SuperAdminApp:
         # De qué vendedor es cada cliente, a la vista en la lista principal: antes
         # había que abrir la ficha o irse a Cobranza para saberlo.
         _vid = cli.get("vendedor_id")
-        cel(2, (_nombre_vendedor(_vid) if _vid else "Directo"),
+        cel(2, (_acortar(_nombre_vendedor(_vid), 14) if _vid else "Directo"),
             ("#C4B5FD" if _vid else "#64748B"))
         # El % ya no está por fila: es FIJO (0,45%) y se muestra una sola vez
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
@@ -20018,6 +20045,30 @@ def _acortar(texto, maximo):
     return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
 
 
+def _recortar_a_ancho(texto, fuente, ancho_px):
+    """Acorta hasta que QUEPA en `ancho_px`, midiendo el texto de verdad.
+
+    `_acortar` corta por número de letras, y eso no sirve cuando el ancho está en
+    píxeles: "HABILITADO" y "$1.234.567" ocupan distinto aunque tengan las mismas
+    letras. Sin medir, el texto quedaba tajado a la mitad por el marco de ancho
+    fijo ("HABILITADC") en vez de acortado con puntos suspensivos.
+    """
+    t = str(texto or "")
+    if not t or ancho_px <= 0:
+        return t
+    try:
+        f = tkfont.Font(font=fuente)
+        if f.measure(t) <= ancho_px:
+            return t
+        puntos = f.measure("…")
+        corte = t
+        while corte and f.measure(corte) + puntos > ancho_px:
+            corte = corte[:-1]
+        return corte.rstrip() + "…" if corte else "…"
+    except Exception:
+        return t
+
+
 def _configurar_scrollbars(root, canal="#1E293B", thumb="#64748B",
                            thumb_act="#94A3B8", ancho=12):
     """Scrollbars VISIBLES y consistentes. El CANAL se pinta del color de fondo de la
@@ -20696,7 +20747,7 @@ class VendedorApp:
                   padx=14, pady=6, cursor="hand2",
                   command=self._agregar).pack(side="right", padx=6)
         # UN solo botón para TODO el dinero: cobros de mis clientes (entrantes) y mi
-        # liquidación con StableTrack (salientes), en un panel con dos pestañas.
+        # pagos a StableTrack (salientes), en un panel con dos pestañas.
         RoundedButton(top, text="💰 Pagos", bg="#0EA5E9", fg="white", app_bg=COLOR_VERDE_OSCURO,
                   padx=14, pady=6, cursor="hand2",
                   command=self._ventana_pagos).pack(side="right", padx=6)
@@ -20822,7 +20873,7 @@ class VendedorApp:
             ("⚠", "Por cobrar", formato_monto(por_cobrar), "lo que te deben",
              ("#EF4444" if por_cobrar > 0 else "#10B981")),
             ("🤝", "Mi comisión", formato_monto(comision), "tu margen", "#10B981"),
-            ("💸", "Por liquidar", formato_monto(por_liquidar), "a StableTrack",
+            ("💸", "Por pagar", formato_monto(por_liquidar), "a StableTrack",
              ("#F59E0B" if por_liquidar > 0 else "#10B981")),
         ]
         for i, (ic, titulo, valor, sub, color) in enumerate(cards):
@@ -20922,7 +20973,7 @@ class VendedorApp:
             titulo="¿DE QUÉ CLIENTE ES EL PAGO?")
 
     def _reportar_liquidacion(self, on_done=None):
-        """Declara un pago (liquidación) del vendedor a StableTrack. Queda PENDIENTE
+        """Declara un pago del vendedor a StableTrack. Queda PENDIENTE
         hasta que su admin o el superadmin lo confirmen (dinero saliente)."""
         from tkinter import ttk
         cta = cuenta_vendedor(self.vendedor_id)

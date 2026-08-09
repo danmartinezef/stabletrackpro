@@ -1524,10 +1524,26 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
         raise HTTPException(404, "Cliente no encontrado.")
     campos = ("id", "usuario", "nombre_negocio", "nombre", "apellido", "pais", "porcentaje",
               "habilitado", "email", "contacto", "medios_pago", "notas", "referido_por",
-              "num_locales", "num_cajas")
+              "num_locales", "num_cajas", "dia_cobro")
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
     return out
+
+
+class LocalCrearIn(BaseModel):
+    nombre: str
+    limite_cajeros: int = 3
+
+
+@app.post("/api/superadmin/clientes/{cid}/local")
+def sa_crear_local(cid: int, datos: LocalCrearIn, u: dict = Depends(solo_superadmin)):
+    """Agrega un local a cualquier cliente. Los cajeros se definen POR LOCAL."""
+    if not datos.nombre.strip():
+        raise HTTPException(400, "El local necesita un nombre.")
+    lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3)
+    if not lid:
+        raise HTTPException(400, "No se pudo crear el local.")
+    return {"ok": True, "id": lid}
 
 
 @app.get("/api/superadmin/clientes/{cid}/locales")
@@ -1792,6 +1808,41 @@ def sa_reasignar_admin(vid: int, datos: TransferirIn, u: dict = Depends(solo_sup
     if not ok:
         raise HTTPException(400, mot or "No se pudo reasignar.")
     return {"ok": True}
+
+
+def _ficha_vendedor(vid):
+    """Todo lo de UN vendedor en una sola llamada: sus datos, su cuenta y sus
+    clientes con lo que debe cada uno. Antes al tocar un vendedor solo salía un
+    cuadro con "Inhabilitar" — no había forma de ver su cartera desde el teléfono."""
+    v = next((x for x in core.listar_vendedores() if x["id"] == vid), None)
+    if not v:
+        raise HTTPException(404, "Vendedor no encontrado.")
+    cta = core.cuenta_vendedor(vid)
+    por_id = {c["id"]: c for c in core.clientes_de_vendedor(vid)}
+    clientes = [_fila_desglose(d, por_id.get(d["cliente_id"], {}))
+                for d in core.desglose_clientes(vid)]
+    clientes.sort(key=lambda x: x["debe"], reverse=True)
+    return {
+        "id": v["id"], "usuario": v["usuario"],
+        "nombre": core._nombre_vendedor(vid),
+        "apellido": v.get("apellido", ""), "pais": v.get("pais", ""),
+        "email": v.get("email", ""), "telefono": v.get("telefono", ""),
+        "habilitado": bool(v.get("habilitado", 1)),
+        "tipo": v.get("tipo", "vendedor"),
+        "n_clientes": len(clientes),
+        "apostado_fmt": _fmt(cta["apostado"]),
+        "gana_fmt": _fmt(cta["mi_margen"]),
+        "por_cobrar_fmt": _fmt(sum(c["debe"] for c in clientes)),
+        "debe_entregar_fmt": _fmt(cta["debe_entregar"]),
+        "entregado_fmt": _fmt(cta["entregado_confirmado"]),
+        "pendiente_fmt": _fmt(cta["entregado_pendiente"]),
+        "clientes": clientes,
+    }
+
+
+@app.get("/api/superadmin/vendedores/{vid}")
+def sa_ficha_vendedor(vid: int, u: dict = Depends(solo_superadmin)):
+    return _ficha_vendedor(vid)
 
 
 class VendedorEditarIn(BaseModel):
@@ -2073,11 +2124,6 @@ def vend_crear_cliente(datos: VendClienteCrearIn, u: dict = Depends(solo_vendedo
         raise HTTPException(400, "Ese usuario ya existe.")
     core.crear_local(cid, "Local Principal", datos.num_cajas)
     return {"ok": True, "id": cid}
-
-
-class LocalCrearIn(BaseModel):
-    nombre: str
-    limite_cajeros: int = 3
 
 
 @app.post("/api/vendedor/clientes/{cid}/local")
@@ -2420,7 +2466,8 @@ def admin_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_admin)):
 def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
     cli = _cliente_en_cartera_admin(u["admin_id"], cid)
     campos = ("id", "usuario", "nombre_negocio", "nombre", "apellido", "pais", "porcentaje",
-              "habilitado", "email", "contacto", "medios_pago", "notas", "num_locales", "num_cajas")
+              "habilitado", "email", "contacto", "medios_pago", "notas", "num_locales",
+              "num_cajas", "dia_cobro")
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
     out["directo"] = not cli.get("vendedor_id")
@@ -2668,6 +2715,13 @@ class AdminVendedorEditarIn(BaseModel):
     password: Optional[str] = None
 
 
+@app.get("/api/admin/vendedores/{vid}")
+def admin_ficha_vendedor(vid: int, u: dict = Depends(solo_admin)):
+    if not _vendedor_es_mio(u["admin_id"], vid):
+        raise HTTPException(403, "Ese vendedor no es de su equipo.")
+    return _ficha_vendedor(vid)
+
+
 @app.put("/api/admin/vendedores/{vid}")
 def admin_editar_vendedor(vid: int, datos: AdminVendedorEditarIn,
                           u: dict = Depends(solo_admin)):
@@ -2683,6 +2737,26 @@ def admin_editar_vendedor(vid: int, datos: AdminVendedorEditarIn,
 # A PROPÓSITO no hay /api/admin/vendedores/{vid}/eliminar ni forma de mover un
 # vendedor de un Admin a otro: borrar para siempre y reasignar responsables son
 # potestad del superadmin. Inhabilitar sí puede (ya existe más arriba).
+
+
+@app.post("/api/admin/clientes/{cid}/local")
+def admin_crear_local(cid: int, datos: LocalCrearIn, u: dict = Depends(solo_admin)):
+    """Agrega un local a un cliente de su cartera (suyo o de sus vendedores)."""
+    _cliente_en_cartera_admin(u["admin_id"], cid)
+    if not datos.nombre.strip():
+        raise HTTPException(400, "El local necesita un nombre.")
+    lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3)
+    if not lid:
+        raise HTTPException(400, "No se pudo crear el local.")
+    return {"ok": True, "id": lid}
+
+
+@app.get("/api/admin/clientes/{cid}/locales")
+def admin_cliente_locales(cid: int, u: dict = Depends(solo_admin)):
+    """Los locales de un cliente de su cartera. Lo usa el filtro por local dentro
+    de la vista de tickets, que es la misma pantalla para los dos roles."""
+    _cliente_en_cartera_admin(u["admin_id"], cid)
+    return core.listar_locales(cid)
 
 
 @app.get("/api/admin/soporte/{cid}")
@@ -2809,4 +2883,11 @@ if __name__ == "__main__":
     print(f"  Desde el celular:  http://{ip_local}:8100   (misma red WiFi)")
     threading.Thread(target=_anunciar_mdns, args=(ip_local,), daemon=True).start()
     print("=" * 60)
-    uvicorn.run(app, host="0.0.0.0", port=8100)
+    # `reload=True`: al guardar un cambio en el código, el servidor se reinicia
+    # solo. Sin esto había que acordarse de cerrarlo y volver a abrirlo a mano, y
+    # mientras tanto el teléfono pedía rutas que el proceso viejo no conocía y
+    # respondía "Not Found" — parecía un error del programa y no lo era.
+    # Se pasa la app por ruta ("server:app") porque recargar exige poder volver a
+    # importar el módulo; con el objeto ya construido uvicorn no puede.
+    uvicorn.run("server:app", host="0.0.0.0", port=8100, reload=True,
+                reload_dirs=[os.path.dirname(os.path.abspath(__file__))])
