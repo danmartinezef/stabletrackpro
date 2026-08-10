@@ -184,13 +184,6 @@ def solo_superadmin(u: dict = Depends(usuario_actual)) -> dict:
     return u
 
 
-def solo_vendedor(u: dict = Depends(usuario_actual)) -> dict:
-    """El rol Vendedor se eliminó. Las rutas /api/vendedor/ siguen definidas pero
-    ya no las puede alcanzar nadie: no hay forma de obtener un pase con ese rol.
-    Se quitan del archivo en una limpieza aparte, sin prisa."""
-    raise HTTPException(403, "El perfil Vendedor ya no existe.")
-
-
 def solo_admin(u: dict = Depends(usuario_actual)) -> dict:
     if u.get("rol") != "admin":
         raise HTTPException(403, "Esta sección es solo para el perfil Admin.")
@@ -1511,7 +1504,10 @@ def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
         # vendedor le cobra al cliente (eso incluye el margen del vendedor).
         total_com += apostado * core.pct_stabletrack() / 100.0
     deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
-    # Lo que falta que los vendedores liquiden (modelo nuevo: ellos cobran y liquidan).
+    # Lo que falta que los Admins entreguen: ellos le cobran al cliente y después
+    # le pasan al superadmin su parte. La clave del diccionario sigue llamándose
+    # "deuda_vendedores" porque la lee la pantalla; lo que suma son los Admins,
+    # que es lo único que queda en la tabla `vendedores`.
     deuda_vendedores = sum(core.cuenta_vendedor(v["id"])["debe_entregar"]
                            for v in core.listar_vendedores())
     n_pend = len(core.listar_solicitudes("pendiente"))
@@ -1618,17 +1614,16 @@ def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
 
 @app.get("/api/superadmin/cobranza")
 def sa_cobranza(u: dict = Depends(solo_superadmin)):
-    """Lo que deben los clientes de TODOS los vendedores, en vivo. Por cada cliente:
-    su deuda total, cuánto de eso es la comisión fija de StableTrack y de quién es cliente."""
+    """Lo que deben TODOS los clientes, en vivo. Por cada cliente: su deuda total,
+    cuánto de eso es la comisión fija de StableTrack y quién lo lleva."""
     por_id = {c["id"]: c for c in core.listar_clientes()}
-    vend = {v["id"]: core._nombre_vendedor(v["id"])
-            for v in core.listar_vendedores()}
     filas = []
     for d in core.desglose_clientes():
         cli = por_id.get(d["cliente_id"], {})
         f = _fila_desglose(d, cli)
-        f["vendedor"] = vend.get(d["vendedor_id"], "Sin vendedor")
-        f["vendedor_id"] = d["vendedor_id"]
+        # La clave se sigue llamando "vendedor" porque la lee la pantalla, pero lo
+        # que trae es quién lo lleva: un Admin, o el propio superadmin.
+        f["vendedor"] = core.encargado_de_cliente(d["cliente_id"], cli)[2]
         filas.append(f)
     filas.sort(key=lambda x: x["debe"], reverse=True)
     ds = core.desglose_clientes()
@@ -1722,6 +1717,9 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
     # Se CUENTA, no se lee de la columna: el dato guardado se escribía a mano y se
     # quedaba viejo en cuanto se agregaba o quitaba un local.
     out["num_locales"] = len(core.listar_locales(cid))
+    # Quién lo lleva hoy. Faltaba, y por eso la pantalla de transferir decía
+    # "Hoy lo lleva —" en vez del nombre: el dato nunca llegaba.
+    out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
     return out
 
 
@@ -1798,8 +1796,8 @@ class ClienteEditarIn(BaseModel):
     apellido: Optional[str] = None
     pais: Optional[str] = None
     dia_cobro: Optional[int] = None
-    # Sin `porcentaje`: el fijo de StableTrack no se edita desde ninguna pantalla, y
-    # el margen es cosa del vendedor (va por /api/vendedor/clientes/{cid}).
+    # Sin `porcentaje`: la comisión de StableTrack es fija y no se edita desde
+    # ninguna pantalla. Dejarla editable acá borraba el valor bueno sin querer.
     email: Optional[str] = None
     contacto: Optional[str] = None
     password: Optional[str] = None
@@ -1945,15 +1943,18 @@ class VendedorCrearIn(BaseModel):
 
 @app.post("/api/superadmin/vendedores")
 def sa_crear_vendedor(datos: VendedorCrearIn, u: dict = Depends(solo_superadmin)):
-    # SOLO el Superadmin puede crear Admin (el Admin nunca crea otros Admin).
-    if datos.tipo not in ("beacon", "vendedor", "admin"):
-        raise HTTPException(400, "Tipo inválido.")
-    if datos.tipo in ("vendedor", "admin") and not datos.password:
-        raise HTTPException(400, "Un vendedor/admin con acceso necesita una contraseña.")
+    """Alta de un ADMIN. Solo el Superadmin: un Admin nunca crea otro Admin.
+
+    El campo `tipo` sobrevive porque la pantalla lo sigue mandando, pero cualquier
+    valor que no sea "admin" se rechaza — el rol Vendedor ya no existe."""
+    if datos.tipo != "admin":
+        raise HTTPException(400, "Solo se pueden crear Admins: el rol Vendedor ya no existe.")
+    if not datos.password:
+        raise HTTPException(400, "Un Admin necesita una contraseña.")
     vid = core.crear_vendedor(datos.usuario.strip(), datos.password, nombre=datos.nombre.strip(),
                               apellido=datos.apellido.strip(), email=datos.email.strip(),
                               telefono=datos.telefono.strip(), pais=datos.pais.strip(),
-                              porcentaje=datos.porcentaje, tipo=datos.tipo)
+                              porcentaje=core.pct_stabletrack(), tipo="admin")
     if vid is None:
         raise HTTPException(400, "Ese usuario ya existe.")
     return {"ok": True, "id": vid}
@@ -1961,48 +1962,23 @@ def sa_crear_vendedor(datos: VendedorCrearIn, u: dict = Depends(solo_superadmin)
 
 @app.get("/api/superadmin/equipo")
 def sa_equipo(u: dict = Depends(solo_superadmin)):
-    """Equipo JERÁRQUICO: cada Admin con sus vendedores (y cuántos clientes directos
-    tiene), más los vendedores DIRECTOS del superadmin (sin admin). Igual que el árbol
-    del escritorio (SuperAdminApp._gestionar_vendedores)."""
+    """Los Admins, con cuántos clientes lleva cada uno.
+
+    Antes esto devolvía un árbol de dos niveles (cada Admin con SUS vendedores
+    colgando). Sin ese rol la jerarquía es de un solo nivel, así que la lista es
+    plana. `vendedores_directos` se mantiene en la respuesta, siempre vacía, para
+    no romper una pantalla vieja que todavía la lea."""
     admins_out = []
     for a in core.listar_admins():
-        vends = [{"id": v["id"], "nombre": v.get("nombre") or v["usuario"], "usuario": v["usuario"],
-                  "habilitado": bool(v.get("habilitado", 1)), "tipo": v.get("tipo", "vendedor"),
-                  "clientes": len(core.clientes_de_vendedor(v["id"]))}
-                 for v in core.vendedores_de_admin(a["id"])]
-        directos = [c for c in core.clientes_visibles("admin", a["id"]) if not c.get("vendedor_id")]
         admins_out.append({"id": a["id"], "nombre": a.get("nombre") or a["usuario"],
                            "usuario": a["usuario"], "habilitado": bool(a.get("habilitado", 1)),
-                           "n_directos": len(directos), "vendedores": vends})
-    directos_super = [{"id": v["id"], "nombre": v.get("nombre") or v["usuario"], "usuario": v["usuario"],
-                       "habilitado": bool(v.get("habilitado", 1)), "tipo": v.get("tipo", "vendedor"),
-                       "clientes": len(core.clientes_de_vendedor(v["id"]))}
-                      for v in core.listar_vendedores()
-                      if (v.get("tipo") or "") != "admin" and not v.get("admin_id")]
-    return {"admins": admins_out, "vendedores_directos": directos_super}
+                           "n_directos": len(core.clientes_visibles("admin", a["id"])),
+                           "vendedores": []})
+    return {"admins": admins_out, "vendedores_directos": []}
 
 
 class TransferirIn(BaseModel):
     admin_id: Optional[int] = None   # None = directo del superadmin
-
-
-@app.post("/api/superadmin/vendedores/{vid}/convertir_admin")
-def sa_convertir_admin(vid: int, u: dict = Depends(solo_superadmin)):
-    """Asciende un VENDEDOR a ADMIN (se lleva su cartera). Solo el superadmin."""
-    ok, mot = core.convertir_a_admin(vid, rol="superadmin")
-    if not ok:
-        raise HTTPException(400, mot or "No se pudo convertir.")
-    return {"ok": True}
-
-
-@app.post("/api/superadmin/vendedores/{vid}/admin")
-def sa_reasignar_admin(vid: int, datos: TransferirIn, u: dict = Depends(solo_superadmin)):
-    """Mueve un vendedor a otro Admin, o lo deja DIRECTO del superadmin (admin_id=None).
-    Se lleva a todos sus clientes. Solo el superadmin."""
-    ok, mot = core.transferir_vendedor(vid, datos.admin_id, rol="superadmin")
-    if not ok:
-        raise HTTPException(400, mot or "No se pudo reasignar.")
-    return {"ok": True}
 
 
 def _ficha_vendedor(vid):
@@ -2162,87 +2138,10 @@ def _fila_desglose(d, cli):
     }
 
 
-@app.get("/api/vendedor/clientes")
-def vend_clientes(u: dict = Depends(solo_vendedor)):
-    vid = u["vendedor_id"]
-    por_id = {c["id"]: c for c in core.clientes_de_vendedor(vid)}
-    return [_fila_desglose(d, por_id.get(d["cliente_id"], {}))
-            for d in core.desglose_clientes(vid)]
-
-
-@app.get("/api/vendedor/resumen")
-def vend_resumen(periodo: str = "total", u: dict = Depends(solo_vendedor)):
-    """Estado de cuenta del vendedor: qué le deben sus clientes, cuánto le queda a
-    él y cuánto tiene que entregarle a StableTrack.
-
-    `apostado` y `n_tickets` se recortan por período (como el panel del
-    escritorio). Las deudas y lo que hay que entregar NO se recortan: son saldos
-    acumulados, no movimiento del día — mostrarlos por período haría creer que se
-    debe menos de lo que se debe.
-    """
-    c = core.cuenta_vendedor(u["vendedor_id"])
-    tk = [t for cl in core.clientes_de_vendedor(u["vendedor_id"])
-          for t in core.tickets_en_periodo(cl["id"], periodo)]
-    ap_periodo = sum(t.get("monto", 0) for t in tk)
-    return {
-        "clientes": c["clientes"],
-        "periodo": periodo,
-        "n_tickets": len(tk),
-        "apostado_periodo_fmt": _fmt(ap_periodo),
-        "pct_stabletrack": core.pct_stabletrack(),
-        "apostado_fmt": _fmt(c["apostado"]),
-        "generado_total_fmt": _fmt(c["generado_total"]),
-        "mi_margen_fmt": _fmt(c["mi_margen"]),
-        "cobrado_a_clientes_fmt": _fmt(c["cobrado_a_clientes"]),
-        "deuda_clientes": c["deuda_clientes"], "deuda_clientes_fmt": _fmt(c["deuda_clientes"]),
-        "para_stabletrack_fmt": _fmt(c["para_stabletrack"]),
-        "entregado_confirmado_fmt": _fmt(c["entregado_confirmado"]),
-        "entregado_pendiente": c["entregado_pendiente"],
-        "entregado_pendiente_fmt": _fmt(c["entregado_pendiente"]),
-        "debe_entregar": c["debe_entregar"], "debe_entregar_fmt": _fmt(c["debe_entregar"]),
-    }
-
-
 class EntregaIn(BaseModel):
     monto: float
     medio_pago: str = ""
     nota: str = ""
-
-
-@app.post("/api/vendedor/entregas")
-def vend_declarar_entrega(datos: EntregaIn, u: dict = Depends(solo_vendedor)):
-    """El vendedor avisa que ya le entregó su parte a StableTrack. Queda pendiente
-    hasta que el superadmin lo confirme."""
-    if datos.monto <= 0:
-        raise HTTPException(400, "El monto debe ser mayor que cero.")
-    eid = core.declarar_entrega(u["vendedor_id"], datos.monto,
-                                datos.medio_pago.strip(), datos.nota.strip())
-    if not eid:
-        raise HTTPException(400, "No se pudo registrar la entrega.")
-    return {"ok": True, "id": eid}
-
-
-@app.get("/api/vendedor/entregas")
-def vend_listar_entregas(u: dict = Depends(solo_vendedor)):
-    return [{"id": e["id"], "monto_fmt": _fmt(e["monto"]), "estado": e["estado"],
-             "fecha": e.get("fecha_declarada", ""), "confirmada": e.get("fecha_confirmada", ""),
-             "medio_pago": e.get("medio_pago", ""), "nota": e.get("nota", "")}
-            for e in core.listar_entregas(u["vendedor_id"])]
-
-
-@app.get("/api/vendedor/cuenta")
-def vend_cuenta(u: dict = Depends(solo_vendedor)):
-    import sqlite3
-    try:
-        conn = sqlite3.connect(core.DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        r = conn.execute("SELECT * FROM vendedores WHERE id=?", (u["vendedor_id"],)).fetchone()
-        conn.close()
-    except Exception:
-        r = None
-    if not r:
-        raise HTTPException(404, "No se encontró tu cuenta.")
-    d = dict(r)
-    return {k: (d.get(k) or "") for k in ("usuario", "nombre", "apellido", "email", "telefono", "pais")}
 
 
 class VendCuentaIn(BaseModel):
@@ -2254,46 +2153,8 @@ class VendCuentaIn(BaseModel):
     pais: str = ""
 
 
-@app.put("/api/vendedor/cuenta")
-def vend_editar_cuenta(datos: VendCuentaIn, u: dict = Depends(solo_vendedor)):
-    """El vendedor corrige su usuario de acceso y sus datos de contacto. La clave NO
-    se toca acá: tiene su propia sección con el formato de siempre."""
-    campos = datos.model_dump()
-    usuario = (campos.get("usuario") or "").strip()
-    if not usuario:
-        raise HTTPException(400, "El usuario no puede quedar vacío.")
-    if usuario.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
-        raise HTTPException(400, "Ese usuario está reservado. Elija otro.")
-    ok, motivo = core.actualizar_vendedor(u["vendedor_id"], **campos)
-    if not ok:
-        raise HTTPException(400, motivo or "No se pudo guardar.")
-    return {"ok": True}
-
-
 def _cliente_es_del_vendedor(vid: int, cid: int) -> bool:
     return any(c["id"] == cid for c in core.clientes_de_vendedor(vid))
-
-
-@app.get("/api/vendedor/pagos")
-def vend_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
-                         u: dict = Depends(solo_vendedor)):
-    """Historial de pagos, pero SOLO de los clientes de este vendedor."""
-    vid = u["vendedor_id"]
-    mis_clientes = {c["id"]: (c.get("nombre_negocio") or c.get("usuario") or "—")
-                    for c in core.clientes_de_vendedor(vid)}
-    if cliente_id and cliente_id not in mis_clientes:
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    out = []
-    ids = [cliente_id] if cliente_id else list(mis_clientes.keys())
-    for cid in ids:
-        for p in core.listar_pagos(cid):
-            out.append({
-                "fecha": p.get("fecha_pago", ""), "cliente": mis_clientes.get(cid, "—"),
-                "cliente_id": cid, "monto_fmt": _fmt(p.get("monto", 0)),
-                "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
-            })
-    out.sort(key=lambda x: x["fecha"], reverse=True)
-    return out[:limite]
 
 
 class VendClienteCrearIn(BaseModel):
@@ -2313,67 +2174,6 @@ class VendClienteCrearIn(BaseModel):
     margen: float = 0.0
 
 
-@app.post("/api/vendedor/clientes")
-def vend_crear_cliente(datos: VendClienteCrearIn, u: dict = Depends(solo_vendedor)):
-    usr = datos.usuario.strip()
-    if not usr or not datos.password:
-        raise HTTPException(400, "Usuario y contraseña son obligatorios.")
-    if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
-        raise HTTPException(400, "Ese usuario está reservado.")
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(),
-                             core.pct_total_desde_margen(datos.margen),
-                             nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
-                             pais=datos.pais.strip(), num_locales=datos.num_locales,
-                             num_cajas=datos.num_cajas, limite_locales=datos.num_locales,
-                             limite_cajeros_local=datos.num_cajas, vendedor_id=u["vendedor_id"],
-                             dia_cobro=datos.dia_cobro)
-    if cid is None:
-        raise HTTPException(400, "Ese usuario ya existe.")
-    core.crear_local(cid, "Local Principal", datos.num_cajas)
-    return {"ok": True, "id": cid}
-
-
-@app.post("/api/vendedor/clientes/{cid}/local")
-def vend_crear_local(cid: int, datos: LocalCrearIn, u: dict = Depends(solo_vendedor)):
-    """Agrega un local a un cliente del vendedor. Los cajeros se definen POR LOCAL aquí."""
-    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    if not datos.nombre.strip():
-        raise HTTPException(400, "El local necesita un nombre.")
-    lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3)
-    if not lid:
-        raise HTTPException(400, "No se pudo crear el local.")
-    return {"ok": True, "id": lid}
-
-
-@app.get("/api/vendedor/clientes/{cid}/locales")
-def vend_cliente_locales(cid: int, u: dict = Depends(solo_vendedor)):
-    """Locales del cliente CON sus propios números (apostado, tickets, comisión),
-    igual que el desplegable del escritorio — así el vendedor ve el negocio local
-    por local y no solo el total del cliente."""
-    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    cli = next((c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid), None)
-    pct = float((cli or {}).get("porcentaje", 0) or 0)
-    import sqlite3
-    salida = []
-    try:
-        conn = sqlite3.connect(core.DB_PATH, timeout=15)
-        for l in core.listar_locales(cid):
-            r = conn.execute(
-                "SELECT COALESCE(SUM(monto),0), COUNT(*) FROM tickets "
-                "WHERE cliente_id=? AND local_id=? AND anulado=0", (cid, l["id"])).fetchone()
-            apostado, ntk = (r[0] or 0), (r[1] or 0)
-            comision = apostado * pct / 100.0
-            salida.append({**l, "apostado": apostado, "apostado_fmt": _fmt(apostado),
-                           "tickets": ntk, "comision": comision,
-                           "comision_fmt": _fmt(comision), "porcentaje": pct})
-        conn.close()
-    except Exception:
-        salida = [dict(l) for l in core.listar_locales(cid)]
-    return salida
-
-
 def _local_del_vendedor(vid: int, lid: int):
     """Devuelve (cliente_id, local) si ese local pertenece a un cliente de este
     vendedor. Si no, corta con 403 — un vendedor no toca locales ajenos."""
@@ -2384,62 +2184,8 @@ def _local_del_vendedor(vid: int, lid: int):
     raise HTTPException(403, "Ese local no pertenece a un cliente suyo.")
 
 
-@app.put("/api/vendedor/locales/{lid}")
-def vend_editar_local(lid: int, datos: LocalEditarIn, u: dict = Depends(solo_vendedor)):
-    _local_del_vendedor(u["vendedor_id"], lid)
-    if not datos.nombre.strip():
-        raise HTTPException(400, "El nombre del local no puede quedar vacío.")
-    campos = datos.model_dump()
-    if not campos.get("limite_cajeros"):
-        campos.pop("limite_cajeros", None)
-    core.actualizar_local(lid, **campos)
-    return {"ok": True}
-
-
 class ActivoIn(BaseModel):
     activo: bool
-
-
-@app.post("/api/vendedor/locales/{lid}/activo")
-def vend_local_activo(lid: int, datos: ActivoIn, u: dict = Depends(solo_vendedor)):
-    _local_del_vendedor(u["vendedor_id"], lid)
-    core.set_local_activo(lid, datos.activo)
-    return {"ok": True}
-
-
-@app.post("/api/vendedor/clientes/{cid}/codigo")
-def vend_generar_codigo(cid: int, u: dict = Depends(solo_vendedor)):
-    """DESHABILITADO: el Vendedor ya NO genera códigos de activación (regla de Danny).
-    Los códigos los emite el Superadmin (o el Admin). Se deja la ruta para devolver un
-    mensaje claro en vez de un 404 si alguna versión vieja de la app lo llama."""
-    raise HTTPException(403, "El vendedor no genera códigos de activación.")
-
-
-@app.post("/api/vendedor/clientes/{cid}/pago")
-def vend_pago_cliente(cid: int, datos: PagoIn, u: dict = Depends(solo_vendedor)):
-    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    if datos.monto <= 0:
-        raise HTTPException(400, "El monto debe ser mayor a 0.")
-    core.registrar_pago(cid, datos.monto, periodo=datos.periodo, nota=datos.nota, fecha=datos.fecha or None, medio_pago=datos.medio_pago, registrado_por="vendedor_movil")
-    return {"ok": True}
-
-
-@app.get("/api/vendedor/clientes/{cid}/comisiones")
-def vend_comisiones(cid: int, u: dict = Depends(solo_vendedor)):
-    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    cli = next(c for c in core.clientes_de_vendedor(u["vendedor_id"]) if c["id"] == cid)
-    tickets = [t for t in core.load_tickets(cid) if not t.get("anulado")]
-    apostado = sum(t.get("monto", 0) for t in tickets)
-    pct = cli.get("porcentaje", 0) or 0
-    generado = apostado * pct / 100.0
-    pagos = core.listar_pagos(cid)
-    return {
-        "apostado_fmt": _fmt(apostado), "porcentaje": pct, "generado_fmt": _fmt(generado),
-        "pagos": [{"fecha": p.get("fecha_pago", "")[:10], "medio_pago": p.get("medio_pago", "") or "—",
-                   "monto_fmt": _fmt(p.get("monto", 0)), "nota": p.get("nota", "")} for p in pagos],
-    }
 
 
 class VendClienteEditarIn(BaseModel):
@@ -2452,49 +2198,6 @@ class VendClienteEditarIn(BaseModel):
     contacto: Optional[str] = None
     limite_locales: Optional[int] = None
     limite_cajeros_local: Optional[int] = None
-
-
-@app.put("/api/vendedor/clientes/{cid}")
-def vend_editar_cliente(cid: int, datos: VendClienteEditarIn, u: dict = Depends(solo_vendedor)):
-    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
-    # El margen se traduce al total ANTES de guardar: en la base vive el porcentaje
-    # que paga el cliente, nunca el margen suelto.
-    if "margen" in campos:
-        campos["porcentaje"] = core.pct_total_desde_margen(campos.pop("margen"))
-    ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
-    if not ok:
-        raise HTTPException(400, mot or "No se pudo actualizar.")
-    return {"ok": True}
-
-
-# A PROPÓSITO no existe un endpoint para que el vendedor (ni el superadmin) le
-# cambie la clave a un cliente ya entregado — es un riesgo de seguridad (pedido
-# explícito de Danny). Para eso está el flujo de "olvidé mi clave" → solicitud →
-# el cliente la recibe.
-
-
-@app.post("/api/vendedor/clientes/{cid}/habilitado")
-def vend_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_vendedor)):
-    if not _cliente_es_del_vendedor(u["vendedor_id"], cid):
-        raise HTTPException(403, "Ese cliente no le pertenece.")
-    core.set_cliente_habilitado(cid, datos.habilitado)
-    return {"ok": True}
-
-
-@app.post("/api/vendedor/clave")
-def vend_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_vendedor)):
-    import sqlite3
-    conn = sqlite3.connect(core.DB_PATH, timeout=15)
-    row = conn.execute("SELECT password FROM vendedores WHERE id=?", (u["vendedor_id"],)).fetchone()
-    conn.close()
-    if not row or not core._verificar_password(datos.actual, row[0]):
-        raise HTTPException(400, "Contraseña actual incorrecta.")
-    if len(datos.nueva) < 4:
-        raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
-    core.actualizar_vendedor(u["vendedor_id"], password=datos.nueva)
-    return {"ok": True}
 
 
 # ── ADMIN (jerarquía: ve su cartera = sus clientes + los de sus vendedores) ────
@@ -2537,16 +2240,14 @@ def admin_resumen(periodo: str = "total", u: dict = Depends(solo_admin)):
 
 @app.get("/api/admin/cartera")
 def admin_cartera(u: dict = Depends(solo_admin)):
-    """Lo mismo que ve el Admin en la computadora: sus vendedores (con cuántos
-    clientes tiene cada uno) y todos los clientes de su cartera con su deuda en vivo."""
+    """Lo mismo que ve el Admin en la computadora: los clientes de su cartera con
+    su deuda en vivo.
+
+    `vendedores` va siempre vacía: el Admin ya no tiene a nadie debajo. Se deja la
+    clave para no romper una pantalla vieja que todavía la lea."""
     aid = u["admin_id"]
-    vends = core.vendedores_de_admin(aid)
     clientes = core.clientes_visibles("admin", aid)
     vend_out = []
-    for v in vends:
-        nc = len([c for c in clientes if c.get("vendedor_id") == v["id"]])
-        vend_out.append({"id": v["id"], "nombre": v.get("nombre") or v["usuario"],
-                         "usuario": v["usuario"], "n_clientes": nc})
     cli_out = []
     for c in sorted(clientes, key=lambda x: (x.get("nombre_negocio") or x.get("usuario") or "").lower()):
         try: deuda = core.calcular_deuda_cliente(c["id"])
@@ -2555,8 +2256,6 @@ def admin_cartera(u: dict = Depends(solo_admin)):
             "id": c["id"],
             "nombre": c.get("nombre_negocio") or c.get("usuario") or "—",
             "deuda": deuda, "deuda_fmt": _fmt(deuda),
-            "vendedor_id": c.get("vendedor_id"),
-            "directo": not c.get("vendedor_id"),   # cliente directo del admin (sin vendedor)
         })
     return {"vendedores": vend_out, "clientes": cli_out}
 
@@ -2618,19 +2317,6 @@ def admin_entregas(u: dict = Depends(solo_admin)):
             mis_pagos.append(base)
     return {"por_confirmar": por_confirmar, "historial_vendedores": historial_vendedores,
             "mis_pagos": mis_pagos}
-
-
-@app.post("/api/admin/entregas/{eid}/confirmar")
-def admin_confirmar_entrega(eid: int, datos: ConfirmarEntregaIn, u: dict = Depends(solo_admin)):
-    """El Admin confirma (o rechaza) el pago que le reportó UNO DE SUS vendedores."""
-    aid = u["admin_id"]
-    mis_vends = {v["id"] for v in core.vendedores_de_admin(aid)}
-    e = next((x for x in core.listar_entregas() if x["id"] == eid), None)
-    if not e or e["vendedor_id"] not in mis_vends:
-        raise HTTPException(403, "Esa entrega no es de tu equipo.")
-    if not core.confirmar_entrega(eid, datos.confirmada):
-        raise HTTPException(400, "No se pudo actualizar la entrega.")
-    return {"ok": True}
 
 
 @app.post("/api/admin/entregas_declarar")
@@ -2698,7 +2384,7 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
     out["num_locales"] = len(core.listar_locales(cid))   # contado, no escrito a mano
-    out["directo"] = not cli.get("vendedor_id")
+    out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
     return out
 
 
@@ -2788,29 +2474,6 @@ def admin_regenerar_codigo_local(lid: int, u: dict = Depends(solo_admin)):
     return {"ok": True, "codigo": core.generar_codigo_local(lid)}
 
 
-@app.post("/api/admin/vendedores")
-def admin_crear_vendedor(datos: VendedorCrearIn, u: dict = Depends(solo_admin)):
-    """El Admin crea vendedores de SU equipo (nunca otros Admin: se fuerza el tipo)."""
-    tipo = datos.tipo if datos.tipo in ("beacon", "vendedor") else "vendedor"
-    if tipo == "vendedor" and not datos.password:
-        raise HTTPException(400, "Un vendedor con acceso necesita una contraseña.")
-    vid = core.crear_vendedor(datos.usuario.strip(), datos.password, nombre=datos.nombre.strip(),
-                              apellido=datos.apellido.strip(), email=datos.email.strip(),
-                              telefono=datos.telefono.strip(), pais=datos.pais.strip(),
-                              porcentaje=datos.porcentaje, tipo=tipo, admin_id=u["admin_id"])
-    if vid is None:
-        raise HTTPException(400, "Ese usuario ya existe.")
-    return {"ok": True, "id": vid}
-
-
-@app.post("/api/admin/vendedores/{vid}/habilitado")
-def admin_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(solo_admin)):
-    if not any(v["id"] == vid for v in core.vendedores_de_admin(u["admin_id"])):
-        raise HTTPException(403, "Ese vendedor no es de tu equipo.")
-    core.set_vendedor_habilitado(vid, datos.habilitado)
-    return {"ok": True}
-
-
 # ── Frontend estático (la app web en sí) ──────────────────────────────────────
 _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2862,9 +2525,7 @@ def admin_cobranza(u: dict = Depends(solo_admin)):
         if d["cliente_id"] not in mios:
             continue
         f = _fila_desglose(d, mios[d["cliente_id"]])
-        f["vendedor"] = (core._nombre_vendedor(d["vendedor_id"])
-                         if d["vendedor_id"] else "Cliente directo tuyo")
-        f["vendedor_id"] = d["vendedor_id"]
+        f["vendedor"] = "Cliente de tu cartera"
         filas.append(f)
     filas.sort(key=lambda x: x["debe"], reverse=True)
     ds = [d for d in core.desglose_clientes() if d["cliente_id"] in mios]
@@ -2958,25 +2619,6 @@ class AdminVendedorEditarIn(BaseModel):
     email: Optional[str] = None
     telefono: Optional[str] = None
     password: Optional[str] = None
-
-
-@app.get("/api/admin/vendedores/{vid}")
-def admin_ficha_vendedor(vid: int, u: dict = Depends(solo_admin)):
-    if not _vendedor_es_mio(u["admin_id"], vid):
-        raise HTTPException(403, "Ese vendedor no es de su equipo.")
-    return _ficha_vendedor(vid)
-
-
-@app.put("/api/admin/vendedores/{vid}")
-def admin_editar_vendedor(vid: int, datos: AdminVendedorEditarIn,
-                          u: dict = Depends(solo_admin)):
-    if not _vendedor_es_mio(u["admin_id"], vid):
-        raise HTTPException(403, "Ese vendedor no es de su equipo.")
-    campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
-    ok, mot = core.actualizar_vendedor(vid, **campos) if campos else (True, "")
-    if not ok:
-        raise HTTPException(400, mot or "No se pudo actualizar.")
-    return {"ok": True}
 
 
 # A PROPÓSITO no hay /api/admin/vendedores/{vid}/eliminar ni forma de mover un
@@ -3125,10 +2767,6 @@ def admin_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_admin)):
     return _pdf_cierre_de_cliente(cid, dia)
 
 
-# A PROPÓSITO no hay /api/vendedor/.../cierre.pdf: el cierre de caja es de la
-# operación del negocio y el vendedor no la maneja.
-
-
 # ── Conectar Telegram ─────────────────────────────────────────────────────────
 # Mismo auto-servicio que en la computadora: se abre el bot, se pulsa START y el
 # programa captura el chat. Sirve para el Vendedor, el Admin y el Dueño — antes
@@ -3191,11 +2829,7 @@ def sa_destinos(u: dict = Depends(solo_superadmin)):
     return {
         "admins": [{"id": a["id"], "nombre": core._nombre_vendedor(a["id"])}
                    for a in core.listar_admins()],
-        "vendedores": [{"id": v["id"], "nombre": core._nombre_vendedor(v["id"]),
-                        "admin": (core._nombre_vendedor(v["admin_id"])
-                                  if v.get("admin_id") else "directo del superadmin")}
-                       for v in core.listar_vendedores()
-                       if (v.get("tipo") or "") != "admin"],
+        "vendedores": [],   # el rol ya no existe; la clave queda para no romper nada
     }
 
 
@@ -3205,16 +2839,16 @@ def sa_transferir_cliente(cid: int, datos: TransferirClienteIn,
     """Mueve un cliente de responsable. SOLO el superadmin — el candado real está
     en el núcleo (`_exigir_superadmin`), no acá.
 
-    Se manda `vendedor_id` para cambiarlo de vendedor, o `admin_id` para moverlo
-    entre Admins. Un cliente con vendedor no se mueve de Admin por su cuenta: va
-    donde vaya su vendedor, y el núcleo lo explica si se intenta.
+    Se manda `admin_id` con el Admin destino, o `admin_id: null` para dejarlo
+    directo del superadmin.
+
+    Antes había una segunda vía por `vendedor_id`, y con las dos claves en nulo
+    la condición se iba por ahí: pedir «directo del superadmin» terminaba en
+    "El cliente ya está con ese vendedor" y el cliente se quedaba donde estaba.
+    Sin el rol Vendedor no hay más que un camino, así que se fue el enredo.
     """
     try:
-        if datos.vendedor_id is not None or datos.admin_id is None:
-            ok, mot = core.transferir_cliente_a_vendedor(
-                cid, datos.vendedor_id, rol="superadmin")
-        else:
-            ok, mot = core.transferir_cliente(cid, datos.admin_id, rol="superadmin")
+        ok, mot = core.transferir_cliente(cid, datos.admin_id, rol="superadmin")
     except core.PermisoDenegado as e:
         raise HTTPException(403, str(e))
     if not ok:

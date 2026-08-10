@@ -1058,7 +1058,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 # Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
 # (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
-ESQUEMA_VERSION = 1
+ESQUEMA_VERSION = 2   # 2: soltar los clientes que colgaban de un vendedor borrado
 
 
 def init_db():
@@ -1540,6 +1540,20 @@ def init_db():
 
     # (La antigua "bolsa de PINs" global quedó obsoleta: ahora el PIN se genera
     #  ÚNICO POR CAJA y por día en _generar_pin_caja — sin límite global de 9999.)
+
+    # Clientes que apuntan a un vendedor que ya no existe. Al eliminarse el rol
+    # Vendedor, sus filas se borraron pero los clientes conservaron el número:
+    # quedaban colgando de nadie, no aparecían en la cartera de ningún Admin y
+    # sus comisiones no se le sumaban a nadie. Se los deja como corresponde: del
+    # Admin que tuvieran, y si no tenían, directos del superadmin.
+    try:
+        conn.execute(
+            "UPDATE clientes SET vendedor_id=NULL "
+            "WHERE vendedor_id IS NOT NULL "
+            "  AND vendedor_id NOT IN (SELECT id FROM vendedores)")
+    except Exception:
+        pass
+
     # Queda sellada la versión: el próximo arranque ve que está al día y no
     # vuelve a escribir nada.
     try:
@@ -17292,8 +17306,10 @@ class SuperAdminApp:
         # versiones, no una regla.
         if not self.es_admin:
             _tb("⚙ Config", "#475569", self._config_superadmin).pack(side="right", padx=6)
-        _tb(("🤝 Mis vendedores" if self.es_admin else "👥 Equipo"), "#047857",
-            self._gestionar_vendedores).pack(side="right", padx=6)
+        # Solo el superadmin: su equipo son los Admins. El Admin ya no tiene equipo
+        # debajo —el rol Vendedor no existe—, así que el botón le sobraba.
+        if not self.es_admin:
+            _tb("👥 Admins", "#047857", self._gestionar_vendedores).pack(side="right", padx=6)
         # Hub de dinero: reportar/confirmar pagos y ver TODO el historial. El superadmin
         # solo confirma y controla (no le reporta pago a nadie); el admin además reporta al super.
         _tb("💰 Pagos", "#0EA5E9", self._ventana_pagos).pack(side="right", padx=6)
@@ -17338,7 +17354,7 @@ class SuperAdminApp:
         RoundedButton(busq, text="✕", bg="#334155", fg="white", app_bg="#1E293B",
                   padx=9, pady=3, cursor="hand2",
                   command=lambda: self.var_busqueda.set("")).pack(side="left", padx=6)
-        tk.Label(busq, text="por local, negocio, nombre, vendedor o admin", bg="#1E293B", fg="#64748B",
+        tk.Label(busq, text="por local, negocio, nombre o admin", bg="#1E293B", fg="#64748B",
                  font=("Segoe UI", 9)).pack(side="left", padx=8)
 
         # Columnas fijas (minsize en px) compartidas por cabecera y filas → alinean.
@@ -17348,9 +17364,12 @@ class SuperAdminApp:
         # Los anchos están medidos para que TODO entre en 1280 px, que es la
         # pantalla más chica en la que se usa. Antes sumaban 1345 y la última
         # columna de botones se salía por la derecha.
-        self.COLS = ([("NEGOCIO", 160), ("USUARIO", 90)]
-                     + ([] if self.es_admin else [("ADMIN", 100)])
-                     + [("VENDEDOR", 105), ("TICKETS", 55), ("APOSTADO", 100),
+        # Se quitó la columna VENDEDOR: ese rol ya no existe, así que todos los
+        # clientes decían "Directo". Sus 105 px se reparten en NEGOCIO y ADMIN,
+        # que son los que de verdad se leen.
+        self.COLS = ([("NEGOCIO", 200), ("USUARIO", 110)]
+                     + ([] if self.es_admin else [("ADMIN", 140)])
+                     + [("TICKETS", 55), ("APOSTADO", 100),
                         ("TU COMISIÓN", 100), ("ESTADO", 110), ("ACCIONES", 360)])
         # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
         # renumerar a mano todas las celdas (que es como se desalineó antes).
@@ -18052,16 +18071,13 @@ class SuperAdminApp:
         for _w in (c0, *c0.winfo_children()):
             _w.bind("<Button-1>", lambda e, c=cid: self._toggle_expand(c))
         cel(1, cli.get("usuario") or "-", "#CBD5E1")
-        # De qué vendedor es cada cliente, a la vista en la lista principal: antes
+        # De qué Admin es cada cliente, a la vista en la lista principal: antes
         # había que abrir la ficha o irse a Cobranza para saberlo.
-        _vid = cli.get("vendedor_id")
         if "ADMIN" in self.COL:
             _aid = cli.get("admin_id")
             cel(self.COL["ADMIN"],
-                (_acortar(_nombre_vendedor(_aid), 13) if _aid else "—"),
-                ("#FCA5A5" if _aid else "#475569"))
-        cel(self.COL["VENDEDOR"], (_acortar(_nombre_vendedor(_vid), 14) if _vid else "Directo"),
-            ("#C4B5FD" if _vid else "#64748B"))
+                (_acortar(_nombre_vendedor(_aid), 18) if _aid else "Directo tuyo"),
+                ("#FCA5A5" if _aid else "#64748B"))
         # El % ya no está por fila: es FIJO (0,45%) y se muestra una sola vez
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
         cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono)
@@ -18947,28 +18963,18 @@ class SuperAdminApp:
                   command=lambda: (self._actualizar_campana_sa(), win.destroy())
                   ).pack(fill="x", padx=10, pady=(0, 10))
 
-    def _equipo_exp(self):
-        if not hasattr(self, "_equipo_expandidos"):
-            self._equipo_expandidos = set()
-        return self._equipo_expandidos
 
-    def _toggle_equipo(self, vid):
-        s = self._equipo_exp()
-        s.discard(vid) if vid in s else s.add(vid)
-        if getattr(self, "_vend_recargar", None):
-            try: self._vend_recargar()
-            except Exception: pass
 
     def _gestionar_vendedores(self):
         from tkinter import messagebox
-        win = tk.Toplevel(self.root); win.title("Equipo" if not self.es_admin else "Mis vendedores")
+        win = tk.Toplevel(self.root); win.title("Admins")
         win.configure(bg="#0F172A"); win.geometry("760x560")
         _maximizar_ventana(win)
-        tk.Label(win, text=("MIS VENDEDORES" if self.es_admin else "MI EQUIPO"),
+        tk.Label(win, text="MIS ADMINS",
                  bg=COLOR_AZUL, fg="white", font=self.f_sub, pady=8).pack(fill="x")
         # Crear miembros nuevos vive en el botón «➕ Agregar» de arriba (un solo lugar para
         # dar de alta cualquier perfil). Esta ventana es solo para administrarlos.
-        tk.Label(win, text=("Para agregar un miembro nuevo usa el botón «➕ Agregar» de arriba."),
+        tk.Label(win, text=("Para agregar un Admin nuevo usa el botón «➕ Agregar» de arriba."),
                  bg="#0F172A", fg="#64748B", font=("Segoe UI", 9)).pack(fill="x", padx=12, pady=(8, 4))
         # Cerrar SIEMPRE al fondo (se empaqueta ANTES del cuerpo para que quede fijo abajo).
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
@@ -18987,44 +18993,36 @@ class SuperAdminApp:
         def _eliminar(vid, nombre):
             from tkinter import messagebox
             nclientes = len(clientes_de_vendedor(vid))
-            msg = f"¿Eliminar al vendedor «{nombre}»?"
+            msg = f"¿Eliminar al Admin «{nombre}»?"
             if nclientes:
-                msg += (f"\n\nTiene {nclientes} cliente(s): quedarán SIN vendedor, así que el 100% "
-                        f"de su comisión pasará a StableTrack. No se puede deshacer.")
-            if not messagebox.askyesno("Eliminar miembro", msg, parent=win):
+                msg += (f"\n\nTiene {nclientes} cliente(s): pasarán a ser directos tuyos, así que "
+                        f"el 100% de su comisión te quedará a vos. No se puede deshacer.")
+            if not messagebox.askyesno("Eliminar Admin", msg, parent=win):
                 return
-            if not self._pedir_clave("eliminar este miembro"):   # eliminar es permanente
+            if not self._pedir_clave("eliminar este Admin"):   # eliminar es permanente
                 return
             eliminar_vendedor(vid); _recargar()
 
         def _card(v, indent=False, expandable=False, alt=False):
-            """Tarjeta de UN miembro. `indent`=True para los vendedores que cuelgan de un
-            admin (van sangrados debajo). `expandable`=True para admins (flecha para ver
-            sus vendedores). `alt`=True pinta el fondo alterno (rayado tipo zebra)."""
+            """Tarjeta de UN Admin. `alt`=True pinta el fondo alterno (rayado tipo zebra).
+            `indent` y `expandable` servían para colgar los vendedores de cada admin;
+            sin ese rol la lista es plana y quedan en falso."""
             vid = v["id"]; hab = bool(v["habilitado"])
             tipo = (v.get("tipo") or "beacon")
             nombre = v.get('nombre') or v['usuario']
-            _badge = {"admin": "ADMIN", "vendedor": "VENDEDOR",
-                      "beacon": "BEACON (sin acceso)"}.get(tipo, tipo.upper())
-            _bcol = {"admin": "#C7D2FE", "vendedor": "#93C5FD"}.get(tipo, "#94A3B8")
+            _badge = {"admin": "ADMIN", "beacon": "BEACON (sin acceso)"}.get(tipo, tipo.upper())
+            _bcol = {"admin": "#C7D2FE"}.get(tipo, "#94A3B8")
             try:
                 if tipo == "admin":
                     _ca = cuenta_de("admin", vid)
                     _prod = sum(desglose_cliente(c["id"], c)["generado"]
                                 for c in clientes_visibles("admin", vid))
-                    _resumen = (f"Equipo produjo {formato_monto(_prod)}  ·  "
-                                f"debe al Superadmin {formato_monto(_ca['debo'])}")
-                elif tipo == "vendedor":
-                    _cv = cuenta_vendedor(vid)
-                    _resumen = (f"Produjo {formato_monto(_cv['generado_total'])}  ·  "
-                                f"debe entregar {formato_monto(_cv['debe_entregar'])}")
+                    _resumen = (f"Su cartera produjo {formato_monto(_prod)}  ·  "
+                                f"te debe {formato_monto(_ca['debo'])}")
                 else:
                     _resumen = ""
             except Exception:
                 _resumen = ""
-            # Los vendedores de un admin: banda de ANCHO COMPLETO (hasta el borde) con
-            # fondo MÁS CLARO y el contenido sangrado a la derecha, para que se vea de un
-            # vistazo que cuelgan del admin de arriba.
             if indent:
                 _bg = ("#2A3B57" if alt else "#22314A") if hab else "#4A2230"
                 _pl = 40
@@ -19038,17 +19036,8 @@ class SuperAdminApp:
             f = tk.Frame(lista, bg=_bg)
             f.pack(fill="x", pady=(0, 1))
             top = tk.Frame(f, bg=_bg); top.pack(fill="x", padx=(_pl, 12), pady=(9, 0))
-            if expandable:
-                _abierto = vid in self._equipo_exp()
-                _fl = tk.Label(top, text=("▾" if _abierto else "▸"), bg=f["bg"], fg="#C7D2FE",
-                               font=("Segoe UI", 12, "bold"), cursor="hand2")
-                _fl.pack(side="left", padx=(0, 6))
-                _fl.bind("<Button-1>", lambda e, i=vid: self._toggle_equipo(i))
-            _nm = tk.Label(top, text=nombre, bg=f["bg"], fg="white", font=("Segoe UI", 14, "bold"),
-                           anchor="w", cursor=("hand2" if expandable else "arrow"))
-            _nm.pack(side="left")
-            if expandable:
-                _nm.bind("<Button-1>", lambda e, i=vid: self._toggle_equipo(i))
+            tk.Label(top, text=nombre, bg=f["bg"], fg="white", font=("Segoe UI", 14, "bold"),
+                     anchor="w").pack(side="left")
             tk.Label(top, text=_badge, bg=f["bg"], fg=_bcol,
                      font=("Segoe UI", 9, "bold")).pack(side="left", padx=(10, 0))
             tk.Label(top, text=("● HABILITADO" if hab else "● DESACTIVADO"), bg=f["bg"],
@@ -19081,43 +19070,16 @@ class SuperAdminApp:
         def _recargar():
             for w in lista.winfo_children():
                 w.destroy()
-            if self.es_admin:
-                # El Admin ve SOLO sus vendedores (no hay sub-admins): lista plana.
-                vends = vendedores_de_admin(self.actor_id)
-                if not vends:
-                    tk.Label(lista, text="Aún no tienes vendedores. Crea uno con «➕ Agregar» arriba.",
-                             bg="#0F172A", fg="#64748B", font=self.f_norm).pack(anchor="w", padx=12, pady=12)
-                    return
-                for i, v in enumerate(vends):
-                    _card(v, indent=False, expandable=False, alt=(i % 2 == 1))
-                return
-            # SUPERADMIN: primero los ADMIN (expandibles → sus vendedores debajo), luego
-            # los vendedores directos (sin admin) y beacons.
-            todos = listar_vendedores()
-            admins = [v for v in todos if (v.get("tipo") or "") == "admin"]
-            directos = [v for v in todos
-                        if (v.get("tipo") or "") != "admin" and not v.get("admin_id")]
-            if not admins and not directos:
-                tk.Label(lista, text="Aún no hay miembros. Crea uno con «➕ Agregar» arriba.",
+            # Lista plana de Admins. Antes cada Admin tenía una flecha para desplegar
+            # SUS vendedores debajo; ese rol ya no existe, así que no hay nada que
+            # desplegar y la jerarquía es de un solo nivel: superadmin → admins.
+            admins = listar_admins()
+            if not admins:
+                tk.Label(lista, text="Aún no hay Admins. Crea uno con «➕ Agregar» arriba.",
                          bg="#0F172A", fg="#64748B", font=self.f_norm).pack(anchor="w", padx=12, pady=12)
                 return
-            for a in admins:
-                _card(a, indent=False, expandable=True)
-                if a["id"] in self._equipo_exp():
-                    sus = [v for v in todos
-                           if v.get("admin_id") == a["id"] and (v.get("tipo") or "") != "admin"]
-                    if not sus:
-                        tk.Label(lista, text="            (este admin aún no tiene vendedores)",
-                                 bg="#0F172A", fg="#64748B", font=("Segoe UI", 9, "italic")
-                                 ).pack(anchor="w", padx=30, pady=(2, 4))
-                    for i, v in enumerate(sus):
-                        _card(v, indent=True, expandable=False, alt=(i % 2 == 1))
-            if directos:
-                # Para el superadmin, un vendedor sin admin es SUYO (él es su admin).
-                tk.Label(lista, text="MIS VENDEDORES", bg="#0F172A", fg="#93C5FD",
-                         font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=8, pady=(14, 2))
-                for i, v in enumerate(directos):
-                    _card(v, indent=False, expandable=False, alt=(i % 2 == 1))
+            for i, a in enumerate(admins):
+                _card(a, indent=False, expandable=False, alt=(i % 2 == 1))
         self._vend_recargar = _recargar
         _recargar()   # el botón Cerrar ya está fijo abajo (arriba en el código)
 
@@ -19126,10 +19088,9 @@ class SuperAdminApp:
         v = next((x for x in listar_vendedores() if x["id"] == vid), None)
         if not v:
             return
-        # Título genérico: la misma ficha sirve para un Admin o un Vendedor.
-        dlg = tk.Toplevel(self.root); dlg.title("Editar miembro del equipo")
+        dlg = tk.Toplevel(self.root); dlg.title("Editar Admin")
         dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
-        tk.Label(dlg, text="EDITAR MIEMBRO DEL EQUIPO", bg=COLOR_AZUL, fg="white",
+        tk.Label(dlg, text="EDITAR ADMIN", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=8).pack(fill="x")
         frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=12); frm.pack()
         campos = [("Nombre", "nombre"), ("Apellido", "apellido"),
@@ -19152,34 +19113,13 @@ class SuperAdminApp:
             if getattr(self, "_vend_recargar", None):
                 try: self._vend_recargar()
                 except Exception: pass
-            messagebox.showinfo("Guardado", "Miembro del equipo actualizado.", parent=parent)
+            messagebox.showinfo("Guardado", "Admin actualizado.", parent=parent)
         RoundedButton(dlg, text="GUARDAR", bg=COLOR_VERDE, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=_guardar
                   ).pack(fill="x", padx=24, pady=(6, 6))
-        # Cambio de ROL: SOLO el superadmin y SOLO sobre un VENDEDOR (no un Admin).
-        # Puede ascenderlo a Admin, o moverlo de un Admin a otro / dejarlo directo.
-        if not self.es_admin and v.get("tipo") != "admin":
-            def _a_admin():
-                if not messagebox.askyesno("Convertir en Admin",
-                        f"¿Convertir a «{v.get('nombre') or v.get('usuario')}» en Admin?\n\n"
-                        "Se lleva TODA su cartera (sus clientes) y pasa a colgar directamente "
-                        "del superadmin. Podrá gestionar su propia red.", parent=dlg):
-                    return
-                ok, mot = convertir_a_admin(vid, rol=self.rol)
-                if not ok:
-                    messagebox.showerror("Convertir", mot, parent=dlg); return
-                dlg.destroy()
-                if getattr(self, "_vend_recargar", None):
-                    try: self._vend_recargar()
-                    except Exception: pass
-                messagebox.showinfo("Listo", "Ahora es Admin.", parent=parent)
-            RoundedButton(dlg, text="🔼 Convertir en Admin", bg="#7C3AED", fg="white",
-                      font=self.f_norm, pady=6, cursor="hand2", command=_a_admin
-                      ).pack(fill="x", padx=24, pady=(2, 2))
-            RoundedButton(dlg, text="🔀 Reasignar admin", bg="#0EA5E9", fg="white",
-                      font=self.f_norm, pady=6, cursor="hand2",
-                      command=lambda: self._reasignar_vendedor(vid, v, dlg, parent)
-                      ).pack(fill="x", padx=24, pady=(2, 6))
+        # Acá vivían «Convertir en Admin» y «Reasignar admin»: los dos actuaban sobre
+        # un VENDEDOR (ascenderlo, o moverlo de un Admin a otro). Sin ese rol no hay
+        # a quién ascender ni de dónde moverlo — un Admin ya cuelga del superadmin.
         RoundedButton(dlg, text="Cancelar", bg="#334155", fg="white",
                   font=self.f_norm, pady=6, cursor="hand2", command=dlg.destroy
                   ).pack(fill="x", padx=24, pady=(4, 14))
@@ -19228,23 +19168,14 @@ class SuperAdminApp:
                 f"Cuenta como {d['origen']} en {d['admin']} (posición {d['posicion']}).",
                 parent=self.root)
 
-        RoundedButton(cont, text="Directo del superadmin (sin vendedor)", bg="#334155",
+        # Sacarlo de su Admin = dejarlo sin Admin. Antes esto llamaba a la vía del
+        # vendedor con destino nulo y, al no tener vendedor, contestaba "ya está
+        # con ese vendedor" y no movía nada.
+        RoundedButton(cont, text="Directo del superadmin", bg="#334155",
                   fg="white", font=self.f_norm, pady=7, cursor="hand2",
-                  command=lambda: _hecho(*transferir_cliente_a_vendedor(cid, None, rol=self.rol))
+                  command=lambda: _hecho(*transferir_cliente(cid, None, rol=self.rol))
                   ).pack(fill="x", pady=3)
-        tk.Label(cont, text="Pasarlo a un VENDEDOR", bg="#0F172A", fg="#93C5FD",
-                 font=self.f_norm, anchor="w").pack(fill="x", pady=(10, 2))
-        for v in listar_vendedores():
-            if (v.get("tipo") or "") == "admin":
-                continue
-            de_quien = (_nombre_vendedor(v["admin_id"]) if v.get("admin_id")
-                        else "directo del superadmin")
-            RoundedButton(cont, text=f"🤝 {_nombre_vendedor(v['id'])}  ({de_quien})",
-                      bg="#1D4ED8", fg="white", font=self.f_norm, pady=7, cursor="hand2",
-                      command=lambda vid=v["id"]: _hecho(
-                          *transferir_cliente_a_vendedor(cid, vid, rol=self.rol))
-                      ).pack(fill="x", pady=3)
-        tk.Label(cont, text="O ponerlo como cliente DIRECTO de un Admin", bg="#0F172A",
+        tk.Label(cont, text="O ponerlo como cliente de un Admin", bg="#0F172A",
                  fg="#93C5FD", font=self.f_norm, anchor="w").pack(fill="x", pady=(10, 2))
         for a in listar_admins():
             RoundedButton(cont, text=f"🛡 {_nombre_vendedor(a['id'])}", bg="#3730A3",
@@ -19256,130 +19187,69 @@ class SuperAdminApp:
                   pady=7, cursor="hand2", command=win.destroy
                   ).pack(fill="x", padx=16, pady=(4, 12))
 
-    def _reasignar_vendedor(self, vid, v, dlg_padre, parent):
-        """Picker de destino para mover un vendedor: directo del superadmin o a un
-        Admin. Se lleva a todos sus clientes (transferir_vendedor renumera las carteras)."""
-        from tkinter import messagebox
-        win = tk.Toplevel(self.root); win.title("Reasignar admin")
-        win.configure(bg="#0F172A"); win.grab_set(); win.resizable(False, False)
-        tk.Label(win, text="MOVER A…", bg=COLOR_AZUL, fg="white", font=self.f_sub, pady=8).pack(fill="x")
-        tk.Label(win, text=f"«{v.get('nombre') or v.get('usuario')}» se lleva a todos sus clientes.",
-                 bg="#0F172A", fg="#94A3B8", font=self.f_norm, wraplength=320,
-                 justify="left").pack(padx=20, pady=(10, 6))
-        cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=16, pady=6)
-        def _mover(admin_id):
-            ok, mot = transferir_vendedor(vid, admin_id, rol=self.rol)
-            if not ok:
-                messagebox.showerror("Reasignar", mot, parent=win); return
-            win.destroy()
-            try: dlg_padre.destroy()
-            except Exception: pass
-            if getattr(self, "_vend_recargar", None):
-                try: self._vend_recargar()
-                except Exception: pass
-            messagebox.showinfo("Listo", "Vendedor reasignado.", parent=parent)
-        RoundedButton(cont, text="Directo del superadmin", bg="#334155", fg="white",
-                  font=self.f_norm, pady=7, cursor="hand2",
-                  command=lambda: _mover(None)).pack(fill="x", pady=3)
-        for a in listar_admins():
-            RoundedButton(cont, text=f"🛡 {a.get('nombre') or a.get('usuario')}", bg="#3730A3",
-                      fg="white", font=self.f_norm, pady=7, cursor="hand2",
-                      command=lambda aid=a['id']: _mover(aid)).pack(fill="x", pady=3)
-        RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white", font=self.f_sub, pady=7,
-                  cursor="hand2", command=win.destroy).pack(fill="x", padx=16, pady=(4, 12))
 
     def _crear_vendedor(self, parent, tipo_fijo=None):
-        """Alta de un perfil con acceso (vendedor o admin). El tipo ya viene elegido
-        desde el botón «Agregar» (`tipo_fijo`), así que no se muestran radios. Un Admin
-        solo puede crear vendedores."""
+        """Alta de un Admin. Solo llega acá el superadmin: el botón «Agregar» no le
+        ofrece esta opción a un Admin, y de todas formas abajo hay un candado.
+
+        Antes esta misma pantalla servía para crear un Vendedor o un Admin, y por eso
+        tenía un tipo variable y un campo de comisión propia. Con el Vendedor fuera y
+        la comisión fija en 0,55%, no queda nada que elegir."""
         from tkinter import messagebox
-        if self.es_admin:
-            tipo_fijo = "vendedor"          # candado: el Admin nunca crea otro Admin
-        _tipo_ini = tipo_fijo or "vendedor"
-        _rotulo = "ADMIN" if _tipo_ini == "admin" else "VENDEDOR"
-        dlg = tk.Toplevel(self.root); dlg.title(f"Nuevo {_rotulo.lower()}")
+        if self.es_admin:                   # candado: el Admin nunca crea otro Admin
+            messagebox.showerror("Agregar", "Solo el Superadmin puede crear Admins.",
+                                 parent=parent)
+            return
+        dlg = tk.Toplevel(self.root); dlg.title("Nuevo admin")
         dlg.withdraw()
         dlg.configure(bg="#0F172A"); dlg.resizable(False, False)
         dlg.transient(self.root)            # que no se esconda detrás de la ventana principal
-        tk.Label(dlg, text=f"NUEVO {_rotulo}", bg=COLOR_AZUL, fg="white", font=self.f_sub,
+        tk.Label(dlg, text="NUEVO ADMIN", bg=COLOR_AZUL, fg="white", font=self.f_sub,
                  pady=8).pack(fill="x")
 
-        tipo_var = tk.StringVar(value=_tipo_ini)
-        # Con el botón «Agregar» el tipo ya viene elegido: solo mostramos una descripción.
-        if _tipo_ini == "admin":
-            _desc = ("Entra con usuario y clave. Ve su cartera: sus clientes directos "
-                     "+ los de SUS vendedores. Tiene casi los mismos poderes que tú.")
-        elif self.es_admin:
-            _desc = ("Entra con usuario y clave y ve solo sus clientes. "
-                     "Queda vinculado a TU cartera.")
-        else:
-            _desc = "Entra con usuario y clave y ve solo sus propios clientes."
-        tk.Label(dlg, text=_desc, bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9),
+        tk.Label(dlg, text=("Entra con usuario y clave y ve su cartera: los clientes que "
+                            "le asignes. Tiene casi los mismos poderes que tú, pero no "
+                            "puede eliminar clientes ni crear otros Admin."),
+                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9),
                  anchor="w", wraplength=430, justify="left").pack(fill="x", padx=20, pady=(10, 0))
 
         frm = tk.Frame(dlg, bg="#0F172A", padx=20, pady=10); frm.pack()
         vs = {}
-        for i, (lbl, key, dflt) in enumerate([
-            ("Nombre:", "nombre", ""), ("Apellido:", "apellido", ""),
-            ("País:", "pais", ""), ("Email:", "email", ""),
-            ("Teléfono:", "telefono", ""), ("Usuario:", "usuario", ""),
-            ("% comisión def.:", "porcentaje", "0.45")]):
+        for i, (lbl, key) in enumerate([
+            ("Nombre:", "nombre"), ("Apellido:", "apellido"),
+            ("País:", "pais"), ("Email:", "email"),
+            ("Teléfono:", "telefono"), ("Usuario:", "usuario")]):
             tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", anchor="e", width=18,
                      font=self.f_norm).grid(row=i, column=0, sticky="e", pady=3, padx=(0, 6))
-            v = tk.StringVar(value=dflt); vs[key] = v
+            v = tk.StringVar(); vs[key] = v
             tk.Entry(frm, textvariable=v, font=self.f_norm, width=24, relief="flat"
                      ).grid(row=i, column=1, sticky="w", pady=3, ipady=3)
-        # Clave: solo aplica (y se exige) si es Vendedor. La fila queda SIEMPRE
-        # reservada (nunca se agrega/quita con grid_remove) para que el tamaño de
-        # la ventana, calculado una sola vez más abajo, no quede corto al elegir
-        # "Vendedor" — solo se habilita/deshabilita el campo.
         pw_row = len(vs) + 1
-        lbl_pw = tk.Label(frm, text="Clave de acceso:", bg="#0F172A", fg="#CBD5E1",
-                          anchor="e", width=18, font=self.f_norm)
-        lbl_pw.grid(row=pw_row, column=0, sticky="e", pady=3, padx=(0, 6))
+        tk.Label(frm, text="Clave de acceso:", bg="#0F172A", fg="#CBD5E1",
+                 anchor="e", width=18, font=self.f_norm
+                 ).grid(row=pw_row, column=0, sticky="e", pady=3, padx=(0, 6))
         v_pw = tk.StringVar()
-        ent_pw = tk.Entry(frm, textvariable=v_pw, font=self.f_norm, width=24,
-                          relief="flat", show="*")
-        ent_pw.grid(row=pw_row, column=1, sticky="w", pady=3, ipady=3)
-        def _toggle_pw():
-            if tipo_var.get() in ("vendedor", "admin"):
-                ent_pw.configure(state="normal", bg="white")
-                lbl_pw.configure(fg="#CBD5E1")
-            else:
-                v_pw.set("")
-                ent_pw.configure(state="disabled", bg="#1E293B")
-                lbl_pw.configure(fg="#475569")
-        _toggle_pw()
+        tk.Entry(frm, textvariable=v_pw, font=self.f_norm, width=24, relief="flat", show="*"
+                 ).grid(row=pw_row, column=1, sticky="w", pady=3, ipady=3)
 
         lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm)
         lbl_e.pack()
         def _crear():
             usr = vs["usuario"].get().strip()
-            tipo = tipo_var.get()
-            # Candado: un Admin nunca crea otro Admin, aunque manipulen el formulario.
-            if self.es_admin:
-                tipo = "vendedor"
             if not usr:
                 lbl_e.configure(text="El usuario (identificador) es obligatorio"); return
             if usr.upper() == SUPER_ADMIN["usuario"]:
                 lbl_e.configure(text="Usuario reservado"); return
-            if tipo in ("vendedor", "admin") and len(v_pw.get()) < 4:
+            if len(v_pw.get()) < 4:
                 lbl_e.configure(text="La clave debe tener al menos 4 caracteres"); return
-            try:
-                pct = float(vs["porcentaje"].get() or 5)
-            except ValueError:
-                lbl_e.configure(text="% inválido"); return
-            # Si lo crea un Admin, el vendedor queda colgado de ESE admin (su cartera).
             vid = crear_vendedor(usr, v_pw.get(), vs["nombre"].get().strip(),
                                  vs["apellido"].get().strip(), vs["email"].get().strip(),
-                                 vs["telefono"].get().strip(), vs["pais"].get().strip(), pct,
-                                 tipo=tipo,
-                                 admin_id=(self.actor_id if self.es_admin else None))
+                                 vs["telefono"].get().strip(), vs["pais"].get().strip(),
+                                 pct_stabletrack(), tipo="admin", admin_id=None)
             if vid is None:
                 lbl_e.configure(text="Ese usuario ya existe"); return
             dlg.destroy()
-            _quien = "Admin" if tipo == "admin" else "Vendedor"
-            messagebox.showinfo(f"{_quien} creado", f"{_quien} «{usr}» creado.", parent=parent)
+            messagebox.showinfo("Admin creado", f"Admin «{usr}» creado.", parent=parent)
         RoundedButton(dlg, text="CREAR", bg=COLOR_VERDE, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=_crear
                   ).pack(fill="x", padx=20, pady=(6, 14))
@@ -19553,8 +19423,11 @@ class SuperAdminApp:
 
     def _agregar_perfil(self):
         """Un solo botón «Agregar» que pregunta QUÉ crear antes de abrir el formulario:
-        Cliente, Vendedor o —solo el superadmin— Admin. Reemplaza los dos botones
-        separados de antes (Agregar cliente / Nuevo referido)."""
+        Cliente, Local o —solo el superadmin— Admin. Reemplaza los dos botones
+        separados de antes (Agregar cliente / Nuevo referido).
+
+        Ya no ofrece «Vendedor»: ese rol no existe. Un Admin, entonces, solo puede
+        agregar clientes y locales."""
         dlg = tk.Toplevel(self.root); dlg.title("Agregar")
         dlg.configure(bg="#0F172A"); dlg.resizable(False, False)
         dlg.transient(self.root); dlg.grab_set()
@@ -19578,9 +19451,6 @@ class SuperAdminApp:
                 self.root, self._clientes_panel(),
                 lambda cid: _dialogo_nuevo_local(self.root, cid, self._refrescar),
                 titulo="¿A QUÉ CLIENTE LE AGREGAS EL LOCAL?"))
-        _op(("🤝 Vendedor" if not self.es_admin else "🤝 Vendedor (a mi cartera)"),
-            "Entra con usuario y clave; ve solo sus clientes.",
-            "#047857", lambda: self._crear_vendedor(self.root, tipo_fijo="vendedor"))
         if not self.es_admin:
             _op("👤 Admin", "Casi los mismos poderes que tú, pero con su propia cartera. "
                 "No puede eliminar clientes ni crear otros Admin.",
@@ -20634,168 +20504,6 @@ def _pantalla_login(root: tk.Tk):
     root.wait_window(win)
     return resultado["usuario"]
 
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# PERFIL ADMIN  (jerarquía: superadmin → ADMIN → vendedor → cliente)
-# ═══════════════════════════════════════════════════════════════════════════════
-class AdminApp:
-    """Panel del ADMIN: supervisa SU cartera = sus clientes directos + los clientes de
-    SUS vendedores, con la deuda en vivo de cada uno. Vive en la tabla `vendedores` con
-    tipo='admin'. No ve carteras de otros admins ni del resto del sistema."""
-
-    def __init__(self, root, usuario: dict | None = None):
-        self.root = root
-        self.root.title("StableTrack Pro — Admin")
-        self.root.geometry("1200x820"); self.root.minsize(900, 600)
-        try: self.root.state("zoomed")
-        except Exception: pass
-        self.usuario_actual = usuario or {"nombre": "Admin", "rol": "admin"}
-        self.admin_id = self.usuario_actual.get("admin_id", self.usuario_actual.get("id", 0))
-        self.T = TEMAS["claro"]
-        self.f_titulo = tkfont.Font(family="Segoe UI", size=15, weight="bold")
-        self.f_sub  = tkfont.Font(family="Segoe UI", size=11, weight="bold")
-        self.f_norm = tkfont.Font(family="Segoe UI", size=10)
-        self.f_mono = tkfont.Font(family="Consolas", size=10)
-        self.f_peq  = tkfont.Font(family="Segoe UI", size=9)
-        init_db()
-        self._ui()
-        self._refrescar()
-        self.root.after(10_000, self._auto_refrescar)
-
-    def _auto_refrescar(self):
-        try:
-            if not self.root.winfo_exists():
-                return
-        except Exception:
-            return
-        try: self._refrescar()
-        except Exception: pass
-        self.root.after(10_000, self._auto_refrescar)
-
-    def _ui(self):
-        top = tk.Frame(self.root, bg="#3730A3", height=54)   # índigo: distingue al Admin
-        top.pack(fill="x"); top.pack_propagate(False)
-        nombre = self.usuario_actual.get("nombre") or "Admin"
-        tk.Label(top, text=f"ADMIN — {nombre.upper()}", bg="#3730A3", fg="white",
-                 font=self.f_titulo).pack(side="left", padx=18)
-        RoundedButton(top, text="Cerrar sesión", bg=COLOR_ROJO, fg="white", app_bg="#3730A3",
-                  padx=14, pady=6, cursor="hand2", command=self._logout).pack(side="right", padx=14)
-        RoundedButton(top, text="🔑 Mi clave", bg="#0891B2", fg="white", app_bg="#3730A3",
-                  padx=14, pady=6, cursor="hand2", command=self._cambiar_mi_clave).pack(side="right", padx=6)
-        barra = tk.Frame(self.root, bg="#312E81"); barra.pack(fill="x")
-        self.lbl_res = tk.Label(barra, text="", bg="#312E81", fg="#C7D2FE", font=self.f_sub)
-        self.lbl_res.pack(side="left", padx=16, pady=8)
-        cont = tk.Frame(self.root, bg="#F1F5F9"); cont.pack(fill="both", expand=True)
-        cont.grid_columnconfigure(0, weight=1); cont.grid_columnconfigure(1, weight=2)
-        cont.grid_rowconfigure(0, weight=1)
-        # Izquierda: mis vendedores
-        izq = tk.Frame(cont, bg="#F1F5F9"); izq.grid(row=0, column=0, sticky="nsew", padx=(12, 6), pady=12)
-        tk.Label(izq, text="Mis vendedores", bg="#F1F5F9", fg="#1E293B",
-                 font=self.f_sub).pack(anchor="w")
-        self.box_vend = tk.Frame(izq, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
-        self.box_vend.pack(fill="both", expand=True, pady=(6, 0))
-        # Derecha: clientes de mi cartera
-        der = tk.Frame(cont, bg="#F1F5F9"); der.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
-        tk.Label(der, text="Clientes de mi cartera", bg="#F1F5F9", fg="#1E293B",
-                 font=self.f_sub).pack(anchor="w")
-        self.box_cli = tk.Frame(der, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
-        self.box_cli.pack(fill="both", expand=True, pady=(6, 0))
-
-    def _refrescar(self):
-        try:
-            if not (self.box_vend.winfo_exists() and self.box_cli.winfo_exists()):
-                return
-        except Exception:
-            return
-        for w in self.box_vend.winfo_children(): w.destroy()
-        for w in self.box_cli.winfo_children(): w.destroy()
-        vends = vendedores_de_admin(self.admin_id)
-        clientes = clientes_visibles("admin", self.admin_id)
-        deuda_total = 0.0
-        # Vendedores
-        if not vends:
-            tk.Label(self.box_vend, text="(aún no tienes vendedores asignados)", bg="#FFFFFF",
-                     fg="#64748B", font=self.f_norm).pack(anchor="w", padx=12, pady=10)
-        for v in vends:
-            f = tk.Frame(self.box_vend, bg="#FFFFFF"); f.pack(fill="x", padx=10, pady=(8, 0))
-            tk.Label(f, text=f"🤝 {v.get('nombre') or v['usuario']}", bg="#FFFFFF", fg="#1E293B",
-                     font=self.f_norm, anchor="w").pack(side="left")
-            nc = len([c for c in clientes if c.get("vendedor_id") == v["id"]])
-            tk.Label(f, text=f"{nc} cliente(s)", bg="#FFFFFF", fg="#64748B",
-                     font=self.f_peq).pack(side="right")
-            tk.Frame(self.box_vend, bg="#E2E8F0", height=1).pack(fill="x", padx=10, pady=(8, 0))
-        # Clientes
-        if not clientes:
-            tk.Label(self.box_cli, text="(tu cartera está vacía por ahora)", bg="#FFFFFF",
-                     fg="#64748B", font=self.f_norm).pack(anchor="w", padx=12, pady=10)
-        for c in sorted(clientes, key=lambda x: (x.get("nombre_negocio") or x.get("usuario") or "").lower()):
-            try: deuda = calcular_deuda_cliente(c["id"])
-            except Exception: deuda = 0
-            deuda_total += deuda
-            f = tk.Frame(self.box_cli, bg="#FFFFFF"); f.pack(fill="x", padx=10, pady=(8, 0))
-            nom = c.get("nombre_negocio") or c.get("usuario") or "—"
-            tk.Label(f, text=f"🏇 {nom}", bg="#FFFFFF", fg="#1E293B",
-                     font=self.f_norm, anchor="w").pack(side="left")
-            tk.Label(f, text=f"debe {formato_monto(deuda)}", bg="#FFFFFF",
-                     fg=("#B91C1C" if deuda > 0 else "#059669"),
-                     font=self.f_mono).pack(side="right")
-            tk.Frame(self.box_cli, bg="#E2E8F0", height=1).pack(fill="x", padx=10, pady=(8, 0))
-        try:
-            self.lbl_res.configure(text=f"{len(vends)} vendedor(es)   ·   {len(clientes)} cliente(s)   ·   "
-                                        f"Deuda de tu cartera: {formato_monto(deuda_total)}")
-        except Exception:
-            pass
-
-    def _cambiar_mi_clave(self):
-        from tkinter import messagebox
-        dlg = tk.Toplevel(self.root); dlg.title("Cambiar contraseña")
-        dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
-        tk.Label(dlg, text="CAMBIAR MI CONTRASEÑA", bg=COLOR_AZUL, fg="white",
-                 font=self.f_sub, pady=8).pack(fill="x")
-        frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=14); frm.pack()
-        vs = {}
-        for i, (lbl, key) in enumerate([("Contraseña actual:", "actual"),
-                                        ("Nueva contraseña:", "nueva"), ("Repetir nueva:", "rep")]):
-            tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm, anchor="e",
-                     width=18).grid(row=i, column=0, sticky="e", pady=5, padx=(0, 8))
-            v = tk.StringVar(); vs[key] = v
-            tk.Entry(frm, textvariable=v, font=self.f_norm, width=22, bg="#1E293B", fg="white",
-                     insertbackground="white", relief="flat", show="•").grid(row=i, column=1,
-                     sticky="w", pady=5, ipady=3)
-        def _guardar():
-            import sqlite3 as _sq
-            try:
-                cn = _sq.connect(DB_PATH, timeout=15)
-                row = cn.execute("SELECT password FROM vendedores WHERE id=?", (self.admin_id,)).fetchone()
-                cn.close()
-            except Exception:
-                row = None
-            real = row[0] if row else None
-            if not real or not _verificar_password(vs["actual"].get(), real):
-                messagebox.showerror("Contraseña", "La contraseña actual no es correcta.", parent=dlg); return
-            n1, n2 = vs["nueva"].get(), vs["rep"].get()
-            if len(n1) < 4:
-                messagebox.showerror("Contraseña", "La nueva debe tener al menos 4 caracteres.", parent=dlg); return
-            if n1 != n2:
-                messagebox.showerror("Contraseña", "La nueva y su repetición no coinciden.", parent=dlg); return
-            actualizar_vendedor(self.admin_id, password=n1)
-            dlg.destroy()
-            messagebox.showinfo("Contraseña", "Contraseña actualizada.", parent=self.root)
-        RoundedButton(dlg, text="Guardar", bg=COLOR_VERDE, fg="white", font=self.f_sub, pady=8,
-                  cursor="hand2", command=_guardar).pack(fill="x", padx=24, pady=(6, 6))
-        RoundedButton(dlg, text="Cancelar", bg="#334155", fg="white", font=self.f_norm, pady=6,
-                  cursor="hand2", command=dlg.destroy).pack(fill="x", padx=24, pady=(0, 14))
-
-    def _logout(self):
-        from tkinter import messagebox
-        if not messagebox.askyesno("Confirmar", "¿Cerrar sesión?", parent=self.root):
-            return
-        for w in self.root.winfo_children():
-            w.destroy()
-        nuevo = _pantalla_login(self.root)
-        if nuevo is None:
-            self.root.destroy(); return
-        _lanzar_por_rol(self.root, nuevo)
 
 
 

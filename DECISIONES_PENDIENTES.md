@@ -1,24 +1,40 @@
-# Decisiones tomadas — pendientes de aplicar
+# Decisiones tomadas
 
-Anotado el 2026-08-09. Nada de esto está en el código todavía.
+Anotado el 2026-08-09. Aplicado el 2026-08-10.
 
 ---
 
-## 1. Se elimina el rol VENDEDOR
+## 1. Se elimina el rol VENDEDOR — HECHO
 
 Quedan cuatro: **Superadmin → Admin → Dueño → Cajero**.
 
-Alcance medido:
+La jerarquía pasa a ser de un solo nivel: el Superadmin tiene Admins, y los
+Admins tienen clientes. Nadie más cuelga de nadie.
 
-| | |
+Lo que se quitó, además de la clase `VendedorApp`:
+
+| Dónde | Qué |
 |---|---|
-| Menciones en el escritorio | 583 |
-| Menciones en el servidor | 334 |
-| Menciones en la pantalla del móvil | 197 |
-| Rutas `/api/vendedor/` | 18 |
-| Clase `VendedorApp` | 1.149 líneas |
-| Clientes que hoy cuelgan de un vendedor | 12 de 16 |
-| Entregas ya registradas por vendedores | 23 |
+| Computadora | La opción «🤝 Vendedor» del botón Agregar |
+| Computadora | El botón «Mis vendedores» del Admin (ya no tiene equipo) |
+| Computadora | «Equipo» del Superadmin pasa a llamarse «Admins», lista plana |
+| Computadora | La columna VENDEDOR de la tabla de clientes |
+| Computadora | «Convertir en Admin» y «Reasignar admin» |
+| Computadora | La clase muerta `AdminApp` (162 líneas, no la abría nadie) |
+| Teléfono | La pestaña «Equipo» del Admin |
+| Teléfono | 5 pantallas del Vendedor + 7 funciones sueltas |
+| Teléfono | Los cuadros «Vendedores», «Me deben mis vendedores» y «Pagos de mis vendedores por confirmar» |
+| Servidor | 18 rutas `/api/vendedor/` + 6 de gestión de vendedores |
+
+Dos cosas que estaban rotas y salieron a la luz al barrer:
+
+1. **El cliente colgaba de un vendedor borrado.** Al eliminar las filas de los
+   vendedores, los clientes conservaron el número: no aparecían en la cartera de
+   ningún Admin y su comisión no se le sumaba a nadie. Se agregó una migración
+   (`ESQUEMA_VERSION = 2`) que los suelta.
+2. **«Directo del superadmin» no funcionaba.** Sacar a un cliente de su Admin
+   contestaba "El cliente ya está con ese vendedor" y no movía nada — en las dos
+   versiones. Se podía meter un cliente bajo un Admin pero no sacarlo.
 
 ---
 

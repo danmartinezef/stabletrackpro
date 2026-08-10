@@ -226,7 +226,7 @@ const TABS = {
     { id: "sa_resumen", icono: "📊", nombre: "Resumen" },
     { id: "sa_clientes", icono: "🏢", nombre: "Clientes" },
     { id: "sa_cobranza", icono: "🧾", nombre: "Cobranza" },
-    { id: "sa_vendedores", icono: "🤝", nombre: "Equipo" },
+    { id: "sa_vendedores", icono: "🛡️", nombre: "Admins" },
     { id: "sa_pagos", icono: "💵", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
     { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
@@ -237,7 +237,9 @@ const TABS = {
     { id: "admin_resumen", icono: "📊", nombre: "Resumen" },
     { id: "admin_cartera", icono: "🏢", nombre: "Mi cartera" },
     { id: "sa_cobranza", icono: "🧾", nombre: "Cobranza" },
-    { id: "sa_vendedores", icono: "🤝", nombre: "Equipo" },
+    // Sin «Equipo»: el Admin ya no tiene a nadie debajo. Sus clientes están en
+    // «Mi cartera». Es el mismo criterio que en la computadora, donde tampoco le
+    // aparece el botón.
     { id: "admin_pagos", icono: "💰", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
     { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
@@ -1415,7 +1417,7 @@ async function vistaSAResumen() {
       <div class="card-valor" style="color:${r.deuda_total > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_total_fmt}</div>
     </div>
     <div class="card">
-      <div class="card-titulo">💸 Por pagar (vendedores)</div>
+      <div class="card-titulo">💸 Por cobrar a los Admins</div>
       <div class="card-valor" style="color:${r.deuda_vendedores > 0 ? '#FBBF24' : 'var(--texto-sec)'}">${r.deuda_vendedores_fmt}</div>
     </div>
     ${r.notificaciones_pendientes ? `<div class="card">
@@ -1445,10 +1447,9 @@ async function vistaSAClientes() {
     lista.innerHTML = '<div class="cargando">Cargando…</div>';
     const clientes = await api("/api/superadmin/clientes");
     if (!clientes.length) { lista.innerHTML = '<div class="vacio">Sin clientes.</div>'; return; }
-    // AGRUPADO por la cadena de mando, no una lista de nombres suelta: primero
-    // cada Admin con sus vendedores debajo, después los vendedores que cuelgan
-    // directo del superadmin, y al final sus clientes propios. Sin esto no había
-    // forma de saber de quién era cada cliente.
+    // AGRUPADO por la cadena de mando, no una lista de nombres suelta: cada Admin
+    // con sus clientes debajo, y aparte los clientes directos del superadmin. Sin
+    // esto no había forma de saber de quién era cada cliente.
     const filaCli = (c) => `
       <div class="fila" data-cid="${c.id}" style="cursor:pointer">
         <div class="fila-izq">
@@ -1457,28 +1458,6 @@ async function vistaSAClientes() {
         </div>
         ${c.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
       </div>`;
-
-    // Por vendedor dentro de un grupo, y los directos aparte.
-    const porVendedor = (lista_) => {
-      const vends = {};
-      const directos = [];
-      lista_.forEach(c => {
-        if (c.vendedor_id) (vends[c.vendedor] = vends[c.vendedor] || []).push(c);
-        else directos.push(c);
-      });
-      let h = "";
-      Object.keys(vends).sort().forEach(v => {
-        h += `<div class="card-sub" style="margin:8px 0 2px 6px">🤝 ${v}
-                <span style="opacity:.7">— ${vends[v].length} cliente(s)</span></div>`;
-        h += `<div style="border-left:3px solid #1D4ED8;margin-left:6px;padding-left:6px">
-                ${vends[v].map(filaCli).join("")}</div>`;
-      });
-      if (directos.length) {
-        h += `<div class="card-sub" style="margin:8px 0 2px 6px">👤 Sin vendedor (directos)</div>`;
-        h += directos.map(filaCli).join("");
-      }
-      return h;
-    };
 
     const admins = {};
     const sinAdmin = [];
@@ -1492,13 +1471,13 @@ async function vistaSAClientes() {
       html += `<div class="card">
         <div class="card-titulo">🛡️ ${nom}</div>
         <div class="card-sub">${admins[nom].length} cliente(s) en su cartera</div>
-        ${porVendedor(admins[nom])}</div>`;
+        ${admins[nom].map(filaCli).join("")}</div>`;
     });
     if (sinAdmin.length) {
       html += `<div class="card">
         <div class="card-titulo">Tuyos (sin Admin de por medio)</div>
         <div class="card-sub">${sinAdmin.length} cliente(s)</div>
-        ${porVendedor(sinAdmin)}</div>`;
+        ${sinAdmin.map(filaCli).join("")}</div>`;
     }
     lista.innerHTML = html;
     lista.querySelectorAll(".fila[data-cid]").forEach(f => {
@@ -1538,31 +1517,7 @@ function campoDiaHtml(id, valor) {
     <select id="${id}"><option value="-1"${sel < 0 ? " selected" : ""}>Sin día fijo</option>${ops}</select></div>`;
 }
 
-function campoMargenHtml(id, margen) {
-  // MISMA estructura que campoHtml. La primera versión usaba clases inventadas
-  // (campo-lbl, campo-inp) que no existen en la hoja de estilos, y metía el input
-  // DENTRO del <label>: en el teléfono el campo quedaba inservible.
-  const m = (margen === undefined || margen === null || margen === "") ? "" : margen;
-  return `<div class="campo"><label>Tu ganancia (%) por encima de la comisión fija</label>
-    <input type="number" step="0.01" min="0" inputmode="decimal" id="${id}" value="${m}" placeholder="0.15"></div>
-    <div class="card-sub" id="${id}-calc"></div>`;
-}
 
-function activarCampoMargen(id) {
-  const inp = document.getElementById(id);
-  const out = document.getElementById(id + "-calc");
-  if (!inp || !out) return;
-  const pintar = () => {
-    const margen = Number(inp.value || 0);
-    const fijo = Number(PCT_STABLETRACK || 0.45);
-    const total = pct(fijo + margen);
-    out.innerHTML = `Comisión fija StableTrack <b>${pct(fijo)}%</b>`
-      + ` + tu ganancia <b>${pct(margen)}%</b>`
-      + ` &rarr; el cliente paga <b>${total}%</b>`;
-  };
-  inp.addEventListener("input", pintar);
-  pintar();
-}
 
 function campoHtml(id, label, valor = "", tipo = "text") {
   return `<div class="campo"><label>${label}</label>
@@ -1758,7 +1713,8 @@ async function abrirDetalleCliente(cid, alTerminar) {
       <div class="card-titulo">${c.nombre_negocio || c.usuario}</div>
       <!-- La MISMA ficha que el botón "Info" de la computadora: allá se ven doce
            datos y acá solo se veían cuatro. -->
-      <div class="card-sub">Usuario: ${c.usuario}${c.directo ? " · directo" : ""}</div>
+      <div class="card-sub">Usuario: ${c.usuario}</div>
+      <div class="card-sub">Lo lleva: ${dato(c.encargado)}</div>
       <div class="card-sub">Nombre: ${[c.nombre, c.apellido].filter(Boolean).join(" ") || "—"}</div>
       <div class="card-sub">País: ${c.pais || "—"}</div>
       <div class="card-sub">Locales: ${c.num_locales ?? "—"}</div>
@@ -1893,28 +1849,24 @@ async function abrirDetalleCliente(cid, alTerminar) {
   const btnTransf = document.getElementById("cli-transferir");
   if (btnTransf) btnTransf.addEventListener("click", async () => {
     const d = await api("/api/superadmin/destinos");
-    const opV = d.vendedores.map(v =>
-      `<option value="v${v.id}">Vendedor: ${v.nombre} (${v.admin})</option>`).join("");
     const opA = d.admins.map(x =>
-      `<option value="a${x.id}">Admin: ${x.nombre} — como cliente directo suyo</option>`).join("");
+      `<option value="a${x.id}">Admin: ${x.nombre}</option>`).join("");
     document.getElementById("cli-form-slot").innerHTML = `
       <div class="card" style="margin-top:10px">
       <div class="card-titulo">Transferir a otro responsable</div>
       <div class="card-sub" style="margin-bottom:8px">
-        Hoy lo lleva <b>${c.vendedor || c.encargado || "—"}</b>. Lo que el cliente paga
+        Hoy lo lleva <b>${c.encargado || "—"}</b>. Lo que el cliente paga
         no cambia: solo cambia quién lo atiende y a quién le entra la comisión.</div>
       <div class="campo"><label>Nuevo responsable</label>
         <select id="tr-destino">
-          <option value="s0">Cliente directo del Superadmin (sin vendedor)</option>
-          ${opV}${opA}
+          <option value="s0">Cliente directo del Superadmin</option>
+          ${opA}
         </select></div>
       <button class="btn btn-verde" id="tr-ok">Transferir</button></div>`;
     document.getElementById("tr-ok").addEventListener("click", async () => {
       const val = document.getElementById("tr-destino").value;
       const id = Number(val.slice(1));
-      const cuerpo = val[0] === "v" ? { vendedor_id: id }
-                   : val[0] === "a" ? { admin_id: id }
-                   : { vendedor_id: null, admin_id: null };
+      const cuerpo = { admin_id: val[0] === "a" ? id : null };
       try {
         const r = await api(`/api/superadmin/clientes/${cid}/transferir`, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -1985,9 +1937,9 @@ async function abrirTicketsCliente(cid, nombre) {
   await cargar();
 }
 
-// ── Cobranza (Superadmin): lo que deben los clientes de TODOS los vendedores ──
-// Solo importa el porcentaje de StableTrack; lo que el vendedor cargue por encima
-// es asunto suyo, pero se muestra para que se entienda de dónde sale cada número.
+// ── Cobranza (Superadmin): lo que deben TODOS los clientes ───────────────────
+// El cliente le paga a quien lo lleva (un Admin, o el superadmin si es directo) y
+// ese después entrega la parte que no es suya.
 async function vistaSACobranza() {
   setTitulo("Cobranza", "Saldos en tiempo real");
   const cont = document.getElementById("contenido");
@@ -1998,9 +1950,8 @@ async function vistaSACobranza() {
     api(rutaRol("entregas")),
   ]);
   // Las dos ramas del servidor no devuelven lo mismo: el superadmin manda una
-  // lista plana de TODAS las entregas, y el admin un objeto ya separado (lo de sus
-  // vendedores por un lado, sus propios pagos por otro). Acá se aplana a lo que
-  // esta pantalla necesita: lo que está esperando confirmación.
+  // lista plana de TODAS las entregas, y el admin un objeto ya separado. Acá se
+  // aplana a lo que esta pantalla necesita: lo que espera confirmación.
   const pendientes = Array.isArray(entregas)
     ? entregas.filter(e => e.estado === "declarada")
     : (entregas.por_confirmar || []);
@@ -2030,17 +1981,17 @@ async function vistaSACobranza() {
     </div>
 
     <div class="card">
-      <div class="card-titulo">Por vendedor</div>
+      <div class="card-titulo">Por Admin</div>
       ${vendedores.length ? vendedores.map(v => `
         <div class="fila">
           <div class="fila-izq">
             <div class="fila-nombre">${v.nombre}</div>
             <div class="fila-detalle">${v.clientes} cliente(s) · comisión ${v.para_stabletrack_fmt} ·
-              liquidado ${v.entregado_confirmado_fmt}</div>
+              ya pagado ${v.entregado_confirmado_fmt}</div>
           </div>
           <div class="fila-monto" style="color:${v.debe_entregar > 0 ? '#FBBF24' : '#4ADE80'}">
             ${v.debe_entregar > 0 ? v.debe_entregar_fmt : "Al día"}</div>
-        </div>`).join("") : '<div class="card-sub">No hay vendedores todavía.</div>'}
+        </div>`).join("") : '<div class="card-sub">No hay Admins todavía.</div>'}
     </div>
 
     <div class="card">
@@ -2053,9 +2004,8 @@ async function vistaSACobranza() {
               ${c.debe > 0 ? c.debe_fmt : "Al día"}</div>
           </div>
           <div class="fila-detalle">${c.vendedor} · apostado ${c.apostado_fmt}</div>
-          <div class="fila-detalle">${pct(c.porcentaje)}% total →
-            <b style="color:#93C5FD">StableTrack ${c.para_stabletrack_fmt}</b>
-            (${pct(c.pct_stabletrack)}%) · vendedor ${c.para_vendedor_fmt} (${pct(c.pct_vendedor)}%)</div>
+          <div class="fila-detalle">Paga ${pct(c.porcentaje)}% →
+            <b style="color:#93C5FD">StableTrack ${c.para_stabletrack_fmt}</b></div>
           <div class="fila-detalle">Ya cobrado: ${c.cobrado_fmt}</div>
         </div>`).join("")}
     </div>`;
@@ -2064,7 +2014,7 @@ async function vistaSACobranza() {
     b.addEventListener("click", async () => {
       const id = b.dataset.ok || b.dataset.no;
       const ok = !!b.dataset.ok;
-      if (!ok && !confirm("¿Rechazar este pago? El saldo del vendedor no se modifica.")) return;
+      if (!ok && !confirm("¿Rechazar este pago? El saldo del Admin no se modifica.")) return;
       try {
         await api(rutaRol(`entregas/${id}/confirmar`), {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -2076,91 +2026,46 @@ async function vistaSACobranza() {
   });
 }
 
+// Los Admins del Superadmin. Antes era un árbol de dos niveles (cada Admin con sus
+// vendedores colgando); sin ese rol la jerarquía es superadmin → admins → clientes,
+// así que es una lista plana.
 async function vistaSAVendedores() {
-  setTitulo("Equipo");
+  setTitulo("Admins");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = `<button class="btn btn-verde" id="sa-btn-nuevo-vend">➕ Agregar</button>
+  cont.innerHTML = `<button class="btn btn-verde" id="sa-btn-nuevo-vend">➕ Agregar Admin</button>
     <div id="sa-equipo" style="margin-top:10px"><div class="cargando">Cargando…</div></div>`;
-
-  function filaVendedorHtml(v, indent) {
-    const p = indent ? 'padding-left:10px' : '';
-    return `<div class="fila" data-vid="${v.id}" style="cursor:pointer">
-      <div class="fila-izq"><div class="fila-nombre" style="${p}">🤝 ${v.nombre}</div>
-        <div class="fila-detalle" style="${p}">${v.clientes} cliente(s)</div></div>
-      ${v.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
-    </div>`;
-  }
-  function buscarEnEquipo(eq, vid) {
-    for (const a of eq.admins) { const f = a.vendedores.find(v => v.id === vid); if (f) return f; }
-    return eq.vendedores_directos.find(v => v.id === vid);
-  }
 
   async function cargar() {
     const box = document.getElementById("sa-equipo");
     box.innerHTML = '<div class="cargando">Cargando…</div>';
     const eq = await api(rutaRol("equipo"));
-    let html = "";
-    html += eq.admins.map(a => {
-      const vends = a.vendedores.map(v => filaVendedorHtml(v, true)).join("")
-        || `<div class="fila" style="opacity:.6"><span class="card-sub" style="padding-left:16px">Sin vendedores</span></div>`;
-      return `<div class="card">
-        <div class="fila" data-adm="${a.id}" style="cursor:pointer">
-          <div class="fila-izq"><div class="fila-nombre">🛡️ ${a.nombre} <span class="card-sub">(Admin)</span></div>
-            <div class="fila-detalle">${a.vendedores.length} vendedor(es) · ${a.n_directos} cliente(s) directo(s)</div></div>
-          ${a.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
-        </div>
-        <div style="border-left:3px solid #3730A3;margin:8px 0 0 6px;padding-left:6px">${vends}</div>
-      </div>`;
-    }).join("");
-    html += `<div class="card"><div class="card-titulo">Mis vendedores directos</div>` +
-      (eq.vendedores_directos.map(v => filaVendedorHtml(v, false)).join("")
-       || `<div class="vacio">Ninguno.</div>`) + `</div>`;
-    box.innerHTML = html;
-    box.querySelectorAll(".fila[data-vid]").forEach(f =>
-      f.addEventListener("click", () => {
-        const v = buscarEnEquipo(eq, Number(f.dataset.vid));
-        if (v) abrirDetalleVendedor(v.id, cargar);
-      }));
+    if (!eq.admins.length) {
+      box.innerHTML = `<div class="card"><div class="vacio">Todavía no tienes Admins.
+        Créalos con el botón de arriba.</div></div>`;
+      return;
+    }
+    box.innerHTML = `<div class="card">` + eq.admins.map(a => `
+      <div class="fila" data-adm="${a.id}" style="cursor:pointer">
+        <div class="fila-izq"><div class="fila-nombre">🛡️ ${a.nombre}</div>
+          <div class="fila-detalle">${a.n_directos} cliente(s)</div></div>
+        ${a.habilitado ? '<span class="chip chip-verde">ACTIVO</span>'
+                       : '<span class="chip chip-rojo">INACTIVO</span>'}
+      </div>`).join("") + `</div>`;
     box.querySelectorAll(".fila[data-adm]").forEach(f =>
-      f.addEventListener("click", () => {
-        const a = eq.admins.find(x => x.id === Number(f.dataset.adm));
-        if (a) abrirDetalleVendedor(a.id, cargar);
-      }));
+      f.addEventListener("click", () => abrirDetalleVendedor(Number(f.dataset.adm), cargar)));
   }
-  document.getElementById("sa-btn-nuevo-vend").addEventListener("click", () => abrirAgregarPerfilSA(cargar));
+  document.getElementById("sa-btn-nuevo-vend").addEventListener("click", () => abrirFormNuevoVendedorSA(cargar));
   await cargar();
 }
 
-// Chooser: el Superadmin puede crear Vendedor O Admin (el Admin no puede crear Admin).
-function abrirAgregarPerfilSA(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  // Crear Admins es potestad EXCLUSIVA del superadmin. Si el que está dentro es
-  // un Admin, la opción no se pinta (y el servidor la rechaza igual).
-  const esSuper = SESION.rol === "superadmin";
-  card.innerHTML = `<div class="card-titulo">¿Qué quieres agregar?</div>
-    <button class="btn btn-verde" id="ap-vend" style="margin-bottom:8px">🤝 Vendedor</button>
-    ${esSuper ? '<button class="btn" id="ap-admin" style="margin-bottom:8px">🛡️ Admin</button>' : ''}
-    <button class="btn btn-secundario" id="ap-cancel">Cancelar</button>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("ap-cancel").addEventListener("click", () => card.remove());
-  document.getElementById("ap-vend").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "vendedor"); });
-  const btnAdm = document.getElementById("ap-admin");
-  if (btnAdm) btnAdm.addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorSA(alTerminar, "admin"); });
-}
-
-function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
-  const esAdmin = tipo === "admin";
+function abrirFormNuevoVendedorSA(alTerminar) {
   const cont = document.getElementById("contenido");
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
-    <div class="card-titulo">${esAdmin ? "Nuevo Admin" : "Nuevo vendedor"}</div>
-    <div class="card-sub" style="margin-bottom:10px">${esAdmin
-      ? "Gestiona su propia cartera (sus clientes y sus vendedores). No puede crear otros Admin."
-      : "Entra con su usuario y clave, y ve únicamente a sus propios clientes."}</div>
+    <div class="card-titulo">Nuevo Admin</div>
+    <div class="card-sub" style="margin-bottom:10px">Gestiona su propia cartera: los
+      clientes que le asignes. No puede crear otros Admin ni eliminar clientes.</div>
     ${campoHtml("nv-usuario", "Usuario")}
     ${campoHtml("nv-nombre", "Nombre")}
     ${campoHtml("nv-apellido", "Apellido")}
@@ -2172,7 +2077,7 @@ function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
       <input type="password" id="nv-password">
     </div>
     <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nv-crear">Crear ${esAdmin ? "Admin" : "vendedor"}</button>
+      <button class="btn btn-verde" id="nv-crear">Crear Admin</button>
       <button class="btn btn-secundario" id="nv-cancelar">Cancelar</button>
     </div>`;
   cont.prepend(card);
@@ -2184,13 +2089,13 @@ function abrirFormNuevoVendedorSA(alTerminar, tipo = "vendedor") {
       await api(rutaRol("vendedores"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tipo, usuario: v("nv-usuario"), nombre: v("nv-nombre"),
+          tipo: "admin", usuario: v("nv-usuario"), nombre: v("nv-nombre"),
           apellido: v("nv-apellido"), pais: v("nv-pais"), email: v("nv-email"),
-          telefono: v("nv-telefono"), porcentaje: 0.45,
+          telefono: v("nv-telefono"), porcentaje: PCT_STABLETRACK,
           password: v("nv-password"),
         }),
       });
-      alert(`${esAdmin ? "Admin" : "Vendedor"} creado.`);
+      alert("Admin creado.");
       card.remove(); if (alTerminar) alTerminar();
     } catch (err) { mostrarError(err.message); }
   });
@@ -2231,15 +2136,14 @@ function abrirEditarVendedor(vid, v, alTerminar) {
 }
 
 // ── Ficha de un vendedor o admin (Superadmin y Admin) ──────────────────────
-// Tocar un vendedor tiene que llevarte a SU negocio: quiénes son sus clientes,
-// cuánto le deben, cuánto gana él y cuánto tiene que entregar. Antes, desde el
-// perfil Admin, esto era un cuadrito con un solo botón ("Inhabilitar") y no
-// había manera de ver su cartera desde el teléfono.
+// Tocar un Admin tiene que llevarte a SU negocio: quiénes son sus clientes,
+// cuánto le deben, cuánto gana él y cuánto tiene que entregarte. Antes esto era
+// un cuadrito con un solo botón ("Inhabilitar") y no había manera de ver su
+// cartera desde el teléfono.
 async function abrirDetalleVendedor(vid, alTerminar) {
   const esSuper = SESION.rol === "superadmin";
   const v = await api(rutaRol(`vendedores/${vid}`));
   const volver = () => { if (alTerminar) alTerminar(); else irA(VISTA_ACTUAL); };
-  const esAdmin = v.tipo === "admin";
 
   const clientes = v.clientes.length
     ? v.clientes.map(c => `
@@ -2254,7 +2158,7 @@ async function abrirDetalleVendedor(vid, alTerminar) {
 
   abrirDetalle({
     titulo: v.nombre,
-    sub: esAdmin ? "Admin" : "Vendedor",
+    sub: "Admin",
     html: `
       <div class="kpi-grid">
         <div class="card"><div class="card-titulo">Le deben sus clientes</div>
@@ -2278,9 +2182,6 @@ async function abrirDetalleVendedor(vid, alTerminar) {
           <button class="btn btn-verde" id="vd-editar">✏️ Editar datos</button>
           <button class="btn ${v.habilitado ? "btn-ambar" : "btn-verde"}" id="vd-toggle">${
             v.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
-          ${esSuper && !esAdmin ? `
-          <button class="btn" id="vd-a-admin">🔼 Convertir en Admin</button>
-          <button class="btn" id="vd-reasignar">🔀 Reasignar admin</button>` : ""}
           ${esSuper ? '<button class="btn btn-rojo" id="vd-eliminar">🗑 Eliminar (permanente)</button>' : ""}
         </div>
         <div id="vd-form-slot"></div>
@@ -2311,42 +2212,15 @@ async function abrirDetalleVendedor(vid, alTerminar) {
     } catch (err) { mostrarError(err.message); }
   });
 
-  const btnAAdmin = document.getElementById("vd-a-admin");
-  if (btnAAdmin) btnAAdmin.addEventListener("click", async () => {
-    if (!confirm(`¿Convertir a ${v.nombre} en Admin?\nSe lleva toda su cartera y pasa a colgar directamente del superadmin.`)) return;
-    try {
-      await api(`/api/superadmin/vendedores/${vid}/convertir_admin`, { method: "POST" });
-      alert(`${v.nombre} ahora es Admin.`);
-      volver();
-    } catch (err) { mostrarError(err.message); }
-  });
-
-  const btnReasig = document.getElementById("vd-reasignar");
-  if (btnReasig) btnReasig.addEventListener("click", async () => {
-    const eq = await api("/api/superadmin/equipo");
-    let msg = "¿A qué Admin lo mueves? (se lleva sus clientes)\n\n0 = Directo del superadmin\n";
-    eq.admins.forEach((a, i) => { msg += `${i + 1} = ${a.nombre}\n`; });
-    const sel = prompt(msg, "0");
-    if (sel === null) return;
-    const idx = Number(sel);
-    const admin_id = idx === 0 ? null : (eq.admins[idx - 1] ? eq.admins[idx - 1].id : undefined);
-    if (admin_id === undefined) { mostrarError("Opción inválida."); return; }
-    try {
-      await api(`/api/superadmin/vendedores/${vid}/admin`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ admin_id }),
-      });
-      alert("Vendedor reasignado.");
-      volver();
-    } catch (err) { mostrarError(err.message); }
-  });
+  // Acá vivían «Convertir en Admin» y «Reasignar admin»: los dos actuaban sobre un
+  // VENDEDOR. Sin ese rol no hay a quién ascender ni de dónde mover a nadie.
 
   const btnBorrar = document.getElementById("vd-eliminar");
   if (btnBorrar) btnBorrar.addEventListener("click", async () => {
     const r = await mostrarModal({
-      titulo: "Eliminar vendedor", pedirClave: true, textoOk: "Eliminar", claseOk: "btn-rojo",
+      titulo: "Eliminar Admin", pedirClave: true, textoOk: "Eliminar", claseOk: "btn-rojo",
       etiquetaClave: "Tu contraseña de superadmin",
-      texto: `¿ELIMINAR PERMANENTEMENTE a ${v.nombre}?\nSus clientes quedan sin vendedor. No se puede deshacer.`,
+      texto: `¿ELIMINAR PERMANENTEMENTE a ${v.nombre}?\nSus clientes pasan a ser directos tuyos. No se puede deshacer.`,
     });
     if (!r.ok) return;
     try {
@@ -2354,7 +2228,7 @@ async function abrirDetalleVendedor(vid, alTerminar) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: r.clave }),
       });
-      alert("Vendedor eliminado.");
+      alert("Admin eliminado.");
       volver();
     } catch (err) { mostrarError(err.message); }
   });
@@ -2458,7 +2332,7 @@ async function vistaSAPagos() {
           <div class="fila-monto" style="color:#4ADE80">${p.monto_fmt}</div>
         </div>
         <div class="fila-detalle">${p.fecha} · ${p.medio_pago}${p.nota ? " · " + p.nota : ""}</div>
-        <div class="fila-detalle" style="opacity:.75">🤝 ${p.vendedor} · 🛡️ ${p.admin}</div>
+        <div class="fila-detalle" style="opacity:.75">🛡️ ${dato(p.admin)}</div>
       </div>`).join("");
   }
 
@@ -2509,472 +2383,14 @@ async function vistaSASalud() {
 // ── Vistas: VENDEDOR ──────────────────────────────────────────────────────
 /** La deuda nunca es negativa: si pagó de más, eso queda en "cobrado" y la deuda
  *  es cero. El saldo a favor no existe en este negocio. */
-function textoDeuda(monto, fmt) {
-  return monto > 0 ? "Debe " + fmt : "Al día";
-}
 
-async function vistaVendResumen() {
-  setTitulo("Mi resumen", SESION.nombre || "");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const r = await api(`/api/vendedor/resumen?periodo=${periodoDe("vend_resumen")}`);
-  // Tres bloques que siguen la plata en el orden en que se mueve de verdad:
-  // le cobro al cliente → me queda mi margen → le entrego su parte a StableTrack.
-  cont.innerHTML = `
-    ${chipsPeriodoHtml("vend_resumen")}
-    <div class="card">
-      <div class="card-titulo">Cartera de clientes</div>
-      <div class="kpi-grid" style="margin-bottom:0">
-        <div class="card"><div class="card-titulo">Clientes</div>
-          <div class="card-valor">${r.clientes}</div></div>
-        <div class="card"><div class="card-titulo">Por cobrar</div>
-          <div class="card-valor" style="color:#FBBF24">${r.deuda_clientes_fmt}</div></div>
-      </div>
-      <div class="card-sub" style="margin-top:8px">Generado ${r.generado_total_fmt} ·
-        ya cobrado ${r.cobrado_a_clientes_fmt}</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Mi comisión</div>
-      <div class="card-valor" style="color:#4ADE80">${r.mi_margen_fmt}</div>
-      <div class="card-sub">Margen sobre el ${pct(r.pct_stabletrack)}% de StableTrack.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Pago a StableTrack</div>
-      <div class="card-valor" style="color:${r.debe_entregar > 0 ? '#FBBF24' : '#4ADE80'}">${r.debe_entregar_fmt}</div>
-      <div class="card-sub">Comisión StableTrack ${r.para_stabletrack_fmt} ·
-        liquidado ${r.entregado_confirmado_fmt}</div>
-      ${r.entregado_pendiente > 0
-        ? `<div class="card-sub" style="color:#FBBF24;margin-top:4px">⏳ ${r.entregado_pendiente_fmt} declarado, pendiente de confirmación.</div>`
-        : ""}
-      <div class="card-sub" style="margin-top:8px">Para reportar un pago (de cliente o a StableTrack) usa la pestaña «💵 Pagos».</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Historial de pagos</div>
-      <div id="vr-entregas"><div class="cargando">Cargando…</div></div>
-    </div>`;
 
-  async function cargarEntregas() {
-    const es = await api("/api/vendedor/entregas");
-    const slot = document.getElementById("vr-entregas");
-    if (!slot) return;
-    if (!es.length) { slot.innerHTML = '<div class="card-sub">Sin pagos registrados.</div>'; return; }
-    const chip = { declarada: '<span class="chip chip-ambar">PENDIENTE</span>',
-                   confirmada: '<span class="chip chip-verde">CONFIRMADA</span>',
-                   rechazada: '<span class="chip chip-rojo">RECHAZADA</span>' };
-    slot.innerHTML = es.map(e => `
-      <div class="fila">
-        <div class="fila-izq">
-          <div class="fila-nombre">${e.monto_fmt}</div>
-          <div class="fila-detalle">${e.fecha}${e.medio_pago ? " · " + e.medio_pago : ""}${e.nota ? " · " + e.nota : ""}</div>
-        </div>
-        ${chip[e.estado] || ""}
-      </div>`).join("");
-  }
 
-  await cargarEntregas();
 
-  // Los mismos cinco cortes de tiempo del panel de la computadora.
-  activarChipsPeriodo("vend_resumen", () => vistaVendResumen());
-}
-async function vistaVendClientes() {
-  setTitulo("Mis clientes");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = `<div class="card-sub" style="margin-bottom:8px">Para agregar un cliente o un local usa la pestaña «➕ Agregar».</div>
-    <div id="vc-lista"><div class="cargando">Cargando…</div></div>`;
-  async function cargar() {
-    const lista = document.getElementById("vc-lista");
-    lista.innerHTML = '<div class="cargando">Cargando…</div>';
-    const clientes = await api("/api/vendedor/clientes");
-    if (!clientes.length) { lista.innerHTML = '<div class="vacio">Todavía no tiene clientes.</div>'; return; }
-    lista.innerHTML = clientes.map(c => `
-      <div class="fila" data-cid="${c.id}" style="cursor:pointer">
-        <div class="fila-izq">
-          <div class="fila-nombre">${c.nombre_negocio || c.usuario}</div>
-          <div class="fila-detalle">${pct(c.porcentaje)}% total = ${pct(c.pct_stabletrack)}% StableTrack (fijo) + ${pct(c.pct_vendedor)}% tuyo</div>
-          <div class="fila-detalle" style="color:${c.debe > 0 ? '#FBBF24' : '#4ADE80'}">
-            ${textoDeuda(c.debe, c.debe_fmt)}${c.debe > 0 ? ` · comisión StableTrack ${c.para_stabletrack_fmt}` : ""}
-          </div>
-        </div>
-        ${c.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
-      </div>
-    `).join("");
-    lista.querySelectorAll(".fila[data-cid]").forEach(f => {
-      const c = clientes.find(x => x.id === Number(f.dataset.cid));
-      f.addEventListener("click", () => abrirDetalleClienteVend(c, cargar));
-    });
-  }
-  await cargar();
-}
 
-function abrirFormNuevoClienteVend(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Nuevo cliente</div>
-    ${campoHtml("vnc-nombre_negocio", "Nombre del local")}
-    ${campoHtml("vnc-nombre", "Nombre")}
-    ${campoHtml("vnc-apellido", "Apellido")}
-    ${campoHtml("vnc-pais", "País")}
-    ${campoHtml("vnc-usuario", "Usuario (login)")}
-    ${campoHtml("vnc-password", "Contraseña")}
-    ${campoMargenHtml("vnc-margen", "")}
-    ${campoDiaHtml("vnc-dia_cobro", -1)}
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="vnc-crear">Crear cliente</button>
-      <button class="btn btn-secundario" id="vnc-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  activarCampoMargen("vnc-margen");
-  document.getElementById("vnc-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("vnc-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    try {
-      await api("/api/vendedor/clientes", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          usuario: v("vnc-usuario"), password: v("vnc-password"),
-          nombre_negocio: v("vnc-nombre_negocio"), nombre: v("vnc-nombre"), apellido: v("vnc-apellido"),
-          pais: v("vnc-pais"),
-          num_cajas: 3, margen: Number(v("vnc-margen") || 0),   // cajeros por local, no acá
-          dia_cobro: Number(v("vnc-dia_cobro")),
-        }),
-      });
-      alert(`Cliente '${v("vnc-usuario")}' creado y asignado a usted.`);
-      card.remove(); if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
 
-async function vistaVendAgregar() {
-  setTitulo("Agregar");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = `
-    <div class="card">
-      <div class="card-titulo">¿Qué quieres agregar?</div>
-      <button class="btn btn-verde" id="ag-cliente" style="margin-top:8px">🏇 Nuevo cliente</button>
-      <div class="card-sub" style="margin:2px 0 10px">Un dueño de local nuevo, asignado a ti.</div>
-      <button class="btn btn-secundario" id="ag-local">🏪 Nuevo local (a un cliente)</button>
-      <div class="card-sub" style="margin-top:2px">A uno de tus clientes que ya existe. Ahí defines sus cajeros.</div>
-    </div>`;
-  document.getElementById("ag-cliente").addEventListener("click", () => abrirFormNuevoClienteVend());
-  document.getElementById("ag-local").addEventListener("click", abrirFormNuevoLocalVend);
-}
 
-async function abrirFormNuevoLocalVend() {
-  const clientes = await api("/api/vendedor/clientes");
-  if (!clientes.length) { mostrarError("Primero crea un cliente."); return; }
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Nuevo local</div>
-    <div class="campo"><label>Cliente</label>
-      <select id="nl-cid">${clientes.map(c => `<option value="${c.id}">${c.nombre_negocio || c.usuario}</option>`).join("")}</select></div>
-    ${campoHtml("nl-nombre", "Nombre del local")}
-    ${campoHtml("nl-cajeros", "N° de cajeros de este local", "3")}
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nl-crear">Crear local</button>
-      <button class="btn btn-secundario" id="nl-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("nl-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("nl-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    const cid = Number(document.getElementById("nl-cid").value);
-    if (!v("nl-nombre")) { mostrarError("El local necesita un nombre."); return; }
-    try {
-      await api(`/api/vendedor/clientes/${cid}/local`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre: v("nl-nombre"), limite_cajeros: Number(v("nl-cajeros") || 3) }),
-      });
-      alert("Local creado.");
-      card.remove();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
 
-function abrirDetalleClienteVend(c, alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">${c.nombre_negocio || c.usuario}</div>
-    <div class="card-sub">${pct(c.porcentaje)}% de comisión</div>
-    <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
-    <div class="acciones-ticket">
-      <button class="btn ${c.habilitado ? 'btn-ambar' : 'btn-verde'}" id="vd-toggle">${c.habilitado ? '🚫 Inhabilitar' : '✓ Habilitar'}</button>
-      <button class="btn btn-verde" id="vd-pago">💵 Registrar pago</button>
-      <button class="btn" id="vd-comisiones">📊 Ver comisiones</button>
-      <button class="btn" id="vd-locales">🏢 Ver locales</button>
-      <button class="btn" id="vd-editar">✏️ Editar cliente</button>
-      <button class="btn btn-secundario" id="vd-cerrar">Cerrar</button>
-    </div>
-    <div id="vd-form-slot"></div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("vd-cerrar").addEventListener("click", () => card.remove());
-  document.getElementById("vd-toggle").addEventListener("click", async () => {
-    try {
-      await api(`/api/vendedor/clientes/${c.id}/habilitado`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ habilitado: !c.habilitado }),
-      });
-      card.remove(); if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-  document.getElementById("vd-pago").addEventListener("click", () => {
-    document.getElementById("vd-form-slot").innerHTML = formPagoHtml("vcp");
-    document.getElementById("vcp-guardar").addEventListener("click", async () => {
-      const datos = leerPagoForm("vcp");
-      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
-      try {
-        await api(`/api/vendedor/clientes/${c.id}/pago`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(datos),
-        });
-        alert("Pago registrado.");
-        card.remove(); if (alTerminar) alTerminar();
-      } catch (err) { mostrarError(err.message); }
-    });
-  });
-  document.getElementById("vd-comisiones").addEventListener("click", async () => {
-    const slot = document.getElementById("vd-form-slot");
-    slot.innerHTML = '<div class="cargando">Cargando…</div>';
-    const r = await api(`/api/vendedor/clientes/${c.id}/comisiones`);
-    slot.innerHTML = `
-      <div class="card-sub">Apostado total: ${dato(r.apostado_fmt)}</div>
-      <div class="card-sub">Comisión ${pct(r.porcentaje)}%: ${r.generado_fmt}</div>
-      <div class="card-sub" style="margin-top:6px;font-weight:700">Pagos registrados</div>
-      ${r.pagos.length ? r.pagos.map(p => `<div class="card-sub">${p.fecha} · ${p.medio_pago} · ${p.monto_fmt}${p.nota ? " · " + p.nota : ""}</div>`).join("")
-        : '<div class="card-sub">Sin pagos registrados todavía.</div>'}`;
-  });
-  document.getElementById("vd-locales").addEventListener("click", () => cargarLocalesVend(c, alTerminar));
-  document.getElementById("vd-editar").addEventListener("click", () => {
-    document.getElementById("vd-form-slot").innerHTML = `
-      ${campoHtml("ve-nombre_negocio", "Nombre del local", c.nombre_negocio)}
-      ${campoHtml("ve-nombre", "Nombre", c.nombre)}
-      ${campoHtml("ve-apellido", "Apellido", c.apellido)}
-      ${campoHtml("ve-pais", "País", c.pais)}
-      ${campoMargenHtml("ve-margen", pct(Math.max(0, c.porcentaje - PCT_STABLETRACK)))}
-      ${campoDiaHtml("ve-dia_cobro", c.dia_cobro)}
-      ${campoHtml("ve-contacto", "Contacto", c.contacto)}
-      <button class="btn btn-verde" id="ve-guardar">Guardar cambios</button>`;
-    activarCampoMargen("ve-margen");
-    document.getElementById("ve-guardar").addEventListener("click", async () => {
-      const v = (id) => document.getElementById(id).value.trim();
-      try {
-        await api(`/api/vendedor/clientes/${c.id}`, {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nombre_negocio: v("ve-nombre_negocio"), nombre: v("ve-nombre"), apellido: v("ve-apellido"),
-            pais: v("ve-pais"), margen: Number(v("ve-margen") || 0),
-            dia_cobro: Number(v("ve-dia_cobro")),
-            contacto: v("ve-contacto"),
-          }),
-        });
-        alert("Datos actualizados.");
-        card.remove(); if (alTerminar) alTerminar();
-      } catch (err) { mostrarError(err.message); }
-    });
-    // A propósito NO hay forma de cambiarle la clave al cliente desde aquí — una
-    // vez entregada la cuenta es del cliente (pedido explícito de Danny).
-  });
-}
-
-// ── Locales de un cliente (Vendedor) ───────────────────────────────────────
-// Lista los locales con sus propios números; al tocar uno se abren SUS acciones
-// específicas (ficha, editar, activar/desactivar). Mismo criterio que el
-// desplegable de la versión de computadora.
-async function cargarLocalesVend(c, alTerminar) {
-  const slot = document.getElementById("vd-form-slot");
-  if (!slot) return;   // la ficha del cliente ya se cerró
-  slot.innerHTML = '<div class="cargando">Cargando…</div>';
-  let locales;
-  try {
-    locales = await api(`/api/vendedor/clientes/${c.id}/locales`);
-  } catch (err) { slot.innerHTML = `<div class="vacio">${err.message}</div>`; return; }
-  if (!locales.length) { slot.innerHTML = '<div class="vacio">Todavía no tiene locales.</div>'; return; }
-  slot.innerHTML = locales.map(l => `
-    <div class="fila" data-lid="${l.id}" style="cursor:pointer">
-      <div class="fila-izq">
-        <div class="fila-nombre">🏢 ${l.nombre}</div>
-        <div class="fila-detalle">${l.tickets || 0} tickets · ${l.apostado_fmt || "—"} apostado</div>
-        <div class="fila-detalle">Comisión ${pct(l.porcentaje)}%: ${l.comision_fmt || "—"}</div>
-      </div>
-      ${l.activo ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
-    </div>`).join("");
-  slot.querySelectorAll(".fila[data-lid]").forEach(f => {
-    const l = locales.find(x => x.id === Number(f.dataset.lid));
-    f.addEventListener("click", () => abrirDetalleLocalVend(l, c, alTerminar));
-  });
-}
-
-function abrirDetalleLocalVend(l, c, alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">${l.nombre} — ${c.nombre_negocio || c.usuario}</div>
-    ${(l.ciudad || l.encargado) ? `<div class="card-sub">${[l.ciudad, l.encargado ? "Encargado: " + l.encargado : ""].filter(Boolean).join(" · ")}</div>` : ""}
-    <div class="card-sub">${l.tickets || 0} tickets · ${l.apostado_fmt || "—"} apostado · comisión ${l.comision_fmt || "—"}</div>
-    <div class="card-sub">Límite de cajeros: ${l.limite_cajeros || 0}</div>
-    <div style="margin:6px 0">${l.activo ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
-    <div class="acciones-ticket">
-      <button class="btn ${l.activo ? 'btn-ambar' : 'btn-verde'}" id="vl-toggle">${l.activo ? '🚫 Desactivar local' : '✓ Activar local'}</button>
-      <button class="btn" id="vl-editar">✏️ Editar local</button>
-      <button class="btn btn-secundario" id="vl-cerrar">Cerrar</button>
-    </div>
-    <div id="vl-form-slot"></div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("vl-cerrar").addEventListener("click", () => card.remove());
-  document.getElementById("vl-toggle").addEventListener("click", async () => {
-    try {
-      await api(`/api/vendedor/locales/${l.id}/activo`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ activo: !l.activo }),
-      });
-      card.remove();
-      await cargarLocalesVend(c, alTerminar);
-    } catch (err) { mostrarError(err.message); }
-  });
-  document.getElementById("vl-editar").addEventListener("click", () => {
-    document.getElementById("vl-form-slot").innerHTML = `
-      ${campoHtml("vl-nombre", "Nombre del local", l.nombre)}
-      ${campoHtml("vl-encargado", "Encargado", l.encargado)}
-      ${campoHtml("vl-direccion", "Dirección", l.direccion)}
-      ${campoHtml("vl-ciudad", "Ciudad", l.ciudad)}
-      ${campoHtml("vl-pais", "País", l.pais)}
-      ${campoHtml("vl-telefono", "Teléfono", l.telefono)}
-      ${campoHtml("vl-email", "Email", l.email)}
-      ${campoHtml("vl-limite", "Límite de cajeros", l.limite_cajeros)}
-      <button class="btn btn-verde" id="vl-guardar" style="margin-top:6px">Guardar cambios</button>`;
-    document.getElementById("vl-guardar").addEventListener("click", async () => {
-      const v = (id) => document.getElementById(id).value.trim();
-      if (!v("vl-nombre")) { mostrarError("El nombre del local no puede quedar vacío."); return; }
-      try {
-        await api(`/api/vendedor/locales/${l.id}`, {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nombre: v("vl-nombre"), encargado: v("vl-encargado"), direccion: v("vl-direccion"),
-            ciudad: v("vl-ciudad"), pais: v("vl-pais"), telefono: v("vl-telefono"),
-            email: v("vl-email"), limite_cajeros: Number(v("vl-limite") || 0),
-          }),
-        });
-        alert("Local actualizado.");
-        card.remove();
-        await cargarLocalesVend(c, alTerminar);
-      } catch (err) { mostrarError(err.message); }
-    });
-  });
-}
-
-async function vistaVendPagos() {
-  setTitulo("Pagos", "Vendedor");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-
-  // MISMO panel que el escritorio (VendedorApp._ventana_pagos): resumen + DOS botones
-  // (reportar pago de cliente / reportar pago a StableTrack) + historial unificado.
-  async function render() {
-    const [resumen, pagos, entregas] = await Promise.all([
-      api("/api/vendedor/resumen"), api("/api/vendedor/pagos"), api("/api/vendedor/entregas"),
-    ]);
-    const movs = [];
-    pagos.forEach(p => movs.push({ fecha: p.fecha, tipo: "Cobro de cliente", contra: p.cliente,
-      monto_fmt: p.monto_fmt, detalle: (p.medio_pago || "") + (p.nota ? " · " + p.nota : ""),
-      verde: true, estado: "Recibido" }));
-    const estOf = { declarada: "PENDIENTE", confirmada: "CONFIRMADA", rechazada: "RECHAZADA" };
-    entregas.forEach(e => movs.push({ fecha: e.fecha, tipo: "Pago a StableTrack", contra: "StableTrack",
-      monto_fmt: e.monto_fmt, detalle: e.medio_pago || "", verde: false, estado: estOf[e.estado] || "" }));
-    movs.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
-    const hist = movs.length ? movs.map(m => `
-      <div class="fila" style="flex-direction:column;align-items:stretch;gap:2px">
-        <div style="display:flex;justify-content:space-between">
-          <div class="fila-nombre">${m.verde ? "💵" : "💸"} ${m.contra}</div>
-          <div class="fila-monto" style="color:${m.verde ? "#4ADE80" : "#FBBF24"}">${m.monto_fmt}</div>
-        </div>
-        <div class="fila-detalle">${m.fecha} · ${m.tipo}${m.detalle ? " · " + m.detalle : ""}${m.estado ? " · " + m.estado : ""}</div>
-      </div>`).join("") : '<div class="vacio">Sin movimientos todavía.</div>';
-
-    cont.innerHTML = `
-      <div class="card">
-        <div class="card-titulo">Resumen</div>
-        <div class="fila"><span>Por cobrar a clientes</span><span style="color:#FBBF24">${resumen.deuda_clientes_fmt}</span></div>
-        <div class="fila"><span>Por pagar a StableTrack</span><span style="color:${resumen.debe_entregar > 0 ? '#FBBF24' : '#4ADE80'}">${resumen.debe_entregar_fmt}</span></div>
-      </div>
-      <button class="btn btn-verde" id="vp-cobro" style="margin-bottom:8px">💵 Reportar pago de cliente</button>
-      <button class="btn btn-ambar" id="vp-liq" style="margin-bottom:10px">💸 Reportar pago a StableTrack</button>
-      <div id="vp-form"></div>
-      <div class="card"><div class="card-titulo">Historial de movimientos</div>${hist}</div>`;
-
-    document.getElementById("vp-cobro").addEventListener("click", reportarPagoCliente);
-    document.getElementById("vp-liq").addEventListener("click", () => reportarLiquidacion(resumen.debe_entregar));
-  }
-
-  async function reportarPagoCliente() {
-    const slot = document.getElementById("vp-form");
-    const clientes = await api("/api/vendedor/clientes");
-    if (!clientes.length) { alert("Todavía no tienes clientes."); return; }
-    const opts = clientes.map(c => `<option value="${c.id}">${c.nombre_negocio || c.usuario}</option>`).join("");
-    slot.innerHTML = `<div class="card">
-      <div class="card-titulo">💵 Reportar pago de cliente</div>
-      <div class="campo"><label>¿De qué cliente es el pago?</label><select id="vpc-cid">${opts}</select></div>
-      ${formPagoHtml("vpc")}
-      <button class="btn btn-secundario" id="vpc-cancel" style="margin-top:6px">Cancelar</button>
-    </div>`;
-    slot.scrollIntoView({ behavior: "smooth", block: "start" });
-    document.getElementById("vpc-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
-    document.getElementById("vpc-guardar").addEventListener("click", async () => {
-      const datos = leerPagoForm("vpc");
-      if (!datos.monto || datos.monto <= 0) { mostrarError("Ingrese un monto válido."); return; }
-      const cid = Number(document.getElementById("vpc-cid").value);
-      try {
-        await api(`/api/vendedor/clientes/${cid}/pago`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
-        });
-        alert("Pago de cliente registrado.");
-        await render();
-      } catch (err) { mostrarError(err.message); }
-    });
-  }
-
-  function reportarLiquidacion(debe) {
-    const slot = document.getElementById("vp-form");
-    slot.innerHTML = `<div class="card">
-      <div class="card-titulo">💸 Reportar pago a StableTrack</div>
-      ${campoHtml("vpl-monto", "Monto liquidado", debe || "", "number")}
-      <div class="campo"><label>Medio de pago</label>
-        <input type="text" id="vpl-medio" list="medios-pago-sugeridos" placeholder="Efectivo, transferencia…" autocomplete="off">
-        <datalist id="medios-pago-sugeridos">${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}</datalist>
-      </div>
-      ${campoHtml("vpl-nota", "Nota (opcional)")}
-      <button class="btn btn-verde" id="vpl-guardar" style="margin-top:6px">Reportar pago</button>
-      <button class="btn btn-secundario" id="vpl-cancel" style="margin-top:6px">Cancelar</button>
-      <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que tu admin o el superadmin confirmen la recepción.</div>
-    </div>`;
-    slot.scrollIntoView({ behavior: "smooth", block: "start" });
-    document.getElementById("vpl-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
-    document.getElementById("vpl-guardar").addEventListener("click", async () => {
-      const v = (id) => document.getElementById(id).value.trim();
-      const monto = Number(v("vpl-monto") || 0);
-      if (monto <= 0) { mostrarError("Ingrese el monto liquidado."); return; }
-      try {
-        await api("/api/vendedor/entregas", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ monto, medio_pago: v("vpl-medio"), nota: v("vpl-nota") }),
-        });
-        alert("Pago a StableTrack reportado. Queda pendiente de confirmación.");
-        await render();
-      } catch (err) { mostrarError(err.message); }
-    });
-  }
-
-  await render();
-}
 
 // Conectar el Telegram propio. Igual que en la computadora: se abre el bot, se
 // pulsa START y el programa captura el chat. Sirve para Vendedor, Admin y Dueño —
@@ -3024,52 +2440,6 @@ async function activarTarjetaTelegram() {
   });
 }
 
-async function vistaVendCuenta() {
-  setTitulo("Mi cuenta", "Vendedor");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const c = await api("/api/vendedor/cuenta");
-  cont.innerHTML = `
-    <div class="card">
-      <div class="card-titulo">Mis datos</div>
-      ${campoHtml("vd-usuario", "Usuario (para entrar)", c.usuario)}
-      ${campoHtml("vd-nombre", "Nombre", c.nombre)}
-      ${campoHtml("vd-apellido", "Apellido", c.apellido)}
-      ${campoHtml("vd-telefono", "Teléfono", c.telefono)}
-      ${campoHtml("vd-email", "Email", c.email)}
-      ${campoHtml("vd-pais", "País", c.pais)}
-      <button class="btn btn-verde" id="vd-guardar-datos" style="margin-top:6px">Guardar mis datos</button>
-    </div>
-    ${formClaveHtml("vc")}
-    ${tarjetaTelegramHtml()}`;
-  activarTarjetaTelegram();
-  document.getElementById("vd-guardar-datos").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    if (!v("vd-usuario")) { mostrarError("El usuario no puede quedar vacío."); return; }
-    try {
-      await api("/api/vendedor/cuenta", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          usuario: v("vd-usuario"), nombre: v("vd-nombre"), apellido: v("vd-apellido"),
-          telefono: v("vd-telefono"), email: v("vd-email"), pais: v("vd-pais"),
-        }),
-      });
-      alert("Sus datos quedaron actualizados.\n\nSi cambió el usuario, la próxima vez ingrese con el nuevo.");
-    } catch (err) { mostrarError(err.message); }
-  });
-  document.getElementById("vc-guardar").addEventListener("click", async () => {
-    const datos = leerClaveForm("vc");
-    if (!datos) return;
-    try {
-      await api("/api/vendedor/clave", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(datos),
-      });
-      alert("Contraseña actualizada.");
-      limpiarClaveForm("vc");
-    } catch (err) { mostrarError(err.message); }
-  });
-}
 
 // ── PERFIL ADMIN (su cartera = sus clientes + los de sus vendedores) ────────
 async function vistaAdminResumen() {
@@ -3081,8 +2451,6 @@ async function vistaAdminResumen() {
   cont.innerHTML = `
     ${chipsPeriodoHtml("admin_resumen")}
     <div class="kpi-grid">
-      <div class="card"><div class="card-titulo">Vendedores</div>
-        <div class="card-valor">${r.n_vendedores}</div></div>
       <div class="card"><div class="card-titulo">Clientes</div>
         <div class="card-valor">${r.n_clientes}</div></div>
       <!-- Estos dos SÍ dependen del período elegido arriba; los de abajo no,
@@ -3127,41 +2495,19 @@ async function vistaAdminCartera() {
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   const r = await api("/api/admin/cartera");
-  const esc = (s) => (s || "").replace(/"/g, "&quot;");
-  const vends = (r.vendedores || []).map(v =>
-    `<div class="fila" data-vid="${v.id}" data-nombre="${esc(v.nombre)}" style="cursor:pointer">` +
-    `<span>🤝 ${v.nombre}</span><span class="card-sub">${v.n_clientes} cliente(s) ›</span></div>`
-  ).join("") || `<div class="vacio">Aún no tienes vendedores.</div>`;
+  // Sin la lista de vendedores: el Admin ya no tiene a nadie debajo, su cartera
+  // son sus clientes y punto. Y «Agregar» lleva directo al alta de cliente, sin
+  // preguntar qué, porque ya solo hay una respuesta posible.
   const clis = (r.clientes || []).map(c =>
-    `<div class="fila" data-cid="${c.id}" style="cursor:pointer"><span>🏇 ${c.nombre}${c.directo ? ' <span class="card-sub">(directo)</span>' : ''}</span>` +
+    `<div class="fila" data-cid="${c.id}" style="cursor:pointer"><span>🏇 ${c.nombre}</span>` +
     `<span style="color:${c.deuda > 0 ? '#FCA5A5' : '#4ADE80'}">debe ${c.deuda_fmt} ›</span></div>`
   ).join("") || `<div class="vacio">Tu cartera está vacía por ahora.</div>`;
   cont.innerHTML = `
-    <button class="btn btn-verde" id="adm-agregar" style="margin-bottom:10px">➕ Agregar</button>
-    <div class="card"><div class="card-titulo">Mis vendedores</div>${vends}</div>
+    <button class="btn btn-verde" id="adm-agregar" style="margin-bottom:10px">➕ Agregar cliente</button>
     <div class="card"><div class="card-titulo">Clientes de mi cartera</div>${clis}</div>`;
-  document.getElementById("adm-agregar").addEventListener("click", () => abrirAgregarAdmin(vistaAdminCartera));
+  document.getElementById("adm-agregar").addEventListener("click", () => abrirFormNuevoClienteAdmin(vistaAdminCartera));
   cont.querySelectorAll(".fila[data-cid]").forEach(el =>
     el.addEventListener("click", () => abrirDetalleCliente(Number(el.dataset.cid), vistaAdminCartera)));
-  cont.querySelectorAll(".fila[data-vid]").forEach(el =>
-    el.addEventListener("click", () => abrirDetalleVendedor(Number(el.dataset.vid), vistaAdminCartera)));
-}
-
-// ── Admin · Agregar (Cliente directo / Vendedor de su equipo) ─────────────────
-function abrirAgregarAdmin(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">¿Qué quieres agregar?</div>
-    <button class="btn btn-verde" id="ag-cli" style="margin-bottom:8px">🏇 Nuevo cliente (directo mío)</button>
-    <button class="btn" id="ag-vend" style="margin-bottom:8px">🤝 Nuevo vendedor de mi equipo</button>
-    <button class="btn btn-secundario" id="ag-cancel">Cancelar</button>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("ag-cancel").addEventListener("click", () => card.remove());
-  document.getElementById("ag-cli").addEventListener("click", () => { card.remove(); abrirFormNuevoClienteAdmin(alTerminar); });
-  document.getElementById("ag-vend").addEventListener("click", () => { card.remove(); abrirFormNuevoVendedorAdmin(alTerminar); });
 }
 
 function abrirFormNuevoClienteAdmin(alTerminar) {
@@ -3204,43 +2550,6 @@ function abrirFormNuevoClienteAdmin(alTerminar) {
   });
 }
 
-function abrirFormNuevoVendedorAdmin(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Nuevo vendedor de mi equipo</div>
-    ${campoHtml("nva-usuario", "Usuario (login)")}
-    ${campoHtml("nva-password", "Contraseña")}
-    ${campoHtml("nva-nombre", "Nombre")}
-    ${campoHtml("nva-apellido", "Apellido")}
-    ${campoHtml("nva-pais", "País")}
-    ${campoHtml("nva-telefono", "Teléfono")}
-    ${campoHtml("nva-email", "Email")}
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nva-crear">Crear vendedor</button>
-      <button class="btn btn-secundario" id="nva-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("nva-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("nva-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    try {
-      await api("/api/admin/vendedores", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tipo: "vendedor", usuario: v("nva-usuario"), password: v("nva-password"),
-          nombre: v("nva-nombre"), apellido: v("nva-apellido"), pais: v("nva-pais"),
-          telefono: v("nva-telefono"), email: v("nva-email"),
-        }),
-      });
-      alert("Vendedor creado. Ya cuelga de tu equipo.");
-      card.remove();
-      if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
 
 async function vistaAdminCuenta() {
   setTitulo("Mi cuenta", "Admin");
@@ -3271,15 +2580,8 @@ async function vistaAdminPagos() {
     <div class="kpi-grid">
       <div class="card"><div class="card-titulo">Por cobrar a clientes</div>
         <div class="card-valor">${cta.por_cobrar_fmt}</div></div>
-      <div class="card"><div class="card-titulo">Me deben mis vendedores</div>
-        <div class="card-valor">${cta.me_deben_vendedores_fmt}</div></div>
       <div class="card"><div class="card-titulo">Yo debo al Superadmin</div>
         <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${dato(cta.debo_superadmin_fmt)}</div></div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">⏳ Pagos de mis vendedores por confirmar</div>
-      <div class="card-sub">Confirma solo si el monto coincide con lo que recibiste.</div>
-      <div id="ap-confirmar"><div class="cargando">Cargando…</div></div>
     </div>
     <div class="card">
       <div class="card-titulo">💸 Reportar mi pago al Superadmin</div>
@@ -3314,37 +2616,9 @@ async function vistaAdminPagos() {
     } catch (err) { mostrarError(err.message); }
   });
 
+  // Acá se confirmaban los pagos que le reportaban SUS vendedores. El Admin ya no
+  // tiene a nadie debajo: solo cobra a sus clientes y le reporta al Superadmin.
   const e = await api("/api/admin/entregas");
-  const cslot = document.getElementById("ap-confirmar");
-  if (!e.por_confirmar.length) {
-    cslot.innerHTML = '<div class="card-sub">Nada por confirmar por ahora.</div>';
-  } else {
-    cslot.innerHTML = e.por_confirmar.map(x => `
-      <div class="fila" data-eid="${x.id}">
-        <div class="fila-izq">
-          <div class="fila-nombre">${x.vendedor} · ${x.monto_fmt}</div>
-          <div class="fila-detalle">${x.fecha}${x.medio_pago ? " · " + x.medio_pago : ""}${x.nota ? " · " + x.nota : ""}</div>
-        </div>
-        <div class="acciones-ticket">
-          <button class="btn btn-verde" data-a="conf">✓ Confirmar</button>
-          <button class="btn btn-secundario" data-a="rech">✕</button>
-        </div>
-      </div>`).join("");
-    cslot.querySelectorAll(".fila[data-eid]").forEach(f => {
-      const eid = Number(f.dataset.eid);
-      const conf = async (ok) => {
-        try {
-          await api(`/api/admin/entregas/${eid}/confirmar`, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ confirmada: ok }),
-          });
-          await vistaAdminPagos();
-        } catch (err) { mostrarError(err.message); }
-      };
-      f.querySelector('[data-a="conf"]').addEventListener("click", () => conf(true));
-      f.querySelector('[data-a="rech"]').addEventListener("click", () => conf(false));
-    });
-  }
   const mslot = document.getElementById("ap-mispagos");
   const chip = { declarada: '<span class="chip chip-ambar">PENDIENTE</span>',
                  confirmada: '<span class="chip chip-verde">CONFIRMADA</span>',
@@ -3368,9 +2642,6 @@ const RENDER = {
   sa_resumen: vistaSAResumen, sa_soporte: vistaSASoporte, sa_cobranza: vistaSACobranza,
   sa_clientes: vistaSAClientes, sa_vendedores: vistaSAVendedores, sa_salud: vistaSASalud,
   sa_notificaciones: vistaSANotificaciones, sa_cuenta: vistaSACuenta, sa_pagos: vistaSAPagos,
-  vend_resumen: vistaVendResumen, vend_clientes: vistaVendClientes,
-  vend_agregar: vistaVendAgregar, vend_cuenta: vistaVendCuenta,
-  vend_pagos: vistaVendPagos,
   admin_resumen: vistaAdminResumen, admin_cartera: vistaAdminCartera,
   admin_pagos: vistaAdminPagos, admin_cuenta: vistaAdminCuenta,
 };
