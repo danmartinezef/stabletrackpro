@@ -1511,11 +1511,14 @@ def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
         total_com += apostado * core.pct_stabletrack() / 100.0
     deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
     # Lo que falta que los Admins entreguen: ellos le cobran al cliente y después
-    # le pasan al superadmin su parte. La clave del diccionario sigue llamándose
-    # "deuda_vendedores" porque la lee la pantalla; lo que suma son los Admins,
-    # que es lo único que queda en la tabla `vendedores`.
-    deuda_vendedores = sum(core.cuenta_vendedor(v["id"])["debe_entregar"]
-                           for v in core.listar_vendedores())
+    # le pasan al superadmin su parte.
+    #
+    # Se usa `cuenta_de("admin", …)`, NO `cuenta_vendedor`. Esa segunda cuenta la
+    # cartera con `clientes_de_vendedor`, que para un Admin está vacía —así que
+    # devolvía 0 y la tarjeta decía "Por cobrar a los Admins: $0" con los Admins
+    # debiendo $42.838.
+    deuda_vendedores = sum(core.cuenta_de("admin", a["id"])["debo"]
+                           for a in core.listar_admins())
     n_pend = len(core.listar_solicitudes("pendiente"))
     return {
         "clientes": n_cli, "clientes_activos": n_act, "tickets": int(total_tk),
@@ -1602,18 +1605,22 @@ def sa_clientes(u: dict = Depends(solo_superadmin)):
 
 @app.get("/api/superadmin/deuda_vendedores")
 def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
-    """Cuánto le tiene que entregar cada vendedor. Solo interesa la comisión fija:
-    lo que el vendedor cargue por encima es asunto suyo."""
+    """Cuánto le tiene que entregar cada Admin, y cuánto ya entregó.
+
+    Con `cuenta_vendedor` salía todo en cero: esa cuenta la cartera por
+    `clientes_de_vendedor`, y los clientes de un Admin no cuelgan de ningún
+    vendedor. La cuenta buena de un Admin es `cuenta_de("admin", …)`."""
     out = []
-    for v in core.listar_vendedores():
-        c = core.cuenta_vendedor(v["id"])
+    for a in core.listar_admins():
+        c = core.cuenta_de("admin", a["id"])
         out.append({
-            "vendedor_id": v["id"], "nombre": c["nombre"], "clientes": c["clientes"],
-            "para_stabletrack_fmt": _fmt(c["para_stabletrack"]),
-            "entregado_confirmado_fmt": _fmt(c["entregado_confirmado"]),
-            "entregado_pendiente": c["entregado_pendiente"],
-            "entregado_pendiente_fmt": _fmt(c["entregado_pendiente"]),
-            "debe_entregar": c["debe_entregar"], "debe_entregar_fmt": _fmt(c["debe_entregar"]),
+            "vendedor_id": a["id"], "nombre": core._nombre_vendedor(a["id"]),
+            "clientes": c["clientes"],
+            "para_stabletrack_fmt": _fmt(c["debo_total"]),
+            "entregado_confirmado_fmt": _fmt(c["entregado"]),
+            "entregado_pendiente": c["pendiente_confirmar"],
+            "entregado_pendiente_fmt": _fmt(c["pendiente_confirmar"]),
+            "debe_entregar": c["debo"], "debe_entregar_fmt": _fmt(c["debo"]),
         })
     return sorted(out, key=lambda x: x["debe_entregar"], reverse=True)
 
@@ -1988,16 +1995,20 @@ class TransferirIn(BaseModel):
 
 
 def _ficha_vendedor(vid):
-    """Todo lo de UN vendedor en una sola llamada: sus datos, su cuenta y sus
-    clientes con lo que debe cada uno. Antes al tocar un vendedor solo salía un
-    cuadro con "Inhabilitar" — no había forma de ver su cartera desde el teléfono."""
+    """Todo lo de UN Admin en una sola llamada: sus datos, su cuenta y sus clientes
+    con lo que debe cada uno.
+
+    Los números salen de `cuenta_de("admin", …)`, no de `cuenta_vendedor`. Esa
+    otra cuenta la cartera por `clientes_de_vendedor`, y los clientes de un Admin
+    no cuelgan de ningún vendedor: la ficha salía con "0 cliente(s)", apostado $0
+    y ganancia $0 aunque el Admin tuviera tres locales facturando."""
     v = next((x for x in core.listar_vendedores() if x["id"] == vid), None)
     if not v:
-        raise HTTPException(404, "Vendedor no encontrado.")
-    cta = core.cuenta_vendedor(vid)
-    por_id = {c["id"]: c for c in core.clientes_de_vendedor(vid)}
-    clientes = [_fila_desglose(d, por_id.get(d["cliente_id"], {}))
-                for d in core.desglose_clientes(vid)]
+        raise HTTPException(404, "Admin no encontrado.")
+    cta = core.cuenta_de("admin", vid)
+    por_id = {c["id"]: c for c in core.clientes_visibles("admin", vid)}
+    clientes = [_fila_desglose(d, por_id[d["cliente_id"]])
+                for d in cta["detalle"] if d["cliente_id"] in por_id]
     clientes.sort(key=lambda x: x["debe"], reverse=True)
     return {
         "id": v["id"], "usuario": v["usuario"],
@@ -2005,14 +2016,14 @@ def _ficha_vendedor(vid):
         "apellido": v.get("apellido", ""), "pais": v.get("pais", ""),
         "email": v.get("email", ""), "telefono": v.get("telefono", ""),
         "habilitado": bool(v.get("habilitado", 1)),
-        "tipo": v.get("tipo", "vendedor"),
+        "tipo": v.get("tipo", "admin"),
         "n_clientes": len(clientes),
         "apostado_fmt": _fmt(cta["apostado"]),
-        "gana_fmt": _fmt(cta["mi_margen"]),
-        "por_cobrar_fmt": _fmt(sum(c["debe"] for c in clientes)),
-        "debe_entregar_fmt": _fmt(cta["debe_entregar"]),
-        "entregado_fmt": _fmt(cta["entregado_confirmado"]),
-        "pendiente_fmt": _fmt(cta["entregado_pendiente"]),
+        "gana_fmt": _fmt(cta["gano"]),
+        "por_cobrar_fmt": _fmt(cta["por_cobrar"]),
+        "debe_entregar_fmt": _fmt(cta["debo"]),
+        "entregado_fmt": _fmt(cta["entregado"]),
+        "pendiente_fmt": _fmt(cta["pendiente_confirmar"]),
         "clientes": clientes,
     }
 
@@ -2210,7 +2221,6 @@ class VendClienteEditarIn(BaseModel):
 @app.get("/api/admin/resumen")
 def admin_resumen(periodo: str = "total", u: dict = Depends(solo_admin)):
     aid = u["admin_id"]
-    vends = core.vendedores_de_admin(aid)
     clientes = core.clientes_visibles("admin", aid)
     deuda = apostado = comision = 0.0
     n_tk = 0
@@ -2233,7 +2243,6 @@ def admin_resumen(periodo: str = "total", u: dict = Depends(solo_admin)):
     cta = core.cuenta_de("admin", aid)
     return {
         "periodo": periodo,
-        "n_vendedores": len(vends),
         "n_clientes": len(clientes),
         "n_tickets": n_tk,
         "apostado": apostado, "apostado_fmt": _fmt(apostado),
@@ -2282,15 +2291,12 @@ def admin_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_admin)):
 
 # ── DINERO del Admin (mismo flujo que en la computadora) ──────────────────────
 # El Admin confirma los pagos que le reportan SUS vendedores y le declara su propio
-# pago al Superadmin. La regla del reparto (66,66% de los 10 primeros directos, 15% del
-# resto, 50% del 0,45% por vendedor) vive en core (cuenta_de) — acá solo se expone.
+# pago al Superadmin. La regla del reparto (66,66% de los 10 primeros directos y
+# 15% del resto) vive en core (cuenta_de) — acá solo se expone.
 
 @app.get("/api/admin/cuenta")
 def admin_cuenta(u: dict = Depends(solo_admin)):
-    aid = u["admin_id"]
-    ca = core.cuenta_de("admin", aid)
-    me_deben = sum(core.cuenta_vendedor(v["id"])["debe_entregar"]
-                   for v in core.vendedores_de_admin(aid))
+    ca = core.cuenta_de("admin", u["admin_id"])
     return {
         "gano_fmt": _fmt(ca["gano"]),
         "debo_superadmin": ca["debo"],
@@ -2299,30 +2305,22 @@ def admin_cuenta(u: dict = Depends(solo_admin)):
         "entregado_fmt": _fmt(ca["entregado"]),
         "pendiente_confirmar_fmt": _fmt(ca["pendiente_confirmar"]),
         "por_cobrar_fmt": _fmt(ca["por_cobrar"]),
-        "me_deben_vendedores_fmt": _fmt(me_deben),
     }
 
 
 @app.get("/api/admin/entregas")
 def admin_entregas(u: dict = Depends(solo_admin)):
-    """Entregas de MIS vendedores (las 'declaradas' esperan mi confirmación) y MIS
-    propios pagos al Superadmin, con su estado."""
+    """SUS pagos al Superadmin, con su estado.
+
+    `por_confirmar` e `historial_vendedores` van siempre vacías: eran los pagos que
+    le reportaban sus vendedores, y un Admin ya no tiene a nadie debajo. Se dejan
+    las claves para no romper una pantalla vieja que todavía las lea."""
     aid = u["admin_id"]
-    mis_vends = {v["id"] for v in core.vendedores_de_admin(aid)}
-    nombres = {v["id"]: core._nombre_vendedor(v["id"]) for v in core.listar_vendedores()}
-    por_confirmar, historial_vendedores, mis_pagos = [], [], []
-    for e in core.listar_entregas():
-        vid = e["vendedor_id"]
-        base = {"id": e["id"], "monto_fmt": _fmt(e["monto"]), "estado": e["estado"],
-                "fecha": e.get("fecha_declarada", ""), "medio_pago": e.get("medio_pago", ""),
-                "nota": e.get("nota", "")}
-        if vid in mis_vends:
-            base["vendedor"] = nombres.get(vid, "—")
-            (por_confirmar if e["estado"] == "declarada" else historial_vendedores).append(base)
-        elif vid == aid:
-            mis_pagos.append(base)
-    return {"por_confirmar": por_confirmar, "historial_vendedores": historial_vendedores,
-            "mis_pagos": mis_pagos}
+    mis_pagos = [{"id": e["id"], "monto_fmt": _fmt(e["monto"]), "estado": e["estado"],
+                  "fecha": e.get("fecha_declarada", ""), "medio_pago": e.get("medio_pago", ""),
+                  "nota": e.get("nota", "")}
+                 for e in core.listar_entregas() if e["vendedor_id"] == aid]
+    return {"por_confirmar": [], "historial_vendedores": [], "mis_pagos": mis_pagos}
 
 
 @app.post("/api/admin/entregas_declarar")
@@ -2493,32 +2491,12 @@ _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 # hizo que la versión móvil se quedara atrás.
 
 
-def _mis_vendedores(admin_id):
-    return core.vendedores_de_admin(admin_id)
-
-
 def _mis_clientes(admin_id):
     return core.clientes_visibles("admin", admin_id)
 
 
 def _es_mio(admin_id, cliente_id) -> bool:
     return any(c["id"] == cliente_id for c in _mis_clientes(admin_id))
-
-
-def _vendedor_es_mio(admin_id, vid) -> bool:
-    return any(v["id"] == vid for v in _mis_vendedores(admin_id))
-
-
-@app.get("/api/admin/equipo")
-def admin_equipo(u: dict = Depends(solo_admin)):
-    """Su equipo. Misma forma que /api/superadmin/equipo para que la pantalla sea
-    la misma, pero sin la lista de Admins: un Admin no ve ni gestiona a otros."""
-    aid = u["admin_id"]
-    vends = [{"id": v["id"], "nombre": v.get("nombre") or v["usuario"], "usuario": v["usuario"],
-              "habilitado": bool(v.get("habilitado", 1)), "tipo": v.get("tipo", "vendedor"),
-              "clientes": len(core.clientes_de_vendedor(v["id"]))}
-             for v in _mis_vendedores(aid)]
-    return {"admins": [], "vendedores_directos": vends}
 
 
 @app.get("/api/admin/cobranza")

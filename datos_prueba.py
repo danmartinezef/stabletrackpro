@@ -1,19 +1,19 @@
 """Datos de PRUEBA para ver el programa funcionando de verdad.
 
 Sin apuestas cargadas, todas las pantallas de dinero muestran $0 y no se puede
-comprobar nada: ni las comisiones, ni las deudas, ni el reparto entre Superadmin,
-Admin y Vendedor. Este archivo llena esos huecos.
+comprobar nada: ni las comisiones, ni las deudas, ni el reparto entre Superadmin
+y Admin. Este archivo llena esos huecos.
 
 Qué hace:
-  · Reparte tickets entre TODOS los clientes de prueba, con montos distintos para
-    que cada nivel de la jerarquía muestre números diferentes y comparables.
-  · Registra algunos pagos de clientes y algunas entregas hacia arriba, unas ya
-    confirmadas y otras pendientes, para que se vea el ciclo completo.
+  · Le pone clientes a CADA Admin que exista, y varios directos al Superadmin.
+  · Le reparte tickets a todos, con volúmenes distintos para que las listas se
+    ordenen de forma visible y no queden todos con el mismo número.
+  · Registra pagos de clientes y entregas de los Admins al Superadmin — unas ya
+    confirmadas y otras esperando confirmación — para que se vea el ciclo entero.
 
-Qué NO hace:
-  · No toca a los clientes reales. Solo trabaja con los que se llaman "PRUEBA…"
-    más los tres de la cartera de Luis, que ya eran de prueba. Grupo Majestic
-    queda intacto.
+Qué NO toca:
+  · Los clientes reales. Solo trabaja con los que llevan "PRUEBA" en el nombre.
+    Grupo Majestic y cualquier cliente de verdad quedan intactos.
 
 Uso:
     python datos_prueba.py            # carga los datos
@@ -23,6 +23,7 @@ Uso:
 import random
 import sqlite3
 import sys
+import time
 from datetime import datetime, timedelta
 
 import StableTrackPro as core
@@ -30,109 +31,109 @@ import StableTrackPro as core
 # Marca con la que se firma todo lo que crea este archivo, para poder borrarlo
 # después sin arrastrar nada real.
 PREFIJO = "PRB-"
+NOTA_PAGO = "[datos de prueba]"
 
 HIPODROMOS = ["GULFSTREAM PARK", "AQUEDUCT", "SANTA ANITA", "WOODBINE", "TAMPA BAY"]
 TIPOS = ["Ganador", "Exacta", "Trifecta", "Place"]
 
-# Clientes de prueba: los que llevan "PRUEBA" en el nombre y los tres viejos de
-# la cartera de Luis, que también eran de prueba.
-NOMBRES_VIEJOS_DE_PRUEBA = {"Prueba", "teta", "lulo"}
+# Cuántos clientes de prueba tiene cada uno.
+CLIENTES_POR_ADMIN = 3
+CLIENTES_DEL_SUPERADMIN = 4
 
 
 def _es_de_prueba(cli) -> bool:
-    nombre = (cli.get("nombre_negocio") or "").strip()
-    return nombre.upper().startswith("PRUEBA") or nombre in NOMBRES_VIEJOS_DE_PRUEBA
+    return (cli.get("nombre_negocio") or "").strip().upper().startswith("PRUEBA")
 
 
 def clientes_de_prueba():
     return [c for c in core.listar_clientes() if _es_de_prueba(c)]
 
 
-def limpiar():
-    """Borra únicamente los tickets y pagos que creó este archivo."""
+# ── Limpieza ─────────────────────────────────────────────────────────────────
+def limpiar(tambien_clientes=False):
+    """Borra los tickets y pagos que creó este archivo. Con `tambien_clientes`,
+    borra además los clientes de prueba y sus entregas."""
+    ids = [c["id"] for c in clientes_de_prueba()]
     conn = sqlite3.connect(core.DB_PATH, timeout=60)
     n_t = conn.execute("DELETE FROM tickets WHERE codigo LIKE ?", (PREFIJO + "%",)).rowcount
-    n_p = conn.execute("DELETE FROM pagos WHERE nota LIKE ?", ("%[datos de prueba]%",)).rowcount
+    n_p = conn.execute("DELETE FROM pagos WHERE nota LIKE ?", (f"%{NOTA_PAGO}%",)).rowcount
+    n_e = 0
+    try:
+        n_e = conn.execute("DELETE FROM entregas_vendedor WHERE nota LIKE ?",
+                           (f"%{NOTA_PAGO}%",)).rowcount
+    except sqlite3.OperationalError:
+        pass                                   # la tabla puede no existir todavía
     conn.commit()
     conn.close()
-    print(f"Borrados {n_t} tickets y {n_p} pagos de prueba.")
+    print(f"Borrados {n_t} tickets, {n_p} pagos y {n_e} entregas de prueba.")
+    if tambien_clientes and ids:
+        for cid in ids:
+            core.eliminar_cliente_db(cid)
+        print(f"Borrados {len(ids)} clientes de prueba.")
 
 
-def _asegurar_vendedores_por_admin(minimo=2):
-    """Que cada Admin tenga al menos `minimo` vendedores.
+# ── Carteras ─────────────────────────────────────────────────────────────────
+def _crear_cliente_prueba(nombre_visible, usuario, admin_id, dia_cobro):
+    """Un cliente de prueba con su local y un cajero, listo para tener tickets."""
+    cid = core.crear_cliente(
+        usuario, "1234", f"PRUEBA {nombre_visible}",
+        core.pct_stabletrack(),                # todos pagan el fijo: ya no hay margen
+        nombre="Cliente", apellido="De Prueba", pais="Colombia",
+        num_locales=1, num_cajas=2, dia_cobro=dia_cobro)
+    if cid is None:
+        return None                            # ya existía de una corrida anterior
+    core.crear_local(cid, "Local Principal", 2)
+    if admin_id:
+        core.asignar_cliente_a_admin(cid, admin_id)
+    return cid
 
-    Con uno solo no se nota si una pantalla mezcla carteras: hacen falta dos para
-    ver que cada vendedor muestra lo suyo y nada más.
+
+def _asegurar_carteras():
+    """Que cada Admin tenga clientes, y el Superadmin varios directos.
+
+    Si un Admin no tiene cartera, todas sus pantallas salen en cero y no hay forma
+    de ver si funcionan ni de comprobar que cada uno ve LO SUYO y nada más.
     """
     creados = 0
     for a in core.listar_admins():
-        faltan = minimo - len(core.vendedores_de_admin(a["id"]))
-        for i in range(max(0, faltan)):
-            nom = (a.get("nombre") or a["usuario"]).replace("PRUEBA ", "")
-            usuario = f"vend{a['id']}x{i}"
-            # El admin se pasa a `crear_vendedor`, NO con actualizar_vendedor:
-            # esa función solo acepta datos personales y descarta admin_id en
-            # silencio, así que el vendedor quedaba creado pero sin Admin.
-            vid = core.crear_vendedor(usuario, "1234", f"PRUEBA Vend {i+2} de {nom}",
-                                      apellido="Prueba", pais="Colombia",
-                                      admin_id=a["id"])
-            if not vid:
-                continue
+        nom = (a.get("nombre") or a["usuario"]).replace("PRUEBA ", "")
+        # Solo se cuentan los de prueba: si el Admin ya tiene clientes reales, no
+        # se toman como excusa para dejarlo sin datos con los que probar.
+        ya = len([c for c in core.clientes_visibles("admin", a["id"]) if _es_de_prueba(c)])
+        for i in range(ya, CLIENTES_POR_ADMIN):
+            if _crear_cliente_prueba(f"{nom} · Local {i + 1}",
+                                     f"prb_a{a['id']}_{i}", a["id"], i % 7):
+                creados += 1
+
+    # Los directos del Superadmin: van SIN admin_id. Son los que le dejan el 100%
+    # de la comisión, así que hacen falta para ver ese caso al lado del otro.
+    ya_sa = len([c for c in core.listar_clientes()
+                 if _es_de_prueba(c) and not c.get("admin_id")])
+    for i in range(ya_sa, CLIENTES_DEL_SUPERADMIN):
+        if _crear_cliente_prueba(f"Directo Superadmin {i + 1}",
+                                 f"prb_sa_{i}", None, i % 7):
             creados += 1
+
     if creados:
-        print(f"Creados {creados} vendedores para que cada Admin tenga al menos {minimo}.")
-
-
-def _asegurar_cartera():
-    """Que NINGÚN vendedor ni admin quede sin clientes.
-
-    Un vendedor sin cartera hace que todas sus pantallas salgan en cero, y así no
-    hay forma de ver si funcionan. A cada uno que esté vacío se le crea un cliente
-    de prueba, con su local, para que todos los perfiles tengan algo que mostrar.
-    """
-    creados = 0
-    for v in core.listar_vendedores():
-        es_admin = (v.get("tipo") or "") == "admin"
-        # Un Admin no es vendedor de sí mismo: sus clientes propios van SIN
-        # vendedor y colgando de él. Si se le pusiera como su propio vendedor,
-        # el cliente contaría en el cupo de "traídos por vendedor" (50%) en vez
-        # del de directos (66,66%) y el reparto saldría mal.
-        ya_tiene = (core.clientes_visibles("admin", v["id"]) if es_admin
-                    else core.clientes_de_vendedor(v["id"]))
-        if ya_tiene:
-            continue
-        nom = (v.get("nombre") or v["usuario"]).strip()
-        margen = 0.0 if es_admin else (0.15, 0.20, 0.25)[creados % 3]
-        cid = core.crear_cliente(
-            f"prb{v['id']}", "1234", f"PRUEBA Cliente de {nom}",
-            core.pct_total_desde_margen(margen),
-            nombre="Cliente", apellido="De Prueba", pais="Colombia",
-            num_locales=1, num_cajas=2,
-            vendedor_id=(0 if es_admin else v["id"]),
-            dia_cobro=creados % 7)
-        if cid is None:                      # ya existía de una corrida anterior
-            continue
-        core.crear_local(cid, "Local Principal", 2)
-        admin_destino = v["id"] if es_admin else v.get("admin_id")
-        if admin_destino:
-            core.asignar_cliente_a_admin(cid, admin_destino)
-        creados += 1
-    if creados:
-        print(f"Creados {creados} clientes para vendedores que estaban sin cartera.")
+        print(f"Creados {creados} clientes de prueba.")
+    # La posición de cada cliente dentro de su Admin decide qué tramo de reparto le
+    # toca (66,66% hasta el décimo, 15% de ahí en adelante). Si quedó desfasada de
+    # una carga vieja, los números salen mal: se renumera antes de calcular nada.
+    for a in core.listar_admins():
+        core.renumerar_clientes_admin(a["id"])
 
 
 def _normalizar_porcentajes():
-    """Los clientes de prueba estaban al 7%, que no se parece en nada al negocio
-    real. Se los deja en la comisión fija más un margen pequeño del vendedor, que
-    es como funciona de verdad — si no, los números de prueba enseñan algo falso."""
+    """Todos los clientes de prueba al fijo de StableTrack. Ya no hay margen que
+    sumar encima: si alguno quedó con el porcentaje viejo, los números de prueba
+    enseñarían algo que no es."""
     fijo = core.pct_stabletrack()
-    for i, cli in enumerate(clientes_de_prueba()):
-        margen = 0.0 if not cli.get("vendedor_id") else (0.15, 0.20, 0.25)[i % 3]
-        objetivo = round(fijo + margen, 4)
-        if abs(float(cli.get("porcentaje", 0) or 0) - objetivo) > 0.0001:
-            core.actualizar_cliente(cli["id"], porcentaje=objetivo)
+    for cli in clientes_de_prueba():
+        if abs(float(cli.get("porcentaje", 0) or 0) - fijo) > 0.0001:
+            core.actualizar_cliente(cli["id"], porcentaje=fijo)
 
 
+# ── Tickets ──────────────────────────────────────────────────────────────────
 INSERT_TICKET = (
     "INSERT INTO tickets (codigo, pin, fecha, hipodromo, carrera_id, "
     "carrera_nombre, tipo, caballos, monto, premio, anulado, cobrado, "
@@ -143,14 +144,15 @@ def _insertar_por_tandas(filas, tam=25, intentos=40):
     """Inserta en tandas cortas, reintentando si la base está ocupada.
 
     Devuelve cuántas filas entraron, o None si nunca se pudo. Una sola inserción
-    gigante mantiene la base tomada mucho rato y choca con el daemon de
-    resultados; en tandas chicas cada intento dura un instante y encuentra hueco.
+    gigante mantiene la base tomada mucho rato y choca con el daemon de resultados
+    y con el servidor del móvil; en tandas chicas cada intento dura un instante y
+    encuentra hueco.
     """
-    import time
     puestas = 0
     for k in range(0, len(filas), tam):
         tanda = filas[k:k + tam]
         for intento in range(intentos):
+            conn = None
             try:
                 conn = sqlite3.connect(core.DB_PATH, timeout=30)
                 conn.executemany(INSERT_TICKET, tanda)
@@ -159,48 +161,44 @@ def _insertar_por_tandas(filas, tam=25, intentos=40):
                 puestas += len(tanda)
                 break
             except sqlite3.OperationalError:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
                 time.sleep(min(0.25 * (intento + 1), 3))
         else:
             return None
     return puestas
 
 
-def cargar(por_cliente=14, dias=10):
-    """Reparte tickets de los últimos `dias` días entre los clientes de prueba."""
-    random.seed(20260808)          # misma semilla = mismos números en cada corrida
-    _asegurar_vendedores_por_admin()
-    _asegurar_cartera()
-    _normalizar_porcentajes()
-    # La posición de cada cliente dentro de su Admin decide qué tramo de reparto
-    # le toca (66,66% o 50%, y 15% pasado el tope), así que si quedó desfasada de
-    # una carga vieja los números salen mal. Se renumera antes de calcular nada.
-    for _a in core.listar_admins():
-        core.renumerar_clientes_admin(_a["id"])
+def _cargar_tickets(por_cliente=14, dias=10):
     clientes = clientes_de_prueba()
     if not clientes:
-        print("No hay clientes de prueba. Créalos primero desde Superadmin.")
-        return
-
-    # Se LEE todo primero y se ESCRIBE de una sola vez. Mezclar lecturas dentro
-    # del bucle de escritura hacía que, con el programa abierto usando la base, la
-    # carga se topara con "database is locked" a mitad — y quedaban los tickets
-    # viejos borrados y los nuevos sin crear.
-    locales_de = {cli["id"]: core.listar_locales(cli["id"]) for cli in clientes}
+        print("No hay clientes de prueba.")
+        return 0
+    # Se LEE todo primero y se ESCRIBE de una sola vez. Mezclar lecturas dentro del
+    # bucle de escritura hacía que, con el programa abierto usando la base, la carga
+    # se topara con "database is locked" a mitad.
+    locales_de = {c["id"]: core.listar_locales(c["id"]) for c in clientes}
 
     filas = []
     for i, cli in enumerate(clientes):
         cid = cli["id"]
         locales = locales_de.get(cid) or []
-        # A cada cliente se le da un volumen distinto para que las listas se
-        # ordenen de forma visible y no queden todos con el mismo número.
+        # Volumen distinto por cliente: así las listas se ordenan de forma visible.
         escala = 1 + (i % 5) * 0.6
         for n in range(por_cliente):
-            fecha = datetime.now() - timedelta(days=random.randint(0, dias),
-                                               hours=random.randint(0, 23))
+            # Los tres primeros de cada cliente son de HOY. Sin esto los tickets
+            # caían al azar en diez días y a algún perfil no le tocaba ninguno de
+            # hoy: abría el programa y veía todo en cero, que es justo lo que
+            # estos datos vienen a evitar. Los demás sí se reparten hacia atrás,
+            # para que los cortes de Semana y Mes muestren números distintos.
+            if n < 3:
+                fecha = datetime.now() - timedelta(hours=random.randint(0, 8))
+            else:
+                fecha = datetime.now() - timedelta(days=random.randint(1, dias),
+                                                   hours=random.randint(0, 23))
             monto = round(random.randint(20, 260) * 1000 * escala, -3)
             gano = random.random() < 0.28
             premio = round(monto * random.uniform(1.6, 5.0), -3) if gano else 0
@@ -213,126 +211,94 @@ def cargar(por_cliente=14, dias=10):
                  str(random.randint(1, 12)), monto, premio,
                  1 if (gano and random.random() < 0.7) else 0,
                  "CAJ001", cid, local_id))
-
-    # El daemon de resultados escribe en la base todo el tiempo, así que el
-    # momento exacto en que se pueda escribir no depende de nosotros. En vez de
-    # rendirse al primer choque: tandas CORTAS (cada una es una transacción breve
-    # que estorba poco) y reintentos con espera creciente.
-    creados = _insertar_por_tandas(filas)
-    if creados is None:
-        print()
-        print("=" * 62)
-        print("  No se pudo escribir: la base sigue ocupada.")
-        print("  Vuelve a intentarlo en un momento.")
-        print("=" * 62)
-        return
-
-    conn.commit()
-    conn.close()
-    print(f"Borrados {n_t} tickets y {n_p} pagos de prueba.")
+    return _insertar_por_tandas(filas)
 
 
-def _asegurar_vendedores_por_admin(minimo=2):
-    """Que cada Admin tenga al menos `minimo` vendedores.
-
-    Con uno solo no se nota si una pantalla mezcla carteras: hacen falta dos para
-    ver que cada vendedor muestra lo suyo y nada más.
-    """
-    creados = 0
-    for a in core.listar_admins():
-        faltan = minimo - len(core.vendedores_de_admin(a["id"]))
-        for i in range(max(0, faltan)):
-            nom = (a.get("nombre") or a["usuario"]).replace("PRUEBA ", "")
-            usuario = f"vend{a['id']}x{i}"
-            # El admin se pasa a `crear_vendedor`, NO con actualizar_vendedor:
-            # esa función solo acepta datos personales y descarta admin_id en
-            # silencio, así que el vendedor quedaba creado pero sin Admin.
-            vid = core.crear_vendedor(usuario, "1234", f"PRUEBA Vend {i+2} de {nom}",
-                                      apellido="Prueba", pais="Colombia",
-                                      admin_id=a["id"])
-            if not vid:
-                continue
-            creados += 1
-    if creados:
-        print(f"Creados {creados} vendedores para que cada Admin tenga al menos {minimo}.")
-
-
-def _asegurar_cartera():
-    """Que NINGÚN vendedor ni admin quede sin clientes.
-
-    Un vendedor sin cartera hace que todas sus pantallas salgan en cero, y así no
-    hay forma de ver si funcionan. A cada uno que esté vacío se le crea un cliente
-    de prueba, con su local, para que todos los perfiles tengan algo que mostrar.
-    """
-    creados = 0
-    for v in core.listar_vendedores():
-        es_admin = (v.get("tipo") or "") == "admin"
-        # Un Admin no es vendedor de sí mismo: sus clientes propios van SIN
-        # vendedor y colgando de él. Si se le pusiera como su propio vendedor,
-        # el cliente contaría en el cupo de "traídos por vendedor" (50%) en vez
-        # del de directos (66,66%) y el reparto saldría mal.
-        ya_tiene = (core.clientes_visibles("admin", v["id"]) if es_admin
-                    else core.clientes_de_vendedor(v["id"]))
-        if ya_tiene:
-            continue
-        nom = (v.get("nombre") or v["usuario"]).strip()
-        margen = 0.0 if es_admin else (0.15, 0.20, 0.25)[creados % 3]
-        cid = core.crear_cliente(
-            f"prb{v['id']}", "1234", f"PRUEBA Cliente de {nom}",
-            core.pct_total_desde_margen(margen),
-            nombre="Cliente", apellido="De Prueba", pais="Colombia",
-            num_locales=1, num_cajas=2,
-            vendedor_id=(0 if es_admin else v["id"]),
-            dia_cobro=creados % 7)
-        if cid is None:                      # ya existía de una corrida anterior
-            continue
-        core.crear_local(cid, "Local Principal", 2)
-        admin_destino = v["id"] if es_admin else v.get("admin_id")
-        if admin_destino:
-            core.asignar_cliente_a_admin(cid, admin_destino)
-        creados += 1
-    if creados:
-        print(f"Creados {creados} clientes para vendedores que estaban sin cartera.")
-
-
-def _normalizar_porcentajes():
-    """Los clientes de prueba estaban al 7%, que no se parece en nada al negocio
-    real. Se los deja en la comisión fija más un margen pequeño del vendedor, que
-    es como funciona de verdad — si no, los números de prueba enseñan algo falso."""
-    fijo = core.pct_stabletrack()
+# ── Dinero: pagos de clientes y entregas de los Admins ───────────────────────
+def _cargar_pagos():
+    """Un pago parcial a la mitad de los clientes, para que la deuda no salga
+    siempre completa y se vea la diferencia entre lo generado y lo cobrado."""
+    n = 0
     for i, cli in enumerate(clientes_de_prueba()):
-        margen = 0.0 if not cli.get("vendedor_id") else (0.15, 0.20, 0.25)[i % 3]
-        objetivo = round(fijo + margen, 4)
-        if abs(float(cli.get("porcentaje", 0) or 0) - objetivo) > 0.0001:
-            core.actualizar_cliente(cli["id"], porcentaje=objetivo)
+        if i % 2:
+            continue
+        debe = core.calcular_deuda_cliente(cli["id"])
+        if debe <= 0:
+            continue
+        core.registrar_pago(cli["id"], round(debe * 0.6, -3),
+                            nota=NOTA_PAGO, medio_pago="Transferencia")
+        n += 1
+    return n
 
 
+def _cargar_entregas():
+    """Entregas de cada Admin al Superadmin: una confirmada y otra esperando, para
+    que se vean los dos estados en Cobranza."""
+    conf = pend = 0
+    for a in core.listar_admins():
+        debe = core.cuenta_de("admin", a["id"])["debo"]
+        if debe <= 0:
+            continue
+        eid = core.declarar_entrega(a["id"], round(debe * 0.5, -3),
+                                    medio_pago="Efectivo", nota=NOTA_PAGO)
+        if eid:
+            core.confirmar_entrega(eid, True)
+            conf += 1
+        if core.declarar_entrega(a["id"], round(debe * 0.2, -3),
+                                 medio_pago="Transferencia", nota=NOTA_PAGO):
+            pend += 1
+    return conf, pend
+
+
+# ── Informe ──────────────────────────────────────────────────────────────────
 def resumen():
-    """Muestra cómo quedó cada nivel, para comprobar a simple vista."""
+    """Cómo quedó cada nivel, para comprobar a simple vista."""
     print()
-    print(f"{'CLIENTE':<28}{'PAGA':>7}{'APOSTADO':>14}{'GENERA':>12}{'DEBE':>12}  ENCARGADO")
-    for c in core.listar_clientes():
+    print(f"{'CLIENTE':<34}{'PAGA':>7}{'APOSTADO':>14}{'GENERA':>12}{'DEBE':>12}  LO LLEVA")
+    print("-" * 100)
+    for c in sorted(core.listar_clientes(),
+                    key=lambda x: (x.get("nombre_negocio") or "").lower()):
         d = core.desglose_cliente(c["id"], c)
-        _t, _i, quien = core.encargado_de_cliente(c["id"], c)
-        print(f"{d['nombre'][:28]:<28}{d['pct_total']:>6.2f}%"
+        quien = core.encargado_de_cliente(c["id"], c)[2]
+        print(f"{d['nombre'][:34]:<34}{d['pct_total']:>6.2f}%"
               f"{core.formato_monto(d['apostado']):>14}"
               f"{core.formato_monto(d['generado']):>12}"
               f"{core.formato_monto(d['debe']):>12}  {quien}")
     print()
     for a in core.listar_admins():
-        ca = core.cuenta_admin(a["id"])
-        print(f"ADMIN {a.get('nombre'):<24} clientes={ca['clientes']:<3} "
-              f"gana={core.formato_monto(ca['para_admin']):>12}  "
-              f"debe al superadmin={core.formato_monto(ca['debe_entregar'])}")
+        ca = core.cuenta_de("admin", a["id"])
+        n = len(core.clientes_visibles("admin", a["id"]))
+        print(f"ADMIN {(a.get('nombre') or a['usuario'])[:22]:<24} "
+              f"clientes={n:<3} gana={core.formato_monto(ca['gano']):>12}  "
+              f"le debe al superadmin {core.formato_monto(ca['debo'])}")
     cs = core.cuenta_de("superadmin")
-    print(f"\nSUPERADMIN  gana {core.formato_monto(cs['gano'])} · "
+    directos = len([c for c in core.listar_clientes() if not c.get("admin_id")])
+    print(f"\nSUPERADMIN  directos={directos}  gana {core.formato_monto(cs['gano'])} · "
           f"por cobrar {core.formato_monto(cs['por_cobrar'])}")
+
+
+def cargar():
+    random.seed(20260810)          # misma semilla = mismos números en cada corrida
+    _asegurar_carteras()
+    _normalizar_porcentajes()
+    n = _cargar_tickets()
+    if n is None:
+        print()
+        print("=" * 62)
+        print("  No se pudo escribir: la base sigue ocupada.")
+        print("  Cerrá el programa o el servidor del móvil y volvé a intentar.")
+        print("=" * 62)
+        return
+    print(f"Creados {n} tickets.")
+    print(f"Registrados {_cargar_pagos()} pagos de clientes.")
+    conf, pend = _cargar_entregas()
+    print(f"Entregas de los Admins: {conf} confirmadas y {pend} esperando confirmación.")
 
 
 if __name__ == "__main__":
     core.init_db()
     if "--limpiar" in sys.argv:
-        limpiar()
+        limpiar(tambien_clientes="--todo" in sys.argv)
     else:
         limpiar()          # se parte de cero para no acumular en cada corrida
         cargar()
