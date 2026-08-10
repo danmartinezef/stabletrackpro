@@ -233,13 +233,6 @@ const TABS = {
     { id: "sa_salud", icono: "📡", nombre: "Salud" },
     { id: "sa_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
-  "vendedor": [
-    { id: "vend_resumen", icono: "📊", nombre: "Resumen" },
-    { id: "vend_clientes", icono: "🏢", nombre: "Mis clientes" },
-    { id: "vend_agregar", icono: "➕", nombre: "Agregar" },
-    { id: "vend_pagos", icono: "💵", nombre: "Pagos" },
-    { id: "vend_cuenta", icono: "👤", nombre: "Mi cuenta" },
-  ],
   "admin": [
     { id: "admin_resumen", icono: "📊", nombre: "Resumen" },
     { id: "admin_cartera", icono: "🏢", nombre: "Mi cartera" },

@@ -130,9 +130,6 @@ def main():
     perfiles = {
         "SUPERADMIN": lambda r: core.SuperAdminApp(
             r, {"usuario": "SUPERADMIN", "rol": "superadmin"}),
-        "VENDEDOR": lambda r: core.VendedorApp(
-            r, {"usuario": "luisvg", "rol": "vendedor", "vendedor_id": 999943,
-                "nombre": "Luis"}),
         "DUEÑO": lambda r: core.DueñoApp(
             r, {"nombre": "X", "rol": "dueño", "cliente_id": 1}),
     }

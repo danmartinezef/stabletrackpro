@@ -140,9 +140,10 @@ def solo_superadmin(u: dict = Depends(usuario_actual)) -> dict:
 
 
 def solo_vendedor(u: dict = Depends(usuario_actual)) -> dict:
-    if u.get("rol") != "vendedor":
-        raise HTTPException(403, "Esta sección es solo para el perfil Vendedor.")
-    return u
+    """El rol Vendedor se eliminó. Las rutas /api/vendedor/ siguen definidas pero
+    ya no las puede alcanzar nadie: no hay forma de obtener un pase con ese rol.
+    Se quitan del archivo en una limpieza aparte, sin prisa."""
+    raise HTTPException(403, "El perfil Vendedor ya no existe.")
 
 
 def solo_admin(u: dict = Depends(usuario_actual)) -> dict:
