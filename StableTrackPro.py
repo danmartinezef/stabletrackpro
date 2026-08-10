@@ -6031,16 +6031,59 @@ def _listar_procesos_cmdline(max_edad=_PROCS_CACHE_SEG):
     return salida
 
 
+def _matar_si_es(pid, marcador) -> bool:
+    """Mata el proceso `pid` SOLO si de verdad es el programa que dice `marcador`
+    (un trozo de su línea de comandos, por ejemplo "daemon_stake.py").
+
+    Antes los vigilantes hacían `taskkill /F /PID` con el número guardado en el
+    archivo de bloqueo, comprobando únicamente que ese número existiera. Y Windows
+    REUTILIZA los números de proceso: cuando el daemon moría y su número le tocaba
+    después a otro programa —incluido el propio StableTrack— el vigilante mataba a
+    ese otro creyendo que era el daemon colgado. De ahí que la app se cerrara sola,
+    a veces al minuto de entrar y a veces al rato, sin error ni aviso: no se caía,
+    la estaban matando.
+
+    Devuelve True si lo mató.
+    """
+    import subprocess
+    pid = str(pid or "").strip()
+    if not pid.isdigit():
+        return False
+    if int(pid) == os.getpid():          # jamás matarnos a nosotros mismos
+        return False
+    # Lista FRESCA: una cacheada podría describir a un proceso que ya murió y cuyo
+    # número acaba de heredar otro.
+    linea = next((l for l in _listar_procesos_cmdline(max_edad=0).splitlines()
+                  if l.split("\t", 1)[0].strip() == pid), None)
+    if not linea or marcador.lower() not in linea.lower():
+        return False                      # ese número ya no es de quien creíamos
+    try:
+        subprocess.call(["taskkill", "/F", "/PID", pid],
+                        stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=6,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return True
+    except Exception:
+        return False
+
+
+def _proceso_vive_y_es(pid, marcador) -> bool:
+    """True si `pid` existe Y es el programa de `marcador`. Se usa para decidir si
+    hace falta relanzar un daemon: preguntar solo "¿existe ese número?" daba
+    falsos positivos cuando el número había pasado a otro programa."""
+    pid = str(pid or "").strip()
+    if not pid.isdigit():
+        return False
+    return any(l.split("\t", 1)[0].strip() == pid and marcador.lower() in l.lower()
+               for l in _listar_procesos_cmdline().splitlines())
+
+
 def _matar_daemon_resultados():
     """Termina los cmd.exe de run_daemon.bat y los python de daemon_resultados.py."""
-    import subprocess
     for line in _listar_procesos_cmdline(max_edad=0).splitlines():
-        if "daemon_resultados" in line or "run_daemon.bat" in line:
-            pid = line.split("\t", 1)[0].strip()
-            if pid.isdigit():
-                subprocess.call(["taskkill", "/PID", pid, "/F"],
-                                stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        pid = line.split("\t", 1)[0].strip()
+        for marcador in ("daemon_resultados", "run_daemon.bat"):
+            if marcador in line and _matar_si_es(pid, marcador):
+                break
 
 
 def _iniciar_daemon_resultados(forzar_reinicio: bool = False):
@@ -6119,30 +6162,21 @@ def _iniciar_daemon_twinspires():
     try:
         with open(lock, encoding="utf-8") as f:
             pid = f.read().strip()
-        if pid.isdigit():
-            out = subprocess.check_output(
-                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                stderr=subprocess.DEVNULL, timeout=6, encoding="utf-8", errors="ignore",
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            if pid in out:   # el proceso vive...
-                # ...pero ¿está PRODUCIENDO datos frescos? Si vive y no escribe hace
-                # rato, su Chrome se colgó → matarlo y relanzar. Con gracia de arranque
-                # para no entrar en bucle de reinicios mientras Chrome levanta.
-                try:
-                    fresco = (_t.time() - os.path.getmtime(TS_OFF_PATH)) < _STALE
-                except Exception:
-                    fresco = False
-                arrancando = (_t.time() - _ts_relaunch_ts) < _GRACIA
-                if fresco or arrancando:
-                    return   # sano, o todavía arrancando: no tocar
-                try:   # colgado → matar el PID para relanzar limpio
-                    subprocess.call(
-                        ["taskkill", "/F", "/PID", pid],
-                        stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=6,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                    _t.sleep(1.0)
-                except Exception:
-                    pass
+        # Se comprueba que ese número siga siendo del daemon, no solo que exista:
+        # ver _matar_si_es.
+        if _proceso_vive_y_es(pid, "daemon_twinspires"):
+            # Vive, ¿pero está PRODUCIENDO datos frescos? Si vive y no escribe hace
+            # rato, su Chrome se colgó → matarlo y relanzar. Con gracia de arranque
+            # para no entrar en bucle de reinicios mientras Chrome levanta.
+            try:
+                fresco = (_t.time() - os.path.getmtime(TS_OFF_PATH)) < _STALE
+            except Exception:
+                fresco = False
+            arrancando = (_t.time() - _ts_relaunch_ts) < _GRACIA
+            if fresco or arrancando:
+                return   # sano, o todavía arrancando: no tocar
+            if _matar_si_es(pid, "daemon_twinspires"):
+                _t.sleep(1.0)
     except Exception:
         pass
     try:
@@ -6178,27 +6212,18 @@ def _iniciar_daemon_stake():
     try:
         with open(STAKE_LOCK_PATH, encoding="utf-8") as f:
             pid = f.read().strip()
-        if pid.isdigit():
-            out = subprocess.check_output(
-                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                stderr=subprocess.DEVNULL, timeout=6, encoding="utf-8", errors="ignore",
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            if pid in out:   # el proceso vive...
-                try:
-                    fresco = (_t.time() - os.path.getmtime(STAKE_HB_PATH)) < _STALE
-                except Exception:
-                    fresco = False
-                arrancando = (_t.time() - _stake_relaunch_ts) < _GRACIA
-                if fresco or arrancando:
-                    return   # sano o arrancando
-                try:   # colgado → matar para relanzar
-                    subprocess.call(
-                        ["taskkill", "/F", "/PID", pid],
-                        stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=6,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                    _t.sleep(1.0)
-                except Exception:
-                    pass
+        # Se comprueba que ese número siga siendo del daemon, no solo que exista:
+        # ver _matar_si_es.
+        if _proceso_vive_y_es(pid, "daemon_stake.py"):
+            try:
+                fresco = (_t.time() - os.path.getmtime(STAKE_HB_PATH)) < _STALE
+            except Exception:
+                fresco = False
+            arrancando = (_t.time() - _stake_relaunch_ts) < _GRACIA
+            if fresco or arrancando:
+                return   # sano o arrancando
+            if _matar_si_es(pid, "daemon_stake.py"):   # colgado → matar para relanzar
+                _t.sleep(1.0)
     except Exception:
         pass
     try:
@@ -19386,26 +19411,51 @@ class SuperAdminApp:
             edad_senal = _stake_ultima_senal_hace()
             _ult_cierre = (f"  ·  último cierre real hace {int(edad_senal/60)} min"
                            if edad_senal is not None else "  ·  sin cierres reales todavía")
+            # El OTRO camino de Stake: el daemon con su propio Chrome. Acá no se
+            # decía nada de él, así que podía estar abierto y trabado —sin pasar de
+            # la pantalla de login o de Cloudflare, o sea sin leer una sola carrera—
+            # durante días, y esta pantalla seguía hablando solo del userscript.
+            _dm = ""
+            try:
+                _pid = ""
+                if os.path.exists(STAKE_LOCK_PATH):
+                    with open(STAKE_LOCK_PATH, encoding="utf-8") as _f:
+                        _pid = _f.read().strip()
+                if _proceso_vive_y_es(_pid, "daemon_stake.py"):
+                    try:
+                        _e = ahora - os.path.getmtime(STAKE_HB_PATH)
+                    except Exception:
+                        _e = None
+                    if _e is None or _e > 300:
+                        _cuanto = "nunca" if _e is None else f"hace {_e/60:.0f} min"
+                        _dm = ("\n✗ el lector automático de Stake está ABIERTO pero no lee nada "
+                               f"(última lectura: {_cuanto}). Suele ser que hay que iniciar "
+                               "sesión en Stake en su ventana, o que Cloudflare lo frenó.")
+                    else:
+                        _dm = f"\n✓ el lector automático de Stake está leyendo (hace {int(_e)}s)"
+            except Exception:
+                pass
             if not receptor_ok:
                 p.configure(fg=COLOR_ROJO)
                 t.configure(text="Stake (userscript → receptor local)\n"
-                                 "✗ el receptor local no responde — reinicia la app")
+                                 "✗ el receptor local no responde — reinicia la app" + _dm)
             elif edad_latido is None:
                 p.configure(fg="#F59E0B")
                 t.configure(text="Stake (userscript → receptor local)\n"
                                  "⚠ receptor activo, pero nunca llegó ni un latido — "
                                  "¿el userscript está instalado y activo en la pestaña de Stake? "
                                  "(si tu userscript es viejo y todavía no manda el latido periódico, "
-                                 "actualízalo)")
+                                 "actualízalo)" + _dm)
             elif edad_latido < 60:
                 p.configure(fg=COLOR_VERDE)
                 t.configure(text=f"Stake (userscript → receptor local)\n"
-                                 f"✓ conectado y observando (latido hace {int(edad_latido)}s){_ult_cierre}")
+                                 f"✓ conectado y observando (latido hace {int(edad_latido)}s)"
+                                 f"{_ult_cierre}{_dm}")
             else:
                 p.configure(fg="#F59E0B")
                 t.configure(text=f"Stake (userscript → receptor local)\n"
                                  f"⚠ sin latido hace {edad_latido/60:.0f} min — la pestaña de Stake "
-                                 f"probablemente se cerró o el userscript se detuvo{_ult_cierre}")
+                                 f"probablemente se cerró o el userscript se detuvo{_ult_cierre}{_dm}")
             # Daemon de resultados
             p, t = filas["resultados"]
             try:
