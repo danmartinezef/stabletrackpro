@@ -131,7 +131,7 @@ SUPER_ADMIN = {"usuario": "SUPERADMIN", "password": "super2026", "rol": "superad
 # margen. Si el cliente NO tiene vendedor, todo lo que paga es de StableTrack.
 # Va acá arriba porque se usa como valor por defecto de crear_cliente() y esos
 # defaults se evalúan al importar el archivo.
-PCT_STABLETRACK_DEFAULT = 0.45
+PCT_STABLETRACK_DEFAULT = 0.55
 
 # Cajeros por defecto que se graban en config.json la primera vez
 _CAJEROS_DEFAULT = {
@@ -3786,9 +3786,9 @@ def desglose_cliente(cliente_id, cli=None):
         # Si el cliente quedó cargado por debajo de ese piso (dato viejo o error de
         # carga), igual se toma el fijo y el margen del vendedor da 0 — nunca se
         # recorta la comisión de StableTrack. `pct_bajo_minimo` avisa para corregirlo.
-        pct_st = pct_stabletrack()
-        # Se redondea: 0,60 − 0,45 da 0,14999999… en coma flotante y se veía así.
-        pct_vend = max(0.0, round(pct_total - pct_st, 4))
+        # Sin vendedores no hay margen: todo lo que paga el cliente es la comisión
+        # fija, que después se reparte entre el superadmin y el Admin.
+        pct_st, pct_vend = pct_total, 0.0
 
     apostado = apostado_cliente(cliente_id)
     cobrado = cobrado_cliente(cliente_id)
@@ -3827,22 +3827,21 @@ def desglose_cliente(cliente_id, cli=None):
 # Los porcentajes viven SOLO acá: si el trato cambia, se cambian estas cuatro
 # líneas y se recalcula todo el programa (escritorio y teléfono).
 LIMITE_CLIENTES_DIRECTOS = 10     # hasta acá el reparto es el de arranque
-LIMITE_CLIENTES_VENDEDOR = 25     # ídem para los que traen los vendedores
-REPARTO_DIRECTO_TOPE   = 66.66    # % del 0,45% que va al superadmin (directos 1-10)
-REPARTO_VENDEDOR_TOPE  = 50.00    # % del 0,45% que va al superadmin (por vendedor 1-25)
-REPARTO_EXCEDENTE      = 15.00    # % del 0,45% pasados los topes (derechos del programa)
+REPARTO_DIRECTO_TOPE   = 66.66    # % del 0,55% que va al superadmin (clientes 1-10)
+REPARTO_EXCEDENTE      = 15.00    # % del 0,55% pasados los 10 (derechos del programa)
 
 
 def reparto_superadmin(origen, posicion):
-    """Qué porcentaje DEL 0,45% le corresponde al superadmin para ese cliente.
+    """Qué porcentaje DEL 0,55% le corresponde al superadmin para ese cliente.
 
-    `origen`: 'directo' (cliente propio del admin) o 'vendedor'.
-    `posicion`: su número dentro del admin, contando solo los de ese mismo origen.
+    Un solo reparto: 66,66% para el superadmin y el resto para el Admin. Pasados
+    los 10 clientes, la parte del superadmin baja al 15% (derechos del programa).
+
+    `origen` se conserva en la firma porque muchas pantallas ya lo pasan, pero
+    desde que no hay vendedores no cambia el resultado: todos los clientes de un
+    Admin se reparten igual.
     """
-    if origen == "directo":
-        return REPARTO_DIRECTO_TOPE if posicion <= LIMITE_CLIENTES_DIRECTOS else REPARTO_EXCEDENTE
-    return REPARTO_VENDEDOR_TOPE if posicion <= LIMITE_CLIENTES_VENDEDOR else REPARTO_EXCEDENTE
-
+    return REPARTO_DIRECTO_TOPE if posicion <= LIMITE_CLIENTES_DIRECTOS else REPARTO_EXCEDENTE
 
 def listar_admins():
     """Los Admin viven en la tabla `vendedores` con tipo='admin'."""
@@ -4162,31 +4161,18 @@ def cuenta_admin(admin_id):
     }
 
 
-def pct_total_desde_margen(margen):
-    """El vendedor SOLO decide su margen. El total que paga el cliente es la comisión
-    fija de StableTrack más ese margen — el 0,45% no se edita desde ninguna pantalla.
+def pct_total_desde_margen(margen=0):
+    """Lo que paga el cliente. SIEMPRE es la comisión fija.
 
-    Antes el vendedor escribía el total a mano, así que podía dejarlo por debajo del
-    fijo (recortando la comisión de StableTrack) o simplemente equivocarse.
+    Antes el vendedor cargaba un margen por encima y el total era la suma. Al
+    eliminarse el rol Vendedor no hay margen: se cobra el fijo y punto. Se deja
+    la función (y su parámetro, ignorado) porque varias pantallas la llaman.
     """
-    try:
-        m = max(0.0, float(margen or 0))
-    except Exception:
-        m = 0.0
-    return round(pct_stabletrack() + m, 4)
+    return pct_stabletrack()
 
-
-def margen_desde_pct_total(pct_total):
-    """Lo inverso: cuánto está cargando el vendedor por encima del fijo."""
-    try:
-        return max(0.0, round(float(pct_total or 0) - pct_stabletrack(), 4))
-    except Exception:
-        return 0.0
-
-
-# ── Día de cobro ──────────────────────────────────────────────────────────────
-DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
-
+def margen_desde_pct_total(pct_total=0):
+    """Ya no existe el margen: siempre 0. Se conserva por las pantallas que la llaman."""
+    return 0.0
 
 def nombre_dia_cobro(dia):
     """'Lunes'… o 'Sin día fijo' si es -1/None."""
