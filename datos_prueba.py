@@ -133,6 +133,42 @@ def _normalizar_porcentajes():
             core.actualizar_cliente(cli["id"], porcentaje=objetivo)
 
 
+INSERT_TICKET = (
+    "INSERT INTO tickets (codigo, pin, fecha, hipodromo, carrera_id, "
+    "carrera_nombre, tipo, caballos, monto, premio, anulado, cobrado, "
+    "cajero_nombre, cliente_id, local_id) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)")
+
+
+def _insertar_por_tandas(filas, tam=25, intentos=40):
+    """Inserta en tandas cortas, reintentando si la base está ocupada.
+
+    Devuelve cuántas filas entraron, o None si nunca se pudo. Una sola inserción
+    gigante mantiene la base tomada mucho rato y choca con el daemon de
+    resultados; en tandas chicas cada intento dura un instante y encuentra hueco.
+    """
+    import time
+    puestas = 0
+    for k in range(0, len(filas), tam):
+        tanda = filas[k:k + tam]
+        for intento in range(intentos):
+            try:
+                conn = sqlite3.connect(core.DB_PATH, timeout=30)
+                conn.executemany(INSERT_TICKET, tanda)
+                conn.commit()
+                conn.close()
+                puestas += len(tanda)
+                break
+            except sqlite3.OperationalError:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                time.sleep(min(0.25 * (intento + 1), 3))
+        else:
+            return None
+    return puestas
+
+
 def cargar(por_cliente=14, dias=10):
     """Reparte tickets de los últimos `dias` días entre los clientes de prueba."""
     random.seed(20260808)          # misma semilla = mismos números en cada corrida
@@ -178,24 +214,19 @@ def cargar(por_cliente=14, dias=10):
                  1 if (gano and random.random() < 0.7) else 0,
                  "CAJ001", cid, local_id))
 
-    conn = sqlite3.connect(core.DB_PATH, timeout=60)
-    try:
-        conn.executemany(
-            "INSERT INTO tickets (codigo, pin, fecha, hipodromo, carrera_id, "
-            "carrera_nombre, tipo, caballos, monto, premio, anulado, cobrado, "
-            "cajero_nombre, cliente_id, local_id) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)", filas)
-    except sqlite3.OperationalError as e:
-        conn.close()
+    # El daemon de resultados escribe en la base todo el tiempo, así que el
+    # momento exacto en que se pueda escribir no depende de nosotros. En vez de
+    # rendirse al primer choque: tandas CORTAS (cada una es una transacción breve
+    # que estorba poco) y reintentos con espera creciente.
+    creados = _insertar_por_tandas(filas)
+    if creados is None:
         print()
         print("=" * 62)
-        print("  NO SE PUDO ESCRIBIR: la base está en uso.")
-        print()
-        print("  Cierra el programa de StableTrack y la ventana negra del")
-        print("  servidor movil, y vuelve a correr:  python datos_prueba.py")
+        print("  No se pudo escribir: la base sigue ocupada.")
+        print("  Vuelve a intentarlo en un momento.")
         print("=" * 62)
         return
-    creados = len(filas)
+
     conn.commit()
     conn.close()
     print(f"Borrados {n_t} tickets y {n_p} pagos de prueba.")

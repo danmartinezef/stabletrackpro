@@ -2427,18 +2427,55 @@ async function vistaSANotificaciones() {
 async function vistaSAPagos() {
   setTitulo("Historial de pagos", "Todos los clientes");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const pagos = await api("/api/superadmin/pagos");
-  if (!pagos.length) { cont.innerHTML = '<div class="vacio">Sin pagos registrados todavía.</div>'; return; }
-  cont.innerHTML = pagos.map((p, i) => `
-    <div class="fila" style="flex-direction:column; align-items:stretch; gap:2px;">
-      <div style="display:flex; justify-content:space-between;">
-        <div class="fila-nombre">${p.cliente}</div>
-        <div class="fila-monto" style="color:#4ADE80">${p.monto_fmt}</div>
-      </div>
-      <div class="fila-detalle">${p.fecha} · ${p.medio_pago}${p.nota ? " · " + p.nota : ""}</div>
+  // Un historial sin filtros es una lista larga donde no se encuentra nada. La
+  // búsqueda mira el cliente, su VENDEDOR y su ADMIN: se escribe el nombre de
+  // cualquiera de los tres y salen sus pagos.
+  cont.innerHTML = `
+    <div class="filtros-grid">
+      <input type="date" id="pg-desde" title="Desde">
+      <input type="date" id="pg-hasta" title="Hasta">
     </div>
-  `).join("");
+    <div class="buscador">
+      <input type="text" id="pg-buscar" placeholder="Cliente, vendedor o admin…">
+    </div>
+    <div id="pg-lista"><div class="cargando">Cargando…</div></div>`;
+
+  async function cargar() {
+    const q = new URLSearchParams();
+    const v = (id) => document.getElementById(id).value.trim();
+    if (v("pg-desde")) q.set("desde", v("pg-desde"));
+    if (v("pg-hasta")) q.set("hasta", v("pg-hasta"));
+    if (v("pg-buscar")) q.set("buscar", v("pg-buscar"));
+    const lista = document.getElementById("pg-lista");
+    lista.innerHTML = '<div class="cargando">Cargando…</div>';
+    let pagos;
+    try {
+      pagos = await api("/api/superadmin/pagos?" + q.toString());
+    } catch (err) { lista.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`; return; }
+    if (!pagos.length) {
+      lista.innerHTML = '<div class="vacio">Ningún pago con esos filtros.</div>';
+      return;
+    }
+    const total = pagos.length;
+    lista.innerHTML = `<div class="card-sub" style="margin-bottom:6px">${total} pago(s)</div>`
+      + pagos.map(p => `
+      <div class="fila" style="flex-direction:column; align-items:stretch; gap:2px;">
+        <div style="display:flex; justify-content:space-between;">
+          <div class="fila-nombre">${p.cliente}</div>
+          <div class="fila-monto" style="color:#4ADE80">${p.monto_fmt}</div>
+        </div>
+        <div class="fila-detalle">${p.fecha} · ${p.medio_pago}${p.nota ? " · " + p.nota : ""}</div>
+        <div class="fila-detalle" style="opacity:.75">🤝 ${p.vendedor} · 🛡️ ${p.admin}</div>
+      </div>`).join("");
+  }
+
+  let timer;
+  document.getElementById("pg-buscar").addEventListener("input", () => {
+    clearTimeout(timer); timer = setTimeout(cargar, 300);
+  });
+  document.getElementById("pg-desde").addEventListener("change", cargar);
+  document.getElementById("pg-hasta").addEventListener("change", cargar);
+  await cargar();
 }
 
 async function vistaSACuenta() {
