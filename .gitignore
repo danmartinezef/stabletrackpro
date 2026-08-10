@@ -68,3 +68,6 @@ stabletrack.db.antes-*
 
 # Respaldos automaticos de la base: son datos, no codigo (igual que el .db).
 respaldos/
+
+# Clave con la que el servidor movil firma las sesiones: es un secreto.
+clave_movil.txt

@@ -34,7 +34,48 @@ from pydantic import BaseModel
 from jose import jwt, JWTError
 
 # ── Config del servidor ──────────────────────────────────────────────────────
-SECRET_KEY = os.environ.get("STABLETRACK_MOBILE_SECRET", "cambia-esto-en-produccion-" + "x" * 20)
+def _clave_firma() -> str:
+    """La clave con la que se firman los pases de sesión.
+
+    Antes venía escrita en el código con un valor por defecto. En una red de casa
+    da igual, pero en un servidor expuesto a internet esa clave ES la seguridad:
+    quien la conozca puede fabricarse un pase de Superadmin y entrar a todo. Y
+    estando en el código, la conoce cualquiera que vea el archivo.
+
+    Ahora se genera sola la primera vez, al azar, y se guarda junto a los demás
+    datos de la app (fuera del proyecto, para que no viaje en el historial ni en
+    una copia de la carpeta). Se puede forzar otra con la variable de entorno
+    STABLETRACK_MOBILE_SECRET, que es lo habitual en un servidor.
+    """
+    de_entorno = os.environ.get("STABLETRACK_MOBILE_SECRET")
+    if de_entorno:
+        return de_entorno
+    ruta = core._ruta_datos("clave_movil.txt")
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            guardada = f.read().strip()
+        if len(guardada) >= 40:
+            return guardada
+    except Exception:
+        pass
+    import secrets
+    nueva = secrets.token_urlsafe(48)
+    try:
+        with open(ruta, "w", encoding="utf-8") as f:
+            f.write(nueva)
+        if os.name == "nt":
+            import subprocess
+            subprocess.call(["attrib", "+H", ruta],
+                            stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        # Si no se puede guardar, igual se usa: peor es una clave conocida. Lo
+        # único que pasa es que las sesiones se cierran al reiniciar el servidor.
+        pass
+    return nueva
+
+
+SECRET_KEY = _clave_firma()
 ALGORITHM = "HS256"
 TOKEN_HORAS = 24 * 14  # 2 semanas — un dueño no debería tener que loguearse todo el tiempo en su telefono
 
