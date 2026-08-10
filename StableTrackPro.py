@@ -15,6 +15,7 @@ import re
 import sys
 import threading
 import hashlib
+import hmac      # comparación de hashes en tiempo constante (no filtra por cuánto tarda)
 import secrets   # códigos de recuperación de contraseña (aleatoriedad criptográfica)
 try:
     import requests as _requests
@@ -119,11 +120,16 @@ RESULTADOS_HB_PATH  = os.path.join(_DIR, "resultados_daemon.hb")
 _resultados_relaunch_ts = 0.0
 
 # ── Usuario dueño (hardcodeado — los cajeros se gestionan en config.json) ─────
-USUARIO_DUEÑO = {"password": "dueño2026", "rol": "dueño", "nombre": "Propietario"}
+USUARIO_DUEÑO = {"rol": "dueño", "nombre": "Propietario"}
 
 # Super-admin del SISTEMA (tú): monitorea a todos los clientes, cobra el % por
 # ticket y puede deshabilitar a quien no paga. Login especial, separado de todo.
-SUPER_ADMIN = {"usuario": "SUPERADMIN", "password": "super2026", "rol": "superadmin"}
+#
+# OJO: acá NO va ninguna contraseña. Antes había una escrita ("de fábrica") y eso
+# era un agujero: cualquiera que viera el código —o una copia de la carpeta— podía
+# entrar como superadmin en una instalación recién puesta. Ahora la primera clave
+# se sortea al azar en el primer arranque; ver _clave_inicial_superadmin().
+SUPER_ADMIN = {"usuario": "SUPERADMIN", "rol": "superadmin"}
 
 # Comisión FIJA de StableTrack: 0,45% de lo apostado (NO 4,5%). Se aplica sobre el
 # monto de cada ticket no anulado. Es el piso que le queda a StableTrack cuando un
@@ -804,10 +810,12 @@ def _verificar_password(password: str, guardado) -> bool:
             _algo, iteraciones, sal_hex, hash_hex = guardado.split("$", 3)
             dk = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"),
                                       bytes.fromhex(sal_hex), int(iteraciones))
-            return dk.hex() == hash_hex
+            return hmac.compare_digest(dk.hex(), hash_hex)
         except Exception:
             return False
-    return (password or "") == guardado   # cuenta vieja, sin migrar (texto plano)
+    # Cuenta vieja, sin migrar (texto plano). compare_digest tarda lo mismo acierte
+    # o no: así el tiempo de respuesta no le va soplando la clave a nadie.
+    return hmac.compare_digest(password or "", guardado)
 
 
 def _password_necesita_migrar(guardado) -> bool:
@@ -823,13 +831,52 @@ def _set_superadmin_password(nueva: str):
     _guardar_flags(d)
 
 
+RUTA_CLAVE_INICIAL = _ruta_datos("clave_inicial_superadmin.txt")
+
+
+def _clave_inicial_superadmin() -> str:
+    """Sortea la PRIMERA clave del superadmin, la guarda hasheada y deja el texto
+    en un archivo aparte para que el dueño del servidor la lea una sola vez.
+
+    Antes había una clave escrita en el código. Eso significaba que cualquiera que
+    consiguiera una copia del programa sabía la clave de toda instalación nueva.
+    Ahora cada instalación arranca con una clave distinta que nadie más conoce.
+
+    En un servidor se puede fijar de antemano con la variable de entorno
+    STABLETRACK_SUPERADMIN_INICIAL; si no está, se sortea."""
+    clave = (os.environ.get("STABLETRACK_SUPERADMIN_INICIAL") or "").strip()
+    if not clave:
+        # 9 caracteres sin letras/números confundibles (0/O, 1/l/I): se dicta por
+        # teléfono sin equivocarse.
+        alfabeto = "abcdefghijkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789"
+        clave = "".join(secrets.choice(alfabeto) for _ in range(9))
+    _set_superadmin_password(clave)
+    aviso = ("Clave inicial del SUPERADMIN de StableTrack Pro.\n\n"
+             f"    usuario: {SUPER_ADMIN['usuario']}\n"
+             f"    clave:   {clave}\n\n"
+             "Cambiala apenas entres, desde Mi cuenta. Después de cambiarla, borrá\n"
+             "este archivo: ya no sirve para nada y es lo único que la deja escrita.\n")
+    try:
+        _desocultar_ruta(RUTA_CLAVE_INICIAL)
+        with open(RUTA_CLAVE_INICIAL, "w", encoding="utf-8") as f:
+            f.write(aviso)
+        _ocultar_ruta(RUTA_CLAVE_INICIAL)
+    except Exception:
+        pass
+    print("\n" + "=" * 62 + "\n" + aviso + "=" * 62 + "\n", flush=True)
+    return clave
+
+
 def _verificar_password_superadmin(password: str) -> bool:
-    """True si `password` es la contraseña vigente del superadmin. Si nunca se
-    cambió, usa la de fábrica (SUPER_ADMIN['password']); si ya se cambió, valida
-    contra lo guardado (hash) y migra automáticamente una clave vieja sin hashear."""
+    """True si `password` es la contraseña vigente del superadmin.
+
+    En el primer arranque no hay ninguna guardada: se sortea una al azar, se avisa
+    dónde quedó anotada, y ese intento se rechaza. Después valida contra lo
+    guardado (hash) y migra automáticamente una clave vieja sin hashear."""
     guardado = _leer_flags().get("password")
     if guardado is None:
-        return password == SUPER_ADMIN["password"]
+        _clave_inicial_superadmin()
+        return False
     if _verificar_password(password, guardado):
         if _password_necesita_migrar(guardado):
             _set_superadmin_password(password)
@@ -1221,11 +1268,21 @@ def init_db():
     except Exception:
         pass
     if hay == 0 and (_hay_tickets or _hay_cfg_cajeros):
+        # Rescate de instalaciones viejas: había tickets pero todavía no existía la
+        # tabla de clientes. Se crea el Dueño con una clave sorteada (antes estaba
+        # escrita en el código, o sea que la sabía cualquiera) y se anota aparte
+        # para que el usuario la lea y la cambie.
+        _clave_dueno = "".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(9))
         conn.execute(
             "INSERT INTO clientes (id, usuario, password, nombre_negocio, porcentaje, habilitado, fecha_registro) "
             "VALUES (1, ?, ?, ?, 5.0, 1, ?)",
-            ("DUEÑO", _hash_password(USUARIO_DUEÑO["password"]), "Local Principal",
+            ("DUEÑO", _hash_password(_clave_dueno), "Local Principal",
              datetime.now().strftime("%Y-%m-%d")))
+        try:
+            with open(_ruta_datos("clave_inicial_dueno.txt"), "w", encoding="utf-8") as _f:
+                _f.write(f"usuario: DUEÑO\nclave:   {_clave_dueno}\n\nCambiala apenas entres.\n")
+        except Exception:
+            pass
         try:
             _cfg = _cargar_config()
             for login, dato in (_cfg.get("cajeros") or {}).items():

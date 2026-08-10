@@ -26,7 +26,7 @@ from typing import Optional
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
 
-from fastapi import FastAPI, HTTPException, Depends, Header, Response
+from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -77,15 +77,41 @@ def _clave_firma() -> str:
 
 SECRET_KEY = _clave_firma()
 ALGORITHM = "HS256"
-TOKEN_HORAS = 24 * 14  # 2 semanas — un dueño no debería tener que loguearse todo el tiempo en su telefono
+
+# Cuánto dura la sesión antes de tener que volver a escribir la clave. Los perfiles
+# que manejan plata duran menos: si a alguien le roban el teléfono, la ventana en
+# que puede tocar dinero ajeno es corta. El Dueño dura más porque entra todos los
+# días desde su propio teléfono y obligarlo a loguearse seguido no suma seguridad,
+# solo molestia (y termina poniendo una clave más fácil).
+TOKEN_HORAS_POR_ROL = {
+    "superadmin": 48,        # 2 días
+    "admin": 48,             # 2 días
+    "dueño": 24 * 7,         # 1 semana
+}
+TOKEN_HORAS_DEFECTO = 24
 
 app = FastAPI(title="StableTrack Pro — Móvil")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # dentro de la red local; se acota cuando haya VPS con dominio propio
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+# ── De dónde se acepta que llamen (CORS) ─────────────────────────────────────
+# La pantalla del teléfono la sirve ESTE mismo servidor, así que las llamadas son
+# del mismo origen y no necesitan permiso especial. Antes estaba abierto a
+# cualquiera ("*"), o sea que una página cualquiera de internet podía hacerle
+# pedidos al servidor con la sesión del usuario. Ahora, por defecto, nadie de
+# afuera. Si algún día hace falta (otro dominio, una app aparte), se listan los
+# permitidos en la variable de entorno STABLETRACK_ORIGENES, separados por coma.
+ORIGENES_PERMITIDOS = [o.strip() for o in
+                       os.environ.get("STABLETRACK_ORIGENES", "").split(",") if o.strip()]
+if ORIGENES_PERMITIDOS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=ORIGENES_PERMITIDOS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+
+TRAS_PROXY = os.environ.get("STABLETRACK_TRAS_PROXY", "").strip().lower() in ("1", "si", "sí", "true")
 
 
 @app.middleware("http")
@@ -93,9 +119,27 @@ async def _sin_cache(request, call_next):
     """El navegador del celular (sobre todo Safari/Chrome iOS) cachea agresivo
     los .html/.css/.js estáticos — si no se apaga eso, cada vez que se actualiza
     la app el celular puede seguir mostrando una versión vieja hasta que el
-    usuario borre caché a mano. Con esto, siempre pide la versión más nueva."""
+    usuario borre caché a mano. Con esto, siempre pide la versión más nueva.
+
+    De paso van las cabeceras de seguridad, que son instrucciones para el
+    navegador del usuario:
+      · nosniff        — no adivines el tipo de archivo, hacé caso al que digo.
+      · DENY           — nadie puede meter esta app dentro de otra página (eso se
+                         usa para hacerle clickear al usuario cosas que no ve).
+      · Referrer       — al salir a otro sitio no le cuentes de qué página venías.
+      · Permissions    — esta app no usa cámara, micrófono ni ubicación: apagalas.
+      · HSTS           — una vez que entraste por HTTPS, no vuelvas a entrar sin
+                         cifrar aunque alguien te empuje. Solo cuando hay HTTPS
+                         de verdad; ponerla sin él dejaría la app inaccesible.
+    """
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if TRAS_PROXY:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 core.init_db()  # asegura que la base tenga todas las migraciones al día
@@ -109,7 +153,8 @@ class LoginIn(BaseModel):
 
 def _crear_token(payload: dict) -> str:
     data = payload.copy()
-    data["exp"] = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HORAS)
+    horas = TOKEN_HORAS_POR_ROL.get(data.get("rol"), TOKEN_HORAS_DEFECTO)
+    data["exp"] = datetime.now(timezone.utc) + timedelta(hours=horas)
     return jwt.encode(data, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -168,11 +213,73 @@ def config_comision():
     return {"pct_stabletrack": core.pct_stabletrack()}
 
 
+# ── Freno a los intentos de clave ────────────────────────────────────────────
+# Sin esto, cualquiera puede probar miles de claves por minuto hasta acertar. Con
+# esto, después de 5 fallos hay que esperar, y la espera crece: 1, 5, 15 y 60
+# minutos. Un usuario que se equivocó tres veces no lo nota; el que está probando
+# a ciegas pasa de miles de intentos por hora a un puñado.
+#
+# Se cuenta por usuario + dirección de internet, no solo por usuario: si no, con
+# fallar adrede el login de alguien se lo podría dejar afuera a propósito.
+_INTENTOS: dict = {}
+_FALLOS_LIBRES = 5
+_ESPERAS_MINUTOS = [1, 5, 15, 60]
+_OLVIDO_MINUTOS = 60 * 3      # tres horas sin fallar y se borra el historial
+
+
+def _ip_cliente(request) -> str:
+    """De dónde viene el pedido. Detrás del proxy que pone el HTTPS, la dirección
+    real viene en una cabecera; solo se le hace caso si se avisó que hay proxy
+    (si no, cualquiera la escribiría a mano para saltarse el freno)."""
+    if TRAS_PROXY:
+        reenviada = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        if reenviada:
+            return reenviada
+    return getattr(getattr(request, "client", None), "host", "?") or "?"
+
+
+def _espera_pendiente(clave: str) -> int:
+    """Segundos que faltan para poder volver a intentar. 0 = puede intentar."""
+    reg = _INTENTOS.get(clave)
+    if not reg:
+        return 0
+    fallos, ultimo = reg
+    if (datetime.now(timezone.utc) - ultimo).total_seconds() > _OLVIDO_MINUTOS * 60:
+        _INTENTOS.pop(clave, None)
+        return 0
+    if fallos < _FALLOS_LIBRES:
+        return 0
+    paso = min(fallos - _FALLOS_LIBRES, len(_ESPERAS_MINUTOS) - 1)
+    listo = ultimo + timedelta(minutes=_ESPERAS_MINUTOS[paso])
+    faltan = (listo - datetime.now(timezone.utc)).total_seconds()
+    return max(0, int(faltan) + 1)
+
+
+def _anotar_fallo(clave: str):
+    fallos, _ = _INTENTOS.get(clave, (0, None))
+    _INTENTOS[clave] = (fallos + 1, datetime.now(timezone.utc))
+    if len(_INTENTOS) > 5000:      # que no crezca sin límite si alguien insiste
+        viejo = min(_INTENTOS, key=lambda k: _INTENTOS[k][1])
+        _INTENTOS.pop(viejo, None)
+
+
+def _texto_espera(seg: int) -> str:
+    if seg < 90:
+        return f"{seg} segundos"
+    return f"{round(seg / 60)} minutos"
+
+
 @app.post("/api/auth/login")
-def login(datos: LoginIn):
+def login(datos: LoginIn, request: Request):
     u, p = datos.usuario.strip(), datos.password
     if not u:
         raise HTTPException(400, "Falta el usuario.")
+
+    intentos = f"{u.lower()}|{_ip_cliente(request)}"
+    espera = _espera_pendiente(intentos)
+    if espera:
+        raise HTTPException(429, "Demasiados intentos fallidos. Probá de nuevo en "
+                                 f"{_texto_espera(espera)}.")
 
     # 1) Superadmin — comparación de usuario SIN distinguir mayúsculas: en el
     #    teclado del celular es fácil escribir "superadmin" en vez de
@@ -181,9 +288,11 @@ def login(datos: LoginIn):
     #    porque ahí es costumbre del usuario, pero acá conviene ser tolerante.
     if u.upper() == core.SUPER_ADMIN["usuario"].upper():
         if core._verificar_password_superadmin(p):
+            _INTENTOS.pop(intentos, None)
             token = _crear_token({"sub": core.SUPER_ADMIN["usuario"], "rol": "superadmin",
                                   "nombre": "Super Administrador"})
             return {"token": token, "rol": "superadmin", "nombre": "Super Administrador"}
+        _anotar_fallo(intentos)
         raise HTTPException(401, "Contraseña incorrecta.")
 
     # 2) Dueño
@@ -191,29 +300,24 @@ def login(datos: LoginIn):
     if cli is not None:
         if cli.get("_deshabilitado"):
             raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
+        _INTENTOS.pop(intentos, None)
         token = _crear_token({"sub": u, "rol": "dueño", "cliente_id": cli["cliente_id"],
                               "nombre": cli.get("nombre") or "Propietario"})
         return {"token": token, "rol": "dueño", "nombre": cli.get("nombre") or "Propietario",
                 "nombre_negocio": cli.get("nombre_negocio") or ""}
 
-    # 3) Vendedor (NO se intenta cajero nunca — a propósito, el celular no es para cajeros)
-    vend = core.autenticar_vendedor(u, p)
-    if vend is not None:
-        if vend.get("_deshabilitado"):
-            raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
-        token = _crear_token({"sub": u, "rol": "vendedor", "vendedor_id": vend["vendedor_id"],
-                              "nombre": vend.get("nombre") or u})
-        return {"token": token, "rol": "vendedor", "nombre": vend.get("nombre") or u}
-
-    # 4) Admin (jerarquía: ve su cartera = sus clientes + los de sus vendedores)
+    # 3) Admin (ve su cartera). El perfil Vendedor ya no existe y el Cajero nunca
+    #    se intenta acá — a propósito, el celular no es para cajeros.
     adm = core.autenticar_admin(u, p)
     if adm is not None:
         if adm.get("_deshabilitado"):
             raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
+        _INTENTOS.pop(intentos, None)
         token = _crear_token({"sub": u, "rol": "admin", "admin_id": adm["admin_id"],
                               "nombre": adm.get("nombre") or u})
         return {"token": token, "rol": "admin", "nombre": adm.get("nombre") or u}
 
+    _anotar_fallo(intentos)
     raise HTTPException(401, "Usuario o contraseña incorrectos.")
 
 
@@ -3197,6 +3301,19 @@ if __name__ == "__main__":
     import socket
     import threading
     import uvicorn
+
+    # ── En el VPS ────────────────────────────────────────────────────────────
+    # Ahí adelante hay un proxy (Caddy) que pone el HTTPS. El servidor escucha
+    # SOLO en 127.0.0.1, o sea que desde internet no se lo puede tocar directo:
+    # todo tiene que pasar por el proxy, y por lo tanto va cifrado. Si escuchara
+    # en 0.0.0.0 cualquiera podría entrar por el puerto 8100 sin cifrar y las
+    # claves viajarían a la vista. Tampoco se recarga solo: en producción eso
+    # solo agrega una forma de que el servidor se caiga.
+    if TRAS_PROXY:
+        print("Modo VPS: escuchando solo en 127.0.0.1:8100, detrás del proxy con HTTPS.")
+        uvicorn.run(app, host="127.0.0.1", port=8100)
+        sys.exit(0)
+
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))

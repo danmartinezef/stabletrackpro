@@ -83,18 +83,34 @@ que migrarlos a 0,55%, no solo cambiar la constante.
 
 ---
 
-## 5. Seguridad, antes de exponer el VPS
+## 5. Seguridad — HECHO el 2026-08-10
 
-Revisado el 2026-08-09. Lo que está bien: contraseñas con PBKDF2-SHA256 y sal,
-consultas parametrizadas, alcance por rol verificado en el servidor, y la clave
-de firma ya no está en el código.
+Lo que ya estaba bien: contraseñas con PBKDF2-SHA256 y sal, consultas
+parametrizadas, alcance por rol verificado en el servidor, y la clave de firma
+fuera del código.
 
-Falta:
+Lo que se arregló ahora:
 
-1. **CORS abierto** (`allow_origins=["*"]`) — acotar al dominio del VPS.
-2. **Sin límite de intentos de login** — frenar tras varios fallos.
-3. **HTTPS** — hoy viaja en claro; va con el montaje del VPS.
-4. **Sesiones de 14 días** — bajar a 2-3 días en los perfiles con dinero.
+1. **Clave de fábrica del Superadmin, escrita en el código** (`super2026`).
+   Era lo más grave y no estaba en la lista: cualquiera con una copia del
+   programa sabía la clave de toda instalación nueva. Se quitó. Ahora la primera
+   clave se sortea al azar y queda anotada en un archivo aparte, para leerla una
+   vez y cambiarla. Igual con el Dueño del rescate de bases viejas.
+2. **CORS abierto** → cerrado. La pantalla la sirve el mismo servidor, así que no
+   hace falta permiso para nadie de afuera. Se puede abrir a dominios puntuales
+   con `STABLETRACK_ORIGENES`.
+3. **Sin límite de intentos** → 5 libres, después espera de 1, 5, 15 y 60
+   minutos. Se cuenta por usuario **y** dirección, para que nadie pueda dejar
+   afuera a otro fallando su login a propósito.
+4. **Sesiones de 14 días** → Superadmin y Admin 2 días, Dueño 7.
+5. **HTTPS** → carpeta `VPS/` con el Caddyfile, el servicio y el paso a paso.
+   Detrás del proxy el servidor escucha solo en 127.0.0.1: desde internet no se
+   lo alcanza sin cifrar.
+
+También: comparación de claves en tiempo constante, cabeceras de seguridad
+(nosniff, DENY, referrer, permisos, HSTS) y el proceso encerrado en el VPS.
+
+Probado con 11 pruebas automáticas, más las auditorías de paridad y sincronía.
 
 ---
 

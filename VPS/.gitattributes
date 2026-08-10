@@ -1,0 +1,4 @@
+# Estos archivos se copian a un servidor Linux. Si Windows les mete sus propios
+# saltos de línea, systemd se traga un carácter invisible al final de cada valor
+# y el servicio no arranca — con un error que no dice nada. Se fuerzan a LF.
+* text eol=lf

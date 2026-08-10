@@ -1,0 +1,29 @@
+# Caddy — el portero del VPS.
+#
+# Hace tres cosas, sin que haya que configurarle nada más:
+#   1. Consigue el certificado de HTTPS solo (Let's Encrypt) y lo renueva solo.
+#   2. Manda a todo el que entre por http:// hacia https://.
+#   3. Le pasa los pedidos al servidor de StableTrack, que escucha puertas
+#      adentro en el 8100 y no está expuesto a internet.
+#
+# Cambiá "movil.tudominio.com" por tu dominio real. Es lo ÚNICO que hay que tocar.
+
+movil.tudominio.com {
+	# El servidor de StableTrack, puertas adentro.
+	reverse_proxy 127.0.0.1:8100
+
+	# Le avisa al servidor de dónde viene cada visitante de verdad (y no del
+	# proxy), que es lo que usa el freno a los intentos de clave.
+	header_up X-Forwarded-For {remote_host}
+
+	# Comprime lo que se manda al teléfono: entra más rápido con datos móviles.
+	encode gzip zstd
+
+	# Registro de accesos, por si algún día hay que revisar quién entró.
+	log {
+		output file /var/log/caddy/stabletrack.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}

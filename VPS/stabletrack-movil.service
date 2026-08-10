@@ -1,0 +1,46 @@
+# Servicio del servidor móvil de StableTrack.
+#
+# Con esto el servidor arranca solo cuando prende el VPS, y si por lo que sea se
+# cae, se vuelve a levantar solo a los 5 segundos.
+#
+# Instalar:
+#   sudo cp stabletrack-movil.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now stabletrack-movil
+#
+# Ver cómo va:      systemctl status stabletrack-movil
+# Ver el registro:  journalctl -u stabletrack-movil -f
+
+[Unit]
+Description=StableTrack Pro — servidor movil
+After=network.target
+
+[Service]
+Type=simple
+User=stabletrack
+WorkingDirectory=/opt/stabletrack/mobile
+
+# Le avisa al servidor que está detrás del proxy: escucha solo puertas adentro,
+# confía en la dirección real que le pasa Caddy y manda la cabecera de HTTPS.
+Environment=STABLETRACK_TRAS_PROXY=1
+
+# La clave que firma las sesiones. Generar una vez con:
+#     python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+# y pegarla acá. Si no se pone, el servidor se genera una solo y también sirve.
+# Environment=STABLETRACK_MOBILE_SECRET=pegar-aca-la-clave-larga
+
+ExecStart=/opt/stabletrack/.venv/bin/python server.py
+Restart=always
+RestartSec=5
+
+# Encierra al proceso: no puede escribir fuera de lo suyo ni ver el resto del
+# sistema. Si algún día alguien encontrara una falla en el programa, esto limita
+# hasta dónde puede llegar.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/stabletrack
+
+[Install]
+WantedBy=multi-user.target
