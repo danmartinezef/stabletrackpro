@@ -3112,6 +3112,45 @@ def _anunciar_mdns(ip_local: str):
         print(f"  (aviso: no se pudo anunciar {_MDNS_NOMBRE}.local — {e}. Usá la IP de arriba.)")
 
 
+def _liberar_puerto(puerto: int) -> bool:
+    """Cierra el servidor anterior si quedó tomando el puerto.
+
+    Si no se hace, arrancar de nuevo no sirve de nada: el proceso viejo se queda
+    con el puerto, el nuevo no puede escuchar y el teléfono sigue hablando con la
+    version anterior — las pantallas nuevas responden "Not Found" y parece un
+    error del programa cuando no lo es.
+
+    Se hace ACÁ, dentro del programa, y no en un archivo aparte que haya que
+    recordar: arrancar el servidor tiene que seguir siendo abrirlo y ya.
+    """
+    import subprocess
+    try:
+        salida = subprocess.check_output(["netstat", "-ano"], encoding="utf-8",
+                                         errors="ignore",
+                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        return False
+    mio = str(os.getpid())
+    cerrados = 0
+    for linea in salida.splitlines():
+        if f":{puerto} " not in linea or "LISTENING" not in linea:
+            continue
+        pid = linea.split()[-1].strip()
+        if not pid.isdigit() or pid == mio:
+            continue
+        try:
+            subprocess.call(["taskkill", "/PID", pid, "/F"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            cerrados += 1
+        except Exception:
+            pass
+    if cerrados:
+        import time as _t
+        _t.sleep(1.5)          # darle tiempo a soltar el puerto
+    return bool(cerrados)
+
+
 if __name__ == "__main__":
     import socket
     import threading
@@ -3123,6 +3162,8 @@ if __name__ == "__main__":
         s.close()
     except Exception:
         ip_local = "127.0.0.1"
+    if _liberar_puerto(8100):
+        print("Se cerró el servidor anterior que había quedado abierto.")
     print("=" * 60)
     print("StableTrack Pro — Servidor móvil")
     print(f"  En esta PC:        http://localhost:8100")
