@@ -1009,7 +1009,21 @@ def _procesar_cola_sincronizacion():
 DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 
+# Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
+# (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
+ESQUEMA_VERSION = 1
+
+
 def init_db():
+    """Prepara la base. Si ya está al día NO escribe absolutamente nada.
+
+    Antes corría todas las migraciones en CADA arranque: creaba tablas que ya
+    existían, revisaba columnas y hacía varios UPDATE. Con los daemons de TVG,
+    Stake y resultados escribiendo todo el tiempo, esas escrituras innecesarias
+    chocaban y salía "database is locked" al abrir el programa o al correr
+    cualquier script. Ahora se compara la versión guardada y, si coincide, se sale
+    sin tocar el disco.
+    """
     conn = sqlite3.connect(DB_PATH, timeout=15)
     # Modo WAL: varias INSTANCIAS del programa pueden leer/escribir a la vez sin
     # bloquearse (lecturas concurrentes + una escritura). Es persistente en el
@@ -1019,8 +1033,18 @@ def init_db():
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=15000")
         conn.execute("PRAGMA synchronous=NORMAL")
-        # Recupera/limpia el WAL al arrancar (por si un cierre abrupto/crash dejó
-        # el WAL huérfano) → evita bloqueos residuales.
+    except Exception:
+        pass
+
+    # ¿Ya está al día? Entonces no hay nada que migrar y se sale SIN escribir.
+    try:
+        if conn.execute("PRAGMA user_version").fetchone()[0] == ESQUEMA_VERSION:
+            conn.close()
+            return
+    except Exception:
+        pass
+    # De acá en adelante SÍ se escribe: es una base nueva o falta una migración.
+    try:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     except Exception:
         pass
@@ -1459,6 +1483,12 @@ def init_db():
 
     # (La antigua "bolsa de PINs" global quedó obsoleta: ahora el PIN se genera
     #  ÚNICO POR CAJA y por día en _generar_pin_caja — sin límite global de 9999.)
+    # Queda sellada la versión: el próximo arranque ve que está al día y no
+    # vuelve a escribir nada.
+    try:
+        conn.execute(f"PRAGMA user_version={ESQUEMA_VERSION}")
+    except Exception:
+        pass
     conn.commit()
     conn.close()
 
