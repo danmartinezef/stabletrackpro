@@ -216,7 +216,12 @@ def config_comision():
 # fallar adrede el login de alguien se lo podría dejar afuera a propósito.
 _INTENTOS: dict = {}
 _FALLOS_LIBRES = 5
-_ESPERAS_MINUTOS = [1, 5, 15, 60]
+# La espera se detiene en 15 minutos. Antes llegaba a una hora, y eso castiga más
+# al dueño que se equivocó cuatro veces que al que está probando a ciegas: con 15
+# minutos, quien adivina pasa de miles de intentos por hora a veinte, que para
+# acertar una clave sigue siendo imposible. La cuenta vive en memoria, así que
+# cerrar y volver a abrir el servidor la borra: esa es la salida de emergencia.
+_ESPERAS_MINUTOS = [1, 5, 15]
 _OLVIDO_MINUTOS = 60 * 3      # tres horas sin fallar y se borra el historial
 
 
@@ -272,7 +277,8 @@ def login(datos: LoginIn, request: Request):
     espera = _espera_pendiente(intentos)
     if espera:
         raise HTTPException(429, "Demasiados intentos fallidos. Probá de nuevo en "
-                                 f"{_texto_espera(espera)}.")
+                                 f"{_texto_espera(espera)}, o cerrá y volvé a abrir "
+                                 "el servidor para destrabarlo ya.")
 
     # 1) Superadmin — comparación de usuario SIN distinguir mayúsculas: en el
     #    teclado del celular es fácil escribir "superadmin" en vez de

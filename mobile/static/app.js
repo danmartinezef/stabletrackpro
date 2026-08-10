@@ -35,7 +35,7 @@ async function api(path, opts = {}) {
     // sirve a nadie — se explica qué pasó y qué hacer.
     if (r.status === 404 && !data.detail) {
       throw new Error("Esta sección no existe en el servidor que está corriendo. "
-        + "Cierra la ventana negra del servidor y vuelve a abrirla (SERVIDOR_MOVIL.bat).");
+        + "Cierra la ventana negra del servidor y vuelve a abrirla.");
     }
     throw new Error(data.detail || `No se pudo cargar (error ${r.status})`);
   }
@@ -43,8 +43,7 @@ async function api(path, opts = {}) {
 }
 
 // Botón de "Cierre en PDF" — el mismo documento que saca la computadora. Lo
-// tienen el Dueño, el Admin y el Superadmin; el Vendedor no (el servidor
-// tampoco se lo permite).
+// tienen el Dueño, el Admin y el Superadmin.
 function pedirCierrePdf(ruta, nombre) {
   const hoy = fechaLocal(0);
   const dia = prompt("¿De qué día quieres el cierre? (formato AAAA-MM-DD)", hoy);
