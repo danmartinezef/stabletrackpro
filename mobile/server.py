@@ -2544,23 +2544,6 @@ def admin_cobranza(u: dict = Depends(solo_admin)):
     }
 
 
-@app.get("/api/admin/deuda_vendedores")
-def admin_deuda_vendedores(u: dict = Depends(solo_admin)):
-    """Cuánto le tiene que entregar cada uno de SUS vendedores."""
-    out = []
-    for v in _mis_vendedores(u["admin_id"]):
-        c = core.cuenta_vendedor(v["id"])
-        out.append({
-            "vendedor_id": v["id"], "nombre": c["nombre"], "clientes": c["clientes"],
-            "para_stabletrack_fmt": _fmt(c["para_stabletrack"]),
-            "entregado_confirmado_fmt": _fmt(c["entregado_confirmado"]),
-            "entregado_pendiente": c["entregado_pendiente"],
-            "entregado_pendiente_fmt": _fmt(c["entregado_pendiente"]),
-            "debe_entregar": c["debe_entregar"], "debe_entregar_fmt": _fmt(c["debe_entregar"]),
-        })
-    return sorted(out, key=lambda x: x["debe_entregar"], reverse=True)
-
-
 @app.get("/api/admin/soporte")
 def admin_soporte(u: dict = Depends(solo_admin)):
     """Los chats de SUS clientes y de nadie más: quien atiende a un cliente es

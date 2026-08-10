@@ -1943,17 +1943,17 @@ async function vistaSACobranza() {
   setTitulo("Cobranza", "Saldos en tiempo real");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
+  // El cuadro "Por Admin" y los pagos por confirmar son SOLO del Superadmin: un
+  // Admin no tiene por qué enterarse de qué otros Admins hay ni de cuánto deben.
+  // Antes esta pantalla era la misma para los dos y al Admin le salía "Por Admin ·
+  // No hay Admins todavía", que además de sobrar era información ajena.
+  const esSuper = SESION.rol === "superadmin";
   const [r, vendedores, entregas] = await Promise.all([
     api(rutaRol("cobranza")),
-    api(rutaRol("deuda_vendedores")),
-    api(rutaRol("entregas")),
+    esSuper ? api("/api/superadmin/deuda_vendedores") : Promise.resolve([]),
+    esSuper ? api("/api/superadmin/entregas") : Promise.resolve([]),
   ]);
-  // Las dos ramas del servidor no devuelven lo mismo: el superadmin manda una
-  // lista plana de TODAS las entregas, y el admin un objeto ya separado. Acá se
-  // aplana a lo que esta pantalla necesita: lo que espera confirmación.
-  const pendientes = Array.isArray(entregas)
-    ? entregas.filter(e => e.estado === "declarada")
-    : (entregas.por_confirmar || []);
+  const pendientes = entregas.filter(e => e.estado === "declarada");
 
   cont.innerHTML = `
     ${pendientes.length ? `<div class="card" style="border-color:var(--ambar)">
@@ -1979,9 +1979,9 @@ async function vistaSACobranza() {
         <div class="card-valor">${r.total_deuda_fmt}</div></div>
     </div>
 
-    <div class="card">
+    ${esSuper && vendedores.length ? `<div class="card">
       <div class="card-titulo">Por Admin</div>
-      ${vendedores.length ? vendedores.map(v => `
+      ${vendedores.map(v => `
         <div class="fila">
           <div class="fila-izq">
             <div class="fila-nombre">${v.nombre}</div>
@@ -1990,8 +1990,8 @@ async function vistaSACobranza() {
           </div>
           <div class="fila-monto" style="color:${v.debe_entregar > 0 ? '#FBBF24' : '#4ADE80'}">
             ${v.debe_entregar > 0 ? v.debe_entregar_fmt : "Al día"}</div>
-        </div>`).join("") : '<div class="card-sub">No hay Admins todavía.</div>'}
-    </div>
+        </div>`).join("")}
+    </div>` : ""}
 
     <div class="card">
       <div class="card-titulo">Cliente por cliente</div>
@@ -2514,7 +2514,9 @@ function abrirFormNuevoClienteAdmin(alTerminar) {
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
-    <div class="card-titulo">Nuevo cliente (directo mío)</div>
+    <!-- Sin "(directo mío)": ya no hay otra forma. Todo cliente queda colgado de
+         quien lo crea, y nadie puede crearle un cliente a otro. -->
+    <div class="card-titulo">Nuevo cliente</div>
     ${campoHtml("nca-usuario", "Usuario (login)")}
     ${campoHtml("nca-password", "Contraseña")}
     ${campoHtml("nca-nombre_negocio", "Nombre del local")}

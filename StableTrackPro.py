@@ -17361,16 +17361,21 @@ class SuperAdminApp:
         # El superadmin ve además de QUÉ ADMIN es cada cliente: sin esa columna la
         # lista era una fila de nombres y no se sabía quién dependía de quién.
         # Al Admin no se le pone, porque todos sus clientes dirían su propio nombre.
-        # Los anchos están medidos para que TODO entre en 1280 px, que es la
-        # pantalla más chica en la que se usa. Antes sumaban 1345 y la última
-        # columna de botones se salía por la derecha.
-        # Se quitó la columna VENDEDOR: ese rol ya no existe, así que todos los
-        # clientes decían "Directo". Sus 105 px se reparten en NEGOCIO y ADMIN,
-        # que son los que de verdad se leen.
-        self.COLS = ([("NEGOCIO", 200), ("USUARIO", 110)]
-                     + ([] if self.es_admin else [("ADMIN", 140)])
-                     + [("TICKETS", 55), ("APOSTADO", 100),
-                        ("TU COMISIÓN", 100), ("ESTADO", 110), ("ACCIONES", 360)])
+        #
+        # El ancho de cada columna NO se escribe a ojo: se MIDE el título con la
+        # fuente real y se toma lo que sea más grande, si el título o lo que pide
+        # el dato. Poniéndolos a mano se veían "TICK", "APOSTADC" y "TU COMISI" —
+        # el título entraba en la cuenta pero nadie había medido cuánto ocupaba.
+        # Así, cambiar un título o el tamaño de letra no puede volver a cortarlo.
+        _ancho_min = lambda txt: self.f_sub.measure(txt) + 26   # +26: los márgenes
+        # NEGOCIO se lleva el espacio que sobraba en ACCIONES (los botones piden 256
+        # px y tenían 340): con la columna más ancha, un nombre largo ocupa dos
+        # líneas en vez de tres y la fila queda más baja.
+        self.COLS = [(n, max(w, _ancho_min(n))) for n, w in
+                     ([("NEGOCIO", 240), ("USUARIO", 110)]
+                      + ([] if self.es_admin else [("ADMIN", 140)])
+                      + [("TICKETS", 60), ("APOSTADO", 105),
+                         ("TU COMISIÓN", 105), ("ESTADO", 110), ("ACCIONES", 300)])]
         # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
         # renumerar a mano todas las celdas (que es como se desalineó antes).
         self.COL = {n: i for i, (n, _w) in enumerate(self.COLS)}
@@ -17883,7 +17888,7 @@ class SuperAdminApp:
                      anchor="w").grid(row=0, column=self.COL["APOSTADO"], sticky="w", padx=10)
             tk.Label(f, text=formato_monto(comision), bg=bg, fg="#4ADE80", font=self.f_mono,
                      anchor="w").grid(row=0, column=self.COL["TU COMISIÓN"], sticky="w", padx=10)
-            acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=6)
+            acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=10)
             def _bl(parent, txt, color, cmd):
                 RoundedButton(parent, text=txt, bg=color, fg="white", app_bg=bg,
                           padx=11, pady=5, font=("Segoe UI", 10, "bold"), cursor="hand2",
@@ -18039,35 +18044,35 @@ class SuperAdminApp:
         for i in range(len(self.COLS) - 1):
             tk.Frame(f, bg="#233047", width=1).grid(row=0, column=i, sticky="nse")
         def cel(col, txt, fg="#E5E7EB", fnt=None):
-            # ANCHO FIJO, siempre. `grid_columnconfigure(minsize=...)` fija un
-            # MÍNIMO, no un tope: un texto más largo que la columna la ensanchaba
-            # y corría todas las de esa fila respecto a las demás (se veía con el
-            # nombre del vendedor, largo en unas filas y "Directo" en otras).
-            # Metiendo la etiqueta en un marco de ancho fijo con pack_propagate(False),
-            # el texto se recorta y la lista no se mueve nunca.
+            # El texto que no entra BAJA de línea; no se corta.
+            #
+            # Antes se recortaba a lo ancho y se le pegaba un "…", así que un nombre
+            # o un monto largo quedaba partido a la mitad de una palabra. Ahora la
+            # etiqueta lleva `wraplength`, que es a la vez las dos cosas que hacen
+            # falta: parte el texto por los espacios, y le pone un TOPE de ancho —
+            # o sea que una fila con texto largo tampoco puede ensanchar su columna
+            # y desalinear la lista, que era el motivo de recortar.
+            #
+            # La fila crece hacia abajo lo que haga falta: como todas las celdas
+            # están en la misma fila de la grilla, quedan parejas entre sí.
             ancho = self.COLS[col][1]
             fuente = fnt or ("Segoe UI", 11)
-            caja = tk.Frame(f, bg=bg, width=ancho - 20, height=32)
-            caja.grid(row=0, column=col, sticky="w", padx=10, pady=8)
-            caja.pack_propagate(False)
-            tk.Label(caja, text=_recortar_a_ancho(txt, fuente, ancho - 22),
-                     bg=bg, fg=fg, font=fuente,
-                     anchor="w").pack(side="left", fill="x", expand=True)
+            tk.Label(f, text=txt, bg=bg, fg=fg, font=fuente, anchor="w",
+                     justify="left", wraplength=ancho - 22
+                     ).grid(row=0, column=col, sticky="w", padx=10, pady=8)
         # Columna 0: flecha para desplegar los LOCALES + nombre del negocio (clic = ver/ocultar).
-        # Ancho FIJO por el mismo motivo que en Vendedor: un nombre largo desalineaba
-        # todas las columnas de esa fila respecto a las otras filas.
-        # -20 por los márgenes (padx=10 a cada lado): con el ancho completo, la
-        # columna 0 medía 195 y corría TODAS las demás 20px respecto al encabezado.
-        c0 = tk.Frame(f, bg=bg, width=self.COLS[0][1] - 20, height=32)
+        c0 = tk.Frame(f, bg=bg)
         c0.grid(row=0, column=0, sticky="w", padx=10, pady=8)
-        c0.pack_propagate(False)
         flecha = "▾" if cid in self._exp() else "▸"
         tk.Label(c0, text=flecha, bg=bg, fg="#93C5FD", font=("Segoe UI", 10, "bold"),
                  cursor="hand2").pack(side="left", padx=(0, 5))
-        # width FIJO en caracteres: un nombre largo se CORTA y jamás empuja las demás
-        # columnas (deben quedar perfectamente alineadas pase lo que pase).
-        tk.Label(c0, text=_acortar(cli.get("nombre_negocio") or "-", 15), bg=bg, fg="white",
-                 font=self.f_nombre, cursor="hand2", anchor="w", width=15).pack(side="left")
+        # El nombre completo, partido en varias líneas si hace falta. `wraplength`
+        # le pone el tope de ancho, así que por largo que sea no empuja las demás
+        # columnas — que es lo que había que evitar cuando esto se recortaba a 15
+        # caracteres y dejaba nombres cortados por la mitad.
+        tk.Label(c0, text=(cli.get("nombre_negocio") or "-"), bg=bg, fg="white",
+                 font=self.f_nombre, cursor="hand2", anchor="w", justify="left",
+                 wraplength=self.COLS[0][1] - 46).pack(side="left")
         for _w in (c0, *c0.winfo_children()):
             _w.bind("<Button-1>", lambda e, c=cid: self._toggle_expand(c))
         cel(1, cli.get("usuario") or "-", "#CBD5E1")
@@ -18085,7 +18090,9 @@ class SuperAdminApp:
         cel(self.COL["TU COMISIÓN"], formato_monto(comision), "#4ADE80", self.f_mono)
         estado = "HABILITADO" if hab else "INHABILITADO"
         cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171")
-        acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=4)
+        # padx=10, el mismo que las demás celdas: con padx=4 los botones arrancaban
+        # 6 px antes que su título y la columna se veía corrida.
+        acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=10)
         r1 = tk.Frame(acc, bg=bg); r1.pack(anchor="w")
         r2 = tk.Frame(acc, bg=bg); r2.pack(anchor="w", pady=(3, 0))
         nombre = cli.get("nombre_negocio") or cli.get("usuario") or "-"
@@ -19444,7 +19451,8 @@ class SuperAdminApp:
             tk.Label(caja, text=sub, bg="#1E293B", fg="#94A3B8", font=("Segoe UI", 8),
                      wraplength=320, justify="center").pack(padx=10, pady=(0, 9))
 
-        _op("🏇 Cliente", "Un dueño de local que apuesta. Al crearlo se genera su código de activación.",
+        _op("🏇 Cliente", ("Un dueño de local que apuesta. Queda colgado de ti, y al crearlo "
+                           "se genera su código de activación."),
             COLOR_VERDE, self._agregar_cliente)
         _op("🏪 Local", "A un cliente que YA existe. Eliges de una lista a cuál y defines sus cajeros.",
             "#0891B2", lambda: _dialogo_elegir_cliente(
