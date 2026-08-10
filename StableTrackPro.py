@@ -7201,20 +7201,32 @@ def _stake_suspender(slug, numero):
 
 
 def _carrera_suspendida(codigo, numero):
-    """True si la carrera fue marcada suspendida ('Abandoned' de Stake o manual)."""
+    """True si la carrera está marcada como suspendida por CUALQUIER fuente.
+
+    Las tres escriben en el mismo archivo, con dos formas de clave:
+      · "<nombre de pista normalizado>|<num>"  — Stake ("Abandoned"), TwinSpires
+        ("Canceled"/"Abandoned"/"Postponed") y el cierre manual del dueño.
+      · "cod:<CÓDIGO>|<num>"                   — TVG, que solo maneja el código.
+    La primera se casa por subcadena (los nombres varían entre fuentes); la
+    segunda, EXACTA, porque un código de dos letras casaría con cualquier cosa.
+    """
     if not codigo or numero is None:
         return False
     nombre = next((h.get("nombre", "") for h in HIPODROMOS if h.get("codigo") == codigo), "")
     nn = _norm_pista(nombre)
-    if not nn:
-        return False
+    cod = str(codigo).strip().upper()
     try:
         numero = int(numero)
     except Exception:
         return False
     ahora_s = _time_mod.time()
     for (sn, num), ts in _leer_suspendidas().items():
-        if num == numero and (ahora_s - ts) < _STAKE_TTL and (nn in sn or sn in nn):
+        if num != numero or (ahora_s - ts) >= _STAKE_TTL:
+            continue
+        if sn.startswith("cod:"):
+            if sn[4:].upper() == cod:
+                return True
+        elif nn and (nn in sn or sn in nn):
             return True
     return False
 
