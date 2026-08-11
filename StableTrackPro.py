@@ -19562,7 +19562,17 @@ class SuperAdminApp:
                         _e = ahora - os.path.getmtime(STAKE_HB_PATH)
                     except Exception:
                         _e = None
-                    if _e is None or _e > 300:
+                    _espera = os.path.join(_DIR, "stake_esperando_login.json")
+                    if os.path.exists(_espera):
+                        # El daemon lo pide EXPLÍCITAMENTE: hay una ventana de Chrome
+                        # abierta esperando que alguien pase Cloudflare o inicie
+                        # sesión. Antes solo lo decía por consola, y corre sin
+                        # consola: no lo leía nadie.
+                        _dm = ("\n⚠ el lector de Stake está ESPERÁNDOTE: hay una ventana de "
+                               "Chrome abierta en Stake pidiendo que inicies sesión o pases "
+                               "la verificación. Búscala en la barra de tareas y hacelo; "
+                               "en cuanto se vean las carreras, se oculta sola y sigue.")
+                    elif _e is None or _e > 300:
                         _cuanto = "nunca" if _e is None else f"hace {_e/60:.0f} min"
                         _dm = ("\n✗ el lector automático de Stake está ABIERTO pero no lee nada "
                                f"(última lectura: {_cuanto}). Suele ser que hay que iniciar "
