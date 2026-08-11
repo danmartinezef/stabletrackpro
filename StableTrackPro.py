@@ -139,6 +139,39 @@ SUPER_ADMIN = {"usuario": "SUPERADMIN", "rol": "superadmin"}
 # defaults se evalúan al importar el archivo.
 PCT_STABLETRACK_DEFAULT = 0.55
 
+# El porcentaje se pacta POR CLIENTE, dentro de una banda. Fuera de estos límites
+# no se acepta ningún valor, venga de donde venga (escritorio, teléfono o API).
+PCT_CLIENTE_MIN = 0.40
+PCT_CLIENTE_MAX = 0.80
+
+
+def pct_cliente_valido(valor):
+    """Devuelve (ok, valor_limpio, motivo). Un solo lugar para la regla, para que
+    las dos versiones no puedan aceptar cosas distintas."""
+    try:
+        v = round(float(str(valor).replace(",", ".").strip()), 4)
+    except Exception:
+        return False, None, "Escribe un número, por ejemplo 0,55"
+    if v < PCT_CLIENTE_MIN or v > PCT_CLIENTE_MAX:
+        return False, None, (f"El porcentaje debe estar entre {PCT_CLIENTE_MIN:.2f}% "
+                             f"y {PCT_CLIENTE_MAX:.2f}%.")
+    return True, v, ""
+
+
+def puede_cambiar_pct(rol, cliente) -> bool:
+    """Quién puede tocar el porcentaje de un cliente.
+
+    El Superadmin, siempre. Un Admin, SOLO la primera vez: lo pacta al dar de alta
+    al cliente y después queda fijo — si pudiera cambiarlo cuando quisiera, podría
+    bajárselo a un cliente ya en marcha y eso cambia lo que le entra al Superadmin
+    sin que se entere.
+    """
+    if rol == "superadmin":
+        return True
+    if rol != "admin":
+        return False
+    return not bool((cliente or {}).get("pct_fijado"))
+
 # Cajeros por defecto que se graban en config.json la primera vez
 _CAJEROS_DEFAULT = {
     "CAJ001": {"nombre": "Cajero Principal", "password": "1234", "activo": True},
@@ -1058,7 +1091,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 # Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
 # (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
-ESQUEMA_VERSION = 2   # 2: soltar los clientes que colgaban de un vendedor borrado
+ESQUEMA_VERSION = 3   # 3: columna pct_fijado (el Admin pacta el % una sola vez)
 
 
 def init_db():
@@ -1488,6 +1521,10 @@ def init_db():
                       # renumerar sin tocar el histórico.
                       ("admin_id",             "INTEGER"),
                       ("orden_admin",          "INTEGER DEFAULT 0"),
+                      # Marca de que un Admin ya pactó el porcentaje de este cliente.
+                      # Es lo que hace que solo pueda ponerlo LA PRIMERA VEZ: una vez
+                      # en 1, para él queda fijo. El Superadmin lo cambia igual.
+                      ("pct_fijado",           "INTEGER DEFAULT 0"),
                       ("notas",                "TEXT DEFAULT ''")]:
         if col not in _cli_cols3:
             conn.execute(f"ALTER TABLE clientes ADD COLUMN {col} {defn}")
