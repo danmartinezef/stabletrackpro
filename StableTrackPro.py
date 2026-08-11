@@ -11593,7 +11593,7 @@ class DataManagerMixin:
                  font=self.f_normal).pack(side="left")
         self._var_hist_estado = tk.StringVar(value="Todos")
         estados_hist = ["Todos", "Abierto", "Pendiente", "Cobrado", "Perdedor",
-                        "Reembolso", "Suspendida", "No reclamado", "Anulado"]
+                        "Por reembolsar", "Reembolsado", "No reclamado", "Anulado"]
         cb_estado_hist = ttk.Combobox(f_rng, textvariable=self._var_hist_estado,
                                       values=estados_hist, state="readonly",
                                       width=11, font=self.f_normal)
@@ -11815,9 +11815,17 @@ class DataManagerMixin:
                 f"#{numero_c}" if numero_c else "—", _caballos_nums(t) or "—",
                 monto_str, estado_txt))
 
-        info = (f"Sin resultados para los filtros aplicados."
-                if not filtrados
-                else f"Mostrando {len(filtrados)} de {len(self.tickets)} ticket(s).")
+        # Al pie, los totales de LO QUE SE ESTÁ VIENDO: sirve para ir cuadrando sin
+        # esperar al cierre. Es la misma cuenta que hacen el dueño y el superadmin
+        # (totales_historial), para que los tres den lo mismo sobre los mismos
+        # tickets.
+        if not filtrados:
+            info = "Sin resultados para los filtros aplicados."
+        else:
+            _res = [(self._estado_ticket_display(t)[0], t.get("monto", 0), t.get("premio", 0))
+                    for t in filtrados]
+            info = (totales_historial(_res)
+                    + f"   ·   (de {len(self.tickets)} en total)")
         try:
             self._lbl_hist_info.configure(text=info)
         except tk.TclError:
@@ -11919,29 +11927,14 @@ class DataManagerMixin:
         # de la tabla siempre coincidan.
         var_e  = getattr(self, "_var_hist_estado", None)
         estado = var_e.get() if var_e else "Todos"
-        if estado == "Abierto":
-            tickets = [t for t in tickets if not t["anulado"] and not t.get("cobrado")
-                       and t.get("resultado", "pendiente") == "pendiente"]
-        elif estado == "Pendiente":
+        if estado and estado != "Todos":
+            # Se compara contra el estado QUE SE VE en la columna, no contra el
+            # valor guardado. Antes cada opción repetía la condición a mano, y al
+            # partir el reembolso en POR REEMBOLSAR / REEMBOLSADO habría que
+            # acordarse de tocar las dos listas: filtrar por "Cobrado" seguía
+            # trayendo los reembolsos ya devueltos, que ya no son un cobro.
             tickets = [t for t in tickets
-                       if not t["anulado"] and not t.get("cobrado")
-                       and t.get("resultado") == "ganador"]
-        elif estado == "Cobrado":
-            tickets = [t for t in tickets if not t["anulado"] and t.get("cobrado")]
-        elif estado == "Perdedor":
-            tickets = [t for t in tickets
-                       if t.get("resultado") == "perdedor" and not t["anulado"]]
-        elif estado == "Reembolso":
-            tickets = [t for t in tickets
-                       if t.get("resultado") == "reembolso" and not t["anulado"]]
-        elif estado == "Suspendida":
-            tickets = [t for t in tickets
-                       if t.get("resultado") == "suspendida" and not t["anulado"]]
-        elif estado == "No reclamado":
-            tickets = [t for t in tickets
-                       if t.get("resultado") == "vencido" and not t["anulado"]]
-        elif estado == "Anulado":
-            tickets = [t for t in tickets if t["anulado"]]
+                       if self._estado_ticket_display(t)[0] == estado.upper()]
 
         # Tipo
         var_t = getattr(self, "_var_hist_tipo", None)
@@ -12327,15 +12320,20 @@ class DataManagerMixin:
 
         vivos = [t for t in tickets if not t["anulado"]]
         vendido = sum(t.get("monto", 0) or 0 for t in vivos)
-        pagado = sum(t.get("premio", 0) or 0 for t in tickets if t.get("cobrado"))
-        en_caja = vendido - pagado
-        # Lo que TODAVÍA puede salir de la caja: premios ganados sin cobrar, más
-        # reembolsos y carreras suspendidas (esa plata hay que devolverla).
+        _est = lambda t: self._estado_ticket_display(t)[0]
+        # Premios pagados y reembolsos devueltos van SEPARADOS: los dos salieron de
+        # la gaveta, pero no son lo mismo y juntarlos esconde cuánto se devolvió.
+        pagado = sum(t.get("premio", 0) or 0 for t in tickets if _est(t) == "COBRADO")
+        devuelto = sum(t.get("premio", 0) or 0 for t in tickets if _est(t) == "REEMBOLSADO")
+        en_caja = vendido - pagado - devuelto
+        # Lo que TODAVÍA puede salir: premios ganados sin cobrar y reembolsos sin
+        # devolver. Los estados se renombraron (REEMBOLSO/SUSPENDIDA pasaron a ser
+        # POR REEMBOLSAR); con los nombres viejos esta suma daba de menos y el
+        # cierre decía que podía salir menos plata de la que en realidad podía.
         por_pagar = sum(
-            (t.get("premio", 0) or 0) if self._estado_ticket_display(t)[0] == "PENDIENTE"
+            (t.get("premio", 0) or 0) if _est(t) == "PENDIENTE"
             else (t.get("monto", 0) or 0)
-            for t in tickets
-            if self._estado_ticket_display(t)[0] in ("PENDIENTE", "REEMBOLSO", "SUSPENDIDA"))
+            for t in tickets if _est(t) in ("PENDIENTE", "POR REEMBOLSAR"))
 
         ahora = datetime.now()
         L.append(C("STABLETRACK PRO"))
@@ -12367,6 +12365,8 @@ class DataManagerMixin:
         L.append(C("DINERO"))
         L.append(self._linea_cierre("Vendido", formato_monto(vendido)))
         L.append(self._linea_cierre("Pagado en premios", "-" + formato_monto(pagado)))
+        if devuelto:
+            L.append(self._linea_cierre("Reembolsado", "-" + formato_monto(devuelto)))
         L.append(DOBLE)
         # El número contra el que se cuenta el efectivo de la gaveta.
         L.append(self._linea_cierre("DEBE HABER EN CAJA", formato_monto(en_caja)))
@@ -12374,8 +12374,8 @@ class DataManagerMixin:
         if por_pagar:
             L.append("")
             L.append(self._linea_cierre("Puede salir aun", formato_monto(por_pagar)))
-            L.append(C("(premios sin cobrar,"))
-            L.append(C("reembolsos y suspendidas)"))
+            L.append(C("(premios sin cobrar y"))
+            L.append(C("reembolsos sin devolver)"))
         L.append(SEP)
         L.append("")
         # Espacio para escribir a mano lo contado y la diferencia: eso convierte
@@ -16598,7 +16598,7 @@ class DueñoApp:
                  font=self.f_normal).pack(side="left", padx=(0, 4))
         estado_var = StringVar(value="Todos")
         estados = ["Todos", "Abierto", "Pendiente", "Cobrado", "Perdedor",
-                   "Reembolso", "Suspendida", "No reclamado", "Anulado"]
+                   "Por reembolsar", "Reembolsado", "No reclamado", "Anulado"]
         cb_estado = ttk.Combobox(row2, textvariable=estado_var, values=estados,
                                  state="readonly", width=12, font=self.f_normal)
         cb_estado.pack(side="left", padx=4)
@@ -16774,28 +16774,13 @@ class DueñoApp:
                     if dt.year != ahora.year:
                         continue
 
-                # Estado — mismas 7 categorías que la columna ESTADO de la tabla
-                # (misma prioridad que _estado_ticket_display: anulado > cobrado
-                # > resultado). Antes "Perdedores" comparaba contra "GANADO"
-                # (mayúsculas) que nunca coincide con el valor real "ganador" —
-                # dejaba pasar tickets ganadores sin cobrar como si fueran perdedores.
-                if estado_f == "Abierto" and not (not t["anulado"] and not t.get("cobrado")
-                        and t.get("resultado", "pendiente") == "pendiente"):
-                    continue
-                elif estado_f == "Pendiente" and not (not t["anulado"] and not t.get("cobrado")
-                        and t.get("resultado") == "ganador"):
-                    continue
-                elif estado_f == "Cobrado" and not (not t["anulado"] and t.get("cobrado")):
-                    continue
-                elif estado_f == "Perdedor" and not (not t["anulado"] and t.get("resultado") == "perdedor"):
-                    continue
-                elif estado_f == "Reembolso" and not (not t["anulado"] and t.get("resultado") == "reembolso"):
-                    continue
-                elif estado_f == "Suspendida" and not (not t["anulado"] and t.get("resultado") == "suspendida"):
-                    continue
-                elif estado_f == "No reclamado" and not (not t["anulado"] and t.get("resultado") == "vencido"):
-                    continue
-                elif estado_f == "Anulado" and not t["anulado"]:
+                # Estado — se compara contra el estado QUE SE VE en la columna, no
+                # contra el valor guardado. Cada opción repetía la condición a mano
+                # y eso ya había dejado pasar ganadores sin cobrar como perdedores;
+                # con el reembolso partido en POR REEMBOLSAR / REEMBOLSADO habría
+                # que acordarse de tocar dos listas cada vez.
+                if estado_f and estado_f != "Todos" and \
+                        self._estado_ticket_display(t)[0] != estado_f.upper():
                     continue
 
                 # Tipo
@@ -16850,13 +16835,17 @@ class DueñoApp:
                     estado,
                 ))
 
-            # Actualizar resumen
-            apostado = sum(t["monto"] for t in filtrados)
-            pagado = sum(t["premio"] for t in filtrados if t.get("cobrado"))
-            utilidad = apostado - pagado
+            # Resumen al pie: el MISMO que ven el cajero y el superadmin (una sola
+            # función, para que los tres sumen igual). Antes juntaba en "Pagado"
+            # los premios y los reembolsos ya devueltos, y no dejaba ver lo que
+            # todavía tiene que salir de la caja.
+            _res = [(self._estado_ticket_display(t)[0], t.get("monto", 0), t.get("premio", 0))
+                    for t in filtrados]
+            _apostado = sum(m or 0 for e, m, _p in _res if e != "ANULADO")
+            _pagado = sum(p or 0 for e, _m, p in _res if e in ("COBRADO", "REEMBOLSADO"))
             self._lbl_resumen_hist.configure(
-                text=f"Tickets: {len(filtrados)}   |   Apostado: {formato_monto(apostado)}   |   Pagado: {formato_monto(pagado)}   |   Utilidad: {formato_monto(utilidad)}"
-            )
+                text=totales_historial(_res)
+                     + f"   ·   Utilidad: {formato_monto(_apostado - _pagado)}")
             return filtrados
 
         def _exportar_historial_pdf():
@@ -18623,7 +18612,7 @@ class SuperAdminApp:
         tk.Label(row2, text="Estado:", bg="#0F172A", fg="#94A3B8", font=self.f_norm).pack(side="left", padx=(0, 4))
         v_estado = tk.StringVar(value="Todos")
         estados = ["Todos", "Abierto", "Pendiente", "Cobrado", "Perdedor",
-                   "Reembolso", "Suspendida", "No reclamado", "Anulado"]
+                   "Por reembolsar", "Reembolsado", "No reclamado", "Anulado"]
         ttk.Combobox(row2, textvariable=v_estado, values=estados, state="readonly",
                      width=12, font=self.f_norm).pack(side="left", padx=4)
 
@@ -18725,15 +18714,20 @@ class SuperAdminApp:
                     "mes": "date(fecha)>=date('now','localtime','-29 day')"}.get(per, "1=1")
 
         def _estado_de(r):
+            """Las MISMAS etiquetas que ven el cajero y el dueño. Un reembolso ya
+            devuelto no es un COBRO —no se pagó un premio, se devolvió la apuesta—
+            y uno sin devolver es plata que sigue en la caja."""
+            res = r["resultado"] or "pendiente"
             if r["anulado"]:
                 return "ANULADO", "anulado"
             if r["cobrado"]:
+                if res in ("reembolso", "suspendida"):
+                    return "REEMBOLSADO", "cobrado"
                 return "COBRADO", "cobrado"
-            res = r["resultado"] or "pendiente"
             return {"ganador": ("PENDIENTE", "pendiente_pago"),
                     "perdedor": ("PERDEDOR", "perdedor"),
-                    "reembolso": ("REEMBOLSO", "reembolso"),
-                    "suspendida": ("SUSPENDIDA", "suspendida"),
+                    "reembolso": ("POR REEMBOLSAR", "reembolso"),
+                    "suspendida": ("POR REEMBOLSAR", "suspendida"),
                     "vencido": ("NO RECLAMADO", "vencido")}.get(res, ("ABIERTO", "abierto"))
 
         def _cargar(*a):
@@ -18768,7 +18762,7 @@ class SuperAdminApp:
                 rows = []
             login_sel = v_caja.get().split(" — ")[0] if " — " in v_caja.get() else None
             estado_f, tipo_f, hip_f = v_estado.get(), v_tipo.get(), v_hip.get()
-            total = 0
+            _resumen = []
             idx = 0
             for r in rows:
                 cod = r["codigo"] or ""; caj = r["cajero_nombre"] or ""; tipo = r["tipo"] or ""
@@ -18785,8 +18779,7 @@ class SuperAdminApp:
                 est, tag = _estado_de(r)
                 if estado_f != "Todos" and est != estado_f.upper():
                     continue
-                if not r["anulado"]:
-                    total += (r["monto"] or 0)
+                _resumen.append((est, r["monto"] or 0, r["premio"] or 0))
                 idx += 1
                 _m = re.match(r"#(\d+)", str(r["carrera_nombre"] or ""))
                 num_c = f"#{_m.group(1)}" if _m else "—"
@@ -18802,7 +18795,7 @@ class SuperAdminApp:
                 _vals += [hip, tipo, num_c, cab_nums or "—",
                           formato_monto(r["monto"] or 0), est]
                 tree.insert("", "end", tags=("par" if idx % 2 else "impar", tag), values=_vals)
-            lbl_tot.configure(text=f"{len(tree.get_children())} tickets  ·  Apostado: {formato_monto(total)}")
+            lbl_tot.configure(text=totales_historial(_resumen))
 
         for _v in (v_busq, v_per, v_estado, v_tipo, v_hip, v_caja, v_desde, v_hasta):
             _v.trace_add("write", _cargar)
@@ -20318,6 +20311,39 @@ def _acortar(texto, maximo):
     cortados por los dos lados ("iente de Prueba (luisv"), ilegibles."""
     t = str(texto or "")
     return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
+
+
+def totales_historial(filas):
+    """Resumen de una lista de tickets ya filtrada, para el pie del historial.
+
+    `filas` es una lista de (estado_visible, monto, premio). Vive acá afuera para
+    que los tres historiales —cajero, dueño y superadmin— sumen EXACTAMENTE igual;
+    escrito por separado en cada pantalla, tarde o temprano uno cuenta distinto y
+    los números dejan de compararse entre sí.
+
+    Devuelve el texto listo para pintar.
+    """
+    n = len(filas)
+    apostado = sum(m or 0 for e, m, _p in filas if e != "ANULADO")
+    pagado = sum(p or 0 for e, _m, p in filas if e == "COBRADO")
+    devuelto = sum(p or 0 for e, _m, p in filas if e == "REEMBOLSADO")
+    por_pagar = sum(p or 0 for e, _m, p in filas if e == "PENDIENTE")
+    por_devolver = sum(p or 0 for e, _m, p in filas if e == "POR REEMBOLSAR")
+    del_local = sum(p or 0 for e, _m, p in filas if e == "NO RECLAMADO")
+    partes = [f"{n} tickets", f"Apostado: {formato_monto(apostado)}"]
+    # Solo se nombra lo que tiene plata: un pie con seis renglones en cero no se
+    # lee, y lo que importa es ver de un golpe qué falta por salir de la caja.
+    if pagado:
+        partes.append(f"Pagado: {formato_monto(pagado)}")
+    if devuelto:
+        partes.append(f"Reembolsado: {formato_monto(devuelto)}")
+    if por_pagar:
+        partes.append(f"⚠ Por pagar: {formato_monto(por_pagar)}")
+    if por_devolver:
+        partes.append(f"⚠ Por reembolsar: {formato_monto(por_devolver)}")
+    if del_local:
+        partes.append(f"No reclamado (queda al local): {formato_monto(del_local)}")
+    return "   ·   ".join(partes)
 
 
 def _recortar_a_ancho(texto, fuente, ancho_px):
