@@ -1,0 +1,523 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "19:30",
+    "distancia": "300Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Smokin Rush",
+        "jinete": "Corry Beland",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ima Ghost Pepper",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Bob Broadstock",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Unshakeable Hope",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Cold Hard Chief",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "My Gypsy Girl",
+        "jinete": "Tony Phillips",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Imperial Miracle",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "19:55",
+    "distancia": "300Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Stonecutter Form",
+        "jinete": "Max Badal",
+        "entrenador": "Daniel G. Stevenson",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Makode",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Bob Broadstock",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Chiseled Fate",
+        "jinete": "Brian Bell",
+        "entrenador": "Richard W. Kennedy",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Cold And Sassy",
+        "jinete": "Corry Beland",
+        "entrenador": "Jennelle Mcmahon",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Chocoviar",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "20:20",
+    "distancia": "330Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Especially Tempting",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Favorite Interest",
+        "jinete": "Jesus Ambrocio Medina",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Fire Hot Stuff",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Oppy",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Ruth Barbour",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Upandover",
+        "jinete": "Jose Nabor Cruz",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "20:45",
+    "distancia": "330Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Nadir",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Peighntmeadiamond",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Niigaanii",
+        "jinete": "D I Benitez",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Spy For The Senate",
+        "jinete": "Jesus Ambrocio Medina",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Snow Moose",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "21:10",
+    "distancia": "330Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Agent Ice",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Shake Em Alice",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Done In Chrome",
+        "jinete": "Shane Straughn",
+        "entrenador": "Corey Illman",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Suit Up",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Eye Spy My",
+        "jinete": "Alexis Sanchez",
+        "entrenador": "Richard W. Kennedy",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "21:35",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mi Reina Janette",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "Jennelle Mcmahon",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sixes Royal Maiden",
+        "jinete": "Jesus Ambrocio Medina",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Open A New Corona",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lil Phyler",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Alabama Mooonshine",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Bob Broadstock",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Keep Them In Corona",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Chillin With Peeps",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Goodlookingperry",
+        "jinete": "Jose Nabor Cruz",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Working Class Hero",
+        "jinete": "Alexis Sanchez",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Haaave You Met Karma",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "22:00",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Rushn In The Rain",
+        "jinete": "Corry Beland",
+        "entrenador": "Amber Archibald",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Turnpike Tripping",
+        "jinete": "Alexis Sanchez",
+        "entrenador": "Brooke Sisson",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Thirty Ought Six",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Runaway Fate",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Jjjohnnypopper",
+        "jinete": "Max Badal",
+        "entrenador": "Daniel G. Stevenson",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Quick Willly",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Leaninto This Moment",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Ariche",
+        "jinete": "Jose Nabor Cruz",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  }
+]

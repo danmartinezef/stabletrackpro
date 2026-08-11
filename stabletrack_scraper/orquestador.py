@@ -1,0 +1,512 @@
+"""
+Orquestador principal de StableTrack Pro — Scraper.
+
+Reglas:
+  - Escribe en C:\\Users\\ASUS\\Desktop\\stabletrack\\stabletrack.db
+  - NO modifica la tabla 'tickets' existente
+  - Crea tablas solo si no existen (CREATE TABLE IF NOT EXISTS)
+  - Usa INSERT OR IGNORE / INSERT OR REPLACE para no borrar datos previos
+  - Guarda logs completos en logs/orquestador.log
+"""
+
+import json
+import logging
+import logging.handlers
+import sqlite3
+import time
+import random
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+try:
+    from zoneinfo import ZoneInfo
+    _TZ_BOGOTA = ZoneInfo("America/Bogota")
+except Exception:
+    # En Windows puede faltar el paquete tzdata: pip install tzdata
+    _TZ_BOGOTA = None
+
+
+def _ahora_bogota() -> datetime:
+    """
+    Hora actual SIEMPRE en zona horaria de Bogotá (COT, UTC-5 fijo, sin DST),
+    sin importar cómo esté configurado el reloj/zona horaria de esta máquina
+    (importante cuando esto corre en un VPS que puede no estar en hora local).
+    """
+    if _TZ_BOGOTA is not None:
+        return datetime.now(_TZ_BOGOTA).replace(tzinfo=None)
+    # Respaldo si falta tzdata: calcular UTC-5 manualmente
+    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=5)
+
+
+def _hoy_bogota() -> str:
+    return _ahora_bogota().date().isoformat()
+
+
+def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None:
+    """
+    Convierte fecha+hora — publicadas en la hora LOCAL REAL del track (según
+    TIMEZONE_HIPODROMOS en config.py) — a un datetime UTC real y correcto,
+    usando zoneinfo (maneja horario de verano automáticamente, sin
+    aproximaciones). Devuelve None si no se puede parsear.
+    """
+    if not hora_str:
+        return None
+    hora_str = hora_str.strip()
+    dt_naive = None
+    for fmt in ("%Y-%m-%d %I:%M %p", "%Y-%m-%d %H:%M"):
+        try:
+            dt_naive = datetime.strptime(f"{fecha} {hora_str}", fmt)
+            break
+        except ValueError:
+            continue
+    if dt_naive is None:
+        return None
+    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo, "America/New_York")
+    try:
+        tz_track = ZoneInfo(tz_nombre)
+    except Exception:
+        tz_track = ZoneInfo("America/New_York")
+    dt_track_aware = dt_naive.replace(tzinfo=tz_track)
+    return dt_track_aware.astimezone(timezone.utc)
+
+
+import scraper_equibase as equibase
+import scraper_harness as harness
+import scraper_betfair as betfair
+from config import (
+    LISTA_HIPODROMOS,
+    NOMBRE_HIPODROMOS,
+    TIMEZONE_HIPODROMOS,
+    DELAY_ENTRE_PETICIONES,
+    DELAY_LOTE,
+    DB_NAME,
+    DATA_DIR,
+    LOG_ORQUESTADOR,
+    LOGS_DIR,
+)
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+def _setup_logging() -> logging.Logger:
+    fmt = logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    logger = logging.getLogger("orquestador")
+    logger.setLevel(logging.DEBUG)
+
+    # Consola
+    ch = logging.StreamHandler()
+    ch.setLevel(logging.INFO)
+    ch.setFormatter(fmt)
+    logger.addHandler(ch)
+
+    # Archivo rotativo (10 MB × 5 backups)
+    fh = logging.handlers.RotatingFileHandler(
+        LOG_ORQUESTADOR, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
+    )
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(fmt)
+    logger.addHandler(fh)
+
+    return logger
+
+
+log = _setup_logging()
+
+# ── Base de datos ─────────────────────────────────────────────────────────────
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS hipodromos (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo  TEXT    UNIQUE NOT NULL,
+    nombre  TEXT    NOT NULL,
+    pais    TEXT    NOT NULL DEFAULT 'USA'
+);
+
+CREATE TABLE IF NOT EXISTS carreras (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_hipodromo    INTEGER NOT NULL REFERENCES hipodromos(id),
+    fecha           TEXT    NOT NULL,
+    numero          INTEGER NOT NULL,
+    hora            TEXT,
+    hora_utc        TEXT,
+    distancia       TEXT,
+    superficie      TEXT,
+    UNIQUE(id_hipodromo, fecha, numero)
+);
+
+CREATE TABLE IF NOT EXISTS participantes (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_carrera      INTEGER NOT NULL REFERENCES carreras(id),
+    numero_caballo  TEXT    NOT NULL,
+    nombre_caballo  TEXT,
+    jinete          TEXT,
+    entrenador      TEXT,
+    peso            TEXT,
+    odds            TEXT,
+    retirado        INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(id_carrera, numero_caballo)
+);
+
+CREATE TABLE IF NOT EXISTS mercados (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_carrera    INTEGER NOT NULL UNIQUE REFERENCES carreras(id),
+    win           INTEGER NOT NULL DEFAULT 0,
+    place         INTEGER NOT NULL DEFAULT 0,
+    show          INTEGER NOT NULL DEFAULT 0,
+    exacta        INTEGER NOT NULL DEFAULT 0,
+    trifecta      INTEGER NOT NULL DEFAULT 0,
+    superfecta    INTEGER NOT NULL DEFAULT 0,
+    daily_double  INTEGER NOT NULL DEFAULT 0,
+    pick3         INTEGER NOT NULL DEFAULT 0,
+    pick4         INTEGER NOT NULL DEFAULT 0,
+    pick5         INTEGER NOT NULL DEFAULT 0,
+    pick6         INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS pagos_carrera (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_carrera          INTEGER NOT NULL UNIQUE REFERENCES carreras(id),
+    ganador_num         TEXT,
+    ganador_nombre      TEXT,
+    segundo_num         TEXT,
+    tercero_num         TEXT,
+    cuarto_num          TEXT,
+    pago_win            REAL,
+    pago_place          REAL,
+    pago_show           REAL,
+    exacta_nums         TEXT,
+    pago_exacta         REAL,
+    trifecta_nums       TEXT,
+    pago_trifecta       REAL,
+    superfecta_nums     TEXT,
+    pago_superfecta     REAL,
+    fecha_resultado     TEXT
+);
+"""
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA_SQL)
+    # Migración: agrega hora_utc si la tabla 'carreras' ya existía sin esa columna
+    try:
+        conn.execute("ALTER TABLE carreras ADD COLUMN hora_utc TEXT")
+    except sqlite3.OperationalError:
+        pass  # la columna ya existe
+    conn.commit()
+    log.debug("Esquema verificado/creado en: %s", DB_NAME)
+
+
+def _upsert_hipodromo(conn: sqlite3.Connection, codigo: str, nombre: str, pais: str = "USA") -> int:
+    conn.execute(
+        "INSERT OR IGNORE INTO hipodromos (codigo, nombre, pais) VALUES (?, ?, ?)",
+        (codigo, nombre, pais),
+    )
+    conn.commit()
+    return conn.execute(
+        "SELECT id FROM hipodromos WHERE codigo = ?", (codigo,)
+    ).fetchone()[0]
+
+
+def _calcular_hora_utc(fecha: str, hora_str: str, codigo: str = "") -> str | None:
+    """
+    Convierte fecha+hora (hora LOCAL real del track, según TIMEZONE_HIPODROMOS)
+    a un timestamp ISO8601 en UTC real. Devuelve None si no se puede parsear —
+    cajero.py cae de vuelta a su propio cálculo con TIMEZONE_HIPODROMOS en ese caso.
+    """
+    dt_utc = _hora_track_a_utc(fecha, hora_str, codigo)
+    return dt_utc.isoformat() if dt_utc is not None else None
+
+
+def _upsert_carrera(
+    conn: sqlite3.Connection,
+    id_hip: int, fecha: str, numero: int,
+    hora: str, distancia: str, superficie: str,
+    codigo: str = "",
+) -> int:
+    hora_utc = _calcular_hora_utc(fecha, hora, codigo)
+    conn.execute(
+        """INSERT OR IGNORE INTO carreras
+           (id_hipodromo, fecha, numero, hora, hora_utc, distancia, superficie)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (id_hip, fecha, numero, hora, hora_utc, distancia, superficie),
+    )
+    # Actualizar hora/distancia/superficie si ya existía
+    conn.execute(
+        """UPDATE carreras SET hora=?, hora_utc=?, distancia=?, superficie=?
+           WHERE id_hipodromo=? AND fecha=? AND numero=?""",
+        (hora, hora_utc, distancia, superficie, id_hip, fecha, numero),
+    )
+    conn.commit()
+    return conn.execute(
+        "SELECT id FROM carreras WHERE id_hipodromo=? AND fecha=? AND numero=?",
+        (id_hip, fecha, numero),
+    ).fetchone()[0]
+
+
+def _upsert_participante(conn: sqlite3.Connection, id_carrera: int, cab: dict) -> None:
+    num = str(cab.get("numero") or "")
+    # Migración en caliente: agregar columna odds si no existe
+    try:
+        conn.execute("ALTER TABLE participantes ADD COLUMN odds TEXT")
+        conn.commit()
+    except Exception:
+        pass  # ya existe
+    conn.execute(
+        """INSERT OR REPLACE INTO participantes
+           (id_carrera, numero_caballo, nombre_caballo, jinete, entrenador, peso, odds, retirado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            id_carrera,
+            num,
+            cab.get("nombre", ""),
+            cab.get("jinete", ""),
+            cab.get("entrenador", ""),
+            cab.get("peso", ""),
+            cab.get("odds", ""),
+            1 if cab.get("retirado") else 0,
+        ),
+    )
+
+
+def _upsert_mercados(conn: sqlite3.Connection, id_carrera: int, m: dict) -> None:
+    # Añadir columnas nuevas si la DB es antigua (migración automática)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(mercados)").fetchall()}
+    for col in ("daily_double", "pick3", "pick4", "pick5", "pick6"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE mercados ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+
+    conn.execute(
+        """INSERT OR REPLACE INTO mercados
+           (id_carrera, win, place, show, exacta, trifecta, superfecta,
+            daily_double, pick3, pick4, pick5, pick6)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            id_carrera,
+            int(bool(m.get("win"))),
+            int(bool(m.get("place"))),
+            int(bool(m.get("show"))),
+            int(bool(m.get("exacta"))),
+            int(bool(m.get("trifecta"))),
+            int(bool(m.get("superfecta"))),
+            int(bool(m.get("daily_double"))),
+            int(bool(m.get("pick3"))),
+            int(bool(m.get("pick4"))),
+            int(bool(m.get("pick5"))),
+            int(bool(m.get("pick6"))),
+        ),
+    )
+
+# ── Carga diaria ──────────────────────────────────────────────────────────────
+
+def carga_diaria(fecha: str | None = None) -> dict:
+    """
+    Ejecuta la carga completa del día para todos los hipódromos.
+    Seguro de ejecutar varias veces: solo inserta/actualiza, nunca borra.
+
+    Returns:
+        {"fecha": str, "hipodromos": int, "carreras": int, "caballos": int,
+         "errores": int}
+    """
+    if fecha is None:
+        fecha = _hoy_bogota()
+
+    sep = "=" * 65
+    log.info(sep)
+    log.info("INICIO CARGA DIARIA — %s", fecha)
+    log.info("Base de datos: %s", DB_NAME)
+    log.info(sep)
+
+    conn = sqlite3.connect(DB_NAME)
+    conn.execute("PRAGMA journal_mode=WAL")   # escritura segura concurrente
+    conn.execute("PRAGMA foreign_keys=ON")
+    init_db(conn)
+
+    tracks = equibase.get_tracks()
+    total_carreras = 0
+    total_caballos = 0
+    total_errores  = 0
+    resumen_json   = {}
+
+    for idx, track in enumerate(tracks, 1):
+        codigo = track["codigo"]
+        nombre = track["nombre"]
+        pais   = track["pais"]
+        log.info("▶ [%d/%d] %s (%s)…", idx, len(tracks), nombre, codigo)
+
+        try:
+            id_hip = _upsert_hipodromo(conn, codigo, nombre, pais)
+
+            carreras = equibase.get_entries(fecha, codigo)
+            if not carreras and codigo in harness.NUESTRO_A_USTA:
+                log.info("   HRN sin entries para %s, probando USTA harness...", codigo)
+                carreras = harness.get_entries(fecha, codigo)
+            if not carreras:
+                log.warning("   Sin carreras para %s en %s", codigo, fecha)
+                time.sleep(DELAY_ENTRE_PETICIONES)
+                continue
+
+            markets = betfair.get_markets(codigo, fecha)
+            log.debug("   Mercados %s: %s", codigo, markets)
+
+            # Tipos de apuesta reales desde OTB (hoy o ayer como referencia)
+            from scraper_otb import get_bet_types_otb as _otb_bet_types, OTB_IDS as _OTB_IDS
+            from datetime import timedelta as _td
+            otb_tipos: dict[int, list[str]] = {}
+            _otb_tipos_union: set[str] = set()
+            if codigo in _OTB_IDS:
+                try:
+                    otb_tipos = _otb_bet_types(codigo, fecha)
+                    if not otb_tipos:
+                        # Usar ayer como referencia del track
+                        ayer_str = (date.fromisoformat(fecha) - _td(days=1)).isoformat()
+                        otb_tipos = _otb_bet_types(codigo, ayer_str)
+                    for _ts in otb_tipos.values():
+                        _otb_tipos_union.update(_ts)
+                    log.debug("   OTB tipos %s: %s", codigo, sorted(_otb_tipos_union))
+                except Exception as _e:
+                    log.debug("   OTB tipos %s — %s", codigo, _e)
+
+            _TIPO_A_KEY = {
+                "Ganador":      "win",
+                "Place":        "place",
+                "Show":         "show",
+                "Exacta":       "exacta",
+                "Trifecta":     "trifecta",
+                "Superfecta":   "superfecta",
+                "Daily Double": "daily_double",
+                "Pick 3":       "pick3",
+                "Pick 4":       "pick4",
+                "Pick 5":       "pick5",
+                "Pick 6":       "pick6",
+            }
+
+            track_json = []
+            for carrera in carreras:
+                num = int(carrera.get("numero_carrera") or 0)
+                if num == 0:
+                    continue
+
+                id_car = _upsert_carrera(
+                    conn, id_hip, fecha, num,
+                    carrera.get("hora", ""),
+                    carrera.get("distancia", ""),
+                    carrera.get("superficie", ""),
+                    codigo,
+                )
+
+                # Combinar mercados: betfair base + OTB + wager_types de HRN para esta carrera
+                m = dict(markets)
+                for tipo in _otb_tipos_union:
+                    key = _TIPO_A_KEY.get(tipo)
+                    if key:
+                        m[key] = True
+                for tipo in (carrera.get("wager_types") or []):
+                    key = _TIPO_A_KEY.get(tipo)
+                    if key:
+                        m[key] = True
+                _upsert_mercados(conn, id_car, m)
+
+                caballos = carrera.get("caballos") or []
+                for cab in caballos:
+                    _upsert_participante(conn, id_car, cab)
+
+                total_carreras += 1
+                total_caballos += len(caballos)
+
+                track_json.append({
+                    "numero_carrera": num,
+                    "hora":           carrera.get("hora"),
+                    "distancia":      carrera.get("distancia"),
+                    "superficie":     carrera.get("superficie"),
+                    "mercados":       m,
+                    "caballos":       caballos,
+                })
+
+            conn.commit()
+
+            # Guardar JSON por hipódromo
+            json_file = Path(DATA_DIR) / f"{codigo}_{fecha}.json"
+            json_file.write_text(
+                json.dumps(track_json, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            resumen_json[codigo] = track_json
+            log.info("   ✓  %d carreras | %d caballos → %s",
+                     len(carreras),
+                     sum(len(c.get("caballos", [])) for c in carreras),
+                     json_file.name)
+
+        except Exception as exc:
+            total_errores += 1
+            log.error("   ERROR en %s: %s", codigo, exc, exc_info=True)
+            conn.rollback()
+
+        pausa = DELAY_ENTRE_PETICIONES + random.uniform(0, 1.5)
+        # Pausa larga cada 15 hipódromos para no saturar el servidor
+        if idx % 15 == 0:
+            log.info("  [lote %d] Pausa larga %ds…", idx // 15, DELAY_LOTE)
+            pausa = DELAY_LOTE
+        time.sleep(pausa)
+
+    conn.close()
+
+    log.info(sep)
+    log.info("FIN CARGA DIARIA — %s", fecha)
+    log.info("  Hipódromos procesados : %d", len(tracks))
+    log.info("  Carreras guardadas    : %d", total_carreras)
+    log.info("  Caballos guardados    : %d", total_caballos)
+    log.info("  Errores               : %d", total_errores)
+    log.info(sep)
+
+    return {
+        "fecha":       fecha,
+        "hipodromos":  len(tracks),
+        "carreras":    total_carreras,
+        "caballos":    total_caballos,
+        "errores":     total_errores,
+    }
+
+
+# ── Verificación post-carga ───────────────────────────────────────────────────
+
+def verificar_db() -> dict:
+    """Lee la DB y devuelve conteos actuales."""
+    conn = sqlite3.connect(DB_NAME)
+    try:
+        tablas = {
+            row[0]: conn.execute(f"SELECT COUNT(*) FROM {row[0]}").fetchone()[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            ).fetchall()
+        }
+    except Exception as exc:
+        log.error("Error verificando DB: %s", exc)
+        tablas = {}
+    finally:
+        conn.close()
+    return tablas
+
+
+# ── Entry point ───────────────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    resultado = carga_diaria()
+
+    print()
+    print("=" * 50)
+    print("RESUMEN EJECUCIÓN")
+    print("=" * 50)
+    for k, v in resultado.items():
+        print(f"  {k:<20}: {v}")
+
+    print()
+    print("ESTADO DE LA BASE DE DATOS")
+    print("-" * 50)
+    for tabla, count in verificar_db().items():
+        print(f"  {tabla:<20}: {count:>6} registros")
+
+    print()
+    print(f"Log completo: {LOG_ORQUESTADOR}")
+    print(f"Base de datos: {DB_NAME}")

@@ -1,0 +1,1013 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "12:00",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Perfect Ring",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "Patrick Dixon",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Mew N Me",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Alexander F. Mcpherson",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Tap My Desire",
+        "jinete": "Keveh Nicholls",
+        "entrenador": "Philip Hall",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Refinement",
+        "jinete": "Leo Salles",
+        "entrenador": "Michael P. De Paulo",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Chocolatecroissant (Ire)",
+        "jinete": "Rafael Manuel Hernandez",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Heart Tap",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Steven Chircop",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Suvari (Fr)",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Barbara J. Minshall",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "New Renaissance",
+        "jinete": "Daisuke Fukumoto",
+        "entrenador": "Robert P. Tiller",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:33",
+    "distancia": "6F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Believe In Luck",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Philip Hall",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Skydigger",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Robert P. Tiller",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Bermuda Brew",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "Noel A. Williams",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "She Reigns",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "One Shot Scott",
+        "jinete": "Jeffrey Ian Alderson",
+        "entrenador": "Julie Belhumeur",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Party Hotline",
+        "jinete": "Pietro Moran",
+        "entrenador": "Todd Kettleson",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Don'T Say A Word",
+        "jinete": "Xarel Forde",
+        "entrenador": "Nicholas Nosowenko",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Lady Dayrells",
+        "jinete": "Kemarie Blackett",
+        "entrenador": "L. Rodney Barrow",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Lemon Sweets",
+        "jinete": "Keveh Nicholls",
+        "entrenador": "Brandon Evan Greer",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "13:09",
+    "distancia": "7F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mathematical",
+        "jinete": "Emma-Jayne Wilson",
+        "entrenador": "Michael P. De Paulo",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Americathegreat",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Empty Handed",
+        "jinete": "Ryan Munger",
+        "entrenador": "Julia Carey",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Orion Beach",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Catherine Day Phillips",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Xarabella",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Michael P. De Paulo",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bossy Candy",
+        "jinete": "Pietro Moran",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "13:44",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Copacabana",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Lady Bia",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Backstreet Emma",
+        "jinete": "Emma-Jayne Wilson",
+        "entrenador": "Michael P. De Paulo",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Really Big Show",
+        "jinete": "Jalon L. Samuel",
+        "entrenador": "Nicholas Nosowenko",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Spicy Bourbon",
+        "jinete": "Daisuke Fukumoto",
+        "entrenador": "Tony Michael Gattellaro",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Elissa'S Macho",
+        "jinete": "Pietro Moran",
+        "entrenador": "Richard G. Hayashi",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "No Frills",
+        "jinete": "Ryan Munger",
+        "entrenador": "Josie Carroll",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Red Guitar",
+        "jinete": "Kemarie Blackett",
+        "entrenador": "John Mattine",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "14:19",
+    "distancia": "1 1/8M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lac Macaza",
+        "jinete": "Pietro Moran",
+        "entrenador": "Jim Ensom",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Posturing",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "Allistair Sherman",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Nauvoo",
+        "jinete": "Ryan Munger",
+        "entrenador": "Edgar Mendoza",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Cornwall",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Dale A. Desruisseaux",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "This Dude A Breeze",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Michael Wright, Jr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Ever Dangerous",
+        "jinete": "Rafael Manuel Hernandez",
+        "entrenador": "Audrey Cheung",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "14:54",
+    "distancia": "7 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lorraine'S Beauty",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Krista Cole",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sans Dancer",
+        "jinete": "Pietro Moran",
+        "entrenador": "Steve Attard",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Spellcheck",
+        "jinete": "Emma-Jayne Wilson",
+        "entrenador": "Sid C. Attard",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lady Iona",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Darwin D. Banach",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Definite Diva",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Nicholas Nosowenko",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Mikelle",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Katerina Vassilieva",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Just Magnificent",
+        "jinete": "David Moran",
+        "entrenador": "Evette Chartrand-Hoek",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Lady Rainicorn",
+        "jinete": "Rafael Manuel Hernandez",
+        "entrenador": "Dale A. Desruisseaux",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Divinely Inspired",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Nantuckets Day",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Patrick Dixon",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Celebrity Ro",
+        "jinete": "Ryan Munger",
+        "entrenador": "Danny Yu",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "15:29",
+    "distancia": "1 1/8M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Glitter And Glow",
+        "jinete": "David Moran",
+        "entrenador": "Rachel Halden",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Pharoah'S Affair",
+        "jinete": "Rafael Manuel Hernandez",
+        "entrenador": "Katerina Vassilieva",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Afleet Flatter",
+        "jinete": "Keveh Nicholls",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Meet Me At Midnite",
+        "jinete": "Pietro Moran",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Ashlee B",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Patrick Dixon",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Winning Agenda",
+        "jinete": "Daisuke Fukumoto",
+        "entrenador": "Sid C. Attard",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "16:02",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Unforgettable Face (Ire)",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Patrick Dixon",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Whiskey Over Wine",
+        "jinete": "Emma-Jayne Wilson",
+        "entrenador": "Sarah Ritchie",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Princess Rainbow",
+        "jinete": "David Moran",
+        "entrenador": "William Tharrenos",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Belle",
+        "jinete": "Rafael Manuel Hernandez",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Tap This Way",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Lazy Y Collection",
+        "jinete": "Keveh Nicholls",
+        "entrenador": "Krista Cole",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Celebrity Warrior (Ire)",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Deanna",
+        "jinete": "Luis Contreras",
+        "entrenador": "Peter Berringer",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Bazooka Jane",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Darwin D. Banach",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Nanina (Ger)",
+        "jinete": "Ryan Munger",
+        "entrenador": "Josie Carroll",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "16:35",
+    "distancia": "1 1/8M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Coburg",
+        "jinete": "Pietro Moran",
+        "entrenador": "Sean Smullen",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Very Special",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Wembley Avenue",
+        "jinete": "Jalon L. Samuel",
+        "entrenador": "Sid C. Attard",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Who Goes There",
+        "jinete": "Ryan Munger",
+        "entrenador": "Barbara J. Minshall",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Hello Stranger",
+        "jinete": "Christoff Douglas",
+        "entrenador": "Krista Cole",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Toronto City",
+        "jinete": "Kemarie Blackett",
+        "entrenador": "Cleveland A. Gordon",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "17:07",
+    "distancia": "1 1/8M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Phillip My Wine",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Lucky Guest",
+        "jinete": "Emma-Jayne Wilson",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Cool Kiss",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Darwin D. Banach",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sedburys Ghost",
+        "jinete": "Ryan Munger",
+        "entrenador": "Barbara J. Minshall",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Lost Ark",
+        "jinete": "Eswan Flores",
+        "entrenador": "Krista Cole",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Like The King",
+        "jinete": "Rafael Manuel Hernandez",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Hammerhead",
+        "jinete": "Daisuke Fukumoto",
+        "entrenador": "Kevin Attard",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Roscar",
+        "jinete": "Pietro Moran",
+        "entrenador": "Rachel Halden",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Watsonville Red",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Michael P. De Paulo",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "17:41",
+    "distancia": "1 1/16M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "One More Brew",
+        "jinete": "Jose Luis Campos",
+        "entrenador": "Steven Chircop",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Real Savvy",
+        "jinete": "Eswan Flores",
+        "entrenador": "Michael Wright, Jr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Exude",
+        "jinete": "Emma-Jayne Wilson",
+        "entrenador": "Barbara J. Minshall",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Legal Catch",
+        "jinete": "Prayven Badrie",
+        "entrenador": "Harold Ladouceur",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Kekoa",
+        "jinete": "Fraser Aebly",
+        "entrenador": "Catherine Day Phillips",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "King D'Oro",
+        "jinete": "Sahin Civaci",
+        "entrenador": "Donald C. Macrae",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "El Cohete",
+        "jinete": "Luis Contreras",
+        "entrenador": "Michael P. De Paulo",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Palace View (Ire)",
+        "jinete": "Romero Ramsay Maragh",
+        "entrenador": "Audrey Cheung",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Twowaycrossing",
+        "jinete": "Ryan Munger",
+        "entrenador": "Richard L. Morden",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Ciunas",
+        "jinete": "Pietro Moran",
+        "entrenador": "Rachel Halden",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "American Decision",
+        "jinete": "Slade Jones",
+        "entrenador": "Devon Gittens",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Yorkton'S Honour",
+        "jinete": "Pietro Moran",
+        "entrenador": "Sid C. Attard",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  }
+]

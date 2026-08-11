@@ -1,0 +1,664 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "4:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Soup To Nuts",
+        "jockey": "Brett BeckwithDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sort It Out",
+        "jockey": "Drew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Its Noras Time",
+        "jockey": "Matthew AthearnDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Seafood Treasure",
+        "jockey": "Kevin Switzer Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bettor`s Gold",
+        "jockey": "Nicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Odds On Pleiades",
+        "jockey": "Bruce RangerDrew Monti",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "4:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Conway Man",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Kingmaker",
+        "jockey": "Bruce Ranger",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Grits N Six",
+        "jockey": "Mark Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Peace Field",
+        "jockey": "Kevin Switzer JrNicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mcmikenmike",
+        "jockey": "Drew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Just Foolin",
+        "jockey": "Nicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Halifax",
+        "jockey": "James Hardy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "4:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fern Hill Indigo",
+        "jockey": "Drew MontiBrett BeckwithMatthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Chasing Dudes",
+        "jockey": "Nicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "South St Dottie",
+        "jockey": "Mitchell Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Betterthanhope",
+        "jockey": "Brett BeckwithMatthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Roaring Kitty",
+        "jockey": "James Hardy",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Trelicious",
+        "jockey": "Kevin Switzer JrNicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Always B Best",
+        "jockey": "Bruce RangerMatthew AthearnTodd O`Dea",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bean Shooter",
+        "jockey": "Michael OostingBruce RangerDrew Monti",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "5:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Wellsze",
+        "jockey": "Michael OostingBrad Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Kiefer",
+        "jockey": "Michael Stevenson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Adios My Lindy",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Get Outa My Lane",
+        "jockey": "Bruce Ranger",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fourth Warning",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Brewster Baker",
+        "jockey": "Brad Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Joyous Spirit",
+        "jockey": "Kevin Switzer JrNicholas Graffam",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "5:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Hey Jude Hanover",
+        "jockey": "Bruce RangerBrett BeckwithMitchell Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Whata Foolbelieves",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Enforcer",
+        "jockey": "Michael Oosting",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Captain Caveman",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "No Guts No Glory",
+        "jockey": "Kevin Switzer Jr",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Seafood Neighneigh",
+        "jockey": "Nicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Torrid Saint",
+        "jockey": "Mitchell Cushing",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "5:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Peach Cocktail",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sister Swell",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Consus Victory",
+        "jockey": "Kevin Switzer Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Manhattan Moni",
+        "jockey": "Irvin Crews",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Pantofolaio",
+        "jockey": "Mitchell Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Royally Raised",
+        "jockey": "Todd O`Dea",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Stamped By Lindy",
+        "jockey": "Bruce RangerMitchell CushingBrett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Grateful",
+        "jockey": "Nicholas Graffam",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Pass Key",
+        "jockey": "James Hardy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "6:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Major Makover",
+        "jockey": "Jay RandallBrett BeckwithMitchell Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Chasing Money",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Pembroke Revenge",
+        "jockey": "Bruce RangerBrett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "I`m A Clown",
+        "jockey": "Brett BeckwithDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Menlo Park",
+        "jockey": "Brad Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hot On The Trail",
+        "jockey": "Mitchell CushingMichael Oosting",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Mixed Emotion",
+        "jockey": "Todd O`Dea",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "6:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "You Dont Own Me",
+        "jockey": "Kevin Switzer Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "The World Owes Me",
+        "jockey": "Nicholas GraffamMitchell Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sangria Girl",
+        "jockey": "Mitchell CushingJay RandallDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Sunburnt Silverado",
+        "jockey": "Jay Randall",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Valyrian Steel",
+        "jockey": "Brad Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lookatmegoamigo",
+        "jockey": "Drew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Balenciaga",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Mcstoned Again",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "6:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fog Watch",
+        "jockey": "Todd O`Dea",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Smooth Landing",
+        "jockey": "Wallace Watson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Raybarnz",
+        "jockey": "Mitchell CushingJay RandallIvan Davies",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Poppy Wow",
+        "jockey": "James Hardy",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bella`s Love",
+        "jockey": "Nicholas GraffamMatthew AthearnDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Milliondollardream",
+        "jockey": "Jay RandallMatthew AthearnBrad Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Laurens Hoopla",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Grafenberg",
+        "jockey": "Kevin Switzer JrDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Creative Venture",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "7:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dragon The Line",
+        "jockey": "Brad IrvineDrew MontiMatthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "G W",
+        "jockey": "Kevin Switzer Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Major Asset",
+        "jockey": "Brett BeckwithBruce RangerJay Randall",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Zippidy Zoom",
+        "jockey": "Jay RandallMitchell CushingBrett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tuapeka Trick",
+        "jockey": "Todd O`Dea",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Cbf Windy Fella",
+        "jockey": "Drew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Part Time Affair",
+        "jockey": "James Hardy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "7:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Steal My Thunder",
+        "jockey": "Kevin Switzer JrMitchell CushingDrew Monti",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ladyshootstheblues",
+        "jockey": "Michael OostingMitchell Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sweet Nan",
+        "jockey": "James Hardy",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "One Bettor",
+        "jockey": "Drew MontiBrett BeckwithKevin Switzer Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Lyons Shining",
+        "jockey": "Matthew Athearn",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Smokin Molly",
+        "jockey": "Bruce RangerBrett BeckwithMatthew Athearn",
+        "retirado": false
+      }
+    ]
+  }
+]

@@ -1,0 +1,912 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "09:45",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mickey Shillelagh",
+        "jinete": "Jack Power",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "No Yield",
+        "jinete": "Bernard Dalton",
+        "entrenador": "Kate Dalton",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Steadfast Resolve",
+        "jinete": "Graham Watters",
+        "entrenador": "Neil R. Morris",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Time Song",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Prayer",
+        "jinete": "Harrison Beswick",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Fulmineo",
+        "jinete": "Freddie Procter",
+        "entrenador": "Julie Gomena",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "My Kinda Ghaiy (Ire)",
+        "jinete": "Danny Mullins",
+        "entrenador": "Barry Foley",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Loose Wire",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "10:20",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Camanoe",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ladsfirstlove",
+        "jinete": "Virginia Korrell",
+        "entrenador": "Jason L. Cole",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Lorraine (Fr)",
+        "jinete": "Freddie Procter",
+        "entrenador": "Danielle Hodsdon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Grace Darling (Ire)",
+        "jinete": "Dan Nevin",
+        "entrenador": "Mark Beecher",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Path To Victory",
+        "jinete": "Mell Boucher",
+        "entrenador": "Lilith E. Boucher",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bella Estrela",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Belle Wish (Ire)",
+        "jinete": "Graham Watters",
+        "entrenador": "Leslie F. Young",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "It'S Hot In Here (Ire)",
+        "jinete": "Evan Dwan",
+        "entrenador": "Thomas Garner",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Unfolding Beauty",
+        "jinete": "Luke Carberry",
+        "entrenador": "Leslie F. Young",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Momma'S Lino",
+        "jinete": "Harrison Beswick",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "10:55",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Renfro'S Reception",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "American Dynasty",
+        "jinete": "Jack Power",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Boffo Kid",
+        "jinete": "Freddie Procter",
+        "entrenador": "Danielle Hodsdon",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Righthere Rightnow",
+        "jinete": "Danny Mullins",
+        "entrenador": "Barry Foley",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Photo Copy",
+        "jinete": "Graham Watters",
+        "entrenador": "Sandra Webb",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Regal Kingdom",
+        "jinete": "Harrison Beswick",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Jamestown",
+        "jinete": "Conor Tierney",
+        "entrenador": "Richard J. Hendriks",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Mr Corn",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "11:30",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Navid (Gb)",
+        "jinete": "Danny Mullins",
+        "entrenador": "Barry Foley",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Consolation Prize",
+        "jinete": "Conor Tierney",
+        "entrenador": "Julie Gomena",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Massif",
+        "jinete": "Graham Watters",
+        "entrenador": "Neil R. Morris",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Better Bet",
+        "jinete": "Jack Power",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Cameo Performance",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Flash Frozen",
+        "jinete": "Evan Dwan",
+        "entrenador": "Thomas Garner",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Crystal Hill",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Onrush",
+        "jinete": "Freddie Procter",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "12:05",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mortal Sin",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Danielle Hodsdon",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Run Forrest Run",
+        "jinete": "Luke Carberry",
+        "entrenador": "William G. Wofford",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Stroke Of Luck",
+        "jinete": "Dan Nevin",
+        "entrenador": "Mark Beecher",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Beyond Reproach",
+        "jinete": "Freddie Procter",
+        "entrenador": "Archibald J. Kingsley, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Coaches Meeting",
+        "jinete": "Jack Power",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Doctor Davis",
+        "jinete": "Graham Watters",
+        "entrenador": "Neil R. Morris",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "T Rex",
+        "jinete": "Virginia Korrell",
+        "entrenador": "Lawrence M. Smith",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Lord Narcisse",
+        "jinete": "Conor Tierney",
+        "entrenador": "Julie Gomena",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Roundtop",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "12:40",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "One Last Bid",
+        "jinete": "Harrison Beswick",
+        "entrenador": "Todd Mckenna",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Love Shaq",
+        "jinete": "Danny Mullins",
+        "entrenador": "Barry Foley",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Love Foreverafter",
+        "jinete": "Graham Watters",
+        "entrenador": "Neil R. Morris",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Fouroneohsmokeshow",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Brie'S Mission",
+        "jinete": "Jack Power",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Benjis Benefit (Ire)",
+        "jinete": "Virginia Korrell",
+        "entrenador": "Archibald J. Kingsley, Jr.",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Madaket'S Arrow",
+        "jinete": "Bernard Dalton",
+        "entrenador": "Kate Dalton",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Super Snoop",
+        "jinete": "Evan Dwan",
+        "entrenador": "Thomas Garner",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Darcy'S Friend (Ire)",
+        "jinete": "Freddie Procter",
+        "entrenador": "Archibald J. Kingsley, Jr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Bright Eyed Eagle (Ire)",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "13:15",
+    "distancia": "2 1/4M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Salted Carmel",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Scorpius",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Aspenite",
+        "jinete": "Graham Watters",
+        "entrenador": "Neil R. Morris",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Starforce",
+        "jinete": "Conor Tierney",
+        "entrenador": "Richard J. Hendriks",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Alpamayo",
+        "jinete": "Evan Dwan",
+        "entrenador": "Cyril Murphy",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Feeling Festive (Ire)",
+        "jinete": "Freddie Procter",
+        "entrenador": "Archibald J. Kingsley, Jr.",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Whiskeyinthejaro",
+        "jinete": "Dan Nevin",
+        "entrenador": "Mark Beecher",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "13:50",
+    "distancia": "2 1/4M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Timetoshine (Fr)",
+        "jinete": "Dan Nevin",
+        "entrenador": "Mark Beecher",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Gold Charm (Ire)",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Cyril Murphy",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Anador (Fr)",
+        "jinete": "Graham Watters",
+        "entrenador": "Todd Mckenna",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Fiery Dart",
+        "jinete": "Harrison Beswick",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Claramente",
+        "jinete": "Danny Mullins",
+        "entrenador": "Todd Mckenna",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Red Tone",
+        "jinete": "Virginia Korrell",
+        "entrenador": "Lilith E. Boucher",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Anoint",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Encosta (Ire)",
+        "jinete": "Bernard Dalton",
+        "entrenador": "Archibald J. Kingsley, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Noemie De La Vis (Fr)",
+        "jinete": "Evan Dwan",
+        "entrenador": "Thomas Garner",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Noemie De La Vis (Fr)",
+        "jinete": "Evan Dwan",
+        "entrenador": "Thomas Garner",
+        "peso": "",
+        "odds": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "14:25",
+    "distancia": "2 m",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mr Percy (Ire)",
+        "jinete": "Graham Watters",
+        "entrenador": "Neil R. Morris",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Abaan",
+        "jinete": "Bernard Dalton",
+        "entrenador": "Kate Dalton",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Look North",
+        "jinete": "Stephen Mulqueen",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Fleetfoot (Ire)",
+        "jinete": "Danny Mullins",
+        "entrenador": "Barry Foley",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Take Your Seats (Ire)",
+        "jinete": "Evan Dwan",
+        "entrenador": "Thomas Garner",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bee Well",
+        "jinete": "Freddie Procter",
+        "entrenador": "Archibald J. Kingsley, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Anytime",
+        "jinete": "Mell Boucher",
+        "entrenador": "F. Hill Parker",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "The Jackal",
+        "jinete": "Jamie Bargary",
+        "entrenador": "Jack Fisher",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Give It A Whirl",
+        "jinete": "Dan Nevin",
+        "entrenador": "Mark Beecher",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "British Royalty",
+        "jinete": "Harrison Beswick",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Retouch (Fr)",
+        "jinete": "Virginia Korrell",
+        "entrenador": "Julie Gomena",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Rotterdam",
+        "jinete": "Conor Tierney",
+        "entrenador": "Richard J. Hendriks",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "13",
+        "nombre": "Philip My Dear",
+        "jinete": "Jack Power",
+        "entrenador": "Katherine S. Neilson",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  }
+]

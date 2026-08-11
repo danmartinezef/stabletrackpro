@@ -1,0 +1,642 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "12:10 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Why Tomorrow Ray",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Odds On Brexit",
+        "jockey": "Michael Merton",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Network Seelster",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Captain Planet",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "We Be Jammin",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bueller",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Totally Toxic",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Eminem Hanover",
+        "jockey": "Jim Taggart Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Mach`s Deli",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Defamation",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Miss You Joann",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Sacagawea",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "All You Can Eat",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Senorita Draco",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Lizziana",
+        "jockey": "Elliott Moeykens",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Believe In Angels",
+        "jockey": "Jim Taggart Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "12:50 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Funatthebeach",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Some Deal Hanover",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Atlantis",
+        "jockey": "Jason Ricco",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cruise Hanover",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Long Weekend",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Miki De Vie",
+        "jockey": "Michael Merton",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Rockmyster",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Cr Dudley",
+        "jockey": "Rick Harp",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "1:10 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Skateboard Chic",
+        "jockey": "Michael Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Vel Donna",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fantasyland",
+        "jockey": "Jason Ricco",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fated Future",
+        "jockey": "Scott Keppler",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bug Juice",
+        "jockey": "Thomas MertonRalph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Princess Brisa",
+        "jockey": "Shane Taggart",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Backdoor Cover",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Always B Praying",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "1:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Scribblers",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lous The Attitude",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Kj Hunter",
+        "jockey": "Jim Taggart Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Vel Trust In Time",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Smokin Hot Dude",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Zeus Hanover",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Lupa",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Invictus",
+        "jockey": "Michael Merton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "1:50 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Unlimited",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ilovemuttlynn",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Kj Atlas",
+        "jockey": "Jim Taggart Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Miss Delight",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bullville Eclipse",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Making New Friends",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Playing The Town",
+        "jockey": "Jason Ricco",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Crunchinit",
+        "jockey": "Rick Harp",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "2:10 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Better Be Gouda",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Parklane Odds",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Legal Jeopardy",
+        "jockey": "Vincent Campolong",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Hard Workin` Man",
+        "jockey": "Jason Ricco",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Shuffle Up Hanover",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sauvignon Bluechip",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Cigar Smoking Joe",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Full Disclosure",
+        "jockey": "Jim Taggart Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "2:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Anne Bonney",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Gerry Camo",
+        "jockey": "James Scarpias",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Wickedly Smart",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "We The Female",
+        "jockey": "Scott Keppler",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fear Her Touch",
+        "jockey": "Michael Merton",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rockadella",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Nightoftreachery",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Sunset Soph",
+        "jockey": "Jim Taggart JrGregory Merton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "2:50 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Just Spill It",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Twin B Wise Guy",
+        "jockey": "Philip Bo Sowers",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Unhynged Illini",
+        "jockey": "Vincent Campolong",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "I`m Cookin",
+        "jockey": "Adam Moeykens",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bussin`",
+        "jockey": "Michael Merton",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Pine Bush Pay Up",
+        "jockey": "Ralph Silvestri III",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Valis Crew",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Zero To A Hundred",
+        "jockey": "Shane Taggart",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "3:10 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Lisbon Seelster",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Private Legend",
+        "jockey": "Bruce Aldrich Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Air Guitar",
+        "jockey": "Gregory Merton",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Tahuya Handsome",
+        "jockey": "Jim Taggart Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Surf Cast Zette",
+        "jockey": "Thomas Merton",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Shim",
+        "jockey": "Michael Merton",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Scott Onthe Rocks",
+        "jockey": "Kyle Dibenedetto",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Vel Letsroll South",
+        "jockey": "Philip Bo SowersMichael Merton",
+        "retirado": false
+      }
+    ]
+  }
+]

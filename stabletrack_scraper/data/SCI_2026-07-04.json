@@ -1,0 +1,1002 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:25 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fairytale Moni",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Madam President",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Topville Lady",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Godusa",
+        "jockey": "Mike WilderChris PageMarvin Luna",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Speedbewithyou",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "She`s In",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Joyofmylife As",
+        "jockey": "Tony Hall",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "5:53 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Chip Shot",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Divvy It Up",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Hill Of A Diva",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lindy In My Dreams",
+        "jockey": "Mike WilderChris PageMarvin Luna",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tom`s Babe",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Guardian Doll",
+        "jockey": "Ronnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Readi Two",
+        "jockey": "Hugh Beatty",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:19 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bright Bet",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Joelsyy Hanover",
+        "jockey": "Jeremy Smith",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Whatchagonnado",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Wicked Character",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Surreal Ideal",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Clever Cody",
+        "jockey": "Luke Ebersole",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "6:45 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Express Sunfire",
+        "jockey": "Brett MillerDarren Dowler",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "First Grade",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Individual Medley",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Heerz A Buckeye",
+        "jockey": "Cameron McCown",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Crownasaurus",
+        "jockey": "Austin HannersLuke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Show Me Ur Dragon",
+        "jockey": "Charles Bolen",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Thee Town Buckeye",
+        "jockey": "Luke Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Stylin N Profilin",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Heart Of A Warrior",
+        "jockey": "Jeff Nisonger",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:10 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Beach Babe Hanover",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Seaside Charm",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Jamie Amanda",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rodeo Dancer",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "She`safirewoman",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Shacarri",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Madetorockette",
+        "jockey": "Jeremy SmithCameron McCownRonnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bethany Beach",
+        "jockey": "Tyler SmithJeremy Smith",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:37 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sarah`s Mission",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lynn Range",
+        "jockey": "Carson Conrad",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Faster Horses",
+        "jockey": "Jeremy Smith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rose Run Brooke",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Seven Lick Range",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Mooter Tooter",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Setyoursightshigh",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Charlotte Elise",
+        "jockey": "Chris Lems",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "8:05 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Zooom Call",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Bad Girl Up",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Laughing Two",
+        "jockey": "Justin IrvineBrett MillerChris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cruzin Tothe Pier",
+        "jockey": "Brett MillerTyler SmithTrevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Seaside Shuffle",
+        "jockey": "Chris PageRonnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rhodena Blue",
+        "jockey": "Tyler SmithBrett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "She`s Lit",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Odds On Trickster",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:32 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Adeline Blue Chip",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Odds On Dividend",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sassy By The Sea",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Sea Me",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Laude Da",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Vanna By The River",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Juliet Capulet",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Pina Cum Laude",
+        "jockey": "Trevor SmithLuke HannersChris Page",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "8:55 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Vel Lickety Split",
+        "jockey": "Trevor SmithLuke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Mufferaw Joe",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Ahhh Bach",
+        "jockey": "Tyler SmithBrett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Nashing Hill",
+        "jockey": "Cameron McCown",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Carbine",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Boomerang",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Always Amazing",
+        "jockey": "Jason Beattie",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Race Me Celtic",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "9:22 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Missredwhitenblue",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dublins Ferani",
+        "jockey": "Anthony Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Made For More",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Kissme Ifyoucan",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dublins Kasa",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lolly",
+        "jockey": "Ronnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Global Legacy",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Steady Mind",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "9:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Real Classy",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Tempting Flames",
+        "jockey": "Tony Hall",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Cleveland Darby",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Tina Fire",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Thought I Had It",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sea Surge",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Breadnbutterz",
+        "jockey": "Brett MillerMike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Rose Run Cadence",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "10:15 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sigurd",
+        "jockey": "Dan Daley",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Satan`s Fury",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lou Armstrong",
+        "jockey": "Anthony Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Commanders Moni",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Walks The Fire",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sweet T`s Ranger",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Motor Earle",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Good At Midnite",
+        "jockey": "Atlee BenderMarvin Luna",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "10:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Shakemupmiki",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Don`ttruckwithme",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fire Is Prolific",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ocean Party",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Stateroom",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "North Rim",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Atlantic Ivey",
+        "jockey": "Atlee BenderRonnie Wrenn Jr.Marvin Luna",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Elixir",
+        "jockey": "Randy Tharps",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "11:05 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Makes Sense",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Fusion",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "The Bird Dance",
+        "jockey": "Trevor SmithTyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rick Wink",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Win Lous Or Draw",
+        "jockey": "Cameron McCown",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rose Run Zane",
+        "jockey": "Tyler SmithJeremy Smith",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Martins Millions",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "I Did It Myway",
+        "jockey": "Brett Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 15,
+    "hora": "11:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Max The Mighty",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Come N Get Me",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lane Holding Court",
+        "jockey": "Jeff Nisonger",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Perfect Range",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mister Moolah",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rose Run Boom",
+        "jockey": "Luke HannersChris PageTyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Grape Crush",
+        "jockey": "Brett Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 16,
+    "hora": "11:46 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Gold Digger King",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Downbythedanceclub",
+        "jockey": "Cameron McCown",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Better Is Nice",
+        "jockey": "Chris PageBrett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Yo Yo Mexico",
+        "jockey": "Brett Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Silver Bentley",
+        "jockey": "Luke HannersJeremy Smith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Chief Mate",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Keep Score",
+        "jockey": "Trevor SmithJeremy Smith",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Maximumlovin",
+        "jockey": "Jeff NisongerJeremy SmithAustin Hanners",
+        "retirado": false
+      }
+    ]
+  }
+]

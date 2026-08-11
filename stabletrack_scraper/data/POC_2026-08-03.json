@@ -1,0 +1,832 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "1:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Celebrity Bambino",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lmc Wagon Wheel",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Exquisite Taste",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Laferraridmanche",
+        "jockey": "Jack Pelling",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Keg Stand",
+        "jockey": "Matt KakaleyTyler ButerRidge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Southwind Arturo",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Chapheart",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Abruzzo",
+        "jockey": "Joe Pavia Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "1:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Mostly Sunny",
+        "jockey": "Brandon Cruse",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Queen Sun Ryser",
+        "jockey": "Simon Allard",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Premier Mayflower",
+        "jockey": "Dan Rawlings",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Sheikh Yabooty",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Twin B Cardi",
+        "jockey": "Cote Keim",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Blue Kaiulani",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bulvillkidunotedna",
+        "jockey": "Tyler ButerAnthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bella Artiste",
+        "jockey": "Peter Pellegrino",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "1:36 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Atreides",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Mirror Lake",
+        "jockey": "Matt KakaleyMark Herschberger",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Celtic Wave",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Adios Hanover",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Barefoot Papi",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tokaji",
+        "jockey": "Jeremy Indof",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sweet Mate",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "1:54 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Eloun Musk",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dapper Station",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Pay The Juice",
+        "jockey": "Anthony Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Current Events",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Crunchstyle",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Country Record",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Keystone Carnegie",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "2:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Peteza",
+        "jockey": "Dan Rawlings",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Double Arch",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dame On",
+        "jockey": "Ridge WarrenTyler ButerBraxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Dusty Dungarees",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Titans Mischief",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Skydiver",
+        "jockey": "Laura Angle",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "David Seaman",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dw`s Cha-ching",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "2:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Five Alarm Fire",
+        "jockey": "Louis Roy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ihopeurmomsntwachn",
+        "jockey": "Sam De Pinto",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Riverranch Miki",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fine Line",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fast Getaway",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Kurt",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Hestonite",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "2:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Anneliese Hanover",
+        "jockey": "Simon Allard",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Beatrice Hanover",
+        "jockey": "Deborah Daguet",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Stepabovetherest",
+        "jockey": "Tyler ButerRidge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lucky Lil Lady",
+        "jockey": "Dan Rawlings",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Pattycake Mooss",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Charming Vixen",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Strawberry Fields",
+        "jockey": "Brandon Cruse",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Cheesey Lady",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "3:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Scorecard Hounddog",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hungry Marco",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Stonebridge Blitz",
+        "jockey": "Matt KakaleyRonnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mascarpone",
+        "jockey": "Louis Roy",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Starstruck Dreamer",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Eastie Boy",
+        "jockey": "Ronnie Wrenn Jr.Tyler Buter",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "3:24 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Skymeadow Papi",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "The Tile Guy",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Papi Joe",
+        "jockey": "Anthony NapolitanoYannick GingrasTim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Complete Unknown",
+        "jockey": "Anthony MacdonaldJames Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tom Collins",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sting Blue Chip",
+        "jockey": "Brian Brown",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "3:42 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Jk Lmnop",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hard Four",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lounado",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Shalom Hanover",
+        "jockey": "Louis Roy",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Atomix Hanover",
+        "jockey": "Anthony MacdonaldJames Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Loud Luxury",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "4:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Loranga",
+        "jockey": "Jenny Melander",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Saints Preserve Us",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Bella Cavalla",
+        "jockey": "Kevin Wallis",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cheers Hanover",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tuis Angel",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sapphirerainstar",
+        "jockey": "Simon Allard",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Cassius Hanover",
+        "jockey": "Matt KakaleyBraxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Green Meadow",
+        "jockey": "Anthony NapolitanoMatt Kakaley",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "4:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dujoe",
+        "jockey": "Tyler ButerTim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Slinky Dawg",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Allnight Kid",
+        "jockey": "Simon Allard",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fast Crunch",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Lykens Valley",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sassinator",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Pa Lincoln",
+        "jockey": "Brian Brown",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "4:36 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Jk Pearl Stone",
+        "jockey": "Doug Dilloian Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Imagine Heaven",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Alwayswithyou",
+        "jockey": "Simon Allard",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Promising Moment",
+        "jockey": "Jack PellingMatt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Vendetta Blue Chip",
+        "jockey": "Kevin Wallis",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Point Breeze",
+        "jockey": "Ridge WarrenTyler ButerBraxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Younonothinjon",
+        "jockey": "Dan Rawlings",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "4:54 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bullvillevalentina",
+        "jockey": "Stephen Crevani",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sugary Crunch",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Isla Seelster",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Costa Diva",
+        "jockey": "Cote Keim",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dojea Gingerale",
+        "jockey": "Simon Allard",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "So Stacked",
+        "jockey": "Justin ParkerDan Rawlings",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Mighthavtime",
+        "jockey": "Anthony MacdonaldMatt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Vel Straight Out",
+        "jockey": "Dan Rawlings",
+        "retirado": false
+      }
+    ]
+  }
+]

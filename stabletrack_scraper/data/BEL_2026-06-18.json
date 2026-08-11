@@ -1,0 +1,690 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "1:10 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Full Of Tact",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Gustavo Rodriguez",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Dr Glick",
+        "jinete": "Manuel Franco",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Jadorlinija",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Phantom Blue",
+        "jinete": "Dylan Davis",
+        "entrenador": "William Walden",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Long Term Market",
+        "jinete": "Flavien Prat",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "1:41 PM",
+    "distancia": "",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Johnny Hockey",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Antonio Arriaga",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Fire Marshal",
+        "jinete": "Flavien Prat",
+        "entrenador": "Michael J. Maker",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Nodin",
+        "jinete": "Dalila A. Rivera",
+        "entrenador": "Oscar S. Barrera Iii",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "River Of Deceit",
+        "jinete": "Junior Alvarado",
+        "entrenador": "Thomas Morley",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Bet On Zion",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Rudy R. Rodriguez",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Zodiac Warrior",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "James T. Ryerson",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Berta'S Stitch",
+        "jinete": "Dylan Davis",
+        "entrenador": "John P. Terranova Ii",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Medieval",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Amelia J. Green",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Arctic Wolf",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Philip Antonacci",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "2:12 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Hot Gossip",
+        "jinete": "Manuel Franco",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Concurrently",
+        "jinete": "Flavien Prat",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Pinky Brier",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Gustavo Rodriguez",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "People Watching",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Thomas F. Proctor",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Krissys Star",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "William E. Morey",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hand Over Heart",
+        "jinete": "Dylan Davis",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "2:43 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Tiara",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Danny Gargan",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Annotate",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Steven M. Asmussen",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Comets Choice",
+        "jinete": "Katie Davis",
+        "entrenador": "John P. Terranova Ii",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Legacy Lady",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Jorge Delgado",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Wildest Dreams",
+        "jinete": "Flavien Prat",
+        "entrenador": "Jeremiah C. Englehart",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Blessednotbothered",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "M. Anthony Ferraro",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Pinetown Road",
+        "jinete": "Manuel Franco",
+        "entrenador": "Joe Sharp",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Miss Money Pants",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Rudy R. Rodriguez",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Golden Athaliah",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Jose H. Delgado",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "J'Ray'S Jewel",
+        "jinete": "Junior Alvarado",
+        "entrenador": "William I. Mott",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "3:14 PM",
+    "distancia": "",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Harrow",
+        "jinete": "Dylan Davis",
+        "entrenador": "Saffie A. Joseph, Jr.",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Mutaawid",
+        "jinete": "Flavien Prat",
+        "entrenador": "Brad H. Cox",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "End Of Romance (Ire)",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "H. Graham Motion",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Emergence",
+        "jinete": "Junior Alvarado",
+        "entrenador": "Brad H. Cox",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Daunt",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Robert Ribaudo",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hall Monitor",
+        "jinete": "Martin Chuan",
+        "entrenador": "Blake Kelly",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Coiled",
+        "jinete": "Jorge Ruiz",
+        "entrenador": "Arnaud Delacour",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Mayor Of Midnight (Ire)",
+        "jinete": "Manuel Franco",
+        "entrenador": "Riley Mott",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Dreamlike",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Waitlist",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Makes Sense",
+        "jinete": "Rider Tba",
+        "entrenador": "Chad Summers",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Otello",
+        "jinete": "Manuel Franco",
+        "entrenador": "Rob Atras",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "3:45 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Fire Baton",
+        "jinete": "Christopher Elliott",
+        "entrenador": "James T. Ryerson",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Peggie Castle",
+        "jinete": "Ruben Silvera",
+        "entrenador": "David G. Donk",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Coco D'Oro",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Amelia J. Green",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Tiffany'S Gem",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "H. James Bond",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Camille'S Legacy",
+        "jinete": "Katie Davis",
+        "entrenador": "David P. Duggan",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Kaz Farm Girl",
+        "jinete": "Dylan Davis",
+        "entrenador": "Dimitrios K. Synnefias",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Luckbeourlady",
+        "jinete": "Manuel Franco",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "4:16 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Sparkling Mama",
+        "jinete": "Flavien Prat",
+        "entrenador": "Domenick L. Schettino",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Call Me Jal",
+        "jinete": "Reylu Gutierrez",
+        "entrenador": "James W. Ferraro",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Cravings",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Steven I. Schauer",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Gracie'S Delight",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Lady Rose",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Dee'S On Dow",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Jorge Delgado",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Donna Romano",
+        "jinete": "Manuel Franco",
+        "entrenador": "Brad H. Cox",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "L'Eclair",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Lindsay Schultz",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "4:47 PM",
+    "distancia": "",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Smiling Rosie",
+        "jinete": "Junior Alvarado",
+        "entrenador": "Mark A. Hennig",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ruby Ruby",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "John T. Kirby",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Widdershins",
+        "jinete": "Katie Davis",
+        "entrenador": "Amira Chichakly",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Songmaker",
+        "jinete": "Frankie Pennington",
+        "entrenador": "Harold Wyner",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Greyjoy",
+        "jinete": "Dylan Davis",
+        "entrenador": "John P. Terranova Ii",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Roagna",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "H. James Bond",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Heavens Lee",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Bruce N. Levine",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Leslie'S Star",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Bossy Dish",
+        "jinete": "Reylu Gutierrez",
+        "entrenador": "Rudy R. Rodriguez",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Luckforyou",
+        "jinete": "Omar Hernandez Moreno",
+        "entrenador": "Jesus Romero",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Moonlight Gal",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Chris J. Englehart",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Amelia'S Echo",
+        "jinete": "Manuel Franco",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "13",
+        "nombre": "Karey",
+        "jinete": "Christopher Elliott",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  }
+]

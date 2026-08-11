@@ -1,0 +1,262 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "10:08 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 8,
+        "nombre": "Extra Suds",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Rick Van Wow",
+        "jockey": "Beau Brown",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Seaside Summer",
+        "jockey": "Ronnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Miks No Words",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Freddy Is Ready",
+        "jockey": "Carson Conrad",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "10:20 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Imperative",
+        "jockey": "Ronnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Rose Run Boom",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Spirit Hill",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Laneymaddiejack",
+        "jockey": "David Myers",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ready Russell",
+        "jockey": "Russell Swartz",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Samwise The Brave",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "D A Gabriella",
+        "jockey": "Carson Conrad",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "10:30 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Hope Hill",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Kb Wrecking Ball",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Pina Cum Laude",
+        "jockey": "Ronnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dunmire",
+        "jockey": "Tyler Smith",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Huntinformischief",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Rogue Titan",
+        "jockey": "Elson Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "10:43 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 8,
+        "nombre": "Soulful Saul",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Triple Nickel",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Key To Survival",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Scottsdale Bling",
+        "jockey": "Ronnie Gillespie",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Big Train",
+        "jockey": "Brian Georges",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cowboy Tom",
+        "jockey": "Carson Conrad",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fior Muscle",
+        "jockey": "Hugh Beatty",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "10:53 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Benny B Hill",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Feetmadefordancin",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Cyndi Kate",
+        "jockey": "Carson Conrad",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Velocity Mikultra",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "One Bad Rat",
+        "jockey": "Daniel Ireton",
+        "retirado": false
+      }
+    ]
+  }
+]

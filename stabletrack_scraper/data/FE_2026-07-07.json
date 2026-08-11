@@ -1,0 +1,473 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "20:30",
+    "distancia": "7F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Gambler'S Pose",
+        "jinete": "Steve Jadoo",
+        "entrenador": "Ken Albu",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Coach Caley (Ire)",
+        "jinete": "Brian A. Cheyne",
+        "entrenador": "Julie Mathes",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Dreams And Schemes",
+        "jinete": "Jeffrey Ian Alderson",
+        "entrenador": "Michaela Neubauer",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Inittowinit",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "Kevin Buttigieg",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Sarah'S Dancer",
+        "jinete": "Kirk Johnson",
+        "entrenador": "George Newland",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Cinnamon Bits",
+        "jinete": "Leo Salles",
+        "entrenador": "Joseph Humber",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Brazilian Legacy",
+        "jinete": "Leo Salles",
+        "entrenador": "Anthony Adamo",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "20:58",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Noyzee Girl",
+        "jinete": "Alexis Sanchez",
+        "entrenador": "Roy George Agostino",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Northwest Candy",
+        "jinete": "Jeffrey Ian Alderson",
+        "entrenador": "Michaela Neubauer",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Fredericka'S Rose",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "Steven Cathcart",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Ready Is A Breeze",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "Roy George Agostino",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Magnetize",
+        "jinete": "Juan Crawford",
+        "entrenador": "Paula Loescher",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "21:26",
+    "distancia": "7F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Heard A Ghost",
+        "jinete": "Luis R. Reyes",
+        "entrenador": "Michael J. Blake",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Rhumbaba",
+        "jinete": "Leo Salles",
+        "entrenador": "Nick Guy Mileni, Jr.",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Drop Your Gloves",
+        "jinete": "Steve Jadoo",
+        "entrenador": "Kevin Buttigieg",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Arami'S Speighster",
+        "jinete": "Kirk Johnson",
+        "entrenador": "Daniel Wills",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Final Run For Love",
+        "jinete": "Juan Crawford",
+        "entrenador": "Roy George Agostino",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Lumberyard",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Nick Guy Mileni, Jr.",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Doadster",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "Jeff Voyce",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "21:54",
+    "distancia": "6 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Common Canter",
+        "jinete": "Juan Crawford",
+        "entrenador": "Roger Hasmatali",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Zip To Zap",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "Steven Chircop",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Hard Performer",
+        "jinete": "Kirk Johnson",
+        "entrenador": "Marvin Richards",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "We Come In Peace",
+        "jinete": "Chad Lee",
+        "entrenador": "Julie Mathes",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Pelee Island",
+        "jinete": "Desean Bynoe",
+        "entrenador": "Joan M. Mitchell",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Charity First",
+        "jinete": "Corey Jordan",
+        "entrenador": "Paul D. Lepiane",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Z Hub",
+        "jinete": "Xarel Forde",
+        "entrenador": "Kerron Palmer",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "22:22",
+    "distancia": "1M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Scat Factor",
+        "jinete": "Alexis Sanchez",
+        "entrenador": "Alison Jennings",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "If You Insist",
+        "jinete": "Juan Crawford",
+        "entrenador": "Mark Fournier",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Le Grand Garcon",
+        "jinete": "Jeffrey Ian Alderson",
+        "entrenador": "Tom Steer",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mister Meseeks",
+        "jinete": "Steve Jadoo",
+        "entrenador": "Joan M. Mitchell",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Times A Breeze",
+        "jinete": "Leo Salles",
+        "entrenador": "Roy George Agostino",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "22:50",
+    "distancia": "7F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Blue'S Mommy",
+        "jinete": "Da-Sean Zavier Gaskin",
+        "entrenador": "John Simms",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Our Lilly",
+        "jinete": "Leo Salles",
+        "entrenador": "Brad J. Dunslow",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Daring Dame",
+        "jinete": "Juan Crawford",
+        "entrenador": "Julie Mathes",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "La Ronde",
+        "jinete": "Pierre Mailhot",
+        "entrenador": "Claudia S. Rabstein",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "It'S Pay Day",
+        "jinete": "Luis R. Reyes",
+        "entrenador": "Daniel Wills",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Dancin Mary Marie",
+        "jinete": "Desean Bynoe",
+        "entrenador": "Desmond Maynard",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Silverdart",
+        "jinete": "Kirk Johnson",
+        "entrenador": "Ken Albu",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "R Skyline",
+        "jinete": "Corey Jordan",
+        "entrenador": "Cindy Mustoe",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  }
+]

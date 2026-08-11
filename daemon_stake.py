@@ -1,0 +1,448 @@
+# -*- coding: utf-8 -*-
+"""
+Daemon STAKE — CIERRE de apuestas por la señal "Closed"/"Abandoned" de Stake.
+
+Reemplaza al userscript de Tampermonkey: en vez de que el usuario tenga la pestaña
+de Stake abierta TODO el tiempo (que Stake podría ver raro), este daemon abre Stake
+en su PROPIO Chrome oculto y aislado (undetected-chromedriver, que está hecho para
+pasar el Cloudflare de Stake), lee la lista de carreras y detecta cuando una pasa a
+"Closed" (arrancó → cerrar apuestas) o "Abandoned" (suspendida → reembolsar).
+
+Escribe a los MISMOS archivos que ya lee StableTrackPro:
+  - stake_cerradas.json        → {"<slug_norm>|<num>": epoch}   (Closed)
+  - carreras_suspendidas.json  → {"<slug_norm>|<num>": epoch}   (Abandoned)
+
+Primer arranque: la ventana sale VISIBLE hasta que pase el Cloudflare (y el login si
+hace falta) y se vea la lista de carreras; ahí se OCULTA sola y corre en segundo plano.
+El perfil es dedicado y persistente, así que la validación de Cloudflare / la sesión se
+guardan y en los siguientes arranques ya entra directo (oculto).
+"""
+import os, sys, time, json, re, subprocess, tempfile, traceback
+
+# La app (StableTrackPro) vive aquí y lee los archivos desde su propia carpeta.
+APP_DIR    = r"C:\Users\ASUS\Desktop\stabletrack"
+OFF_PATH   = os.path.join(APP_DIR, "stake_cerradas.json")        # Closed  → cerrar
+SUSP_PATH  = os.path.join(APP_DIR, "carreras_suspendidas.json")  # Abandoned → reembolsar
+LOCK_PATH  = os.path.join(APP_DIR, "stake_daemon.lock")          # PID para el watchdog
+HB_PATH    = os.path.join(APP_DIR, "stake_daemon.hb")            # heartbeat (salud del daemon)
+URL_FILE   = os.path.join(APP_DIR, "stake_url.txt")              # URL configurable sin tocar código
+PROXY_FILE = os.path.join(APP_DIR, "stake_proxy.txt")            # proxy SOLO para el Chrome del daemon
+
+# URLs de las listas de carreras de Stake (muestran Open/Closed/Abandoned). Se pueden
+# sobreescribir poniendo una URL por línea en stake_url.txt. Por defecto: galope + harness.
+URLS_DEFECTO = [
+    "https://stake.com/sports/racing/horse-racing/all/calendar/today",
+    "https://stake.com/sports/racing/harness/all/calendar/today",
+]
+
+INTERVALO = 1.0    # segundos entre lecturas del DOM (cierre casi instantáneo)
+TTL_SUSP  = 4 * 3600
+
+# Perfil de Chrome DEDICADO y aislado (nunca toca el Chrome personal del usuario).
+PERFIL_DIR = os.path.join(tempfile.gettempdir(), "stabletrack_stake_chrome")
+_MARCADOR  = "stabletrack_stake_chrome"
+
+_MUTEX_HANDLE = None   # se conserva viva toda la vida del proceso (no cerrar)
+
+
+def _leer_proxy():
+    """Proxy (ej. 'http://user:pass@ip:puerto' o 'socks5://ip:puerto') SOLO para el
+    Chrome del daemon, desde stake_proxy.txt. Así el daemon sale por un país que abre
+    Stake (Japón/Rumania/…) mientras el sistema/VPS sigue en USA para TVG/TwinSpires.
+    Vacío = sin proxy (usa la conexión del sistema)."""
+    try:
+        if os.path.exists(PROXY_FILE):
+            p = open(PROXY_FILE, encoding="utf-8").read().strip()
+            if p:
+                return p
+    except Exception:
+        pass
+    return ""
+
+
+def _leer_urls():
+    """Lista de URLs a vigilar (una por línea en stake_url.txt, o las de defecto)."""
+    try:
+        if os.path.exists(URL_FILE):
+            us = [ln.strip() for ln in open(URL_FILE, encoding="utf-8").read().splitlines()
+                  if ln.strip().startswith("http")]
+            if us:
+                return us
+    except Exception:
+        pass
+    return list(URLS_DEFECTO)
+
+
+def _adquirir_instancia_unica() -> bool:
+    """Instancia única vía MUTEX de Windows (atómico). Solo UN daemon Stake corre."""
+    global _MUTEX_HANDLE
+    ERROR_ALREADY_EXISTS = 183
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.restype = wintypes.HANDLE
+        k32.CreateMutexW.argtypes = [wintypes.LPCVOID, wintypes.BOOL, wintypes.LPCWSTR]
+        _MUTEX_HANDLE = k32.CreateMutexW(None, False, "Local\\stabletrack_stake_daemon_v1")
+        err = ctypes.get_last_error()
+        if not _MUTEX_HANDLE:
+            return True
+        if err == ERROR_ALREADY_EXISTS:
+            return False
+        return True
+    except Exception:
+        return True
+
+
+def _nuestros_chrome_pids():
+    """PIDs de los chrome.exe de NUESTRO perfil (marcador). Nunca el Chrome personal."""
+    try:
+        ps = ("Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | "
+              "Where-Object { $_.CommandLine -like '*" + _MARCADOR + "*' } | "
+              "ForEach-Object { $_.ProcessId }")
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+            stderr=subprocess.DEVNULL, timeout=10, encoding="utf-8", errors="ignore",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return [x.strip() for x in out.splitlines() if x.strip().isdigit()]
+    except Exception:
+        return []
+
+
+def _matar_chrome_previo():
+    """Mata SOLO los chrome huérfanos de NUESTRO perfil. No toca el Chrome personal."""
+    pids = _nuestros_chrome_pids()
+    for pid in pids:
+        try:
+            subprocess.run(["taskkill", "/F", "/PID", pid],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception:
+            pass
+    if pids:
+        print(f"Limpiados {len(pids)} chrome huérfanos del daemon Stake.")
+
+
+def _ocultar_chrome():
+    """Oculta (SW_HIDE) las ventanas de NUESTRO Chrome. Solo nuestro perfil."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        pids = {int(p) for p in _nuestros_chrome_pids()}
+        if not pids:
+            return 0
+        user32 = ctypes.windll.user32
+        contador = [0]
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, lparam):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids:
+                user32.ShowWindow(hwnd, 0)   # SW_HIDE
+                contador[0] += 1
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        return contador[0]
+    except Exception:
+        return 0
+
+
+def _norm(nombre: str) -> str:
+    """Normaliza el slug de pista igual que _norm_pista en la app (minúsculas y solo
+    letras/números) para que casen slug de Stake <-> nombre de la DB/TVG."""
+    if not nombre:
+        return ""
+    s = nombre.lower()
+    s = (s.replace("á", "a").replace("é", "e").replace("í", "i")
+           .replace("ó", "o").replace("ú", "u").replace("ñ", "n"))
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def _chrome_major():
+    import subprocess, re
+    rutas = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    ]
+    for exe in rutas:
+        if exe and os.path.isfile(exe):
+            try:
+                out = subprocess.check_output(
+                    ["powershell", "-NoProfile", "-Command",
+                     f"(Get-Item '{exe}').VersionInfo.ProductVersion"],
+                    stderr=subprocess.DEVNULL, timeout=10,
+                    encoding="utf-8", errors="ignore",
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                m = re.match(r"\s*(\d+)", out or "")
+                if m:
+                    return int(m.group(1))
+            except Exception:
+                pass
+    return None
+
+
+def _crear_driver(visible: bool):
+    """Crea el Chrome del daemon. Si visible=False sale fuera de pantalla (para
+    ocultarlo); si visible=True sale en pantalla (primer arranque: pasar Cloudflare/login)."""
+    import undetected_chromedriver as uc
+    opts = uc.ChromeOptions()
+    opts.add_argument("--no-sandbox")
+    opts.add_argument("--disable-gpu")
+    opts.add_argument("--mute-audio")
+    opts.add_argument("--window-size=1200,860")
+    if not visible:
+        opts.add_argument("--window-position=-3200,-3200")  # fuera de pantalla
+    # CRÍTICO para ventana oculta: sin esto Chrome throttlea el JS al creerse en 2º plano.
+    opts.add_argument("--disable-renderer-backgrounding")
+    opts.add_argument("--disable-backgrounding-occluded-windows")
+    opts.add_argument("--disable-features=Translate,CalculateNativeWinOcclusion")
+    opts.add_argument("--disable-background-networking")
+    opts.add_argument("--disable-dev-shm-usage")
+    opts.add_argument("--disable-background-timer-throttling")
+    opts.add_argument(f"--user-data-dir={PERFIL_DIR}")
+    # Proxy dedicado (si hay): SOLO este Chrome sale por el país que abre Stake; el
+    # resto del sistema/VPS (TVG/TwinSpires) sigue por su conexión USA. Es lo que
+    # permite el modo sin-pestañas en el VPS sin VPN de navegador.
+    _proxy = _leer_proxy()
+    if _proxy:
+        opts.add_argument(f"--proxy-server={_proxy}")
+        print(f"Usando proxy dedicado: {_proxy.split('@')[-1]}")
+    _kw = {"options": opts, "headless": False, "user_data_dir": PERFIL_DIR}
+    _major = _chrome_major()
+    if _major:
+        _kw["version_main"] = _major
+    drv = uc.Chrome(**_kw)
+    drv.set_script_timeout(30)
+    return drv
+
+
+# JS que porta EXACTAMENTE la lógica del userscript: recorre los enlaces /meeting/ de
+# la lista, saca slug+numero del href y detecta "closed"/"abandoned" en el texto.
+#
+# OJO: Stake, al detectar la IP de EEUU (la que usamos para TVG/TwinSpires), redirige
+# la página SOLO a la versión en ESPAÑOL (stake.com/es/...) — no depende del idioma
+# del navegador ni de un header Accept-Language, es geolocalización de IP. Confirmado
+# en vivo: una carrera cerrada mostraba literalmente el texto "cerrado", nunca
+# "closed". Por eso hay que matchear también las palabras en español, o el daemon
+# corriendo desde EEUU no detecta NINGÚN cierre. Si en el futuro se agrega un proxy
+# de otro país (ej. Japón) puede aparecer en OTRO idioma más — si eso pasa, hay que
+# sumar esas palabras acá también.
+_SCAN_JS = r"""
+const out = [];
+document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
+  if (a.closest('nav, [class*="sidebar"]')) return;
+  const m = (a.href || '').match(/\/meeting\/\d+-[^/]+\/\d+-([a-z0-9-]+?)-r(\d+)-/i);
+  if (!m) return;
+  const txt = (a.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  let st = null;
+  if (/\b(abandoned|abandonada|abandonado|cancelada|cancelado|suspendida|suspendido)\b/.test(txt)) st = 'suspendida';
+  else if (/\b(closed|cerrado|cerrada)\b/.test(txt)) st = 'off';
+  if (st) out.push({track: m[1], num: parseInt(m[2], 10), status: st});
+});
+return JSON.stringify(out);
+"""
+
+
+def _leer_estados(drv):
+    """Escanea TODAS las pestañas (una por calendario: galope, harness, …) y combina
+    los resultados. Devuelve None solo si TODAS fallan (Cloudflare/login sin pasar)."""
+    combinado = []
+    algo = False
+    for h in list(drv.window_handles):
+        try:
+            drv.switch_to.window(h)
+            raw = drv.execute_script(_SCAN_JS)
+            if raw is not None:
+                combinado.extend(json.loads(raw))
+                algo = True
+        except Exception:
+            continue
+    return combinado if algo else None
+
+
+def _hay_carreras(drv):
+    """True si ALGUNA pestaña ya muestra enlaces de carrera (pasó Cloudflare/login)."""
+    for h in list(drv.window_handles):
+        try:
+            drv.switch_to.window(h)
+            n = drv.execute_script(
+                "return document.querySelectorAll('a[href*=\"/meeting/\"]').length;")
+            if n and int(n) > 0:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _merge_escribir(path, nuevos, ttl):
+    """Lee el archivo, poda por TTL, agrega/actualiza los nuevos con epoch=now,
+    y reescribe atómico. Formato {"slug|num": epoch}."""
+    ahora = time.time()
+    d = {}
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f) or {}
+    except Exception:
+        d = {}
+    d = {k: v for k, v in d.items() if (ahora - float(v)) < ttl}
+    for slug, num in nuevos:
+        d[f"{_norm(slug)}|{int(num)}"] = ahora
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(tmp, path)
+
+
+PISTAS_PATH = os.path.join(APP_DIR, "stake_pistas.json")   # qué pistas cubre Stake
+
+
+def _escribir_pistas(estados):
+    """Deja constancia de QUÉ pistas está mostrando Stake, tengan carreras cerradas
+    o no.
+
+    La app lo usa para saber en qué hipódromos NO puede contar con Stake, y aplicar
+    ahí el tope de cierre. Antes solo se guardaban las carreras ya cerradas: de una
+    pista sin cierres todavía no había forma de distinguir si Stake no la tenía o
+    si simplemente aún no había arrancado ninguna."""
+    pistas = sorted({str(e.get("track") or "") for e in (estados or []) if e.get("track")})
+    if not pistas:
+        return
+    try:
+        tmp = PISTAS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ts": time.time(), "pistas": pistas}, f)
+        os.replace(tmp, PISTAS_PATH)
+    except Exception:
+        pass
+
+
+def _escribir(estados):
+    offs  = [(e["track"], e["num"]) for e in estados if e.get("status") == "off"]
+    susps = [(e["track"], e["num"]) for e in estados if e.get("status") == "suspendida"]
+    if offs:
+        _merge_escribir(OFF_PATH, offs, TTL_SUSP)
+    if susps:
+        _merge_escribir(SUSP_PATH, susps, TTL_SUSP)
+    _escribir_pistas(estados)
+    return len(offs), len(susps)
+
+
+def main():
+    print("== Daemon STAKE (cierre por 'Closed'/'Abandoned') ==")
+    if not _adquirir_instancia_unica():
+        print("Ya hay un daemon Stake corriendo (mutex). Saliendo.")
+        return
+    try:
+        with open(LOCK_PATH, "w") as f:
+            f.write(str(os.getpid()))
+    except Exception:
+        pass
+    _matar_chrome_previo()
+    urls = _leer_urls()
+    print("URLs de Stake:")
+    for u in urls:
+        print("  -", u)
+
+    drv = None
+    listo = False          # ¿ya pasó Cloudflare/login y vemos carreras?
+    fallos = 0
+    RECICLAR_SEG = 1800
+    nacido = 0.0
+    while True:
+        try:
+            if drv is None:
+                _matar_chrome_previo()
+                # Primer arranque (o perfil nuevo): visible para pasar Cloudflare/login.
+                perfil_nuevo = not os.path.isdir(PERFIL_DIR)
+                visible = perfil_nuevo or not listo
+                print(f"Lanzando Chrome (undetected){' VISIBLE (setup)' if visible else ' oculto'}...")
+                drv = _crear_driver(visible=visible)
+                # Primera URL en la pestaña inicial; las demás en pestañas nuevas.
+                drv.get(urls[0])
+                for u in urls[1:]:
+                    try:
+                        drv.switch_to.new_window("tab")
+                        drv.get(u)
+                    except Exception:
+                        pass
+                time.sleep(10)   # dejar que Cloudflare valide
+                nacido = time.time()
+                listo = _hay_carreras(drv)
+                if listo:
+                    _ocultar_chrome()
+                    print("Stake listo (Cloudflare pasado). Chrome OCULTO, corriendo en 2º plano.")
+                else:
+                    print("Esperando a que pases Cloudflare/login en la ventana visible de Stake...")
+
+            # Reciclaje periódico anti-fugas.
+            if nacido and time.time() - nacido > RECICLAR_SEG:
+                print("Reciclando Chrome (mantenimiento).")
+                try: drv.quit()
+                except Exception: pass
+                _matar_chrome_previo()
+                drv = None
+                continue
+
+            # Si aún no hemos visto carreras, reintentar (el usuario está pasando el reto).
+            if not listo:
+                if _hay_carreras(drv):
+                    listo = True
+                    _ocultar_chrome()
+                    print("¡Carreras visibles! Chrome OCULTO, corriendo en 2º plano.")
+                else:
+                    time.sleep(3)
+                    continue
+
+            estados = _leer_estados(drv)
+            if estados is None:
+                fallos += 1
+                print(f"lectura falló ({fallos}).")
+                if fallos >= 3:
+                    print("Demasiados fallos: reiniciando Chrome (reabre todas las pestañas).")
+                    try: drv.quit()
+                    except Exception: pass
+                    drv = None; listo = False; fallos = 0
+                else:
+                    time.sleep(3)
+                continue
+
+            fallos = 0
+            n_off, n_susp = _escribir(estados)
+            # Heartbeat SIEMPRE (aunque no haya carreras cerradas ahora): así el
+            # watchdog de la app sabe que el daemon está sano y no lo reinicia en vano.
+            try:
+                with open(HB_PATH, "w", encoding="utf-8") as f:
+                    f.write(str(time.time()))
+            except Exception:
+                pass
+            if n_off or n_susp:
+                print(f"[{time.strftime('%H:%M:%S')}] {n_off} Closed · {n_susp} Abandoned", flush=True)
+            time.sleep(INTERVALO)
+
+        except KeyboardInterrupt:
+            break
+        except Exception:
+            traceback.print_exc()
+            try:
+                if drv: drv.quit()
+            except Exception:
+                pass
+            drv = None; listo = False
+            time.sleep(5)
+
+    try:
+        if drv: drv.quit()
+    except Exception:
+        pass
+    try:
+        os.remove(LOCK_PATH)
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()

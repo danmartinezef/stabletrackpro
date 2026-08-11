@@ -1,0 +1,652 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "19:30",
+    "distancia": "7F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Stand By Time",
+        "jinete": "Renaldo Cumberbatch",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Crossati",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Shabam",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Pineapple Tidbits",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Keith Pedersen",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Miss The Hype",
+        "jinete": "Christopher Roy Mamdeen",
+        "entrenador": "Robert Maybin",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Smooching",
+        "jinete": "Devante Prescod",
+        "entrenador": "Steven Gaskin",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "20:00",
+    "distancia": "7F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Get My Drift",
+        "jinete": "Sheldon Chickeness",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Payton'S Indian",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Dontmesswithtess",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Cindy Krasner",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Queen Of Attitude",
+        "jinete": "Christopher Roy Mamdeen",
+        "entrenador": "Robert Maybin",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Dynamic Strike",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hardly Mischievous",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "Lise Pruitt",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "20:25",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Aaron'S Spirit",
+        "jinete": "Shavon Townsend",
+        "entrenador": "Judy Hunter",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "In Vronsky Style",
+        "jinete": "Renaldo Cumberbatch",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Conspiracytheorist",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Big Walk",
+        "jinete": "Damario Bynoe",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "He Likes Winning",
+        "jinete": "Rachaad Knights",
+        "entrenador": "Craig Robert Smith",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Noiwontbackdown",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Star Mission",
+        "jinete": "Devante Prescod",
+        "entrenador": "Sherri Leanne Laing",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "20:50",
+    "distancia": "7F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Bettermakethattwo",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Terry Neubuhr",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Mischievous Intent",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Mr. Splash",
+        "jinete": "Rachaad Knights",
+        "entrenador": "Mike Taphorn",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Saturdays Babe",
+        "jinete": "Shavon Townsend",
+        "entrenador": "Judy Hunter",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Silarone",
+        "jinete": "Sheldon Chickeness",
+        "entrenador": "Robert Maybin",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Wild Queenie",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Tiffany Husbands",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "21:15",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Messi The Great",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Rhodesia",
+        "jinete": "Rachaad Knights",
+        "entrenador": "Monique Goulet",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Flipping Fish",
+        "jinete": "Damario Bynoe",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Rags Royal Prinz",
+        "jinete": "Renaldo Cumberbatch",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Calming Force",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Mike Taphorn",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Finding Ways",
+        "jinete": "Christopher Roy Mamdeen",
+        "entrenador": "Robert Maybin",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Tiz Romantic",
+        "jinete": "Tyrone Nelson",
+        "entrenador": "Tom Gardipy, Jr.",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "21:40",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Witt'S Lil Ringer",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Tap The Parlay",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Michael Nault",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Wecanonlyimagine",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Jared Brown",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Steal Your Soul",
+        "jinete": "Sven Balroop",
+        "entrenador": "Steve Keplin, Jr.",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "What A Force",
+        "jinete": "Jose Mariano Asencio",
+        "entrenador": "Tim Rycroft",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Lisa Connects",
+        "jinete": "Shavon Townsend",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Evolution",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "William Tourangeau",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "22:05",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Yankee Doodle",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Michael Nault",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Chai",
+        "jinete": "Tyrone Nelson",
+        "entrenador": "Judy Hunter",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Rocky Bay Rae",
+        "jinete": "Renaldo Cumberbatch",
+        "entrenador": "Cindy Krasner",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Magic Chrome",
+        "jinete": "Rachaad Knights",
+        "entrenador": "Rick A. Wise",
+        "peso": "",
+        "odds": "40/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Mad About Marie",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Steve Keplin, Jr.",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Emirates Affair",
+        "jinete": "Sven Balroop",
+        "entrenador": "Steve Keplin, Jr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Spin The Breeze",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Olga",
+        "jinete": "Shavon Townsend",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Welcometohollywood",
+        "jinete": "Damario Bynoe",
+        "entrenador": "Jared Brown",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Bling Dancer",
+        "jinete": "Alexander Marti",
+        "entrenador": "Robert Van Overschot",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Dontgiveupthefight",
+        "jinete": "Kimal Santo",
+        "entrenador": "Robertino Diodoro",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "22:30",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Ship Boss",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Terry James Cole",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Shamayim",
+        "jinete": "Rachaad Knights",
+        "entrenador": "William Tourangeau",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "It'S A Fluke",
+        "jinete": "Sheldon Chickeness",
+        "entrenador": "Tom Gardipy, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Will The Thrill",
+        "jinete": "Sven Balroop",
+        "entrenador": "Fred Rawson",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Curly Esa",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Norbert Keshane",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Please The Court",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Delvecchio",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Tom Gardipy, Jr.",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "In Form",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Monique Goulet",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  }
+]

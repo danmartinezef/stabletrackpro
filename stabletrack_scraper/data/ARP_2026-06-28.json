@@ -1,0 +1,534 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "14:00",
+    "distancia": "300Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Canelosecret",
+        "jinete": "Daniel Valles",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sweet Fire Wes",
+        "jinete": "Jose Rodriguez",
+        "entrenador": "Rigoberto Guillen",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Makin Traxx",
+        "jinete": "Alan Hernandez",
+        "entrenador": "Diego Cervantes",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Smyly",
+        "jinete": "Martin Lazalde",
+        "entrenador": "Chris Gandarilla",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Favorite Semental",
+        "jinete": "Maurisio Murrufo",
+        "entrenador": "Rigoberto Guillen",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Elunicodecandy",
+        "jinete": "Adrian F. Morales",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "14:30",
+    "distancia": "300Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Raceher",
+        "jinete": "Larren Delorme",
+        "entrenador": "Kayla Warren",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Dreaming",
+        "jinete": "Adrian F. Morales",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Bp Southern Justice",
+        "jinete": "David Valles",
+        "entrenador": "Rigoberto Guillen",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Ease Your Mind",
+        "jinete": "Jose Rodriguez",
+        "entrenador": "Rigoberto Guillen",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Miss One Corona",
+        "jinete": "Pedro Gonzalez",
+        "entrenador": "Rigoberto Guillen",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "The Barbershop",
+        "jinete": "Alan Hernandez",
+        "entrenador": "Diego Cervantes",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Major Error",
+        "jinete": "Maurisio Murrufo",
+        "entrenador": "Hipolito Michel-Valverde",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Dothraki",
+        "jinete": "Martin Lazalde",
+        "entrenador": "Chris Gandarilla",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Charming Cowboy 123",
+        "jinete": "Daniel Valles",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "15:00",
+    "distancia": "5F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lord Hennessy",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ferrari Red",
+        "jinete": "Nathan Haar",
+        "entrenador": "O. A. Martinez, Jr.",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Son O' Sanpete",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Allan Brown",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Chicken Wing",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Vaughn Long",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Savile Row",
+        "jinete": "Larren Delorme",
+        "entrenador": "Kerry Kemper",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "15:30",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Great Thingstocome",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Kerry Kemper",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Speak Now",
+        "jinete": "Larren Delorme",
+        "entrenador": "Stetson Rushton",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Siempre Naman",
+        "jinete": "David Cardoso",
+        "entrenador": "Rafael S. Barraza",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Skyler'S Diva",
+        "jinete": "Pedro Gonzalez",
+        "entrenador": "Russell Vicchrilli",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "I'M Your Coco",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Mark Jensen",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Boss Girl",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Rafael S. Barraza",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "16:00",
+    "distancia": "7F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Toma Todo",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Brown Town",
+        "jinete": "Nathan Haar",
+        "entrenador": "Allan Brown",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "My Uncle Leon",
+        "jinete": "David Cardoso",
+        "entrenador": "Mark N. Hibdon",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Limited Heatwave",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Rafael S. Barraza",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Ez Fitz",
+        "jinete": "Pedro Gonzalez",
+        "entrenador": "Rodney L. Davis",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Always On Cay",
+        "jinete": "Larren Delorme",
+        "entrenador": "Rafael S. Barraza",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "16:30",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "You Have No Idea",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Stetson Rushton",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Go Go Sadie",
+        "jinete": "Larren Delorme",
+        "entrenador": "Jacque Guerra",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Devil D' Oro",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Russell Vicchrilli",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Real Silk",
+        "jinete": "David Cardoso",
+        "entrenador": "Mark N. Hibdon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Global Allure",
+        "jinete": "Nathan Haar",
+        "entrenador": "Stetson Rushton",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Trista",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Stetson Rushton",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "17:00",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Sportatorium",
+        "jinete": "Jose Rodriguez",
+        "entrenador": "Zachary Quezada",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Layneesdovecandy",
+        "jinete": "Larren Delorme",
+        "entrenador": "Mark Jensen",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Maestro Italiano",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Rafael S. Barraza",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Easy Honor",
+        "jinete": "Daniel Aguilar",
+        "entrenador": "Ramiro Barraza Sosa",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Kidinthecandystore",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Stetson Rushton",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Desert Moon",
+        "jinete": "Pedro Gonzalez",
+        "entrenador": "Stacy Campo",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Jackson'S Speaker",
+        "jinete": "David Cardoso",
+        "entrenador": "Mark N. Hibdon",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Sophie'S Heart",
+        "jinete": "Nathan Haar",
+        "entrenador": "Mark Jensen",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  }
+]

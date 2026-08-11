@@ -1,0 +1,511 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "19:00",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Rr More",
+        "jinete": "Brandon Mendez Guevara",
+        "entrenador": "Alex J. Torres-Casas",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Da Milagro",
+        "jinete": "Jose Rodriguez",
+        "entrenador": "Rigoberto Guillen",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Bolt Of Time",
+        "jinete": "Cristian Aguirre-Erives",
+        "entrenador": "Hipolito Michel-Valverde",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lethal Eagle V",
+        "jinete": "Mark A. Jasso",
+        "entrenador": "Diego Cervantes",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Lethal D",
+        "jinete": "Martin Lazalde",
+        "entrenador": "Jose Manuel Barron",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Strictly A Cowboy",
+        "jinete": "Alan Hernandez",
+        "entrenador": "Diego Cervantes",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Brindis Thrasher",
+        "jinete": "Luis O. Perez",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "19:30",
+    "distancia": "250Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Smyly",
+        "jinete": "Cristian Aguirre-Erives",
+        "entrenador": "Chris Gandarilla",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Elunicodecandy",
+        "jinete": "Valente Vorrath",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Hayleys Eagle",
+        "jinete": "Adrian F. Morales",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Zoomin On Home",
+        "jinete": "Brandon Mendez Guevara",
+        "entrenador": "Alex J. Torres-Casas",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Canelosecret",
+        "jinete": "Luis O. Perez",
+        "entrenador": "Jose Lionel Marquez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Stingg Rey",
+        "jinete": "Jose Rodriguez",
+        "entrenador": "Alexis Leon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mr Chiles",
+        "jinete": "Mark A. Jasso",
+        "entrenador": "Diego Cervantes",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "20:00",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Sharp Warning",
+        "jinete": "Larren Delorme",
+        "entrenador": "Kayla Warren",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Godsend",
+        "jinete": "Jose Rodriguez",
+        "entrenador": "Alexis Leon",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Always On Cay",
+        "jinete": "David Cardoso",
+        "entrenador": "Rafael S. Barraza",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mister Mafioso",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Vaughn Long",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Brown Town",
+        "jinete": "Nathan Haar",
+        "entrenador": "Allan Brown",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "20:30",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Capraro",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Russell Vicchrilli",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Stop The Bills",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Kerry Kemper",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Prospect",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Russell Vicchrilli",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sixth Man",
+        "jinete": "Larren Delorme",
+        "entrenador": "Kerry Kemper",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Krakowianka",
+        "jinete": "Nathan Haar",
+        "entrenador": "O. A. Martinez, Jr.",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "21:00",
+    "distancia": "1M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "El Diamante Negro",
+        "jinete": "Larren Delorme",
+        "entrenador": "Stetson Rushton",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Requisition",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Wedding Gift",
+        "jinete": "David Cardoso",
+        "entrenador": "Mark N. Hibdon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Subsidize",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Lord Wimborne (Ire)",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Zachary Quezada",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Ez Fitz",
+        "jinete": "Daniel Aguilar",
+        "entrenador": "Mark Esquibel",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "21:30",
+    "distancia": "870Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Tiz A Flyer",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Ramiro Barraza Sosa",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Lord Hennessy",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "98",
+        "nombre": "Couyons Cause",
+        "jinete": "Scratched",
+        "entrenador": "",
+        "peso": "",
+        "odds": "",
+        "retirado": true
+      },
+      {
+        "numero": "4",
+        "nombre": "Jake On Dakan",
+        "jinete": "Larren Delorme",
+        "entrenador": "Vaughn Long",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Nine Lives Elmer",
+        "jinete": "Daniel Aguilar",
+        "entrenador": "Candelario Villamar",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Just Hangin Ridge",
+        "jinete": "David Cardoso",
+        "entrenador": "Mark N. Hibdon",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "22:00",
+    "distancia": "4 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Wednesday At Shady",
+        "jinete": "David Cardoso",
+        "entrenador": "Kayla Warren",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Mucho Gifted",
+        "jinete": "Adrian B. Ramos",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Braybray",
+        "jinete": "Mike T. Luark",
+        "entrenador": "Vaughn Long",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Palace Attained",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Trevor Rushton",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Rally Cat",
+        "jinete": "Larren Delorme",
+        "entrenador": "Kayla Warren",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Brody'S Treasure",
+        "jinete": "Nathan Haar",
+        "entrenador": "Mark N. Hibdon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  }
+]

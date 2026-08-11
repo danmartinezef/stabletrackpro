@@ -1,0 +1,828 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "4:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Team Mac",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Something Bettor",
+        "jockey": "Jason GreenRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Topville Somrocket",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "The Candyman Can",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Youaremyrock",
+        "jockey": "Jim Morand",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Brutus Bayama",
+        "jockey": "Brandon GivensRoss Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Tj`s Indy Pacer",
+        "jockey": "Mike Cole",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Big Truss",
+        "jockey": "Troy BeyerRussell Foster",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "4:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Spee Club",
+        "jockey": "Montrell TeagueCorey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Baby Bob",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Embrace The Future",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Muscledover",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sassy Reagan",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bourbon Buzz",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Lizzy Lauxmont",
+        "jockey": "Brandon GivensRussell FosterAnthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Coal Creek",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "5:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Nina Hanover",
+        "jockey": "Brandon Cruse",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Just A Sheila",
+        "jockey": "Jason GreenAnthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Number One Child",
+        "jockey": "Ceba Horsey",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Bayside Cue",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Chex Check",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Wolfpack One",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Roandover",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Saints Design",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "5:24 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bucky Highway",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ready Freddie",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Southwind Python",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Nifty Fifty",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Elle Est Belle",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Owls Nest",
+        "jockey": "Eddie Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Uncle Douglas",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Lovie`s Place",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "5:42 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Wily Wally",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Legacy`s Jailbreak",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Every Day Dan",
+        "jockey": "Mike Cole",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Vlahos",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tom Creek",
+        "jockey": "Eddie Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "A Blue Million",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Black Hope",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Speed Away",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "6:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Cantab`s Master",
+        "jockey": "Brandon GivensCorey CallahanMike Cole",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sevecheetah",
+        "jockey": "Corey CallahanBrandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "I Get It",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "I Cant Refuse",
+        "jockey": "Jason GreenRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Pretty Two",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Gaelihill",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Mickey Muscles",
+        "jockey": "Anthony MorganMontrell TeagueCorey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Fox Valley Tiegen",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "6:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Free Flying Freddy",
+        "jockey": "Barton Dalious",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ridin The Waves",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Letsdothemacharena",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ricky Hill",
+        "jockey": "Mike Cole",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Im Still Here",
+        "jockey": "Montrell TeagueMike Cole",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rowdy Dragon",
+        "jockey": "Trae Porter",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Stay Cool Hanover",
+        "jockey": "Jason ThompsonBrandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Firearm",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "6:36 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Hespookshescores",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Struttin` Yankee",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Apple Fritter",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Touch Of White",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "High Life",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sheena Soldier",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Help Pedro",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Jack N Abs",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "6:54 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Pappy`s Deal",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Emerys Angel",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Angelic Valentine",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Dancing Willow",
+        "jockey": "Jason Green",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Hc Caviar",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Laurie`shappylinsy",
+        "jockey": "Brandon Cruse",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Courtesy Call",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "7:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sheas Blustone",
+        "jockey": "Mark A King",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Money Manager",
+        "jockey": "Eddie Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "T C Me",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Stardust Joe",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Le Beau Mondello",
+        "jockey": "Jason Green",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rainingrainbows",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Ovi",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Mike Franks",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "7:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Emily Grace",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Legend Of Rock",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Belle` Natania",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Crazy Amy",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dover Lady",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Thiskissformaryell",
+        "jockey": "Jim Morand",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Topflight Champion",
+        "jockey": "Eddie Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Rt Cruising In",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "7:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Swan By Land",
+        "jockey": "Mike Cole",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Bluestone Jackson",
+        "jockey": "Jason ThompsonArt Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Canoe Trip",
+        "jockey": "Ross Shand",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "She Is Strong",
+        "jockey": "Montrell TeagueJason Thompson",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Excalibur Bi",
+        "jockey": "Jim MorandJason Thompson",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Miracle De Vie",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Goo`s Your Daddy",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Inter Mischief",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "8:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Ballroom Bash",
+        "jockey": "Art Stafford Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Going Platinum",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Call Me Parker",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Queen Cabal",
+        "jockey": "Jack Parker Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Forward Path",
+        "jockey": "Montrell Teague",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Kinnder Icecube",
+        "jockey": "Jason Green",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Six Pack Mack",
+        "jockey": "Brandon GivensTroy BeyerCorey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Caviart Gemma",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      }
+    ]
+  }
+]

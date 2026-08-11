@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-Command python3, py, python -ErrorAction SilentlyContinue)",
+      "PowerShell($pyExe = \"C:\\\\Users\\\\ASUS\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python314\\\\python.exe\"; & $pyExe --version)",
+      "Bash(grep -n \"hipodromo\\\\|carrera\\\\|caballo\\\\|database\\\\|sqlite\\\\|db\\\\|json\\\\|fetch\\\\|load\\\\|races\\\\|entries\" \"C:\\\\Users\\\\ASUS\\\\Desktop\\\\stabletrack\\\\cajero.py\" | head -80)",
+      "Read(//c/Users/ASUS/Desktop/limincore/stabletrack_pro/models/**)",
+      "Read(//c/Users/ASUS/Desktop/limincore/stabletrack_pro/utils/**)"
+    ]
+  }
+}

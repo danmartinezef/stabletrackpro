@@ -1,0 +1,152 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "11:00 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Senor Soldado",
+        "jockey": "Eric Tharps Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Back In My Day",
+        "jockey": "Don Sherman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bettor Safe",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Onlythetuffsurvive",
+        "jockey": "Ariel Alvarez",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lyons Lightning",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Kaa Dee Polly",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Elm Grove Summer",
+        "jockey": "Jalen Bontrager",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "11:10 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Stay Charming",
+        "jockey": "Anthony Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ahorsewithnoname",
+        "jockey": "Sean Smithpeters",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Colt Man",
+        "jockey": "Crist Hershberger",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Charlie Olives",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "You Go Cocoa",
+        "jockey": "Jason Thompson",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "11:20 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Izzy`s Moneyburg",
+        "jockey": "Lanny Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Travel Blog",
+        "jockey": "Anthony Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Dublins Ace",
+        "jockey": "Tyler Angus",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Im Full Of It",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Smashin Concert",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      }
+    ]
+  }
+]

@@ -1,0 +1,1033 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "17:45",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Je Ne Saix Quoiivory James",
+        "jinete": "Ignacio Reyes",
+        "entrenador": "Jaime E. Gonzalez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sixes Streakin Bloodapollitical Blood",
+        "jinete": "Nestor Duran",
+        "entrenador": "Miguel Pizana",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Louisiana Tornadohezadashinbye",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Tony J. Richey",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Favorite Trainfreighttrain B",
+        "jinete": "Eddi Emanuel Martinez",
+        "entrenador": "Josue Ponce",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Bigg Tymer Stoneapollitical Blood",
+        "jinete": "Ubaldo Luna",
+        "entrenador": "Adalberto Miranda",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Wild Blood Fortunesapollitical Blood",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Awesome Eagle Vgold Heart Eagle V",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Man For Coskj Mucho Macho Man",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Jose A. Garcia",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "18:10",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Guidrysboodietrainfreighttrain B",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Tha Deucerc Me Leaving You",
+        "jinete": "Donell Blake",
+        "entrenador": "Donald Rubin",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Tippin My Ivoryivory James",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Juan C. Garcia",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mi Luci 123Open Me A Corona",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Ivory Sweetheartivory James",
+        "jinete": "Federico Vargas",
+        "entrenador": "Vann E. Haywood",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Conair Cartelfive Bar Cartel",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Santiago Villaseca",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Flyin Jessyou Drive I Fly",
+        "jinete": "Adrian X. Morales",
+        "entrenador": "Teddy L. Guy, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Rc Toorc Me Leaving You",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Gold Eye Eaglegold Heart Eagle V",
+        "jinete": "Humberto Vital",
+        "entrenador": "Gilberto Gonzalez",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "18:35",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Illegal Ladysan Lorenzo",
+        "jinete": "Randy Edison Jr.",
+        "entrenador": "David Bustamante",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Spicey Tiderip Tide",
+        "jinete": "Everardo Rodriguez",
+        "entrenador": "Paul Leal",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Shark Biteryou Drive I Fly",
+        "jinete": "Ignacio Reyes",
+        "entrenador": "Santiago Villaseca",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Shes Hot Bloodedapollitical Blood",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Viviane Hill",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Tf Im Dashingone Dashing Eagle",
+        "jinete": "Humberto Vital",
+        "entrenador": "Gilberto Gonzalez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Mr Ja Jamesivory James",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Ajs Black Label Buzzfreighttrain B",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Along Came Maryrc Me Leaving You",
+        "jinete": "Pedro Chavarria Espinosa",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Jj Dashing Foreverone Dashing Eagle",
+        "jinete": "Federico Vargas",
+        "entrenador": "Braulio Hernandez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "19:00",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Hero Stonediane To Be A Hero",
+        "jinete": "Ubaldo Luna",
+        "entrenador": "Adalberto Miranda",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Affair To Rememberone Fabulous Eagle",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Kj Dashin Girlkj Mucho Macho Man",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Josue Ponce",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Tdz Queenbexpressfreighttrain B",
+        "jinete": "Bobby Ransom",
+        "entrenador": "Nason Eschete",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Only Rusefreighttrain B",
+        "jinete": "Claudio Ponce Aguilar",
+        "entrenador": "Gregorio Davila",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hes Jess Innocenthes Innocent",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Kj Man Elealiciouskj Mucho Macho Man",
+        "jinete": "Eddi Emanuel Martinez",
+        "entrenador": "Luis R. Martinez, Jr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "San Lorenzo Cashsan Lorenzo",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Juan C. Garcia",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Hey Palinspyre",
+        "jinete": "Rolando Cabrera",
+        "entrenador": "Carlos A. Fierro",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "19:25",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Wf Cashs Rex Rollingel Camino Cl",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Roll On Infive Bar Cartel",
+        "jinete": "Ignacio Reyes",
+        "entrenador": "Gilberto Gonzalez",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Beautiful Heartrc Me Leaving You",
+        "jinete": "Bobby Ransom",
+        "entrenador": "Ismael Solis-Guevara",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Jess Louisiana Beefreighttrain B",
+        "jinete": "Adrian X. Morales",
+        "entrenador": "Eduardo L. Morales",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Red Runnin Trainfreighttrain B",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Thunderrrstruckivory James",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Jrs Cos I Shinetee Cos",
+        "jinete": "Randy Edison Jr.",
+        "entrenador": "J. Ray Bustamante",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Zactex Ivoryivory James",
+        "jinete": "Angel A. Fierro",
+        "entrenador": "Victor Oviedo",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Justa Kool Costee Cos",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Andre Brooks",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "19:50",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Vigilantyfreighttrain B",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Josue Ponce",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Dontfollowmeheza Fast Rogue",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Erica Arteaga",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Ghost Train Tfreighttrain B",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lollitomr Piloto",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Gregorio Davila",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Prince Of Trainsfreighttrain B",
+        "jinete": "Randy Edison Jr.",
+        "entrenador": "Phillip Calais, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Whoozthatladyapollitical Blood",
+        "jinete": "Pedro Chavarria Espinosa",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Kings Candytrain1218Freighttrain B",
+        "jinete": "H. Javier Hernandez",
+        "entrenador": "Arnoldo L. Pena",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Fabulous Fast Dashone Fabulous Eagle",
+        "jinete": "Arturo Alvarez",
+        "entrenador": "Trey Ellis",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "20:15",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Jjj Sea Yacht Jfreighttrain B",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Trains A Leavinfreighttrain B",
+        "jinete": "Adrian X. Morales",
+        "entrenador": "Dustin Rhodes",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "The Jess Louisianathe Louisiana Cartel",
+        "jinete": "Rolando Cabrera",
+        "entrenador": "Salvador G. Flores",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Love Me Some Rcrc Me Leaving You",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Epyphanyapollitical Blood",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Luis R. Martinez, Jr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Railroad Jennyfreighttrain B",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Juan C. Garcia",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Freight Gone Westfreighttrain B",
+        "jinete": "Federico Vargas",
+        "entrenador": "Vann E. Haywood",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Jess Salty Crystaljess Different",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Macho Man Stonekj Mucho Macho Man",
+        "jinete": "Ubaldo Luna",
+        "entrenador": "Martin Trejo",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "20:40",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Hollie Lou Yagold Heart Eagle V",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Viviane Hill",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Hesa John 316Carters Cartel",
+        "jinete": "J. R. Ramirez",
+        "entrenador": "Darrel Soileau",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Tf Five Bar Cashfive Bar Cartel",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Streakin Gold Eaglegold Heart Eagle V",
+        "jinete": "Humberto Vital",
+        "entrenador": "Gilberto Gonzalez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Open Me An Rcrc Me Leaving You",
+        "jinete": "Pedro Chavarria Espinosa",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Mr Washingtonapollitical Blood",
+        "jinete": "Federico Vargas",
+        "entrenador": "Vann E. Haywood",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Cosimabadmammajammatee Cos",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Im Itrc Me Leaving You",
+        "jinete": "Randy Edison Jr.",
+        "entrenador": "David Bustamante",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Mr Lahes Innocent",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Santiago Villaseca",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "21:05",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Rc Leaving Presencerc Me Leaving You",
+        "jinete": "Jose Ariel Rodriguez",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Wild Gold Celebritigold Heart Eagle V",
+        "jinete": "H. Javier Hernandez",
+        "entrenador": "Arnoldo L. Pena",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Purple N Gold Bloodapollitical Blood",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mucho Traffickj Mucho Macho Man",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Andre Brooks",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "One Royal Tarzantarzanito",
+        "jinete": "Arturo Alvarez",
+        "entrenador": "Eduardo L. Morales",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Kj Ferarrikj Mucho Macho Man",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Ismael Solis-Guevara",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mucho Man Routekj Mucho Macho Man",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Gregorio Davila",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Lm Jess A Ladyrc Me Leaving You",
+        "jinete": "Randy Edison Jr.",
+        "entrenador": "Levi Mays",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "21:30",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Kj Meduzzakj Mucho Macho Man",
+        "jinete": "Nestor Duran",
+        "entrenador": "Miguel Pizana",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Pilotos Imagemr Piloto",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Tony J. Richey",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Rdd Reasons For Bfreighttrain B",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Juan C. Garcia",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Dahlonega Stonefive Bar Cartel",
+        "jinete": "Ubaldo Luna",
+        "entrenador": "Adalberto Miranda",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Mucho Man Shortstopkj Mucho Macho Man",
+        "jinete": "Claudio Ponce Aguilar",
+        "entrenador": "Gregorio Davila",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Jrs Mucho Speedkj Mucho Macho Man",
+        "jinete": "Federico Vargas",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mp Coco Pilotmr Piloto",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Josue Ponce",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Xtasyapollitical Blood",
+        "jinete": "Ignacio Reyes",
+        "entrenador": "Jaime E. Gonzalez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "21:55",
+    "distancia": "350Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Jes Innocenthes Innocent",
+        "jinete": "Leonardo Palomo",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Hold On Tightapollitical Blood",
+        "jinete": "Luis L. Vivanco",
+        "entrenador": "Jose Luis Sanchez Iii",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Ivory Flash Stoneivory James",
+        "jinete": "Ubaldo Luna",
+        "entrenador": "Martin Trejo",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Luziana Womenrc Me Leaving You",
+        "jinete": "Noe Castaneda",
+        "entrenador": "Jose U. Lopez",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Ace Up My Sleeveivory James",
+        "jinete": "Federico Vargas",
+        "entrenador": "Vann E. Haywood",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Ivorys Secret Bbivory James",
+        "jinete": "Bobby Ransom",
+        "entrenador": "Dustin Rhodes",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Lm King Ivoryivory James",
+        "jinete": "Jorge Javier Garcia",
+        "entrenador": "Luis R. Martinez, Jr.",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Krushcarters Cartel",
+        "jinete": "Leonardo Rodriguez",
+        "entrenador": "Juan C. Garcia",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Ivory Jane Delightivory James",
+        "jinete": "Juan Francisco Garcia, Jr.",
+        "entrenador": "Kenneth L. Roberts, Sr.",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      }
+    ]
+  }
+]

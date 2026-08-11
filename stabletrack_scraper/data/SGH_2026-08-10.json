@@ -1,0 +1,886 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "12:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sir Ricky",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Tish Too",
+        "jockey": "John Stark Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Arianell",
+        "jockey": "Aaron ByronJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Th Morganfairchild",
+        "jockey": "Brett Crawford",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Run Eight",
+        "jockey": "Brian Cross",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Just Fabulous",
+        "jockey": "Justin Huckabone",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Next Of Kin",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Osoright",
+        "jockey": "Billy DobsonJustin Huckabone",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Missile",
+        "jockey": "Justin Huckabone",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hope N Glory",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Armani Blue Chip",
+        "jockey": "Wally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Powerscourt",
+        "jockey": "Michael Mc Givern",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Refiner",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sixtonia",
+        "jockey": "John Stark Jr",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Golden Kronos",
+        "jockey": "Billy Dobson",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Mystical Somolli",
+        "jockey": "Phil Fluet",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "12:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Swan Faith",
+        "jockey": "Kyle SwiftAaron ByronJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Six Questions",
+        "jockey": "Jacob CuttingWally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Demin N Diamonds",
+        "jockey": "Phil Fluet",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Jeannie`s Action",
+        "jockey": "Billy Dobson",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Stovid",
+        "jockey": "Aaron ByronWally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Knud Dk",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Starfish",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Never Not",
+        "jockey": "Jordan Derue",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "1:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Queen Suzy",
+        "jockey": "Phil Fluet",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Set The Bar",
+        "jockey": "Billy Dobson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Productive Meeting",
+        "jockey": "Michael Mc Givern",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Dean`s Lucky Day",
+        "jockey": "Kyle SwiftWally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Angels Beauty",
+        "jockey": "Mark WhitcroftOliver Lemus",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Ms Bojangles",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Willie Boy",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Life As It Comes",
+        "jockey": "Brian Cross",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "1:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Pappy Go Go",
+        "jockey": "Wally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Majestic Fire",
+        "jockey": "Brett Crawford",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Cherry Mason",
+        "jockey": "Phil FluetJay Randall",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cross Creek Samara",
+        "jockey": "Brian Cross",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Internationalcraze",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Town Branch",
+        "jockey": "Kyle SwiftWally HennesseyJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "In Secret",
+        "jockey": "Jay RandallBrian Cross",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Duckdodgendive",
+        "jockey": "Jacob CuttingKyle Swift",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "1:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Staghouse",
+        "jockey": "Brett CrawfordBilly Dobson",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Platinum As",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Send It In Hanover",
+        "jockey": "Kyle Swift",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Spaaaanzano",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Big Box Hanover",
+        "jockey": "Billy Dobson",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Mocha Java",
+        "jockey": "Jay Randall",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Big Al",
+        "jockey": "Wally HennesseyChris Long",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "2:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Marcello Hanover",
+        "jockey": "Jordan Derue",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Whiskey Island",
+        "jockey": "Phil FluetKyle SwiftAaron Byron",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Greenhorn",
+        "jockey": "Michael Mc Givern",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Erica Jane",
+        "jockey": "Kyle Swift",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Gioia Trio It",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bluebird Hill",
+        "jockey": "Aaron Byron",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Milky Way Bay",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Branders",
+        "jockey": "Chris Long",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "2:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Belmondo",
+        "jockey": "Aaron Byron",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Noble Wine",
+        "jockey": "Phil Fluet",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Terry",
+        "jockey": "Brian Cross",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Feelgood Volo",
+        "jockey": "Leon Bailey",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Red White",
+        "jockey": "Justin HuckaboneJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Abraham Hanover",
+        "jockey": "Jordan Derue",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Iced",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Super James",
+        "jockey": "Brett Crawford",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "2:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Feel Like A Woman",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Mont Saint Michel",
+        "jockey": "Jordan Derue",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Stars In My Crown",
+        "jockey": "John Stark Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mais Oui",
+        "jockey": "Michael Mc Givern",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Capitalist",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Gold Dealer",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Calculus Risk",
+        "jockey": "Brian Cross",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Manolo Hanover",
+        "jockey": "Justin Huckabone",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "3:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "By The Book",
+        "jockey": "Brian CrossJay Randall",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Saturday",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Cherry Red",
+        "jockey": "Jay RandallPhil Fluet",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Epos Ostervang Dk",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Remember Titans",
+        "jockey": "Wally HennesseyChris Long",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Immigrant Am",
+        "jockey": "Billy Dobson",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Oh Brother",
+        "jockey": "Leon BaileyJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Double Dippin",
+        "jockey": "Aaron ByronJacob Cutting",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "3:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Numero Dix",
+        "jockey": "Aaron Byron",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Notatthetablcarlos",
+        "jockey": "Kyle Swift",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Saint Stephens",
+        "jockey": "Brett Crawford",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Biden His Time",
+        "jockey": "Brian Cross",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Kody Kickstand",
+        "jockey": "Jim DevauxChris LongJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Doctor Strange",
+        "jockey": "John Stark Jr",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Rothko",
+        "jockey": "Jordan Derue",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Wolfpack Cheddar",
+        "jockey": "Chris LongJim Devaux",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "3:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Lormettie",
+        "jockey": "Kyle Swift",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sensational Girl",
+        "jockey": "Evan Hoagland",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Whiskey`d My Way",
+        "jockey": "Brett CrawfordChris Long",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "King Of Green",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Canthaveme",
+        "jockey": "Leon Bailey",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Backswing",
+        "jockey": "Wally HennesseyJacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Elle Est Belle",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Angry Pete",
+        "jockey": "John Stark Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "4:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Jeffery",
+        "jockey": "Jim Devaux",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Civilian Drone",
+        "jockey": "Kyle Swift",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Duke Lavictoire",
+        "jockey": "Jay RandallLeon Bailey",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Nottingham",
+        "jockey": "Wally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Shiv",
+        "jockey": "Leon Bailey",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Delayed Hanover",
+        "jockey": "Jacob Cutting",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Unhinged",
+        "jockey": "Aaron Byron",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "4:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Orlando Hanover",
+        "jockey": "Chris Long",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Midnight Swan",
+        "jockey": "Wally Hennessey",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Uncle Andy",
+        "jockey": "Edward Clement",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Tobern",
+        "jockey": "John Stark Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Devious Moon",
+        "jockey": "Aaron Byron",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "That Dude",
+        "jockey": "Leon Bailey",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Steven Goldstein",
+        "jockey": "Brett Crawford",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Grandpa Erv",
+        "jockey": "Billy Dobson",
+        "retirado": false
+      }
+    ]
+  }
+]

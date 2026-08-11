@@ -1,0 +1,618 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "6:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dnt Touche Mymooss",
+        "jockey": "Gary Rath",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sd Babysharkdoodoo",
+        "jockey": "Brian Detgen",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Norabelle",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Not A Bluff",
+        "jockey": "Brett Erickson",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Stewball",
+        "jockey": "Jessie Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Revin Trevor",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Al-mar Easy Doesit",
+        "jockey": "Rick Magee",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "6:22 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Ain`t She Special",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lerato",
+        "jockey": "Brian Detgen",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Amazing Wish",
+        "jockey": "Dean Magee",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Always A Dancer",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Woodmere Flojo",
+        "jockey": "Rick Magee",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Jk My Girl",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "St Lads Bijou",
+        "jockey": "Nick Roland",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:44 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Lilbabyblue",
+        "jockey": "Scott Cisco",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hangman Mcgee",
+        "jockey": "Brett Erickson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Laser Focused",
+        "jockey": "Dean Magee",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fox Valley Quincy",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Ulla Law",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "King Putt",
+        "jockey": "Rick Magee",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bellas First Mooss",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dandy`s Beach",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "7:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Luke Skyrocker",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Bestseatindahouse",
+        "jockey": "Gerald Longo",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sb Kara Mia",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mele Kalikimaka",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Midnight Prowler",
+        "jockey": "Gary Rath",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lyons Delightful",
+        "jockey": "Jessie Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Whatevrittakes Two",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Six Curves",
+        "jockey": "Scott Cisco",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Shelly Speaking",
+        "jockey": "Dean Magee",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:28 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Memorialized",
+        "jockey": "Casey LeonardScott Cisco",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Bing Bang Boom",
+        "jockey": "Gerald Longo",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Freedoms Angel",
+        "jockey": "Dean Magee",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Poker Alice",
+        "jockey": "Scott Cisco",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Cheezy Mooss",
+        "jockey": "Gary Rath",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Shady Maple Curtis",
+        "jockey": "Rick Magee",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Vel U Can Doitnova",
+        "jockey": "Lemoyne Svendsen",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Just Like Gotti",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:50 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Eva`s Star",
+        "jockey": "Brandon Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Heart Song",
+        "jockey": "Lemoyne Svendsen",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fillister Photo",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Apple Juice",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Premier Desirey",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "K T Part",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "8:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sassy Tea",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lemmiwinks",
+        "jockey": "Brian Detgen",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Derby Doll",
+        "jockey": "Scott Cisco",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rose Run Zues",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Illseeifican",
+        "jockey": "Dean Magee",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "The Marshal",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Lady Ksenia",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:34 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Twist Little Girl",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Century Lexus",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Crazy Cute",
+        "jockey": "Scott Cisco",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Beth Dutton",
+        "jockey": "Brian Detgen",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tjb Secreharriet",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Skooch`s Valentine",
+        "jockey": "Jessie Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Southern Sugar",
+        "jockey": "Dean Magee",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dandy`s Ms Swifty",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "8:56 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Wish I Had Thyme",
+        "jockey": "Rick Magee",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Miss Fancy Nancy",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Nebble Hanover",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Graceful Horizon",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Minnesota Minnie",
+        "jockey": "Gary Rath",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Miss May Bell",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Gorgeous Package",
+        "jockey": "Lemoyne Svendsen",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "9:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "River Lassena",
+        "jockey": "Rick Magee",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wisco Half Pint",
+        "jockey": "Nick Roland",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lyons Addiction",
+        "jockey": "Jessie Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Made Of Misschief",
+        "jockey": "Luke Plano",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Jess Indeed",
+        "jockey": "Brady Jenson",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Aerial View",
+        "jockey": "Lemoyne Svendsen",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Fiftyshadesofcray",
+        "jockey": "Dean MageeJessie Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Jimmylai",
+        "jockey": "Casey Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Princessofthedawn",
+        "jockey": "Scott Cisco",
+        "retirado": false
+      }
+    ]
+  }
+]

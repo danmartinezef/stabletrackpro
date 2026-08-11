@@ -1,0 +1,794 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "11:20",
+    "distancia": "5F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Blag'S Mom",
+        "jinete": "Rajiv Maragh",
+        "entrenador": "Amador Merei Sanchez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Fantasy World",
+        "jinete": "Pedro Pena",
+        "entrenador": "Monica Mcgoey",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Amande",
+        "jinete": "Leonel Reyes",
+        "entrenador": "Happy Alter",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Windrush",
+        "jinete": "Wladimir Rengifo",
+        "entrenador": "Luis M. Ramirez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Prism Pool Pat",
+        "jinete": "Jose E. Morelos",
+        "entrenador": "Steven Dwoskin",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "My Perfect Lady",
+        "jinete": "Samy Camacho",
+        "entrenador": "Carlos A. David",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "La Tomasita",
+        "jinete": "Jesus M. Rios",
+        "entrenador": "Luis M. Ramirez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Queen Kong",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Bobby S. Dibona",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "11:49",
+    "distancia": "5F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Kim Win Win",
+        "jinete": "Renzo Rojas",
+        "entrenador": "Andy P. Williams",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Gotta Be Madison",
+        "jinete": "Samy Camacho",
+        "entrenador": "Ronald Coy",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Modo Leyenda",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Victor Barboza, Jr.",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Scent Of Garlic",
+        "jinete": "Jose E. Morelos",
+        "entrenador": "Tareq Moubarak",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Modern Beauty",
+        "jinete": "Edgar Perez",
+        "entrenador": "Victor Barboza, Jr.",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Thistooshallpass",
+        "jinete": "Rajiv Maragh",
+        "entrenador": "J. Kent Sweezey",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "12:19",
+    "distancia": "1M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Brat Girl",
+        "jinete": "Heriberto Figueroa",
+        "entrenador": "Heather Smullen",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Stella Bionda",
+        "jinete": "Jonathan Ocasio",
+        "entrenador": "Jose M. Castro",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Win Bet Only",
+        "jinete": "Rajiv Maragh",
+        "entrenador": "Joseph F. Orseno",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Scarlett'S Law",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Kathleen O'Connell",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "New Life",
+        "jinete": "Samy Camacho",
+        "entrenador": "Victor Barboza, Jr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Artiste",
+        "jinete": "Edgar Perez",
+        "entrenador": "Luis Duco",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Imperia Blue",
+        "jinete": "Jesus M. Rios",
+        "entrenador": "Antonio Sano",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Turkish Flame",
+        "jinete": "Yolber Torres",
+        "entrenador": "Daniel C. Hurtak",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "12:50",
+    "distancia": "1M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lost Money",
+        "jinete": "Edgar Perez",
+        "entrenador": "Juan D. Arias",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Atomic Don",
+        "jinete": "Anthony Thomas",
+        "entrenador": "Gary A. Subratie",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Kingswearcrowns",
+        "jinete": "Renzo Rojas",
+        "entrenador": "Tareq Moubarak",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Hayden Remembered",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Tareq Moubarak",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Chemical Romance",
+        "jinete": "Jose E. Morelos",
+        "entrenador": "Jose M. Castro",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Wordondastreet",
+        "jinete": "Samy Camacho",
+        "entrenador": "Amzadali Jehaludi",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "13:29",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mithril",
+        "jinete": "Samy Camacho",
+        "entrenador": "Beau J. Chapman",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "New Lease On Life",
+        "jinete": "Leonel Reyes",
+        "entrenador": "Frank J. Regalbuto",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "The Beaster Bunny",
+        "jinete": "Jose L. Morales",
+        "entrenador": "Kathleen O'Connell",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Jamaican Destiny",
+        "jinete": "Edgar Perez",
+        "entrenador": "Gary A. Subratie",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Triple Threat",
+        "jinete": "Ronaldo Rodriguez",
+        "entrenador": "Michael S. Morrison",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bella Jak",
+        "jinete": "David Boraco",
+        "entrenador": "Luis Duco",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Jayana",
+        "jinete": "Rajiv Maragh",
+        "entrenador": "Joseph C. Catanese Iii",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Sweet Agenda",
+        "jinete": "Pedro Pena",
+        "entrenador": "Ramon Minguet",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Zany Lady",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Kathleen O'Connell",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "14:03",
+    "distancia": "5 1/2F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Serenity Path",
+        "jinete": "Rajiv Maragh",
+        "entrenador": "Michael S. Morrison",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Happy Feet Hannah",
+        "jinete": "Pedro Pena",
+        "entrenador": "Fernando Abreu",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Facet",
+        "jinete": "Heriberto Figueroa",
+        "entrenador": "Heather Smullen",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "The Coromoto",
+        "jinete": "Leonel Reyes",
+        "entrenador": "Victor Barboza, Jr.",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Would I Lie To You",
+        "jinete": "Rasheed Hughes",
+        "entrenador": "Nicholas J. Tomlinson",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Winning Defense",
+        "jinete": "Samy Camacho",
+        "entrenador": "David Fawkes",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Ignis Cor",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Victor Barboza, Jr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "14:36",
+    "distancia": "5F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Rachel'S Coach",
+        "jinete": "Samy Camacho",
+        "entrenador": "Laura Cazares",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Walking In Memphis",
+        "jinete": "Jose E. Morelos",
+        "entrenador": "Laura Cazares",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Great Lilo",
+        "jinete": "Carlos Olivero",
+        "entrenador": "Ernesto Ochoa",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Coffee At K J'S",
+        "jinete": "Leonel Reyes",
+        "entrenador": "Victor Barboza, Jr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Raydar Control",
+        "jinete": "Rajiv Maragh",
+        "entrenador": "Steve Klesaris",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Giant Teddy",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Fernando Abreu",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "15:08",
+    "distancia": "7F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Golden Valley",
+        "jinete": "Samy Camacho",
+        "entrenador": "Armando De La Cerda",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Humor Me Brother",
+        "jinete": "Jonathan Ocasio",
+        "entrenador": "Michael Lerman",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Vivi Get Your Guns",
+        "jinete": "Pedro Pena",
+        "entrenador": "Willoughby Simpson",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Frosty Belle",
+        "jinete": "Jose E. Morelos",
+        "entrenador": "Collin Maragh",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Girvin Star",
+        "jinete": "Yolber Torres",
+        "entrenador": "Marcial Cornejo",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Don'T Do It Lucy",
+        "jinete": "Leonel Reyes",
+        "entrenador": "Jose Francisco D'Angelo",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Sweet Dream Lady",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Laura Cazares",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "15:43",
+    "distancia": "1 1/16M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick5": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Risk",
+        "jinete": "Diego A. Herrera",
+        "entrenador": "Carlos A. David",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Give Me Options",
+        "jinete": "Samy Camacho",
+        "entrenador": "Laura Cazares",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Cousin Vinny",
+        "jinete": "Ronaldo Rodriguez",
+        "entrenador": "Javier E. Morzan",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Capt'N Pike",
+        "jinete": "Wladimir Rengifo",
+        "entrenador": "Ernesto Ochoa",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Asymbolus",
+        "jinete": "David Boraco",
+        "entrenador": "Ramon Minguet",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Le Chasseur",
+        "jinete": "Renzo Rojas",
+        "entrenador": "Marcus J. Vitali",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "My Foolish Notion",
+        "jinete": "Jesus M. Rios",
+        "entrenador": "Herbert Miller",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Advanced",
+        "jinete": "Edgar Perez",
+        "entrenador": "Ramon Minguet",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Friday Night Light",
+        "jinete": "Pedro Pena",
+        "entrenador": "Ronald Coy",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Lighting Arrow",
+        "jinete": "Leonel Reyes",
+        "entrenador": "Rodolfo Garcia",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  }
+]

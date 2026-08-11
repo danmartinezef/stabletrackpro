@@ -1,0 +1,679 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "22:10",
+    "distancia": "7F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mo Beach Time",
+        "jinete": "Jose Riquelme",
+        "entrenador": "Nik G. Goodwin",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Arjun For Karz",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Edgar Espinoza",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Big Hammer",
+        "jinete": "Eduardo Gallardo",
+        "entrenador": "Coty W. Rosin",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mischievous Al",
+        "jinete": "Manuel Americano",
+        "entrenador": "Mclean Robertson",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Phantom Express",
+        "jinete": "Constantino Roman",
+        "entrenador": "Esteban Martinez",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Scottish Storm",
+        "jinete": "Sachin Parris",
+        "entrenador": "Santiago Tranquilino",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mr In Personal",
+        "jinete": "Alonso Quinonez",
+        "entrenador": "Tim P. Padilla",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "22:40",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "It'S Miles",
+        "jinete": "Constantino Roman",
+        "entrenador": "Joel Berndt",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Rocknsockconection",
+        "jinete": "Luis A. Fuentes",
+        "entrenador": "Michael E. Biehler",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Way Up North",
+        "jinete": "Carlos Joan Ulloa",
+        "entrenador": "Bruce L. Riecken",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "T C Gold",
+        "jinete": "Jermaine V. Bridgmohan",
+        "entrenador": "Mclean Robertson",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Paw Allen",
+        "jinete": "Manuel Americano",
+        "entrenador": "Mclean Robertson",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Perfect Gamble",
+        "jinete": "Jose Riquelme",
+        "entrenador": "Nik G. Goodwin",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "23:10",
+    "distancia": "1M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Riverside",
+        "jinete": "Luis A. Fuentes",
+        "entrenador": "Jose Silva, Jr.",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Classify",
+        "jinete": "Jermaine V. Bridgmohan",
+        "entrenador": "Mclean Robertson",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Outofthedark",
+        "jinete": "Alonso Quinonez",
+        "entrenador": "Tim P. Padilla",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sir Exton",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Robert N. Cline",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Steam Powered",
+        "jinete": "Manuel Americano",
+        "entrenador": "Jon G. Arnett",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "R N R Audible",
+        "jinete": "Constantino Roman",
+        "entrenador": "Tim P. Padilla",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "23:40",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Beautiful Judge",
+        "jinete": "Olivia Bethke",
+        "entrenador": "Troy A. Bethke",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Charging Darling",
+        "jinete": "Alonso Quinonez",
+        "entrenador": "Troy A. Bethke",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Midnight Joy",
+        "jinete": "Manuel Americano",
+        "entrenador": "Nancy Sheehan",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Blues Cross",
+        "jinete": "Eduardo Gallardo",
+        "entrenador": "Martin Escobar",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Cousin Lollie",
+        "jinete": "Jose Riquelme",
+        "entrenador": "Troy A. Bethke",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Mighty Madi",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Lynn Rarick",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Heavenly Tactic",
+        "jinete": "Carlos Joan Ulloa",
+        "entrenador": "Mclean Robertson",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "00:10",
+    "distancia": "5F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Flatter The Flame",
+        "jinete": "Jose Riquelme",
+        "entrenador": "Troy A. Bethke",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Fun Lovin Guy",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Tony Rengstorf",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Found The Secret",
+        "jinete": "Alonso Quinonez",
+        "entrenador": "Edgar Espinoza",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lilah'S Mischief",
+        "jinete": "Constantino Roman",
+        "entrenador": "Troy A. Bethke",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Tappy",
+        "jinete": "Manuel Americano",
+        "entrenador": "Joel Berndt",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Jackfire",
+        "jinete": "Sachin Parris",
+        "entrenador": "Bennie L. Woolley, Jr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Ima Complex Guy",
+        "jinete": "Eduardo Gallardo",
+        "entrenador": "Tony Rengstorf",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "00:40",
+    "distancia": "7 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Haunted Haze",
+        "jinete": "Alonso Quinonez",
+        "entrenador": "Esteban Martinez",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Found Jordan",
+        "jinete": "Fausto Henrique Da Silva",
+        "entrenador": "Virginia Peters",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Time Muse",
+        "jinete": "Constantino Roman",
+        "entrenador": "Joel Berndt",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Zoffarelli (Ire)",
+        "jinete": "Luis A. Fuentes",
+        "entrenador": "Ruben Fuentes",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Chromed Impulse",
+        "jinete": "Betty Jo Williams",
+        "entrenador": "Nik G. Goodwin",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Dual Monarchy",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Robert N. Cline",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mendelssohn Joy",
+        "jinete": "Sachin Parris",
+        "entrenador": "Guadalupe J. Mata",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Athens Moon",
+        "jinete": "Manuel Americano",
+        "entrenador": "Jose Silva, Jr.",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "01:10",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Collected Glory",
+        "jinete": "Manuel Americano",
+        "entrenador": "Mclean Robertson",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Chocolate Freckles",
+        "jinete": "Jose Riquelme",
+        "entrenador": "Bennie L. Woolley, Jr.",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Taking It All",
+        "jinete": "Luis A. Fuentes",
+        "entrenador": "Ruben Fuentes",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mia Baby",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Patrick Fields",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Smart With Heart",
+        "jinete": "Constantino Roman",
+        "entrenador": "Edgar Espinoza",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Embraceable You",
+        "jinete": "Carlos Joan Ulloa",
+        "entrenador": "Jose Silva, Jr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Wildcat Minny",
+        "jinete": "Alonso Quinonez",
+        "entrenador": "Tim P. Padilla",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Ship It",
+        "jinete": "Eduardo Gallardo",
+        "entrenador": "Jon G. Arnett",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "01:40",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Hot Legs Romolo",
+        "jinete": "Carlos Joan Ulloa",
+        "entrenador": "Edgar Espinoza",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Mansoura",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Robert N. Cline",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Hawks Creek",
+        "jinete": "Constantino Roman",
+        "entrenador": "William N. Martin",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Shut Up Michael (Ire)",
+        "jinete": "Fausto Henrique Da Silva",
+        "entrenador": "Edward J. Kereluk",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Victorious Vanda",
+        "jinete": "Jermaine V. Bridgmohan",
+        "entrenador": "Stacey Rushton",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hurricane Cloud (Gb)",
+        "jinete": "Jose Riquelme",
+        "entrenador": "Jose Silva, Jr.",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Crew Dragon",
+        "jinete": "Manuel Americano",
+        "entrenador": "Jose Silva, Jr.",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Loring Park",
+        "jinete": "Eduardo Gallardo",
+        "entrenador": "Troy A. Bethke",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Sonic Speed",
+        "jinete": "Luis A. Fuentes",
+        "entrenador": "Ruben Fuentes",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Treble Clef",
+        "jinete": "Kelsi Harr",
+        "entrenador": "Patrick Fields",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  }
+]

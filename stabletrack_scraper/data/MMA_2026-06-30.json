@@ -1,0 +1,522 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "10:30 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Dark Soul",
+        "jockey": "Brad Burke",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tip Top Cat",
+        "jockey": "Ron Burke",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Anabanana Hanover",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Sweet Deja Fu",
+        "jockey": "Shawn Johnston",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Papis Best Shot",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dry Ridge Gremlin",
+        "jockey": "Jordon Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lion Unleashed",
+        "jockey": "Jesse Barnard",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "10:40 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Nashville Vibes",
+        "jockey": "Spencer Kahrig",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Check Master",
+        "jockey": "Christian Myers",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Royal Moon",
+        "jockey": "Scott Betts",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Royal Flush Deo",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "10:50 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Spoon Fed",
+        "jockey": "Dave Palone",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hungry To Succeed",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sharky Bear",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Perfect Lynn",
+        "jockey": "Brad Burke",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Shake The Frost",
+        "jockey": "Scott Betts",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "11:00 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Gustav Trio It",
+        "jockey": "Scott Betts",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "High Range",
+        "jockey": "Brad Burke",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Rf Cue Lady",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Lady Missal",
+        "jockey": "Christian Myers",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fast Dreams",
+        "jockey": "Justin Walters",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "11:10 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Papi Joe",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "American Inferno",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Feelinlikeacowboy",
+        "jockey": "Norm Parker",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bet Worthy",
+        "jockey": "Brad Burke",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Tsm Beckys Boy",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Holtbeast",
+        "jockey": "Lucas Myers",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Crunch Monster",
+        "jockey": "Christian Myers",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "11:20 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Jasmines Range",
+        "jockey": "Wilbur Yoder",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Heaven Knows",
+        "jockey": "Brian Zendt",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Magic Musk",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Awe Factor",
+        "jockey": "Matthew Burkholder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rt Wonder Boy",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Swanderful Melody",
+        "jockey": "Miles Wollam",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "11:30 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Dancin Miki",
+        "jockey": "Brad Burke",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Well Intentioned",
+        "jockey": "Wilbur Yoder",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Jamie And The Jets",
+        "jockey": "Shawn Johnston",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Odds On Winner",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Its Summa Time",
+        "jockey": "Lucas Myers",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Beyla Blue Chip",
+        "jockey": "Kenneth Weimer",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mustang Debbie",
+        "jockey": "Kyle Bolon",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "11:40 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Naughty Garland",
+        "jockey": "Wilbur Yoder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sunshineontherange",
+        "jockey": "Matthew Burkholder",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "What An Episode",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Don Julio",
+        "jockey": "Brian Zendt",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ur My Royal Cue",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Marseimom",
+        "jockey": "Justin Walters",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "11:50 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Gillette",
+        "jockey": "Wilbur Yoder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Seaside Sweetie",
+        "jockey": "Brad Burke",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Feed The Village",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Innovation Hanover",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Feather Ideal",
+        "jockey": "Lucas Myers",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ssshebee",
+        "jockey": "Lester Smeal",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Midnight Renegade",
+        "jockey": "Shawn Johnston",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "12:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 6,
+        "nombre": "District Twelve",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ready Four Show",
+        "jockey": "Christian Myers",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Moral Victory",
+        "jockey": "Wilbur Yoder",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Obsessed With Me",
+        "jockey": "Matthew Burkholder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Rt Torero",
+        "jockey": "Eric Neal",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Leigh Wynn",
+        "jockey": "Justin Walters",
+        "retirado": false
+      }
+    ]
+  }
+]

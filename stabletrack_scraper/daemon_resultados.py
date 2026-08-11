@@ -1,0 +1,1462 @@
+"""
+Daemon de resultados — reemplaza el Task Scheduler de micro_pulso.
+
+Estrategia:
+  1. Cada 10 segundos consulta TVG para el status en vivo de TODAS las carreras.
+  2. En cuanto una carrera pasa a RO (Race Official), la busca inmediatamente.
+  3. Para tracks sin TVG (IND, PRX, etc.) hace polling de OTB cada 20 seg
+     cuando hay carreras que ya deberían haber terminado.
+  4. Scratches: cada 3 minutos (no cambian tan rápido).
+
+Correr como proceso permanente:
+  python daemon_resultados.py
+
+Para instalar como servicio Windows ver abajo.
+"""
+
+import logging
+import logging.handlers
+import os
+import sqlite3
+import sys
+import time
+import threading
+import json
+from datetime import date, datetime, timedelta, timezone
+
+import scraper_racingpost
+import scraper_oddschecker
+import time as _time
+from pathlib import Path
+
+MULTI_FUENTE_PATH = r"C:\Users\ASUS\Desktop\stabletrack\multi_fuente_off.json"
+
+# Heartbeat de salud: la app (StableTrackPro) revisa este archivo. Si queda RANCIO
+# (el hilo de status TVG dejó de latir), asume que el daemon se colgó y lo REINICIA
+# — no basta con que el proceso exista, un hilo trabado en una llamada de red sigue
+# "vivo". Debe apuntar a la MISMA carpeta que lee la app.
+HB_PATH = r"C:\Users\ASUS\Desktop\stabletrack\resultados_daemon.hb"
+
+
+def _latido():
+    """Marca 'estoy produciendo resultados' (se llama en cada ciclo del hilo TVG)."""
+    try:
+        Path(HB_PATH).write_text(str(time.time()), encoding="utf-8")
+    except Exception:
+        pass
+
+
+try:
+    from zoneinfo import ZoneInfo
+    _TZ_BOGOTA = ZoneInfo("America/Bogota")
+except Exception:
+    _TZ_BOGOTA = None  # En Windows puede faltar tzdata: pip install tzdata
+
+
+def _ahora_bogota() -> datetime:
+    """Hora actual en Bogotá — se usa SOLO para decisiones de "qué día es hoy"
+    (referencia estable). NO se usa para decidir si una carrera ya corrió."""
+    if _TZ_BOGOTA is not None:
+        return datetime.now(_TZ_BOGOTA).replace(tzinfo=None)
+    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=5)
+
+
+def _hoy_bogota() -> str:
+    return _ahora_bogota().date().isoformat()
+
+
+def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None:
+    """
+    Convierte fecha+hora (hora LOCAL real del track, según TIMEZONE_HIPODROMOS
+    en config.py) a un datetime UTC real, usando zoneinfo — maneja horario de
+    verano automáticamente, sin aproximaciones manuales.
+    """
+    if not hora_str:
+        return None
+    hora_str = hora_str.strip()
+    dt_naive = None
+    for fmt in ("%Y-%m-%d %I:%M %p", "%Y-%m-%d %H:%M"):
+        try:
+            dt_naive = datetime.strptime(f"{fecha} {hora_str}", fmt)
+            break
+        except ValueError:
+            continue
+    if dt_naive is None:
+        return None
+    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo, "America/New_York")
+    try:
+        tz_track = ZoneInfo(tz_nombre)
+    except Exception:
+        tz_track = ZoneInfo("America/New_York")
+    return dt_naive.replace(tzinfo=tz_track).astimezone(timezone.utc)
+
+
+from pathlib import Path
+
+import requests
+
+import scraper_equibase as equibase
+import scraper_harness as harness
+from config import DB_NAME, LOG_MICROPULSO, LOG_SCRATCHES, LISTA_HIPODROMOS, TIMEZONE_HIPODROMOS
+from micro_pulso import (
+    _guardar_pago_carrera,
+    _actualizar_tickets,
+    _init_pagos_table,
+    ejecutar_pulso as _ejecutar_scratches,
+)
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+def _setup_log():
+    log_path = Path(LOG_MICROPULSO).parent / "daemon_resultados.log"
+    fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    logger = logging.getLogger("daemon")
+    logger.setLevel(logging.DEBUG)
+    ch = logging.StreamHandler(sys.stdout)
+    ch.setLevel(logging.INFO)
+    ch.setFormatter(fmt)
+    ch.stream = open(sys.stdout.fileno(), mode='w', encoding='utf-8', buffering=1, closefd=False) if hasattr(sys.stdout, 'fileno') else sys.stdout
+    logger.addHandler(ch)
+    fh = logging.handlers.RotatingFileHandler(str(log_path), maxBytes=10*1024*1024, backupCount=5, encoding="utf-8")
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(fmt)
+    logger.addHandler(fh)
+    return logger
+
+log = _setup_log()
+
+# ── Config ────────────────────────────────────────────────────────────────────
+
+TVG_GQL  = "https://api.tvg.com/cosmo/v1/graphql"
+TVG_HDR  = {"Content-Type": "application/json", "Accept": "application/json",
+            "Origin": "https://www.tvg.com", "Referer": "https://www.tvg.com/",
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                            "AppleWebKit/537.36 (KHTML, like Gecko) "
+                            "Chrome/125.0.0.0 Safari/537.36")}
+
+TVG_STATUS_Q = """
+{
+  races(profile: "PORT-Generic", filter: {allRaceClasses: true}) {
+    number mtp
+    status { code name }
+    track { code }
+    results {
+      runners { biNumber runnerName finishPosition winPayoff placePayoff showPayoff }
+      payoffs {
+        wagerAmount
+        wagerType { code name }
+        selections { payoutAmount selection }
+      }
+    }
+    bettingInterests {
+      biNumber
+      runners { horseName scratched }
+      currentOdds { numerator denominator }
+    }
+  }
+}
+"""
+
+INTERVALO_TVG_STATUS  = 10    # seg — poll status en vivo
+INTERVALO_OTB_POLL    = 20    # seg — poll resultados OTB para tracks sin TVG
+INTERVALO_SCRATCHES   = 180   # seg — scratches cada 3 min
+INTERVALO_PASADOS     = 300   # seg — revisar tickets de días anteriores cada 5 min
+
+# TVG usa sus propios códigos; este mapa traduce a los nuestros (DB/config)
+TVG_A_NUESTRO: dict[str, str] = {
+    "PHI": "PRX",   # Parx Racing
+    "FP":  "FMT",   # Fairmount Park
+    "ASN": "ASD",   # Assiniboia Downs
+    "IJN": "IND",   # Horseshoe Indianapolis (antes Indiana Grand)
+    "GEO": "GEO",   # Georgian Downs
+    "MR":  "MNT",   # Monticello Raceway
+    "OGM": "OGR",   # Oak Grove Racing
+    "PRC": "PGR",   # Plainridge Park
+    "RUN": "RNA",   # Running Aces
+    "SCD": "SCI",   # Scioto Downs
+    "STG": "SGH",   # Saratoga Harness
+    # Nuevos tracks harness
+    "MMA": "MMA",   # The Meadows, PA
+    "NFL": "NFL",   # Northfield Park, OH
+    "NFL2":"NFL",   # alias alternativo TVG
+    "OCD": "OCD",   # Ocean Downs, MD
+    "TGD": "TGD",   # Tioga Downs, NY
+    "MEA": "MEA",   # Meadowlands, NJ
+    "M":   "MEA",   # alias TVG Meadowlands
+    "DED": "DED",   # Delta Downs
+    "HOO": "HOO",   # Hoosier Park
+    "WBS": "WBS",   # Woodbine Standardbred (Mohawk Park)
+    "YON": "YON",   # Yonkers Raceway
+    "CHT": "CT",    # Charles Town Races (TVG=CHT, nosotros=CT)
+    "RD":  "BTP",   # Belterra Park (TVG=RD, nosotros=BTP)
+    "CHS": "CHS",   # Harrah's Philadelphia
+    "ABQ": "ALB",   # Albuquerque Downs (TVG=ABQ, nosotros=ALB)
+}
+
+# Tracks que TVG NO cubre en vivo → Equibase/OTB como fuente de resultado
+TVG_SIN_COBERTURA: set[str] = {
+    # Tracks originales
+    "ARP",  # Arapahoe Park
+    "CMR",  # Camarero (Puerto Rico)
+    "SGH",  # Saratoga Harness (TVG usa STG pero sin resultados útiles)
+    "LS",   # Lone Star Park
+    "CML",  # Century Mile (Canadá)
+    # Grandes pistas thoroughbred — confirmado NO aparecen en la API pública de TVG
+    "BEL",  # Belmont at the Big A
+    "GP",   # Gulfstream Park
+    "CD",   # Churchill Downs
+    "LRL",  # Laurel Park
+    "MTH",  # Monmouth Park
+    "SAR",  # Saratoga (thoroughbred)
+    "AQU",  # Aqueduct
+    "KEE",  # Keeneland
+    "SA",   # Santa Anita
+    "DMR",  # Del Mar
+    "TAM",  # Tampa Bay Downs
+    "CBY",  # Canterbury Park
+    "HAW",  # Hawthorne Race Course
+    "FG",   # Fair Grounds
+    "PRM",  # Prairie Meadows
+    "EMD",  # Emerald Downs
+    "LRC",  # Los Alamitos Race Course
+    "WO",   # Woodbine (thoroughbred; WBS=standardbred sí está en TVG)
+    "CNL",  # Colonial Downs
+    "ALB",  # Albuquerque Downs
+    "LAD",  # Louisiana Downs
+    "RET",  # Retama Park
+    "FMT",  # Fairmount Park (TVG tiene mapeo FP→FMT pero no devuelve datos)
+    "PGR",  # Plainridge Park (TVG tiene mapeo PRC→PGR pero no devuelve datos)
+    "POC",  # Pocono Downs
+    "FE",   # Fort Erie
+    "FNO",  # Fonner Park
+    "ZIA",  # Zia Park
+    "TUP",  # Turf Paradise
+    "SUN",  # Sunland Park
+    "RUI",  # Ruidoso Downs
+}
+
+# ── Estado global ─────────────────────────────────────────────────────────────
+
+# Carreras ya procesadas en esta sesión (id_carrera DB)
+_ya_procesadas: set[int] = set()
+_lock = threading.Lock()
+
+# Status TVG más reciente: track_code -> set(numero_carrera) en RO/IC
+_tvg_ro: dict[str, set] = {}
+
+# Disponibilidad TVG: timestamp del último poll exitoso
+_tvg_ultimo_ok: float = 0.0
+
+def _tvg_esta_caido() -> bool:
+    """True si TVG no responde hace más de 60 segundos."""
+    import time as _t
+    return _tvg_ultimo_ok > 0 and (_t.monotonic() - _tvg_ultimo_ok) > 60
+
+# Tracks ya intentados cargar hoy (para no re-scrapear si HRN no tiene datos)
+_scrape_intentado: set[str] = set()
+
+# ── Helpers DB ───────────────────────────────────────────────────────────────
+
+def _get_conn():
+    conn = sqlite3.connect(DB_NAME, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    _init_pagos_table(conn)
+    return conn
+
+
+def _scrape_track_hoy(codigo: str, fecha: str):
+    """
+    Si TVG muestra un track activo que no está en DB hoy, lo scrapea de HRN.
+    Solo se intenta una vez por track por día (_scrape_intentado).
+    """
+    with _lock:
+        if codigo in _scrape_intentado:
+            return
+        _scrape_intentado.add(codigo)
+
+    log.info("[LAZY] %s activo en TVG pero sin entries en DB — cargando desde HRN...", codigo)
+    try:
+        import orquestador as orq
+        conn = sqlite3.connect(DB_NAME, timeout=15)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        orq.init_db(conn)
+
+        hip = conn.execute("SELECT id, nombre FROM hipodromos WHERE codigo=?", (codigo,)).fetchone()
+        if not hip:
+            log.warning("[LAZY] %s no en hipodromos DB", codigo)
+            conn.close()
+            return
+
+        carreras = equibase.get_entries(fecha, codigo)
+        if not carreras and codigo in harness.NUESTRO_A_USTA:
+            log.info("[LAZY] HRN sin entries de %s, probando USTA harness...", codigo)
+            carreras = harness.get_entries(fecha, codigo)
+        if not carreras:
+            log.info("[LAZY] Sin entries de %s para %s en ninguna fuente", codigo, fecha)
+            conn.close()
+            return
+
+        id_hip = hip["id"]
+        n_carreras = n_caballos = 0
+        for car in carreras:
+            id_car = orq._upsert_carrera(
+                conn, id_hip, fecha,
+                car.get("numero_carrera", 0),
+                car.get("hora", ""),
+                car.get("distancia", ""),
+                car.get("superficie", ""),
+            )
+            for cab in car.get("caballos", []):
+                orq._upsert_participante(conn, id_car, cab)
+                n_caballos += 1
+            n_carreras += 1
+        conn.commit()
+        conn.close()
+        log.info("[LAZY] %s: %d carreras / %d caballos cargados", codigo, n_carreras, n_caballos)
+    except Exception as exc:
+        log.warning("[LAZY] Error scrapeando %s: %s", codigo, exc)
+
+
+def _carreras_pendientes_hoy(conn, fecha: str) -> list:
+    """Carreras de hoy sin resultado todavía, ordenadas por hora."""
+    ahora_utc = datetime.now(timezone.utc)
+    rows = conn.execute("""
+        SELECT c.id, h.codigo, h.nombre, c.numero, c.hora
+          FROM carreras c
+          JOIN hipodromos h ON c.id_hipodromo = h.id
+         WHERE c.fecha = ?
+           AND c.id NOT IN (SELECT id_carrera FROM pagos_carrera WHERE ganador_num != '')
+         ORDER BY c.hora
+    """, (fecha,)).fetchall()
+    resultado = []
+    for r in rows:
+        hora_str = r["hora"] or "00:00"
+        hora_dt_utc = _hora_track_a_utc(fecha, hora_str, r["codigo"])
+        # Solo carreras que ya deberían haber terminado (>= hora real del track)
+        if hora_dt_utc is not None and hora_dt_utc <= ahora_utc:
+            resultado.append(dict(r))
+    return resultado
+
+
+def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
+                      resultados_cache: dict) -> bool:
+    """Busca resultado de una carrera y lo guarda. Devuelve True si fue nuevo."""
+    # Guardia: no guardar resultados para carreras que aún no han corrido.
+    # Equibase a veces retorna datos de reuniones anteriores con fecha de hoy.
+    hora_row = conn.execute("SELECT hora FROM carreras WHERE id=?", (id_car,)).fetchone()
+    if hora_row:
+        hora_str = (hora_row["hora"] if isinstance(hora_row, dict) else hora_row[0]) or "00:00"
+        hora_dt_utc = _hora_track_a_utc(fecha, hora_str, codigo)
+        if hora_dt_utc is not None and hora_dt_utc > datetime.now(timezone.utc):
+            return False  # Carrera aún no ha corrido (hora real del track) — ignorar resultados anticipados
+
+    with _lock:
+        ya_procesada = id_car in _ya_procesadas
+
+    if ya_procesada:
+        # Resultado ya guardado, pero puede haber tickets emitidos después o con
+        # carrera_id stale → llamar _actualizar_tickets con el resultado en DB.
+        pago = conn.execute(
+            "SELECT * FROM pagos_carrera WHERE id_carrera = ?", (id_car,)
+        ).fetchone()
+        if pago:
+            res_cached = {
+                "ganador_num":    pago["ganador_num"],
+                "segundo_num":    pago["segundo_num"],
+                "tercero_num":    pago["tercero_num"],
+                "cuarto_num":     pago["cuarto_num"],
+                "pago_win":       pago["pago_win"],
+                "pago_place":     pago["pago_place"],
+                "pago_show":      pago["pago_show"],
+                "exacta_nums":    pago["exacta_nums"],
+                "pago_exacta":    pago["pago_exacta"],
+                "trifecta_nums":  pago["trifecta_nums"],
+                "pago_trifecta":  pago["pago_trifecta"],
+                "superfecta_nums": pago["superfecta_nums"],
+                "pago_superfecta": pago["pago_superfecta"],
+            }
+            n = _actualizar_tickets(conn, id_car, res_cached, codigo, num_car, fecha)
+            if n:
+                log.info("  -> %d ticket(s) pendientes actualizados (resultado ya conocido) %s C%s",
+                         n, codigo, num_car)
+        return False
+
+    if codigo not in resultados_cache:
+        try:
+            resultados_cache[codigo] = equibase.get_results(fecha, codigo)
+            log.debug("[FETCH] %s %s: %d resultados", codigo, fecha, len(resultados_cache[codigo]))
+        except Exception as exc:
+            log.warning("[FETCH] Error %s: %s", codigo, exc)
+            resultados_cache[codigo] = []
+
+    res_list = resultados_cache.get(codigo, [])
+    res = next((r for r in res_list if r["numero_carrera"] == num_car), None)
+    if not res or not res.get("ganador_num"):
+        return False
+
+    if _guardar_pago_carrera(conn, id_car, res):
+        log.info("RESULTADO %s C%s: ganador #%s win=$%.2f",
+                 codigo, num_car, res["ganador_num"], res.get("pago_win", 0))
+
+    n = _actualizar_tickets(conn, id_car, res, codigo, num_car, fecha)
+    if n:
+        log.info("  -> %d ticket(s) actualizados", n)
+
+    with _lock:
+        _ya_procesadas.add(id_car)
+    return True
+
+
+def _resultado_desde_tvg(race: dict) -> dict | None:
+    """
+    Extrae resultado completo desde un objeto race de TVG GraphQL.
+    Incluye Win/Place/Show de runners y Exacta/Trifecta/Superfecta de payoffs.
+    Devuelve None si la carrera no tiene resultado oficial aún.
+    """
+    res_tvg = race.get("results") or {}
+    runners = res_tvg.get("runners") or []
+    if not runners:
+        return None
+
+    ordered = sorted(runners, key=lambda r: r.get("finishPosition") or 99)
+    g1 = next((r for r in ordered if r.get("finishPosition") == 1), None)
+    if not g1 or not g1.get("biNumber"):
+        return None
+
+    def _bi(pos):
+        return next((str(r.get("biNumber", "")) for r in ordered if r.get("finishPosition") == pos), "")
+
+    # Parsear payoffs de exacta/trifecta/superfecta
+    # TVG devuelve: wagerType.code = "EX"/"TRI"/"SFC", selections[0].selection = "4-2"
+    exacta_nums = ""
+    pago_exacta = 0.0
+    trifecta_nums = ""
+    pago_trifecta = 0.0
+    superfecta_nums = ""
+    pago_superfecta = 0.0
+
+    _WAGER_MAP = {
+        "EX":  "exacta",
+        "EXA": "exacta",
+        "TRI": "trifecta",
+        "SFC": "superfecta",
+        "SF":  "superfecta",
+    }
+    for pay in (res_tvg.get("payoffs") or []):
+        wt_code = ((pay.get("wagerType") or {}).get("code") or "").upper()
+        kind = _WAGER_MAP.get(wt_code)
+        if not kind:
+            continue
+        sels = pay.get("selections") or []
+        if not sels:
+            continue
+        # Tomar la primera selección (la ganadora)
+        sel = sels[0]
+        nums = str(sel.get("selection") or "").replace("-", "-")
+        payout = float(sel.get("payoutAmount") or 0)
+        # Normalizar a DIVIDENDO POR $1 apostado: TVG da el pago por 'wagerAmount'
+        # (que varía: exacta $1 o $2, trifecta $0.10/$0.50/$1...). El premio del
+        # cajero es monto*dividendo, así que aquí dejamos el dividendo por $1.
+        base = float(pay.get("wagerAmount") or 0) or 1.0
+        div = payout / base
+        if kind == "exacta" and not exacta_nums:
+            exacta_nums = nums
+            pago_exacta = div
+        elif kind == "trifecta" and not trifecta_nums:
+            trifecta_nums = nums
+            pago_trifecta = div
+        elif kind == "superfecta" and not superfecta_nums:
+            superfecta_nums = nums
+            pago_superfecta = div
+
+    return {
+        "ganador_num":      str(g1.get("biNumber", "")),
+        "ganador_nombre":   g1.get("runnerName", ""),
+        "segundo_num":      _bi(2),
+        "tercero_num":      _bi(3),
+        "cuarto_num":       _bi(4),
+        # Win/Place/Show de TVG vienen POR $2 → dividir entre 2 para dejar el
+        # dividendo por $1 apostado (premio del cajero = monto * dividendo).
+        "pago_win":         float(g1.get("winPayoff")   or 0) / 2.0,
+        "pago_place":       float(g1.get("placePayoff") or 0) / 2.0,
+        "pago_show":        float(g1.get("showPayoff")  or 0) / 2.0,
+        "exacta_nums":      exacta_nums,
+        "pago_exacta":      pago_exacta,
+        "trifecta_nums":    trifecta_nums,
+        "pago_trifecta":    pago_trifecta,
+        "superfecta_nums":  superfecta_nums,
+        "pago_superfecta":  pago_superfecta,
+    }
+
+
+# ── Hilo 1: TVG status en vivo ────────────────────────────────────────────────
+
+def _procesar_scratches_tvg(races: list, fecha: str):
+    """Marca como retirados los runners con scratched=True en TVG (via bettingInterests)."""
+    try:
+        conn = _get_conn()
+        nuevos = 0
+        total_bi = sum(len(rc.get("bettingInterests") or []) for rc in races)
+        log.debug("[SCRATCHES_TVG] %d carreras / %d BIs a revisar", len(races), total_bi)
+        for rc in races:
+            track   = (rc.get("track") or {}).get("code", "")
+            track   = TVG_A_NUESTRO.get(track, track)
+            num_car = rc.get("number")
+            bis     = rc.get("bettingInterests") or []
+            if not track or num_car is None:
+                continue
+            for bi in bis:
+                bi_num = str(bi.get("biNumber") or "")
+                if not bi_num:
+                    continue
+                for rn in (bi.get("runners") or []):
+                    if not rn.get("scratched"):
+                        continue
+                    nombre = rn.get("horseName") or ""
+                    # Buscar participante por numero_caballo = biNumber
+                    row = conn.execute("""
+                        SELECT p.id, p.retirado FROM participantes p
+                          JOIN carreras c ON c.id = p.id_carrera
+                          JOIN hipodromos h ON h.id = c.id_hipodromo
+                         WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
+                           AND p.numero_caballo = ?
+                    """, (track, int(num_car), fecha, bi_num)).fetchone()
+                    if row and not row[1]:
+                        conn.execute("UPDATE participantes SET retirado=1 WHERE id=?", (row[0],))
+                        conn.commit()
+                        log.info("[SCRATCH] %s C%s #%s %s", track, num_car, bi_num, nombre)
+                        nuevos += 1
+        conn.close()
+        if nuevos:
+            log.info("[SCRATCHES] %d nuevos marcados", nuevos)
+    except Exception as exc:
+        log.warning("[SCRATCHES_TVG] %s", exc)
+
+
+def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
+    """
+    Guarda resultado directamente desde TVG (sin esperar Equibase/OTB).
+    TVG devuelve winPayoff/placePayoff/showPayoff inmediatamente cuando status=RO.
+    """
+    try:
+        num_car = int(race.get("number") or 0)
+        if not num_car:
+            return
+        res = _resultado_desde_tvg(race)
+        if not res or not res.get("ganador_num"):
+            return
+
+        conn = _get_conn()
+        row = conn.execute("""
+            SELECT c.id, c.hora FROM carreras c
+              JOIN hipodromos h ON c.id_hipodromo = h.id
+             WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
+        """, (track, num_car, fecha)).fetchone()
+        if not row:
+            conn.close()
+            return
+
+        id_car, hora_str = row[0], row[1]
+
+        # GUARDIA: no escribir resultado si, según el horario programado, la
+        # carrera todavía no debería haber corrido. TVG puede reportar "RO"
+        # erróneamente para una carrera equivocada o repetida en su feed.
+        # Misma guardia que ya existe en _procesar_carrera(), aplicada aquí
+        # también porque esta función escribe directo sin pasar por ella.
+        if hora_str:
+            hora_dt_utc = _hora_track_a_utc(fecha, hora_str, track)
+            if hora_dt_utc is not None and hora_dt_utc > datetime.now(timezone.utc) + timedelta(minutes=2):
+                log.warning(
+                    "[TVG-RO] IGNORADO %s C%s: TVG dice RO pero programada "
+                    "para %s (aún no debería haber corrido)", track, num_car, hora_str)
+                conn.close()
+                return
+
+        id_car = row[0]
+        # TVG es fuente autoritativa — siempre sobreescribe resultado aunque Equibase lo haya
+        # guardado antes (Equibase puede traer datos stale de reuniones anteriores).
+        if _guardar_pago_carrera(conn, id_car, res):
+            log.info("RESULTADO [TVG] %s C%s: ganador #%s win=$%.2f",
+                     track, num_car, res["ganador_num"], res.get("pago_win", 0))
+        else:
+            log.debug("[TVG-inline] %s C%s resultado ya en DB (sin cambio)", track, num_car)
+
+        # (wagerTypes de TVG no se persisten — la tabla mercados se llena desde el orquestador)
+
+        n = _actualizar_tickets(conn, id_car, res, track, num_car, fecha)
+        if n:
+            log.info("  -> %d ticket(s) actualizados [TVG-inline]", n)
+
+        conn.commit()
+        with _lock:
+            _ya_procesadas.add(id_car)
+        conn.close()
+    except Exception as exc:
+        log.warning("[TVG-inline] %s C%s: %s", track, race.get("number"), exc)
+
+
+APP_DIR_ST   = r"C:\Users\ASUS\Desktop\stabletrack"
+SUSP_PATH    = os.path.join(APP_DIR_ST, "carreras_suspendidas.json")   # el MISMO de Stake
+DESC_PATH    = os.path.join(APP_DIR_ST, "estados_desconocidos.log")
+
+# Códigos de TVG que ya sabemos qué significan (comprobados contra el feed en vivo:
+# O=Open, IC=Up Next, SK=Race Off, RO=Race Official).
+_TVG_CONOCIDOS = {"O", "IC", "SK", "RO"}
+_TVG_PALABRAS_SUSP = ("cancel", "abandon", "postpon", "suspend", "called off")
+_tvg_desconocidos = set()
+
+
+def _guardar_suspendida_tvg(track, num):
+    """Anota la carrera como suspendida en el archivo COMPARTIDO con Stake y
+    TwinSpires, para que la app la trate igual venga de donde venga: reembolso.
+
+    La clave lleva el prefijo "cod:" porque acá solo tenemos el CÓDIGO de la pista
+    (GP, FRT…), no su nombre. Stake y TwinSpires guardan el nombre normalizado, y
+    la app los casa por subcadena: un código de dos o tres letras metido en esa
+    bolsa podría casar con la pista equivocada y reembolsar una carrera que no era.
+    Con el prefijo, la app lo compara EXACTO contra el código y no hay forma de
+    confundirse."""
+    idk = f"cod:{str(track).upper()}|{num}"
+    try:
+        d = {}
+        if os.path.exists(SUSP_PATH):
+            with open(SUSP_PATH, encoding="utf-8") as f:
+                d = json.load(f) or {}
+        if idk in d:
+            return
+        d[idk] = time.time()
+        tmp = SUSP_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, SUSP_PATH)
+        log.info("  [SUSPENDIDA] TVG %s carrera %s", track, num)
+    except Exception:
+        pass
+
+
+def _clasificar_estado_tvg(track, num, codigo, nombre):
+    """Decide si un estado de TVG que no es RO ni SK significa 'suspendida'.
+
+    Se mira el NOMBRE legible, no el código: TVG no publica la lista de códigos y
+    el nombre ("Canceled", "Abandoned"…) es mucho más estable que una letra.
+    """
+    if any(p in str(nombre or "").lower() for p in _TVG_PALABRAS_SUSP):
+        _guardar_suspendida_tvg(track, num)
+        return
+    if codigo in _TVG_CONOCIDOS or not codigo:
+        return
+    clave = f"{codigo}|{nombre}"
+    if clave in _tvg_desconocidos:
+        return
+    _tvg_desconocidos.add(clave)
+    try:
+        with open(DESC_PATH, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\ttvg\t{track}\t"
+                    f"carrera {num}\tcodigo={codigo!r}\tnombre={nombre!r}\n")
+    except Exception:
+        pass
+    log.warning("  [ESTADO NUEVO] TVG %s c%s: codigo=%r nombre=%r", track, num, codigo, nombre)
+
+
+def _hilo_tvg_status():
+    """
+    Consulta TVG cada 10 seg.
+    - RO  → extrae resultado directamente de TVG (sin Equibase); también dispara fetch de Equibase como respaldo
+    - SK  → Race Off (carrera arrancó); dispara fetch inmediato para cuando haya resultado
+    - IC  → acumulado en nuevo_ro para seguimiento
+    - Scratches → procesados inline desde bettingInterests
+    """
+    global _tvg_ro
+    session = requests.Session()
+    session.headers.update(TVG_HDR)
+    prev_ro:  dict[str, set] = {}
+    prev_sk:  dict[str, set] = {}   # Race Off: carreras que arrancaron
+
+    while True:
+        _latido()   # heartbeat: si este hilo se cuelga, la app reinicia el daemon
+        try:
+            r = session.post(TVG_GQL, json={"query": TVG_STATUS_Q}, timeout=8)
+            if r.status_code == 200:
+                global _tvg_ultimo_ok
+                _tvg_ultimo_ok = time.monotonic()
+                races = (r.json().get("data") or {}).get("races") or []
+                nuevo_ro: dict[str, set] = {}
+                nuevo_sk: dict[str, set] = {}
+                fecha = _hoy_bogota()
+
+                tracks_en_db_hoy: set[str] | None = None  # lazy init
+
+                for rc in races:
+                    _stt  = rc.get("status") or {}
+                    st    = _stt.get("code", "")
+                    track = (rc.get("track") or {}).get("code", "")
+                    track = TVG_A_NUESTRO.get(track, track)
+                    num   = rc.get("number")
+                    if not track or num is None:
+                        continue
+
+                    if st == "RO":
+                        nuevo_ro.setdefault(track, set()).add(int(num))
+                    elif st == "SK":
+                        # SK = "Race Off" — carrera arrancó, resultado pendiente
+                        nuevo_sk.setdefault(track, set()).add(int(num))
+                    else:
+                        # Suspendida / cancelada / aplazada. TVG no documenta el
+                        # código que usa para eso, así que se reconoce por el NOMBRE
+                        # legible (viene en el mismo campo: "Open", "Race Off",
+                        # "Race Official"…). Lo que no encaje en nada conocido queda
+                        # anotado, para tratarlo con certeza la próxima vez.
+                        _clasificar_estado_tvg(track, int(num), st, _stt.get("name", ""))
+
+                    # Lazy-load entries si track activo sin datos hoy
+                    if track and track in LISTA_HIPODROMOS and track not in _scrape_intentado:
+                        if tracks_en_db_hoy is None:
+                            try:
+                                _c = _get_conn()
+                                tracks_en_db_hoy = {
+                                    r2[0] for r2 in _c.execute(
+                                        "SELECT DISTINCT h.codigo FROM carreras c "
+                                        "JOIN hipodromos h ON h.id=c.id_hipodromo WHERE c.fecha=?",
+                                        (fecha,)
+                                    ).fetchall()
+                                }
+                                _c.close()
+                            except Exception:
+                                tracks_en_db_hoy = set()
+                        if track not in tracks_en_db_hoy:
+                            threading.Thread(
+                                target=_scrape_track_hoy,
+                                args=(track, fecha),
+                                daemon=True,
+                            ).start()
+
+                # Scratches en tiempo real desde bettingInterests
+                if races:
+                    threading.Thread(
+                        target=_procesar_scratches_tvg,
+                        args=(races, fecha),
+                        daemon=True,
+                    ).start()
+
+                # Carreras que acaban de pasar a RO → resultado disponible en TVG ahora mismo
+                races_by_key: dict[str, dict] = {}
+                for rc in races:
+                    tr_raw = (rc.get("track") or {}).get("code", "")
+                    tr     = TVG_A_NUESTRO.get(tr_raw, tr_raw)
+                    races_by_key[f"{tr}_{rc.get('number')}"] = rc
+
+                for track, nums in nuevo_ro.items():
+                    if track in TVG_SIN_COBERTURA:
+                        continue
+                    prev = prev_ro.get(track, set())
+                    recien_ro = nums - prev
+                    for num in recien_ro:
+                        rc_data = races_by_key.get(f"{track}_{num}")
+                        if rc_data:
+                            # Fuente primaria: resultado inline desde TVG (inmediato)
+                            threading.Thread(
+                                target=_procesar_resultado_tvg_inline,
+                                args=(rc_data, track, fecha),
+                                daemon=True,
+                            ).start()
+                    if recien_ro:
+                        log.info("[TVG-RO] %s carreras %s", track, sorted(recien_ro))
+
+                # Carreras SK nuevas (Race Off) → monitorear para cuando llegue el resultado
+                for track, nums in nuevo_sk.items():
+                    prev = prev_sk.get(track, set())
+                    recien_sk = nums - prev
+                    if recien_sk:
+                        log.info("[TVG-SK] %s carreras %s (Race Off — esperando resultado)",
+                                 track, sorted(recien_sk))
+
+                prev_ro = nuevo_ro
+                prev_sk = nuevo_sk
+                with _lock:
+                    _tvg_ro.clear()
+                    _tvg_ro.update(nuevo_ro)
+
+        except Exception as exc:
+            log.debug("[TVG_STATUS] %s", exc)
+
+        time.sleep(INTERVALO_TVG_STATUS)
+
+
+def _fetch_track_inmediato(track: str, nums_ro: set, fecha: str):
+    """Fetch inmediato de resultados para un track que acaba de tener RO."""
+    try:
+        conn = _get_conn()
+        cache = {}
+        for num in sorted(nums_ro):
+            # Buscar el id_carrera en DB
+            row = conn.execute("""
+                SELECT c.id FROM carreras c
+                  JOIN hipodromos h ON c.id_hipodromo = h.id
+                 WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
+            """, (track, num, fecha)).fetchone()
+            if row:
+                _procesar_carrera(conn, row[0], track, num, fecha, cache)
+        conn.close()
+    except Exception as exc:
+        log.warning("[FETCH_INMEDIATO] %s %s: %s", track, nums_ro, exc)
+
+
+# ── Hilo 2: OTB polling para tracks sin TVG ──────────────────────────────────
+
+def _hilo_otb_poll():
+    """
+    Polling de OTB para resultados.
+    - TVG en línea: solo procesa tracks sin cobertura TVG, cada 20 seg
+    - TVG caído:    procesa TODOS los tracks pendientes, cada 5 seg (modo emergencia)
+    """
+    while True:
+        try:
+            fecha = _hoy_bogota()
+            conn  = _get_conn()
+            pendientes = _carreras_pendientes_hoy(conn, fecha)
+
+            tvg_caido = _tvg_esta_caido()
+            if tvg_caido:
+                # Emergencia: intentar todos los tracks con OTB/Equibase
+                a_procesar = pendientes
+                if a_procesar:
+                    log.info("[OTB_POLL] TVG caído — procesando %d carreras pendientes con OTB/Equibase",
+                             len(a_procesar))
+            else:
+                # Normal: solo tracks sin cobertura TVG
+                a_procesar = [c for c in pendientes if c["codigo"] in TVG_SIN_COBERTURA]
+
+            if a_procesar:
+                cache: dict[str, list] = {}
+                for car in a_procesar:
+                    _procesar_carrera(conn, car["id"], car["codigo"],
+                                      car["numero"], fecha, cache)
+            conn.close()
+        except Exception as exc:
+            log.debug("[OTB_POLL] %s", exc)
+
+        intervalo = 5 if _tvg_esta_caido() else INTERVALO_OTB_POLL
+        time.sleep(intervalo)
+
+
+# ── Hilo 3: Fallback general (tracks no cubiertos por TVG ni OTB) ─────────────
+
+def _resolver_tickets_huerfanos(conn, fecha: str) -> int:
+    """
+    Busca tickets con resultado pendiente cuya carrera ya tiene resultado guardado.
+    Ocurre cuando el ticket fue emitido DESPUÉS de que el resultado ya fue procesado,
+    o cuando el carrera_id del ticket quedó obsoleto (stale) tras un Refrescar.
+    Devuelve total de tickets actualizados.
+    """
+    # Tickets pendientes de hoy
+    pendientes = conn.execute("""
+        SELECT t.id, t.carrera_id, t.hipodromo, t.carrera_nombre, t.fecha
+          FROM tickets t
+         WHERE t.fecha LIKE ?
+           AND t.anulado = 0
+           AND (t.resultado IS NULL OR t.resultado NOT IN ('ganador','perdedor'))
+    """, (f"{fecha}%",)).fetchall()
+
+    if not pendientes:
+        return 0
+
+    total = 0
+    for t in pendientes:
+        carrera_id = t["carrera_id"]
+        # Caso 1: carrera_id válido con resultado en pagos_carrera
+        pago = conn.execute(
+            "SELECT * FROM pagos_carrera WHERE id_carrera = ? AND ganador_num != ''",
+            (carrera_id,)
+        ).fetchone() if carrera_id else None
+
+        if not pago:
+            # Caso 2: carrera_id obsoleto — buscar por nombre de hipodromo + carrera
+            # carrera_nombre tiene formato "#N Carrera N · Superficie"
+            carrera_nombre = t["carrera_nombre"] or ""
+            num_match = None
+            import re as _re
+            m = _re.match(r"#(\d+)\s", carrera_nombre)
+            if m:
+                num_match = int(m.group(1))
+            if num_match and t["hipodromo"]:
+                row_car = conn.execute("""
+                    SELECT c.id FROM carreras c
+                      JOIN hipodromos h ON h.id = c.id_hipodromo
+                     WHERE h.nombre = ? AND c.numero = ? AND c.fecha = ?
+                """, (t["hipodromo"], num_match, fecha)).fetchone()
+                if row_car:
+                    real_id = row_car[0]
+                    pago = conn.execute(
+                        "SELECT * FROM pagos_carrera WHERE id_carrera = ? AND ganador_num != ''",
+                        (real_id,)
+                    ).fetchone()
+                    if pago:
+                        # Corregir carrera_id obsoleto en el ticket
+                        conn.execute("UPDATE tickets SET carrera_id = ? WHERE id = ?",
+                                     (real_id, t["id"]))
+                        conn.commit()
+                        carrera_id = real_id
+
+        if pago:
+            res = {
+                "ganador_num":     pago["ganador_num"],
+                "segundo_num":     pago["segundo_num"],
+                "tercero_num":     pago["tercero_num"],
+                "cuarto_num":      pago.get("cuarto_num", ""),
+                "pago_win":        pago["pago_win"],
+                "pago_place":      pago["pago_place"],
+                "pago_show":       pago["pago_show"],
+                "exacta_nums":     pago["exacta_nums"],
+                "pago_exacta":     pago["pago_exacta"],
+                "trifecta_nums":   pago["trifecta_nums"],
+                "pago_trifecta":   pago["pago_trifecta"],
+                "superfecta_nums": pago["superfecta_nums"],
+                "pago_superfecta": pago["pago_superfecta"],
+            }
+            n = _actualizar_tickets(conn, carrera_id, res)
+            if n:
+                total += n
+                log.info("[HUERFANOS] %d ticket(s) resueltos (carrera_id=%s hip=%s)",
+                         n, carrera_id, t["hipodromo"])
+    return total
+
+
+def _hilo_fallback():
+    """
+    Cada 60 seg procesa carreras pendientes que no fueron capturadas por
+    los hilos anteriores (tracks solo en HRN, retrasos, etc).
+    También resuelve tickets huérfanos: emitidos después de que la carrera ya tenía resultado.
+    Red de seguridad: si una carrera TVG lleva >10 min sin resultado, la busca vía Equibase.
+    """
+    while True:
+        time.sleep(60)
+        try:
+            fecha = _hoy_bogota()
+            conn  = _get_conn()
+
+            pendientes = _carreras_pendientes_hoy(conn, fecha)
+
+            # 1. Tracks sin cobertura TVG → Equibase siempre
+            sin_tvg = [c for c in pendientes if c["codigo"] in TVG_SIN_COBERTURA]
+            if sin_tvg:
+                cache: dict[str, list] = {}
+                for car in sin_tvg:
+                    _procesar_carrera(conn, car["id"], car["codigo"],
+                                      car["numero"], fecha, cache)
+
+            # 2. Red de seguridad: tracks TVG con >10 min de demora también van a Equibase.
+            #    Cubre el caso en que _hilo_tvg_status falló (daemon estuvo caído, excepción, etc.)
+            ahora_utc = datetime.now(timezone.utc)
+            con_tvg_atrasados = []
+            for c in pendientes:
+                if c["codigo"] in TVG_SIN_COBERTURA:
+                    continue
+                hora_str = c.get("hora") or "00:00"
+                hora_dt_utc = _hora_track_a_utc(fecha, hora_str, c["codigo"])
+                if hora_dt_utc is None:
+                    continue
+                if (ahora_utc - hora_dt_utc).total_seconds() > 600:  # >10 min
+                    con_tvg_atrasados.append(c)
+
+            if con_tvg_atrasados:
+                log.info("[FALLBACK] %d carrera(s) TVG con >10 min sin resultado — intentando Equibase",
+                         len(con_tvg_atrasados))
+                cache2: dict[str, list] = {}
+                for car in con_tvg_atrasados:
+                    _procesar_carrera(conn, car["id"], car["codigo"],
+                                      car["numero"], fecha, cache2)
+
+            # 3. Tickets pendientes cuya carrera ya tiene resultado (emitidos tarde o ID stale)
+            _resolver_tickets_huerfanos(conn, fecha)
+
+            conn.close()
+        except Exception as exc:
+            log.warning("[FALLBACK] %s", exc)
+
+
+# ── Hilo 4: Scratches — HRN (fuente principal) + OTB (IND/PRX) ──────────────
+
+def _aplicar_scratch_db(conn, codigo: str, num_car, num_cab: str, nombre: str, fuente: str) -> bool:
+    """Marca un participante como retirado si no lo estaba. Devuelve True si fue nuevo."""
+    try:
+        num_car = int(float(str(num_car)))
+    except Exception:
+        return False
+    if not num_cab:
+        return False
+    row = conn.execute("""
+        SELECT p.id, p.retirado FROM participantes p
+          JOIN carreras c ON c.id = p.id_carrera
+          JOIN hipodromos h ON h.id = c.id_hipodromo
+         WHERE h.codigo=? AND c.numero=? AND c.fecha=?
+           AND p.numero_caballo=?
+    """, (codigo, num_car, _hoy_bogota(), num_cab)).fetchone()
+    if row and not row[1]:
+        conn.execute("UPDATE participantes SET retirado=1 WHERE id=?", (row[0],))
+        conn.commit()
+        log.info("[SCRATCH-%s] %s C%s #%s %s", fuente, codigo, num_car, num_cab, nombre)
+        return True
+    return False
+
+
+def _hilo_scratches():
+    """
+    Scratches cada 180s usando HRN como fuente principal (funciona siempre,
+    independientemente de TVG) y OTB para IND/PRX como complemento.
+
+    Estrategia HRN: llama get_scratches() solo para los tracks que tienen
+    participantes en DB hoy (evita scraping innecesario de 92 tracks).
+    """
+    from scraper_otb import OTB_IDS, _fetch_otb
+    import scraper_equibase as eq
+
+    while True:
+        time.sleep(INTERVALO_SCRATCHES)
+        fecha = _hoy_bogota()
+        nuevos = 0
+
+        # ── 1. HRN: tracks con entries en DB hoy ─────────────────────────────
+        try:
+            conn = _get_conn()
+            tracks_hoy = [r[0] for r in conn.execute("""
+                SELECT DISTINCT h.codigo FROM carreras c
+                  JOIN hipodromos h ON h.id = c.id_hipodromo
+                 WHERE c.fecha = ?
+            """, (fecha,)).fetchall()]
+            conn.close()
+
+            if tracks_hoy:
+                log.debug("[SCRATCHES-HRN] revisando %d tracks", len(tracks_hoy))
+                # get_scratches() internamente escanea entries de HRN
+                scratches = eq.get_scratches(fecha)
+                if scratches:
+                    conn = _get_conn()
+                    for s in scratches:
+                        cod     = s.get("codigo_hipodromo", "")
+                        num_car = s.get("numero_carrera")
+                        num_cab = str(s.get("numero_caballo") or "")
+                        nombre  = s.get("nombre_caballo", "")
+                        if cod and num_car and num_cab:
+                            if _aplicar_scratch_db(conn, cod, num_car, num_cab, nombre, "HRN"):
+                                nuevos += 1
+                    conn.close()
+                log.debug("[SCRATCHES-HRN] %d scratches en HRN, %d nuevos en DB", len(scratches), nuevos)
+        except Exception as exc:
+            log.warning("[SCRATCHES-HRN] %s", exc)
+
+        # ── 2. OTB: IND y PRX (HRN no siempre los tiene) ────────────────────
+        try:
+            conn = _get_conn()
+            for cod in TVG_SIN_COBERTURA:
+                otb_id = OTB_IDS.get(cod)
+                if not otb_id:
+                    continue
+                try:
+                    events = _fetch_otb(otb_id, fecha) or []
+                except Exception:
+                    continue
+                for ev in events:
+                    num_car = ev.get("eventNo") or 0
+                    runners = ev.get("entries") or ev.get("runners") or []
+                    for rr in runners:
+                        if not (rr.get("scratched") or rr.get("isScratched")):
+                            continue
+                        num_cab = str(rr.get("programNumber") or rr.get("saddleClothNumber") or "")
+                        nombre  = rr.get("horseName") or ""
+                        if _aplicar_scratch_db(conn, cod, num_car, num_cab, nombre, "OTB"):
+                            nuevos += 1
+            conn.close()
+        except Exception as exc:
+            log.warning("[SCRATCHES-OTB] %s", exc)
+
+        if nuevos:
+            log.info("[SCRATCHES] %d nuevos marcados en total", nuevos)
+
+
+# ── Hilo 5: Tickets pendientes de días anteriores ────────────────────────────
+
+HORAS_TIMEOUT_TICKET = 48   # ticket pendiente >48 h sin resultado → perdedor automático
+
+
+def _hilo_pasados():
+    """
+    Cada 5 min resuelve tickets pendientes de fechas anteriores.
+    Cubre 4 casos:
+      A) Ticket con carrera_id válido → intenta buscar resultado en equibase/TVG.
+      B) Ticket con carrera_id que ya no existe en DB → busca por nombre+numero.
+      C) Ticket de hipódromo que nunca estará en nuestro sistema → marca perdedor.
+      D) Ticket con >48 h sin resultado (fuente de datos no disponible) → marca perdedor.
+    """
+    while True:
+        time.sleep(INTERVALO_PASADOS)
+        try:
+            conn = _get_conn()
+            hoy  = _hoy_bogota()
+
+            # Todos los tickets pendientes de días anteriores
+            # NOTA: NULL NOT IN (...) es falsy en SQLite → usar IS NULL explícito
+            tickets_pend = conn.execute("""
+                SELECT t.id, t.hipodromo, t.carrera_nombre, t.carrera_id,
+                       date(t.fecha) as fecha_t
+                  FROM tickets t
+                 WHERE t.anulado = 0 AND t.cobrado = 0
+                   AND (t.resultado IS NULL OR t.resultado = '' OR t.resultado = 'pendiente')
+                   AND date(t.fecha) < ?
+                   AND date(t.fecha) >= date(?, '-14 days')
+                 ORDER BY t.fecha
+            """, (hoy, hoy)).fetchall()
+
+            if not tickets_pend:
+                conn.close()
+                continue
+
+            log.info("[PASADOS] %d ticket(s) pendientes de dias anteriores", len(tickets_pend))
+
+            # Hipódromos válidos en nuestra DB
+            hipodromos_validos = {r[0] for r in conn.execute(
+                "SELECT nombre FROM hipodromos"
+            ).fetchall()}
+
+            fechas_procesadas: set[str] = set()
+            cache: dict[str, list] = {}
+
+            ahora_dt = _ahora_bogota()
+
+            for tk in tickets_pend:
+                tk_id      = tk["id"]
+                hip_nombre = tk["hipodromo"]
+                car_nombre = tk["carrera_nombre"]   # "#4 Stakes" o "#1 Carrera 1 · Harness"
+                car_id     = tk["carrera_id"]
+                fecha_t    = tk["fecha_t"]
+
+                # Caso D: timeout — ticket pendiente más de HORAS_TIMEOUT_TICKET horas
+                try:
+                    fecha_dt = datetime.strptime(fecha_t, "%Y-%m-%d")
+                    horas_pendiente = (ahora_dt - fecha_dt).total_seconds() / 3600
+                except Exception:
+                    horas_pendiente = 0
+                if horas_pendiente >= HORAS_TIMEOUT_TICKET:
+                    log.info("[PASADOS] Ticket #%d — %s %s — lleva %.0fh sin resultado → perdedor (timeout)",
+                             tk_id, hip_nombre, car_nombre, horas_pendiente)
+                    conn.execute("UPDATE tickets SET resultado='perdedor' WHERE id=?", (tk_id,))
+                    conn.commit()
+                    continue
+
+                # Caso C: hipódromo no está en nuestro sistema (pista internacional eliminada)
+                if hip_nombre not in hipodromos_validos:
+                    log.info("[PASADOS] Ticket #%d — hipódromo '%s' no está en el sistema → perdedor",
+                             tk_id, hip_nombre)
+                    conn.execute(
+                        "UPDATE tickets SET resultado='perdedor' WHERE id=?", (tk_id,)
+                    )
+                    conn.commit()
+                    continue
+
+                # Caso B: carrera_id no existe en DB (ID stale de DB reseteada)
+                car_existe = False
+                if car_id:
+                    car_existe = bool(conn.execute(
+                        "SELECT 1 FROM carreras WHERE id=?", (car_id,)
+                    ).fetchone())
+
+                if car_id and not car_existe:
+                    # Intentar encontrar la carrera por nombre de hipódromo + número
+                    import re as _re
+                    m = _re.match(r"#(\d+)", car_nombre or "")
+                    num_car = int(m.group(1)) if m else None
+                    if num_car:
+                        nueva_car = conn.execute("""
+                            SELECT c.id, h.codigo FROM carreras c
+                              JOIN hipodromos h ON h.id=c.id_hipodromo
+                             WHERE h.nombre=? AND c.numero=? AND c.fecha=?
+                        """, (hip_nombre, num_car, fecha_t)).fetchone()
+                        if nueva_car:
+                            log.info("[PASADOS] Ticket #%d — reparando carrera_id %d→%d",
+                                     tk_id, car_id, nueva_car[0])
+                            conn.execute(
+                                "UPDATE tickets SET carrera_id=? WHERE id=?",
+                                (nueva_car[0], tk_id)
+                            )
+                            conn.commit()
+                            car_id = nueva_car[0]
+                            car_existe = True
+                        else:
+                            # No se puede encontrar la carrera → perdedor
+                            log.info("[PASADOS] Ticket #%d — carrera_id=%d no existe y no hay alternativa → perdedor",
+                                     tk_id, car_id)
+                            conn.execute(
+                                "UPDATE tickets SET resultado='perdedor' WHERE id=?", (tk_id,)
+                            )
+                            conn.commit()
+                            continue
+
+                # Caso A: intentar procesar carrera normal si aún no lo hemos hecho
+                if car_existe and fecha_t not in fechas_procesadas:
+                    fechas_procesadas.add(fecha_t)
+                    rows = conn.execute("""
+                        SELECT c.id, h.codigo, c.numero FROM carreras c
+                          JOIN hipodromos h ON c.id_hipodromo = h.id
+                         WHERE c.fecha = ?
+                         ORDER BY h.codigo, c.numero
+                    """, (fecha_t,)).fetchall()
+                    for row in rows:
+                        _procesar_carrera(conn, row[0], row[1], row[2], fecha_t, cache)
+
+            conn.close()
+        except Exception as exc:
+            log.warning("[PASADOS] %s", exc)
+
+
+# ── Hilo 6: Recarga automática a las 10 AM y 2 PM ───────────────────────────
+
+_recargas_hechas: set[str] = set()  # "YYYY-MM-DD_HH" para no repetir
+
+def _hilo_recarga():
+    """
+    A las 10:00 y 14:00 de cada día vuelve a correr el orquestador completo.
+    Cada hora entre 14:00-23:00 actualiza horas de carreras de harness (USTA da
+    'Off Time' real solo después de que la carrera corre, no al inicio del día).
+    """
+    while True:
+        time.sleep(60)
+        try:
+            ahora = _ahora_bogota()
+            hora  = ahora.hour
+            hoy   = _ahora_bogota().date().isoformat()
+
+            # Recarga completa 10:00 y 14:00
+            if hora in (10, 14):
+                clave = f"{hoy}_{hora}"
+                if clave not in _recargas_hechas:
+                    _recargas_hechas.add(clave)
+                    log.info("[RECARGA] Lanzando carga diaria adicional (hora=%d)...", hora)
+                    import orquestador as orq
+                    try:
+                        res = orq.carga_diaria()
+                        log.info("[RECARGA] Completada: %d carreras / %d caballos",
+                                 res.get("carreras", 0), res.get("caballos", 0))
+                    except Exception as exc:
+                        log.warning("[RECARGA] Error en carga_diaria: %s", exc)
+
+            # Actualizar horas de harness cada hora entre 15:00-23:00
+            # USTA actualiza las "Off Time" reales conforme corren las carreras
+            elif 15 <= hora <= 23:
+                clave = f"{hoy}_harness_{hora}"
+                if clave not in _recargas_hechas:
+                    _recargas_hechas.add(clave)
+                    log.info("[RECARGA] Actualizando horas de harness (hora=%d)...", hora)
+                    try:
+                        _actualizar_horas_harness(hoy)
+                    except Exception as exc:
+                        log.warning("[RECARGA] Error actualizando harness: %s", exc)
+
+        except Exception as exc:
+            log.debug("[RECARGA] %s", exc)
+
+
+def _actualizar_horas_harness(fecha: str):
+    """Re-scrapea las horas de carreras de harness y actualiza la DB sin tocar caballos."""
+    import scraper_harness as h
+    import orquestador as orq
+    conn = sqlite3.connect(DB_NAME, timeout=15)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.row_factory = sqlite3.Row
+    actualizados = 0
+    for codigo in h.NUESTRO_A_USTA:
+        carreras = h.get_entries(fecha, codigo)
+        if not carreras:
+            continue
+        hip = conn.execute("SELECT id FROM hipodromos WHERE codigo=?", (codigo,)).fetchone()
+        if not hip:
+            continue
+        for car in carreras:
+            hora_nueva = car.get("hora", "")
+            if not hora_nueva:
+                continue
+            conn.execute(
+                "UPDATE carreras SET hora=? WHERE id_hipodromo=? AND fecha=? AND numero=?",
+                (hora_nueva, hip["id"], fecha, car["numero_carrera"])
+            )
+            actualizados += 1
+        conn.commit()
+    conn.close()
+    log.info("[RECARGA] Horas harness actualizadas: %d carreras", actualizados)
+
+
+# ── Hilo 7: Multi-fuente (Racing Post + Oddschecker) ─────────────────────────
+
+def _norm_pista_multi(nombre: str) -> str:
+    if not nombre:
+        return ""
+    s = nombre.lower()
+    s = s.replace(" ", "").replace("-", "").replace("'", "")
+    for a, b in [("á","a"),("é","e"),("í","i"),("ó","o"),("ú","u"),("ñ","n")]:
+        s = s.replace(a, b)
+    return s
+
+def _carreras_candidatas_multi_fuente(conn, fecha: str, ventana_segundos: int = 300) -> list:
+    """Carreras de hoy dentro de la ventana de cierre (default 5 min)."""
+    ahora_utc = datetime.now(timezone.utc)
+    rows = conn.execute("""
+        SELECT c.id, h.codigo, h.nombre, c.numero, c.hora
+          FROM carreras c
+          JOIN hipodromos h ON h.id = c.id_hipodromo
+         WHERE c.fecha = ?
+           AND c.id NOT IN (SELECT id_carrera FROM pagos_carrera WHERE ganador_num != '')
+    """, (fecha,)).fetchall()
+    candidatos = []
+    for r in rows:
+        hora_str = r["hora"] or "00:00"
+        hora_dt_utc = _hora_track_a_utc(fecha, hora_str, r["codigo"])
+        if hora_dt_utc is None:
+            continue
+        diff = (hora_dt_utc - ahora_utc).total_seconds()
+        if 0 <= diff <= ventana_segundos:
+            candidatos.append(dict(r))
+    return candidatos
+
+
+def _escribir_multi_fuente(pistas_dict: dict):
+    try:
+        data = {"ts": _time.time(), "pistas": pistas_dict}
+        with open(MULTI_FUENTE_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    except Exception as e:
+        log.warning("[MULTI_FUENTE] Error escribiendo: %s", e)
+
+
+def _hilo_multi_fuente():
+    """Cada 5 seg consulta RP/OC para carreras próximas a cerrar y escribe multi_fuente_off.json."""
+    import scraper_racingpost as rp
+    import scraper_oddschecker as oc
+
+    while True:
+        try:
+            fecha = _hoy_bogota()
+            conn = _get_conn()
+            candidatos = _carreras_candidatas_multi_fuente(conn, fecha, ventana_segundos=300)
+            conn.close()
+
+            if not candidatos:
+                time.sleep(5)
+                continue
+
+            cambios: dict[str, dict[str, str]] = {}
+            for c in candidatos:
+                codigo = c.get("codigo", "")
+                numero = c.get("numero", 0)
+                nombre = c.get("nombre", "")
+                if not codigo or not numero:
+                    continue
+
+                hora_str = c.get("hora") or "18:05"
+                try:
+                    cerrada_rp = rp.get_race_status(codigo, numero, fecha)
+                except Exception:
+                    cerrada_rp = None
+                try:
+                    cerrada_oc = oc.get_race_status(codigo, numero, fecha, hora_str)
+                except Exception:
+                    cerrada_oc = None
+
+                if cerrada_rp or cerrada_oc:
+                    norm = _norm_pista_multi(nombre or codigo)
+                    pistas = cambios.setdefault(norm, {})
+                    pistas[str(numero)] = "Closed"
+
+            if cambios:
+                _escribir_multi_fuente(cambios)
+                log.info("[MULTI-FUENTE] Actualizado: %d pistas, %d carreras cerradas",
+                         len(cambios), sum(len(v) for v in cambios.values()))
+        except Exception as exc:
+            log.debug("[MULTI-FUENTE] %s", exc)
+
+        time.sleep(5)
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    log.info("=" * 60)
+    log.info("Daemon de resultados iniciado")
+    log.info("  TVG status poll:  cada %ds", INTERVALO_TVG_STATUS)
+    log.info("  OTB poll:         cada %ds (tracks: %s)", INTERVALO_OTB_POLL, sorted(TVG_SIN_COBERTURA))
+    log.info("  Fallback:         cada 60s")
+    log.info("  Scratches:        cada %ds", INTERVALO_SCRATCHES)
+    log.info("  Recarga:          a las 10:00 y 14:00")
+    log.info("  Multi-fuente:     cada 5s (Racing Post + Oddschecker)")
+    log.info("=" * 60)
+
+    # Pre-cargar carreras ya procesadas para no re-procesar al arrancar
+    try:
+        conn0 = _get_conn()
+        ya = conn0.execute(
+            "SELECT id_carrera FROM pagos_carrera WHERE ganador_num != ''"
+        ).fetchall()
+        with _lock:
+            _ya_procesadas.update(r[0] for r in ya)
+        conn0.close()
+        log.info("Cargadas %d carreras ya procesadas", len(_ya_procesadas))
+    except Exception as e:
+        log.warning("No se pudo pre-cargar procesadas: %s", e)
+
+    # Carga inicial: si no hay datos de hoy en la DB, cargarlos antes de arrancar hilos
+    try:
+        conn0b = _get_conn()
+        hoy_str = _hoy_bogota()
+        n_hoy = conn0b.execute(
+            "SELECT COUNT(*) FROM carreras WHERE fecha=?", (hoy_str,)
+        ).fetchone()[0]
+        conn0b.close()
+        if n_hoy == 0:
+            log.info("[ARRANQUE] No hay datos para %s — lanzando carga diaria inicial...", hoy_str)
+            import orquestador as orq
+            try:
+                res = orq.carga_diaria(hoy_str)
+                log.info("[ARRANQUE] Carga inicial completada: %s carreras / %s caballos",
+                         res.get("carreras", 0), res.get("caballos", 0))
+            except Exception as exc:
+                log.warning("[ARRANQUE] Error en carga inicial: %s", exc)
+        else:
+            log.info("[ARRANQUE] DB tiene %d carreras para hoy (%s) — omitiendo carga inicial",
+                     n_hoy, hoy_str)
+    except Exception as exc:
+        log.warning("[ARRANQUE] Error verificando datos de hoy: %s", exc)
+
+    _HILOS_DEF = [
+        ("tvg-status", _hilo_tvg_status),
+        ("otb-poll",   _hilo_otb_poll),
+        ("fallback",   _hilo_fallback),
+        ("scratches",  _hilo_scratches),
+        ("pasados",    _hilo_pasados),
+        ("recarga",    _hilo_recarga),
+        ("multi-fuente", _hilo_multi_fuente),
+    ]
+
+    def _new_hilo(nombre, fn):
+        h = threading.Thread(target=fn, daemon=True, name=nombre)
+        h.start()
+        return h
+
+    hilos = {nombre: _new_hilo(nombre, fn) for nombre, fn in _HILOS_DEF}
+    for nombre in hilos:
+        log.info("Hilo iniciado: %s", nombre)
+
+    log.info("Todos los hilos activos. Ctrl+C para detener.")
+    _hilos_fn = dict(_HILOS_DEF)
+    try:
+        while True:
+            time.sleep(30)
+            activos = 0
+            for nombre, h in list(hilos.items()):
+                if h.is_alive():
+                    activos += 1
+                else:
+                    log.warning("Hilo '%s' muerto — reiniciando...", nombre)
+                    hilos[nombre] = _new_hilo(nombre, _hilos_fn[nombre])
+            log.debug("Heartbeat — %d/%d hilos activos, %d carreras procesadas",
+                      activos, len(hilos), len(_ya_procesadas))
+    except KeyboardInterrupt:
+        log.info("Daemon detenido por usuario.")
