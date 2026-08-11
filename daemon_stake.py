@@ -195,6 +195,12 @@ def _crear_driver(visible: bool):
     opts.add_argument("--window-size=1200,860")
     if not visible:
         opts.add_argument("--window-position=-3200,-3200")  # fuera de pantalla
+    else:
+        # EN PANTALLA, y dicho explícitamente. Sin esta línea Chrome reusaba la
+        # posición que quedó guardada en el perfil de las corridas ocultas
+        # (-3200,-3200): la ventana del login abría fuera de la pantalla, donde no
+        # se puede ni agarrar ni maximizar, y era imposible iniciar sesión.
+        opts.add_argument("--window-position=80,60")
     # CRÍTICO para ventana oculta: sin esto Chrome throttlea el JS al creerse en 2º plano.
     opts.add_argument("--disable-renderer-backgrounding")
     opts.add_argument("--disable-backgrounding-occluded-windows")
@@ -216,6 +222,16 @@ def _crear_driver(visible: bool):
         _kw["version_main"] = _major
     drv = uc.Chrome(**_kw)
     drv.set_script_timeout(30)
+    if visible:
+        # Cinturón y tirantes: además del argumento de arranque, se la trae a
+        # pantalla y se maximiza ya creada. Chrome a veces restaura la geometría
+        # del perfil por encima del argumento, y esta ventana existe para que una
+        # persona la use — tiene que quedar a la vista y agarrable.
+        try:
+            drv.set_window_position(80, 60)
+            drv.maximize_window()
+        except Exception:
+            pass
     return drv
 
 
@@ -298,6 +314,33 @@ def _merge_escribir(path, nuevos, ttl):
 
 
 PISTAS_PATH = os.path.join(APP_DIR, "stake_pistas.json")   # qué pistas cubre Stake
+ESPERA_PATH = os.path.join(APP_DIR, "stake_esperando_login.json")
+
+
+def _latir():
+    """Escribe el latido de salud. Se llama tras cada lectura buena Y mientras se
+    espera el login: si no, el vigilante de la app mata el daemon justo cuando hay
+    que iniciar sesión, y no se sale nunca de ahí."""
+    try:
+        with open(HB_PATH, "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except Exception:
+        pass
+
+
+def _esperando_login(si_o_no):
+    """Avisa a la app que hay una ventana de Stake esperando que alguien pase
+    Cloudflare o inicie sesión. Sin esto el daemon lo decía por consola, y corre
+    con pythonw (sin consola): el mensaje no lo leía nadie y la ventana podía
+    quedarse ahí días, como pasó desde el 8 de agosto."""
+    try:
+        if si_o_no:
+            with open(ESPERA_PATH, "w", encoding="utf-8") as f:
+                json.dump({"ts": time.time()}, f)
+        elif os.path.exists(ESPERA_PATH):
+            os.remove(ESPERA_PATH)
+    except Exception:
+        pass
 
 
 def _escribir_pistas(estados):
@@ -391,9 +434,20 @@ def main():
             if not listo:
                 if _hay_carreras(drv):
                     listo = True
+                    _esperando_login(False)
                     _ocultar_chrome()
                     print("¡Carreras visibles! Chrome OCULTO, corriendo en 2º plano.")
                 else:
+                    # LATIR TAMBIÉN MIENTRAS SE ESPERA EL LOGIN.
+                    #
+                    # Antes el latido solo se escribía después de una lectura buena.
+                    # Mientras el daemon esperaba a que alguien pasara Cloudflare o
+                    # iniciara sesión, se quedaba sin latir; el vigilante de la app
+                    # lo daba por colgado a los 90 segundos y lo mataba; al relanzar,
+                    # Chrome volvía a empezar de cero. Un círculo del que no se salía
+                    # nunca: era imposible alcanzar a iniciar sesión.
+                    _latir()
+                    _esperando_login(True)
                     time.sleep(3)
                     continue
 
@@ -414,11 +468,7 @@ def main():
             n_off, n_susp = _escribir(estados)
             # Heartbeat SIEMPRE (aunque no haya carreras cerradas ahora): así el
             # watchdog de la app sabe que el daemon está sano y no lo reinicia en vano.
-            try:
-                with open(HB_PATH, "w", encoding="utf-8") as f:
-                    f.write(str(time.time()))
-            except Exception:
-                pass
+            _latir()
             if n_off or n_susp:
                 print(f"[{time.strftime('%H:%M:%S')}] {n_off} Closed · {n_susp} Abandoned", flush=True)
             time.sleep(INTERVALO)
