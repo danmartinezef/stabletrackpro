@@ -449,21 +449,22 @@ CAMPOS_CLIENTE = [
 ]
 
 
-def campos_cliente(rol):
-    """La misma ficha para los dos perfiles; lo único que cambia es el porcentaje.
+def campos_cliente(rol, cliente=None):
+    """La misma ficha para todos; lo único que cambia es si el % se puede escribir.
 
-    · Superadmin: NO hay campo de porcentaje. Su comisión es fija y el cliente que
-      él crea es directo suyo, así que paga exactamente esa fija.
-    · Vendedor: escribe SOLO SU GANANCIA por encima de la fija. Nunca el total —
-      si escribiera el total podría dejarlo por debajo del fijo y hacer desaparecer
-      la comisión de StableTrack.
+    El porcentaje se pacta POR CLIENTE dentro de la banda 0,40–0,80. El Superadmin
+    lo cambia cuando quiera; un Admin solo puede ponerlo la PRIMERA vez (ver
+    puede_cambiar_pct). A quien no puede tocarlo, el campo no se le pinta: mejor
+    que no esté a que esté y el guardado lo rechace.
     """
     campos = list(CAMPOS_CLIENTE)
-    if rol != "superadmin":
-        # Etiqueta corta a propósito: la larga "…por encima de la fija" no cabía en la
-        # columna y se veía cortada ("…ncia (%) por encima…").
-        campos.insert(8, ("Tu ganancia extra (%)",
-                          "margen", "0", "numero"))   # después de Email
+    if puede_cambiar_pct(rol, cliente):
+        actual = (cliente or {}).get("porcentaje")
+        campos.insert(8, (f"% que paga ({PCT_CLIENTE_MIN:.2f}–{PCT_CLIENTE_MAX:.2f})",
+                          "porcentaje",
+                          f"{float(actual):.2f}".replace(".", ",") if actual
+                          else f"{PCT_STABLETRACK_DEFAULT:.2f}".replace(".", ","),
+                          "numero"))   # después de Email
     return campos
 
 
@@ -548,22 +549,17 @@ def leer_campos_cliente(vs, rol):
             d["num_cajas"] = int(d.get("num_cajas") or 3)
     except ValueError:
         return None, "Los números de locales y cajeros deben ser números."
-    try:
-        if rol == "superadmin":
-            # NO se devuelve `porcentaje`. El superadmin y el admin no lo escriben:
-            # su comisión es fija y el margen de arriba es del vendedor.
-            #
-            # Antes acá se ponía el fijo por defecto cuando el formulario no traía
-            # el campo. Al EDITAR un cliente de un vendedor eso le pisaba el total
-            # (0,60 %) con el fijo (0,45 %) y le borraba el margen al vendedor sin
-            # que nadie lo hubiera tocado. Quien crea el cliente pasa el porcentaje
-            # aparte; quien lo edita, no lo toca.
-            d.pop("porcentaje", None)
-        else:
-            # El vendedor solo escribe su margen: el fijo se suma acá.
-            d["porcentaje"] = pct_total_desde_margen(d.pop("margen", 0))
-    except ValueError:
-        return None, "El porcentaje debe ser un número."
+    # El porcentaje SOLO se toca si el formulario lo trajo. Si el campo no se
+    # pintó (porque este rol no puede cambiarlo), no se manda nada y el valor
+    # guardado queda intacto: poner un valor por defecto acá es lo que antes
+    # pisaba el porcentaje pactado de un cliente al editarle cualquier otra cosa.
+    if "porcentaje" in d:
+        ok, valor, motivo = pct_cliente_valido(d.get("porcentaje"))
+        if not ok:
+            return None, motivo
+        d["porcentaje"] = valor
+        if rol == "admin":
+            d["pct_fijado"] = 1      # el Admin ya lo pactó: no lo cambia de nuevo
     _d = d.get("dia_cobro", "")
     d["dia_cobro"] = DIAS_SEMANA.index(_d) if _d in DIAS_SEMANA else -1
     return d, ""
@@ -1786,7 +1782,7 @@ def actualizar_cliente(cliente_id, **campos):
     permitidos = {"usuario", "password", "nombre_negocio", "porcentaje", "nombre",
                   "apellido", "pais", "num_locales", "num_cajas", "contacto",
                   "referido_por", "referido_pct", "telefono", "email",
-                  "medios_pago", "notas", "dia_cobro"}
+                  "medios_pago", "notas", "dia_cobro", "pct_fijado"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
     if not sets:
         return True, ""
@@ -19717,26 +19713,29 @@ class SuperAdminApp:
         dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
         tk.Label(dlg, text="NUEVO CLIENTE", bg=COLOR_AZUL, fg="white",
                  font=self.f_tit, pady=8).pack(fill="x")
-        tk.Label(dlg, text=f"Paga la comisión fija de {pct_stabletrack():.2f}%. "
-                 "Si más adelante le asignas un vendedor, ese vendedor le suma su ganancia.",
+        _rol_pct = "admin" if self.es_admin else "superadmin"
+        tk.Label(dlg, text=(f"El % que paga se pacta con él, entre {PCT_CLIENTE_MIN:.2f}% y "
+                            f"{PCT_CLIENTE_MAX:.2f}%."
+                            + ("  Ojo: como Admin lo pactas UNA SOLA VEZ; después queda fijo."
+                               if self.es_admin else "")),
                  bg="#0F172A", fg="#94A3B8", font=self.f_norm, wraplength=560,
                  justify="left").pack(fill="x", padx=24, pady=(8, 0))
         frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=12); frm.pack()
-        campos = campos_cliente("superadmin")
+        campos = campos_cliente(_rol_pct)
         vars_ = _pintar_campos_cliente(frm, campos)
         lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm)
         lbl_e.pack()
 
         def _crear():
-            datos, err = leer_campos_cliente(vars_, "superadmin")
+            datos, err = leer_campos_cliente(vars_, _rol_pct)
             if err:
                 lbl_e.configure(text=err); return
             nloc = int(datos.get("num_locales", 1) or 1)
             # Los cajeros son por local; el código de activación arranca con un default
             # (ajustable luego con «🔑 Código y dispositivos» o al crear cada local).
             ncaj = int(datos.get("num_cajas") or 3)
-            # El cliente que crea el superadmin es directo suyo: paga el fijo.
-            pct = pct_stabletrack()
+            # El % pactado en la ficha. Si por lo que sea no vino, el de siempre.
+            pct = datos.get("porcentaje") or pct_stabletrack()
             cid = crear_cliente(
                 datos["usuario"], datos["password"], datos.get("nombre_negocio", ""), pct,
                 nombre=datos.get("nombre", ""), apellido=datos.get("apellido", ""),
@@ -19750,6 +19749,9 @@ class SuperAdminApp:
             # al final (cuenta para el tope de los primeros 10 con reparto 66,66%).
             if self.es_admin:
                 asignar_cliente_a_admin(cid, self.actor_id)
+                # Queda constancia de que el Admin ya pactó el %: de acá en adelante,
+                # para él es fijo. El Superadmin lo sigue pudiendo cambiar.
+                actualizar_cliente(cid, pct_fijado=1)
             # El cliente nace con su Local Principal, que trae su propio código (POR
             # LOCAL). Ya no hay código por-cliente: el dueño activa su cuenta con el
             # código del PRIMER local; los demás locales aparecen luego con el suyo.
@@ -19901,15 +19903,19 @@ class SuperAdminApp:
         frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=12); frm.pack()
         # Los cajeros son POR LOCAL (se definen al crear cada local); "Recomendado por"
         # se quitó por no usarse. Por eso ya no están en esta ficha.
-        # NO se pide el porcentaje: la comisión de StableTrack es fija y el margen
-        # de arriba es del vendedor (se edita desde SU pantalla). Tenerlo acá dejaba
-        # que el superadmin o el admin le borraran el margen al vendedor sin querer.
-        # Tampoco el número de locales: se cuenta solo cada vez que se agrega uno.
+        # El número de locales no se pide: se cuenta solo cada vez que se agrega uno.
+        _rol_pct = "admin" if self.es_admin else "superadmin"
+        _puede_pct = puede_cambiar_pct(_rol_pct, cli)
         campos = [
             ("Nombre del local:", "nombre_negocio"), ("Nombre:", "nombre"),
             ("Apellido:", "apellido"), ("País:", "pais"),
             ("Contacto:", "contacto"), ("Usuario:", "usuario"),
         ]
+        # El % pactado: el Superadmin lo cambia siempre; el Admin, solo si todavía
+        # no lo fijó. A quien no puede, ni se le pinta el campo.
+        if _puede_pct:
+            campos.append((f"% que paga ({PCT_CLIENTE_MIN:.2f}–{PCT_CLIENTE_MAX:.2f}):",
+                           "porcentaje"))
         vs = {}
         for i, (lbl, key) in enumerate(campos):
             tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
@@ -19932,6 +19938,13 @@ class SuperAdminApp:
                     pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip())
             except ValueError:
                 lbl_e.configure(text="Revisa los campos numéricos"); return
+            if _puede_pct:
+                ok_p, valor, motivo = pct_cliente_valido(vs["porcentaje"].get())
+                if not ok_p:
+                    lbl_e.configure(text=motivo); return
+                campos_ok["porcentaje"] = valor
+                if self.es_admin:
+                    campos_ok["pct_fijado"] = 1   # el Admin ya lo pactó
             ok, msg = actualizar_cliente(cliente_id, **campos_ok)
             if not ok:
                 lbl_e.configure(text=msg); return
