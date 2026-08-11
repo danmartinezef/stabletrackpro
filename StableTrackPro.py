@@ -6795,6 +6795,72 @@ def _ts_estado(codigo_track: str, numero_carrera: int):
     return (_ts_estados.get(norm) or {}).get(str(numero_carrera))
 
 
+# ── Hipódromos que NO salen en Stake ─────────────────────────────────────────
+# Stake es la señal más rápida, pero no cubre todas las pistas. En las que no
+# cubre, el cierre depende de TwinSpires, que llega un poco más tarde, y algunas
+# carreras quedaban abiertas después de arrancar. Para ESAS —y solo esas— hay un
+# tope: pasados unos minutos de la hora pautada, se cierra sin esperar a nadie.
+TOPE_SIN_STAKE_MIN    = 3      # cierra a los 3 min de la hora pautada
+REABRIR_SIN_STAKE_MIN = 4      # y si al minuto siguiente TwinSpires la sigue
+                               # viendo abierta, es que está retrasada: se reabre
+STAKE_PISTAS_PATH = os.path.join(_DIR, "stake_pistas.json")   # pistas que ve Stake
+_STAKE_PISTAS_TTL = 900        # 15 min: pasado eso el dato ya no es de fiar
+
+_sin_stake_cache = {"ts": 0.0, "manual": frozenset(), "stake": None}
+
+
+def _pistas_que_ve_stake():
+    """Nombres normalizados de las pistas que Stake está mostrando hoy, o None si
+    el dato no existe o está viejo (Stake caído, daemon trabado, etc.)."""
+    try:
+        edad = _time_mod.time() - os.path.getmtime(STAKE_PISTAS_PATH)
+        if edad > _STAKE_PISTAS_TTL:
+            return None
+        with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
+            d = json.load(f) or {}
+        pistas = d.get("pistas") or []
+        return {_norm_pista(p) for p in pistas if p} or None
+    except Exception:
+        return None
+
+
+def _pista_sin_stake(codigo_track: str) -> bool:
+    """True si a esta pista hay que aplicarle el tope, porque Stake no la cubre.
+
+    Manda la lista que escribe el dueño en Configuración (`pistas_sin_stake`), que
+    es un hecho estable y que él conoce. Si además Stake está reportando FRESCO qué
+    pistas ve, se completa sola con las que no aparecen ahí.
+
+    Si Stake está caído no se adivina: fuera de la lista manual, se responde False
+    y el tope no se aplica. Cerrar de más por una suposición le cierra la taquilla
+    al cliente antes de tiempo; cerrar de menos solo repite el problema de hoy, que
+    es molesto pero no le quita plata a nadie.
+    """
+    if not codigo_track:
+        return False
+    ahora = _time_mod.monotonic()
+    if ahora - _sin_stake_cache["ts"] > 10:
+        try:
+            manual = _cargar_config().get("pistas_sin_stake") or []
+        except Exception:
+            manual = []
+        _sin_stake_cache["manual"] = frozenset(
+            str(x).strip().upper() for x in manual if str(x).strip())
+        _sin_stake_cache["stake"] = _pistas_que_ve_stake()
+        _sin_stake_cache["ts"] = ahora
+    if str(codigo_track).strip().upper() in _sin_stake_cache["manual"]:
+        return True
+    ve = _sin_stake_cache["stake"]
+    if ve is None:
+        return False                      # sin dato fiable: no se adivina
+    nombre = next((h.get("nombre", "") for h in HIPODROMOS
+                   if h.get("codigo") == codigo_track), "")
+    nn = _norm_pista(nombre)
+    if not nn:
+        return False
+    return not any(nn in p or p in nn for p in ve)
+
+
 def _esta_corriendo(codigo_track: str, numero_carrera: int) -> bool:
     """CORRIENDO en vivo: TwinSpires marca 'Off' cuando la carrera arranca (tote
     real, ~3s). 'Closed' = ya terminó (resultados) → NO corriendo. Si TwinSpires
@@ -7362,6 +7428,34 @@ def estado_carrera(carrera):
             _cierre_log[key] = {"fuente": "twinspires", "tiempo": ahora, "codigo": codigo, "numero": numero}
             _registrar_cierre(key, "twinspires", codigo, numero, carrera.get("cierre"), ahora)
             carrera["cierre"] = ahora
+            return "finished"
+
+    # 1.5 TOPE de 3 minutos — SOLO en los hipódromos que no salen en Stake.
+    #
+    #     Ahí el cierre depende de TwinSpires, que llega más tarde, y alguna carrera
+    #     quedaba abierta después de arrancar. Pasados 3 minutos de la hora pautada
+    #     se cierra sin esperar a nadie. Si TwinSpires la cierra antes, gana ella:
+    #     este bloque va DESPUÉS del suyo y ni se llega a mirar.
+    #
+    #     Y la carrera puede VOLVER A ABRIRSE. Por eso este cierre NO se anota en
+    #     `_cierre_log`: lo que entra ahí es definitivo (arriba se respeta "la
+    #     primera fuente"), y una carrera demorada por lluvia quedaría cerrada toda
+    #     la tarde. Al no anotarse, cada vuelta se decide de nuevo.
+    #
+    #     Para reabrir no alcanza con que nadie diga nada: hace falta que TwinSpires
+    #     diga EXPLÍCITAMENTE "Open". Una carrera que arrancó no vuelve a "Open"
+    #     nunca; una demorada sí sigue así. Si TwinSpires no tiene el dato, se
+    #     queda cerrada — el silencio no es prueba de que no arrancó.
+    if (codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
+        pautada = carrera["cierre"]
+        if ahora >= pautada + timedelta(minutes=TOPE_SIN_STAKE_MIN):
+            demorada = (ahora >= pautada + timedelta(minutes=REABRIR_SIN_STAKE_MIN)
+                        and _ts_estado(codigo, numero) == "Open")
+            if demorada:
+                carrera["_demorada"] = True     # para poder avisarlo en pantalla
+                return "open"
+            carrera["_demorada"] = False
+            carrera["_cerrada_por_tope"] = True
             return "finished"
 
     # 1. TVG: fuente de respaldo (SK/RO, ~21s tarde).
