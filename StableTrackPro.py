@@ -6827,14 +6827,20 @@ def _pistas_que_ve_stake():
 def _pista_sin_stake(codigo_track: str) -> bool:
     """True si a esta pista hay que aplicarle el tope, porque Stake no la cubre.
 
-    Manda la lista que escribe el dueño en Configuración (`pistas_sin_stake`), que
-    es un hecho estable y que él conoce. Si además Stake está reportando FRESCO qué
-    pistas ve, se completa sola con las que no aparecen ahí.
+    Se decide SOLO: se mira lo que Stake está mostrando hoy y, si la pista no está,
+    se le aplica el tope. Una lista de nombres escrita a mano no sirve como regla:
+    muchos hipódromos son por temporada, así que la pista que hoy no aparece puede
+    estar el mes que viene —y al revés—, y la lista quedaría vieja sin que nadie se
+    entere.
 
-    Si Stake está caído no se adivina: fuera de la lista manual, se responde False
-    y el tope no se aplica. Cerrar de más por una suposición le cierra la taquilla
-    al cliente antes de tiempo; cerrar de menos solo repite el problema de hoy, que
-    es molesto pero no le quita plata a nadie.
+    `pistas_sin_stake` en Configuración queda solo como FORZADO manual, para el
+    caso puntual en que el dueño sepa algo que la lectura no ve. No hace falta
+    mantenerla.
+
+    Si Stake no está reportando (caído, o su lector trabado) no se adivina: se
+    responde False y el tope no se aplica en ningún lado. Cerrar de más por una
+    suposición le cierra la taquilla al cliente antes de tiempo; cerrar de menos
+    solo repite el problema viejo, que molesta pero no le quita plata a nadie.
     """
     if not codigo_track:
         return False
@@ -6849,7 +6855,7 @@ def _pista_sin_stake(codigo_track: str) -> bool:
         _sin_stake_cache["stake"] = _pistas_que_ve_stake()
         _sin_stake_cache["ts"] = ahora
     if str(codigo_track).strip().upper() in _sin_stake_cache["manual"]:
-        return True
+        return True                       # forzado a mano: gana siempre
     ve = _sin_stake_cache["stake"]
     if ve is None:
         return False                      # sin dato fiable: no se adivina
@@ -10207,7 +10213,7 @@ class TicketManagerMixin:
         if r == "suspendida":     return "SUSPENDIDA", COLOR_NARANJA
         if r == "ganador":        return "PENDIENTE", COLOR_AMBAR
         if r == "perdedor":       return "PERDEDOR",  COLOR_ROJO
-        if r == "vencido":        return "VENCIDO",   self.T["texto_sec"]
+        if r == "vencido":        return "NO RECLAMADO", self.T["texto_sec"]
         return "ABIERTO", self.T["texto_sec"]
 
     # ═════════════════════════════════════════════════════════════════════════
@@ -11334,9 +11340,9 @@ class DataManagerMixin:
                     and not ticket.get("cobrado")):
                 self.lbl_res_cobrar.configure(text="")
                 self.var_pin_cobrar.set("")
-                _mb.showinfo("Ticket vencido",
+                _mb.showinfo("Ticket no reclamado a tiempo",
                              f"Ticket {ticket['codigo']}: pasaron más de {horas_cobro} horas "
-                             f"desde su emisión.\nEl plazo de cobro venció — no se paga.")
+                             f"desde su emisión.\nEl plazo de cobro venció — no se paga; queda para el local.")
                 return
         except Exception:
             pass
@@ -11546,7 +11552,7 @@ class DataManagerMixin:
                  font=self.f_normal).pack(side="left")
         self._var_hist_estado = tk.StringVar(value="Todos")
         estados_hist = ["Todos", "Abierto", "Pendiente", "Cobrado", "Perdedor",
-                        "Reembolso", "Suspendida", "Vencido", "Anulado"]
+                        "Reembolso", "Suspendida", "No reclamado", "Anulado"]
         cb_estado_hist = ttk.Combobox(f_rng, textvariable=self._var_hist_estado,
                                       values=estados_hist, state="readonly",
                                       width=11, font=self.f_normal)
@@ -11890,7 +11896,7 @@ class DataManagerMixin:
         elif estado == "Suspendida":
             tickets = [t for t in tickets
                        if t.get("resultado") == "suspendida" and not t["anulado"]]
-        elif estado == "Vencido":
+        elif estado == "No reclamado":
             tickets = [t for t in tickets
                        if t.get("resultado") == "vencido" and not t["anulado"]]
         elif estado == "Anulado":
@@ -16017,7 +16023,7 @@ class DueñoApp:
         if r == "suspendida":     return "SUSPENDIDA", COLOR_NARANJA
         if r == "ganador":        return "PENDIENTE", COLOR_AMBAR
         if r == "perdedor":       return "PERDEDOR",  COLOR_ROJO
-        if r == "vencido":        return "VENCIDO",   self.T["texto_sec"]
+        if r == "vencido":        return "NO RECLAMADO", self.T["texto_sec"]
         return "ABIERTO", self.T["texto_sec"]
 
     def _abrir_modal_detalle(self, ticket):
@@ -16543,7 +16549,7 @@ class DueñoApp:
                  font=self.f_normal).pack(side="left", padx=(0, 4))
         estado_var = StringVar(value="Todos")
         estados = ["Todos", "Abierto", "Pendiente", "Cobrado", "Perdedor",
-                   "Reembolso", "Suspendida", "Vencido", "Anulado"]
+                   "Reembolso", "Suspendida", "No reclamado", "Anulado"]
         cb_estado = ttk.Combobox(row2, textvariable=estado_var, values=estados,
                                  state="readonly", width=12, font=self.f_normal)
         cb_estado.pack(side="left", padx=4)
@@ -16738,7 +16744,7 @@ class DueñoApp:
                     continue
                 elif estado_f == "Suspendida" and not (not t["anulado"] and t.get("resultado") == "suspendida"):
                     continue
-                elif estado_f == "Vencido" and not (not t["anulado"] and t.get("resultado") == "vencido"):
+                elif estado_f == "No reclamado" and not (not t["anulado"] and t.get("resultado") == "vencido"):
                     continue
                 elif estado_f == "Anulado" and not t["anulado"]:
                     continue
@@ -18568,7 +18574,7 @@ class SuperAdminApp:
         tk.Label(row2, text="Estado:", bg="#0F172A", fg="#94A3B8", font=self.f_norm).pack(side="left", padx=(0, 4))
         v_estado = tk.StringVar(value="Todos")
         estados = ["Todos", "Abierto", "Pendiente", "Cobrado", "Perdedor",
-                   "Reembolso", "Suspendida", "Vencido", "Anulado"]
+                   "Reembolso", "Suspendida", "No reclamado", "Anulado"]
         ttk.Combobox(row2, textvariable=v_estado, values=estados, state="readonly",
                      width=12, font=self.f_norm).pack(side="left", padx=4)
 
@@ -18679,7 +18685,7 @@ class SuperAdminApp:
                     "perdedor": ("PERDEDOR", "perdedor"),
                     "reembolso": ("REEMBOLSO", "reembolso"),
                     "suspendida": ("SUSPENDIDA", "suspendida"),
-                    "vencido": ("VENCIDO", "vencido")}.get(res, ("ABIERTO", "abierto"))
+                    "vencido": ("NO RECLAMADO", "vencido")}.get(res, ("ABIERTO", "abierto"))
 
         def _cargar(*a):
             for it in tree.get_children():
