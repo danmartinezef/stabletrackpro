@@ -1753,21 +1753,37 @@ async function abrirDetalleCliente(cid, alTerminar) {
       ${campoHtml("ed-contacto", "Teléfono / contacto", c.contacto)}
       ${campoHtml("ed-email", "Email", c.email)}
       ${campoDiaHtml("ed-dia_cobro", c.dia_cobro)}
+      ${c.pct_editable
+        // type="text" con teclado decimal, NO type="number": un campo numérico
+        // descarta la coma, así que escribir "0,68" dejaba el valor VACÍO y el
+        // guardado se rechazaba sin que se entendiera por qué. Acá se escribe con
+        // coma, que es como se escribe un porcentaje.
+        ? `<div class="campo"><label>% que paga (${pct(c.pct_min)}–${pct(c.pct_max)})</label>
+             <input type="text" inputmode="decimal" id="ed-porcentaje"
+                    value="${pct(c.porcentaje)}"></div>`
+        // Si este perfil no lo puede cambiar, se MUESTRA pero no se edita. Un
+        // Admin que ya lo pactó tiene que poder verlo; lo que no puede es moverlo.
+        : `<div class="card-sub" style="margin:8px 0">% que paga:
+             <b>${pct(c.porcentaje)}%</b> — ya pactado, solo el Superadmin lo cambia.</div>`}
       ${campoHtml("ed-medios_pago", "Medios de pago", c.medios_pago)}
       ${campoHtml("ed-notas", "Notas", c.notas)}
       <button class="btn btn-verde" id="ed-guardar">Guardar cambios</button></div>`;
     document.getElementById("ed-guardar").addEventListener("click", async () => {
       const v = (id) => document.getElementById(id).value.trim();
       try {
+        const cuerpo = {
+          nombre_negocio: v("ed-nombre_negocio"), nombre: v("ed-nombre"),
+          apellido: v("ed-apellido"), pais: v("ed-pais"),
+          contacto: v("ed-contacto"), email: v("ed-email"),
+          dia_cobro: Number(v("ed-dia_cobro")),
+          medios_pago: v("ed-medios_pago"), notas: v("ed-notas"),
+        };
+        // El % solo se manda si este perfil lo puede tocar. Mandarlo siempre es lo
+        // que antes pisaba el valor pactado al editar cualquier otra cosa.
+        if (c.pct_editable) cuerpo.porcentaje = Number(v("ed-porcentaje").replace(",", "."));
         await api(rutaRol(`clientes/${cid}`), {
           method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nombre_negocio: v("ed-nombre_negocio"), nombre: v("ed-nombre"),
-            apellido: v("ed-apellido"), pais: v("ed-pais"),
-            contacto: v("ed-contacto"), email: v("ed-email"),
-            dia_cobro: Number(v("ed-dia_cobro")),
-            medios_pago: v("ed-medios_pago"), notas: v("ed-notas"),
-          }),
+          body: JSON.stringify(cuerpo),
         });
         alert("Datos actualizados.");
         volver();

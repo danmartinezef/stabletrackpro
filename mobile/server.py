@@ -1733,6 +1733,9 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
     # Quién lo lleva hoy. Faltaba, y por eso la pantalla de transferir decía
     # "Hoy lo lleva —" en vez del nombre: el dato nunca llegaba.
     out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
+    out["pct_editable"] = core.puede_cambiar_pct("superadmin", cli)
+    out["pct_min"] = core.PCT_CLIENTE_MIN
+    out["pct_max"] = core.PCT_CLIENTE_MAX
     return out
 
 
@@ -1764,9 +1767,9 @@ class ClienteCrearIn(BaseModel):
     nombre: str = ""
     apellido: str = ""
     pais: str = ""
-    # El porcentaje NO se pide: es el fijo de StableTrack. Un cliente que crea el
-    # superadmin es directo suyo y paga el fijo; si después se le asigna un vendedor,
-    # ese vendedor le suma su margen desde su propia pantalla.
+    # El % que paga se pacta con el cliente, dentro de la banda del nucleo. Si no
+    # viene, se usa el de siempre.
+    porcentaje: Optional[float] = None
     num_locales: int = 1
     num_cajas: int = 1
     dia_cobro: int = -1          # 0=lunes … 6=domingo, -1 = sin día fijo
@@ -1784,8 +1787,11 @@ def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
         raise HTTPException(400, "Usuario y contraseña son obligatorios.")
     if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
         raise HTTPException(400, "Ese usuario está reservado.")
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(),
-                             core.pct_stabletrack(),
+    _ok, _pct, _mot = core.pct_cliente_valido(
+        datos.porcentaje if datos.porcentaje is not None else core.pct_stabletrack())
+    if not _ok:
+        raise HTTPException(400, _mot)
+    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), _pct,
                              nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
                              pais=datos.pais.strip(), num_locales=datos.num_locales,
                              num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
@@ -1809,16 +1815,40 @@ class ClienteEditarIn(BaseModel):
     apellido: Optional[str] = None
     pais: Optional[str] = None
     dia_cobro: Optional[int] = None
-    # Sin `porcentaje`: la comisión de StableTrack es fija y no se edita desde
-    # ninguna pantalla. Dejarla editable acá borraba el valor bueno sin querer.
+    # El % pactado con el cliente. Solo se toca si viene: si la pantalla no lo
+    # manda, el valor guardado queda intacto. Mandar un valor por defecto es lo que
+    # antes le pisaba el porcentaje al cliente al editarle cualquier otra cosa.
+    porcentaje: Optional[float] = None
     email: Optional[str] = None
     contacto: Optional[str] = None
     password: Optional[str] = None
 
 
+def _aplicar_pct(cid, campos, rol):
+    """Valida el % pactado y comprueba quién puede tocarlo. Devuelve los campos
+    listos para guardar, o levanta el error con el motivo.
+
+    Las dos reglas (la banda y el permiso) viven en el núcleo, así que el teléfono
+    y la computadora no pueden aceptar cosas distintas."""
+    if "porcentaje" not in campos:
+        return campos
+    cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
+    if not core.puede_cambiar_pct(rol, cli):
+        raise HTTPException(403, "Ya pactaste el porcentaje de este cliente. "
+                                 "Solo el Superadmin puede cambiarlo.")
+    ok, valor, motivo = core.pct_cliente_valido(campos["porcentaje"])
+    if not ok:
+        raise HTTPException(400, motivo)
+    campos["porcentaje"] = valor
+    if rol == "admin":
+        campos["pct_fijado"] = 1        # el Admin ya lo pactó: no lo cambia de nuevo
+    return campos
+
+
 @app.put("/api/superadmin/clientes/{cid}")
 def sa_editar_cliente(cid: int, datos: ClienteEditarIn, u: dict = Depends(solo_superadmin)):
     campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    campos = _aplicar_pct(cid, campos, "superadmin")
     ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
     if not ok:
         raise HTTPException(400, mot or "No se pudo actualizar.")
@@ -2364,8 +2394,11 @@ def admin_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_admin)):
         raise HTTPException(400, "Usuario y contraseña son obligatorios.")
     if usr.upper() in (core.SUPER_ADMIN["usuario"], "DUEÑO"):
         raise HTTPException(400, "Ese usuario está reservado.")
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(),
-                             core.pct_stabletrack(),
+    _ok, _pct, _mot = core.pct_cliente_valido(
+        datos.porcentaje if datos.porcentaje is not None else core.pct_stabletrack())
+    if not _ok:
+        raise HTTPException(400, _mot)
+    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), _pct,
                              nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
                              pais=datos.pais.strip(), num_locales=datos.num_locales,
                              num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
@@ -2373,7 +2406,9 @@ def admin_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_admin)):
     if cid is None:
         raise HTTPException(400, "Ese usuario ya existe.")
     core.asignar_cliente_a_admin(cid, aid)
-    core.actualizar_cliente(cid, email=datos.email.strip(),
+    # Queda constancia de que el Admin ya pactó el %: de acá en adelante, para él
+    # es fijo. El Superadmin lo sigue pudiendo cambiar.
+    core.actualizar_cliente(cid, email=datos.email.strip(), pct_fijado=1,
                             medios_pago=datos.medios_pago.strip(), notas=datos.notas.strip())
     core.crear_local(cid, "Local Principal", datos.num_cajas)
     return {"ok": True, "id": cid}
@@ -2389,6 +2424,10 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
     out["num_locales"] = len(core.listar_locales(cid))   # contado, no escrito a mano
     out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
+    # Para un ADMIN: solo si todavía no lo pactó.
+    out["pct_editable"] = core.puede_cambiar_pct("admin", cli)
+    out["pct_min"] = core.PCT_CLIENTE_MIN
+    out["pct_max"] = core.PCT_CLIENTE_MAX
     return out
 
 
@@ -2396,6 +2435,7 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
 def admin_editar_cliente(cid: int, datos: ClienteEditarIn, u: dict = Depends(solo_admin)):
     _cliente_en_cartera_admin(u["admin_id"], cid)
     campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
+    campos = _aplicar_pct(cid, campos, "admin")
     ok, mot = core.actualizar_cliente(cid, **campos) if campos else (True, "")
     if not ok:
         raise HTTPException(400, mot or "No se pudo actualizar.")
