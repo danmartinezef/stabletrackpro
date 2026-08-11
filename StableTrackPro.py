@@ -10239,8 +10239,16 @@ class TicketManagerMixin:
         self.var_num_caballo.set("")
         self.var_monto.set("")
 
+        # Si la carrera volvió a abrirse por demora, se DICE. Sin esto el cajero ve
+        # una carrera que se cerró y al rato está abierta otra vez, y lo natural es
+        # pensar que el programa falló — cuando en realidad la carrera está
+        # retrasada y la fuente sigue reportándola abierta.
+        _aviso = ""
+        if carrera.get("_demorada"):
+            _aviso = "   ⏱ RETRASADA — volvió a abrirse"
         self.lbl_carrera_titulo.configure(
-            text=f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}  ·  {carrera['hora']}")
+            text=(f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}"
+                  f"  ·  {carrera['hora']}{_aviso}"))
 
         # Si el tipo actual no está disponible en la nueva carrera, cambiar al primero disponible
         disponibles = set(carrera.get("tipos_disponibles", TIPOS_APUESTA))
