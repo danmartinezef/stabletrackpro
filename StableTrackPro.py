@@ -10206,11 +10206,19 @@ class TicketManagerMixin:
 
     # --- _estado_ticket_display ---
     def _estado_ticket_display(self, ticket):
-        if ticket["anulado"]:     return "ANULADO",   self.T["texto_sec"]
-        if ticket.get("cobrado"): return "COBRADO",   COLOR_AZUL
         r = ticket.get("resultado", "pendiente")
-        if r == "reembolso":      return "REEMBOLSO", COLOR_NARANJA
-        if r == "suspendida":     return "SUSPENDIDA", COLOR_NARANJA
+        if ticket["anulado"]:     return "ANULADO",   self.T["texto_sec"]
+        # Un reembolso ya atendido NO es un COBRO: el cajero no pago un premio, le
+        # devolvio la apuesta. Llamarlos igual borraba la diferencia justo donde hace
+        # falta verla, al cuadrar la caja.
+        if ticket.get("cobrado"):
+            if r in ("reembolso", "suspendida"):
+                return "REEMBOLSADO", COLOR_AZUL
+            return "COBRADO",   COLOR_AZUL
+        # Sin cobrar: la plata TODAVIA esta en la caja y hay que devolverla. Antes
+        # decia "REEMBOLSO" a secas y se leia como que ya se habia hecho.
+        if r == "reembolso":      return "POR REEMBOLSAR", COLOR_NARANJA
+        if r == "suspendida":     return "POR REEMBOLSAR", COLOR_NARANJA
         if r == "ganador":        return "PENDIENTE", COLOR_AMBAR
         if r == "perdedor":       return "PERDEDOR",  COLOR_ROJO
         if r == "vencido":        return "NO RECLAMADO", self.T["texto_sec"]
@@ -16016,11 +16024,19 @@ class DueñoApp:
             messagebox.showerror("Error", f"No se pudo generar el PDF: {e}", parent=self.root)
 
     def _estado_ticket_display(self, ticket):
-        if ticket["anulado"]:     return "ANULADO",   self.T["texto_sec"]
-        if ticket.get("cobrado"): return "COBRADO",   COLOR_AZUL
         r = ticket.get("resultado", "pendiente")
-        if r == "reembolso":      return "REEMBOLSO", COLOR_NARANJA
-        if r == "suspendida":     return "SUSPENDIDA", COLOR_NARANJA
+        if ticket["anulado"]:     return "ANULADO",   self.T["texto_sec"]
+        # Un reembolso ya atendido NO es un COBRO: el cajero no pago un premio, le
+        # devolvio la apuesta. Llamarlos igual borraba la diferencia justo donde hace
+        # falta verla, al cuadrar la caja.
+        if ticket.get("cobrado"):
+            if r in ("reembolso", "suspendida"):
+                return "REEMBOLSADO", COLOR_AZUL
+            return "COBRADO",   COLOR_AZUL
+        # Sin cobrar: la plata TODAVIA esta en la caja y hay que devolverla. Antes
+        # decia "REEMBOLSO" a secas y se leia como que ya se habia hecho.
+        if r == "reembolso":      return "POR REEMBOLSAR", COLOR_NARANJA
+        if r == "suspendida":     return "POR REEMBOLSAR", COLOR_NARANJA
         if r == "ganador":        return "PENDIENTE", COLOR_AMBAR
         if r == "perdedor":       return "PERDEDOR",  COLOR_ROJO
         if r == "vencido":        return "NO RECLAMADO", self.T["texto_sec"]
