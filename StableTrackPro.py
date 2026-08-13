@@ -9424,18 +9424,58 @@ class UIManagerMixin:
         f = tk.Frame(cv, bg=T["panel"])
         ventana_f = cv.create_window((0, 0), window=f, anchor="nw")
 
+        # Casillas del cuadro, para poder agrandarlas cuando ya se sabe el alto real.
+        self._pick_celdas = []
+
         def _ajustar(_e=None):
-            """Mantiene el ancho pegado al canvas y muestra la barra SOLO si hace falta."""
+            """Estira el cuadro para que llene el alto, agranda las casillas todo lo
+            que ese alto permita, y muestra la barra SOLO si de verdad no entra.
+
+            El tamaño se calcula ACÁ y no al construir: al construir, el cuadro
+            anterior recién se destruyó y Tk todavía devuelve el alto viejo. Por eso
+            antes quedaban casillas chiquitas con media pantalla en blanco debajo.
+            """
             try:
+                alto_cv = cv.winfo_height()
+                if alto_cv < 40:
+                    return
                 cv.itemconfig(ventana_f, width=cv.winfo_width())
+
+                # Cuánto puede medir cada fila si el cuadro ocupa TODO el alto.
+                alto_libre = alto_cv - _alto_encabezado()
+                por_fila   = alto_libre / max(len(nums), 1)
+                # alto_fila ≈ 1,79 × puntos + 8,7 (medido). Nunca menos de 10 puntos:
+                # por debajo de eso la casilla deja de verse y hay que usar la barra.
+                puntos = int((por_fila - 8.7) / 1.79)
+                puntos = max(10, min(22, puntos))
+                if puntos != getattr(self, "_pick_puntos", None):
+                    self._pick_puntos = puntos
+                    for _lbl in self._pick_celdas:
+                        try:
+                            _lbl.configure(font=(CHECK_FONT[0], puntos))
+                        except tk.TclError:
+                            pass
+
                 cv.configure(scrollregion=cv.bbox("all"))
-                hace_falta = f.winfo_reqheight() > cv.winfo_height()
-                if hace_falta and not vsb.winfo_ismapped():
+                falta = f.winfo_reqheight() > alto_cv + 2
+                # Si entra, el marco se estira hasta el fondo del canvas y las filas
+                # se reparten ese alto (por eso llevan weight): así no queda el
+                # hueco blanco que se veía debajo de la última fila.
+                cv.itemconfig(ventana_f,
+                              height=(f.winfo_reqheight() if falta else alto_cv))
+                if falta and not vsb.winfo_ismapped():
                     vsb.pack(side="right", fill="y")
-                elif not hace_falta and vsb.winfo_ismapped():
+                elif not falta and vsb.winfo_ismapped():
                     vsb.pack_forget()
             except tk.TclError:
                 pass
+
+        def _alto_encabezado():
+            try:
+                hijos = f.grid_slaves(row=0)
+                return max((h.winfo_height() for h in hijos), default=40) or 40
+            except tk.TclError:
+                return 40
 
         f.bind("<Configure>", _ajustar)
         cv.bind("<Configure>", _ajustar)
@@ -9494,16 +9534,12 @@ class UIManagerMixin:
         # Con los 22 puntos de siempre cada fila medía 48 px y en el cuadro entraban
         # cinco, o sea que en una carrera de 12 el cajero veía menos de la mitad y
         # ni siquiera tenía barra para bajar.
-        # No se lee el alto con winfo_height(): en este punto el cuadro anterior
-        # ya se destruyó y Tk devuelve un alto viejo, así que a veces daba 22
-        # puntos igual. Va una cuenta fija, con la relación medida entre el
-        # tamaño de la fuente y lo que termina midiendo la fila:
-        #     alto_fila ≈ 1,79 × puntos + 8,7
-        _ALTO_CUADRO = 269            # lo que queda del panel bajo el encabezado
-        _alto_fila_objetivo = _ALTO_CUADRO / max(len(nums), 1)
-        _tam_chk = int((_alto_fila_objetivo - 8.7) / 1.79)
-        _tam_chk = max(8, min(22, _tam_chk))
-        _fuente_chk = (CHECK_FONT[0], _tam_chk)
+        # Tamaño de arranque nomás: el bueno lo pone `_ajustar` cuando ya conoce el
+        # alto real del cuadro. Las filas llevan weight para repartirse ese alto y
+        # que no quede espacio muerto abajo.
+        _fuente_chk = (CHECK_FONT[0], 22 if len(nums) <= 6 else 14)
+        for _r in range(1, len(nums) + 1):
+            f.grid_rowconfigure(_r, weight=1)
 
         for fila, num in enumerate(nums, start=1):
             bg_row = T["suave"] if fila % 2 else T["panel"]
@@ -9531,7 +9567,7 @@ class UIManagerMixin:
                              bg=bg_row,
                              fg=T["texto_sec"] if cab is None else COLOR_RETIRADO,
                              font=self.f_pequena if cab is None else self.f_tabla_tachado,
-                             pady=2).pack()
+                             pady=2).pack(expand=True)
                     continue
                 ya = any(x["num"] == num
                          for x in self._pick_selecciones[slot].get("caballos") or [])
@@ -9542,13 +9578,14 @@ class UIManagerMixin:
                 # que se dibuja con el mismo ☐/☑ que ya usa la otra tabla.
                 _lc = tk.Label(cel, bg=bg_row, fg=COLOR_AZUL, font=_fuente_chk,
                                cursor="hand2")
+                self._pick_celdas.append(_lc)
                 def _pinta(*_a, _v=v, _l=_lc):
                     _l.configure(text="☑" if _v.get() else "☐")
                 _pinta()
                 v.trace_add("write", _pinta)
                 _lc.bind("<Button-1>", lambda _e, s=slot, _v=v:
                          (_v.set(not _v.get()), self._pick_marcado(s)))
-                _lc.pack(pady=1)
+                _lc.pack(expand=True)
 
         # La rueda del mouse y el touchpad tienen que funcionar con el puntero
         # sobre CUALQUIER parte del cuadro, no solo sobre el fondo del canvas.
