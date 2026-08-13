@@ -11857,10 +11857,9 @@ class DataManagerMixin:
         if not filtrados:
             info = "Sin resultados para los filtros aplicados."
         else:
-            _res = [(self._estado_ticket_display(t)[0], t.get("monto", 0), t.get("premio", 0))
-                    for t in filtrados]
-            info = (totales_historial(_res)
-                    + f"   ·   (de {len(self.tickets)} en total)")
+            _l = lineas_resumen(filas_resumen(filtrados, self._estado_ticket_display))
+            info = (_l[0] + f"   ·   (de {len(self.tickets)} en total)"
+                    + "\n" + _l[1])
         try:
             self._lbl_hist_info.configure(text=info)
         except tk.TclError:
@@ -12239,23 +12238,19 @@ class DataManagerMixin:
         p.gap(4)
         p.hline(rgb=AZL, w=1.5)
 
-        # ── Resumen ───────────────────────────────────────────────────────────
-        emitidos = len(filtrados)
-        cobrados = sum(1 for t in filtrados if t.get("cobrado"))
-        anulados = sum(1 for t in filtrados if t["anulado"])
-        apostado = sum(t["monto"] for t in filtrados if not t["anulado"])
-        pagado   = sum(t["premio"] for t in filtrados if t.get("cobrado"))
-        utilidad = apostado - pagado
-
-        p.row(f"Emitidos: {emitidos}   Cobrados: {cobrados}   Anulados: {anulados}",
-              size=10, bold=True)
-        u_rgb = VRD if utilidad >= 0 else RJO
-        p.text(MG, p.y,
-               f"Apostado: {formato_monto(apostado)}   "
-               f"Pagado: {formato_monto(pagado)}   "
-               f"Utilidad: {formato_monto(utilidad)}",
-               size=10, bold=True, rgb=u_rgb)
-        p.y -= 10 * 1.5
+        # ── Resumen: EL MISMO que el pie del historial y el cierre ────────────
+        # Antes este PDF hacía su propia cuenta: "Cobrados" contaba también los
+        # reembolsos ya devueltos, y "Pagado" los mezclaba. El papel decía una cosa
+        # y la pantalla otra, sin forma de saber cuál era la buena.
+        _filas = filas_resumen(filtrados, self._estado_ticket_display)
+        r = resumen_historial(_filas)
+        for _ln in lineas_resumen(_filas):
+            # Sin los separadores de la pantalla: en el PDF quedan mejor con comas.
+            p.row(_ln.replace("   ·   ", "    "), size=9, bold=True)
+        u_rgb = VRD if r["en_caja"] >= 0 else RJO
+        p.text(MG, p.y, f"EN CAJA: {fmt_movimiento(r['en_caja'])}",
+               size=11, bold=True, rgb=u_rgb)
+        p.y -= 11 * 1.5
         p.gap(4)
         p.hline()
 
@@ -12345,31 +12340,16 @@ class DataManagerMixin:
         SEP = "-" * self.ANCHO_TICKET
         DOBLE = "=" * self.ANCHO_TICKET
 
-        # Conteo y monto POR ESTADO, sin dar ninguno por sabido.
-        por_estado = {}
-        for t in tickets:
-            est = self._estado_ticket_display(t)[0]
-            d = por_estado.setdefault(est, {"n": 0, "monto": 0.0, "premio": 0.0})
-            d["n"] += 1
-            d["monto"] += t.get("monto", 0) or 0
-            d["premio"] += t.get("premio", 0) or 0
-
-        vivos = [t for t in tickets if not t["anulado"]]
-        vendido = sum(t.get("monto", 0) or 0 for t in vivos)
-        _est = lambda t: self._estado_ticket_display(t)[0]
-        # Premios pagados y reembolsos devueltos van SEPARADOS: los dos salieron de
-        # la gaveta, pero no son lo mismo y juntarlos esconde cuánto se devolvió.
-        pagado = sum(t.get("premio", 0) or 0 for t in tickets if _est(t) == "COBRADO")
-        devuelto = sum(t.get("premio", 0) or 0 for t in tickets if _est(t) == "REEMBOLSADO")
-        en_caja = vendido - pagado - devuelto
-        # Lo que TODAVÍA puede salir: premios ganados sin cobrar y reembolsos sin
-        # devolver. Los estados se renombraron (REEMBOLSO/SUSPENDIDA pasaron a ser
-        # POR REEMBOLSAR); con los nombres viejos esta suma daba de menos y el
-        # cierre decía que podía salir menos plata de la que en realidad podía.
-        por_pagar = sum(
-            (t.get("premio", 0) or 0) if _est(t) == "PENDIENTE"
-            else (t.get("monto", 0) or 0)
-            for t in tickets if _est(t) in ("PENDIENTE", "POR REEMBOLSAR"))
+        # LA MISMA cuenta que el pie del historial (resumen_historial). Antes el
+        # cierre la hacía por su lado y bastaba tocar una para que el papel y la
+        # pantalla dijeran cosas distintas, sin forma de saber cuál mentía.
+        r = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
+        por_estado = r["por_estado"]
+        vendido = r["apostado"]
+        pagado = r["pagado"]
+        devuelto = r["devuelto"]
+        en_caja = r["en_caja"]
+        por_pagar = r["por_pagar"] + r["por_devolver"]
 
         ahora = datetime.now()
         L.append(C("STABLETRACK PRO"))
@@ -12485,21 +12465,26 @@ class DataManagerMixin:
             if pg_idx > 0:
                 p.new_page()
 
-            ts       = por_dia[dia]
-            emitidos = len(ts)
-            cobrados = sum(1 for t in ts if t.get("cobrado"))
-            anulados = sum(1 for t in ts if t["anulado"])
-            perdedor = sum(1 for t in ts
-                           if t.get("resultado") == "perdedor" and not t["anulado"])
-            vencidos = sum(1 for t in ts
-                           if t.get("resultado") == "vencido" and not t["anulado"])
-            pendient = sum(1 for t in ts
-                           if not t["anulado"] and not t.get("cobrado")
-                           and t.get("resultado", "pendiente") == "pendiente")
-            apostado = sum(t["monto"]  for t in ts if not t["anulado"])
-            monto_an = sum(t["monto"]  for t in ts if t["anulado"])
-            pagado   = sum(t["premio"] for t in ts if t.get("cobrado"))
-            utilidad = apostado - pagado
+            ts = por_dia[dia]
+            # LA MISMA cuenta que el historial y el cierre impreso. Antes este PDF
+            # contaba por su lado, y sus categorías ya no existían: "cobrados"
+            # metía también los reembolsos devueltos, y "vencidos" miraba un
+            # resultado suelto en vez del estado que se muestra.
+            _r = resumen_historial(filas_resumen(ts, self._estado_ticket_display))
+            _pe = lambda e: (_r["por_estado"].get(e) or {"n": 0, "monto": 0.0})
+            emitidos = _r["n"]
+            cobrados = _pe("COBRADO")["n"]
+            anulados = _pe("ANULADO")["n"]
+            perdedor = _pe("PERDEDOR")["n"]
+            vencidos = _pe("NO RECLAMADO")["n"]
+            pendient = _pe("PENDIENTE")["n"] + _pe("ABIERTO")["n"]
+            reembols = _pe("REEMBOLSADO")["n"]
+            por_reem = _pe("POR REEMBOLSAR")["n"]
+            apostado = _r["apostado"]
+            monto_an = _pe("ANULADO")["monto"]
+            pagado   = _r["pagado"]
+            devuelto = _r["devuelto"]
+            utilidad = _r["en_caja"]
             u_rgb    = VRD if utilidad >= 0 else RJO
 
             # ═══════════════════════════════════════════════════════════════════
@@ -12546,16 +12531,20 @@ class DataManagerMixin:
             kv_izq = [
                 ("Tickets emitidos", str(emitidos)),
                 ("Cobrados",         str(cobrados)),
+                ("Reembolsados",     str(reembols)),
+                ("Por reembolsar",   str(por_reem)),
                 ("Pendientes",       str(pendient)),
                 ("Perdedores",       str(perdedor)),
-                ("Vencidos",         str(vencidos)),
+                ("No reclamados",    str(vencidos)),
                 ("Anulados",         str(anulados)),
             ]
             kv_der = [
                 ("Total apostado",   formato_monto(apostado)),
                 ("Monto anulado",    formato_monto(monto_an)),
                 ("Total pagado",     formato_monto(pagado)),
-                ("Utilidad del dia", formato_monto(utilidad)),
+                ("Total reembolsado", formato_monto(devuelto)),
+                ("Por pagar aun",    formato_monto(_r["por_pagar"] + _r["por_devolver"])),
+                ("EN CAJA",          fmt_movimiento(utilidad)),
             ]
             y0 = p.y
             KX1, KV1 = MG, MG + 110
@@ -16889,13 +16878,13 @@ class DueñoApp:
             # función, para que los tres sumen igual). Antes juntaba en "Pagado"
             # los premios y los reembolsos ya devueltos, y no dejaba ver lo que
             # todavía tiene que salir de la caja.
-            _res = [(self._estado_ticket_display(t)[0], t.get("monto", 0), t.get("premio", 0))
-                    for t in filtrados]
-            _apostado = sum(m or 0 for e, m, _p in _res if e != "ANULADO")
-            _pagado = sum(p or 0 for e, _m, p in _res if e in ("COBRADO", "REEMBOLSADO"))
+            _r = resumen_historial(filas_resumen(filtrados, self._estado_ticket_display))
+            _l = lineas_resumen(filas_resumen(filtrados, self._estado_ticket_display))
             self._lbl_resumen_hist.configure(
-                text=totales_historial(_res)
-                     + f"   ·   Utilidad: {formato_monto(_apostado - _pagado)}")
+                text=(_l[0]
+                      + f"   ·   Utilidad: "
+                        f"{formato_monto(_r['apostado'] - _r['pagado'] - _r['devuelto'])}"
+                      + "\n" + _l[1]))
             return filtrados
 
         def _exportar_historial_pdf():
@@ -20488,33 +20477,82 @@ def totales_historial(filas):
     escrito por separado en cada pantalla, tarde o temprano uno cuenta distinto y
     los números dejan de compararse entre sí.
 
-    Devuelve el texto listo para pintar.
+    Devuelve el texto listo para pintar, en dos renglones: la plata arriba y el
+    detalle POR ESTADO abajo, con CUÁNTOS tickets hay en cada uno.
     """
-    n = len(filas)
-    apostado = sum(m or 0 for e, m, _p in filas if e != "ANULADO")
-    pagado = sum(p or 0 for e, _m, p in filas if e == "COBRADO")
-    devuelto = sum(p or 0 for e, _m, p in filas if e == "REEMBOLSADO")
-    por_pagar = sum(p or 0 for e, _m, p in filas if e == "PENDIENTE")
-    por_devolver = sum(p or 0 for e, _m, p in filas if e == "POR REEMBOLSAR")
-    del_local = sum(p or 0 for e, _m, p in filas if e == "NO RECLAMADO")
-    # Lo que de verdad movió la caja con estos tickets: la suma de los movimientos
-    # con signo. Es el número que tiene que cuadrar contra el efectivo.
-    en_caja = sum(movimiento_caja(e, m, p) for e, m, p in filas)
-    partes = [f"{n} tickets", f"Apostado: {formato_monto(apostado)}",
-              f"EN CAJA: {fmt_movimiento(en_caja)}"]
-    # Solo se nombra lo que tiene plata: un pie con seis renglones en cero no se
-    # lee, y lo que importa es ver de un golpe qué falta por salir de la caja.
-    if pagado:
-        partes.append(f"Pagado: {formato_monto(pagado)}")
-    if devuelto:
-        partes.append(f"Reembolsado: {formato_monto(devuelto)}")
-    if por_pagar:
-        partes.append(f"⚠ Por pagar: {formato_monto(por_pagar)}")
-    if por_devolver:
-        partes.append(f"⚠ Por reembolsar: {formato_monto(por_devolver)}")
-    if del_local:
-        partes.append(f"No reclamado (queda al local): {formato_monto(del_local)}")
-    return "   ·   ".join(partes)
+    return "\n".join(lineas_resumen(filas))
+
+
+# Orden fijo en que se nombran los estados. Se listan TODOS, aunque estén en cero:
+# antes solo salía lo que tenía plata, y así no se podía saber cuántos tickets se
+# cobraron o se anularon — que es justo lo que se revisa al cuadrar. Un cero es un
+# dato: dice que ahí no pasó nada.
+ESTADOS_RESUMEN = ("COBRADO", "REEMBOLSADO", "PENDIENTE", "POR REEMBOLSAR",
+                   "NO RECLAMADO", "PERDEDOR", "ABIERTO", "ANULADO")
+
+
+def filas_resumen(tickets, estado_fn):
+    """Los tickets en la forma (estado, monto, premio) que esperan las funciones de
+    resumen. `estado_fn` es la que decide la etiqueta (cada panel usa la suya).
+
+    Va acá afuera y no dentro de una clase porque los tres paneles la necesitan y
+    no comparten antepasado: metida en un mixin, el Dueño se quedaba sin ella.
+    """
+    return [(estado_fn(t)[0],
+             t.get("total_apuesta", t.get("monto", 0)) or 0,
+             t.get("premio", 0) or 0)
+            for t in tickets]
+
+
+def resumen_historial(filas):
+    """Los números crudos del resumen, sin formato. Una sola cuenta para el
+    historial, el cierre de caja, el que sale impreso y los PDF: si cada uno la
+    hiciera por su lado, tarde o temprano el papel y la pantalla se contradicen y
+    no hay forma de saber cuál miente."""
+    por_estado = {}
+    for est, monto, premio in filas:
+        d = por_estado.setdefault(est, {"n": 0, "monto": 0.0, "premio": 0.0})
+        d["n"] += 1
+        d["monto"] += monto or 0
+        d["premio"] += premio or 0
+    return {
+        "n": len(filas),
+        "apostado": sum(m or 0 for e, m, _p in filas if e != "ANULADO"),
+        "pagado": sum(p or 0 for e, _m, p in filas if e == "COBRADO"),
+        "devuelto": sum(p or 0 for e, _m, p in filas if e == "REEMBOLSADO"),
+        "por_pagar": sum(p or 0 for e, _m, p in filas if e == "PENDIENTE"),
+        "por_devolver": sum(m or 0 for e, m, _p in filas if e == "POR REEMBOLSAR"),
+        "del_local": sum(m or 0 for e, m, _p in filas if e == "NO RECLAMADO"),
+        # Lo que de verdad movió la caja: la suma de los movimientos con signo. Es
+        # el número que tiene que cuadrar contra el efectivo.
+        "en_caja": sum(movimiento_caja(e, m, p) for e, m, p in filas),
+        "por_estado": por_estado,
+    }
+
+
+def lineas_resumen(filas):
+    """El resumen en dos renglones, para el pie de los historiales."""
+    r = resumen_historial(filas)
+    arriba = [f"{r['n']} tickets",
+              f"Apostado: {formato_monto(r['apostado'])}",
+              f"Pagado: {formato_monto(r['pagado'])}",
+              f"Reembolsado: {formato_monto(r['devuelto'])}",
+              f"EN CAJA: {fmt_movimiento(r['en_caja'])}"]
+    if r["por_pagar"]:
+        arriba.append(f"⚠ Por pagar: {formato_monto(r['por_pagar'])}")
+    if r["por_devolver"]:
+        arriba.append(f"⚠ Por reembolsar: {formato_monto(r['por_devolver'])}")
+    abajo = []
+    for est in ESTADOS_RESUMEN:
+        d = r["por_estado"].get(est) or {"n": 0, "monto": 0.0}
+        abajo.append(f"{est}: {d['n']} ({formato_monto(d['monto'])})")
+    # Los estados que aparecieron y no están en la lista fija (por si mañana se
+    # agrega uno): mejor que sobre a que se pierda plata en una categoría muda.
+    for est in sorted(r["por_estado"]):
+        if est not in ESTADOS_RESUMEN:
+            d = r["por_estado"][est]
+            abajo.append(f"{est}: {d['n']} ({formato_monto(d['monto'])})")
+    return ["   ·   ".join(arriba), "   ·   ".join(abajo)]
 
 
 def _recortar_a_ancho(texto, fuente, ancho_px):
