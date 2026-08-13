@@ -8605,23 +8605,16 @@ class UIManagerMixin:
         raw = self.entry_busq_hip.get()
         txt = "" if raw == self._busq_pholder else raw.strip().lower()
 
-        # Qué hipódromos están ABIERTOS, calculado UNA vez y guardado unos segundos.
+        # El buscador NO calcula estados: solo filtra por nombre.
         #
-        # Esto se hacía por cada tecla y para cada hipódromo: preguntarle el estado a
-        # las 451 carreras del día son unos 360 ms, así que escribir en el buscador
-        # se sentía pegajoso — cada letra pagaba esa cuenta entera. El estado de las
-        # carreras no cambia entre una letra y la siguiente.
-        abiertos = None
-        if txt:
-            ahora = _time_mod.monotonic()
-            cache = getattr(self, "_cache_abiertos", None)
-            if cache is None or ahora - cache[0] > 3:
-                abiertos = {h["id"] for h in HIPODROMOS
-                            if any(estado_carrera(c) == "open"
-                                   for c in h.get("carreras", []))}
-                self._cache_abiertos = (ahora, abiertos)
-            else:
-                abiertos = cache[1]
+        # Antes preguntaba, en cada tecla, el estado de las 451 carreras del día para
+        # saber qué hipódromos estaban abiertos: 333 ms por letra. Y no tenía por qué
+        # hacerlo — cuáles están abiertos ya se sabe, se calcula en el repaso
+        # periódico. Acá solo se lee lo que ya está calculado.
+        #
+        # Si todavía no se calculó ni una vez, no se filtra por estado: es preferible
+        # mostrar de más a trabar el teclado.
+        abiertos = getattr(self, "_abiertos", None)
 
         for h in HIPODROMOS:
             btn = self.botones_hipodromo.get(h["id"])
@@ -10301,14 +10294,22 @@ class UIManagerMixin:
         if _ahora - getattr(self, "_reorden_ultimo", 0) < 10:
             return
         self._reorden_ultimo = _ahora
+        # Acá ya se le pregunta el estado a todas las carreras para ordenar, así que
+        # de paso queda anotado cuáles hipódromos tienen alguna abierta. El buscador
+        # lo lee de acá y no vuelve a calcular nada: le sale gratis.
+        abiertos = set()
+
         def _clave(h):
             cs = [c["cierre"] for c in h.get("carreras", []) if c.get("cierre")]
             primera = (min(cs) if cs else datetime.max).replace(second=0, microsecond=0)
             carreras = h.get("carreras", [])
-            todas_term = 1 if (carreras and all(
-                estado_carrera(c) == "finished" for c in carreras)) else 0
+            estados = [estado_carrera(c) for c in carreras]
+            if any(e == "open" for e in estados):
+                abiertos.add(h["id"])
+            todas_term = 1 if (carreras and all(e == "finished" for e in estados)) else 0
             return (todas_term, primera, (h.get("nombre") or "").lower())
         nuevo = sorted(HIPODROMOS, key=_clave)
+        self._abiertos = abiertos      # lo lee el buscador, ya calculado
         if [h["id"] for h in nuevo] != [h["id"] for h in HIPODROMOS]:
             HIPODROMOS = nuevo
             try:
