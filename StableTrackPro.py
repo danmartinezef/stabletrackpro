@@ -11681,20 +11681,31 @@ class DataManagerMixin:
         f_lista.columnconfigure(0, weight=1)
         scroll = tk.Scrollbar(f_lista)
         scroll.grid(row=0, column=1, sticky="ns")
+        # Barra HORIZONTAL: con más columnas ya no cabe todo de una, y la salida no
+        # puede ser recortar. Se desliza y se lee entero.
+        scroll_x = tk.Scrollbar(f_lista, orient="horizontal")
+        scroll_x.grid(row=1, column=0, sticky="ew")
+        f_lista.rowconfigure(1, weight=0)
         # Orden pedido por Danny: Hipódromo, Apuesta, Carrera, Monto, Estado
         # (la carrera ya no queda de última, va justo después del tipo de apuesta).
-        _hcols = ("num", "codigo", "fecha", "hora", "hipodromo", "tipo", "carrera", "caballos", "monto", "pago", "estado")
+        _hcols = ("num", "codigo", "pin", "fecha", "hora", "hipodromo", "tipo",
+                  "carrera", "caballos", "monto", "pago", "estado")
         self._tree_hist = ttk.Treeview(f_lista, columns=_hcols, show="headings",
-                                       yscrollcommand=scroll.set)
+                                       yscrollcommand=scroll.set,
+                                       xscrollcommand=scroll_x.set)
         _hdefs = [("num", "#", 46, "center"), ("codigo", "CÓDIGO", 130, "w"),
+                  ("pin", "PIN", 70, "center"),
                   ("fecha", "FECHA", 110, "center"), ("hora", "HORA", 90, "center"),
-                  ("hipodromo", "HIPÓDROMO", 170, "w"), ("tipo", "APUESTA", 120, "w"),
+                  ("hipodromo", "HIPÓDROMO", 190, "w"), ("tipo", "APUESTA", 120, "w"),
                   ("carrera", "CARRERA", 70, "center"), ("caballos", "CABALLOS", 90, "center"),
                   ("monto", "MONTO", 110, "w"), ("pago", "PAGO", 110, "w"),
-                  ("estado", "ESTADO", 120, "w")]
+                  ("estado", "ESTADO", 130, "w")]
+        # `stretch=False`: cada columna conserva SU ancho en vez de encogerse para
+        # que quepan todas. Con stretch, agregar una columna angostaba las demás
+        # hasta cortar el texto — que es justo lo que no puede pasar.
         for _c, _t, _w, _a in _hdefs:
             self._tree_hist.heading(_c, text=_t, anchor=("center" if _a == "center" else "w"))
-            self._tree_hist.column(_c, width=_w, anchor=_a, stretch=True)
+            self._tree_hist.column(_c, width=_w, minwidth=_w, anchor=_a, stretch=False)
         # Filas alternas en NARANJA (una clara y otra un poco más oscura, texto oscuro legible)
         # + separadores de fila; las columnas quedan divididas por el encabezado del Treeview.
         _hst = ttk.Style()
@@ -11716,6 +11727,7 @@ class DataManagerMixin:
             self._tree_hist.tag_configure(f"est_{_est}", foreground=_col)
         self._tree_hist.grid(row=0, column=0, sticky="nsew")
         scroll.config(command=self._tree_hist.yview)
+        scroll_x.config(command=self._tree_hist.xview)
         self._tree_hist.bind("<Double-Button-1>", self._detalle_desde_historial)
 
         self._lbl_hist_info = tk.Label(vent, text="", bg=T["panel"],
@@ -11806,7 +11818,11 @@ class DataManagerMixin:
                      "★" if t.get("resultado") == "ganador" else
                      "✗" if t.get("resultado") == "perdedor" else "·")
             monto_str = formato_monto(t.get("total_apuesta", t["monto"]))
-            pago_str  = formato_monto(t["premio"]) if t.get("premio") else "—"
+            # PAGO = cuánto movió la caja ese ticket, con signo. Antes ponía el
+            # premio de TODOS los tickets, incluso de los perdedores, como si todos
+            # hubieran ganado.
+            pago_str = fmt_movimiento(movimiento_caja(
+                estado_txt, t.get("total_apuesta", t["monto"]), t.get("premio")))
             dt_t      = self._parse_fecha_ticket(t["fecha"])
             fecha_str = dt_t.strftime("%Y-%m-%d") if dt_t != datetime.min else "—"
             hora_str  = dt_t.strftime("%H:%M:%S") if dt_t != datetime.min else "—"
@@ -11814,8 +11830,9 @@ class DataManagerMixin:
             _est_tag = f"est_{estado_txt}"
             numero_c = _num_carrera_ticket(t)
             self._tree_hist.insert("", "end", tags=(_tag, _est_tag), values=(
-                f"{icono} {idx}", t["codigo"], fecha_str, hora_str,
-                t.get("hipodromo", "")[:22], t["tipo"],
+                f"{icono} {idx}", t["codigo"], t.get("pin", "") or "—",
+                fecha_str, hora_str,
+                t.get("hipodromo", ""), t["tipo"],
                 f"#{numero_c}" if numero_c else "—", _caballos_nums(t) or "—",
                 monto_str, pago_str, estado_txt))
 
@@ -16632,6 +16649,9 @@ class DueñoApp:
         tk.Label(row2, text="Cajero:", bg=self.T["panel"], fg=self.T["texto"],
                  font=self.f_normal).pack(side="left", padx=(10, 4))
         cajeros = listar_cajeros(self.cliente_id)
+        # Nombre de cada local por su id, para la columna LOCAL: con varios locales,
+        # saber de cuál salió el ticket es lo primero que se pregunta al cuadrar.
+        _locales_hist = {l["id"]: l.get("nombre", "") for l in listar_locales(self.cliente_id)}
         opciones_caja = ["Todos"] + [f"{login} — {(d.get('nombre',login) if isinstance(d,dict) else str(d))}" for login, d in cajeros.items()]
         var_caja = StringVar(value="Todos")
         cb_caja = ttk.Combobox(row2, textvariable=var_caja, values=opciones_caja,
@@ -16665,7 +16685,8 @@ class DueñoApp:
         # (para poder ubicar el ticket físico fácilmente).
         # Orden pedido por Danny: Hipódromo, Apuesta, Carrera, Monto, Estado
         # (antes no había columna de Hipódromo aquí y la carrera quedaba de última).
-        cols = ("codigo", "pin", "cajero", "id_caja", "fecha", "hipodromo", "tipo", "carrera", "caballos", "monto", "estado")
+        cols = ("codigo", "pin", "cajero", "id_caja", "local", "fecha", "hipodromo",
+                "tipo", "carrera", "caballos", "monto", "pago", "estado")
         tree = ttk.Treeview(tree_frame, columns=cols, show="headings",
                             yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
         scroll_y.config(command=tree.yview)
@@ -16675,25 +16696,27 @@ class DueñoApp:
         tree.heading("pin", text="PIN", anchor="w")
         tree.heading("cajero", text="CAJERO", anchor="w")
         tree.heading("id_caja", text="ID CAJA", anchor="center")
+        tree.heading("local", text="LOCAL", anchor="w")
         tree.heading("fecha", text="FECHA", anchor="w")
         tree.heading("hipodromo", text="HIPÓDROMO", anchor="w")
         tree.heading("tipo", text="APUESTA", anchor="w")
         tree.heading("carrera", text="CARRERA", anchor="center")
         tree.heading("caballos", text="CABALLOS", anchor="center")
         tree.heading("monto", text="MONTO", anchor="w")
+        tree.heading("pago", text="PAGO", anchor="w")
         tree.heading("estado", text="ESTADO", anchor="w")
-        # Anchos AJUSTADOS (menos espacio vacío) para que todo quepa sin scroll lateral.
-        tree.column("codigo", width=118, anchor="w")
-        tree.column("pin", width=64, anchor="w")
-        tree.column("cajero", width=100, anchor="w")
-        tree.column("id_caja", width=62, anchor="center")
-        tree.column("fecha", width=140, anchor="w")
-        tree.column("hipodromo", width=140, anchor="w")
-        tree.column("tipo", width=92, anchor="w")
-        tree.column("carrera", width=58, anchor="center")
-        tree.column("caballos", width=82, anchor="center")
-        tree.column("monto", width=92, anchor="w")
-        tree.column("estado", width=100, anchor="w")
+        # Cada columna con SU ancho y `stretch=False`: con más columnas ya no cabe
+        # todo de una, y la salida no puede ser recortar. Para eso está la barra
+        # horizontal, que ya existía acá. Encoger las columnas hasta que "quepan"
+        # es lo mismo que cortar el texto.
+        for _c, _w, _a in (("codigo", 118, "w"), ("pin", 64, "center"),
+                           ("cajero", 110, "w"), ("id_caja", 70, "center"),
+                           ("local", 140, "w"), ("fecha", 140, "w"),
+                           ("hipodromo", 160, "w"), ("tipo", 92, "w"),
+                           ("carrera", 62, "center"), ("caballos", 82, "center"),
+                           ("monto", 100, "w"), ("pago", 100, "w"),
+                           ("estado", 130, "w")):
+            tree.column(_c, width=_w, minwidth=_w, anchor=_a, stretch=False)
         tree.pack(fill="both", expand=True)
         _hist_style = ttk.Style()
         _hist_style.configure("Hist.Treeview", background=self.T["panel"],
@@ -16830,12 +16853,16 @@ class DueñoApp:
                     t.get("pin", ""),
                     nombre_caja,
                     f"{id_caja:04d}",
+                    _locales_hist.get(t.get("local_id")) or "—",
                     t.get("fecha", "")[:19],
                     t.get("hipodromo", ""),
                     t.get("tipo", ""),
                     f"#{numero_c}" if numero_c else "—",
                     _caballos_nums(t) or "—",
                     formato_monto(t.get("monto", 0)),
+                    fmt_movimiento(movimiento_caja(
+                        estado, t.get("total_apuesta", t.get("monto", 0)),
+                        t.get("premio"))),
                     estado,
                 ))
 
@@ -18660,17 +18687,25 @@ class SuperAdminApp:
         # cada ticket). Además CABALLOS (solo números). Anchos ajustados para que quepa todo.
         _ver_local = (local_id == "ALL")
         _locales_map = {l["id"]: l.get("nombre") for l in listar_locales(cid)}
-        cols = (["codigo", "id_caja", "fecha", "cajero"]
-                + (["local"] if _ver_local else [])
-                + ["hipodromo", "tipo", "carrera", "caballos", "monto", "estado"])
-        cols = tuple(cols)
-        heads = {"codigo": "CÓDIGO", "id_caja": "ID CAJA", "fecha": "FECHA", "cajero": "CAJERO",
-                 "local": "LOCAL", "hipodromo": "HIPÓDROMO", "carrera": "CARRERA",
-                 "caballos": "CABALLOS", "tipo": "APUESTA", "monto": "MONTO", "estado": "ESTADO"}
-        anchos = {"codigo": ("w", 128), "id_caja": ("center", 62), "fecha": ("w", 138),
-                  "cajero": ("w", 110), "local": ("w", 120), "hipodromo": ("w", 140),
-                  "carrera": ("center", 60), "caballos": ("center", 82),
-                  "tipo": ("w", 96), "monto": ("w", 96), "estado": ("w", 104)}
+        # El Superadmin y el Admin ven además el PIN, el CLIENTE y el LOCAL: están
+        # mirando varios negocios a la vez, así que sin eso una fila no dice de
+        # quién es. El local se muestra SIEMPRE, no solo en la vista de "todos".
+        _nombre_cliente = next((c.get("nombre_negocio") or c.get("usuario")
+                                for c in listar_clientes() if c["id"] == cid), "—")
+        _locales_map = {l["id"]: l.get("nombre") for l in listar_locales(cid)}
+        cols = tuple(["codigo", "pin", "cliente", "local", "id_caja", "cajero", "fecha",
+                      "hipodromo", "tipo", "carrera", "caballos", "monto", "pago", "estado"])
+        heads = {"codigo": "CÓDIGO", "pin": "PIN", "cliente": "CLIENTE", "local": "LOCAL",
+                 "id_caja": "ID CAJA", "fecha": "FECHA", "cajero": "CAJERO",
+                 "hipodromo": "HIPÓDROMO", "carrera": "CARRERA",
+                 "caballos": "CABALLOS", "tipo": "APUESTA", "monto": "MONTO",
+                 "pago": "PAGO", "estado": "ESTADO"}
+        anchos = {"codigo": ("w", 128), "pin": ("center", 66), "cliente": ("w", 150),
+                  "local": ("w", 130), "id_caja": ("center", 70), "fecha": ("w", 140),
+                  "cajero": ("w", 110), "hipodromo": ("w", 160),
+                  "carrera": ("center", 62), "caballos": ("center", 82),
+                  "tipo": ("w", 96), "monto": ("w", 100), "pago": ("w", 100),
+                  "estado": ("w", 130)}
         style = ttk.Style()
         try:
             style.theme_use("clam")
@@ -18687,9 +18722,15 @@ class SuperAdminApp:
             # quedaba centrada por default, aunque el dato fuera a la izquierda o
             # a la derecha — por eso se veía "desalineado").
             tree.heading(c, text=heads[c], anchor=anc)
-            tree.column(c, width=w, anchor=anc, stretch=True)
+            # `stretch=False`: cada columna conserva su ancho. Con stretch, agregar
+            # columnas encogía las demás hasta cortar el texto; para verlas todas
+            # está la barra horizontal de abajo.
+            tree.column(c, width=w, minwidth=w, anchor=anc, stretch=False)
         sb = tk.Scrollbar(cont, orient="vertical", command=tree.yview)
-        tree.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
+        sbx = tk.Scrollbar(cont, orient="horizontal", command=tree.xview)
+        tree.configure(yscrollcommand=sb.set, xscrollcommand=sbx.set)
+        sb.pack(side="right", fill="y")
+        sbx.pack(side="bottom", fill="x")
         tree.pack(side="left", fill="both", expand=True)
         # Filas alternas en naranja, igual que los demás historiales (solo el fondo:
         # el color de texto por estado abajo sigue mandando cuando aplica).
@@ -18756,8 +18797,11 @@ class SuperAdminApp:
             try:
                 conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
                 rows = conn.execute(
-                    f"SELECT codigo, fecha, cajero_nombre, caja_id, caja_num, hipodromo, tipo, "
-                    f"monto, anulado, cobrado, resultado, carrera_nombre, caballos, local_id "
+                    # `pin` y `premio` hacían falta y no se pedían: sin premio no se
+                    # puede calcular el movimiento de caja de la columna PAGO.
+                    f"SELECT codigo, pin, fecha, cajero_nombre, caja_id, caja_num, "
+                    f"hipodromo, tipo, monto, premio, anulado, cobrado, resultado, "
+                    f"carrera_nombre, caballos, local_id "
                     f"FROM tickets "
                     f"WHERE cliente_id=?{loc_clause}{fecha_clause} ORDER BY id DESC",
                     tuple([cid] + extra)).fetchall()
@@ -18793,11 +18837,14 @@ class SuperAdminApp:
                                          if str(x.get("num", "")).strip())
                 except Exception:
                     cab_nums = ""
-                _vals = [cod, f"{(r['caja_num'] or 0):04d}", r["fecha"], caj]
-                if _ver_local:
-                    _vals.append(_locales_map.get(r["local_id"]) or "—")
-                _vals += [hip, tipo, num_c, cab_nums or "—",
-                          formato_monto(r["monto"] or 0), est]
+                _vals = [cod, r["pin"] or "—", _nombre_cliente,
+                         _locales_map.get(r["local_id"]) or "—",
+                         f"{(r['caja_num'] or 0):04d}", caj, r["fecha"],
+                         hip, tipo, num_c, cab_nums or "—",
+                         formato_monto(r["monto"] or 0),
+                         fmt_movimiento(movimiento_caja(est, r["monto"] or 0,
+                                                        r["premio"] or 0)),
+                         est]
                 tree.insert("", "end", tags=("par" if idx % 2 else "impar", tag), values=_vals)
             lbl_tot.configure(text=totales_historial(_resumen))
 
@@ -20317,6 +20364,39 @@ def _acortar(texto, maximo):
     return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
 
 
+def movimiento_caja(estado, monto, premio):
+    """Cuánto MUEVE ese ticket la caja, con signo. Positivo = plata que se queda en
+    el local; negativo = plata que sale o va a salir.
+
+    La columna PAGO mostraba el premio de todos los tickets como si todos hubieran
+    ganado, incluso de los perdedores. No es un premio: es el movimiento.
+
+      · Perdedor y no reclamado  → +monto   (la apuesta se queda)
+      · Cobrado                  → monto − premio (entró la apuesta, salió el premio)
+      · Reembolsado              → 0        (entró y volvió a salir: no movió nada)
+      · Por pagar / por reembolsar → +monto  (todavía está en la caja; lo que puede
+                                              salir se cuenta aparte, no acá)
+      · Anulado                  → 0        (nunca entró)
+      · Abierto                  → +monto   (entró y la carrera no ha corrido)
+    """
+    monto = monto or 0
+    premio = premio or 0
+    if estado == "ANULADO":
+        return 0
+    if estado == "COBRADO":
+        return monto - premio
+    if estado == "REEMBOLSADO":
+        return 0
+    return monto
+
+
+def fmt_movimiento(valor):
+    """El movimiento con su signo delante, para la columna PAGO."""
+    if not valor:
+        return "$0"
+    return ("+" if valor > 0 else "-") + formato_monto(abs(valor))
+
+
 def totales_historial(filas):
     """Resumen de una lista de tickets ya filtrada, para el pie del historial.
 
@@ -20334,7 +20414,11 @@ def totales_historial(filas):
     por_pagar = sum(p or 0 for e, _m, p in filas if e == "PENDIENTE")
     por_devolver = sum(p or 0 for e, _m, p in filas if e == "POR REEMBOLSAR")
     del_local = sum(p or 0 for e, _m, p in filas if e == "NO RECLAMADO")
-    partes = [f"{n} tickets", f"Apostado: {formato_monto(apostado)}"]
+    # Lo que de verdad movió la caja con estos tickets: la suma de los movimientos
+    # con signo. Es el número que tiene que cuadrar contra el efectivo.
+    en_caja = sum(movimiento_caja(e, m, p) for e, m, p in filas)
+    partes = [f"{n} tickets", f"Apostado: {formato_monto(apostado)}",
+              f"EN CAJA: {fmt_movimiento(en_caja)}"]
     # Solo se nombra lo que tiene plata: un pie con seis renglones en cero no se
     # lee, y lo que importa es ver de un golpe qué falta por salir de la caja.
     if pagado:
