@@ -2209,8 +2209,9 @@ def save_ticket(ticket):
             (id, codigo, pin, fecha, hipodromo, carrera_id, carrera_nombre,
              tipo, caballos, monto, premio, anulado, cobrado,
              caja_id, cajero_nombre, num_caja, resultado,
-             caballos_por_puesto, total_apuesta, reembolso_monto, db_carrera_id, cliente_id, caja_num)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             caballos_por_puesto, total_apuesta, reembolso_monto, db_carrera_id, cliente_id, caja_num,
+             local_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         ticket["id"],
         ticket["codigo"],
@@ -2235,6 +2236,11 @@ def save_ticket(ticket):
         ticket.get("db_carrera_id"),
         ticket.get("cliente_id", 1),
         ticket.get("caja_num", 0),
+        # El LOCAL del cajero. No se guardaba NUNCA: la columna existía en la tabla
+        # pero el INSERT no la incluía, así que todos los tickets quedaban sin local
+        # y en el panel del Superadmin salían bajo "Sin local asignado" aunque el
+        # cajero tuviera su local de siempre.
+        ticket.get("local_id"),
     ))
     conn.commit()
     conn.close()
@@ -11608,6 +11614,10 @@ class TicketManagerMixin:
                 "caja_num":     self.caja_num,
                 "cajero_nombre": self.cajero_nombre,
                 "num_caja":     num_caja,
+                # El LOCAL del cajero. Faltaba: el ticket se guardaba sin local y
+                # despues, en el panel del Superadmin, los tickets de un cajero de
+                # W Play aparecian todos bajo "Sin local asignado".
+                "local_id":     getattr(self, "local_id", None),
             }
         else:
             _carrera_nombre = (f"#{self.carrera_actual['numero']} "
@@ -11642,6 +11652,10 @@ class TicketManagerMixin:
                 "caja_num":     self.caja_num,
                 "cajero_nombre": self.cajero_nombre,
                 "num_caja":     num_caja,
+                # El LOCAL del cajero. Faltaba: el ticket se guardaba sin local y
+                # despues, en el panel del Superadmin, los tickets de un cajero de
+                # W Play aparecian todos bajo "Sin local asignado".
+                "local_id":     getattr(self, "local_id", None),
             }
 
         self.tickets.append(ticket)
@@ -12303,7 +12317,7 @@ class DataManagerMixin:
                           minimos={"num": 36, "codigo": 100, "fecha": 88, "hora": 70,
                                    "hipodromo": 120, "tipo": 80, "carrera": 56,
                                    "caballos": 70, "monto": 78, "pago": 78,
-                                   "estado": 96},
+                                   "estado": 138},
                           estilo=_hst)
         _hst.configure("Hist.Treeview", rowheight=28, font=self.f_normal,
                        borderwidth=0, relief="flat")
@@ -17326,7 +17340,7 @@ class DueñoApp:
                           minimos={"codigo": 100, "pin": 48, "cajero": 84, "id_caja": 56,
                                    "local": 90, "fecha": 116, "hipodromo": 116,
                                    "tipo": 76, "carrera": 54, "caballos": 66,
-                                   "monto": 78, "pago": 78, "estado": 96},
+                                   "monto": 78, "pago": 78, "estado": 138},
                           estilo=_hist_style)
         # Colores por estado (pedido de Danny): verde = plata a favor (el cliente
         # perdió), rojo = plata que debemos (ganó y falta pagarle), negro = todavía
@@ -19369,7 +19383,7 @@ class SuperAdminApp:
                           minimos={"codigo": 96, "pin": 48, "cliente": 96, "local": 84,
                                    "id_caja": 56, "fecha": 116, "cajero": 78,
                                    "hipodromo": 104, "carrera": 54, "caballos": 62,
-                                   "tipo": 70, "monto": 74, "pago": 74, "estado": 96},
+                                   "tipo": 70, "monto": 74, "pago": 74, "estado": 138},
                           estilo=style)
         sb = tk.Scrollbar(cont, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=sb.set)
@@ -21231,15 +21245,37 @@ def repartir_columnas(tree, pesos, minimos=None, fuente=("Segoe UI", 10), estilo
                 estilo.configure("Hist.Treeview", font=(fuente[0], puntos))
                 estilo.configure("SA.Treeview", font=(fuente[0], puntos))
 
+            # El mínimo REAL de cada columna es lo que mide su texto más largo (el
+            # título y lo que hay en pantalla). Un número puesto a ojo siempre se
+            # queda corto con algún dato: "POR REEMBOLSAR", "Horseshoe Indianapolis"
+            # o una fecha con hora no entran en el ancho que uno supone.
+            from tkinter import font as _tkfont
+            try:
+                _f = _tkfont.Font(font=fuente)
+            except Exception:
+                _f = None
+            necesarios = {}
+            filas = tree.get_children()[:80]      # una muestra alcanza y es barata
+            for c in cols:
+                base = minimos.get(c, 40)
+                if _f is not None:
+                    textos = [str(tree.heading(c, "text"))]
+                    textos += [str(tree.set(i, c)) for i in filas]
+                    medido = max((_f.measure(t) for t in textos), default=0) + 18
+                    base = max(base, min(medido, 320))
+                necesarios[c] = base
+
+            min_total = sum(necesarios.values())
             libre = max(ancho, min_total)
+            sobra = libre - min_total          # lo que sobra se reparte por peso
             usado = 0
             for i, c in enumerate(cols):
                 if i == len(cols) - 1:
-                    w = max(libre - usado, minimos.get(c, 40))   # la última se lleva el resto
+                    w = max(libre - usado, necesarios[c])   # la última se lleva el resto
                 else:
-                    w = max(int(libre * pesos.get(c, 1) / total_peso), minimos.get(c, 40))
+                    w = necesarios[c] + int(sobra * pesos.get(c, 1) / total_peso)
                     usado += w
-                tree.column(c, width=w, minwidth=minimos.get(c, 40), stretch=False)
+                tree.column(c, width=w, minwidth=necesarios[c], stretch=False)
         except tk.TclError:
             pass
 
