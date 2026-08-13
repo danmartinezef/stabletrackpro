@@ -10058,11 +10058,14 @@ class UIManagerMixin:
         # un mismo ticket serían dos verdades.
         tk.Label(cont, text="Monto:", bg=T["suave"], fg=T["titulo"],
                  font=self.f_normal_bold).pack(side="left", padx=(16, 4))
-        tk.Entry(cont, textvariable=self.var_monto, font=self.f_normal_bold,
-                 width=10, justify="center", relief="flat",
-                 bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
-                 highlightbackground=T["borde"], highlightthickness=1
-                 ).pack(side="left", ipady=3, padx=(0, 8))
+        _ent_comb = tk.Entry(cont, textvariable=self.var_monto, font=self.f_normal_bold,
+                             width=10, justify="center", relief="flat",
+                             bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
+                             highlightbackground=T["borde"], highlightthickness=1)
+        _ent_comb.pack(side="left", ipady=3, padx=(0, 8))
+        # Enter emite, igual que en "Monto de la apuesta" y en "Monto por jugada".
+        # Los tres campos hacen lo mismo, asi que los tres responden igual.
+        _ent_comb.bind("<Return>", lambda e: self._emitir_directo())
 
         # ENVIAR: valida selección y foca el monto en panel derecho
         RoundedButton(cont, text="ENVIAR ▶", font=self.f_normal_bold,
@@ -10289,9 +10292,15 @@ class UIManagerMixin:
         # 362 ms de los 380 que tardaba cada latido del cajero: era la causa de que
         # el perfil se sintiera lento. El orden no cambia de un segundo a otro —una
         # pista pasa al fondo cuando termina su última carrera—, así que revisarlo
-        # cada 10 segundos alcanza y sobra.
+        # cada tanto alcanza y sobra.
+        #
+        # Estaba en 10 s y seguia sintiendose: son ~395 ms de tiron, y cada 10
+        # segundos eso molesta justo cuando el cajero esta escribiendo el monto. Una
+        # pista pasa al fondo cuando termina su ultima carrera del dia, o sea que
+        # revisarlo cada minuto es de sobra. El arreglo de fondo es que preguntar el
+        # estado de una carrera sea barato; esto es mientras tanto.
         _ahora = _time_mod.monotonic()
-        if _ahora - getattr(self, "_reorden_ultimo", 0) < 10:
+        if _ahora - getattr(self, "_reorden_ultimo", 0) < 60:
             return
         self._reorden_ultimo = _ahora
         # Acá ya se le pregunta el estado a todas las carreras para ordenar, así que
