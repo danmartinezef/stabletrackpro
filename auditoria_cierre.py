@@ -176,12 +176,28 @@ print()
 print("=" * 78)
 print("5. CARRERA DEMORADA: vuelve a abrirse si la fuente sigue diciendo 'Open'")
 print("=" * 78)
+afirmar(f"la reapertura es {core.REABRIR_SIN_STAKE_MIN - core.TOPE_SIN_STAKE_MIN} min "
+        f"despues del cierre ({core.TOPE_SIN_STAKE_MIN} + 4 = {core.REABRIR_SIN_STAKE_MIN})",
+        core.REABRIR_SIN_STAKE_MIN == core.TOPE_SIN_STAKE_MIN + 4)
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_ESTADO[("FE", 11)] = "Open"
+c = carrera("FE", 11, hace_minutos=core.TOPE_SIN_STAKE_MIN + 2)
+afirmar("entre el cierre y los 4 min siguientes sigue CERRADA (no reabre antes)",
+        core.estado_carrera(c) == "finished")
+
 limpiar(); stake_reporta(["Gulfstream Park"])
 _TS_ESTADO[("FE", 11)] = "Open"
 c = carrera("FE", 11, hace_minutos=int(core.REABRIR_SIN_STAKE_MIN) + 1)
 est = core.estado_carrera(c)
-afirmar("cerrada por tope pero TwinSpires la sigue viendo abierta -> REABRE",
+afirmar("pasados esos 4 min, si la fuente la sigue viendo abierta -> REABRE",
         est == "open" and c.get("_demorada"), f"estado={est}")
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_ESTADO[("FE", 11)] = "Open"
+c = carrera("FE", 11, hace_minutos=45)
+afirmar("y sigue abierta 45 min despues, mientras la fuente no diga que arranco",
+        core.estado_carrera(c) == "open")
 
 limpiar(); stake_reporta(["Gulfstream Park"])
 _TS_ESTADO[("FE", 12)] = "Off"
