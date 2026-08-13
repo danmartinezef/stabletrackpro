@@ -165,10 +165,10 @@ function esc(s) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-// ── Revista (el programa de una carrera) ─────────────────────────────────
-// La misma que muestra la computadora, y del mismo lugar: la base del programa.
-// No hace falta abrir ninguna página de afuera.
-async function abrirRevista(carreraId, titulo) {
+// ── Participantes de una carrera ─────────────────────────────────────────
+// Los mismos que muestra la computadora, del mismo lugar: la base del programa.
+// NO es el retrospecto (ese lleva las actuaciones pasadas y no lo tenemos aún).
+async function abrirParticipantes(carreraId, titulo) {
   const ov = document.createElement("div");
   ov.className = "overlay";
   ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;" +
@@ -177,27 +177,27 @@ async function abrirRevista(carreraId, titulo) {
     `<div style="background:var(--panel);color:var(--texto);border-radius:12px;` +
     `max-width:680px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">` +
       `<div style="padding:14px 16px 8px;font-weight:700;">${esc(titulo)}</div>` +
-      `<div id="revista-cuerpo" style="overflow:auto;padding:0 16px 8px;">` +
+      `<div id="parts-cuerpo" style="overflow:auto;padding:0 16px 8px;">` +
         `<div class="cargando">Cargando…</div></div>` +
       `<div style="padding:10px 16px 14px;text-align:right;">` +
-        `<button class="btn" id="revista-cerrar">Cerrar</button></div>` +
+        `<button class="btn" id="parts-cerrar">Cerrar</button></div>` +
     `</div>`;
   document.body.appendChild(ov);
   const cerrar = () => ov.remove();
-  ov.querySelector("#revista-cerrar").addEventListener("click", cerrar);
+  ov.querySelector("#parts-cerrar").addEventListener("click", cerrar);
   ov.addEventListener("click", (e) => { if (e.target === ov) cerrar(); });
 
   let caballos = [];
   try {
-    caballos = (await api(`/api/revista/${carreraId}`)).caballos || [];
+    caballos = (await api(`/api/participantes/${carreraId}`)).caballos || [];
   } catch (e) {
-    ov.querySelector("#revista-cuerpo").innerHTML =
-      '<div class="vacio">No se pudo cargar la revista.</div>';
+    ov.querySelector("#parts-cuerpo").innerHTML =
+      '<div class="vacio">No se pudieron cargar los participantes.</div>';
     return;
   }
-  const cuerpo = ov.querySelector("#revista-cuerpo");
+  const cuerpo = ov.querySelector("#parts-cuerpo");
   if (!caballos.length) {
-    cuerpo.innerHTML = '<div class="vacio">Todavía no llegó el programa de esta carrera.</div>';
+    cuerpo.innerHTML = '<div class="vacio">Todavía no llegaron los caballos de esta carrera.</div>';
     return;
   }
   const retirados = caballos.filter(c => c.retirado).length;
@@ -803,8 +803,8 @@ async function vistaCarreras() {
           <div class="carrera-fila">
             <div class="carrera-fila-info">Carrera ${c.numero}${c.hora ? " · " + c.hora : ""}</div>
             <div class="carrera-fila-botones">
-              <button class="btn-mini" data-revista="${c.db_id}"
-                      data-titulo="${h.nombre} · Carrera ${c.numero}">Revista</button>
+              <button class="btn-mini" data-participantes="${c.db_id}"
+                      data-titulo="${h.nombre} · Carrera ${c.numero}">Participantes</button>
               <button class="btn-mini ambar" data-accion="suspender" data-hip="${h.codigo}" data-nombre="${h.nombre}"
                       data-num="${c.numero}" data-dbid="${c.db_id}">Suspender</button>
               <button class="btn-mini rojo" data-accion="cerrar" data-hip="${h.codigo}" data-nombre="${h.nombre}"
@@ -817,8 +817,8 @@ async function vistaCarreras() {
     lista.querySelectorAll("button[data-accion]").forEach(btn => {
       btn.addEventListener("click", () => accionarCarrera(btn.dataset, localSel, cargar));
     });
-    lista.querySelectorAll("button[data-revista]").forEach(btn => {
-      btn.addEventListener("click", () => abrirRevista(btn.dataset.revista, btn.dataset.titulo));
+    lista.querySelectorAll("button[data-participantes]").forEach(btn => {
+      btn.addEventListener("click", () => abrirParticipantes(btn.dataset.participantes, btn.dataset.titulo));
     });
   }
 

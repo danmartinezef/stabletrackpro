@@ -8477,24 +8477,30 @@ class UIManagerMixin:
                 btn.pack_forget()
 
 
-    # --- _abrir_revista ---
-    def _abrir_revista(self):
-        """Abre la revista de la carrera que el cajero tiene en pantalla."""
+    # --- _abrir_participantes ---
+    def _abrir_participantes(self):
+        """Abre los participantes de la carrera que el cajero tiene en pantalla.
+
+        OJO: esto NO es la revista. La revista trae las actuaciones pasadas de
+        cada caballo, y eso no lo tenemos: no guardamos en qué puesto llegó
+        nadie. Acá va quién corre, con jinete, entrenador, cotización y
+        retirados. Está pendiente conseguir la revista de verdad.
+        """
         from tkinter import messagebox as _mb
         car = self.carrera_actual
         hip = self.hipodromo_actual
         if not car or not hip:
-            _mb.showinfo("Revista", "Primero elija una carrera.", parent=self.root)
+            _mb.showinfo("Participantes", "Primero elija una carrera.", parent=self.root)
             return
         db_id = car.get("db_carrera_id")
         if not db_id:
             _mb.showinfo(
-                "Revista",
+                "Participantes",
                 "Esta carrera todavía no tiene el programa cargado.\n\n"
                 "Aparece en cuanto la fuente publique los caballos.",
                 parent=self.root)
             return
-        ventana_revista(self.root, db_id,
+        ventana_participantes(self.root, db_id,
                         f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}")
 
     # --- _limpiar_busqueda_hip ---
@@ -8544,11 +8550,11 @@ class UIManagerMixin:
 
         # La REVISTA de la carrera que esté abierta: jinete, entrenador, peso y
         # retirados. Sale de la base del propio programa, no de una página de afuera.
-        RoundedButton(f_titulo_row, text="Revista",
+        RoundedButton(f_titulo_row, text="Participantes",
                       font=("Segoe UI", 9, "bold"), radius=11,
                       bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
                       padx=11, pady=4,
-                      command=self._abrir_revista).pack(side="right", padx=(8, 2), anchor="center")
+                      command=self._abrir_participantes).pack(side="right", padx=(8, 2), anchor="center")
 
         # Botones de tipo — fila 1: apuestas simples/combinadas (F1-F6)
         frame_tipos1 = tk.Frame(self.panel_centro, bg=T["panel"])
@@ -13536,8 +13542,8 @@ class DueñoApp:
         self.btn_agregar_local.pack(fill="x", padx=8, pady=(2, 0))
 
         self._sb_seccion(mid, "GESTIÓN")
-        self._nav_item(mid, "revistas", "📋", "Revistas",
-                       lambda: ventana_revistas_del_dia(self.root))
+        self._nav_item(mid, "participantes", "📋", "Participantes",
+                       lambda: ventana_participantes_del_dia(self.root))
         self._nav_item(mid, "cuenta", "👤", "Mi Cuenta", lambda: self._ir_a("cuenta"))
         self._nav_item(mid, "negocio", "⚙", "Configuración", lambda: self._ir_a("negocio"))
         self._nav_item(mid, "alertas", "🔔", "Alertas", lambda: self._ir_a("alertas"))
@@ -21006,14 +21012,17 @@ def estado_ticket(t) -> str:
             "vencido": "NO RECLAMADO"}.get(r, "ABIERTO")
 
 
-def revista_carrera(db_carrera_id):
+def participantes_carrera(db_carrera_id):
     """La REVISTA (el programa) de una carrera: cada caballo con su número, jinete,
     entrenador, peso y si está retirado.
 
     No hace falta buscarlo en ninguna página de afuera. El scraper ya guarda todo
-    esto en `participantes` para poder calificar los tickets, así que la revista
-    ya está en la base: sale al instante, sin internet, sin bloqueo por país y
-    —lo importante— dice EXACTAMENTE lo mismo que usa el programa para pagar.
+    esto en `participantes` para poder calificar los tickets, así que sale al
+    instante, sin internet y dice EXACTAMENTE lo mismo que usa el programa para
+    pagar los tickets.
+
+    NO es la revista: la revista trae además las actuaciones pasadas de cada
+    caballo, y esas no las tenemos (no guardamos en qué puesto llegó nadie).
     """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
@@ -21040,17 +21049,17 @@ def revista_carrera(db_carrera_id):
             for r in sorted(filas, key=orden)]
 
 
-def ventana_revista(padre, db_carrera_id, titulo="Revista"):
-    """Muestra la revista de una carrera en una ventana aparte.
+def ventana_participantes(padre, db_carrera_id, titulo="Participantes"):
+    """Muestra quiénes corren una carrera, en una ventana aparte.
 
     La abren el CAJERO (para cantar la carrera) y el DUEÑO (para revisar), y es
     de solo lectura: acá no se apuesta ni se cambia nada.
     """
     from tkinter import ttk
-    filas = revista_carrera(db_carrera_id)
+    filas = participantes_carrera(db_carrera_id)
 
     win = tk.Toplevel(padre)
-    win.title(f"Revista — {titulo}")
+    win.title(f"Participantes — {titulo}")
     win.configure(bg="#FFFFFF")
     win.geometry("820x520")
     win.transient(padre)
@@ -21114,7 +21123,7 @@ def ventana_revista(padre, db_carrera_id, titulo="Revista"):
 
 
 def carreras_del_dia(fecha=None):
-    """Las carreras de un día agrupadas por hipódromo, para el selector de revistas.
+    """Las carreras de un día agrupadas por hipódromo, para el selector de participantes.
     Sin fecha, la del último día que haya cargado (que en un día normal es hoy)."""
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
@@ -21137,20 +21146,20 @@ def carreras_del_dia(fecha=None):
     return fecha, por_hip
 
 
-def ventana_revistas_del_dia(padre):
-    """Selector de revistas: hipódromo a la izquierda, sus carreras a la derecha.
+def ventana_participantes_del_dia(padre):
+    """Selector de participantes: hipódromo a la izquierda, sus carreras a la derecha.
     Se abre desde el panel del DUEÑO; el cajero tiene el botón directo sobre la
     carrera que está atendiendo."""
     from tkinter import ttk
     fecha, por_hip = carreras_del_dia()
 
     win = tk.Toplevel(padre)
-    win.title("Revistas del día")
+    win.title("Participantes del día")
     win.configure(bg="#FFFFFF")
     win.geometry("760x560")
     win.transient(padre)
 
-    tk.Label(win, text=f"Revistas — {fecha or 'sin carreras cargadas'}",
+    tk.Label(win, text=f"Participantes — {fecha or 'sin carreras cargadas'}",
              bg="#FFFFFF", fg="#1E3A8A", font=("Segoe UI", 13, "bold"),
              anchor="w").pack(fill="x", padx=14, pady=(12, 2))
 
@@ -21211,7 +21220,7 @@ def ventana_revistas_del_dia(padre):
         if not sel_h or not sel_c:
             return
         c = carreras_vistas[sel_c[0]]
-        ventana_revista(win, c["id"],
+        ventana_participantes(win, c["id"],
                         f"{nombres[sel_h[0]]}  ·  Carrera #{c['numero']}"
                         + (f"  ·  {c['hora']}" if c["hora"] else ""))
 
@@ -21220,7 +21229,7 @@ def ventana_revistas_del_dia(padre):
     lista_car.bind("<Return>", abrir)
 
     pie = tk.Frame(win, bg="#FFFFFF"); pie.pack(fill="x", pady=12)
-    RoundedButton(pie, text="Ver revista", command=abrir,
+    RoundedButton(pie, text="Ver participantes", command=abrir,
                   bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(side="left", padx=14)
     RoundedButton(pie, text="Cerrar", command=win.destroy,
                   bg="#6B7280", fg="white", app_bg="#FFFFFF").pack(side="left")
