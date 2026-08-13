@@ -158,6 +158,57 @@ def pct_cliente_valido(valor):
     return True, v, ""
 
 
+def dia_cambio_pct(cliente):
+    """La ÚNICA fecha del mes en que se le puede cambiar el % a ese cliente: su
+    último día de cobro del mes en curso.
+
+    La regla es de Danny y tiene su lógica: si el porcentaje cambiara a mitad de
+    mes, el cliente pagaría una parte del mes a un precio y otra parte a otro, y
+    el cobro no se podría explicar. Cambiándolo el día del último cobro del mes,
+    el primer pago del mes siguiente ya sale con el precio nuevo y ningún período
+    queda partido.
+
+    Devuelve None si el cliente no tiene día de cobro fijo — ahí no hay un
+    "último pago del mes" que respetar y se puede cambiar cuando sea.
+    """
+    import calendar
+    from datetime import date as _date
+    try:
+        dia = int(cliente.get("dia_cobro", -1)) if cliente else -1
+    except Exception:
+        dia = -1
+    if dia < 0 or dia > 6:
+        return None
+    hoy = _date.today()
+    ultimo_dia_mes = calendar.monthrange(hoy.year, hoy.month)[1]
+    for d in range(ultimo_dia_mes, 0, -1):
+        f = _date(hoy.year, hoy.month, d)
+        if f.weekday() == dia:
+            return f
+    return None
+
+
+def hoy_se_puede_cambiar_pct(cliente) -> bool:
+    """True si HOY es el día en que ese cliente admite cambio de porcentaje."""
+    from datetime import date as _date
+    f = dia_cambio_pct(cliente)
+    return f is None or f == _date.today()
+
+
+def motivo_pct_bloqueado(cliente) -> str:
+    """Explica por qué hoy no se puede, y CUÁNDO sí. Un 'no se puede' a secas
+    manda a adivinar."""
+    f = dia_cambio_pct(cliente)
+    if f is None:
+        return ""
+    nombre = nombre_dia_cobro(cliente.get("dia_cobro", -1))
+    return (f"El porcentaje solo se cambia el día del ÚLTIMO cobro del mes, para que "
+            f"el mes no quede partido en dos precios.\n\n"
+            f"Para este cliente es el {f.strftime('%d/%m/%Y')} ({nombre}).\n"
+            f"Cambiándolo ese día, el primer cobro del mes siguiente ya sale con el "
+            f"porcentaje nuevo.")
+
+
 def puede_cambiar_pct(rol, cliente) -> bool:
     """Quién puede tocar el porcentaje de un cliente.
 
@@ -165,12 +216,18 @@ def puede_cambiar_pct(rol, cliente) -> bool:
     al cliente y después queda fijo — si pudiera cambiarlo cuando quisiera, podría
     bajárselo a un cliente ya en marcha y eso cambia lo que le entra al Superadmin
     sin que se entere.
+
+    Y sobre un cliente que YA existe, además hay que estar en su día: el último
+    cobro del mes (ver `dia_cambio_pct`). Al dar de alta no aplica — ahí se está
+    pactando el precio, no cambiándolo.
     """
-    if rol == "superadmin":
-        return True
-    if rol != "admin":
+    if rol not in ("superadmin", "admin"):
         return False
-    return not bool((cliente or {}).get("pct_fijado"))
+    if rol == "admin" and bool((cliente or {}).get("pct_fijado")):
+        return False
+    if cliente and cliente.get("id"):          # cliente ya existente
+        return hoy_se_puede_cambiar_pct(cliente)
+    return True                                # alta: se está pactando
 
 # Cajeros por defecto que se graban en config.json la primera vez
 _CAJEROS_DEFAULT = {
@@ -20300,11 +20357,20 @@ class SuperAdminApp:
             ("Apellido:", "apellido"), ("País:", "pais"),
             ("Contacto:", "contacto"), ("Usuario:", "usuario"),
         ]
-        # El % pactado: el Superadmin lo cambia siempre; el Admin, solo si todavía
-        # no lo fijó. A quien no puede, ni se le pinta el campo.
+        # El % pactado. Si hoy no toca, no se pinta el campo — pero SÍ se dice por
+        # qué y cuándo: esconderlo sin explicar manda a adivinar.
         if _puede_pct:
             campos.append((f"% que paga ({PCT_CLIENTE_MIN:.2f}–{PCT_CLIENTE_MAX:.2f}):",
                            "porcentaje"))
+        else:
+            _motivo = motivo_pct_bloqueado(cli)
+            if _motivo:
+                tk.Label(dlg, text=f"% que paga: {float(cli.get('porcentaje') or 0):.2f}%",
+                         bg="#0F172A", fg="#CBD5E1", font=self.f_norm
+                         ).pack(anchor="w", padx=24, pady=(4, 0))
+                tk.Label(dlg, text=_motivo, bg="#0F172A", fg="#94A3B8",
+                         font=("Segoe UI", 8), justify="left", wraplength=420
+                         ).pack(anchor="w", padx=24, pady=(2, 6))
         vs = {}
         for i, (lbl, key) in enumerate(campos):
             tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
