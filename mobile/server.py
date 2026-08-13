@@ -1971,7 +1971,9 @@ def _ficha_ticket(t: dict) -> dict:
         "hipodromo":   t.get("hipodromo", ""),
         "tipo":        t.get("tipo", ""),
         "carrera_num": core._num_carrera_ticket(t),
-        "caballos":    t.get("caballos", ""),
+        # Los números, como texto. En crudo esto es una lista de objetos y en la
+        # pantalla del teléfono salía ilegible.
+        "caballos":    core._caballos_nums(t) or "",
         "monto_fmt":   _fmt(t.get("monto", 0)),
         "premio_fmt":  _fmt(t.get("premio", 0)),
         "movimiento":  core.fmt_movimiento(

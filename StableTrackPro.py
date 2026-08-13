@@ -2312,6 +2312,9 @@ def load_tickets(cliente_id=None):
             "reembolso_monto":  (r["reembolso_monto"] or 0),
             "db_carrera_id":    r["db_carrera_id"],
             "cliente_id":       (r["cliente_id"] if "cliente_id" in r.keys() else 1),
+            # El LOCAL del ticket. Faltaba en este dict, asi que las pantallas que
+            # leen los tickets por aca (la ficha del telefono) no podian mostrarlo.
+            "local_id":         (r["local_id"] if "local_id" in r.keys() else None),
             "caja_num":         (r["caja_num"] if "caja_num" in r.keys() else 0),
             "caja_id":          (r["caja_id"] or ""),
             "cajero_nombre":    (r["cajero_nombre"] or ""),
@@ -10876,6 +10879,22 @@ class CarreraManagerMixin:
                 # reembolso a un caballo que en realidad corrió y ganó.
                 dbid = t.get("db_carrera_id") or (_carrera_viva(t) or {}).get("db_carrera_id")
                 if _hay_resultado_oficial(dbid):
+                    continue
+                # MIENTRAS LA CARRERA NO ARRANQUE, el ticket sigue ABIERTO.
+                #
+                # Regla de Danny, y es contra un fraude concreto: si el ticket se
+                # pusiera solo en POR REEMBOLSAR apenas retiran el caballo, alguien
+                # puede decirle al cajero "me retiraron el caballo", cobrar la
+                # devolución, y quedarse igual con otro ticket jugado — habiendo
+                # pagado uno solo. Estando ABIERTO, para devolverle la plata hay que
+                # ANULARLO con el PIN, y el PIN solo lo tiene quien trae el ticket
+                # en la mano.
+                #
+                # Ya corrida la carrera es distinto: ahí el que no se dio cuenta o no
+                # llegó a tiempo no tiene forma de arreglarlo, y sí corresponde que
+                # el ticket quede POR REEMBOLSAR solo.
+                _car = _carrera_viva(t)
+                if _car and estado_carrera(_car) == "open":
                     continue
                 monto_r, es_total = self._monto_reembolso(t)
                 if monto_r > 0:
