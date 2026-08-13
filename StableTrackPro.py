@@ -9798,6 +9798,11 @@ class UIManagerMixin:
                        bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
                        highlightbackground=T["borde"], highlightthickness=1)
         ent.pack(side="left", ipady=4)
+        # Enter emite el ticket, igual que en "Monto de la apuesta" del panel
+        # derecho. Este campo cumple la misma función para las horizontales, así que
+        # tiene que responder igual: antes había que soltar el teclado y buscar el
+        # botón con el mouse.
+        ent.bind("<Return>", lambda e: self._emitir_directo())
 
         self._lbl_pick_total = tk.Label(pie, text="", bg=T["panel"], fg=COLOR_VERDE,
                                         font=self.f_normal_bold, anchor="e")
