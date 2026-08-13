@@ -1,0 +1,566 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "6:45 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Just Enuff Stuff",
+        "jockey": "Vincent GinsburgJason BartlettMatt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Optical Illusion",
+        "jockey": "Brent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Ever Hoping",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Kimble",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sumomentsomwhere",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Iknowbetter",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bettor By Seaside",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Invisible",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "7:05 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Windsun Ricky",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Majorcrowdcontrl",
+        "jockey": "Brent HollandJason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lyons Benjamin",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Gingras Beach",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Benhope Rulz",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Manferno",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Printville",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dreamboat Hanover",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "7:25 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Zuzu Zoom",
+        "jockey": "Niko Karna",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ctm",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Chasingstardust As",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rico Tubbs",
+        "jockey": "Brent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Je Suis Cash",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tregaron",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "7:45 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Shine A Light",
+        "jockey": "Brent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Gothic Rock",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Avenger Force",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Delightful Terror",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Full Support",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Squadron Seelster",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bettorbuckleup",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Blockbuster Trade",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "8:05 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Coalford Topguy Gb",
+        "jockey": "Brent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Orlando Blue",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Jett Star",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Bondi Shake",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Lamandier",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "The Greek Freak",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Churchviewfrankl Ir",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tualou NFOR: 4 1-0-1 $",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "8:25 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Deedenuto",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Cyrus",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Walkinshaw",
+        "jockey": "Brent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "I`m Some Graduate",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Camouflage Money",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Moonlight Shadow",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Artist Best",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Ozone Blue Chip",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "8:45 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Crush Kill Destroy",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ever",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Captain Awesome",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Invictus",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Diamond Ryder",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Thong Control",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Zebs Krafty",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Topville Somebeach",
+        "jockey": "Brent Holland",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "9:05 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Odds On No Limit",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Itza Dangerzone",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Captain Fear",
+        "jockey": "Brent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Brutallyhandsome",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mad River",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Caviart Lotus",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Caviart Sargent",
+        "jockey": "Pat LachanceBrent Holland",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Kopi Luwak",
+        "jockey": "Jim Marohn Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "9:25 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sweet Sandy",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Duck Into The Nite",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Evelyna Itis",
+        "jockey": "Vincent Ginsburg",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Racey Rach",
+        "jockey": "Jordan Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Vel Im All Fire",
+        "jockey": "Jim Marohn JrJason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hurrikane Marigold",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Iris Seelster",
+        "jockey": "Austin Siegelman",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Sp Dancinwithstarz",
+        "jockey": "Brent Holland",
+        "retirado": false
+      }
+    ]
+  }
+]

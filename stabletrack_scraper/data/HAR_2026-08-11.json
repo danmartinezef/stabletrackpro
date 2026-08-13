@@ -1,0 +1,344 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "10:00 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Not For Moni",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Got Your Moves",
+        "jockey": "Jason Green",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mr Halbert",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Appreciate Me",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Mg Two",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Dontletemby",
+        "jockey": "Mark Shahan Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "10:18 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "He`s So Marvelous",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Whattommywants",
+        "jockey": "George Teague Jr",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Sting Lady",
+        "jockey": "Jason Green",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Earl`s Watching",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Beachalator",
+        "jockey": "Les Givens",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Watch And Listen",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "10:36 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 2,
+        "nombre": "Fengshuiprosperity",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Primo Maschio",
+        "jockey": "George Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Act Classy",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bipbopnallie",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mikis Duchess",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Cinder`s Baby",
+        "jockey": "Cody Poliseno",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Odds On Broward",
+        "jockey": "Deshawn Sample Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "10:54 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Somebody Special",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Paleface",
+        "jockey": "Ross Shand",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "That Ole Bar Stool",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Kodack Black",
+        "jockey": "George Teague Jr",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Do It Again It",
+        "jockey": "David H Rearic",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Baloo",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Patrick Rules",
+        "jockey": "George Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "No More Sweets",
+        "jockey": "Jason Green",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "11:12 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Wehadababyetzaboy",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sir John",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "The Bizzness",
+        "jockey": "Shane Griffith",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Capital Builder",
+        "jockey": "Mark Shahan Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Ena Happyman",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Dm`s Delight",
+        "jockey": "Les Givens",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dapper Maid",
+        "jockey": "Jason Green",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "11:30 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Sweet Violets",
+        "jockey": "George Dennis",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Ideal Beachwhere",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sting Ray",
+        "jockey": "Corey Callahan",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Stay On Hi Alert",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Wired Blue Chip",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cookie Air",
+        "jockey": "Allan Davis",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Littleandie`s Ztam",
+        "jockey": "Jason Green",
+        "retirado": false
+      }
+    ]
+  }
+]

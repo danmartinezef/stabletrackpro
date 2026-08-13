@@ -1,0 +1,926 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fifty And Famous",
+        "jockey": "Trace TetrickJohn De Long",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Swan Ace",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Temporals Dream",
+        "jockey": "Brandon BatesTrace TetrickMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Globe Gaurd",
+        "jockey": "Matt KruegerAnthony Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tipsy In Vegas",
+        "jockey": "John De LongJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Jimmy Rebuff It",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Starboard",
+        "jockey": "Jordan RossTrace Tetrick",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "5:53 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Tough Muscle",
+        "jockey": "Robert Taylor",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lighthouse Jesse",
+        "jockey": "Brandon BatesJordan RossKevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Timon As",
+        "jockey": "Kyle Husted",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Renegade Gypsy",
+        "jockey": "Jordan RossMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Ponda Bear",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rock Party",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Meadowbrook Mark",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Jailhouse Dance",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:16 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "M-m`s Tony",
+        "jockey": "Lewayne MillerMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Leiter",
+        "jockey": "Rick Plano",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mount Laurel Rd",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ez Spree",
+        "jockey": "Kyle WilfongMarcus MillerAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "The Family Man",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hungry To Win",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Falkirk",
+        "jockey": "Atlee BenderMarcus MillerTrace Tetrick",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "6:39 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Meadowbrook Dora",
+        "jockey": "Mike Peterson",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Pilots Legacy",
+        "jockey": "Jordan RossMatt KruegerBrandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dejoma",
+        "jockey": "Lewayne MillerTrace TetrickJohn De Long",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ponda Swan",
+        "jockey": "Marcus MillerAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Urgent Matters",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Ryan The Lion",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Helpfund",
+        "jockey": "Brandon Bates",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:02 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "The Confession",
+        "jockey": "Rick Plano",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Great Pretender",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Rock Of All Time",
+        "jockey": "Joey Putnam",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rocking Jk",
+        "jockey": "Trace TetrickAtlee BenderMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dontspankchecky",
+        "jockey": "Cristian Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Beyond Dazzling",
+        "jockey": "Kyle WilfongMarcus MillerAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Mcrockin Sensation",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tellme U R Mydate",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:25 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Nectar Of The Gods",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Heffae",
+        "jockey": "Lamar Wingard",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Swan Good Bi",
+        "jockey": "Jordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Resource",
+        "jockey": "Brandon BatesTrace TetrickMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "The Nutcracker",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Let B Express",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "7:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "The Hidden Hero",
+        "jockey": "Kyle WilfongAtlee BenderJohn De Long",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Delta Blues",
+        "jockey": "Ross Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lidlbidy Pridy One",
+        "jockey": "Daryl Bontrager",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Who Goes There",
+        "jockey": "Jared Finn",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bills In Jail",
+        "jockey": "Brandon BatesTrace TetrickJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Double A Dan",
+        "jockey": "Matt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Double A Catalac",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Montebello",
+        "jockey": "Stephen White",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Shallow B Thy Name",
+        "jockey": "Anthony Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:11 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Ifudntnomebynow",
+        "jockey": "Stephen White",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dialogue",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Granite Ridge Lady",
+        "jockey": "Atlee BenderTrace TetrickBrandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "White Belly",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fact Check",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Big Law",
+        "jockey": "Matt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "David Allan Whoa",
+        "jockey": "Joey Putnam",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "8:34 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Twirlin My Hair",
+        "jockey": "Marcus MillerAtlee BenderBrandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Scorecard Kate",
+        "jockey": "Jordan RossMatt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Streakinatmidnight",
+        "jockey": "John De LongTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Northern Luckyjane",
+        "jockey": "Kyle WilfongTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Legendarynotice",
+        "jockey": "Atlee BenderBrandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Wanda Woman",
+        "jockey": "Trace TetrickMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Gimmee Da Gelt",
+        "jockey": "Daryl Bontrager",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "8:57 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Woodside Julius",
+        "jockey": "Lewayne MillerMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Helponeanother",
+        "jockey": "Jordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Quick Cash",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mona Lisa Hill",
+        "jockey": "Darrell Wright",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Magic Fashion",
+        "jockey": "Cordarius Stewart",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Pure Love",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Admirable",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Ready For Pictures",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Shoe Shine Willie",
+        "jockey": "Stephen White",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "9:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Mystic Shooter",
+        "jockey": "Jordan RossBrandon BatesKevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Home Of The Blues",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Name The Moment",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Breezy Knoll",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Rocking Rhonda",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sunset",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Ponda Light",
+        "jockey": "John De Long",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "9:43 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Beepf",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ambehaving",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Felicitous Hanover",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Jk`s Spirit",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Foolish Beetrayal",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Brooklets Girl",
+        "jockey": "Cordarius Stewart",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Super Crickett",
+        "jockey": "Jordan RossBrandon BatesKevin Lambright",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "10:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Abraham Linkedin",
+        "jockey": "Kyle WilfongJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Don`t Cuss Russ",
+        "jockey": "Jordan RossKevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Bro Romey",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Spanky Mcgee",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "L M Tequila",
+        "jockey": "Marcus MillerJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "One Five",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Old Number Seven",
+        "jockey": "Matt Krueger",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "10:29 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick6": true,
+      "pick4": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Straightblueskies",
+        "jockey": "Jordan RossTrace TetrickBrandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Moe Pleasure",
+        "jockey": "Matt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "This Captain Rocks",
+        "jockey": "Robert Taylor",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Yankee Sweetspot",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Crunch Mode",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Scorecard Tracer",
+        "jockey": "Atlee BenderMatt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Ima Total Eclipse",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Prime Image",
+        "jockey": "Anthony Miller",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Wheelin Cleatus",
+        "jockey": "Daryl Bontrager",
+        "retirado": false
+      }
+    ]
+  }
+]
