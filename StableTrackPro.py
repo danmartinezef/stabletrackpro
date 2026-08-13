@@ -6384,7 +6384,19 @@ def _equipo_tg_push(texto):
 #
 # El soporte y las solicitudes van al ENCARGADO y a nadie más: quien atiende a un
 # cliente es el que lo tiene directamente, no el equipo entero.
+# A dónde va cada aviso. La regla, en palabras de Danny: en el grupo del equipo
+# SOLO cosas GENERALES —caídas, suspensiones, retrasos largos, errores del
+# sistema—. Todo lo que sea de UN cliente en particular ("fulano reportó un pago",
+# "fulano pide borrar un ticket") le llega únicamente a su encargado.
+#
+# Los cuatro destinos, que ya existían:
+#   dueno     → el Telegram privado del propio cliente
+#   encargado → el Telegram privado del Admin que lo lleva (o el grupo del
+#               superadmin si el cliente es directo suyo)
+#   acciones  → grupo del equipo, cosas que el superadmin tiene que atender
+#   avisos    → grupo del equipo, informativo general
 RUTEO_NOTIFICACIONES = {
+    # ── De UN cliente: solo a quien le toca, nunca al grupo ──────────────────
     "accion_cajero":       ("dueno",),
     "accion_dueno":        ("dueno",),
     "alerta_negocio":      ("dueno",),
@@ -6392,13 +6404,21 @@ RUTEO_NOTIFICACIONES = {
     "solicitud_reset":     ("dueno", "encargado"),
     "soporte_escalado":    ("encargado",),
     "cobro_manana":        ("encargado",),
-    "cliente_nuevo":       ("encargado", "acciones"),
     "pago_registrado":     ("encargado",),
-    "entrega_declarada":   ("acciones",),
-    "cliente_transferido": ("encargado", "acciones"),
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
+    # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente
+    # concreto, así que ahora solo a su encargado.
+    "cliente_nuevo":       ("encargado",),
+    "cliente_transferido": ("encargado",),
+    # La entrega de un Admin al Superadmin sí es del superadmin: la plata se la
+    # están pagando a él, no al encargado del cliente.
+    "entrega_declarada":   ("acciones",),
+    # ── GENERALES: al grupo del equipo ───────────────────────────────────────
     "fuente_caida":        ("avisos",),
+    "carrera_suspendida":  ("avisos",),
+    "hipodromo_suspendido": ("avisos",),
+    "carrera_demorada":    ("avisos",),
     "sistema":             ("avisos",),
 }
 
@@ -6538,14 +6558,15 @@ def _chequear_caidas_fuentes():
             fuentes["twinspires"] = (ahora - os.path.getmtime(TS_OFF_PATH)) > 90
         except Exception:
             fuentes["twinspires"] = True
-        # Stake NO tiene aviso automático por Telegram (a propósito): su señal
-        # depende de que alguien tenga Stake.com abierto en el navegador con el
-        # userscript — no es un daemon autónomo como TwinSpires, así que "sin
-        # señal hace rato" es NORMAL casi todo el tiempo con esta arquitectura y
-        # generaría avisos falsos constantes. Se resolverá cuando el VPS tenga
-        # su propio daemon autónomo de Stake. Mientras tanto, el estado de Stake
-        # se puede revisar manualmente en "Salud de conexión" (superadmin), que
-        # sí usa la señal real (_stake_ultima_senal_hace/_stake_receptor_vivo).
+        # Stake SÍ avisa ahora. Antes no lo hacía a propósito, porque su señal
+        # dependía de que alguien tuviera Stake.com abierto con el userscript, y
+        # "sin señal hace rato" era lo normal. Con el daemon autónomo eso cambió:
+        # si Stake no reporta, es una falla de verdad — y encima grave, porque sin
+        # él TODAS las pistas pasan al respaldo y cierran por tope.
+        try:
+            fuentes["stake"] = (ahora - os.path.getmtime(STAKE_PISTAS_PATH)) > 300
+        except Exception:
+            fuentes["stake"] = True
 
     nombres = {"tvg": "TVG", "twinspires": "TwinSpires", "stake": "Stake"}
     avisos = []
@@ -6554,12 +6575,19 @@ def _chequear_caidas_fuentes():
         cambios = False
         for k, caido in fuentes.items():
             prev = estado.get(k, {})
-            if caido and not prev.get("avisado"):
-                avisos.append(nombres[k])
-                estado[k] = {"avisado": True}
+            # Stake INSISTE: mientras siga caído, repite el aviso cada 30 minutos.
+            # Las otras avisan una vez por caída. La diferencia es a propósito: sin
+            # TwinSpires o sin TVG quedan las demás fuentes, pero sin Stake se cae
+            # la señal rápida de TODAS las pistas y hay que arreglarlo ya.
+            repetir = (k == "stake"
+                       and caido and prev.get("avisado")
+                       and (ahora - float(prev.get("ts", 0))) > 1800)
+            if caido and (not prev.get("avisado") or repetir):
+                avisos.append(nombres[k] + (" (sigue caído)" if repetir else ""))
+                estado[k] = {"avisado": True, "ts": ahora}
                 cambios = True
             elif not caido and prev.get("avisado"):
-                estado[k] = {"avisado": False}
+                estado[k] = {"avisado": False, "ts": ahora}
                 cambios = True
         if cambios:
             try:
@@ -6571,8 +6599,14 @@ def _chequear_caidas_fuentes():
                 pass
     if avisos:
         # Informativo: va al chat de AVISOS, no al de solicitudes.
+        _detalle = "Revisa la conexión o reinicia el daemon correspondiente."
+        if any(a.startswith("Stake") for a in avisos):
+            _detalle = ("SIN STAKE todas las pistas pasan a las otras fuentes y cierran "
+                        "por el tope de los 3 minutos. Hay que arreglarlo: revisa si "
+                        "el VPN está puesto y si la ventana de Chrome de Stake pide "
+                        "iniciar sesión.")
         notificar_evento_async("fuente_caida", "🚨 Fuente caída: " + ", ".join(avisos),
-                               None, "Revisa la conexión o reinicia el daemon correspondiente.")
+                               None, _detalle)
 
 
 def _cliente_tg_push(cliente_id, texto):
@@ -7006,10 +7040,12 @@ def _pista_sin_stake(codigo_track: str) -> bool:
     caso puntual en que el dueño sepa algo que la lectura no ve. No hace falta
     mantenerla.
 
-    Si Stake no está reportando (caído, o su lector trabado) no se adivina: se
-    responde False y el tope no se aplica en ningún lado. Cerrar de más por una
-    suposición le cierra la taquilla al cliente antes de tiempo; cerrar de menos
-    solo repite el problema viejo, que molesta pero no le quita plata a nadie.
+    Si Stake NO responde, se tratan TODAS las pistas como si nunca hubieran estado
+    en Stake: entran las otras tres fuentes y se les aplica el tope igual. Es lo
+    que pidió Danny, y es lo correcto — sin Stake no hay señal rápida en ninguna
+    pista, así que todas quedan en la misma situación que las que él nunca cubre.
+    El riesgo de cerrar de más lo cubre la reapertura: si a los 4 minutos la fuente
+    la sigue viendo abierta, vuelve a abrir sola.
     """
     if not codigo_track:
         return False
@@ -7027,12 +7063,12 @@ def _pista_sin_stake(codigo_track: str) -> bool:
         return True                       # forzado a mano: gana siempre
     ve = _sin_stake_cache["stake"]
     if ve is None:
-        return False                      # sin dato fiable: no se adivina
+        return True                       # Stake caído: TODAS pasan al respaldo
     nombre = next((h.get("nombre", "") for h in HIPODROMOS
                    if h.get("codigo") == codigo_track), "")
     nn = _norm_pista(nombre)
     if not nn:
-        return False
+        return True
     return not any(nn in p or p in nn for p in ve)
 
 

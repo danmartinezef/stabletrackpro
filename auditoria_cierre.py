@@ -169,8 +169,13 @@ afirmar("a una pista que SI esta en Stake, el tope NO se le aplica",
 
 limpiar(); stake_reporta(None)
 c = carrera("FE", 10, hace_minutos=int(core.TOPE_SIN_STAKE_MIN) + 1)
-afirmar("y con Stake caido tampoco: no se adivina",
-        core.estado_carrera(c) == "open")
+afirmar("con Stake CAIDO el tope se aplica a TODAS (pasan al respaldo)",
+        core.estado_carrera(c) == "finished")
+
+limpiar(); stake_reporta(None)
+c = carrera("GP", 10, hace_minutos=int(core.TOPE_SIN_STAKE_MIN) + 1)
+afirmar("incluso a una que normalmente SI esta en Stake",
+        core.estado_carrera(c) == "finished")
 
 print()
 print("=" * 78)
