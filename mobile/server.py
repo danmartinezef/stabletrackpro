@@ -610,11 +610,17 @@ def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
         premio_final = (t.get("reembolso_monto") or t.get("premio")
                         or t.get("total_apuesta") or t.get("monto", 0))
     else:
-        # PAGO CON DIVIDENDO OFICIAL + incentivo — IDÉNTICO al escritorio
-        # (_buscar_cobro): NUNCA se paga con el estimado guardado al emitir. Si TVG
-        # todavía no publicó el dividendo, no se paga (el dueño reintenta en unos min).
-        premio_real, hay = core._resultado_ticket(t)
-        if not hay or premio_real is None:
+        # PAGO CON EL DIVIDENDO OFICIAL YA GUARDADO — IDÉNTICO al escritorio
+        # (_buscar_cobro). El ticket llega acá como "ganador" solo si la carrera ya
+        # se resolvió, y en ese momento se le escribió el dividendo OFICIAL en
+        # `premio`. Volver a preguntarlo en vivo hacía que un problema de conexión
+        # de ese segundo le negara el pago a un ticket ya premiado.
+        premio_real = t.get("premio") or 0
+        if premio_real <= 0:
+            premio_real, hay = core._resultado_ticket(t)
+            if not hay:
+                premio_real = None
+        if premio_real is None:
             raise HTTPException(400, "La carrera aún no tiene dividendos oficiales "
                                      "publicados. Intenta de nuevo en unos minutos.")
         if premio_real <= 0:

@@ -12050,11 +12050,24 @@ class DataManagerMixin:
         elif ticket.get("resultado") != "ganador":
             _mb.showinfo("Cobro", f"Ticket {codigo} aún sin resultado.\nEspere el cierre de la carrera.")
         else:
-            # PAGO CON DIVIDENDO OFICIAL. W/P/S del feed EN VIVO de TVG; exóticas de
-            # pagos_carrera. NUNCA se paga con odds fijos.
-            premio_real, hay = _resultado_ticket(ticket)
-            if not hay:
-                premio_real = None
+            # PAGO CON EL DIVIDENDO OFICIAL YA GUARDADO.
+            #
+            # Un ticket llega acá como "ganador" solo si el programa YA resolvió la
+            # carrera (_resolver_tickets), y en ese momento le escribió el dividendo
+            # OFICIAL en `premio` —del feed de TVG o de pagos_carrera, lo que haya
+            # llegado primero—. O sea que el número final ya está.
+            #
+            # Antes se volvía a preguntar en vivo justo al cobrar, y si en ESE
+            # instante la fuente no contestaba, el cajero veía "los dividendos
+            # oficiales todavía no están publicados" con el resultado ya visible en
+            # pantalla y el premio guardado en la base. Se le negaba el pago a un
+            # ticket ya premiado por un problema de conexión de ese segundo.
+            premio_real = ticket.get("premio") or 0
+            if premio_real <= 0:
+                # Sin premio guardado (caso raro): recién ahí se consulta.
+                premio_real, hay = _resultado_ticket(ticket)
+                if not hay:
+                    premio_real = None
             if premio_real is None:
                 # El dividendo oficial aún no llegó (o TVG está retrasado). No se
                 # paga con estimados; el cajero reintenta en unos minutos.
