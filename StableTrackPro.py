@@ -8604,6 +8604,25 @@ class UIManagerMixin:
             return
         raw = self.entry_busq_hip.get()
         txt = "" if raw == self._busq_pholder else raw.strip().lower()
+
+        # Qué hipódromos están ABIERTOS, calculado UNA vez y guardado unos segundos.
+        #
+        # Esto se hacía por cada tecla y para cada hipódromo: preguntarle el estado a
+        # las 451 carreras del día son unos 360 ms, así que escribir en el buscador
+        # se sentía pegajoso — cada letra pagaba esa cuenta entera. El estado de las
+        # carreras no cambia entre una letra y la siguiente.
+        abiertos = None
+        if txt:
+            ahora = _time_mod.monotonic()
+            cache = getattr(self, "_cache_abiertos", None)
+            if cache is None or ahora - cache[0] > 3:
+                abiertos = {h["id"] for h in HIPODROMOS
+                            if any(estado_carrera(c) == "open"
+                                   for c in h.get("carreras", []))}
+                self._cache_abiertos = (ahora, abiertos)
+            else:
+                abiertos = cache[1]
+
         for h in HIPODROMOS:
             btn = self.botones_hipodromo.get(h["id"])
             if not btn:
@@ -8612,7 +8631,7 @@ class UIManagerMixin:
             # La BÚSQUEDA solo encuentra hipódromos ABIERTOS (con carreras abiertas),
             # para filtrar rápido los que sirven para apostar. Los terminados NO
             # aparecen al buscar: se ven bajando con el scroll (van al fondo).
-            abierto = any(estado_carrera(c) == "open" for c in h.get("carreras", []))
+            abierto = (h["id"] in abiertos) if abiertos is not None else True
             if not txt:
                 btn.pack(fill="x", padx=10, pady=3)                 # sin búsqueda: todos
             elif abierto and any(p.startswith(txt) for p in palabras):
