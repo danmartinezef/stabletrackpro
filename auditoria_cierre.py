@@ -1,0 +1,220 @@
+"""Auditoría del CIERRE de carreras: quién manda, quién puede cerrar y cuándo.
+
+Comprueba las reglas una por una, sobre carreras inventadas y con las fuentes
+simuladas, para poder afirmar cada cosa en vez de suponerla:
+
+  · Stake manda siempre; una carrera que SÍ está en Stake nunca cierra por otra.
+  · Las que Stake no cubre cierran por TwinSpires o TVG, la que llegue primero.
+  · Con Stake caído no se paraliza todo: las otras fuentes siguen cerrando.
+  · El tope de 3 minutos solo aplica donde SABEMOS que Stake no llega.
+  · Una carrera demorada vuelve a abrirse si la fuente sigue diciendo "Open".
+  · Una carrera suspendida cierra y sus tickets quedan POR REEMBOLSAR.
+
+Uso:  python auditoria_cierre.py
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+from datetime import datetime, timedelta
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import StableTrackPro as core  # noqa: E402
+
+OK, FALLO = [], []
+
+
+def afirmar(texto, condicion, detalle=""):
+    (OK if condicion else FALLO).append(texto)
+    print(f"  {'OK  ' if condicion else 'FALLA'}  {texto}" + (f"   [{detalle}]" if detalle else ""))
+
+
+# ── Fuentes simuladas, para no depender de que hoy haya carreras ──────────────
+_STAKE_CERRADAS = set()
+_TS_OFF = set()
+_TS_ESTADO = {}
+_TVG_CERRADAS = set()
+_SUSPENDIDAS = set()
+
+# El panel del cajero se arma ANTES de tocar HIPODROMOS: necesita los de verdad
+# para dibujarse. Después se reemplazan por los de prueba.
+import tkinter as tk  # noqa: E402
+
+core.init_db()
+_root = tk.Tk(); _root.withdraw()
+_cid = core.listar_clientes()[0]["id"]
+_app = core.CajeroApp(tk.Toplevel(_root),
+                      {"usuario": "CAJ001", "rol": "cajero", "cliente_id": _cid,
+                       "nombre": "C"})
+_root.update()
+
+core.HIPODROMOS = [
+    {"id": "gp", "codigo": "GP", "nombre": "Gulfstream Park", "carreras": []},
+    {"id": "fe", "codigo": "FE", "nombre": "Fort Erie", "carreras": []},
+]
+core.STAKE_PISTAS_PATH = os.path.join(tempfile.gettempdir(), "stake_pistas_audit.json")
+
+core._stake_esta_cerrada = lambda c, n: (c, n) in _STAKE_CERRADAS
+core._ts_esta_off = lambda c, n: (c, n) in _TS_OFF
+core._ts_estado = lambda c, n: _TS_ESTADO.get((c, n))
+core._tvg_esta_cerrada = lambda c, n: (c, n) in _TVG_CERRADAS
+core._carrera_suspendida = lambda c, n: (c, n) in _SUSPENDIDAS
+core._hay_resultado_oficial = lambda _d: False
+core._hay_internet = lambda: True
+core._cargar_cierres_manuales = lambda: set()
+
+
+def stake_reporta(pistas):
+    """Simula lo que Stake está mostrando. `None` = Stake caído."""
+    if pistas is None:
+        if os.path.exists(core.STAKE_PISTAS_PATH):
+            os.remove(core.STAKE_PISTAS_PATH)
+    else:
+        with open(core.STAKE_PISTAS_PATH, "w", encoding="utf-8") as f:
+            json.dump({"ts": time.time(), "pistas": pistas}, f)
+    core._sin_stake_cache["ts"] = 0.0
+
+
+def carrera(codigo, numero, hace_minutos=0, con_hora_tvg=True):
+    """Una carrera cuya hora pautada fue hace `hace_minutos`."""
+    core._cierre_log.clear()
+    c = {"id": f"{codigo}{numero}", "numero": numero, "nombre": f"Carrera {numero}",
+         "hora": "12:00", "track_codigo": codigo,
+         "cierre": datetime.now() - timedelta(minutes=hace_minutos),
+         "caballos": []}
+    if con_hora_tvg:
+        c["_tvg_hora"] = True
+    return c
+
+
+def limpiar():
+    _STAKE_CERRADAS.clear(); _TS_OFF.clear(); _TS_ESTADO.clear()
+    _TVG_CERRADAS.clear(); _SUSPENDIDAS.clear()
+    core._cierre_log.clear()
+
+
+print("=" * 78)
+print("1. STAKE MANDA: una carrera que SI esta en Stake nunca cierra por otra fuente")
+print("=" * 78)
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_OFF.add(("GP", 1)); _TVG_CERRADAS.add(("GP", 1))
+c = carrera("GP", 1, hace_minutos=1)
+afirmar("TwinSpires y TVG la dan por cerrada, pero Stake no: sigue ABIERTA",
+        core.estado_carrera(c) == "open")
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+_STAKE_CERRADAS.add(("GP", 1))
+c = carrera("GP", 1, hace_minutos=1)
+afirmar("cuando Stake la cierra, cierra — y queda registrada como 'stake'",
+        core.estado_carrera(c) == "finished"
+        and core._cierre_log[core._clave_carrera(c)]["fuente"] == "stake")
+
+print()
+print("=" * 78)
+print("2. LAS QUE STAKE NO CUBRE: cierran por TwinSpires o TVG, la primera que sea")
+print("=" * 78)
+limpiar(); stake_reporta(["Gulfstream Park"])     # Fort Erie NO esta
+_TS_OFF.add(("FE", 3))
+c = carrera("FE", 3, hace_minutos=1)
+afirmar("TwinSpires la cierra",
+        core.estado_carrera(c) == "finished"
+        and core._cierre_log[core._clave_carrera(c)]["fuente"] == "twinspires")
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TVG_CERRADAS.add(("FE", 4))
+c = carrera("FE", 4, hace_minutos=1)
+afirmar("y si TwinSpires no dice nada, la cierra TVG",
+        core.estado_carrera(c) == "finished"
+        and core._cierre_log[core._clave_carrera(c)]["fuente"] == "tvg")
+
+print()
+print("=" * 78)
+print("3. CON STAKE CAIDO no se paraliza todo (este era el error grave)")
+print("=" * 78)
+limpiar(); stake_reporta(None)                    # Stake no reporta nada
+_TS_OFF.add(("GP", 5))
+c = carrera("GP", 5, hace_minutos=1)
+afirmar("sin saber si Stake la cubre, TwinSpires SI puede cerrarla",
+        core.estado_carrera(c) == "finished")
+
+limpiar(); stake_reporta(None)
+_TVG_CERRADAS.add(("GP", 6))
+c = carrera("GP", 6, hace_minutos=1)
+afirmar("y TVG tambien", core.estado_carrera(c) == "finished")
+
+limpiar(); stake_reporta(None)
+c = carrera("GP", 7, hace_minutos=1)
+afirmar("pero sin senal de nadie NO se cierra sola",
+        core.estado_carrera(c) == "open")
+
+print()
+print("=" * 78)
+print("4. EL TOPE DE 3 MINUTOS: solo donde SABEMOS que Stake no llega")
+print("=" * 78)
+limpiar(); stake_reporta(["Gulfstream Park"])
+c = carrera("FE", 8, hace_minutos=2)
+afirmar("a los 2 min de la hora pautada sigue abierta",
+        core.estado_carrera(c) == "open")
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+c = carrera("FE", 8, hace_minutos=int(core.TOPE_SIN_STAKE_MIN) + 1)
+afirmar(f"pasados los {core.TOPE_SIN_STAKE_MIN} min cierra por tope",
+        core.estado_carrera(c) == "finished" and c.get("_cerrada_por_tope"))
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+c = carrera("GP", 9, hace_minutos=int(core.TOPE_SIN_STAKE_MIN) + 1)
+afirmar("a una pista que SI esta en Stake, el tope NO se le aplica",
+        core.estado_carrera(c) == "open")
+
+limpiar(); stake_reporta(None)
+c = carrera("FE", 10, hace_minutos=int(core.TOPE_SIN_STAKE_MIN) + 1)
+afirmar("y con Stake caido tampoco: no se adivina",
+        core.estado_carrera(c) == "open")
+
+print()
+print("=" * 78)
+print("5. CARRERA DEMORADA: vuelve a abrirse si la fuente sigue diciendo 'Open'")
+print("=" * 78)
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_ESTADO[("FE", 11)] = "Open"
+c = carrera("FE", 11, hace_minutos=int(core.REABRIR_SIN_STAKE_MIN) + 1)
+est = core.estado_carrera(c)
+afirmar("cerrada por tope pero TwinSpires la sigue viendo abierta -> REABRE",
+        est == "open" and c.get("_demorada"), f"estado={est}")
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_ESTADO[("FE", 12)] = "Off"
+c = carrera("FE", 12, hace_minutos=int(core.REABRIR_SIN_STAKE_MIN) + 1)
+afirmar("si la fuente dice que ya arranco, NO reabre",
+        core.estado_carrera(c) == "finished")
+
+print()
+print("=" * 78)
+print("6. CARRERA SUSPENDIDA: cierra y sus tickets quedan POR REEMBOLSAR")
+print("=" * 78)
+limpiar(); stake_reporta(["Gulfstream Park"])
+_SUSPENDIDAS.add(("GP", 13))
+c = carrera("GP", 13, hace_minutos=1)
+afirmar("una carrera suspendida deja de aceptar apuestas",
+        core.estado_carrera(c) == "finished")
+
+t_susp = {"anulado": 0, "cobrado": 0, "resultado": "suspendida", "monto": 5000, "premio": 5000}
+t_scr = {"anulado": 0, "cobrado": 0, "resultado": "reembolso", "monto": 3000, "premio": 3000}
+afirmar("el ticket de una carrera suspendida se ve como POR REEMBOLSAR",
+        _app._estado_ticket_display(t_susp)[0] == "POR REEMBOLSAR")
+afirmar("el de un caballo retirado antes de arrancar, tambien",
+        _app._estado_ticket_display(t_scr)[0] == "POR REEMBOLSAR")
+afirmar("y esa plata sigue contando como que esta EN la caja",
+        core.movimiento_caja("POR REEMBOLSAR", 5000, 5000) == 5000)
+afirmar("una vez devuelta, pasa a REEMBOLSADO y deja de mover la caja",
+        _app._estado_ticket_display(dict(t_susp, cobrado=1))[0] == "REEMBOLSADO"
+        and core.movimiento_caja("REEMBOLSADO", 5000, 5000) == 0)
+_root.destroy()
+
+stake_reporta(None)
+print()
+print("=" * 78)
+print(f"{len(OK)} comprobaciones bien · {len(FALLO)} mal")
+for f in FALLO:
+    print("   FALTA:", f)

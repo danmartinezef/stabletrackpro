@@ -6865,8 +6865,46 @@ def _pistas_que_ve_stake():
         return None
 
 
+def _stake_cubre(codigo_track: str) -> bool:
+    """True SOLO si sabemos con certeza que Stake está cubriendo esta pista.
+
+    Es una pregunta distinta a `_pista_sin_stake`, y confundirlas costaba caro. Las
+    tres respuestas posibles son:
+
+        Stake reporta y la pista está      → _stake_cubre=True,  _pista_sin_stake=False
+        Stake reporta y la pista NO está   → _stake_cubre=False, _pista_sin_stake=True
+        Stake no reporta (caído/trabado)   → _stake_cubre=False, _pista_sin_stake=False
+
+    La tercera es la que importa: no sabemos nada. Antes `estado_carrera` calculaba
+    `en_stake = not _pista_sin_stake(...)`, y con Stake caído eso daba True para
+    TODAS las pistas — lo que desactivaba a TwinSpires y a TVG por completo, porque
+    los dos están detrás de un `if not en_stake`. O sea: se caía Stake y NADA
+    cerraba por señal; todo quedaba esperando el reloj de 30 minutos.
+
+    Con esta función, si no sabemos, dejamos cerrar a las otras fuentes: son igual
+    de correctas, solo más lentas. Y la regla que pidió Danny se mantiene intacta —
+    una carrera que SÍ está en Stake nunca cierra por TVG ni por TwinSpires, porque
+    para eso hace falta que Stake esté reportando y la incluya.
+    """
+    if not codigo_track:
+        return False
+    _pista_sin_stake(codigo_track)          # refresca la caché compartida
+    ve = _sin_stake_cache.get("stake")
+    if ve is None:
+        return False                        # Stake no reporta: no sabemos
+    if str(codigo_track).strip().upper() in _sin_stake_cache.get("manual", ()):
+        return False                        # forzada a mano como "sin Stake"
+    nombre = next((h.get("nombre", "") for h in HIPODROMOS
+                   if h.get("codigo") == codigo_track), "")
+    nn = _norm_pista(nombre)
+    if not nn:
+        return False
+    return any(nn in p or p in nn for p in ve)
+
+
 def _pista_sin_stake(codigo_track: str) -> bool:
-    """True si a esta pista hay que aplicarle el tope, porque Stake no la cubre.
+    """True si a esta pista hay que aplicarle el tope, porque SABEMOS que Stake no
+    la cubre. Si Stake no reporta, devuelve False (ver `_stake_cubre`).
 
     Se decide SOLO: se mira lo que Stake está mostrando hoy y, si la pista no está,
     se le aplica el tope. Una lista de nombres escrita a mano no sirve como regla:
@@ -7472,7 +7510,11 @@ def estado_carrera(carrera):
         carrera["cierre"] = carrera.get("cierre") or ahora
         return "finished"
 
-    en_stake = not _pista_sin_stake(codigo) if codigo else False
+    # OJO: `_stake_cubre`, no `not _pista_sin_stake`. Solo bloqueamos a las otras
+    # fuentes cuando SABEMOS que Stake cubre esta pista. Con `not _pista_sin_stake`,
+    # un Stake caído daba en_stake=True para todas y dejaba a TwinSpires y a TVG
+    # fuera de juego — nada cerraba por señal, todo esperaba el reloj.
+    en_stake = _stake_cubre(codigo) if codigo else False
 
     # 0. STAKE: la señal más rápida ("Closed" del userscript). SOLO cierra.
     #    Si el hipódromo está en Stake, esta es la fuente primaria.
