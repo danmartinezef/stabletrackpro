@@ -223,11 +223,25 @@ def puede_cambiar_pct(rol, cliente) -> bool:
     """
     if rol not in ("superadmin", "admin"):
         return False
-    if rol == "admin" and bool((cliente or {}).get("pct_fijado")):
+    if rol == "superadmin":
+        # El Superadmin puede SIEMPRE. La regla del día del último cobro es del
+        # negocio, no un candado contra él: si hay una emergencia tiene que poder
+        # corregir hoy. Lo que sí se le pide es confirmar a conciencia — ver
+        # `requiere_confirmacion_pct`.
+        return True
+    if bool((cliente or {}).get("pct_fijado")):
         return False
     if cliente and cliente.get("id"):          # cliente ya existente
         return hoy_se_puede_cambiar_pct(cliente)
     return True                                # alta: se está pactando
+
+
+def requiere_confirmacion_pct(rol, cliente) -> bool:
+    """True si el cambio se está haciendo FUERA del día que manda la regla, y por
+    lo tanto hay que advertirlo y pedir la clave antes de guardarlo."""
+    if rol != "superadmin" or not cliente or not cliente.get("id"):
+        return False
+    return not hoy_se_puede_cambiar_pct(cliente)
 
 # Cajeros por defecto que se graban en config.json la primera vez
 _CAJEROS_DEFAULT = {
@@ -20359,6 +20373,7 @@ class SuperAdminApp:
         ]
         # El % pactado. Si hoy no toca, no se pinta el campo — pero SÍ se dice por
         # qué y cuándo: esconderlo sin explicar manda a adivinar.
+        _fuera_de_fecha = requiere_confirmacion_pct(_rol_pct, cli)
         if _puede_pct:
             campos.append((f"% que paga ({PCT_CLIENTE_MIN:.2f}–{PCT_CLIENTE_MAX:.2f}):",
                            "porcentaje"))
@@ -20397,6 +20412,23 @@ class SuperAdminApp:
                 ok_p, valor, motivo = pct_cliente_valido(vs["porcentaje"].get())
                 if not ok_p:
                     lbl_e.configure(text=motivo); return
+                _cambia = abs(valor - float(cli.get("porcentaje") or 0)) > 0.0001
+                # Fuera del día que manda la regla, el Superadmin puede igual —
+                # pero se le recuerda la regla y se le pide la clave. No es
+                # desconfianza: es que un cambio a mitad de mes parte el cobro en
+                # dos precios, y eso tiene que ser una decisión y no un descuido.
+                if _cambia and _fuera_de_fecha:
+                    if not messagebox.askyesno(
+                            "Fuera del día de cambio",
+                            motivo_pct_bloqueado(cli)
+                            + f"\n\nVas a cambiarlo IGUAL, de "
+                              f"{float(cli.get('porcentaje') or 0):.2f}% a {valor:.2f}%.\n"
+                              "El mes en curso le quedaría cobrado a dos precios.\n\n"
+                              "¿Seguro que quieres hacerlo hoy?",
+                            parent=dlg):
+                        return
+                    if not self._pedir_clave("cambiar el porcentaje fuera de fecha"):
+                        return
                 campos_ok["porcentaje"] = valor
                 if self.es_admin:
                     campos_ok["pct_fijado"] = 1   # el Admin ya lo pactó
