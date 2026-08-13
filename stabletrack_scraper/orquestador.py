@@ -71,6 +71,41 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
 
 
 import scraper_equibase as equibase
+import scraper_tvg as tvg
+
+
+def _tracks_de_todas_las_fuentes():
+    """La UNION de los hipodromos que ve cada fuente, sin repetir.
+
+    Antes esto era , que devuelve una lista FIJA escrita a
+    mano en config.py: lo que no estuviera ahi no llegaba nunca a la base, por mas
+    que el cajero lo estuviera viendo. El 13 ago 2026 eran 22 hipodromos guardados
+    contra 55 en vivo.
+
+    Ninguna fuente contiene a la otra —ese dia TVG daba 55 y la lista fija tenia
+    104, y solo 22 de esos 104 respondian—, asi que se suman todas y despues cada
+    una aporta lo que tenga. El que ya vino de una fuente no se pisa con el de
+    otra: manda el primero que lo trajo.
+    """
+    salida, vistos = [], set()
+    for nombre_fuente, fn in (("TVG", tvg.get_tracks),
+                              ("HRN/lista", equibase.get_tracks)):
+        try:
+            encontrados = fn() or []
+        except Exception as e:
+            log.warning("   %s no pudo dar la lista de hipodromos: %s", nombre_fuente, e)
+            continue
+        nuevos = 0
+        for t in encontrados:
+            cod = (t.get("codigo") or "").strip().upper()
+            if not cod or cod in vistos:
+                continue
+            vistos.add(cod)
+            salida.append(t)
+            nuevos += 1
+        log.info("   %-10s aporta %3d hipodromos (%d nuevos)", nombre_fuente,
+                 len(encontrados), nuevos)
+    return salida
 import scraper_harness as harness
 import scraper_betfair as betfair
 from config import (
@@ -323,7 +358,7 @@ def carga_diaria(fecha: str | None = None) -> dict:
     conn.execute("PRAGMA foreign_keys=ON")
     init_db(conn)
 
-    tracks = equibase.get_tracks()
+    tracks = _tracks_de_todas_las_fuentes()
     total_carreras = 0
     total_caballos = 0
     total_errores  = 0
@@ -338,7 +373,12 @@ def carga_diaria(fecha: str | None = None) -> dict:
         try:
             id_hip = _upsert_hipodromo(conn, codigo, nombre, pais)
 
-            carreras = equibase.get_entries(fecha, codigo)
+            # Gana la PRIMERA fuente que responda. Los participantes y los
+            # dividendos salen del hipodromo, asi que las fuentes no se
+            # contradicen: no hay que elegir una "mejor", solo la que conteste.
+            carreras = tvg.get_entries(fecha, codigo)
+            if not carreras:
+                carreras = equibase.get_entries(fecha, codigo)
             if not carreras and codigo in harness.NUESTRO_A_USTA:
                 log.info("   HRN sin entries para %s, probando USTA harness...", codigo)
                 carreras = harness.get_entries(fecha, codigo)
