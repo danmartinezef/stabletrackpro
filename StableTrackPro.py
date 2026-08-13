@@ -3935,17 +3935,49 @@ REPARTO_DIRECTO_TOPE   = 66.66    # % del 0,55% que va al superadmin (clientes 1
 REPARTO_EXCEDENTE      = 15.00    # % del 0,55% pasados los 10 (derechos del programa)
 
 
-def reparto_superadmin(origen, posicion):
-    """Qué porcentaje DEL 0,55% le corresponde al superadmin para ese cliente.
+def reparto_tope():
+    """Qué % del cobro se queda el superadmin en los primeros clientes de un Admin.
+    Por defecto 66,66; el superadmin lo puede cambiar desde Configuración."""
+    try:
+        v = float(neg_get(0, "reparto_tope", REPARTO_DIRECTO_TOPE))
+        return v if 0 < v <= 100 else REPARTO_DIRECTO_TOPE
+    except Exception:
+        return REPARTO_DIRECTO_TOPE
 
-    Un solo reparto: 66,66% para el superadmin y el resto para el Admin. Pasados
-    los 10 clientes, la parte del superadmin baja al 15% (derechos del programa).
+
+def reparto_excedente():
+    """Lo mismo, pero pasado el tope de clientes directos (por defecto 15%)."""
+    try:
+        v = float(neg_get(0, "reparto_excedente", REPARTO_EXCEDENTE))
+        return v if 0 < v <= 100 else REPARTO_EXCEDENTE
+    except Exception:
+        return REPARTO_EXCEDENTE
+
+
+def limite_clientes_directos():
+    """Hasta cuántos clientes de un Admin pagan el reparto de arranque."""
+    try:
+        v = int(neg_get(0, "limite_clientes", LIMITE_CLIENTES_DIRECTOS))
+        return v if v > 0 else LIMITE_CLIENTES_DIRECTOS
+    except Exception:
+        return LIMITE_CLIENTES_DIRECTOS
+
+
+def reparto_superadmin(origen, posicion):
+    """Qué porcentaje DEL cobro le corresponde al superadmin para ese cliente.
+
+    Un solo reparto: por defecto 66,66% para el superadmin y el resto para el
+    Admin. Pasado el tope de clientes, la parte del superadmin baja al 15%
+    (derechos del programa).
+
+    Los tres números salen de la configuración, no de las constantes: el
+    superadmin puede cambiarlos. Las constantes quedan como valor de arranque.
 
     `origen` se conserva en la firma porque muchas pantallas ya lo pasan, pero
     desde que no hay vendedores no cambia el resultado: todos los clientes de un
     Admin se reparten igual.
     """
-    return REPARTO_DIRECTO_TOPE if posicion <= LIMITE_CLIENTES_DIRECTOS else REPARTO_EXCEDENTE
+    return reparto_tope() if posicion <= limite_clientes_directos() else reparto_excedente()
 
 def listar_admins():
     """Los Admin viven en la tabla `vendedores` con tipo='admin'."""
@@ -4251,8 +4283,8 @@ def cuenta_admin(admin_id):
         "admin_id": admin_id, "nombre": _nombre_vendedor(admin_id),
         "clientes": len(filas),
         "directos": len(directos), "por_vendedor": len(por_vend),
-        "directos_en_tope": min(len(directos), LIMITE_CLIENTES_DIRECTOS),
-        "directos_excedente": max(0, len(directos) - LIMITE_CLIENTES_DIRECTOS),
+        "directos_en_tope": min(len(directos), limite_clientes_directos()),
+        "directos_excedente": max(0, len(directos) - limite_clientes_directos()),
         "vend_en_tope": min(len(por_vend), LIMITE_CLIENTES_VENDEDOR),
         "vend_excedente": max(0, len(por_vend) - LIMITE_CLIENTES_VENDEDOR),
         "vendedores": len(vendedores_de_admin(admin_id)),
@@ -19122,6 +19154,78 @@ class SuperAdminApp:
         lbl_e.pack()
 
         # ── Bot de soporte (Telegram): a este grupo llegan los mensajes de los dueños ──
+        # ── El reparto de las ganancias ───────────────────────────────────────
+        # Los tres números que deciden cuánto le queda a cada uno. Estaban fijos en
+        # el código y solo se podían cambiar editándolo.
+        tk.Frame(dlg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
+        frm3 = tk.Frame(dlg, bg="#0F172A", padx=26, pady=10); frm3.pack(fill="x")
+        tk.Label(frm3, text="Reparto de las ganancias", bg="#0F172A", fg="#93C5FD",
+                 font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2, sticky="w")
+        tk.Label(frm3, text=("De lo que paga cada cliente, cuánto te queda a TI y cuánto al "
+                             "Admin que lo lleva.\nUn cliente directo tuyo te deja el 100%: "
+                             "esto solo aplica a los clientes de un Admin."),
+                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w",
+                 justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
+        _vrep = {}
+        for i, (lbl, key, val) in enumerate([
+                ("Tu parte (%):", "reparto_tope", f"{reparto_tope():.2f}"),
+                ("Pasado el tope (%):", "reparto_excedente", f"{reparto_excedente():.2f}"),
+                ("Tope de clientes:", "limite_clientes", str(limite_clientes_directos()))],
+                start=2):
+            tk.Label(frm3, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                     anchor="e", width=18).grid(row=i, column=0, sticky="e", pady=5, padx=(0, 8))
+            v = tk.StringVar(value=val.replace(".", ",")); _vrep[key] = v
+            tk.Entry(frm3, textvariable=v, font=self.f_norm, width=12, relief="solid",
+                     bd=1).grid(row=i, column=1, sticky="w", pady=5, ipady=3)
+        _lbl_rep = tk.Label(frm3, text="", bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8),
+                            anchor="w", justify="left")
+        _lbl_rep.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        def _refrescar_ejemplo(*_a):
+            """Muestra en plata lo que significan esos números, para no tener que
+            hacer la cuenta de cabeza."""
+            try:
+                tu = float(_vrep["reparto_tope"].get().replace(",", "."))
+                base = 1_000_000 * pct_stabletrack() / 100.0
+                _lbl_rep.configure(text=(
+                    f"Ejemplo: con $1.000.000 apostado se cobran "
+                    f"{formato_monto(base)}.  Te quedan {formato_monto(base * tu / 100)} "
+                    f"y al Admin {formato_monto(base * (100 - tu) / 100)}."))
+            except Exception:
+                _lbl_rep.configure(text="")
+        for _v in _vrep.values():
+            _v.trace_add("write", _refrescar_ejemplo)
+        _refrescar_ejemplo()
+
+        def _guardar_reparto():
+            from tkinter import messagebox
+            try:
+                tope = float(_vrep["reparto_tope"].get().replace(",", "."))
+                exc = float(_vrep["reparto_excedente"].get().replace(",", "."))
+                lim = int(_vrep["limite_clientes"].get().strip())
+            except ValueError:
+                messagebox.showerror("Reparto", "Escribe números, por ejemplo 66,66.",
+                                     parent=dlg); return
+            if not (0 < tope <= 100) or not (0 < exc <= 100):
+                messagebox.showerror("Reparto", "Los porcentajes van entre 0 y 100.",
+                                     parent=dlg); return
+            if lim <= 0:
+                messagebox.showerror("Reparto", "El tope de clientes tiene que ser mayor que 0.",
+                                     parent=dlg); return
+            neg_set(0, "reparto_tope", tope)
+            neg_set(0, "reparto_excedente", exc)
+            neg_set(0, "limite_clientes", lim)
+            messagebox.showinfo(
+                "Reparto guardado",
+                f"De ahora en adelante te queda el {tope:.2f}% y al Admin el "
+                f"{100 - tope:.2f}%.\nPasados {lim} clientes, tu parte baja al {exc:.2f}%."
+                "\n\nLo ya cobrado no cambia: esto aplica de acá en adelante.",
+                parent=dlg)
+            self._refrescar()
+        RoundedButton(frm3, text="Guardar reparto", bg="#047857", fg="white",
+                  font=self.f_norm, pady=6, cursor="hand2", command=_guardar_reparto
+                  ).grid(row=6, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+
         tk.Frame(dlg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
         frm2 = tk.Frame(dlg, bg="#0F172A", padx=26, pady=10); frm2.pack(fill="x")
         tk.Label(frm2, text="Bot de soporte (Telegram)", bg="#0F172A", fg="#93C5FD",
