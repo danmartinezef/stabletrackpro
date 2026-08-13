@@ -20,7 +20,8 @@ import time
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import StableTrackPro as core  # noqa: E402
+import StableTrackPro as core
+import time as _t  # noqa: E402
 
 OK, FALLO = [], []
 
@@ -59,6 +60,7 @@ core._stake_esta_cerrada = lambda c, n: (c, n) in _STAKE_CERRADAS
 core._ts_esta_off = lambda c, n: (c, n) in _TS_OFF
 core._ts_estado = lambda c, n: _TS_ESTADO.get((c, n))
 core._tvg_esta_cerrada = lambda c, n: (c, n) in _TVG_CERRADAS
+_REAL_SUSP = core._carrera_suspendida   # la de verdad, para la seccion 9
 core._carrera_suspendida = lambda c, n: (c, n) in _SUSPENDIDAS
 core._hay_resultado_oficial = lambda _d: False
 core._hay_internet = lambda: True
@@ -334,3 +336,38 @@ print("=" * 78)
 print(f"{len(OK)} comprobaciones bien · {len(FALLO)} mal")
 for f in FALLO:
     print("   FALTA:", f)
+
+
+print()
+print("=" * 78)
+print("9. UNA SUSPENSION TIENE QUE ESTAR 100% CONFIRMADA")
+print("=" * 78)
+# 13 ago 2026: quedaron marcadas 31 carreras (Hoosier Park, Horseshoe
+# Indianapolis, Wellington) por UNA lectura mala de TwinSpires. En Stake estaban
+# abiertas. Una marca vieja no puede pesar mas que lo que la fuente dice ahora.
+_susp_orig = core._leer_suspendidas
+_ts_orig = core._ts_cargar
+core._ts_cargar = lambda: None
+core.HIPODROMOS = [{"codigo": "HOO", "nombre": "Hoosier Park",
+                    "carreras": [{"numero": n} for n in range(1, 15)]},
+                   {"codigo": "GP", "nombre": "Gulfstream Park",
+                    "carreras": [{"numero": 3}]}]
+core._ts_cod2norm = {"HOO": "hoosierpark", "GP": "gulfstreampark"}
+core._leer_suspendidas = lambda: {("hoosierpark", 1): _t.time(),
+                                  ("gulfstreampark", 3): _t.time()}
+
+# La auditoria ya simula la fuente en vivo con _TS_ESTADO.
+_TS_ESTADO.clear()
+_TS_ESTADO[("HOO", 1)] = "Open"        # TwinSpires la sigue viendo ABIERTA
+_TS_ESTADO[("GP", 3)] = "Canceled"
+afirmar("una marca de suspension NO vale si la fuente la ve ABIERTA",
+        _REAL_SUSP("HOO", 1) is False)
+afirmar("pero si vale cuando la fuente NO la contradice",
+        _REAL_SUSP("GP", 3) is True)
+
+_TS_ESTADO.clear()
+afirmar("sin dato de la fuente, la marca se respeta",
+        _REAL_SUSP("HOO", 1) is True)
+
+core._leer_suspendidas = _susp_orig
+core._ts_cargar = _ts_orig

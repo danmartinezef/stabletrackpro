@@ -7672,15 +7672,31 @@ def _carrera_suspendida(codigo, numero):
     except Exception:
         return False
     ahora_s = _time_mod.time()
+    marcada = False
     for (sn, num), ts in _leer_suspendidas().items():
         if num != numero or (ahora_s - ts) >= _STAKE_TTL:
             continue
         if sn.startswith("cod:"):
             if sn[4:].upper() == cod:
-                return True
+                marcada = True
+                break
         elif nn and (nn in sn or sn in nn):
-            return True
-    return False
+            marcada = True
+            break
+    if not marcada:
+        return False
+
+    # 100% CONFIRMADO, como pidió Danny: si una fuente EN VIVO sigue viendo la
+    # carrera ABIERTA, no está suspendida y no se avisa ni se reembolsa.
+    #
+    # El 13 ago 2026 quedaron marcadas 31 carreras —todas las de Hoosier Park,
+    # Horseshoe Indianapolis y Wellington— por una lectura mala de TwinSpires. En
+    # Stake estaban abiertas y segundos después TwinSpires también las daba
+    # "Open", pero la marca ya estaba escrita. Una marca vieja no puede pesar más
+    # que lo que la fuente está diciendo ahora mismo.
+    if str(_ts_estado(codigo, numero) or "").strip().lower() == "open":
+        return False
+    return True
 
 
 def _carrera_suspendida_para_ticket(carrera, codigo, numero, ticket_local_id) -> bool:
