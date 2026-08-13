@@ -12086,11 +12086,11 @@ class DataManagerMixin:
             update_ticket_status(ticket["id"], cobrado=True)
             self._actualizar_contadores()
             self._refrescar_ventana_historial()
-            extra = f"\n(incluye incentivo {formato_monto(incentivo)})" if incentivo > 0 else ""
+            # Sin la letra chica: que ya lleva el incentivo y que es el dividendo
+            # oficial se sobreentiende. Al cajero solo le importa cuánto pagar.
             _mb.showinfo("Cobro exitoso",
                          f"Ticket {codigo} COBRADO.\n"
-                         f"PAGAR AL APOSTADOR: {formato_monto(premio_final)}{extra}\n"
-                         f"(dividendo oficial)")
+                         f"PAGAR AL APOSTADOR: {formato_monto(premio_final)}")
 
 
     # --- _buscar_anulacion ---
@@ -12366,6 +12366,22 @@ class DataManagerMixin:
                                        fg=T["texto_sec"], font=self.f_normal_bold,
                                        anchor="w", justify="left")
         self._lbl_hist_info.pack(side="bottom", fill="x", padx=12, pady=(2, 4))
+
+        # El resumen es largo (los totales y además el conteo de cada estado) y en
+        # una sola línea se salía de la ventana: la parte de la derecha quedaba
+        # cortada y no había forma de verla. Con el ancho de la ventana como límite,
+        # baja a la línea siguiente en vez de recortarse. Se recalcula al
+        # redimensionar, así que sirve en cualquier pantalla.
+        def _ajustar_resumen(_e=None):
+            try:
+                ancho = vent.winfo_width() - 28      # los 12 px de padding de cada lado
+                if ancho > 100:
+                    self._lbl_hist_info.configure(wraplength=ancho)
+            except tk.TclError:
+                pass
+
+        vent.bind("<Configure>", _ajustar_resumen, add="+")
+        vent.after(60, _ajustar_resumen)
 
         # Y ahora sí la lista, con lo que quede.
         f_lista.pack(fill="both", expand=True, padx=12, pady=4)
@@ -17297,6 +17313,20 @@ class DueñoApp:
                                            fg=COLOR_AZUL, font=self.f_normal_bold,
                                            anchor="w", justify="left")
         self._lbl_resumen_hist.pack(anchor="w", fill="x", padx=10, pady=7)
+
+        # Igual que en el historial del cajero: el resumen es largo y en una sola
+        # línea se salía de la ventana, quedando cortado por la derecha. Con el
+        # ancho de la ventana como límite, lo que no entra baja de línea.
+        def _ajustar_resumen_hist(_e=None):
+            try:
+                ancho = win.winfo_width() - 44     # 12 del frame + 10 del label, ×2
+                if ancho > 100:
+                    self._lbl_resumen_hist.configure(wraplength=ancho)
+            except tk.TclError:
+                pass
+
+        win.bind("<Configure>", _ajustar_resumen_hist, add="+")
+        win.after(60, _ajustar_resumen_hist)
 
         # Tabla
         tree_frame = tk.Frame(win, bg=self.T["panel"])
