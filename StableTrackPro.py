@@ -7447,21 +7447,36 @@ def estado_carrera(carrera):
             carrera["cierre"] = info["tiempo"]
             return "finished"
 
+    # Si la carrera ya tiene resultados oficiales en la DB, terminarla sin importar
+    # fuentes. Evita que el tope de 3 min o TwinSpires/TVG retrasen el cierre de
+    # carreras que ya produjeron ganadores.
+    dbid = carrera.get("db_carrera_id")
+    if dbid and _hay_resultado_oficial(dbid):
+        carrera["cierre"] = carrera.get("cierre") or ahora
+        return "finished"
+    if carrera.get("_posiciones") or carrera.get("_resultado"):
+        carrera["cierre"] = carrera.get("cierre") or ahora
+        return "finished"
+
+    # 0. SUSPENDIDA ('Abandoned' de Stake o manual): deja de aceptar apuestas.
+    #     Los tickets de esta carrera se reembolsan solos (_auto_marcar_suspendidas).
+    if codigo and numero and _carrera_suspendida(codigo, numero):
+        carrera["cierre"] = carrera.get("cierre") or ahora
+        return "finished"
+
+    en_stake = not _pista_sin_stake(codigo) if codigo else False
+
     # 0. STAKE: la señal más rápida ("Closed" del userscript). SOLO cierra.
+    #    Si el hipódromo está en Stake, esta es la fuente primaria.
     if codigo and numero and _stake_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "stake", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "stake", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
         return "finished"
 
-    # 0.5 SUSPENDIDA ('Abandoned' de Stake o manual): deja de aceptar apuestas.
-    #     Los tickets de esta carrera se reembolsan solos (_auto_marcar_suspendidas).
-    if codigo and numero and _carrera_suspendida(codigo, numero):
-        carrera["cierre"] = carrera.get("cierre") or ahora
-        return "finished"
-
     # 1. TwinSpires: fuente primaria. Si reporta Off/Closed, cerrar YA.
-    if codigo and numero:
+    #    SOLO para hipódromos que NO están en Stake.
+    if not en_stake and codigo and numero:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:
             _cierre_log[key] = {"fuente": "twinspires", "tiempo": ahora, "codigo": codigo, "numero": numero}
@@ -7470,22 +7485,7 @@ def estado_carrera(carrera):
             return "finished"
 
     # 1.5 TOPE de 3 minutos — SOLO en los hipódromos que no salen en Stake.
-    #
-    #     Ahí el cierre depende de TwinSpires, que llega más tarde, y alguna carrera
-    #     quedaba abierta después de arrancar. Pasados 3 minutos de la hora pautada
-    #     se cierra sin esperar a nadie. Si TwinSpires la cierra antes, gana ella:
-    #     este bloque va DESPUÉS del suyo y ni se llega a mirar.
-    #
-    #     Y la carrera puede VOLVER A ABRIRSE. Por eso este cierre NO se anota en
-    #     `_cierre_log`: lo que entra ahí es definitivo (arriba se respeta "la
-    #     primera fuente"), y una carrera demorada por lluvia quedaría cerrada toda
-    #     la tarde. Al no anotarse, cada vuelta se decide de nuevo.
-    #
-    #     Para reabrir no alcanza con que nadie diga nada: hace falta que TwinSpires
-    #     diga EXPLÍCITAMENTE "Open". Una carrera que arrancó no vuelve a "Open"
-    #     nunca; una demorada sí sigue así. Si TwinSpires no tiene el dato, se
-    #     queda cerrada — el silencio no es prueba de que no arrancó.
-    if (codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
+    if not en_stake and (codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
         pautada = carrera["cierre"]
         if ahora >= pautada + timedelta(minutes=TOPE_SIN_STAKE_MIN):
             demorada = (ahora >= pautada + timedelta(minutes=REABRIR_SIN_STAKE_MIN)
@@ -7498,7 +7498,8 @@ def estado_carrera(carrera):
             return "finished"
 
     # 1. TVG: fuente de respaldo (SK/RO, ~21s tarde).
-    if codigo and numero and _tvg_esta_cerrada(codigo, numero):
+    #    SOLO para hipódromos que NO están en Stake.
+    if not en_stake and codigo and numero and _tvg_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "tvg", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "tvg", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
@@ -7507,10 +7508,9 @@ def estado_carrera(carrera):
     # 2. Cierre por reloj para carreras con hora de TVG (red de seguridad).
     #    Si pasaron >20 min desde el cierre programado y ninguna fuente reportó,
     #    marcar como finished para no dejar la carrera abierta indefinidamente.
+    #    Para hipódromos EN STAKE se usa 30 min (Stake es la fuente primaria).
     if carrera.get("_tvg_hora") and carrera.get("cierre"):
-        # Con internet: 20 min (damos margen a las fuentes en vivo). Sin internet: no
-        # llegan fuentes, así que se cierra antes, según offline_cierre_minutos (1–30).
-        espera = 20 if _hay_internet() else _offline_cierre_minutos()
+        espera = (30 if en_stake else 20) if _hay_internet() else _offline_cierre_minutos()
         if ahora >= carrera["cierre"] + timedelta(minutes=espera):
             _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
             _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
@@ -7518,14 +7518,15 @@ def estado_carrera(carrera):
             return "finished"
         return "open"
 
-    # 3. Fallback por tiempo — SOLO para carreras SIN hora de TVG (raro). Buffer
-    #    de 25 min tras la hora programada para no cerrar carreras que salen tarde.
-    espera_fb = 25 if _hay_internet() else _offline_cierre_minutos()
-    if ahora >= carrera["cierre"] + timedelta(minutes=espera_fb):
-        _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
-        _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
-        carrera["cierre"] = ahora
-        return "finished"
+    # 3. Fallback por tiempo — SOLO para carreras SIN hora de TVG y SIN STAKE (raro).
+    #    Buffer de 25 min tras la hora programada para no cerrar carreras que salen tarde.
+    if not en_stake:
+        espera_fb = 25 if _hay_internet() else _offline_cierre_minutos()
+        if ahora >= carrera["cierre"] + timedelta(minutes=espera_fb):
+            _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
+            _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
+            carrera["cierre"] = ahora
+            return "finished"
     return "open"
 
 
@@ -8640,7 +8641,6 @@ class UIManagerMixin:
                 text="Mouse → marcar posición · TAB → monto · Enter → emitir")
         elif tipo in TIPOS_PICK:
             self._pick_selecciones = {}
-            self._pick_entries     = []
             self.caballos_seleccionados = []
             self.caballo_simple_sel     = None
             n = PICK_CARRERAS[tipo]
@@ -8979,13 +8979,24 @@ class UIManagerMixin:
 
     # --- _crear_vista_pick ---
     def _crear_vista_pick(self, tipo):
+        """Cuadro de las horizontales (Daily Double → Pick 6): una FILA por caballo
+        y una COLUMNA por carrera, con una casilla en cada cruce.
+
+        Antes era una fila por pata, con un desplegable para elegir qué carrera iba
+        en cada una y un campo de texto para escribir los números. Eso permitía
+        armar un Pick 3 con las carreras 1, 4 y 8 —que ningún hipódromo paga: las
+        patas son SEGUIDAS— y además obligaba a escribir números en vez de marcar.
+        Ahora las carreras se toman consecutivas desde la que está seleccionada y no
+        hay nada que elegir mal.
+        """
         for w in self.frame_caballos.winfo_children():
             w.destroy()
         for w in self.frame_posiciones.winfo_children():
             w.destroy()
         self.entry_num_caballo = None
         self._lbl_caballo_sel  = None
-        self._pick_entries     = []
+        self._pick_chk         = {}    # {(slot, num_caballo): BooleanVar}
+        self._pick_todos       = {}    # {slot: BooleanVar} de la casilla "Todos"
 
         T       = self.T
         n_slots = PICK_CARRERAS[tipo]
@@ -9002,82 +9013,154 @@ class UIManagerMixin:
         except StopIteration:
             start_idx = 0
 
-        # Pre-popular slots si aún vacíos
-        for slot in range(n_slots):
-            if slot not in self._pick_selecciones:
-                idx = start_idx + slot
-                self._pick_selecciones[slot] = {
-                    "carrera": carreras[idx] if idx < len(carreras) else None,
-                    "caballos": [],
-                }
+        # Las patas son las carreras SEGUIDAS a partir de la actual. Si al hipódromo
+        # no le quedan suficientes, se dice — antes se armaba la jugada igual con
+        # patas vacías y el error aparecía recién al emitir.
+        patas = carreras[start_idx:start_idx + n_slots]
+        if len(patas) < n_slots:
+            tk.Label(self.frame_caballos,
+                     text=(f"{tipo} necesita {n_slots} carreras seguidas y desde la "
+                           f"#{self.carrera_actual['numero']} solo quedan {len(patas)}.\n"
+                           f"Elige una carrera más temprana."),
+                     bg=T["panel"], fg=COLOR_ROJO, font=self.f_normal,
+                     justify="center").pack(pady=20)
+            self._pick_selecciones = {}
+            return
 
-        # Tabla de selección
-        f = tk.Frame(self.frame_caballos, bg=T["panel"])
-        f.pack(fill="both", expand=True, padx=4, pady=4)
-        f.grid_columnconfigure(1, weight=1)
-        f.grid_columnconfigure(3, weight=0)
+        # La selección se rehace desde cero cada vez que cambia el juego de patas
+        # (otro tipo de apuesta u otra carrera de arranque): dejar marcado un caballo
+        # de una carrera que ya no está en la jugada es lo que hacía que el total
+        # saliera con números que el cajero no había marcado.
+        firma = (tipo, tuple(c["id"] for c in patas))
+        if getattr(self, "_pick_firma", None) != firma:
+            self._pick_firma = firma
+            self._pick_selecciones = {}
+        for slot, c in enumerate(patas):
+            prev = self._pick_selecciones.get(slot, {}).get("caballos") or []
+            self._pick_selecciones[slot] = {"carrera": c, "caballos": prev}
 
-        carrera_names = [f"#{c['numero']} {c['nombre']} {c['hora']}" for c in carreras]
+        cont = tk.Frame(self.frame_caballos, bg=T["panel"])
+        cont.pack(fill="both", expand=True, padx=4, pady=4)
 
-        for col_i, hdr in enumerate(["Leg", "Carrera", "N° Cab", "", "Selección"]):
-            tk.Label(f, text=hdr, bg=COLOR_AZUL, fg="white",
-                     font=self.f_tabla_hdr, pady=4, padx=6,
-                     anchor="w" if col_i in (1, 4) else "center"
-                     ).grid(row=0, column=col_i, sticky="nsew",
-                            padx=(0, 1) if col_i < 4 else 0)
-        f.grid_columnconfigure(4, weight=1)
+        f = tk.Frame(cont, bg=T["panel"])
+        f.pack(fill="both", expand=True)
 
-        for slot in range(n_slots):
-            row_i  = slot + 1
-            bg_row = T["suave"] if slot % 2 == 0 else T["panel"]
-            sel    = self._pick_selecciones.get(slot, {})
-            cur_c  = sel.get("carrera")
-            cur_cabs = sel.get("caballos") or []
+        # ── Encabezado: "Caballo" + una columna por carrera con su casilla "Todos"
+        tk.Label(f, text="Caballo", bg=COLOR_AZUL, fg="white", font=self.f_tabla_hdr,
+                 pady=6, padx=8).grid(row=0, column=0, sticky="nsew", padx=(0, 1))
+        for slot, c in enumerate(patas):
+            celda = tk.Frame(f, bg=COLOR_AZUL)
+            celda.grid(row=0, column=slot + 1, sticky="nsew", padx=(0, 1))
+            # El relleno va en el pack, no en el Label: `pady=(6, 0)` es opción de
+            # geometría, y como atributo del widget Tk lo rechaza.
+            tk.Label(celda, text=f"Carrera #{c['numero']}", bg=COLOR_AZUL, fg="white",
+                     font=self.f_tabla_hdr).pack(pady=(6, 0))
+            v_todos = tk.BooleanVar(value=False)
+            self._pick_todos[slot] = v_todos
+            tk.Checkbutton(celda, text="Todos", variable=v_todos,
+                           bg=COLOR_AZUL, fg="white", selectcolor=COLOR_AZUL,
+                           activebackground=COLOR_AZUL, activeforeground="white",
+                           font=self.f_mini, bd=0, highlightthickness=0,
+                           command=lambda s=slot: self._pick_marcar_todos(s)
+                           ).pack(pady=(0, 4))
+            f.grid_columnconfigure(slot + 1, weight=1, minsize=110)
 
-            tk.Label(f, text=f"Leg {slot+1}", bg=bg_row, fg=T["texto"],
-                     font=self.f_tabla_hdr, pady=6, padx=6, anchor="center"
-                     ).grid(row=row_i, column=0, sticky="nsew", padx=(0, 1))
+        # ── Filas: TODOS los números de caballo que aparecen en cualquiera de las
+        #    patas. Cada carrera tiene los suyos, así que puede haber huecos: donde
+        #    el caballo no corre esa carrera va una raya, no una casilla.
+        nums = sorted({c["num"] for pata in patas for c in pata.get("caballos", [])},
+                      key=lambda n: (str(n).zfill(3)))
+        if not nums:
+            tk.Label(f, text="Estas carreras todavía no tienen caballos cargados.",
+                     bg=T["panel"], fg=T["texto_sec"], font=self.f_normal
+                     ).grid(row=1, column=0, columnspan=n_slots + 1, pady=16)
+            return
 
-            var_c = tk.StringVar(value=(f"#{cur_c['numero']} {cur_c['nombre']} {cur_c['hora']}"
-                                        if cur_c else "(sin carrera)"))
-            om = tk.OptionMenu(f, var_c, *carrera_names,
-                               command=lambda val, s=slot, vc=var_c, cl=carreras:
-                                   self._pick_cambiar_carrera(s, val, cl))
-            om.config(bg=bg_row, fg=T["texto"], font=self.f_pequena,
-                      relief="flat", bd=0, padx=4, pady=3,
-                      highlightthickness=0, activebackground=T["sel_fill"])
-            om["menu"].config(bg=T["panel"], fg=T["texto"], font=self.f_pequena)
-            om.grid(row=row_i, column=1, sticky="nsew", padx=(0, 1))
+        for fila, num in enumerate(nums, start=1):
+            bg_row = T["suave"] if fila % 2 else T["panel"]
+            tk.Label(f, text=f"#{num}", bg=bg_row, fg=T["texto"],
+                     font=self.f_tabla_hdr, pady=6, padx=8
+                     ).grid(row=fila, column=0, sticky="nsew", padx=(0, 1))
+            for slot, pata in enumerate(patas):
+                cab = next((c for c in pata.get("caballos", []) if c["num"] == num), None)
+                cel = tk.Frame(f, bg=bg_row)
+                cel.grid(row=fila, column=slot + 1, sticky="nsew", padx=(0, 1))
+                if cab is None or cab.get("retirado"):
+                    # No corre esa carrera, o está retirado: no se puede marcar.
+                    tk.Label(cel, text="—" if cab is None else "RET",
+                             bg=bg_row, fg=T["texto_sec"], font=self.f_pequena,
+                             pady=6).pack()
+                    continue
+                ya = any(x["num"] == num
+                         for x in self._pick_selecciones[slot].get("caballos") or [])
+                v = tk.BooleanVar(value=ya)
+                self._pick_chk[(slot, num)] = v
+                tk.Checkbutton(cel, variable=v, bg=bg_row, activebackground=bg_row,
+                               selectcolor=T["panel"], bd=0, highlightthickness=0,
+                               command=lambda s=slot: self._pick_marcado(s)
+                               ).pack(pady=4)
 
-            var_num = tk.StringVar()
-            entry = tk.Entry(f, textvariable=var_num, font=self.f_tabla,
-                             bg=bg_row, fg=T["texto"], insertbackground=T["texto"],
-                             relief="flat", width=8, justify="center",
-                             highlightbackground=T["borde"], highlightthickness=1)
-            entry.grid(row=row_i, column=2, sticky="nsew", padx=(0, 1), ipady=4)
+        # ── Pie: combinaciones y total, en vivo
+        pie = tk.Frame(cont, bg=T["panel"])
+        pie.pack(fill="x", pady=(8, 2))
+        self._lbl_pick_jugadas = tk.Label(pie, text="", bg=T["panel"], fg=T["texto"],
+                                          font=self.f_normal_bold, anchor="w")
+        self._lbl_pick_jugadas.pack(side="left", padx=8)
+        self._lbl_pick_total = tk.Label(pie, text="", bg=T["panel"], fg=COLOR_VERDE,
+                                        font=self.f_normal_bold, anchor="e")
+        self._lbl_pick_total.pack(side="right", padx=8)
+        self._pick_actualizar_pie()
 
-            # Botón ver caballos
-            RoundedButton(f, text="📋", font=self.f_mini, bg=COLOR_AZUL, fg="white",
-                      padx=8, pady=4, cursor="hand2",
-                      command=lambda s=slot: self._pick_ver_caballos(s)
-                      ).grid(row=row_i, column=3, sticky="nsew", padx=(0, 1))
+    # --- _pick_marcar_todos ---
+    def _pick_marcar_todos(self, slot):
+        """La casilla "Todos" de una carrera marca o desmarca su columna entera."""
+        quiere = bool(self._pick_todos[slot].get())
+        for (s, _num), v in self._pick_chk.items():
+            if s == slot:
+                v.set(quiere)
+        self._pick_sincronizar(slot)
 
-            lbl_cab = tk.Label(f, bg=bg_row, fg=COLOR_AZUL if cur_cabs else T["texto_sec"],
-                               font=self.f_pequena, padx=6, pady=6, anchor="w",
-                               text=self._pick_fmt_cabs(cur_cabs))
-            lbl_cab.grid(row=row_i, column=4, sticky="nsew")
+    # --- _pick_marcado ---
+    def _pick_marcado(self, slot):
+        """Marcaron o desmarcaron UN caballo. "Todos" se ajusta sola: se apaga si
+        queda alguno sin marcar y se enciende si quedaron todos marcados."""
+        de_la_col = [v for (s, _n), v in self._pick_chk.items() if s == slot]
+        self._pick_todos[slot].set(bool(de_la_col) and all(v.get() for v in de_la_col))
+        self._pick_sincronizar(slot)
 
-            entry.bind("<Return>",
-                       lambda e, s=slot, v=var_num, l=lbl_cab:
-                           self._pick_confirmar_caballo(s, v, l))
+    # --- _pick_sincronizar ---
+    def _pick_sincronizar(self, slot):
+        """Vuelca lo marcado en la columna a `_pick_selecciones`, que es de donde
+        salen el costo, la validación y el ticket. Las casillas son solo la forma de
+        decirlo; el dato vive en un solo sitio."""
+        sel     = self._pick_selecciones.get(slot, {})
+        carrera = sel.get("carrera")
+        if not carrera:
+            return
+        marcados = {num for (s, num), v in self._pick_chk.items() if s == slot and v.get()}
+        cabs = [c for c in carrera.get("caballos", []) if c["num"] in marcados]
+        cabs.sort(key=lambda c: str(c["num"]).zfill(3))
+        self._pick_selecciones[slot] = {"carrera": carrera, "caballos": cabs}
+        self._pick_actualizar_pie()
+        self._actualizar_panel_derecho()
 
-            self._pick_entries.append((var_c, entry, lbl_cab))
-
-        # Foco al primer slot vacío
-        for slot in range(n_slots):
-            if not self._pick_selecciones.get(slot, {}).get("caballos"):
-                self.root.after(50, lambda e=self._pick_entries[slot][1]: e.focus_set())
-                break
+    # --- _pick_actualizar_pie ---
+    def _pick_actualizar_pie(self):
+        """Combinaciones y total, al instante. `_calcular_jugadas` ya multiplica lo
+        de cada pata; acá solo se pinta, para que el pie y el ticket nunca puedan
+        decir cosas distintas."""
+        if not getattr(self, "_lbl_pick_jugadas", None):
+            return
+        try:
+            jugadas = self._calcular_jugadas()
+        except Exception:
+            jugadas = 0
+        try:
+            self._lbl_pick_jugadas.configure(text=f"Jugadas: {jugadas} combinaciones")
+            self._lbl_pick_total.configure(
+                text=f"Total: {formato_monto(self.monto * jugadas)}")
+        except tk.TclError:
+            pass
 
 
     # --- _crear_tabla_combinada ---
@@ -10390,170 +10473,12 @@ class TicketManagerMixin:
         nums = ", ".join(f"#{c['num']}" for c in cabs)
         return f"{nums}   ({len(cabs)} caballos)"
 
-    # --- _pick_cambiar_carrera ---
-    def _pick_cambiar_carrera(self, slot, val, carreras):
-        for c in carreras:
-            if f"#{c['numero']} {c['nombre']} {c['hora']}" == val:
-                self._pick_selecciones[slot] = {"carrera": c, "caballos": []}
-                if slot < len(self._pick_entries):
-                    _, entry, lbl = self._pick_entries[slot]
-                    entry.delete(0, tk.END)
-                    lbl.configure(text="(sin caballo)", fg=self.T["texto_sec"])
-                break
-        self._actualizar_panel_derecho()
 
 
-    # --- _pick_confirmar_caballo ---
-    def _pick_confirmar_caballo(self, slot, var_num, lbl_cab):
-        txt = var_num.get().strip()
-        # Se permiten VARIOS caballos por pata (matriz): "3,5,7" o "3 5 7".
-        numeros = []
-        for parte in txt.replace(";", ",").replace(" ", ",").split(","):
-            digs = "".join(c for c in parte if c.isdigit())
-            if digs and int(digs) not in numeros:
-                numeros.append(int(digs))
-        if not numeros:
-            self._mostrar_aviso("Ingrese uno o varios números (ej. 3,5,7)")
-            return
-        sel    = self._pick_selecciones.get(slot, {})
-        carrera = sel.get("carrera")
-        if not carrera:
-            self._mostrar_aviso("Seleccione una carrera primero")
-            return
-        cabs = []
-        for num in numeros:
-            cab = next((c for c in carrera["caballos"] if c["num"] == num), None)
-            if not cab:
-                self._mostrar_aviso(f"#{num} no existe en esta carrera")
-                return
-            if cab.get("retirado"):
-                self._mostrar_aviso(f"#{num} {cab['nombre']} está RETIRADO")
-                return
-            cabs.append(cab)
-        self._pick_selecciones[slot] = {"carrera": carrera, "caballos": cabs}
-        lbl_cab.configure(text=self._pick_fmt_cabs(cabs), fg=COLOR_AZUL)
-        self._actualizar_panel_derecho()
-        # Foco al siguiente slot vacío o al monto
-        n_slots = PICK_CARRERAS[self.tipo_apuesta.get()]
-        for next_slot in range(slot + 1, n_slots):
-            if not self._pick_selecciones.get(next_slot, {}).get("caballos"):
-                if next_slot < len(self._pick_entries):
-                    self._pick_entries[next_slot][1].focus_set()
-                return
-        self.root.after(100, lambda: self.entry_monto.focus_set())
 
 
-    # --- _pick_ver_caballos ---
-    def _pick_ver_caballos(self, slot):
-        """Popup con la lista de caballos de la carrera del leg indicado."""
-        sel     = self._pick_selecciones.get(slot, {})
-        carrera = sel.get("carrera")
-        if not carrera:
-            self._mostrar_aviso("Seleccione una carrera primero")
-            return
-        caballos = carrera.get("caballos", [])
-        if not caballos:
-            self._mostrar_aviso("Esta carrera no tiene caballos cargados")
-            return
-
-        T   = self.T
-        dlg = tk.Toplevel(self.root)
-        dlg.title(f"Caballos — Carrera #{carrera['numero']}")
-        dlg.configure(bg=T["app"])
-        dlg.resizable(False, True)
-        dlg.transient(self.root)
-
-        tk.Label(dlg,
-                 text=f"CARRERA #{carrera['numero']}  ·  {carrera['nombre']}",
-                 bg=COLOR_AZUL, fg="white", font=self.f_normal_bold,
-                 pady=8, padx=16, anchor="w").pack(fill="x")
-        tk.Label(dlg,
-                 text="Toque uno o varios caballos (los marcados ✓ entran en la jugada).",
-                 bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
-                 anchor="w", padx=16, pady=(6, 0)).pack(fill="x")
-
-        lista = tk.Frame(dlg, bg=T["app"])
-        lista.pack(fill="both", expand=True, padx=10, pady=(8, 4))
-
-        def _sel_nums():
-            return {c["num"] for c in
-                    (self._pick_selecciones.get(slot, {}).get("caballos") or [])}
-
-        for cab in sorted(caballos, key=lambda c: c["num"]):
-            retirado = cab.get("retirado", False)
-            odds_txt = _fmt_odds(cab)
-
-            row = tk.Frame(lista, bg=T["suave"], pady=1)
-            row.pack(fill="x", pady=1)
-
-            if retirado:
-                tk.Label(row, text=f"  #{cab['num']}  {cab['nombre']}   —   {odds_txt}"
-                                    "   (RETIRADO)",
-                         bg=T["suave"], fg=T["texto_sec"],
-                         font=self.f_normal, anchor="w", padx=4, pady=6,
-                         cursor="arrow").pack(fill="x")
-                continue
-
-            marcado = cab["num"] in _sel_nums()
-            lbl = tk.Label(row, bg=T["sel_fill"] if marcado else T["suave"],
-                           fg="white" if marcado else T["texto"],
-                           font=self.f_normal, anchor="w", padx=4, pady=6,
-                           cursor="hand2")
-            def _pintar(w=lbl, c=cab):
-                on = c["num"] in _sel_nums()
-                w.configure(bg=T["sel_fill"] if on else T["suave"],
-                            fg="white" if on else T["texto"],
-                            text=("  ✓ " if on else "     ")
-                                 + f"#{c['num']}  {c['nombre']}   —   {_fmt_odds(c)}")
-            _pintar()
-            lbl.pack(fill="x")
-            lbl.bind("<Button-1>", lambda e, c=cab, p=_pintar:
-                     (self._pick_seleccionar_cab(slot, c), p()))
-
-        RoundedButton(dlg, text="Listo", font=self.f_normal_bold,
-                  bg=COLOR_VERDE, fg="white",
-                  pady=7, cursor="hand2",
-                  command=dlg.destroy).pack(fill="x", padx=10, pady=(4, 10))
-        dlg.bind("<Escape>", lambda e: dlg.destroy())
-
-        def _centrar():
-            dlg.update_idletasks()
-            w  = max(dlg.winfo_reqwidth(), 420)
-            h  = min(dlg.winfo_reqheight() + 20, 560)
-            rx = self.root.winfo_x()
-            ry = self.root.winfo_y()
-            rw = self.root.winfo_width()
-            rh = self.root.winfo_height()
-            x  = rx + (rw - w) // 2
-            y  = ry + (rh - h) // 2
-            dlg.geometry(f"{w}x{h}+{x}+{y}")
-            dlg.lift()
-            dlg.focus_force()
-        self.root.after(50, _centrar)
 
 
-    # --- _pick_seleccionar_cab ---
-    def _pick_seleccionar_cab(self, slot, cab):
-        """Alterna (marca/desmarca) un caballo de una pata del Pick desde el popup.
-        Permite varios caballos por carrera (matriz)."""
-        sel     = self._pick_selecciones.get(slot, {})
-        carrera = sel.get("carrera")
-        if not carrera:
-            return
-        cabs = list(sel.get("caballos") or [])
-        if any(c["num"] == cab["num"] for c in cabs):
-            cabs = [c for c in cabs if c["num"] != cab["num"]]   # desmarcar
-        else:
-            cabs.append(cab)                                     # marcar
-        cabs.sort(key=lambda c: c["num"])
-        self._pick_selecciones[slot] = {"carrera": carrera, "caballos": cabs}
-        if slot < len(self._pick_entries):
-            _, entry, lbl_cab = self._pick_entries[slot]
-            entry.delete(0, tk.END)
-            entry.insert(0, ",".join(str(c["num"]) for c in cabs))
-            lbl_cab.configure(text=self._pick_fmt_cabs(cabs),
-                              fg=COLOR_AZUL if cabs else self.T["texto_sec"])
-        self._actualizar_panel_derecho()
 
     # ═════════════════════════════════════════════════════════════════════════
     # TABLA CON CHECKBOXES — COMBINADAS (F4 Exacta / F5 Trifecta / F6 Superfecta)
@@ -10704,9 +10629,14 @@ class TicketManagerMixin:
             for slot in range(n_slots):
                 sel = self._pick_selecciones.get(slot, {})
                 if not sel.get("carrera"):
-                    return f"Leg {slot+1}: seleccione una carrera"
+                    # Las patas se toman seguidas desde la carrera actual: si falta
+                    # una, es que al hipódromo no le quedan suficientes por correr.
+                    return f"No quedan {n_slots} carreras seguidas desde esta"
                 if not sel.get("caballos"):
-                    return f"Leg {slot+1}: ingrese el número del caballo y pulse Enter"
+                    # Un solo mensaje, no uno por pata: lo que hay que hacer es lo
+                    # mismo en todos los casos. Antes decía "ingrese el número y
+                    # pulse Enter", que era del cuadro viejo donde se escribía.
+                    return "Seleccione al menos un caballo en cada carrera"
             if self.monto < MONTO_MINIMO:
                 return f"Monto mínimo: {formato_monto(MONTO_MINIMO)}"
             motivo = self._chequear_limite_apuesta()
@@ -11066,7 +10996,6 @@ class TicketManagerMixin:
         self.caballos_seleccionados = []
         self._caballos_por_puesto   = {1: [], 2: [], 3: [], 4: [], "box": []}
         self._pick_selecciones      = {}
-        self._pick_entries          = []
         self._chk_vars              = {}
         self.caballo_simple_sel     = None
         self.var_num_caballo.set("")
@@ -11681,14 +11610,15 @@ class DataManagerMixin:
         scroll.grid(row=0, column=1, sticky="ns")
         # Orden pedido por Danny: Hipódromo, Apuesta, Carrera, Monto, Estado
         # (la carrera ya no queda de última, va justo después del tipo de apuesta).
-        _hcols = ("num", "codigo", "fecha", "hora", "hipodromo", "tipo", "carrera", "caballos", "monto", "estado")
+        _hcols = ("num", "codigo", "fecha", "hora", "hipodromo", "tipo", "carrera", "caballos", "monto", "pago", "estado")
         self._tree_hist = ttk.Treeview(f_lista, columns=_hcols, show="headings",
                                        yscrollcommand=scroll.set)
         _hdefs = [("num", "#", 46, "center"), ("codigo", "CÓDIGO", 130, "w"),
                   ("fecha", "FECHA", 110, "center"), ("hora", "HORA", 90, "center"),
                   ("hipodromo", "HIPÓDROMO", 170, "w"), ("tipo", "APUESTA", 120, "w"),
                   ("carrera", "CARRERA", 70, "center"), ("caballos", "CABALLOS", 90, "center"),
-                  ("monto", "MONTO", 110, "w"), ("estado", "ESTADO", 120, "w")]
+                  ("monto", "MONTO", 110, "w"), ("pago", "PAGO", 110, "w"),
+                  ("estado", "ESTADO", 120, "w")]
         for _c, _t, _w, _a in _hdefs:
             self._tree_hist.heading(_c, text=_t, anchor=("center" if _a == "center" else "w"))
             self._tree_hist.column(_c, width=_w, anchor=_a, stretch=True)
@@ -11803,6 +11733,7 @@ class DataManagerMixin:
                      "★" if t.get("resultado") == "ganador" else
                      "✗" if t.get("resultado") == "perdedor" else "·")
             monto_str = formato_monto(t.get("total_apuesta", t["monto"]))
+            pago_str  = formato_monto(t["premio"]) if t.get("premio") else "—"
             dt_t      = self._parse_fecha_ticket(t["fecha"])
             fecha_str = dt_t.strftime("%Y-%m-%d") if dt_t != datetime.min else "—"
             hora_str  = dt_t.strftime("%H:%M:%S") if dt_t != datetime.min else "—"
@@ -11813,7 +11744,7 @@ class DataManagerMixin:
                 f"{icono} {idx}", t["codigo"], fecha_str, hora_str,
                 t.get("hipodromo", "")[:22], t["tipo"],
                 f"#{numero_c}" if numero_c else "—", _caballos_nums(t) or "—",
-                monto_str, estado_txt))
+                monto_str, pago_str, estado_txt))
 
         # Al pie, los totales de LO QUE SE ESTÁ VIENDO: sirve para ir cuadrando sin
         # esperar al cierre. Es la misma cuenta que hacen el dueño y el superadmin
@@ -11948,6 +11879,7 @@ class DataManagerMixin:
         if hip_f and hip_f != "Todos":
             tickets = [t for t in tickets if t.get("hipodromo") == hip_f]
 
+        tickets.sort(key=lambda t: (self._parse_fecha_ticket(t.get("fecha", "")), t.get("id", 0)), reverse=True)
         return tickets
 
 
@@ -12770,7 +12702,6 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self._caballos_por_puesto = {1: [], 2: [], 3: [], 4: [], "box": []}
         # Apuestas Pick N (multi-carrera)
         self._pick_selecciones = {}   # slot -> {"carrera": ..., "caballo": ...}
-        self._pick_entries     = []   # [(var_carrera, entry_num, lbl_cab), ...]
         self._pos_activa          = 1
         self._chk_vars            = {}
         self._lbl_hdrs_pos        = {}
