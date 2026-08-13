@@ -50,11 +50,14 @@ def _leer_proxy():
     Chrome del daemon, desde stake_proxy.txt. Así el daemon sale por un país que abre
     Stake (Japón/Rumania/…) mientras el sistema/VPS sigue en USA para TVG/TwinSpires.
     Vacío = sin proxy (usa la conexión del sistema)."""
+    # Línea por línea, saltando comentarios: el archivo arranca con las
+    # instrucciones comentadas y hay que llegar a la línea buena de más abajo.
     try:
         if os.path.exists(PROXY_FILE):
-            p = open(PROXY_FILE, encoding="utf-8").read().strip()
-            if p:
-                return p
+            for ln in open(PROXY_FILE, encoding="utf-8"):
+                ln = ln.strip()
+                if ln and not ln.startswith("#"):
+                    return ln
     except Exception:
         pass
     return ""

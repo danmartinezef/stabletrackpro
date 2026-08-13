@@ -163,9 +163,42 @@ def _chrome_major():
     return None
 
 
+PROXY_FILE = os.path.join(APP_DIR, "twinspires_proxy.txt")
+
+
+def _leer_proxy():
+    """Proxy SOLO para el Chrome de este daemon, desde twinspires_proxy.txt.
+
+    TwinSpires bloquea a quien no sale por Estados Unidos (403). La salida obvia
+    es un VPN de sistema, pero eso mete a TODA la máquina por el túnel y en la de
+    Danny tumbaba el internet. Con esto, el daemon sale por donde haga falta y el
+    resto del equipo queda intacto — el mismo patrón que ya usa el de Stake.
+
+    Formato: una línea, por ejemplo
+        http://usuario:clave@ip:puerto
+        socks5://ip:puerto
+    Vacío o sin archivo = sin proxy (usa la conexión del sistema).
+    """
+    # Línea por línea, saltando comentarios: el archivo arranca con las
+    # instrucciones comentadas y hay que llegar a la línea buena de más abajo.
+    try:
+        if os.path.exists(PROXY_FILE):
+            for ln in open(PROXY_FILE, encoding="utf-8"):
+                ln = ln.strip()
+                if ln and not ln.startswith("#"):
+                    return ln
+    except Exception:
+        pass
+    return ""
+
+
 def _crear_driver():
     import undetected_chromedriver as uc
     opts = uc.ChromeOptions()
+    _proxy = _leer_proxy()
+    if _proxy:
+        opts.add_argument(f"--proxy-server={_proxy}")
+        print(f"Usando proxy dedicado: {_proxy.split('@')[-1]}")
     opts.add_argument("--no-sandbox")
     opts.add_argument("--disable-gpu")
     opts.add_argument("--mute-audio")

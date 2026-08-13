@@ -598,6 +598,41 @@ def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
 
 
 APP_DIR_ST   = r"C:\Users\ASUS\Desktop\stabletrack"
+PROXY_FILE   = os.path.join(APP_DIR_ST, "tvg_proxy.txt")
+
+
+def _leer_proxy():
+    """Proxy SOLO para las consultas de este daemon, desde tvg_proxy.txt.
+
+    TVG y FanDuel solo responden desde Estados Unidos. La salida obvia es un VPN
+    de sistema, pero eso mete a TODA la máquina por el túnel y en la de Danny
+    tumbaba el internet. Con esto sale por ahí solo este daemon.
+
+    Formato: una línea, por ejemplo
+        http://usuario:clave@ip:puerto
+        socks5://ip:puerto
+    Vacío o sin archivo = sin proxy (usa la conexión del sistema).
+    """
+    # Línea por línea, saltando comentarios: el archivo arranca con las
+    # instrucciones comentadas y hay que llegar a la línea buena de más abajo.
+    try:
+        if os.path.exists(PROXY_FILE):
+            for ln in open(PROXY_FILE, encoding="utf-8"):
+                ln = ln.strip()
+                if ln and not ln.startswith("#"):
+                    return ln
+    except Exception:
+        pass
+    return ""
+
+
+def _aplicar_proxy(session):
+    """Le pone el proxy a una sesión HTTP, si hay uno configurado."""
+    p = _leer_proxy()
+    if p:
+        session.proxies.update({"http": p, "https": p})
+        log.info("  Usando proxy dedicado: %s", p.split("@")[-1])
+    return session
 SUSP_PATH    = os.path.join(APP_DIR_ST, "carreras_suspendidas.json")   # el MISMO de Stake
 DESC_PATH    = os.path.join(APP_DIR_ST, "estados_desconocidos.log")
 
@@ -671,6 +706,7 @@ def _hilo_tvg_status():
     global _tvg_ro
     session = requests.Session()
     session.headers.update(TVG_HDR)
+    _aplicar_proxy(session)
     prev_ro:  dict[str, set] = {}
     prev_sk:  dict[str, set] = {}   # Race Off: carreras que arrancaron
 
