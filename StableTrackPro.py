@@ -10212,6 +10212,16 @@ class UIManagerMixin:
         global HIPODROMOS
         if not HIPODROMOS:
             return
+        # NO en cada latido. Para decidir el orden hay que preguntar el estado de
+        # TODAS las carreras del día (451 en una jornada normal), y eso solo medía
+        # 362 ms de los 380 que tardaba cada latido del cajero: era la causa de que
+        # el perfil se sintiera lento. El orden no cambia de un segundo a otro —una
+        # pista pasa al fondo cuando termina su última carrera—, así que revisarlo
+        # cada 10 segundos alcanza y sobra.
+        _ahora = _time_mod.monotonic()
+        if _ahora - getattr(self, "_reorden_ultimo", 0) < 10:
+            return
+        self._reorden_ultimo = _ahora
         def _clave(h):
             cs = [c["cierre"] for c in h.get("carreras", []) if c.get("cierre")]
             primera = (min(cs) if cs else datetime.max).replace(second=0, microsecond=0)
@@ -11757,12 +11767,30 @@ class TicketManagerMixin:
         """
         Imprime en Xprinter 58IIH.
         Orden: win32print (driver instalado) → ESC/POS USB → PDF 58mm.
+
+        VA EN UN HILO APARTE. Antes se imprimía en el mismo hilo de la pantalla, y
+        eso es lo que dejaba la ventana de confirmación "pegada": mientras el
+        programa hablaba con el spooler de Windows, escaneaba TODOS los
+        dispositivos USB buscando la impresora y —si no la encontraba— armaba un
+        PDF, la ventana no repintaba ni respondía. Con la impresora apagada o
+        desconectada eso son varios segundos con la pantalla congelada en cada
+        ticket.
+
+        Acá no se toca ningún widget, así que sacarlo del hilo de la pantalla es
+        seguro: el cajero ve el ticket emitido al instante y la impresión sigue
+        su curso por detrás.
         """
-        if self._imprimir_win32(texto):
-            return
-        if self._imprimir_escpos(texto):
-            return
-        self._imprimir_pdf_66mm(texto)
+        def _trabajo():
+            try:
+                if self._imprimir_win32(texto):
+                    return
+                if self._imprimir_escpos(texto):
+                    return
+                self._imprimir_pdf_66mm(texto)
+            except Exception:
+                pass      # una impresora que falla no puede tumbar la caja
+
+        threading.Thread(target=_trabajo, daemon=True).start()
 
 
     # --- _imprimir_win32 ---
