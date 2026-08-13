@@ -11676,7 +11676,10 @@ class DataManagerMixin:
         from tkinter import ttk
         f_lista = tk.Frame(vent, bg=T["suave"],
                            highlightbackground=T["borde"], highlightthickness=1)
-        f_lista.pack(fill="both", expand=True, padx=12, pady=4)
+        # OJO: no se empaqueta acá. El resumen y los botones se anclan abajo PRIMERO
+        # y la lista se queda con lo que sobra. Al revés —que es como estaba— en una
+        # pantalla chica los últimos en empaquetarse son los primeros en quedar
+        # fuera, y desaparecía justo el resumen que hay que mirar para cuadrar.
         f_lista.rowconfigure(0, weight=1)
         f_lista.columnconfigure(0, weight=1)
         scroll = tk.Scrollbar(f_lista)
@@ -11688,13 +11691,15 @@ class DataManagerMixin:
         f_lista.rowconfigure(1, weight=0)
         # Orden pedido por Danny: Hipódromo, Apuesta, Carrera, Monto, Estado
         # (la carrera ya no queda de última, va justo después del tipo de apuesta).
-        _hcols = ("num", "codigo", "pin", "fecha", "hora", "hipodromo", "tipo",
+        # SIN columna PIN: el PIN es lo que autoriza a cobrar o anular un ticket, y
+        # el cajero es justo quien no debe poder leerlo de una lista. Lo ven el
+        # Dueño, el Admin y el Superadmin, que son los que auditan.
+        _hcols = ("num", "codigo", "fecha", "hora", "hipodromo", "tipo",
                   "carrera", "caballos", "monto", "pago", "estado")
         self._tree_hist = ttk.Treeview(f_lista, columns=_hcols, show="headings",
                                        yscrollcommand=scroll.set,
                                        xscrollcommand=scroll_x.set)
         _hdefs = [("num", "#", 46, "center"), ("codigo", "CÓDIGO", 130, "w"),
-                  ("pin", "PIN", 70, "center"),
                   ("fecha", "FECHA", 110, "center"), ("hora", "HORA", 90, "center"),
                   ("hipodromo", "HIPÓDROMO", 190, "w"), ("tipo", "APUESTA", 120, "w"),
                   ("carrera", "CARRERA", 70, "center"), ("caballos", "CABALLOS", 90, "center"),
@@ -11730,13 +11735,23 @@ class DataManagerMixin:
         scroll_x.config(command=self._tree_hist.xview)
         self._tree_hist.bind("<Double-Button-1>", self._detalle_desde_historial)
 
-        self._lbl_hist_info = tk.Label(vent, text="", bg=T["panel"],
-                                       fg=T["texto_sec"], font=self.f_pequena)
-        self._lbl_hist_info.pack(pady=(0, 2))
+        # Rueda del mouse, touchpad y flechas: sin esto solo se podía bajar
+        # arrastrando la barra.
+        activar_scroll(self._tree_hist, vent)
 
-        # ── Botones de acción ─────────────────────────────────────────────────
+        # ── Botones de acción (anclados abajo, ANTES que la lista) ────────────
         f_btns = tk.Frame(vent, bg=T["panel"])
-        f_btns.pack(fill="x", padx=12, pady=(0, 10))
+        f_btns.pack(side="bottom", fill="x", padx=12, pady=(0, 10))
+
+        # El resumen, SIEMPRE a la vista: se ancla al fondo y no se va con el
+        # scroll. Lo que se desplaza son las filas, no el total.
+        self._lbl_hist_info = tk.Label(vent, text="", bg=T["panel"],
+                                       fg=T["texto_sec"], font=self.f_normal_bold,
+                                       anchor="w", justify="left")
+        self._lbl_hist_info.pack(side="bottom", fill="x", padx=12, pady=(2, 4))
+
+        # Y ahora sí la lista, con lo que quede.
+        f_lista.pack(fill="both", expand=True, padx=12, pady=4)
         RoundedButton(f_btns, text="📥  LOG PDF", font=self.f_normal_bold,
                   bg=COLOR_VERDE, fg="white", app_bg=T["panel"],
                   padx=16, pady=7, cursor="hand2",
@@ -11830,8 +11845,7 @@ class DataManagerMixin:
             _est_tag = f"est_{estado_txt}"
             numero_c = _num_carrera_ticket(t)
             self._tree_hist.insert("", "end", tags=(_tag, _est_tag), values=(
-                f"{icono} {idx}", t["codigo"], t.get("pin", "") or "—",
-                fecha_str, hora_str,
+                f"{icono} {idx}", t["codigo"], fecha_str, hora_str,
                 t.get("hipodromo", ""), t["tipo"],
                 f"#{numero_c}" if numero_c else "—", _caballos_nums(t) or "—",
                 monto_str, pago_str, estado_txt))
@@ -16667,10 +16681,14 @@ class DueñoApp:
         # Resumen (barra con acento azul)
         resumen_frame = tk.Frame(win, bg="#EFF6FF", highlightbackground=self.T["borde"],
                                  highlightthickness=1)
-        resumen_frame.pack(fill="x", padx=12, pady=(6, 4))
+        # Anclado ABAJO y empaquetado ANTES que la tabla: así queda siempre a la
+        # vista y es la tabla la que cede espacio, no el resumen. Al revés, en una
+        # pantalla chica desaparece justo el total que hay que mirar.
+        resumen_frame.pack(side="bottom", fill="x", padx=12, pady=(4, 6))
         self._lbl_resumen_hist = tk.Label(resumen_frame, text="", bg="#EFF6FF",
-                                           fg=COLOR_AZUL, font=self.f_normal_bold)
-        self._lbl_resumen_hist.pack(anchor="w", padx=10, pady=7)
+                                           fg=COLOR_AZUL, font=self.f_normal_bold,
+                                           anchor="w", justify="left")
+        self._lbl_resumen_hist.pack(anchor="w", fill="x", padx=10, pady=7)
 
         # Tabla
         tree_frame = tk.Frame(win, bg=self.T["panel"])
@@ -16718,6 +16736,7 @@ class DueñoApp:
                            ("estado", 130, "w")):
             tree.column(_c, width=_w, minwidth=_w, anchor=_a, stretch=False)
         tree.pack(fill="both", expand=True)
+        activar_scroll(tree, win)   # rueda, touchpad y flechas
         _hist_style = ttk.Style()
         _hist_style.configure("Hist.Treeview", background=self.T["panel"],
                               fieldbackground=self.T["panel"], foreground=self.T["texto"],
@@ -18747,8 +18766,11 @@ class SuperAdminApp:
         tree.tag_configure("suspendida",    foreground=COLORES_ESTADO_HISTORIAL["SUSPENDIDA"])
         tree.tag_configure("vencido",       foreground=COLORES_ESTADO_HISTORIAL["VENCIDO"])
         tree.tag_configure("abierto",       foreground=COLORES_ESTADO_HISTORIAL["ABIERTO"])
-        lbl_tot = tk.Label(win, text="", bg="#0F172A", fg="#4ADE80", font=self.f_sub)
-        lbl_tot.pack(pady=(0, 4))
+        # Anclado ABAJO: el resumen no se va con el scroll, se desplazan las filas.
+        lbl_tot = tk.Label(win, text="", bg="#0F172A", fg="#4ADE80", font=self.f_sub,
+                           anchor="w", justify="left")
+        lbl_tot.pack(side="bottom", fill="x", padx=14, pady=(2, 6))
+        activar_scroll(tree, win)   # rueda, touchpad y flechas
 
         def _fsql(per):
             # "mes" = rolling 30 días (no mes calendario): el día 1 de un mes nuevo el
@@ -20362,6 +20384,67 @@ def _acortar(texto, maximo):
     cortados por los dos lados ("iente de Prueba (luisv"), ilegibles."""
     t = str(texto or "")
     return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
+
+
+def activar_scroll(tree, ventana=None):
+    """Deja una tabla navegable con la RUEDA del mouse, el touchpad y las flechas.
+
+    Un Treeview de Tk no se desplaza solo con la rueda: hay que atarle el evento a
+    mano. Sin esto la única forma de bajar era arrastrar la barra, que en un
+    touchpad es incómodo y en una taquilla apurada, inservible.
+
+    Se atan los tres nombres del evento porque cambian según el sistema: Windows y
+    Mac usan <MouseWheel> con signo en el delta; Linux manda Button-4 y Button-5.
+    Y con Shift, la rueda desplaza en HORIZONTAL, que es como se ven las columnas
+    que no caben.
+    """
+    def _vertical(e):
+        if getattr(e, "num", None) == 4:
+            tree.yview_scroll(-3, "units")
+        elif getattr(e, "num", None) == 5:
+            tree.yview_scroll(3, "units")
+        else:
+            tree.yview_scroll(-1 * int(e.delta / 40 or (1 if e.delta < 0 else -1)), "units")
+        return "break"
+
+    def _horizontal(e):
+        tree.xview_scroll(-1 * int(e.delta / 40 or (1 if e.delta < 0 else -1)), "units")
+        return "break"
+
+    # bind_all mientras el puntero esté ENCIMA de la tabla: así la rueda funciona
+    # aunque el foco esté en un filtro de arriba, que es lo normal al buscar.
+    def _entrar(_e):
+        tree.bind_all("<MouseWheel>", _vertical)
+        tree.bind_all("<Button-4>", _vertical)
+        tree.bind_all("<Button-5>", _vertical)
+        tree.bind_all("<Shift-MouseWheel>", _horizontal)
+
+    def _salir(_e):
+        for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<Shift-MouseWheel>"):
+            try:
+                tree.unbind_all(ev)
+            except Exception:
+                pass
+
+    tree.bind("<Enter>", _entrar)
+    tree.bind("<Leave>", _salir)
+    tree.bind("<Destroy>", _salir)
+
+    # Flechas, Re/Av Pág e Inicio/Fin. El Treeview ya mueve la selección con las
+    # flechas cuando tiene el foco; acá se le da el foco al entrar y se agregan las
+    # teclas de página, que no trae.
+    tree.bind("<Enter>", lambda e: (_entrar(e), tree.focus_set()), add="+")
+    tree.bind("<Prior>", lambda e: (tree.yview_scroll(-1, "pages"), "break")[1])
+    tree.bind("<Next>", lambda e: (tree.yview_scroll(1, "pages"), "break")[1])
+    tree.bind("<Home>", lambda e: (tree.yview_moveto(0), "break")[1])
+    tree.bind("<End>", lambda e: (tree.yview_moveto(1), "break")[1])
+    tree.bind("<Left>", lambda e: (tree.xview_scroll(-3, "units"), "break")[1])
+    tree.bind("<Right>", lambda e: (tree.xview_scroll(3, "units"), "break")[1])
+    if ventana is not None:
+        # Con la ventana enfocada pero el puntero fuera de la tabla, las flechas
+        # arriba/abajo igual deben mover la lista: es lo que uno espera al abrir.
+        ventana.bind("<Up>", lambda e: (tree.yview_scroll(-1, "units"), "break")[1])
+        ventana.bind("<Down>", lambda e: (tree.yview_scroll(1, "units"), "break")[1])
 
 
 def movimiento_caja(estado, monto, premio):
