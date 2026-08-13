@@ -11545,6 +11545,17 @@ class TicketManagerMixin:
 
     # --- _procesar_emision ---
     def _procesar_emision(self):
+        # ÚLTIMO CONTROL, justo antes de guardar. La apuesta se valida al pulsar
+        # Emitir, pero el ticket se ARMA acá, después de que el cajero confirma en
+        # el modal — y en ese rato la app sigue repintando. Si un repintado (una
+        # carrera que cambia de estado, un caballo retirado, resultados que llegan)
+        # limpiaba la selección, se guardaba un ticket SIN CABALLO y en $0.
+        # Pasó de verdad: CAJ001-0073, 13 ago 2026, caballos=[] y monto=0.
+        motivo = self._validar_apuesta()
+        if motivo is not None:
+            self._mostrar_aviso(f"No se emitió: {motivo}")
+            return
+
         tipo    = self.tipo_apuesta.get()
         jugadas = self._calcular_jugadas()
         pin     = self._generar_pin()
@@ -12264,11 +12275,8 @@ class DataManagerMixin:
         f_lista.columnconfigure(0, weight=1)
         scroll = tk.Scrollbar(f_lista)
         scroll.grid(row=0, column=1, sticky="ns")
-        # Barra HORIZONTAL: con más columnas ya no cabe todo de una, y la salida no
-        # puede ser recortar. Se desliza y se lee entero.
-        scroll_x = tk.Scrollbar(f_lista, orient="horizontal")
-        scroll_x.grid(row=1, column=0, sticky="ew")
-        f_lista.rowconfigure(1, weight=0)
+        # SIN barra horizontal (regla de Danny: ningún historial de ningún perfil
+        # debe tener scroll horizontal). Las columnas se reparten el ancho real.
         # Orden pedido por Danny: Hipódromo, Apuesta, Carrera, Monto, Estado
         # (la carrera ya no queda de última, va justo después del tipo de apuesta).
         # SIN columna PIN: el PIN es lo que autoriza a cobrar o anular un ticket, y
@@ -12277,23 +12285,26 @@ class DataManagerMixin:
         _hcols = ("num", "codigo", "fecha", "hora", "hipodromo", "tipo",
                   "carrera", "caballos", "monto", "pago", "estado")
         self._tree_hist = ttk.Treeview(f_lista, columns=_hcols, show="headings",
-                                       yscrollcommand=scroll.set,
-                                       xscrollcommand=scroll_x.set)
+                                       yscrollcommand=scroll.set)
         _hdefs = [("num", "#", 46, "center"), ("codigo", "CÓDIGO", 130, "w"),
                   ("fecha", "FECHA", 110, "center"), ("hora", "HORA", 90, "center"),
                   ("hipodromo", "HIPÓDROMO", 190, "w"), ("tipo", "APUESTA", 120, "w"),
                   ("carrera", "CARRERA", 70, "center"), ("caballos", "CABALLOS", 90, "center"),
                   ("monto", "MONTO", 110, "w"), ("pago", "PAGO", 110, "w"),
                   ("estado", "ESTADO", 130, "w")]
-        # `stretch=False`: cada columna conserva SU ancho en vez de encogerse para
-        # que quepan todas. Con stretch, agregar una columna angostaba las demás
-        # hasta cortar el texto — que es justo lo que no puede pasar.
         for _c, _t, _w, _a in _hdefs:
             self._tree_hist.heading(_c, text=_t, anchor=("center" if _a == "center" else "w"))
-            self._tree_hist.column(_c, width=_w, minwidth=_w, anchor=_a, stretch=False)
+            self._tree_hist.column(_c, width=_w, minwidth=40, anchor=_a, stretch=False)
         # Filas alternas en NARANJA (una clara y otra un poco más oscura, texto oscuro legible)
         # + separadores de fila; las columnas quedan divididas por el encabezado del Treeview.
         _hst = ttk.Style()
+        repartir_columnas(self._tree_hist,
+                          pesos={_c: _w for _c, _t, _w, _a in _hdefs},
+                          minimos={"num": 36, "codigo": 100, "fecha": 88, "hora": 70,
+                                   "hipodromo": 120, "tipo": 80, "carrera": 56,
+                                   "caballos": 70, "monto": 78, "pago": 78,
+                                   "estado": 96},
+                          estilo=_hst)
         _hst.configure("Hist.Treeview", rowheight=28, font=self.f_normal,
                        borderwidth=0, relief="flat")
         _hst.configure("Hist.Treeview.Heading", font=self.f_normal_bold)
@@ -12312,7 +12323,6 @@ class DataManagerMixin:
             self._tree_hist.tag_configure(f"est_{_est}", foreground=_col)
         self._tree_hist.grid(row=0, column=0, sticky="nsew")
         scroll.config(command=self._tree_hist.yview)
-        scroll_x.config(command=self._tree_hist.xview)
         self._tree_hist.bind("<Double-Button-1>", self._detalle_desde_historial)
 
         # Rueda del mouse, touchpad y flechas: sin esto solo se podía bajar
@@ -17267,8 +17277,7 @@ class DueñoApp:
 
         scroll_y = Scrollbar(tree_frame)
         scroll_y.pack(side="right", fill="y")
-        scroll_x = Scrollbar(tree_frame, orient="horizontal")
-        scroll_x.pack(side="bottom", fill="x")
+
 
         # SOLO en el perfil del DUEÑO el historial muestra el PIN de cobro/anulación
         # (para poder ubicar el ticket físico fácilmente).
@@ -17277,9 +17286,8 @@ class DueñoApp:
         cols = ("codigo", "pin", "cajero", "id_caja", "local", "fecha", "hipodromo",
                 "tipo", "carrera", "caballos", "monto", "pago", "estado")
         tree = ttk.Treeview(tree_frame, columns=cols, show="headings",
-                            yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
+                            yscrollcommand=scroll_y.set)
         scroll_y.config(command=tree.yview)
-        scroll_x.config(command=tree.xview)
 
         tree.heading("codigo", text="CÓDIGO", anchor="w")
         tree.heading("pin", text="PIN", anchor="w")
@@ -17294,10 +17302,9 @@ class DueñoApp:
         tree.heading("monto", text="MONTO", anchor="w")
         tree.heading("pago", text="PAGO", anchor="w")
         tree.heading("estado", text="ESTADO", anchor="w")
-        # Cada columna con SU ancho y `stretch=False`: con más columnas ya no cabe
-        # todo de una, y la salida no puede ser recortar. Para eso está la barra
-        # horizontal, que ya existía acá. Encoger las columnas hasta que "quepan"
-        # es lo mismo que cortar el texto.
+        # SIN barra horizontal: las columnas se reparten el ancho real de la
+        # ventana (regla de Danny para TODOS los historiales).
+        _anchos_due = {}
         for _c, _w, _a in (("codigo", 118, "w"), ("pin", 64, "center"),
                            ("cajero", 110, "w"), ("id_caja", 70, "center"),
                            ("local", 140, "w"), ("fecha", 140, "w"),
@@ -17305,7 +17312,8 @@ class DueñoApp:
                            ("carrera", 62, "center"), ("caballos", 82, "center"),
                            ("monto", 100, "w"), ("pago", 100, "w"),
                            ("estado", 130, "w")):
-            tree.column(_c, width=_w, minwidth=_w, anchor=_a, stretch=False)
+            tree.column(_c, width=_w, minwidth=40, anchor=_a, stretch=False)
+            _anchos_due[_c] = _w
         tree.pack(fill="both", expand=True)
         activar_scroll(tree, win)   # rueda, touchpad y flechas
         _hist_style = ttk.Style()
@@ -17314,6 +17322,12 @@ class DueñoApp:
                               rowheight=26, font=self.f_normal)
         _hist_style.configure("Hist.Treeview.Heading", font=self.f_normal_bold)
         tree.configure(style="Hist.Treeview")
+        repartir_columnas(tree, pesos=_anchos_due,
+                          minimos={"codigo": 100, "pin": 48, "cajero": 84, "id_caja": 56,
+                                   "local": 90, "fecha": 116, "hipodromo": 116,
+                                   "tipo": 76, "carrera": 54, "caballos": 66,
+                                   "monto": 78, "pago": 78, "estado": 96},
+                          estilo=_hist_style)
         # Colores por estado (pedido de Danny): verde = plata a favor (el cliente
         # perdió), rojo = plata que debemos (ganó y falta pagarle), negro = todavía
         # no se sabe (carrera sin correr). Ver COLORES_ESTADO_HISTORIAL.
@@ -19277,12 +19291,46 @@ class SuperAdminApp:
         # cada ticket). Además CABALLOS (solo números). Anchos ajustados para que quepa todo.
         _ver_local = (local_id == "ALL")
         _locales_map = {l["id"]: l.get("nombre") for l in listar_locales(cid)}
+        # Muchos tickets se guardaron con local_id 0 o None (se creaban sin local).
+        # Ahí el local sale del CAJERO que lo emitió, que sí lo tiene: si no, la
+        # columna mostraba "—" aunque el negocio tuviera un solo local.
+        # listar_cajeros devuelve {login: {...}}: se indexa por login, por usuario
+        # de acceso y por nombre, porque el historial guarda el NOMBRE del cajero.
+        _local_de_cajero = {}
+        for _login, _c in listar_cajeros(cid).items():
+            for _k in (_login, _c.get("usuario_login"), _c.get("nombre")):
+                if _k:
+                    _local_de_cajero[str(_k)] = _c.get("local_id")
+        _locales_lista = listar_locales(cid)
+        _local_unico = _locales_lista[0]["id"] if len(_locales_lista) == 1 else None
+
+        def _local_de(lid, quien_cajero=None):
+            if not lid:
+                lid = _local_de_cajero.get(str(quien_cajero or "")) or _local_unico
+            return _locales_map.get(lid) or "—"
         # El Superadmin y el Admin ven además el PIN, el CLIENTE y el LOCAL: están
         # mirando varios negocios a la vez, así que sin eso una fila no dice de
         # quién es. El local se muestra SIEMPRE, no solo en la vista de "todos".
         _nombre_cliente = next((c.get("nombre_negocio") or c.get("usuario")
                                 for c in listar_clientes() if c["id"] == cid), "—")
         _locales_map = {l["id"]: l.get("nombre") for l in listar_locales(cid)}
+        # Muchos tickets se guardaron con local_id 0 o None (se creaban sin local).
+        # Ahí el local sale del CAJERO que lo emitió, que sí lo tiene: si no, la
+        # columna mostraba "—" aunque el negocio tuviera un solo local.
+        # listar_cajeros devuelve {login: {...}}: se indexa por login, por usuario
+        # de acceso y por nombre, porque el historial guarda el NOMBRE del cajero.
+        _local_de_cajero = {}
+        for _login, _c in listar_cajeros(cid).items():
+            for _k in (_login, _c.get("usuario_login"), _c.get("nombre")):
+                if _k:
+                    _local_de_cajero[str(_k)] = _c.get("local_id")
+        _locales_lista = listar_locales(cid)
+        _local_unico = _locales_lista[0]["id"] if len(_locales_lista) == 1 else None
+
+        def _local_de(lid, quien_cajero=None):
+            if not lid:
+                lid = _local_de_cajero.get(str(quien_cajero or "")) or _local_unico
+            return _locales_map.get(lid) or "—"
         cols = tuple(["codigo", "pin", "cliente", "local", "id_caja", "cajero", "fecha",
                       "hipodromo", "tipo", "carrera", "caballos", "monto", "pago", "estado"])
         heads = {"codigo": "CÓDIGO", "pin": "PIN", "cliente": "CLIENTE", "local": "LOCAL",
@@ -19312,15 +19360,20 @@ class SuperAdminApp:
             # quedaba centrada por default, aunque el dato fuera a la izquierda o
             # a la derecha — por eso se veía "desalineado").
             tree.heading(c, text=heads[c], anchor=anc)
-            # `stretch=False`: cada columna conserva su ancho. Con stretch, agregar
-            # columnas encogía las demás hasta cortar el texto; para verlas todas
-            # está la barra horizontal de abajo.
-            tree.column(c, width=w, minwidth=w, anchor=anc, stretch=False)
+            tree.column(c, width=w, minwidth=40, anchor=anc, stretch=False)
+        # Sin barra horizontal: las columnas se reparten el ancho real de la
+        # ventana (ver `repartir_columnas`). Los anchos de arriba quedan solo como
+        # proporción entre ellas.
+        repartir_columnas(tree,
+                          pesos={c: anchos[c][1] for c in cols},
+                          minimos={"codigo": 96, "pin": 48, "cliente": 96, "local": 84,
+                                   "id_caja": 56, "fecha": 116, "cajero": 78,
+                                   "hipodromo": 104, "carrera": 54, "caballos": 62,
+                                   "tipo": 70, "monto": 74, "pago": 74, "estado": 96},
+                          estilo=style)
         sb = tk.Scrollbar(cont, orient="vertical", command=tree.yview)
-        sbx = tk.Scrollbar(cont, orient="horizontal", command=tree.xview)
-        tree.configure(yscrollcommand=sb.set, xscrollcommand=sbx.set)
+        tree.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y")
-        sbx.pack(side="bottom", fill="x")
         tree.pack(side="left", fill="both", expand=True)
         # Filas alternas en naranja, igual que los demás historiales (solo el fondo:
         # el color de texto por estado abajo sigue mandando cuando aplica).
@@ -19341,6 +19394,12 @@ class SuperAdminApp:
         lbl_tot = tk.Label(win, text="", bg="#0F172A", fg="#4ADE80", font=self.f_sub,
                            anchor="w", justify="left")
         lbl_tot.pack(side="bottom", fill="x", padx=14, pady=(2, 6))
+        # El resumen salía cortado por la derecha: es una línea larga y el Label no
+        # partía el texto. Con wraplength atado al ancho de la ventana, sigue en el
+        # renglón de abajo en vez de perderse.
+        win.bind("<Configure>",
+                 lambda e, _l=lbl_tot, _w=win: _l.configure(
+                     wraplength=max(_w.winfo_width() - 34, 300)), add="+")
         activar_scroll(tree, win)   # rueda, touchpad y flechas
 
         def _fsql(per):
@@ -19431,7 +19490,7 @@ class SuperAdminApp:
                 except Exception:
                     cab_nums = ""
                 _vals = [cod, r["pin"] or "—", _nombre_cliente,
-                         _locales_map.get(r["local_id"]) or "—",
+                         _local_de(r["local_id"], caj),
                          f"{(r['caja_num'] or 0):04d}", caj, r["fecha"],
                          hip, tipo, num_c, cab_nums or "—",
                          formato_monto(r["monto"] or 0),
@@ -19441,6 +19500,20 @@ class SuperAdminApp:
                 tree.insert("", "end", tags=("par" if idx % 2 else "impar", tag), values=_vals)
             lbl_tot.configure(text=totales_historial(_resumen))
 
+        def _abrir_ficha(_e=None):
+            """Doble clic en un ticket: su ficha completa, con el PIN, y el botón
+            de eliminarlo. Antes acá no pasaba nada al hacer clic."""
+            sel = tree.selection()
+            if not sel:
+                return
+            vals = tree.item(sel[0], "values")
+            if not vals:
+                return
+            self._ficha_ticket_superadmin(dict(zip(cols, vals)), cid, win, _cargar)
+
+        tree.bind("<Double-Button-1>", _abrir_ficha)
+        tree.bind("<Return>", _abrir_ficha)
+
         for _v in (v_busq, v_per, v_estado, v_tipo, v_hip, v_caja, v_desde, v_hasta):
             _v.trace_add("write", _cargar)
         _cargar()
@@ -19448,6 +19521,75 @@ class SuperAdminApp:
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
                   ).pack(side="bottom", fill="x", padx=14, pady=(0, 12))
+
+    def _ficha_ticket_superadmin(self, datos, cliente_id, padre, al_terminar=None):
+        """Ficha completa de un ticket, con el PIN y la opción de eliminarlo.
+
+        El Admin ve la ficha pero no puede eliminar: borrar es permanente y esa
+        es potestad del Superadmin, la misma regla que ya regía para aprobar las
+        solicitudes de eliminación que mandan los dueños.
+        """
+        from tkinter import messagebox as _mb
+        etiquetas = [("Código", "codigo"), ("PIN", "pin"), ("Estado", "estado"),
+                     ("Cliente", "cliente"), ("Local", "local"), ("Cajero", "cajero"),
+                     ("ID caja", "id_caja"), ("Fecha", "fecha"),
+                     ("Hipódromo", "hipodromo"), ("Carrera", "carrera"),
+                     ("Apuesta", "tipo"), ("Caballos", "caballos"),
+                     ("Monto", "monto"), ("Pago", "pago")]
+
+        win = tk.Toplevel(padre)
+        win.title(f"Ticket {datos.get('codigo','')}")
+        win.configure(bg="#0F172A")
+        win.transient(padre); win.grab_set()
+        tk.Label(win, text=f"🎫  Ticket {datos.get('codigo','')}", bg=COLOR_AZUL,
+                 fg="white", font=self.f_sub, pady=10).pack(fill="x")
+        cuerpo = tk.Frame(win, bg="#0F172A", padx=24, pady=16); cuerpo.pack(fill="both", expand=True)
+        for i, (etq, clave) in enumerate(etiquetas):
+            val = str(datos.get(clave, "") or "—")
+            tk.Label(cuerpo, text=etq, bg="#0F172A", fg="#94A3B8", font=self.f_norm,
+                     anchor="w").grid(row=i, column=0, sticky="w", pady=3, padx=(0, 18))
+            tk.Label(cuerpo, text=val, bg="#0F172A", fg="#E5E7EB", font=self.f_norm,
+                     anchor="e", justify="right", wraplength=360
+                     ).grid(row=i, column=1, sticky="e", pady=3)
+        cuerpo.grid_columnconfigure(1, weight=1)
+
+        pie = tk.Frame(win, bg="#0F172A", padx=24, pady=(0)); pie.pack(fill="x", pady=(0, 14))
+
+        def _eliminar():
+            codigo = str(datos.get("codigo", "") or "")
+            if not _mb.askyesno(
+                    "Eliminar ticket",
+                    f"El ticket {codigo} se borra PARA SIEMPRE y no se puede recuperar.\n\n"
+                    "¿Seguro que querés eliminarlo?", parent=win):
+                return
+            dlg = tk.Toplevel(win); dlg.title("Confirmar con tu clave")
+            dlg.configure(bg="#0F172A"); dlg.transient(win); dlg.grab_set()
+            tk.Label(dlg, text="Escribí tu contraseña de Superadmin para confirmar:",
+                     bg="#0F172A", fg="#E5E7EB", font=self.f_norm, padx=20, pady=14).pack()
+            ent = tk.Entry(dlg, show="•", font=self.f_norm, width=26); ent.pack(pady=(0, 6))
+            err = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm); err.pack()
+            def _ok():
+                if not _verificar_password_superadmin(ent.get()):
+                    err.configure(text="Contraseña incorrecta."); return
+                if eliminar_ticket_db(codigo, cliente_id):
+                    dlg.destroy(); win.destroy()
+                    _mb.showinfo("Eliminado", f"Ticket {codigo} eliminado.", parent=padre)
+                    if al_terminar:
+                        al_terminar()
+                else:
+                    err.configure(text="Ese ticket ya no existe.")
+            RoundedButton(dlg, text="Eliminar", bg=COLOR_ROJO, fg="white",
+                          app_bg="#0F172A", command=_ok).pack(pady=10)
+            ent.bind("<Return>", lambda e: _ok())
+            ent.focus_set()
+
+        if not getattr(self, "es_admin", False):
+            RoundedButton(pie, text="Eliminar ticket", bg=COLOR_ROJO, fg="white",
+                          app_bg="#0F172A", command=_eliminar).pack(side="left")
+        RoundedButton(pie, text="Cerrar", bg=COLOR_AZUL, fg="white",
+                      app_bg="#0F172A", command=win.destroy).pack(side="right")
+        win.bind("<Escape>", lambda e: win.destroy())
+        return win
 
     def _config_superadmin(self):
         """Configuración del superadmin: cambiar su propia contraseña de acceso."""
@@ -21054,6 +21196,56 @@ def _acortar(texto, maximo):
     cortados por los dos lados ("iente de Prueba (luisv"), ilegibles."""
     t = str(texto or "")
     return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
+
+
+def repartir_columnas(tree, pesos, minimos=None, fuente=("Segoe UI", 10), estilo=None):
+    """Reparte el ANCHO REAL del listado entre sus columnas, para que entren TODAS
+    sin barra horizontal.
+
+    Regla de Danny: "NINGÚN HISTORIAL DE NINGÚN PERFIL DEBE TENER UN SCROLL
+    HORIZONTAL". Antes cada columna tenía un ancho fijo en píxeles y `stretch=False`;
+    con catorce columnas la suma pasaba el ancho de la ventana y aparecía la barra.
+    Y en pantallas con escalado de Windows se rendería aún más ancho, así que la
+    cuenta hecha "a ojo" en píxeles nunca cerraba.
+
+    `pesos`: {columna: peso}. El ancho se reparte proporcional a esos pesos.
+    `minimos`: {columna: px} para las que no pueden achicarse más de cierto punto.
+    Si ni con los mínimos entra, se achica la letra (hasta 7 puntos) en vez de
+    sacar la barra.
+    """
+    minimos = minimos or {}
+    cols = list(tree["columns"])
+
+    def _ajustar(_e=None):
+        try:
+            ancho = tree.winfo_width()
+            if ancho < 50:
+                return
+            ancho -= 4                       # el borde del propio listado
+            total_peso = sum(pesos.get(c, 1) for c in cols) or 1
+            min_total = sum(minimos.get(c, 40) for c in cols)
+
+            if ancho < min_total and estilo is not None:
+                # No entra ni al mínimo: se achica la letra, nunca la barra.
+                puntos = max(7, int(fuente[1] * ancho / min_total))
+                estilo.configure("Hist.Treeview", font=(fuente[0], puntos))
+                estilo.configure("SA.Treeview", font=(fuente[0], puntos))
+
+            libre = max(ancho, min_total)
+            usado = 0
+            for i, c in enumerate(cols):
+                if i == len(cols) - 1:
+                    w = max(libre - usado, minimos.get(c, 40))   # la última se lleva el resto
+                else:
+                    w = max(int(libre * pesos.get(c, 1) / total_peso), minimos.get(c, 40))
+                    usado += w
+                tree.column(c, width=w, minwidth=minimos.get(c, 40), stretch=False)
+        except tk.TclError:
+            pass
+
+    tree.bind("<Configure>", _ajustar, add="+")
+    tree.after(60, _ajustar)
+    return _ajustar
 
 
 def activar_scroll(tree, ventana=None):
