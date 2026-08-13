@@ -4777,6 +4777,14 @@ COLOR_VERDE          = "#10B981"
 COLOR_VERDE_OSCURO   = "#047857"
 COLOR_ROJO           = "#EF4444"
 COLOR_CORRIENDO      = "#FF1A1A"   # rojo VIVO para "corriendo" (distinto del ámbar)
+# Rojo APAGADO para los caballos retirados: tiene que leerse como "esto no va", sin
+# competir con el rojo vivo de "corriendo" ni con el de un error. Antes iban en el
+# gris del texto secundario y se confundían con un dato cualquiera.
+COLOR_RETIRADO       = "#B45B5B"
+# Tamaño de las casillas ☐/☑ de TODAS las tablas de apuestas. En una sola constante
+# porque tienen que verse iguales en la tabla combinada y en la de las horizontales,
+# y porque el tamaño se ajusta a ojo: es un dato de uso, no de código.
+CHECK_FONT           = ("Segoe UI", 22)
 COLOR_AMBAR          = "#B45309"
 COLOR_MORADO         = "#7C3AED"
 
@@ -9046,6 +9054,10 @@ class UIManagerMixin:
         f.pack(fill="both", expand=True)
 
         # ── Encabezado: "Caballo" + una columna por carrera con su casilla "Todos"
+        # Con más de tres patas el rótulo largo no cabe y las columnas se salen de
+        # la pantalla. A partir de ahí se abrevia: "C1" en vez de "Carrera #1".
+        corto = n_slots > 3
+        ancho_col = 62 if corto else 110
         tk.Label(f, text="Caballo", bg=COLOR_AZUL, fg="white", font=self.f_tabla_hdr,
                  pady=6, padx=8).grid(row=0, column=0, sticky="nsew", padx=(0, 1))
         for slot, c in enumerate(patas):
@@ -9053,17 +9065,20 @@ class UIManagerMixin:
             celda.grid(row=0, column=slot + 1, sticky="nsew", padx=(0, 1))
             # El relleno va en el pack, no en el Label: `pady=(6, 0)` es opción de
             # geometría, y como atributo del widget Tk lo rechaza.
-            tk.Label(celda, text=f"Carrera #{c['numero']}", bg=COLOR_AZUL, fg="white",
-                     font=self.f_tabla_hdr).pack(pady=(6, 0))
+            tk.Label(celda, text=(f"C{c['numero']}" if corto else f"Carrera #{c['numero']}"),
+                     bg=COLOR_AZUL, fg="white", font=self.f_tabla_hdr).pack(pady=(6, 0))
             v_todos = tk.BooleanVar(value=False)
             self._pick_todos[slot] = v_todos
-            tk.Checkbutton(celda, text="Todos", variable=v_todos,
-                           bg=COLOR_AZUL, fg="white", selectcolor=COLOR_AZUL,
-                           activebackground=COLOR_AZUL, activeforeground="white",
-                           font=self.f_mini, bd=0, highlightthickness=0,
-                           command=lambda s=slot: self._pick_marcar_todos(s)
-                           ).pack(pady=(0, 4))
-            f.grid_columnconfigure(slot + 1, weight=1, minsize=110)
+            _lt = tk.Label(celda, bg=COLOR_AZUL, fg="white", font=self.f_mini,
+                           cursor="hand2")
+            def _pinta_todos(*_a, _v=v_todos, _l=_lt):
+                _l.configure(text=("☑ Todos" if _v.get() else "☐ Todos"))
+            _pinta_todos()
+            v_todos.trace_add("write", _pinta_todos)
+            _lt.bind("<Button-1>", lambda _e, s=slot, _v=v_todos:
+                     (_v.set(not _v.get()), self._pick_marcar_todos(s)))
+            _lt.pack(pady=(0, 4))
+            f.grid_columnconfigure(slot + 1, weight=1, minsize=ancho_col)
 
         # ── Filas: TODOS los números de caballo que aparecen en cualquiera de las
         #    patas. Cada carrera tiene los suyos, así que puede haber huecos: donde
@@ -9078,37 +9093,79 @@ class UIManagerMixin:
 
         for fila, num in enumerate(nums, start=1):
             bg_row = T["suave"] if fila % 2 else T["panel"]
-            tk.Label(f, text=f"#{num}", bg=bg_row, fg=T["texto"],
-                     font=self.f_tabla_hdr, pady=6, padx=8
+            # Si el caballo está retirado en TODAS las patas donde corre, su número
+            # va tachado y en rojo: no sirve para esta jugada en ningún lado.
+            _corre = [next((c for c in p.get("caballos", []) if c["num"] == num), None)
+                      for p in patas]
+            _fuera = all(c is None or c.get("retirado") for c in _corre)
+            tk.Label(f, text=f"#{num}", bg=bg_row,
+                     fg=COLOR_RETIRADO if _fuera else T["texto"],
+                     font=self.f_tabla_tachado if _fuera else self.f_tabla_hdr,
+                     pady=6, padx=8
                      ).grid(row=fila, column=0, sticky="nsew", padx=(0, 1))
-            for slot, pata in enumerate(patas):
-                cab = next((c for c in pata.get("caballos", []) if c["num"] == num), None)
+            for slot, cab in enumerate(_corre):
                 cel = tk.Frame(f, bg=bg_row)
                 cel.grid(row=fila, column=slot + 1, sticky="nsew", padx=(0, 1))
                 if cab is None or cab.get("retirado"):
-                    # No corre esa carrera, o está retirado: no se puede marcar.
+                    # No corre esa carrera, o está retirado: no se puede marcar. El
+                    # RET va en el mismo rojo apagado y tachado, para que se lea
+                    # como "este no va" sin tener que fijarse.
                     tk.Label(cel, text="—" if cab is None else "RET",
-                             bg=bg_row, fg=T["texto_sec"], font=self.f_pequena,
+                             bg=bg_row,
+                             fg=T["texto_sec"] if cab is None else COLOR_RETIRADO,
+                             font=self.f_pequena if cab is None else self.f_tabla_tachado,
                              pady=6).pack()
                     continue
                 ya = any(x["num"] == num
                          for x in self._pick_selecciones[slot].get("caballos") or [])
                 v = tk.BooleanVar(value=ya)
                 self._pick_chk[(slot, num)] = v
-                tk.Checkbutton(cel, variable=v, bg=bg_row, activebackground=bg_row,
-                               selectcolor=T["panel"], bd=0, highlightthickness=0,
-                               command=lambda s=slot: self._pick_marcado(s)
-                               ).pack(pady=4)
+                # Casilla GRANDE, igual que en la tabla combinada: se marca de un
+                # toque. La de Tk (Checkbutton) no se puede agrandar de verdad, así
+                # que se dibuja con el mismo ☐/☑ que ya usa la otra tabla.
+                _lc = tk.Label(cel, bg=bg_row, fg=COLOR_AZUL, font=CHECK_FONT,
+                               cursor="hand2")
+                def _pinta(*_a, _v=v, _l=_lc):
+                    _l.configure(text="☑" if _v.get() else "☐")
+                _pinta()
+                v.trace_add("write", _pinta)
+                _lc.bind("<Button-1>", lambda _e, s=slot, _v=v:
+                         (_v.set(not _v.get()), self._pick_marcado(s)))
+                _lc.pack(pady=2)
 
-        # ── Pie: combinaciones y total, en vivo
-        pie = tk.Frame(cont, bg=T["panel"])
+        # ── Pie: monto, combinaciones y total, todo junto y en vivo
+        self._pie_apuesta(cont)
+
+    # --- _pie_apuesta ---
+    def _pie_apuesta(self, padre):
+        """Pie de las apuestas de varias combinaciones: monto, cuántas jugadas salen
+        y cuánto tiene que pagar la persona.
+
+        El monto se escribe ACÁ, debajo del cuadro, que es donde está mirando el
+        cajero cuando termina de marcar. Antes había que subir la vista al campo de
+        la derecha, y con la tabla larga ese campo quedaba fuera de la pantalla.
+
+        No es un campo nuevo: escribe en `self.var_monto`, el mismo de siempre. Dos
+        montos distintos serían dos verdades para el mismo ticket.
+        """
+        T = self.T
+        pie = tk.Frame(padre, bg=T["panel"])
         pie.pack(fill="x", pady=(8, 2))
-        self._lbl_pick_jugadas = tk.Label(pie, text="", bg=T["panel"], fg=T["texto"],
-                                          font=self.f_normal_bold, anchor="w")
-        self._lbl_pick_jugadas.pack(side="left", padx=8)
+
+        tk.Label(pie, text="Monto por jugada:", bg=T["panel"], fg=T["texto"],
+                 font=self.f_normal_bold).pack(side="left", padx=(8, 6))
+        ent = tk.Entry(pie, textvariable=self.var_monto, font=self.f_normal_bold,
+                       width=10, justify="center", relief="flat",
+                       bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                       highlightbackground=T["borde"], highlightthickness=1)
+        ent.pack(side="left", ipady=4)
+
         self._lbl_pick_total = tk.Label(pie, text="", bg=T["panel"], fg=COLOR_VERDE,
                                         font=self.f_normal_bold, anchor="e")
         self._lbl_pick_total.pack(side="right", padx=8)
+        self._lbl_pick_jugadas = tk.Label(pie, text="", bg=T["panel"], fg=T["texto"],
+                                          font=self.f_normal_bold, anchor="e")
+        self._lbl_pick_jugadas.pack(side="right", padx=(0, 14))
         self._pick_actualizar_pie()
 
     # --- _pick_marcar_todos ---
@@ -9249,8 +9306,10 @@ class UIManagerMixin:
             retirado = cab.get("retirado", False)
             bg_row   = T["suave"] if row_i % 2 == 0 else T["panel"]
             num      = cab["num"]
-            col_num  = T["texto_sec"] if retirado else T["titulo"]
-            col_txt  = T["texto_sec"] if retirado else T["texto"]
+            # Los retirados van en rojo apagado, no en el gris del texto secundario:
+            # así se ve de un golpe cuál no corre, en vez de tener que leer.
+            col_num  = COLOR_RETIRADO if retirado else T["titulo"]
+            col_txt  = COLOR_RETIRADO if retirado else T["texto"]
 
             tabla.grid_rowconfigure(row_i, minsize=20)
 
@@ -9268,13 +9327,15 @@ class UIManagerMixin:
 
             # ODDS en su propia columna (igual que en apuestas simples)
             tk.Label(tabla, text=_fmt_odds(cab), bg=bg_row,
-                     fg=T["texto_sec"] if retirado else T["odds"],
+                     fg=COLOR_RETIRADO if retirado else T["odds"],
                      font=self.f_tabla_hdr, pady=0, anchor="center"
                      ).grid(row=row_i, column=2, sticky="nsew", padx=(0, 1), pady=0)
 
             def _celda_check(col, var, sel_col, cmd):
-                lbl = tk.Label(tabla, bg=bg_row, font=("Segoe UI", 14),
-                               fg=T["texto_sec"] if retirado else sel_col)
+                # Casilla GRANDE: se marca con el dedo o de un clic rápido, y a
+                # tamaño 14 costaba acertarle. En una taquilla se apura.
+                lbl = tk.Label(tabla, bg=bg_row, font=CHECK_FONT,
+                               fg=COLOR_RETIRADO if retirado else sel_col)
                 def _pinta(*_a):
                     lbl.configure(text="☑" if var.get() else "☐")
                 _pinta()
@@ -9333,9 +9394,18 @@ class UIManagerMixin:
                                          fg=T["premio"], font=self.f_normal_bold)
         self._lbl_total_comb.pack(side="left", padx=(0, 16))
 
-        tk.Label(cont, text="→ monto en panel derecho →",
-                 bg=T["suave"], fg=T["texto_sec"],
-                 font=self.f_pequena).pack(side="left", padx=8)
+        # El monto, ACÁ. Antes decía "→ monto en panel derecho →": había que subir
+        # la vista al otro lado de la pantalla justo cuando se acaba de marcar la
+        # jugada, y con la tabla larga ese campo quedaba fuera de la vista.
+        # Es el MISMO `var_monto` de siempre, no un segundo campo: dos montos para
+        # un mismo ticket serían dos verdades.
+        tk.Label(cont, text="Monto:", bg=T["suave"], fg=T["titulo"],
+                 font=self.f_normal_bold).pack(side="left", padx=(16, 4))
+        tk.Entry(cont, textvariable=self.var_monto, font=self.f_normal_bold,
+                 width=10, justify="center", relief="flat",
+                 bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
+                 highlightbackground=T["borde"], highlightthickness=1
+                 ).pack(side="left", ipady=3, padx=(0, 8))
 
         # ENVIAR: valida selección y foca el monto en panel derecho
         RoundedButton(cont, text="ENVIAR ▶", font=self.f_normal_bold,
@@ -9388,6 +9458,9 @@ class UIManagerMixin:
             if entry is not None:
                 entry.icursor(max(0, len(formateado) - dist_desde_fin))
         self._actualizar_barra_combinada()
+        # El pie del cuadro (jugadas y total) también sigue al monto: es el número
+        # que el cajero le canta al cliente, y tiene que moverse al escribirlo.
+        self._pick_actualizar_pie()
         self._actualizar_panel_derecho()
 
 

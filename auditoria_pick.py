@@ -132,3 +132,87 @@ app._pick_chk[(2, 1)].set(True); app._pick_marcado(2)
 print("  con las 3 patas  ->", app._validar_apuesta(), " (None = se puede emitir)")
 
 root.destroy()
+
+
+# ── Lo que se pidió después: rótulos cortos, casillas grandes, rojo y monto al pie
+print()
+print("=" * 62)
+print("=== rotulos cortos cuando hay mas de 3 carreras ===")
+root2 = tk.Tk(); root2.withdraw()
+app2 = core.CajeroApp(tk.Toplevel(root2),
+                      {"usuario": "CAJ001", "rol": "cajero", "cliente_id": cid, "nombre": "C"})
+root2.update()
+app2.hipodromo_actual = {"id": "XX", "nombre": "Hipodromo Prueba",
+                         "codigo": "XX", "carreras": carreras}
+app2.carrera_actual = carreras[0]
+app2.monto = 1000
+
+
+def _textos(w, acc=None):
+    acc = acc if acc is not None else []
+    for h in w.winfo_children():
+        if isinstance(h, tk.Label):
+            acc.append((h.cget("text"), str(h.cget("fg")), str(h.cget("font"))))
+        _textos(h, acc)
+    return acc
+
+
+for tipo in ("Pick 3", "Pick 5"):
+    app2.tipo_apuesta.set(tipo)
+    app2._pick_selecciones = {}; app2._pick_firma = None
+    app2._crear_vista_pick(tipo); root2.update()
+    hdrs = [t for t, _f, _fo in _textos(app2.frame_caballos)
+            if t.startswith("Carrera #") or (t.startswith("C") and t[1:].isdigit())]
+    print(f"  {tipo}: encabezados -> {hdrs[:6]}")
+
+print()
+print("=== casillas grandes ===")
+app2.tipo_apuesta.set("Pick 3")
+app2._pick_selecciones = {}; app2._pick_firma = None
+app2._crear_vista_pick("Pick 3"); root2.update()
+cajas = [fo for t, _f, fo in _textos(app2.frame_caballos) if t in ("☐", "☑")]
+print("  fuente de las casillas:", cajas[0] if cajas else "ninguna",
+      f"  ({len(cajas)} casillas)")
+
+print()
+print("=== retirados en rojo y tachados ===")
+rets = [(t, f, fo) for t, f, fo in _textos(app2.frame_caballos) if t == "RET"]
+print("  RET ->", rets[0] if rets else "no aparece")
+print("  color esperado:", core.COLOR_RETIRADO)
+
+print()
+print("=== el monto esta al pie del cuadro ===")
+ents = []
+def _entries(w):
+    for h in w.winfo_children():
+        if isinstance(h, tk.Entry):
+            ents.append(h)
+        _entries(h)
+_entries(app2.frame_caballos)
+print("  campos de monto bajo el cuadro:", len(ents))
+if ents:
+    app2.var_monto.set("3000"); root2.update()
+    print("  al escribir 3.000 en ese campo, self.monto =", app2.monto)
+    for n in (1, 2):
+        app2._pick_chk[(0, n)].set(True)
+    app2._pick_marcado(0)
+    app2._pick_chk[(1, 1)].set(True); app2._pick_marcado(1)
+    app2._pick_chk[(2, 1)].set(True); app2._pick_marcado(2)
+    root2.update()
+    print("  ", app2._lbl_pick_jugadas.cget("text"), "·", app2._lbl_pick_total.cget("text"),
+          "  <- 2 combinaciones x $3.000 = $6.000")
+
+print()
+print("=== la tabla combinada: casillas grandes y monto propio ===")
+app2.tipo_apuesta.set("Exacta")
+app2._actualizar_vista_caballos("Exacta"); root2.update()
+cajas2 = [fo for t, _f, fo in _textos(app2.frame_caballos) if t in ("☐", "☑")]
+print("  fuente de las casillas:", cajas2[0] if cajas2 else "ninguna")
+ents2 = []
+_entries2 = lambda w: [(_entries2(h), ents2.append(h) if isinstance(h, tk.Entry) else None)
+                       for h in w.winfo_children()]
+_entries2(app2.frame_posiciones)
+print("  campo de monto en la barra combinada:", len(ents2))
+print("  ya no dice 'monto en panel derecho':",
+      not any("panel derecho" in t for t, _f, _fo in _textos(app2.frame_posiciones)))
+root2.destroy()
