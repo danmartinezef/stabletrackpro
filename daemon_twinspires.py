@@ -309,23 +309,70 @@ def _anotar_desconocido(pista, num, estado):
     print(f"[ESTADO NUEVO] twinspires {pista} c{num}: {e!r}", flush=True)
 
 
-def _guardar_suspendidas(nuevas):
-    """Las agrega al archivo COMPARTIDO con Stake, para que la app las trate igual
-    venga de donde venga: reembolso."""
-    if not nuevas:
-        return
+# Cuántas lecturas SEGUIDAS tiene que dar "cancelada" antes de creerle. A un
+# sondeo por segundo son ~5 s: nada para el cierre, y suficiente para que un
+# hipo de la API no mande a reembolsar la jornada entera.
+#
+# Pasó de verdad (13 ago 2026): TwinSpires devolvió un estado de cancelada para
+# TODAS las carreras de Hoosier Park, Horseshoe Indianapolis y Wellington en un
+# mismo instante — 31 carreras. Segundos después volvían a estar "Open", pero la
+# marca ya estaba escrita y NO se borraba nunca. En Stake esas carreras estaban
+# abiertas y nadie las habia suspendido.
+CONFIRMACIONES_SUSP = 5
+TTL_SUSP = 4 * 3600          # igual que el daemon de Stake: no arrastrar días viejos
+_susp_seguidas = {}          # "pista|num" -> cuántas lecturas seguidas lleva
+
+
+def _guardar_suspendidas(nuevas, abiertas=()):
+    """Anota las suspensiones en el archivo COMPARTIDO con Stake, pero solo después
+    de verlas varias veces seguidas; y borra la marca si la carrera vuelve a estar
+    abierta.
+
+    Antes bastaba UNA lectura y la marca quedaba para siempre: una lectura mala
+    reembolsaba una jornada entera sin que nadie pudiera desandarlo.
+    """
+    nuevas = set(nuevas or ())
+    ahora = time.time()
+
+    # Contador de lecturas seguidas: si una carrera deja de reportarse cancelada,
+    # el contador vuelve a cero y hay que empezar de nuevo.
+    for idk in list(_susp_seguidas):
+        if idk not in nuevas:
+            _susp_seguidas.pop(idk, None)
+    confirmadas = []
+    for idk in nuevas:
+        _susp_seguidas[idk] = _susp_seguidas.get(idk, 0) + 1
+        if _susp_seguidas[idk] == CONFIRMACIONES_SUSP:
+            confirmadas.append(idk)
+        elif _susp_seguidas[idk] < CONFIRMACIONES_SUSP:
+            print(f"[susp?] {idk} ({_susp_seguidas[idk]}/{CONFIRMACIONES_SUSP})", flush=True)
+
     try:
         d = {}
         if os.path.exists(SUSP_PATH):
             with open(SUSP_PATH, encoding="utf-8") as f:
                 d = json.load(f) or {}
-        cambio = False
-        for idk in nuevas:
+        antes = dict(d)
+
+        # Podar lo viejo (el de Stake ya lo hacía; este no, y por eso una marca
+        # equivocada seguía viva al día siguiente).
+        d = {k: v for k, v in d.items() if (ahora - float(v)) < TTL_SUSP}
+
+        for idk in confirmadas:
             if idk not in d:
-                d[idk] = time.time()
-                cambio = True
+                d[idk] = ahora
                 print(f"[SUSPENDIDA] {idk}", flush=True)
-        if cambio:
+
+        # Si la fuente la volvió a poner ABIERTA, la marca se retira: una carrera
+        # cancelada de verdad no vuelve a abrir. Solo se retiran las que puso ESTE
+        # daemon (las de Stake y TVG tienen su propio formato de clave).
+        for idk in abiertas:
+            if idk in d:
+                d.pop(idk, None)
+                print(f"[SE RETIRA la suspension] {idk} — la fuente la ve abierta otra vez",
+                      flush=True)
+
+        if d != antes:
             tmp = SUSP_PATH + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(d, f)
@@ -338,6 +385,7 @@ def _escribir(pistas):
     ahora = time.time()
     vivos = set()
     suspendidas = []
+    abiertas = []
     for key, carreras in (pistas or {}).items():
         for num, st in carreras.items():
             if st in _ESTADOS_OFF:
@@ -347,8 +395,11 @@ def _escribir(pistas):
             elif _es_suspendida(st):
                 suspendidas.append(f"{key}|{num}")
             else:
+                if str(st).strip().lower() == "open":
+                    # Abierta de nuevo: sirve para retirar una marca equivocada.
+                    abiertas.append(f"{key}|{num}")
                 _anotar_desconocido(key, num, st)
-    _guardar_suspendidas(suspendidas)
+    _guardar_suspendidas(suspendidas, abiertas)
     # Olvidar las carreras que ya no están en el feed (cambio de día).
     for idk in list(_off_desde.keys()):
         if idk not in vivos:
