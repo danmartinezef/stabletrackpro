@@ -2017,7 +2017,8 @@ async function abrirTicketsCliente(cid, nombre) {
           ${chipEstado(t.estado)}
         </div>
       </div>`).join("");
-    // Tocar el ticket abre su ficha completa (con el PIN).
+    // Tocar el ticket abre su ficha completa, con el PIN adentro — igual que en
+    // la computadora. En la fila NO va (Danny lo pidió así).
     lista.querySelectorAll("[data-ficha]").forEach(fila => {
       fila.addEventListener("click", () =>
         fichaTicket(tickets[+fila.dataset.ficha], cid, cargar));
