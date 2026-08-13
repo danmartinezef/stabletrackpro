@@ -8630,11 +8630,33 @@ class UIManagerMixin:
         # Barra inferior (checkboxes info / número caballo) — encima de carreras
         self.frame_posiciones = tk.Frame(self.panel_centro, bg=T["panel"])
         self.frame_posiciones.pack(side="bottom", fill="x", padx=2, pady=(0, 2))
+        self._barra_posiciones_visible = True
 
         # Área de tabla — ocupa espacio restante
         self.frame_caballos = tk.Frame(self.panel_centro, bg=T["panel"])
         self.frame_caballos.pack(fill="both", expand=True, padx=2, pady=2)
 
+
+    # --- _barra_posiciones ---
+    def _barra_posiciones(self, visible: bool):
+        """Muestra u oculta la barra inferior de posiciones.
+
+        En las horizontales esa barra no se usa: queda vacía pero SIGUE ocupando
+        unos 50 px, y esos 50 px salen del cuadro de caballos — que es justo lo que
+        hacía que las casillas se achicaran y que quedara un blanco gigante debajo
+        del monto. Vacía se esconde; cuando otra vista la necesita, vuelve al mismo
+        lugar (entre las carreras rápidas y el cuadro)."""
+        if visible == getattr(self, "_barra_posiciones_visible", True):
+            return
+        try:
+            if visible:
+                self.frame_posiciones.pack(side="bottom", fill="x", padx=2, pady=(0, 2),
+                                           before=self.frame_caballos)
+            else:
+                self.frame_posiciones.pack_forget()
+            self._barra_posiciones_visible = visible
+        except tk.TclError:
+            pass
 
     # --- _refrescar_carreras_rapidas ---
     def _bg_carrera_rapida(self, c):
@@ -9255,6 +9277,7 @@ class UIManagerMixin:
         # Barra inferior: limpiar (no hay apuesta en carrera terminada)
         for w in self.frame_posiciones.winfo_children():
             w.destroy()
+        self._barra_posiciones(True)
         tk.Label(self.frame_posiciones,
                  text="  Carrera finalizada — dividendos oficiales por $2",
                  bg=T["suave"], fg=T["texto_sec"], font=self.f_pequena
@@ -9271,6 +9294,7 @@ class UIManagerMixin:
             w.destroy()
         for w in self.frame_posiciones.winfo_children():
             w.destroy()
+        self._barra_posiciones(True)
         self.entry_num_caballo = None
         self._lbl_caballo_sel  = None
 
@@ -9421,6 +9445,7 @@ class UIManagerMixin:
             w.destroy()
         for w in self.frame_posiciones.winfo_children():
             w.destroy()
+        self._barra_posiciones(False)
         self.entry_num_caballo = None
         self._lbl_caballo_sel  = None
         self._pick_chk         = {}    # {(slot, num_caballo): BooleanVar}
@@ -9907,6 +9932,7 @@ class UIManagerMixin:
         T = self.T
         for w in self.frame_posiciones.winfo_children():
             w.destroy()
+        self._barra_posiciones(True)
         self._lbl_jugadas_comb = None
         self._lbl_total_comb   = None
 
