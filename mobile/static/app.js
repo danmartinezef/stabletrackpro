@@ -316,9 +316,12 @@ function setTitulo(t, sub) {
 // todavía no se sabe (carrera sin correr). Mismo criterio que el escritorio.
 function chipEstado(estado) {
   const map = {
-    "Abierto": "negro", "Pendiente": "rojo", "Perdedor": "verde",
-    "Cobrado": "azul", "Reembolso": "naranja", "Suspendida": "ambar",
-    "Vencido": "gris", "Anulado": "gris",
+    // Los MISMOS ocho nombres que usa la computadora (core.estado_ticket).
+    // Antes acá vivian los viejos —Reembolso, Suspendida, Vencido— y el telefono
+    // pintaba de gris un estado que ya no le llegaba nunca.
+    "ABIERTO": "negro", "PENDIENTE": "rojo", "PERDEDOR": "verde",
+    "COBRADO": "azul", "REEMBOLSADO": "azul",
+    "POR REEMBOLSAR": "naranja", "NO RECLAMADO": "gris", "ANULADO": "gris",
   };
   return `<span class="chip chip-${map[estado] || "gris"}">${estado}</span>`;
 }

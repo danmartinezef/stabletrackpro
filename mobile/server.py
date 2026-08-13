@@ -400,14 +400,16 @@ def _log_accion_dueno(cliente_id: int, accion: str, ticket=None, monto=None):
 
 
 def _estado_ticket(t: dict) -> str:
-    """Mismo vocabulario de 8 estados que _estado_ticket_display en el escritorio."""
-    if t.get("anulado"):
-        return "Anulado"
-    if t.get("cobrado"):
-        return "Cobrado"
-    r = t.get("resultado", "pendiente")
-    return {"reembolso": "Reembolso", "suspendida": "Suspendida", "vencido": "Vencido",
-            "ganador": "Pendiente", "perdedor": "Perdedor"}.get(r, "Abierto")
+    """El estado del ticket, tal cual lo define el núcleo.
+
+    Antes esta función tenía su PROPIA tabla, copiada del escritorio. Se
+    desincronizaron: al partir el reembolso en POR REEMBOLSAR / REEMBOLSADO y
+    renombrar VENCIDO a NO RECLAMADO, el teléfono se quedó con los nombres viejos
+    y además metía los reembolsos ya devueltos dentro de "Cobrado". El mismo
+    ticket decía una cosa en la computadora y otra en el teléfono.
+
+    Ahora las dos versiones llaman a `core.estado_ticket`: una sola verdad."""
+    return core.estado_ticket(t)
 
 
 def _fmt(v) -> str:
@@ -522,8 +524,7 @@ def dueno_historial_filtros(u: dict = Depends(solo_dueno)):
                for login, d in cajeros_map.items()]
     cajeros.sort(key=lambda c: c["nombre"].lower())
     return {"hipodromos": hipodromos, "cajeros": cajeros, "tipos": core.TIPOS_APUESTA,
-            "estados": ["Abierto", "Pendiente", "Cobrado", "Perdedor", "Reembolso",
-                        "Suspendida", "Vencido", "Anulado"]}
+            "estados": list(core.ESTADOS_RESUMEN)}
 
 
 @app.get("/api/dueno/historial")
@@ -865,8 +866,7 @@ def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
         tickets = [t for t in tickets if t.get("fecha", "") >= desde_calc]
     # dias <= 0 sin desde/hasta explícitos ("Todo"): no se filtra por fecha.
     cajeros_map = core.listar_cajeros(cid)
-    _ESTADOS = ["Abierto", "Pendiente", "Cobrado", "Perdedor", "Reembolso",
-                "Suspendida", "Vencido", "Anulado"]
+    _ESTADOS = list(core.ESTADOS_RESUMEN)
     out = {}
     for t in tickets:
         login = t.get("caja_id", "")
@@ -962,8 +962,8 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
     for t in tickets:
         e = _estado_ticket(t)
         conteo_estado[e] = conteo_estado.get(e, 0) + 1
-    cobrados = conteo_estado.get("Cobrado", 0)
-    anulados = conteo_estado.get("Anulado", 0)
+    cobrados = conteo_estado.get("COBRADO", 0)
+    anulados = conteo_estado.get("ANULADO", 0)
     apostado_tot = sum(t.get("monto", 0) for t in tickets if not t.get("anulado"))
     pagado_tot = sum(t.get("premio", 0) for t in tickets if t.get("cobrado"))
     utilidad_tot = apostado_tot - pagado_tot
@@ -1009,7 +1009,7 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
     # Todos los estados posibles, no solo Cobrado/Anulado (pedido de Danny — antes
     # el cierre no mostraba Pendiente/Perdedor/Reembolso/Suspendida/Vencido/Abierto).
     kv = [("Tickets emitidos", str(emitidos))]
-    for _est in ("Abierto", "Pendiente", "Cobrado", "Perdedor", "Reembolso", "Suspendida", "Vencido", "Anulado"):
+    for _est in core.ESTADOS_RESUMEN:
         if conteo_estado.get(_est):
             kv.append((_est, str(conteo_estado[_est])))
     kv += [("Total apostado", core.formato_monto(apostado_tot)),

@@ -20721,6 +20721,30 @@ ESTADOS_RESUMEN = ("COBRADO", "REEMBOLSADO", "PENDIENTE", "POR REEMBOLSAR",
                    "NO RECLAMADO", "PERDEDOR", "ABIERTO", "ANULADO")
 
 
+def estado_ticket(t) -> str:
+    """La etiqueta de estado de un ticket. UNA sola definición para todo el
+    programa: el escritorio (los tres paneles) y el teléfono.
+
+    Estaba escrita dos veces —`_estado_ticket_display` en el escritorio y
+    `_estado_ticket` en el servidor del móvil— y se desincronizaron: al partir el
+    reembolso en POR REEMBOLSAR / REEMBOLSADO y renombrar VENCIDO a NO RECLAMADO,
+    el teléfono se quedó con los nombres viejos y además metía los reembolsos ya
+    devueltos dentro de COBRADO. Dos verdades sobre el mismo ticket.
+    """
+    r = (t.get("resultado") or "pendiente")
+    if t.get("anulado"):
+        return "ANULADO"
+    if t.get("cobrado"):
+        # Un reembolso ya atendido NO es un cobro: no se pagó un premio, se
+        # devolvió la apuesta.
+        return "REEMBOLSADO" if r in ("reembolso", "suspendida") else "COBRADO"
+    return {"ganador": "PENDIENTE",
+            "perdedor": "PERDEDOR",
+            "reembolso": "POR REEMBOLSAR",
+            "suspendida": "POR REEMBOLSAR",
+            "vencido": "NO RECLAMADO"}.get(r, "ABIERTO")
+
+
 def filas_resumen(tickets, estado_fn):
     """Los tickets en la forma (estado, monto, premio) que esperan las funciones de
     resumen. `estado_fn` es la que decide la etiqueta (cada panel usa la suya).
