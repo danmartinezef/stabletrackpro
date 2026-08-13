@@ -355,6 +355,50 @@ def listar_impresoras_windows():
         return []
 
 
+def impresora_disponible():
+    """(hay_impresora, motivo). Comprueba que se pueda imprimir DE VERDAD, antes de
+    emitir el ticket.
+
+    Regla de Danny: si no hay impresora, el ticket NO SE SACA. Un apostador con un
+    ticket que el sistema tiene registrado pero que él no se lleva en la mano es un
+    problema seguro: no puede cobrarlo ni demostrar qué jugó.
+
+    No alcanza con que la impresora esté instalada en Windows: puede estar instalada
+    y apagada o desenchufada. Por eso se le pregunta el ESTADO al spooler.
+    """
+    nombre = resolver_impresora()
+    if nombre is None:
+        if not listar_impresoras_windows():
+            return False, "No hay ninguna impresora instalada en este equipo."
+        return False, ("Ninguna impresora instalada sirve para tickets. "
+                       "Elegí la correcta en Configuración.")
+    try:
+        import win32print  # type: ignore
+        h = win32print.OpenPrinter(nombre)
+        try:
+            info = win32print.GetPrinter(h, 2)
+        finally:
+            win32print.ClosePrinter(h)
+        estado = info.get("Status", 0)
+        # Los estados que significan "no va a salir el ticket ahora".
+        problemas = {
+            getattr(win32print, "PRINTER_STATUS_OFFLINE", 0x00000080): "está desconectada",
+            getattr(win32print, "PRINTER_STATUS_ERROR", 0x00000002): "está en error",
+            getattr(win32print, "PRINTER_STATUS_PAPER_OUT", 0x00000010): "se quedó sin papel",
+            getattr(win32print, "PRINTER_STATUS_PAPER_JAM", 0x00000008): "tiene el papel atascado",
+            getattr(win32print, "PRINTER_STATUS_NOT_AVAILABLE", 0x00001000): "no está disponible",
+            getattr(win32print, "PRINTER_STATUS_DOOR_OPEN", 0x00400000): "tiene la tapa abierta",
+        }
+        for bit, texto in problemas.items():
+            if bit and (estado & bit):
+                return False, f"La impresora «{nombre}» {texto}."
+    except ImportError:
+        pass          # sin pywin32 no se puede consultar; se confía en el nombre
+    except Exception:
+        pass          # si el spooler no contesta, no se bloquea por las dudas
+    return True, ""
+
+
 def resolver_impresora():
     """Nombre EXACTO de la impresora a usar en este equipo, o None si no hay.
 
@@ -11589,6 +11633,22 @@ class TicketManagerMixin:
         motivo = self._validar_apuesta()
         if motivo is not None:
             self._mostrar_aviso(f"No se emitió: {motivo}")
+            return
+
+        # SIN IMPRESORA NO SE EMITE. Se comprueba ACÁ, antes de crear el ticket:
+        # un ticket registrado en el sistema que el apostador no se lleva impreso
+        # es un problema seguro —no puede cobrarlo ni demostrar qué jugó— y encima
+        # queda contando en la caja. Antes se emitía igual y la impresión fallaba
+        # en silencio.
+        hay_impresora, porque = impresora_disponible()
+        if not hay_impresora:
+            from tkinter import messagebox as _mb
+            _mb.showerror(
+                "No se puede emitir: sin impresora",
+                f"{porque}\n\n"
+                "El ticket NO se emitió. Conectá y encendé la impresora, "
+                "y volvé a intentar.",
+                parent=self.root)
             return
 
         tipo    = self.tipo_apuesta.get()
