@@ -355,6 +355,17 @@ def listar_impresoras_windows():
         return []
 
 
+# ⚠ PENDIENTE — VOLVER A PONER EN True ANTES DE ENTREGAR ⚠
+#
+# En True, sin impresora NO se emite el ticket (la regla que pidió Danny: un
+# ticket que el apostador no se lleva impreso no puede existir).
+#
+# Está en False A PROPÓSITO y SOLO para poder hacer pruebas en equipos sin
+# impresora conectada. Danny pidió desconectarlo temporalmente el 13 ago 2026 y
+# avisó de acordarse de reactivarlo. NO dejarlo así en producción.
+EXIGIR_IMPRESORA = False
+
+
 def impresora_disponible():
     """(hay_impresora, motivo). Comprueba que se pueda imprimir DE VERDAD, antes de
     emitir el ticket.
@@ -11641,7 +11652,7 @@ class TicketManagerMixin:
         # queda contando en la caja. Antes se emitía igual y la impresión fallaba
         # en silencio.
         hay_impresora, porque = impresora_disponible()
-        if not hay_impresora:
+        if EXIGIR_IMPRESORA and not hay_impresora:
             from tkinter import messagebox as _mb
             _mb.showerror(
                 "No se puede emitir: sin impresora",
