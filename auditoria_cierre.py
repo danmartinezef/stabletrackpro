@@ -286,11 +286,31 @@ n_antes = len(_mandados)
 core.estado_carrera(c); core.estado_carrera(c)
 afirmar("y NO lo repite en cada repintado", len(_mandados) == n_antes)
 
+# Con la pista a medias NO se avisa del hipodromo: son carreras sueltas.
 for num in (31, 32):
     _SUSPENDIDAS.add(("FE", num))
     core.estado_carrera(carrera("FE", num, hace_minutos=1))
-afirmar("con 3 suspendidas de la misma pista, avisa el HIPODROMO entero",
-        any(e == "hipodromo_suspendido" for e, _t in _mandados))
+afirmar("con la pista a medias NO avisa del hipodromo entero",
+        not any(e == "hipodromo_suspendido" for e, _t in _mandados))
+afirmar("y si manda el aviso de cada carrera suelta",
+        sum(1 for e, _t in _mandados if e == "carrera_suspendida") == 3)
+
+# Jornada entera caida: UN SOLO mensaje del hipodromo, ninguno por carrera.
+# (Danny: con Hoosier e Indianapolis llegaron mas de treinta mensajes seguidos.)
+_mandados.clear()
+core._avisado_suspendida.clear(); core._avisado_hipodromo.clear()
+_cs = [carrera("GP", n, hace_minutos=1) for n in range(1, 9)]
+core.HIPODROMOS = [{"codigo": "GP", "nombre": "Gulfstream Park",
+                    "carreras": [{"numero": n} for n in range(1, 9)]}]
+for n in range(1, 9):
+    _SUSPENDIDAS.add(("GP", n))
+for _c in _cs:
+    core.estado_carrera(_c)
+_n_hip = sum(1 for e, _t in _mandados if e == "hipodromo_suspendido")
+_n_car = sum(1 for e, _t in _mandados if e == "carrera_suspendida")
+afirmar("con TODA la jornada suspendida avisa UNA sola vez del hipodromo", _n_hip == 1)
+afirmar("y NO manda un mensaje por cada carrera", _n_car == 0,
+        f"mando {_n_car} mensajes de carrera")
 
 _mandados.clear()
 limpiar(); stake_reporta(["Gulfstream Park"])

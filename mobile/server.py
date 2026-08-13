@@ -1937,6 +1937,71 @@ def sa_regenerar_codigo_local(lid: int, u: dict = Depends(solo_superadmin)):
     return {"ok": True, "codigo": codigo}
 
 
+def _nombre_local(cliente_id, local_id) -> str:
+    """Nombre del local de un ticket. Los tickets viejos tienen local_id en None
+    (se creaban sin local); ahí no hay nada que mostrar."""
+    if not local_id:
+        return ""
+    try:
+        for l in core.listar_locales(cliente_id):
+            if l.get("id") == local_id:
+                return l.get("nombre", "") or ""
+    except Exception:
+        pass
+    return ""
+
+
+def _ficha_ticket(t: dict) -> dict:
+    """TODO lo que se sabe de un ticket, para la ficha que se abre al tocarlo.
+
+    Incluye el PIN: en el teléfono lo ven el Superadmin y el Admin, igual que en
+    la computadora. El cajero NO — su pantalla nunca muestra el PIN.
+    """
+    estado = _estado_ticket(t)
+    return {
+        "codigo":      t.get("codigo", ""),
+        "pin":         t.get("pin", ""),
+        "fecha":       t.get("fecha", ""),
+        "hipodromo":   t.get("hipodromo", ""),
+        "tipo":        t.get("tipo", ""),
+        "carrera_num": core._num_carrera_ticket(t),
+        "caballos":    t.get("caballos", ""),
+        "monto_fmt":   _fmt(t.get("monto", 0)),
+        "premio_fmt":  _fmt(t.get("premio", 0)),
+        "movimiento":  core.fmt_movimiento(
+                           core.movimiento_caja(estado, t.get("monto", 0), t.get("premio", 0))),
+        "cajero":      t.get("cajero_nombre", ""),
+        "id_caja":     t.get("caja_num", "") or t.get("num_caja", ""),
+        "local":       _nombre_local(t.get("cliente_id"), t.get("local_id")),
+        "estado":      estado,
+    }
+
+
+class TicketEliminarIn(BaseModel):
+    cliente_id: int
+    codigo: str
+    password: str
+
+
+@app.post("/api/superadmin/ticket/eliminar")
+def sa_eliminar_ticket(datos: TicketEliminarIn, u: dict = Depends(solo_superadmin)):
+    """Borra un ticket a mano, sin esperar a que un cliente lo pida.
+
+    Antes solo se podía borrar aprobando la solicitud que mandaba el dueño; si
+    el dueño no la mandaba, no había forma. Sigue siendo EXCLUSIVO del
+    Superadmin —igual que aprobar la solicitud— y pide la clave, porque es
+    permanente y no se puede deshacer.
+    """
+    if not core._verificar_password_superadmin(datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    codigo = (datos.codigo or "").strip()
+    if not codigo:
+        raise HTTPException(400, "Falta el código del ticket.")
+    if not core.eliminar_ticket_db(codigo, datos.cliente_id):
+        raise HTTPException(404, "Ese ticket ya no existe.")
+    return {"ok": True, "mensaje": f"Ticket {codigo} eliminado."}
+
+
 @app.get("/api/superadmin/clientes/{cid}/tickets")
 def sa_cliente_tickets(cid: int, local_id: Optional[int] = None, estado: Optional[str] = None,
                        buscar: Optional[str] = None, limite: int = 100,
@@ -1951,12 +2016,7 @@ def sa_cliente_tickets(cid: int, local_id: Optional[int] = None, estado: Optiona
     if estado and estado != "Todos":
         tickets = [t for t in tickets if _estado_ticket(t) == estado]
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
-    return [{
-        "codigo": t.get("codigo", ""), "fecha": t.get("fecha", ""),
-        "hipodromo": t.get("hipodromo", ""), "tipo": t.get("tipo", ""),
-        "carrera_num": core._num_carrera_ticket(t),
-        "monto_fmt": _fmt(t.get("monto", 0)), "estado": _estado_ticket(t),
-    } for t in tickets]
+    return [_ficha_ticket(t) for t in tickets]
 
 
 # ── SUPERADMIN — gestión de vendedores/beacons ─────────────────────────────────
@@ -2489,10 +2549,7 @@ def admin_cliente_tickets(cid: int, buscar: Optional[str] = None, estado: Option
     if estado and estado != "Todos":
         tickets = [t for t in tickets if _estado_ticket(t) == estado]
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
-    return [{"codigo": t.get("codigo", ""), "fecha": t.get("fecha", ""),
-             "hipodromo": t.get("hipodromo", ""), "tipo": t.get("tipo", ""),
-             "carrera_num": core._num_carrera_ticket(t),
-             "monto_fmt": _fmt(t.get("monto", 0)), "estado": _estado_ticket(t)} for t in tickets]
+    return [_ficha_ticket(t) for t in tickets]
 
 
 @app.get("/api/admin/clientes/{cid}/codigos_local")

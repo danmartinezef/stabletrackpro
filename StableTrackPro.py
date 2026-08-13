@@ -6695,10 +6695,15 @@ def _chequear_caidas_fuentes():
         # "sin señal hace rato" era lo normal. Con el daemon autónomo eso cambió:
         # si Stake no reporta, es una falla de verdad — y encima grave, porque sin
         # él TODAS las pistas pasan al respaldo y cierran por tope.
+        # Caído SOLO si fallan LOS DOS caminos: el daemon con su Chrome y el
+        # userscript del navegador. Antes miraba nada más el archivo del daemon, y
+        # como ese se traba seguido, el grupo recibía "Stake caído" cada 5 minutos
+        # mientras el userscript estaba leyendo sin problema.
         try:
-            fuentes["stake"] = (ahora - os.path.getmtime(STAKE_PISTAS_PATH)) > 300
+            daemon_caido = (ahora - os.path.getmtime(STAKE_PISTAS_PATH)) > 300
         except Exception:
-            fuentes["stake"] = True
+            daemon_caido = True
+        fuentes["stake"] = daemon_caido and not _stake_userscript_vivo()
 
     nombres = {"tvg": "TVG", "twinspires": "TwinSpires", "stake": "Stake"}
     avisos = []
@@ -7110,17 +7115,53 @@ _sin_stake_cache = {"ts": 0.0, "manual": frozenset(), "stake": None}
 
 def _pistas_que_ve_stake():
     """Nombres normalizados de las pistas que Stake está mostrando hoy, o None si
-    el dato no existe o está viejo (Stake caído, daemon trabado, etc.)."""
+    NINGUNO de los dos caminos tiene el dato fresco.
+
+    Stake llega por DOS caminos, y los dos valen:
+      1. el userscript de Tampermonkey en el navegador que Danny deja abierto
+      2. el daemon con su propio Chrome (daemon_stake.py)
+    El primero es el que anda siempre; el segundo se traba en el login o en
+    Cloudflare y a veces ni abre la ventana. Antes esto miraba SOLO el archivo del
+    daemon, así que con el userscript trabajando perfecto el programa daba Stake
+    por caído, mandaba TODAS las pistas al respaldo con tope de 3 minutos y encima
+    avisaba al grupo cada 5 minutos. Ahora, si el daemon no está, se usa lo que el
+    userscript viene reportando.
+    """
+    del_daemon = None
     try:
         edad = _time_mod.time() - os.path.getmtime(STAKE_PISTAS_PATH)
-        if edad > _STAKE_PISTAS_TTL:
-            return None
-        with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
-            d = json.load(f) or {}
-        pistas = d.get("pistas") or []
-        return {_norm_pista(p) for p in pistas if p} or None
+        if edad <= _STAKE_PISTAS_TTL:
+            with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
+                d = json.load(f) or {}
+            del_daemon = {_norm_pista(p) for p in (d.get("pistas") or []) if p} or None
     except Exception:
-        return None
+        del_daemon = None
+    if del_daemon:
+        return del_daemon
+
+    # Sin daemon: las pistas de las que el userscript mandó algo hoy. No es la
+    # lista completa (una pista sin ningún cierre todavía no aparece), pero es
+    # muchísimo mejor que dar todo por caído — que era lo que pasaba.
+    if _stake_userscript_vivo():
+        try:
+            hace_poco = _time_mod.time() - _STAKE_PISTAS_TTL
+            vistas = {sn for (sn, _n), ts in _leer_stake_cerradas().items()
+                      if ts >= hace_poco}
+            if vistas:
+                return vistas
+        except Exception:
+            pass
+    return None
+
+
+def _stake_userscript_vivo(tolerancia=300) -> bool:
+    """True si el userscript del navegador dio señales hace poco. Es el latido que
+    manda en CADA POST, haya o no una carrera cerrando en ese momento."""
+    try:
+        edad = _stake_ultimo_latido_hace()
+        return edad is not None and edad <= tolerancia
+    except Exception:
+        return False
 
 
 def _stake_cubre(codigo_track: str) -> bool:
@@ -7742,25 +7783,48 @@ MIN_ATRASO_AVISO = 15      # minutos de atraso a partir de los cuales se avisa
 
 
 def _avisar_suspendida(codigo, numero, key):
-    """Aviso GENERAL al grupo del equipo: una carrera se suspendió. Se manda una
-    sola vez por carrera; sin esto se repetiría en cada repintado."""
-    if key in _avisado_suspendida:
+    """Aviso GENERAL al grupo del equipo cuando se suspende una carrera.
+
+    Regla de Danny: si se cayó el HIPÓDROMO ENTERO va UN SOLO mensaje, no uno por
+    carrera. Antes mandaba uno por carrera Y ADEMÁS el del hipódromo: con Hoosier
+    Park (14 carreras) e Indianapolis (10) eso fueron más de treinta mensajes
+    seguidos al grupo por dos suspensiones. El aviso por carrera queda para lo que
+    de verdad es una carrera suelta.
+    """
+    if key in _avisado_suspendida or codigo in _avisado_hipodromo:
+        _avisado_suspendida.add(key)
         return
-    _avisado_suspendida.add(key)
+
     nombre = next((h.get("nombre", "") for h in HIPODROMOS
                    if h.get("codigo") == codigo), codigo)
+
+    # ¿Están suspendidas TODAS las carreras de esta pista? Las fuentes marcan la
+    # jornada entera de un saque, así que cuando llega la primera ya están todas
+    # en el archivo y se puede decidir sin esperar.
+    carreras_pista = [c.get("numero") for h in HIPODROMOS
+                      if h.get("codigo") == codigo
+                      for c in h.get("carreras", [])]
+    suspendidas = [n for n in carreras_pista if _carrera_suspendida(codigo, n)]
+    # "Todas" con al menos 3: dos carreras de una pista de dos no es una jornada
+    # caída, es casualidad.
+    jornada_caida = (len(carreras_pista) >= 3
+                     and len(suspendidas) == len(carreras_pista))
+
+    if jornada_caida:
+        _avisado_hipodromo.add(codigo)
+        # Quedan todas dadas por avisadas: ninguna manda su propio mensaje después.
+        for n in carreras_pista:
+            _avisado_suspendida.add((codigo, n))
+        notificar_evento_async(
+            "hipodromo_suspendido", f"⛔ HIPÓDROMO suspendido: {nombre}",
+            None, f"Se suspendieron las {len(carreras_pista)} carreras de la jornada. "
+                  "Todos sus tickets quedan POR REEMBOLSAR.")
+        return
+
+    _avisado_suspendida.add(key)
     notificar_evento_async(
         "carrera_suspendida", f"⛔ Carrera SUSPENDIDA: {nombre} · carrera {numero}",
         None, "Los tickets de esa carrera quedan POR REEMBOLSAR.")
-    # Si ya van varias suspendidas de la misma pista, es la pista entera la que se
-    # cayó (lluvia, pista impracticable): eso merece su propio aviso, una vez.
-    suspendidas_pista = sum(1 for (c, _n) in _avisado_suspendida if c == codigo)
-    if suspendidas_pista >= 3 and codigo not in _avisado_hipodromo:
-        _avisado_hipodromo.add(codigo)
-        notificar_evento_async(
-            "hipodromo_suspendido", f"⛔ HIPÓDROMO suspendido: {nombre}",
-            None, f"Van {suspendidas_pista} carreras suspendidas seguidas. "
-                  "Revisa si se cayó la jornada entera.")
 
 
 def _avisar_demorada(codigo, numero, key, minutos):

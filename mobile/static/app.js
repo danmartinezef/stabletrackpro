@@ -157,6 +157,74 @@ function mostrarModal({ titulo, texto, pedirClave = false, textoOk = "Confirmar"
   });
 }
 
+// Los datos de un ticket vienen de la base, pero pasan por el nombre del cajero
+// y del hipódromo, así que se escapan antes de meterlos en el HTML.
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// ── Ficha completa de un ticket ──────────────────────────────────────────────
+// Se abre al TOCAR el ticket en la lista de un cliente. Muestra todo, PIN
+// incluido (lo ven Superadmin y Admin; el cajero nunca), y desde acá el
+// Superadmin puede borrarlo a mano sin esperar a que el cliente lo pida.
+async function fichaTicket(t, clienteId, alTerminar) {
+  const filas = [
+    ["Código", t.codigo], ["PIN", t.pin], ["Estado", t.estado],
+    ["Fecha", t.fecha], ["Hipódromo", t.hipodromo],
+    ["Carrera", t.carrera_num ? "#" + t.carrera_num : ""],
+    ["Apuesta", t.tipo], ["Caballos", t.caballos],
+    ["Monto", t.monto_fmt], ["Premio", t.premio_fmt], ["Pago", t.movimiento],
+    ["Cajero", t.cajero], ["ID caja", t.id_caja], ["Local", t.local],
+  ].filter(([, v]) => v !== "" && v != null);
+
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;" +
+                     "display:flex;align-items:center;justify-content:center;padding:14px;";
+  ov.innerHTML =
+    `<div style="background:var(--panel);color:var(--texto);border-radius:12px;` +
+    `max-width:520px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">` +
+      `<div style="padding:14px 16px 8px;font-weight:700;">Ticket ${esc(t.codigo)}</div>` +
+      `<div style="overflow:auto;padding:0 16px 8px;"><table style="width:100%;border-collapse:collapse;font-size:14px;">` +
+      filas.map(([k, v]) =>
+        `<tr style="border-top:1px solid var(--borde);">` +
+        `<td style="padding:7px 6px;opacity:.7;white-space:nowrap;">${esc(k)}</td>` +
+        `<td style="padding:7px 6px;text-align:right;font-weight:600;">${esc(v)}</td></tr>`).join("") +
+      `</table></div>` +
+      `<div style="padding:10px 16px 14px;display:flex;gap:8px;justify-content:flex-end;">` +
+        (SESION.rol === "superadmin"
+          ? `<button class="btn rojo" id="tk-borrar">Eliminar</button>` : "") +
+        `<button class="btn" id="tk-cerrar">Cerrar</button></div>` +
+    `</div>`;
+  document.body.appendChild(ov);
+  const cerrar = () => ov.remove();
+  ov.querySelector("#tk-cerrar").addEventListener("click", cerrar);
+  ov.addEventListener("click", (e) => { if (e.target === ov) cerrar(); });
+
+  const btnBorrar = ov.querySelector("#tk-borrar");
+  if (btnBorrar) btnBorrar.addEventListener("click", async () => {
+    const r = await mostrarModal({
+      titulo: "Eliminar ticket",
+      texto: `El ticket ${t.codigo} se borra para siempre y no se puede recuperar. ` +
+             `Escribe tu contraseña para confirmar.`,
+      pedirClave: true, textoOk: "Eliminar", claseOk: "rojo",
+    });
+    if (!r.ok) return;
+    try {
+      const res = await api("/api/superadmin/ticket/eliminar", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cliente_id: clienteId, codigo: t.codigo, password: r.clave }),
+      });
+      cerrar();
+      mostrarError(res.mensaje || "Ticket eliminado.");
+      if (alTerminar) alTerminar();
+    } catch (e) {
+      mostrarError(e.message || "No se pudo eliminar el ticket.");
+    }
+  });
+}
+
 function mostrarError(msg) {
   const cont = document.getElementById("contenido");
   const banda = document.createElement("div");
@@ -1942,13 +2010,18 @@ async function abrirTicketsCliente(cid, nombre) {
     const lista = document.getElementById("sat-lista");
     if (!tickets.length) { lista.innerHTML = '<div class="vacio">Sin tickets.</div>'; return; }
     lista.innerHTML = tickets.map((t, i) => `
-      <div class="ticket-row ${i % 2 ? 'impar' : 'par'}" style="cursor:default">
+      <div class="ticket-row ${i % 2 ? 'impar' : 'par'}" data-ficha="${i}" style="cursor:pointer">
         <div class="ticket-top"><span>${t.codigo}</span><span>${t.monto_fmt}</span></div>
         <div class="ticket-bottom">
           <span>${t.hipodromo} · ${t.tipo}${t.carrera_num ? " · Carrera #" + t.carrera_num : ""}</span>
           ${chipEstado(t.estado)}
         </div>
       </div>`).join("");
+    // Tocar el ticket abre su ficha completa (con el PIN).
+    lista.querySelectorAll("[data-ficha]").forEach(fila => {
+      fila.addEventListener("click", () =>
+        fichaTicket(tickets[+fila.dataset.ficha], cid, cargar));
+    });
   }
   let timer;
   document.getElementById("sat-buscar").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(cargar, 300); });
