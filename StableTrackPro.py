@@ -8477,32 +8477,6 @@ class UIManagerMixin:
                 btn.pack_forget()
 
 
-    # --- _abrir_participantes ---
-    def _abrir_participantes(self):
-        """Abre los participantes de la carrera que el cajero tiene en pantalla.
-
-        OJO: esto NO es la revista. La revista trae las actuaciones pasadas de
-        cada caballo, y eso no lo tenemos: no guardamos en qué puesto llegó
-        nadie. Acá va quién corre, con jinete, entrenador, cotización y
-        retirados. Está pendiente conseguir la revista de verdad.
-        """
-        from tkinter import messagebox as _mb
-        car = self.carrera_actual
-        hip = self.hipodromo_actual
-        if not car or not hip:
-            _mb.showinfo("Participantes", "Primero elija una carrera.", parent=self.root)
-            return
-        db_id = car.get("db_carrera_id")
-        if not db_id:
-            _mb.showinfo(
-                "Participantes",
-                "Esta carrera todavía no tiene el programa cargado.\n\n"
-                "Aparece en cuanto la fuente publique los caballos.",
-                parent=self.root)
-            return
-        ventana_participantes(self.root, db_id,
-                        f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}")
-
     # --- _limpiar_busqueda_hip ---
     def _limpiar_busqueda_hip(self):
         if not self.entry_busq_hip:
@@ -8547,14 +8521,6 @@ class UIManagerMixin:
             f_titulo_row, text="", bg=T["panel"],
             font=("Segoe UI", 26, "bold"), padx=4, pady=0)
         self.lbl_badge_estado.pack(side="right", padx=(8, 6), anchor="center")
-
-        # La REVISTA de la carrera que esté abierta: jinete, entrenador, peso y
-        # retirados. Sale de la base del propio programa, no de una página de afuera.
-        RoundedButton(f_titulo_row, text="Participantes",
-                      font=("Segoe UI", 9, "bold"), radius=11,
-                      bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
-                      padx=11, pady=4,
-                      command=self._abrir_participantes).pack(side="right", padx=(8, 2), anchor="center")
 
         # Botones de tipo — fila 1: apuestas simples/combinadas (F1-F6)
         frame_tipos1 = tk.Frame(self.panel_centro, bg=T["panel"])
@@ -9437,11 +9403,53 @@ class UIManagerMixin:
             prev = self._pick_selecciones.get(slot, {}).get("caballos") or []
             self._pick_selecciones[slot] = {"carrera": c, "caballos": prev}
 
+        # ── El cuadro va DENTRO de un canvas con scroll ───────────────────────
+        # Sin esto, las filas que no entraban en el alto del panel se dibujaban
+        # igual pero quedaban fuera de la pantalla, sin barra para bajar: en un
+        # monitor normal solo se veían CINCO caballos, y una carrera de 8 o 12
+        # parecía tener 5. El cajero no tenía forma de marcar al #6 en adelante.
         cont = tk.Frame(self.frame_caballos, bg=T["panel"])
         cont.pack(fill="both", expand=True, padx=4, pady=4)
 
-        f = tk.Frame(cont, bg=T["panel"])
-        f.pack(fill="both", expand=True)
+        # El canvas y su barra viven en su propia caja, para no mezclar en `cont`
+        # widgets pegados a la izquierda con el pie, que va abajo.
+        area = tk.Frame(cont, bg=T["panel"])
+        area.pack(side="top", fill="both", expand=True)
+
+        cv  = tk.Canvas(area, bg=T["panel"], highlightthickness=0)
+        vsb = tk.Scrollbar(area, orient="vertical", command=cv.yview)
+        cv.configure(yscrollcommand=vsb.set)
+        cv.pack(side="left", fill="both", expand=True)
+
+        f = tk.Frame(cv, bg=T["panel"])
+        ventana_f = cv.create_window((0, 0), window=f, anchor="nw")
+
+        def _ajustar(_e=None):
+            """Mantiene el ancho pegado al canvas y muestra la barra SOLO si hace falta."""
+            try:
+                cv.itemconfig(ventana_f, width=cv.winfo_width())
+                cv.configure(scrollregion=cv.bbox("all"))
+                hace_falta = f.winfo_reqheight() > cv.winfo_height()
+                if hace_falta and not vsb.winfo_ismapped():
+                    vsb.pack(side="right", fill="y")
+                elif not hace_falta and vsb.winfo_ismapped():
+                    vsb.pack_forget()
+            except tk.TclError:
+                pass
+
+        f.bind("<Configure>", _ajustar)
+        cv.bind("<Configure>", _ajustar)
+
+        def _rueda(e):
+            # Solo tiene sentido si hay algo que correr.
+            if f.winfo_reqheight() > cv.winfo_height():
+                cv.yview_scroll(int(-1 * (e.delta / 120)), "units")
+
+        # La rueda se pega al canvas Y a cada celda: en Tk el evento lo recibe el
+        # widget que está debajo del puntero, y el puntero casi siempre está sobre
+        # una casilla, no sobre el canvas.
+        self._pick_rueda = _rueda
+        cv.bind("<MouseWheel>", _rueda)
 
         # ── Encabezado: "Caballo" + una columna por carrera con su casilla "Todos"
         # Con más de tres patas el rótulo largo no cabe y las columnas se salen de
@@ -9481,6 +9489,22 @@ class UIManagerMixin:
                      ).grid(row=1, column=0, columnspan=n_slots + 1, pady=16)
             return
 
+        # Tamaño de la casilla calculado con el alto que HAY, no con una tabla fija:
+        # así entran todos los caballos de una en la enorme mayoría de las carreras.
+        # Con los 22 puntos de siempre cada fila medía 48 px y en el cuadro entraban
+        # cinco, o sea que en una carrera de 12 el cajero veía menos de la mitad y
+        # ni siquiera tenía barra para bajar.
+        # No se lee el alto con winfo_height(): en este punto el cuadro anterior
+        # ya se destruyó y Tk devuelve un alto viejo, así que a veces daba 22
+        # puntos igual. Va una cuenta fija, con la relación medida entre el
+        # tamaño de la fuente y lo que termina midiendo la fila:
+        #     alto_fila ≈ 1,79 × puntos + 8,7
+        _ALTO_CUADRO = 269            # lo que queda del panel bajo el encabezado
+        _alto_fila_objetivo = _ALTO_CUADRO / max(len(nums), 1)
+        _tam_chk = int((_alto_fila_objetivo - 8.7) / 1.79)
+        _tam_chk = max(8, min(22, _tam_chk))
+        _fuente_chk = (CHECK_FONT[0], _tam_chk)
+
         for fila, num in enumerate(nums, start=1):
             bg_row = T["suave"] if fila % 2 else T["panel"]
             # Si el caballo está retirado en TODAS las patas donde corre, su número
@@ -9488,10 +9512,13 @@ class UIManagerMixin:
             _corre = [next((c for c in p.get("caballos", []) if c["num"] == num), None)
                       for p in patas]
             _fuera = all(c is None or c.get("retirado") for c in _corre)
+            # `pady=2` y no 6: con 6 cada fila medía 50 px y en un monitor normal
+            # entraban cinco. Así entran nueve o diez sin tocar la barra, y para
+            # las carreras grandes está el scroll.
             tk.Label(f, text=f"#{num}", bg=bg_row,
                      fg=COLOR_RETIRADO if _fuera else T["texto"],
                      font=self.f_tabla_tachado if _fuera else self.f_tabla_hdr,
-                     pady=6, padx=8
+                     pady=2, padx=8
                      ).grid(row=fila, column=0, sticky="nsew", padx=(0, 1))
             for slot, cab in enumerate(_corre):
                 cel = tk.Frame(f, bg=bg_row)
@@ -9504,7 +9531,7 @@ class UIManagerMixin:
                              bg=bg_row,
                              fg=T["texto_sec"] if cab is None else COLOR_RETIRADO,
                              font=self.f_pequena if cab is None else self.f_tabla_tachado,
-                             pady=6).pack()
+                             pady=2).pack()
                     continue
                 ya = any(x["num"] == num
                          for x in self._pick_selecciones[slot].get("caballos") or [])
@@ -9513,7 +9540,7 @@ class UIManagerMixin:
                 # Casilla GRANDE, igual que en la tabla combinada: se marca de un
                 # toque. La de Tk (Checkbutton) no se puede agrandar de verdad, así
                 # que se dibuja con el mismo ☐/☑ que ya usa la otra tabla.
-                _lc = tk.Label(cel, bg=bg_row, fg=COLOR_AZUL, font=CHECK_FONT,
+                _lc = tk.Label(cel, bg=bg_row, fg=COLOR_AZUL, font=_fuente_chk,
                                cursor="hand2")
                 def _pinta(*_a, _v=v, _l=_lc):
                     _l.configure(text="☑" if _v.get() else "☐")
@@ -9521,7 +9548,23 @@ class UIManagerMixin:
                 v.trace_add("write", _pinta)
                 _lc.bind("<Button-1>", lambda _e, s=slot, _v=v:
                          (_v.set(not _v.get()), self._pick_marcado(s)))
-                _lc.pack(pady=2)
+                _lc.pack(pady=1)
+
+        # La rueda del mouse y el touchpad tienen que funcionar con el puntero
+        # sobre CUALQUIER parte del cuadro, no solo sobre el fondo del canvas.
+        def _pegar_rueda(w):
+            w.bind("<MouseWheel>", _rueda)
+            for hijo in w.winfo_children():
+                _pegar_rueda(hijo)
+        _pegar_rueda(f)
+
+        # Y las flechas, para el que no usa mouse.
+        for _tecla, _cuanto in (("<Up>", -1), ("<Down>", 1),
+                                ("<Prior>", -5), ("<Next>", 5)):
+            cv.bind(_tecla, lambda e, n=_cuanto: cv.yview_scroll(n, "units"))
+        cv.configure(takefocus=True)
+
+        self.root.after_idle(_ajustar)   # decidir la barra con el alto ya real
 
         # ── Pie: monto, combinaciones y total, todo junto y en vivo
         self._pie_apuesta(cont)
@@ -13542,8 +13585,6 @@ class DueñoApp:
         self.btn_agregar_local.pack(fill="x", padx=8, pady=(2, 0))
 
         self._sb_seccion(mid, "GESTIÓN")
-        self._nav_item(mid, "participantes", "📋", "Participantes",
-                       lambda: ventana_participantes_del_dia(self.root))
         self._nav_item(mid, "cuenta", "👤", "Mi Cuenta", lambda: self._ir_a("cuenta"))
         self._nav_item(mid, "negocio", "⚙", "Configuración", lambda: self._ir_a("negocio"))
         self._nav_item(mid, "alertas", "🔔", "Alertas", lambda: self._ir_a("alertas"))
@@ -21010,234 +21051,6 @@ def estado_ticket(t) -> str:
             "reembolso": "POR REEMBOLSAR",
             "suspendida": "POR REEMBOLSAR",
             "vencido": "NO RECLAMADO"}.get(r, "ABIERTO")
-
-
-def participantes_carrera(db_carrera_id):
-    """La REVISTA (el programa) de una carrera: cada caballo con su número, jinete,
-    entrenador, peso y si está retirado.
-
-    No hace falta buscarlo en ninguna página de afuera. El scraper ya guarda todo
-    esto en `participantes` para poder calificar los tickets, así que sale al
-    instante, sin internet y dice EXACTAMENTE lo mismo que usa el programa para
-    pagar los tickets.
-
-    NO es la revista: la revista trae además las actuaciones pasadas de cada
-    caballo, y esas no las tenemos (no guardamos en qué puesto llegó nadie).
-    """
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        filas = conn.execute(
-            "SELECT numero_caballo, nombre_caballo, jinete, entrenador, peso, "
-            "       retirado, odds "
-            "  FROM participantes WHERE id_carrera=?", (db_carrera_id,)).fetchall()
-        conn.close()
-    except Exception:
-        return []
-
-    def orden(r):
-        # El número puede venir como '1A' o '10': primero por número, luego por letra.
-        n = re.match(r"(\d+)", str(r["numero_caballo"] or ""))
-        return (int(n.group(1)) if n else 999, str(r["numero_caballo"] or ""))
-
-    return [{"num":        str(r["numero_caballo"] or ""),
-             "caballo":    r["nombre_caballo"] or "",
-             "jinete":     r["jinete"] or "",
-             "entrenador": r["entrenador"] or "",
-             "peso":       r["peso"] or "",
-             "odds":       r["odds"] or "",
-             "retirado":   bool(r["retirado"])}
-            for r in sorted(filas, key=orden)]
-
-
-def ventana_participantes(padre, db_carrera_id, titulo="Participantes"):
-    """Muestra quiénes corren una carrera, en una ventana aparte.
-
-    La abren el CAJERO (para cantar la carrera) y el DUEÑO (para revisar), y es
-    de solo lectura: acá no se apuesta ni se cambia nada.
-    """
-    from tkinter import ttk
-    filas = participantes_carrera(db_carrera_id)
-
-    win = tk.Toplevel(padre)
-    win.title(f"Participantes — {titulo}")
-    win.configure(bg="#FFFFFF")
-    win.geometry("820x520")
-    win.transient(padre)
-
-    tk.Label(win, text=titulo, bg="#FFFFFF", fg="#1E3A8A",
-             font=("Segoe UI", 13, "bold"), anchor="w").pack(fill="x", padx=14, pady=(12, 2))
-
-    if not filas:
-        tk.Label(win, bg="#FFFFFF", fg="#6B7280", justify="left",
-                 font=("Segoe UI", 10),
-                 text=("Todavía no llegó el programa de esta carrera.\n\n"
-                       "Los caballos aparecen cuando la fuente publica la carrera; "
-                       "en las que salen con poco tiempo puede tardar unos minutos.")
-                 ).pack(padx=14, pady=20, anchor="w")
-        RoundedButton(win, text="Cerrar", command=win.destroy,
-                      bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(pady=10)
-        return win
-
-    retirados = sum(1 for f in filas if f["retirado"])
-    tk.Label(win, bg="#FFFFFF", fg="#6B7280", anchor="w", font=("Segoe UI", 9),
-             text=(f"{len(filas)} caballos"
-                   + (f" · {retirados} retirado{'s' if retirados != 1 else ''}" if retirados else "")
-                   + "   —   los retirados van en rojo y no corren")
-             ).pack(fill="x", padx=14, pady=(0, 8))
-
-    cont = tk.Frame(win, bg="#FFFFFF"); cont.pack(fill="both", expand=True, padx=14, pady=(0, 10))
-
-    # Sin columna de peso: la fuente no lo manda nunca (0 de 73.000 caballos), así
-    # que sería una columna vacía ocupando pantalla.
-    cols = ("num", "caballo", "jinete", "entrenador", "odds")
-    anchos = {"num": 46, "caballo": 230, "jinete": 180, "entrenador": 210, "odds": 80}
-    titulos = {"num": "#", "caballo": "Caballo", "jinete": "Jinete",
-               "entrenador": "Entrenador", "odds": "Cotización"}
-
-    tree = ttk.Treeview(cont, columns=cols, show="headings", height=16)
-    for c in cols:
-        tree.heading(c, text=titulos[c])
-        tree.column(c, width=anchos[c], stretch=(c in ("caballo", "entrenador")),
-                    anchor="center" if c in ("num", "odds") else "w")
-
-    barra_v = ttk.Scrollbar(cont, orient="vertical", command=tree.yview)
-    barra_h = ttk.Scrollbar(cont, orient="horizontal", command=tree.xview)
-    tree.configure(yscrollcommand=barra_v.set, xscrollcommand=barra_h.set)
-    barra_h.pack(side="bottom", fill="x")
-    barra_v.pack(side="right", fill="y")
-    tree.pack(side="left", fill="both", expand=True)
-
-    tree.tag_configure("retirado", foreground=COLOR_RETIRADO)
-    for f in filas:
-        tree.insert("", "end",
-                    values=(f["num"], f["caballo"], f["jinete"],
-                            f["entrenador"], f["odds"]),
-                    tags=("retirado",) if f["retirado"] else ())
-
-    activar_scroll(tree, win)   # rueda, touchpad y flechas, igual que los demás listados
-
-    RoundedButton(win, text="Cerrar", command=win.destroy,
-                  bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(pady=(0, 12))
-    win.bind("<Escape>", lambda e: win.destroy())
-    return win
-
-
-def carreras_del_dia(fecha=None):
-    """Las carreras de un día agrupadas por hipódromo, para el selector de participantes.
-    Sin fecha, la del último día que haya cargado (que en un día normal es hoy)."""
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        if not fecha:
-            fila = conn.execute("SELECT MAX(fecha) f FROM carreras").fetchone()
-            fecha = fila["f"] if fila else None
-        if not fecha:
-            conn.close(); return "", {}
-        filas = conn.execute(
-            "SELECT c.id, c.numero, c.hora, h.nombre hip, h.codigo cod "
-            "  FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo "
-            " WHERE c.fecha = ? ORDER BY h.nombre, c.numero", (fecha,)).fetchall()
-        conn.close()
-    except Exception:
-        return "", {}
-    por_hip = {}
-    for r in filas:
-        por_hip.setdefault(f"{r['hip']} ({r['cod']})", []).append(
-            {"id": r["id"], "numero": r["numero"], "hora": r["hora"] or ""})
-    return fecha, por_hip
-
-
-def ventana_participantes_del_dia(padre):
-    """Selector de participantes: hipódromo a la izquierda, sus carreras a la derecha.
-    Se abre desde el panel del DUEÑO; el cajero tiene el botón directo sobre la
-    carrera que está atendiendo."""
-    from tkinter import ttk
-    fecha, por_hip = carreras_del_dia()
-
-    win = tk.Toplevel(padre)
-    win.title("Participantes del día")
-    win.configure(bg="#FFFFFF")
-    win.geometry("760x560")
-    win.transient(padre)
-
-    tk.Label(win, text=f"Participantes — {fecha or 'sin carreras cargadas'}",
-             bg="#FFFFFF", fg="#1E3A8A", font=("Segoe UI", 13, "bold"),
-             anchor="w").pack(fill="x", padx=14, pady=(12, 2))
-
-    if not por_hip:
-        tk.Label(win, bg="#FFFFFF", fg="#6B7280", justify="left", font=("Segoe UI", 10),
-                 text="Todavía no hay carreras cargadas para mostrar."
-                 ).pack(padx=14, pady=20, anchor="w")
-        RoundedButton(win, text="Cerrar", command=win.destroy,
-                      bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(pady=10)
-        return win
-
-    tk.Label(win, bg="#FFFFFF", fg="#6B7280", anchor="w", font=("Segoe UI", 9),
-             text="Elija el hipódromo y luego la carrera para ver sus caballos."
-             ).pack(fill="x", padx=14, pady=(0, 8))
-
-    cuerpo = tk.Frame(win, bg="#FFFFFF"); cuerpo.pack(fill="both", expand=True, padx=14)
-
-    izq = tk.Frame(cuerpo, bg="#FFFFFF"); izq.pack(side="left", fill="y")
-    tk.Label(izq, text="HIPÓDROMO", bg="#FFFFFF", fg="#6B7280",
-             font=("Segoe UI", 9, "bold"), anchor="w").pack(fill="x", pady=(0, 4))
-    lista_hip = tk.Listbox(izq, width=30, height=18, font=("Segoe UI", 10),
-                           activestyle="none", exportselection=False)
-    lista_hip.pack(side="left", fill="y")
-    barra_hip = ttk.Scrollbar(izq, orient="vertical", command=lista_hip.yview)
-    barra_hip.pack(side="right", fill="y")
-    lista_hip.configure(yscrollcommand=barra_hip.set)
-
-    der = tk.Frame(cuerpo, bg="#FFFFFF"); der.pack(side="left", fill="both",
-                                                   expand=True, padx=(14, 0))
-    tk.Label(der, text="CARRERA", bg="#FFFFFF", fg="#6B7280",
-             font=("Segoe UI", 9, "bold"), anchor="w").pack(fill="x", pady=(0, 4))
-    lista_car = tk.Listbox(der, height=18, font=("Segoe UI", 10),
-                           activestyle="none", exportselection=False)
-    lista_car.pack(side="left", fill="both", expand=True)
-    barra_car = ttk.Scrollbar(der, orient="vertical", command=lista_car.yview)
-    barra_car.pack(side="right", fill="y")
-    lista_car.configure(yscrollcommand=barra_car.set)
-
-    nombres = sorted(por_hip)
-    for n in nombres:
-        lista_hip.insert("end", n)
-
-    carreras_vistas = []
-
-    def pintar_carreras(_e=None):
-        sel = lista_hip.curselection()
-        lista_car.delete(0, "end")
-        carreras_vistas.clear()
-        if not sel:
-            return
-        for c in por_hip[nombres[sel[0]]]:
-            carreras_vistas.append(c)
-            lista_car.insert("end", f"Carrera {c['numero']}"
-                                    + (f"   ·   {c['hora']}" if c["hora"] else ""))
-
-    def abrir(_e=None):
-        sel_h, sel_c = lista_hip.curselection(), lista_car.curselection()
-        if not sel_h or not sel_c:
-            return
-        c = carreras_vistas[sel_c[0]]
-        ventana_participantes(win, c["id"],
-                        f"{nombres[sel_h[0]]}  ·  Carrera #{c['numero']}"
-                        + (f"  ·  {c['hora']}" if c["hora"] else ""))
-
-    lista_hip.bind("<<ListboxSelect>>", pintar_carreras)
-    lista_car.bind("<Double-Button-1>", abrir)
-    lista_car.bind("<Return>", abrir)
-
-    pie = tk.Frame(win, bg="#FFFFFF"); pie.pack(fill="x", pady=12)
-    RoundedButton(pie, text="Ver participantes", command=abrir,
-                  bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(side="left", padx=14)
-    RoundedButton(pie, text="Cerrar", command=win.destroy,
-                  bg="#6B7280", fg="white", app_bg="#FFFFFF").pack(side="left")
-    win.bind("<Escape>", lambda e: win.destroy())
-
-    lista_hip.selection_set(0)
-    pintar_carreras()
-    return win
 
 
 def filas_resumen(tickets, estado_fn):

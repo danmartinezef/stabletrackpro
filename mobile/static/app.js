@@ -157,71 +157,6 @@ function mostrarModal({ titulo, texto, pedirClave = false, textoOk = "Confirmar"
   });
 }
 
-// Los nombres de caballos, jinetes y entrenadores vienen del scraper, o sea de
-// una página de afuera. Se escapan antes de meterlos en el HTML.
-function esc(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-// ── Participantes de una carrera ─────────────────────────────────────────
-// Los mismos que muestra la computadora, del mismo lugar: la base del programa.
-// NO es el retrospecto (ese lleva las actuaciones pasadas y no lo tenemos aún).
-async function abrirParticipantes(carreraId, titulo) {
-  const ov = document.createElement("div");
-  ov.className = "overlay";
-  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;" +
-                     "display:flex;align-items:center;justify-content:center;padding:14px;";
-  ov.innerHTML =
-    `<div style="background:var(--panel);color:var(--texto);border-radius:12px;` +
-    `max-width:680px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">` +
-      `<div style="padding:14px 16px 8px;font-weight:700;">${esc(titulo)}</div>` +
-      `<div id="parts-cuerpo" style="overflow:auto;padding:0 16px 8px;">` +
-        `<div class="cargando">Cargando…</div></div>` +
-      `<div style="padding:10px 16px 14px;text-align:right;">` +
-        `<button class="btn" id="parts-cerrar">Cerrar</button></div>` +
-    `</div>`;
-  document.body.appendChild(ov);
-  const cerrar = () => ov.remove();
-  ov.querySelector("#parts-cerrar").addEventListener("click", cerrar);
-  ov.addEventListener("click", (e) => { if (e.target === ov) cerrar(); });
-
-  let caballos = [];
-  try {
-    caballos = (await api(`/api/participantes/${carreraId}`)).caballos || [];
-  } catch (e) {
-    ov.querySelector("#parts-cuerpo").innerHTML =
-      '<div class="vacio">No se pudieron cargar los participantes.</div>';
-    return;
-  }
-  const cuerpo = ov.querySelector("#parts-cuerpo");
-  if (!caballos.length) {
-    cuerpo.innerHTML = '<div class="vacio">Todavía no llegaron los caballos de esta carrera.</div>';
-    return;
-  }
-  const retirados = caballos.filter(c => c.retirado).length;
-  cuerpo.innerHTML =
-    `<div style="font-size:12px;opacity:.7;margin-bottom:8px;">${caballos.length} caballos` +
-    (retirados ? ` · ${retirados} retirado${retirados > 1 ? "s" : ""} (en rojo, no corren)` : "") +
-    `</div>` +
-    `<table style="width:100%;border-collapse:collapse;font-size:13px;">` +
-    `<thead><tr style="text-align:left;opacity:.7;">` +
-      `<th style="padding:4px 6px;">#</th><th style="padding:4px 6px;">Caballo</th>` +
-      `<th style="padding:4px 6px;">Jinete</th><th style="padding:4px 6px;">Entrenador</th>` +
-      `<th style="padding:4px 6px;">Cotiz.</th></tr></thead><tbody>` +
-    caballos.map(c => {
-      const est = c.retirado ? 'color:#B45B5B;text-decoration:line-through;' : '';
-      return `<tr style="border-top:1px solid var(--borde);${est}">` +
-             `<td style="padding:6px;">${esc(c.num)}</td>` +
-             `<td style="padding:6px;">${esc(c.caballo)}</td>` +
-             `<td style="padding:6px;">${esc(c.jinete)}</td>` +
-             `<td style="padding:6px;">${esc(c.entrenador)}</td>` +
-             `<td style="padding:6px;">${esc(c.odds)}</td></tr>`;
-    }).join("") +
-    `</tbody></table>`;
-}
-
 function mostrarError(msg) {
   const cont = document.getElementById("contenido");
   const banda = document.createElement("div");
@@ -803,8 +738,6 @@ async function vistaCarreras() {
           <div class="carrera-fila">
             <div class="carrera-fila-info">Carrera ${c.numero}${c.hora ? " · " + c.hora : ""}</div>
             <div class="carrera-fila-botones">
-              <button class="btn-mini" data-participantes="${c.db_id}"
-                      data-titulo="${h.nombre} · Carrera ${c.numero}">Participantes</button>
               <button class="btn-mini ambar" data-accion="suspender" data-hip="${h.codigo}" data-nombre="${h.nombre}"
                       data-num="${c.numero}" data-dbid="${c.db_id}">Suspender</button>
               <button class="btn-mini rojo" data-accion="cerrar" data-hip="${h.codigo}" data-nombre="${h.nombre}"
@@ -816,9 +749,6 @@ async function vistaCarreras() {
     `).join("");
     lista.querySelectorAll("button[data-accion]").forEach(btn => {
       btn.addEventListener("click", () => accionarCarrera(btn.dataset, localSel, cargar));
-    });
-    lista.querySelectorAll("button[data-participantes]").forEach(btn => {
-      btn.addEventListener("click", () => abrirParticipantes(btn.dataset.participantes, btn.dataset.titulo));
     });
   }
 

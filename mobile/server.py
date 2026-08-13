@@ -772,20 +772,6 @@ def _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
     return True
 
 
-@app.get("/api/participantes/{carrera_id}")
-def participantes_de_carrera(carrera_id: int, u: dict = Depends(usuario_actual)):
-    """Quiénes corren una carrera: número, caballo, jinete, entrenador y cotización.
-    Sale de `core` para que la computadora y el teléfono digan siempre lo mismo.
-
-    NO es el retrospecto: eso lleva las actuaciones pasadas de cada ejemplar y
-    todavía no tenemos de dónde sacarlas.
-
-    Es solo lectura y no revela nada de ningún cliente (son los caballos que corren),
-    así que la puede ver cualquiera que haya entrado: dueño, admin o superadmin.
-    """
-    return {"caballos": core.participantes_carrera(carrera_id)}
-
-
 @app.get("/api/dueno/carreras_cerrables")
 def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
     import sqlite3

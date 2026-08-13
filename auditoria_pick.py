@@ -268,3 +268,70 @@ print(f"   casillas marcables: {_cajas3} (deben ser 20: 21 menos el retirado)")
 print("  ", "BIEN" if (len(_filas3) == 9 and _rayas3 == 6 and _rets3 == 1 and _cajas3 == 20)
       else "MAL")
 root3.destroy()
+
+
+print()
+print("=== que NO se corten caballos sin forma de bajar ===")
+print("    (era el bug: las filas se dibujaban fuera de pantalla y no había barra,")
+print("     así que toda carrera parecía tener 5 caballos como máximo)")
+root4 = tk.Tk(); root4.update()
+app4 = core.CajeroApp(root4,
+                      {"usuario": "CAJ001", "rol": "cajero", "cliente_id": cid, "nombre": "C"})
+root4.update()
+
+
+def _todos_w(w, out=None):
+    out = [] if out is None else out
+    for x in w.winfo_children():
+        out.append(x)
+        _todos_w(x, out)
+    return out
+
+
+_malos = []
+for _n_cab in (5, 8, 12, 16, 20):
+    _cs = []
+    for _i in (1, 2, 3):
+        _cs.append({"id": f"Z{_i}", "numero": _i, "nombre": f"Carrera {_i}",
+                    "hora": "12:00", "track_codigo": "ZZ",
+                    "cierre": _LEJOS + timedelta(minutes=30 * _i),
+                    "caballos": [_cab(_k, f"Caballo {_k}") for _k in range(1, _n_cab + 1)],
+                    "tipos_disponibles": list(core.TIPOS_APUESTA)})
+    app4.hipodromo_actual = {"id": "ZZ", "nombre": "Grande", "codigo": "ZZ", "carreras": _cs}
+    app4.carrera_actual = _cs[0]
+    app4.monto = 1000
+    app4._pick_selecciones = {}
+    app4._pick_firma = None
+    app4.tipo_apuesta.set("Pick 3")
+    app4._crear_vista_pick("Pick 3")
+    for _ in range(4):
+        root4.update_idletasks(); root4.update()
+
+    _cv = [w for w in _todos_w(app4.frame_caballos) if isinstance(w, tk.Canvas)]
+    _vsb = [w for w in _todos_w(app4.frame_caballos) if isinstance(w, tk.Scrollbar)]
+    _filas = [x for x in _todos_w(app4.frame_caballos)
+              if isinstance(x, tk.Label) and str(x.cget("text")).startswith("#")
+              and len(str(x.cget("text"))) < 4]
+
+    def _dentro(w, cv=_cv[0] if _cv else None):
+        y = w.winfo_rooty() - cv.winfo_rooty()
+        return -1 <= y and y + w.winfo_height() <= cv.winfo_height() + 2
+
+    _hay_todas = len(_filas) == _n_cab
+    _visibles = sum(1 for x in _filas if _dentro(x)) if _cv else 0
+    _cv[0].yview_moveto(1.0)
+    for _ in range(3):
+        root4.update_idletasks(); root4.update()
+    _llega = _dentro(_filas[-1]) if (_cv and _filas) else False
+    _barra_ok = (_visibles >= len(_filas)) or (_vsb and _vsb[0].winfo_ismapped())
+    _ok = _hay_todas and _llega and _barra_ok
+    if not _ok:
+        _malos.append(_n_cab)
+    print("   %2d caballos -> filas=%2d  se ven de una=%2d  barra=%s  se llega al último=%s  %s"
+          % (_n_cab, len(_filas), _visibles,
+             "sí" if (_vsb and _vsb[0].winfo_ismapped()) else "no hace falta",
+             "sí" if _llega else "NO", "BIEN" if _ok else "MAL"))
+
+print("  ", "BIEN — ningún caballo queda fuera del alcance del cajero"
+      if not _malos else f"MAL en: {_malos}")
+root4.destroy()
