@@ -6575,13 +6575,15 @@ def _chequear_caidas_fuentes():
         cambios = False
         for k, caido in fuentes.items():
             prev = estado.get(k, {})
-            # Stake INSISTE: mientras siga caído, repite el aviso cada 30 minutos.
+            # Stake INSISTE: mientras siga caído, repite el aviso cada 5 minutos.
             # Las otras avisan una vez por caída. La diferencia es a propósito: sin
             # TwinSpires o sin TVG quedan las demás fuentes, pero sin Stake se cae
-            # la señal rápida de TODAS las pistas y hay que arreglarlo ya.
+            # la señal rápida de TODAS las pistas y hay que arreglarlo ya. Y como
+            # se arregla a mano (poner el VPN, iniciar sesión en su ventana), el
+            # aviso tiene que estar encima hasta que alguien lo atienda.
             repetir = (k == "stake"
                        and caido and prev.get("avisado")
-                       and (ahora - float(prev.get("ts", 0))) > 1800)
+                       and (ahora - float(prev.get("ts", 0))) > 300)
             if caido and (not prev.get("avisado") or repetir):
                 avisos.append(nombres[k] + (" (sigue caído)" if repetir else ""))
                 estado[k] = {"avisado": True, "ts": ahora}

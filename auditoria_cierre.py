@@ -234,6 +234,39 @@ afirmar("una vez devuelta, pasa a REEMBOLSADO y deja de mover la caja",
 _root.destroy()
 
 stake_reporta(None)
+
+
+print()
+print("=" * 78)
+print("7. HORARIO REPROGRAMADO: si la fuente mueve la hora, el programa la sigue")
+print("=" * 78)
+# Cuando una carrera se retrasa mucho, la fuente le cambia el post time. La app
+# lo adopta en cada consulta (_aplicar_posttime_tvg reescribe "cierre"), así que
+# el tope se vuelve a medir desde la hora NUEVA, no desde la vieja.
+limpiar(); stake_reporta(["Gulfstream Park"])
+c = carrera("FE", 20, hace_minutos=core.TOPE_SIN_STAKE_MIN + 1)
+afirmar("con la hora vieja, el tope la cierra",
+        core.estado_carrera(c) == "finished")
+
+# La fuente reprograma: ahora sale dentro de 20 minutos.
+nueva = datetime.now() + timedelta(minutes=20)
+core.HIPODROMOS[1]["carreras"] = [c]
+core._aplicar_posttime_tvg([{
+    "track": {"code": "FE"}, "number": 20,
+    "postTime": (nueva.astimezone(__import__("datetime").timezone.utc)
+                 .strftime("%Y-%m-%dT%H:%M:%SZ")),
+}])
+afirmar("la fuente reprograma y el programa adopta la hora nueva",
+        abs((c["cierre"] - nueva).total_seconds()) < 90,
+        f"quedo en {c['cierre']:%H:%M}")
+
+limpiar()
+afirmar("y con la hora nueva vuelve a estar ABIERTA",
+        core.estado_carrera(c) == "open")
+
+afirmar("la hora que se muestra en pantalla tambien se actualiza",
+        c["hora"] == core._hora_12(c["cierre"]), c["hora"])
+
 print()
 print("=" * 78)
 print(f"{len(OK)} comprobaciones bien · {len(FALLO)} mal")
