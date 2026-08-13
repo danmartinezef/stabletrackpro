@@ -772,6 +772,18 @@ def _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
     return True
 
 
+@app.get("/api/revista/{carrera_id}")
+def revista(carrera_id: int, u: dict = Depends(usuario_actual)):
+    """La revista (el programa) de una carrera: número, caballo, jinete, entrenador,
+    peso y retirados. La misma que muestra la computadora — sale de `core` para que
+    las dos versiones digan siempre lo mismo.
+
+    Es solo lectura y no revela nada de ningún cliente (son los caballos que corren),
+    así que la puede ver cualquiera que haya entrado: dueño, admin o superadmin.
+    """
+    return {"caballos": core.revista_carrera(carrera_id)}
+
+
 @app.get("/api/dueno/carreras_cerrables")
 def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
     import sqlite3

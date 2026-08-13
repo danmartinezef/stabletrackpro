@@ -4,6 +4,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tkinter as tk
 import StableTrackPro as core
+from datetime import datetime, timedelta
+
+_LEJOS = datetime.now() + timedelta(hours=6)   # que ninguna carrera de prueba salga cerrada
 
 core.init_db()
 root = tk.Tk(); root.withdraw()
@@ -22,6 +25,7 @@ carreras = []
 for i in range(1, 9):
     carreras.append({
         "id": f"X{i}", "numero": i, "nombre": f"Carrera {i}", "hora": "12:00",
+        "cierre": _LEJOS + timedelta(minutes=30 * i),
         "track_codigo": "XX",
         "caballos": [_cab(n, f"Caballo {n}") for n in range(1, 10)],
         "tipos_disponibles": list(core.TIPOS_APUESTA),
@@ -216,3 +220,51 @@ print("  campo de monto en la barra combinada:", len(ents2))
 print("  ya no dice 'monto en panel derecho':",
       not any("panel derecho" in t for t, _f, _fo in _textos(app2.frame_posiciones)))
 root2.destroy()
+
+
+print()
+print("=== carreras con DISTINTA cantidad de caballos ===")
+print("    (Danny: la grilla no puede asumir que todas tienen los mismos; debe usar")
+print("     el máximo y poner una raya donde ese caballo no corre esa carrera)")
+root3 = tk.Tk(); root3.withdraw()
+app3 = core.CajeroApp(tk.Toplevel(root3),
+                      {"usuario": "CAJ001", "rol": "cajero", "cliente_id": cid, "nombre": "C"})
+root3.update()
+
+# C1: 5 caballos | C2: 9 caballos | C3: 7 caballos, con el #3 retirado
+_tam = {1: 5, 2: 9, 3: 7}
+_carreras3 = []
+for _i in (1, 2, 3):
+    _cabs = []
+    for _n in range(1, _tam[_i] + 1):
+        _c = _cab(_n, f"Caballo {_n}")
+        if _i == 3 and _n == 3:
+            _c["retirado"] = True
+        _cabs.append(_c)
+    _carreras3.append({"id": f"Y{_i}", "numero": _i, "nombre": f"Carrera {_i}",
+                       "hora": "12:00", "track_codigo": "YY", "caballos": _cabs,
+                       "cierre": _LEJOS + timedelta(minutes=30 * _i),
+                       "tipos_disponibles": list(core.TIPOS_APUESTA)})
+
+app3.hipodromo_actual = {"id": "YY", "nombre": "Desiguales", "codigo": "YY",
+                         "carreras": _carreras3}
+app3.carrera_actual = _carreras3[0]
+app3.monto = 1000
+app3._pick_selecciones = {}
+app3._pick_firma = None
+app3.tipo_apuesta.set("Pick 3")
+app3._crear_vista_pick("Pick 3")
+root3.update()
+
+_t3 = [t for t, _f, _fo in _textos(app3.frame_caballos)]
+_filas3 = {t for t in _t3 if t.startswith("#")}
+_rayas3 = sum(1 for t in _t3 if t == "—")
+_rets3 = sum(1 for t in _t3 if t == "RET")
+_cajas3 = len(app3._pick_chk)
+print(f"   filas: {len(_filas3)} (debe ser 9, el máximo entre 5, 9 y 7)")
+print(f"   rayas donde no corre: {_rayas3} (deben ser 6: 4 de C1 + 2 de C3)")
+print(f"   RET del retirado: {_rets3} (debe ser 1)")
+print(f"   casillas marcables: {_cajas3} (deben ser 20: 21 menos el retirado)")
+print("  ", "BIEN" if (len(_filas3) == 9 and _rayas3 == 6 and _rets3 == 1 and _cajas3 == 20)
+      else "MAL")
+root3.destroy()

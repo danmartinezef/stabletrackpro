@@ -8477,6 +8477,26 @@ class UIManagerMixin:
                 btn.pack_forget()
 
 
+    # --- _abrir_revista ---
+    def _abrir_revista(self):
+        """Abre la revista de la carrera que el cajero tiene en pantalla."""
+        from tkinter import messagebox as _mb
+        car = self.carrera_actual
+        hip = self.hipodromo_actual
+        if not car or not hip:
+            _mb.showinfo("Revista", "Primero elija una carrera.", parent=self.root)
+            return
+        db_id = car.get("db_carrera_id")
+        if not db_id:
+            _mb.showinfo(
+                "Revista",
+                "Esta carrera todavía no tiene el programa cargado.\n\n"
+                "Aparece en cuanto la fuente publique los caballos.",
+                parent=self.root)
+            return
+        ventana_revista(self.root, db_id,
+                        f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}")
+
     # --- _limpiar_busqueda_hip ---
     def _limpiar_busqueda_hip(self):
         if not self.entry_busq_hip:
@@ -8521,6 +8541,14 @@ class UIManagerMixin:
             f_titulo_row, text="", bg=T["panel"],
             font=("Segoe UI", 26, "bold"), padx=4, pady=0)
         self.lbl_badge_estado.pack(side="right", padx=(8, 6), anchor="center")
+
+        # La REVISTA de la carrera que esté abierta: jinete, entrenador, peso y
+        # retirados. Sale de la base del propio programa, no de una página de afuera.
+        RoundedButton(f_titulo_row, text="Revista",
+                      font=("Segoe UI", 9, "bold"), radius=11,
+                      bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
+                      padx=11, pady=4,
+                      command=self._abrir_revista).pack(side="right", padx=(8, 2), anchor="center")
 
         # Botones de tipo — fila 1: apuestas simples/combinadas (F1-F6)
         frame_tipos1 = tk.Frame(self.panel_centro, bg=T["panel"])
@@ -13508,6 +13536,8 @@ class DueñoApp:
         self.btn_agregar_local.pack(fill="x", padx=8, pady=(2, 0))
 
         self._sb_seccion(mid, "GESTIÓN")
+        self._nav_item(mid, "revistas", "📋", "Revistas",
+                       lambda: ventana_revistas_del_dia(self.root))
         self._nav_item(mid, "cuenta", "👤", "Mi Cuenta", lambda: self._ir_a("cuenta"))
         self._nav_item(mid, "negocio", "⚙", "Configuración", lambda: self._ir_a("negocio"))
         self._nav_item(mid, "alertas", "🔔", "Alertas", lambda: self._ir_a("alertas"))
@@ -20974,6 +21004,231 @@ def estado_ticket(t) -> str:
             "reembolso": "POR REEMBOLSAR",
             "suspendida": "POR REEMBOLSAR",
             "vencido": "NO RECLAMADO"}.get(r, "ABIERTO")
+
+
+def revista_carrera(db_carrera_id):
+    """La REVISTA (el programa) de una carrera: cada caballo con su número, jinete,
+    entrenador, peso y si está retirado.
+
+    No hace falta buscarlo en ninguna página de afuera. El scraper ya guarda todo
+    esto en `participantes` para poder calificar los tickets, así que la revista
+    ya está en la base: sale al instante, sin internet, sin bloqueo por país y
+    —lo importante— dice EXACTAMENTE lo mismo que usa el programa para pagar.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            "SELECT numero_caballo, nombre_caballo, jinete, entrenador, peso, "
+            "       retirado, odds "
+            "  FROM participantes WHERE id_carrera=?", (db_carrera_id,)).fetchall()
+        conn.close()
+    except Exception:
+        return []
+
+    def orden(r):
+        # El número puede venir como '1A' o '10': primero por número, luego por letra.
+        n = re.match(r"(\d+)", str(r["numero_caballo"] or ""))
+        return (int(n.group(1)) if n else 999, str(r["numero_caballo"] or ""))
+
+    return [{"num":        str(r["numero_caballo"] or ""),
+             "caballo":    r["nombre_caballo"] or "",
+             "jinete":     r["jinete"] or "",
+             "entrenador": r["entrenador"] or "",
+             "peso":       r["peso"] or "",
+             "odds":       r["odds"] or "",
+             "retirado":   bool(r["retirado"])}
+            for r in sorted(filas, key=orden)]
+
+
+def ventana_revista(padre, db_carrera_id, titulo="Revista"):
+    """Muestra la revista de una carrera en una ventana aparte.
+
+    La abren el CAJERO (para cantar la carrera) y el DUEÑO (para revisar), y es
+    de solo lectura: acá no se apuesta ni se cambia nada.
+    """
+    from tkinter import ttk
+    filas = revista_carrera(db_carrera_id)
+
+    win = tk.Toplevel(padre)
+    win.title(f"Revista — {titulo}")
+    win.configure(bg="#FFFFFF")
+    win.geometry("820x520")
+    win.transient(padre)
+
+    tk.Label(win, text=titulo, bg="#FFFFFF", fg="#1E3A8A",
+             font=("Segoe UI", 13, "bold"), anchor="w").pack(fill="x", padx=14, pady=(12, 2))
+
+    if not filas:
+        tk.Label(win, bg="#FFFFFF", fg="#6B7280", justify="left",
+                 font=("Segoe UI", 10),
+                 text=("Todavía no llegó el programa de esta carrera.\n\n"
+                       "Los caballos aparecen cuando la fuente publica la carrera; "
+                       "en las que salen con poco tiempo puede tardar unos minutos.")
+                 ).pack(padx=14, pady=20, anchor="w")
+        RoundedButton(win, text="Cerrar", command=win.destroy,
+                      bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(pady=10)
+        return win
+
+    retirados = sum(1 for f in filas if f["retirado"])
+    tk.Label(win, bg="#FFFFFF", fg="#6B7280", anchor="w", font=("Segoe UI", 9),
+             text=(f"{len(filas)} caballos"
+                   + (f" · {retirados} retirado{'s' if retirados != 1 else ''}" if retirados else "")
+                   + "   —   los retirados van en rojo y no corren")
+             ).pack(fill="x", padx=14, pady=(0, 8))
+
+    cont = tk.Frame(win, bg="#FFFFFF"); cont.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+
+    # Sin columna de peso: la fuente no lo manda nunca (0 de 73.000 caballos), así
+    # que sería una columna vacía ocupando pantalla.
+    cols = ("num", "caballo", "jinete", "entrenador", "odds")
+    anchos = {"num": 46, "caballo": 230, "jinete": 180, "entrenador": 210, "odds": 80}
+    titulos = {"num": "#", "caballo": "Caballo", "jinete": "Jinete",
+               "entrenador": "Entrenador", "odds": "Cotización"}
+
+    tree = ttk.Treeview(cont, columns=cols, show="headings", height=16)
+    for c in cols:
+        tree.heading(c, text=titulos[c])
+        tree.column(c, width=anchos[c], stretch=(c in ("caballo", "entrenador")),
+                    anchor="center" if c in ("num", "odds") else "w")
+
+    barra_v = ttk.Scrollbar(cont, orient="vertical", command=tree.yview)
+    barra_h = ttk.Scrollbar(cont, orient="horizontal", command=tree.xview)
+    tree.configure(yscrollcommand=barra_v.set, xscrollcommand=barra_h.set)
+    barra_h.pack(side="bottom", fill="x")
+    barra_v.pack(side="right", fill="y")
+    tree.pack(side="left", fill="both", expand=True)
+
+    tree.tag_configure("retirado", foreground=COLOR_RETIRADO)
+    for f in filas:
+        tree.insert("", "end",
+                    values=(f["num"], f["caballo"], f["jinete"],
+                            f["entrenador"], f["odds"]),
+                    tags=("retirado",) if f["retirado"] else ())
+
+    activar_scroll(tree, win)   # rueda, touchpad y flechas, igual que los demás listados
+
+    RoundedButton(win, text="Cerrar", command=win.destroy,
+                  bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(pady=(0, 12))
+    win.bind("<Escape>", lambda e: win.destroy())
+    return win
+
+
+def carreras_del_dia(fecha=None):
+    """Las carreras de un día agrupadas por hipódromo, para el selector de revistas.
+    Sin fecha, la del último día que haya cargado (que en un día normal es hoy)."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        if not fecha:
+            fila = conn.execute("SELECT MAX(fecha) f FROM carreras").fetchone()
+            fecha = fila["f"] if fila else None
+        if not fecha:
+            conn.close(); return "", {}
+        filas = conn.execute(
+            "SELECT c.id, c.numero, c.hora, h.nombre hip, h.codigo cod "
+            "  FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo "
+            " WHERE c.fecha = ? ORDER BY h.nombre, c.numero", (fecha,)).fetchall()
+        conn.close()
+    except Exception:
+        return "", {}
+    por_hip = {}
+    for r in filas:
+        por_hip.setdefault(f"{r['hip']} ({r['cod']})", []).append(
+            {"id": r["id"], "numero": r["numero"], "hora": r["hora"] or ""})
+    return fecha, por_hip
+
+
+def ventana_revistas_del_dia(padre):
+    """Selector de revistas: hipódromo a la izquierda, sus carreras a la derecha.
+    Se abre desde el panel del DUEÑO; el cajero tiene el botón directo sobre la
+    carrera que está atendiendo."""
+    from tkinter import ttk
+    fecha, por_hip = carreras_del_dia()
+
+    win = tk.Toplevel(padre)
+    win.title("Revistas del día")
+    win.configure(bg="#FFFFFF")
+    win.geometry("760x560")
+    win.transient(padre)
+
+    tk.Label(win, text=f"Revistas — {fecha or 'sin carreras cargadas'}",
+             bg="#FFFFFF", fg="#1E3A8A", font=("Segoe UI", 13, "bold"),
+             anchor="w").pack(fill="x", padx=14, pady=(12, 2))
+
+    if not por_hip:
+        tk.Label(win, bg="#FFFFFF", fg="#6B7280", justify="left", font=("Segoe UI", 10),
+                 text="Todavía no hay carreras cargadas para mostrar."
+                 ).pack(padx=14, pady=20, anchor="w")
+        RoundedButton(win, text="Cerrar", command=win.destroy,
+                      bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(pady=10)
+        return win
+
+    tk.Label(win, bg="#FFFFFF", fg="#6B7280", anchor="w", font=("Segoe UI", 9),
+             text="Elija el hipódromo y luego la carrera para ver sus caballos."
+             ).pack(fill="x", padx=14, pady=(0, 8))
+
+    cuerpo = tk.Frame(win, bg="#FFFFFF"); cuerpo.pack(fill="both", expand=True, padx=14)
+
+    izq = tk.Frame(cuerpo, bg="#FFFFFF"); izq.pack(side="left", fill="y")
+    tk.Label(izq, text="HIPÓDROMO", bg="#FFFFFF", fg="#6B7280",
+             font=("Segoe UI", 9, "bold"), anchor="w").pack(fill="x", pady=(0, 4))
+    lista_hip = tk.Listbox(izq, width=30, height=18, font=("Segoe UI", 10),
+                           activestyle="none", exportselection=False)
+    lista_hip.pack(side="left", fill="y")
+    barra_hip = ttk.Scrollbar(izq, orient="vertical", command=lista_hip.yview)
+    barra_hip.pack(side="right", fill="y")
+    lista_hip.configure(yscrollcommand=barra_hip.set)
+
+    der = tk.Frame(cuerpo, bg="#FFFFFF"); der.pack(side="left", fill="both",
+                                                   expand=True, padx=(14, 0))
+    tk.Label(der, text="CARRERA", bg="#FFFFFF", fg="#6B7280",
+             font=("Segoe UI", 9, "bold"), anchor="w").pack(fill="x", pady=(0, 4))
+    lista_car = tk.Listbox(der, height=18, font=("Segoe UI", 10),
+                           activestyle="none", exportselection=False)
+    lista_car.pack(side="left", fill="both", expand=True)
+    barra_car = ttk.Scrollbar(der, orient="vertical", command=lista_car.yview)
+    barra_car.pack(side="right", fill="y")
+    lista_car.configure(yscrollcommand=barra_car.set)
+
+    nombres = sorted(por_hip)
+    for n in nombres:
+        lista_hip.insert("end", n)
+
+    carreras_vistas = []
+
+    def pintar_carreras(_e=None):
+        sel = lista_hip.curselection()
+        lista_car.delete(0, "end")
+        carreras_vistas.clear()
+        if not sel:
+            return
+        for c in por_hip[nombres[sel[0]]]:
+            carreras_vistas.append(c)
+            lista_car.insert("end", f"Carrera {c['numero']}"
+                                    + (f"   ·   {c['hora']}" if c["hora"] else ""))
+
+    def abrir(_e=None):
+        sel_h, sel_c = lista_hip.curselection(), lista_car.curselection()
+        if not sel_h or not sel_c:
+            return
+        c = carreras_vistas[sel_c[0]]
+        ventana_revista(win, c["id"],
+                        f"{nombres[sel_h[0]]}  ·  Carrera #{c['numero']}"
+                        + (f"  ·  {c['hora']}" if c["hora"] else ""))
+
+    lista_hip.bind("<<ListboxSelect>>", pintar_carreras)
+    lista_car.bind("<Double-Button-1>", abrir)
+    lista_car.bind("<Return>", abrir)
+
+    pie = tk.Frame(win, bg="#FFFFFF"); pie.pack(fill="x", pady=12)
+    RoundedButton(pie, text="Ver revista", command=abrir,
+                  bg="#1E3A8A", fg="white", app_bg="#FFFFFF").pack(side="left", padx=14)
+    RoundedButton(pie, text="Cerrar", command=win.destroy,
+                  bg="#6B7280", fg="white", app_bg="#FFFFFF").pack(side="left")
+    win.bind("<Escape>", lambda e: win.destroy())
+
+    lista_hip.selection_set(0)
+    pintar_carreras()
+    return win
 
 
 def filas_resumen(tickets, estado_fn):
