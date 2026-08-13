@@ -7600,6 +7600,50 @@ def _iniciar_receptor_stake():
     threading.Thread(target=_run, args=("::1", _HTTPServer6), daemon=True).start()
 
 
+# Avisos ya mandados, para no repetir el mismo cada vez que se repinta la pantalla
+# (esto corre varias veces por segundo). Se guardan en memoria: si se reinicia la
+# app y una carrera sigue suspendida, se vuelve a avisar una vez, que es correcto.
+_avisado_suspendida: set = set()
+_avisado_demorada: set = set()
+_avisado_hipodromo: set = set()
+MIN_ATRASO_AVISO = 15      # minutos de atraso a partir de los cuales se avisa
+
+
+def _avisar_suspendida(codigo, numero, key):
+    """Aviso GENERAL al grupo del equipo: una carrera se suspendió. Se manda una
+    sola vez por carrera; sin esto se repetiría en cada repintado."""
+    if key in _avisado_suspendida:
+        return
+    _avisado_suspendida.add(key)
+    nombre = next((h.get("nombre", "") for h in HIPODROMOS
+                   if h.get("codigo") == codigo), codigo)
+    notificar_evento_async(
+        "carrera_suspendida", f"⛔ Carrera SUSPENDIDA: {nombre} · carrera {numero}",
+        None, "Los tickets de esa carrera quedan POR REEMBOLSAR.")
+    # Si ya van varias suspendidas de la misma pista, es la pista entera la que se
+    # cayó (lluvia, pista impracticable): eso merece su propio aviso, una vez.
+    suspendidas_pista = sum(1 for (c, _n) in _avisado_suspendida if c == codigo)
+    if suspendidas_pista >= 3 and codigo not in _avisado_hipodromo:
+        _avisado_hipodromo.add(codigo)
+        notificar_evento_async(
+            "hipodromo_suspendido", f"⛔ HIPÓDROMO suspendido: {nombre}",
+            None, f"Van {suspendidas_pista} carreras suspendidas seguidas. "
+                  "Revisa si se cayó la jornada entera.")
+
+
+def _avisar_demorada(codigo, numero, key, minutos):
+    """Aviso GENERAL: una carrera lleva mucho atraso. Una sola vez por carrera."""
+    if key in _avisado_demorada:
+        return
+    _avisado_demorada.add(key)
+    nombre = next((h.get("nombre", "") for h in HIPODROMOS
+                   if h.get("codigo") == codigo), codigo)
+    notificar_evento_async(
+        "carrera_demorada",
+        f"⏱ Carrera RETRASADA: {nombre} · carrera {numero} ({minutos} min)",
+        None, "Las apuestas siguen abiertas mientras la fuente la vea abierta.")
+
+
 def estado_carrera(carrera):
     import time as _time
     ahora = datetime.now()
@@ -7636,6 +7680,10 @@ def estado_carrera(carrera):
     #     Los tickets de esta carrera se reembolsan solos (_auto_marcar_suspendidas).
     if codigo and numero and _carrera_suspendida(codigo, numero):
         carrera["cierre"] = carrera.get("cierre") or ahora
+        try:
+            _avisar_suspendida(codigo, numero, (codigo, numero))
+        except Exception:
+            pass          # un aviso nunca debe impedir que la carrera cierre
         return "finished"
 
     # OJO: `_stake_cubre`, no `not _pista_sin_stake`. Solo bloqueamos a las otras
@@ -7670,6 +7718,12 @@ def estado_carrera(carrera):
                         and _ts_estado(codigo, numero) == "Open")
             if demorada:
                 carrera["_demorada"] = True     # para poder avisarlo en pantalla
+                _atraso = int((ahora - pautada).total_seconds() // 60)
+                if _atraso >= MIN_ATRASO_AVISO:
+                    try:
+                        _avisar_demorada(codigo, numero, (codigo, numero), _atraso)
+                    except Exception:
+                        pass
                 return "open"
             carrera["_demorada"] = False
             carrera["_cerrada_por_tope"] = True

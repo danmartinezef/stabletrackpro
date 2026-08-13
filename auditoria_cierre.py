@@ -269,6 +269,48 @@ afirmar("la hora que se muestra en pantalla tambien se actualiza",
 
 print()
 print("=" * 78)
+print("8. LOS AVISOS AL GRUPO: suspendida, hipodromo caido y retraso largo")
+print("=" * 78)
+_mandados = []
+core.notificar_evento_async = lambda ev, txt, cid=None, det="": _mandados.append((ev, txt))
+core._avisado_suspendida.clear(); core._avisado_demorada.clear(); core._avisado_hipodromo.clear()
+
+limpiar(); stake_reporta(["Gulfstream Park"])
+_SUSPENDIDAS.add(("FE", 30))
+c = carrera("FE", 30, hace_minutos=1)
+core.estado_carrera(c)
+afirmar("una carrera suspendida manda aviso al grupo",
+        any(e == "carrera_suspendida" for e, _t in _mandados))
+
+n_antes = len(_mandados)
+core.estado_carrera(c); core.estado_carrera(c)
+afirmar("y NO lo repite en cada repintado", len(_mandados) == n_antes)
+
+for num in (31, 32):
+    _SUSPENDIDAS.add(("FE", num))
+    core.estado_carrera(carrera("FE", num, hace_minutos=1))
+afirmar("con 3 suspendidas de la misma pista, avisa el HIPODROMO entero",
+        any(e == "hipodromo_suspendido" for e, _t in _mandados))
+
+_mandados.clear()
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_ESTADO[("FE", 40)] = "Open"
+c = carrera("FE", 40, hace_minutos=core.MIN_ATRASO_AVISO + 2)
+core.estado_carrera(c)
+afirmar(f"una carrera con mas de {core.MIN_ATRASO_AVISO} min de atraso avisa",
+        any(e == "carrera_demorada" for e, _t in _mandados),
+        next((t for e, t in _mandados if e == "carrera_demorada"), "")[:60])
+
+_mandados.clear()
+limpiar(); stake_reporta(["Gulfstream Park"])
+_TS_ESTADO[("FE", 41)] = "Open"
+c = carrera("FE", 41, hace_minutos=core.TOPE_SIN_STAKE_MIN + 5)
+core.estado_carrera(c)
+afirmar("con poco atraso NO molesta al grupo",
+        not any(e == "carrera_demorada" for e, _t in _mandados))
+
+print()
+print("=" * 78)
 print(f"{len(OK)} comprobaciones bien · {len(FALLO)} mal")
 for f in FALLO:
     print("   FALTA:", f)
