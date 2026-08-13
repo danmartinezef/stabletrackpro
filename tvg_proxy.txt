@@ -1,0 +1,12 @@
+# Proxy que usan TVG y FanDuel. Lo leen el programa y el daemon de resultados.
+#
+# TVG y FanDuel SOLO responden desde Estados Unidos. En vez de prender un VPN que
+# mete toda la maquina por el tunel (y te tumba el internet), aca se pone un
+# proxy que usan UNICAMENTE estas consultas.
+#
+# Escribe UNA linea, sin el # delante. Ejemplos:
+#     http://usuario:clave@ip:puerto
+#     socks5://ip:puerto
+#
+# Vacio o todo comentado = sin proxy, usa la conexion del sistema (que es lo que
+# hace falta si tienes el VPN prendido, o cuando esto corra en el VPS de EEUU).

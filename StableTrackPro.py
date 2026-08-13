@@ -5759,16 +5759,43 @@ def _aplicar_posttime_tvg(races: list):
         carrera["_tvg_hora"] = True
 
 
+TVG_PROXY_FILE = os.path.join(_DIR, "tvg_proxy.txt")
+
+
+def _tvg_proxy():
+    """Proxy SOLO para las consultas a TVG, desde tvg_proxy.txt (el MISMO archivo
+    que lee el daemon de resultados, para no configurarlo en dos lados).
+
+    TVG solo responde desde Estados Unidos. Un VPN de sistema mete a toda la
+    máquina por el túnel; esto deja el resto del equipo intacto."""
+    # Línea por línea, saltando comentarios. Leer el archivo entero y mirar si
+    # empieza por "#" no sirve: el archivo ARRANCA con las instrucciones
+    # comentadas, así que la línea buena de más abajo nunca se leía.
+    try:
+        if os.path.exists(TVG_PROXY_FILE):
+            for ln in open(TVG_PROXY_FILE, encoding="utf-8"):
+                ln = ln.strip()
+                if ln and not ln.startswith("#"):
+                    return ln
+    except Exception:
+        pass
+    return ""
+
+
 def _tvg_crear_sesion():
     """Crea una sesión HTTP que imita a Chrome real (huella TLS + headers) para
     que el WAF de TVG no la bloquee. Usa curl_cffi si está disponible (imita el
     JA3 de Chrome, lo que evade CloudFront), y si no, cae a requests normal.
     Devuelve (session, es_curl)."""
     import importlib
+    _px = _tvg_proxy()
+    _proxies = {"http": _px, "https": _px} if _px else None
     try:
         _cc = importlib.import_module("curl_cffi.requests")
         session = _cc.Session(impersonate="chrome")
         session.headers.update(_TVG_HDR)
+        if _proxies:
+            session.proxies.update(_proxies)
         return session, True
     except Exception:
         pass
@@ -5776,6 +5803,8 @@ def _tvg_crear_sesion():
         _req = importlib.import_module("requests")
         session = _req.Session()
         session.headers.update(_TVG_HDR)
+        if _proxies:
+            session.proxies.update(_proxies)
         # Verificación TLS ACTIVADA por defecto (antes se desactivaba siempre acá,
         # lo que exponía la conexión a un MITM que falsificara resultados/odds de
         # TVG). curl_cffi de arriba nunca tuvo este problema. Si esta sesión de

@@ -1,0 +1,10 @@
+# Proxy que usa el Chrome del daemon de TwinSpires.
+#
+# TwinSpires responde 403 a quien no sale desde Estados Unidos. Con esto sale por
+# el proxy solo ese Chrome; el resto del equipo queda intacto.
+#
+# Escribe UNA linea, sin el # delante. Ejemplos:
+#     http://usuario:clave@ip:puerto
+#     socks5://ip:puerto
+#
+# Vacio o todo comentado = sin proxy, usa la conexion del sistema.

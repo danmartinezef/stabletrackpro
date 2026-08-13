@@ -1,0 +1,11 @@
+# Proxy que usa el Chrome del lector de Stake.
+#
+# Sirve si algun dia Stake bloquea el pais desde donde sale el servidor: este
+# daemon puede salir por otro pais (Japon, Rumania, etc.) sin mover el resto,
+# que necesita seguir saliendo por Estados Unidos para TVG y TwinSpires.
+#
+# Escribe UNA linea, sin el # delante. Ejemplos:
+#     http://usuario:clave@ip:puerto
+#     socks5://ip:puerto
+#
+# Vacio o todo comentado = sin proxy, usa la conexion del sistema.
