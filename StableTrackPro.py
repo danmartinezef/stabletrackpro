@@ -3943,6 +3943,77 @@ def desglose_por_cajero(tickets, estado_fn):
     }
 
 
+def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLIDADO"):
+    """El consolidado PARA IMPRIMIR, agrupado POR LOCAL.
+
+    Cada local va con su nombre encima y debajo sus cajas, una por una, con su
+    subtotal. Nunca mezclado: un local no se lee salteando entre las cajas de
+    otro, y el dueño que revisa quiere ver un local completo de un tirón.
+
+    Al final, el total de todo. El PDF lleva exactamente lo mismo — si el papel y
+    el archivo dijeran cosas distintas, no se sabría cuál es el bueno.
+    """
+    def C(t):
+        return "[C]" + str(t)[:ancho]
+
+    def fila(izq, der):
+        izq, der = str(izq), str(der)
+        espacio = ancho - len(izq) - len(der)
+        return izq + (" " * max(1, espacio)) + der
+
+    SEP, DOBLE = "-" * ancho, "=" * ancho
+    filas, total = desglose_por_cajero(tickets, estado_fn)
+
+    # Nombre de cada local, para no imprimir números.
+    nombres = {}
+    try:
+        for l in listar_locales(cliente_id):
+            nombres[l.get("id")] = l.get("nombre", "") or ""
+    except Exception:
+        pass
+
+    L = [C("STABLETRACK PRO"), C(titulo), ""]
+
+    por_local = {}
+    for f in filas:
+        por_local.setdefault(f["local_id"], []).append(f)
+
+    for lid in sorted(por_local, key=lambda x: (x is None, nombres.get(x, ""), str(x))):
+        L.append(DOBLE)
+        L.append(C(nombres.get(lid) or "SIN LOCAL ASIGNADO"))
+        L.append(DOBLE)
+        sub_caja = sub_tk = 0
+        for f in por_local[lid]:
+            L.append(f"[B]{f['caja']}  ·  {f['cajero'][:14]}")
+            L.append(fila("  Tickets", str(f["tickets"])))
+            L.append(fila("  Vendido", formato_monto(f["vendido"])))
+            if f["pagado"]:
+                L.append(fila("  Pagado", "-" + formato_monto(f["pagado"])))
+            if f["devuelto"]:
+                L.append(fila("  Reembolsado", "-" + formato_monto(f["devuelto"])))
+            L.append(f"[B]{fila('  Debe haber', formato_monto(f['en_caja']))}")
+            if f["por_pagar"]:
+                L.append(fila("  Puede salir aun", formato_monto(f["por_pagar"])))
+            L.append("")
+            sub_caja += f["en_caja"]; sub_tk += f["tickets"]
+        L.append(SEP)
+        L.append(f"[B]{fila('TOTAL DEL LOCAL', formato_monto(sub_caja))}")
+        L.append(fila("  Tickets", str(sub_tk)))
+        L.append("")
+
+    L.append(DOBLE)
+    L.append(f"[B]{fila('TOTAL GENERAL', formato_monto(total['en_caja']))}")
+    L.append(fila("  Tickets", str(total["tickets"])))
+    L.append(fila("  Vendido", formato_monto(total["vendido"])))
+    if total["pagado"]:
+        L.append(fila("  Pagado", "-" + formato_monto(total["pagado"])))
+    L.append(DOBLE)
+    L.append("")
+    L.append(C(datetime.now().strftime("%d/%m/%Y %H:%M:%S")))
+    L.append("")
+    return "\n".join(L)
+
+
 def texto_estado_cuadre(diferencia, dentro) -> str:
     """Cómo se le dice al cajero y al dueño, en una línea."""
     if abs(diferencia) < 0.005:
