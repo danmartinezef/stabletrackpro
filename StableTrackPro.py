@@ -3906,6 +3906,43 @@ def cierre_por_inactividad(cliente_id, horas=2):
         return []
 
 
+def desglose_por_cajero(tickets, estado_fn):
+    """Lo de cada cajero por separado, además del total.
+
+    Un consolidado que solo suma no sirve: si el local vendió 3 millones y faltan
+    20 mil, hay que saber de qué caja salió. Esto devuelve una lista con una
+    entrada por cajero —su caja, cuántos tickets, cuánto vendió, cuánto pagó y
+    cuánto debería tener— más el total al final.
+
+    `estado_fn` es la que decide la etiqueta de cada ticket (cada panel usa la
+    suya), igual que en el resumen del historial.
+    """
+    por_caja = {}
+    for t in tickets:
+        clave = (t.get("caja_id") or "?", t.get("cajero_nombre") or "",
+                 t.get("local_id"))
+        por_caja.setdefault(clave, []).append(t)
+
+    filas = []
+    for (caja, nombre, local_id), suyos in sorted(por_caja.items()):
+        r = resumen_historial(filas_resumen(suyos, estado_fn))
+        filas.append({
+            "caja": caja, "cajero": nombre, "local_id": local_id,
+            "tickets": len(suyos),
+            "vendido": r["apostado"], "pagado": r["pagado"],
+            "devuelto": r["devuelto"], "en_caja": r["en_caja"],
+            "por_pagar": r["por_pagar"] + r["por_devolver"],
+        })
+
+    total = resumen_historial(filas_resumen(tickets, estado_fn))
+    return filas, {
+        "tickets": len(tickets), "vendido": total["apostado"],
+        "pagado": total["pagado"], "devuelto": total["devuelto"],
+        "en_caja": total["en_caja"],
+        "por_pagar": total["por_pagar"] + total["por_devolver"],
+    }
+
+
 def texto_estado_cuadre(diferencia, dentro) -> str:
     """Cómo se le dice al cajero y al dueño, en una línea."""
     if abs(diferencia) < 0.005:
