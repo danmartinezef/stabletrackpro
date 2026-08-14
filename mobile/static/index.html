@@ -58,6 +58,12 @@
       <div id="modal-caja">
         <div id="modal-titulo"></div>
         <div id="modal-texto"></div>
+        <!-- Solo para confirmar un pago: lo que se RECIBIÓ de verdad, que puede
+             no ser lo que el dueño reportó. -->
+        <div id="modal-campo-monto" class="campo oculto">
+          <label id="modal-monto-label">Monto recibido</label>
+          <input type="number" id="modal-monto" inputmode="decimal" step="any" min="0">
+        </div>
         <div id="modal-campo-clave" class="campo oculto">
           <label id="modal-clave-label">Tu contraseña</label>
           <div class="campo-clave-envoltura">

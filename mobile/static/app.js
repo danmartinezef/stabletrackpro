@@ -115,10 +115,16 @@ document.getElementById("btn-salir").addEventListener("click", () => {
 // Mismo patrón que el escritorio (askstring + askyesno en un solo paso, para
 // no hacer doble diálogo en el celular). Devuelve {ok:true, clave} o {ok:false}.
 function mostrarModal({ titulo, texto, pedirClave = false, textoOk = "Confirmar", claseOk = "",
-                        etiquetaClave = "Tu contraseña" }) {
+                        etiquetaClave = "Tu contraseña",
+                        // pedirMonto: {etiqueta, valor} muestra una casilla de dinero.
+                        // Se usa al confirmar un pago: lo que manda es lo que se
+                        // RECIBIÓ, que puede no ser lo que el dueño reportó.
+                        pedirMonto = null }) {
   const ov = document.getElementById("modal-overlay");
   const campoClave = document.getElementById("modal-campo-clave");
   const inClave = document.getElementById("modal-clave");
+  const campoMonto = document.getElementById("modal-campo-monto");
+  const inMonto = document.getElementById("modal-monto");
   const btnOjo = document.getElementById("modal-btn-ver-clave");
   const err = document.getElementById("modal-error");
   const btnOk = document.getElementById("modal-btn-ok");
@@ -132,10 +138,19 @@ function mostrarModal({ titulo, texto, pedirClave = false, textoOk = "Confirmar"
   inClave.type = "password";
   btnOjo.classList.remove("activo");
   campoClave.classList.toggle("oculto", !pedirClave);
+  campoMonto.classList.toggle("oculto", !pedirMonto);
+  if (pedirMonto) {
+    document.getElementById("modal-monto-label").textContent =
+      pedirMonto.etiqueta || "Monto recibido";
+    inMonto.value = pedirMonto.valor != null ? pedirMonto.valor : "";
+  } else {
+    inMonto.value = "";
+  }
   btnOk.textContent = textoOk;
   btnOk.className = "btn" + (claseOk ? " " + claseOk : "");
   ov.classList.remove("oculto");
-  if (pedirClave) setTimeout(() => inClave.focus(), 50);
+  if (pedirMonto) setTimeout(() => { inMonto.focus(); inMonto.select(); }, 50);
+  else if (pedirClave) setTimeout(() => inClave.focus(), 50);
 
   return new Promise((resolve) => {
     function cerrar(resultado) {
@@ -143,17 +158,24 @@ function mostrarModal({ titulo, texto, pedirClave = false, textoOk = "Confirmar"
       btnOk.removeEventListener("click", onOk);
       btnCancel.removeEventListener("click", onCancel);
       inClave.removeEventListener("keydown", onKey);
+      inMonto.removeEventListener("keydown", onKey);
       resolve(resultado);
     }
     function onOk() {
+      let monto = null;
+      if (pedirMonto) {
+        monto = Number(inMonto.value);
+        if (!(monto > 0)) { err.textContent = "Escriba cuánto recibió."; return; }
+      }
       if (pedirClave && !inClave.value) { err.textContent = "Ingrese su contraseña."; return; }
-      cerrar({ ok: true, clave: inClave.value });
+      cerrar({ ok: true, clave: inClave.value, monto });
     }
     function onCancel() { cerrar({ ok: false }); }
     function onKey(e) { if (e.key === "Enter") onOk(); }
     btnOk.addEventListener("click", onOk);
     btnCancel.addEventListener("click", onCancel);
     inClave.addEventListener("keydown", onKey);
+    inMonto.addEventListener("keydown", onKey);
   });
 }
 
@@ -1041,6 +1063,8 @@ async function vistaCuenta() {
     <div class="card">
       <div class="card-titulo">Comisión</div>
       <div class="card-sub">${pct(c.porcentaje)}% · Deuda actual: ${c.deuda_fmt}</div>
+      ${c.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
+        Saldo a favor: <b>${esc(c.saldo_favor_fmt)}</b> · se descuenta del próximo cobro</div>` : ""}
       <button class="btn btn-verde" id="dc-reportar-pago" style="margin-top:8px">💵 Reportar pago a StableTrack</button>
       <div class="card-sub" style="margin-top:6px">Avise que ya pagó. Su deuda baja
         cuando su encargado confirme que el dinero llegó.</div>
@@ -2405,20 +2429,26 @@ async function vistaSANotificaciones() {
       const r = await mostrarModal({
         titulo: "Confirmar", pedirClave: true, textoOk: "Aprobar", claseOk: "btn-verde",
         etiquetaClave: "Tu contraseña de superadmin",
+        // En un pago se escribe lo que se RECIBIÓ, no se da por bueno lo que el
+        // dueño dijo: de comparar las dos cifras sale si quedaron tablas o si le
+        // queda saldo a favor. Viene pre-llenado con lo reportado.
+        pedirMonto: n.tipo === "pago_reportado"
+          ? { etiqueta: "¿Cuánto recibiste de verdad?", valor: n.monto } : null,
         texto: n.tipo === "eliminar_ticket"
           ? `¿ELIMINAR el ticket ${n.referencia}? No se puede deshacer.`
           : n.tipo === "pago_reportado"
           // Sin esta rama salía "¿Restablecer la contraseña de {…}?" con el
           // contenido interno del reporte a la vista. Y acá se está aprobando
           // plata: el texto tiene que decir exactamente qué se va a descontar.
-          ? `${n.detalle}\n\n¿Confirma que el dinero ya llegó? Se le descuenta de su deuda.`
+          ? `${n.detalle}\n\nConfírmelo solo si el dinero ya llegó. Se le descuenta de su deuda.`
           : `¿Restablecer la contraseña de ${n.referencia}?`,
       });
       if (!r.ok) return;
       try {
         const resp = await api(rutaRol(`notificaciones/${sid}/aprobar`), {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: r.clave, nueva_clave: nuevaClave }),
+          body: JSON.stringify({ password: r.clave, nueva_clave: nuevaClave,
+                                 monto_real: r.monto }),
         });
         alert(resp.mensaje || "Listo.");
         vistaSANotificaciones();

@@ -4337,8 +4337,13 @@ def pagos_reportados(cliente_id=None, estado="pendiente"):
     return salida
 
 
-def confirmar_pago_reportado(sid, registrado_por=None):
-    """El admin/superadmin da por bueno el reporte: AHORA sí baja la deuda.
+def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None):
+    """El admin/superadmin confirma CUÁNTO llegó de verdad. AHORA sí baja la deuda.
+
+    `monto_real` es lo que efectivamente entró. Si no se da, se toma el monto que
+    reportó el dueño. Lo que se asienta es lo que LLEGÓ, no lo que dijeron que
+    llegó: manda el conteo del que recibe el dinero, y de esa comparación sale si
+    quedaron tablas, si todavía debe, o si le queda saldo a favor.
 
     Quien llama debe haber pedido la clave ANTES; esto no vuelve a preguntar.
     Devuelve (ok, mensaje).
@@ -4346,16 +4351,55 @@ def confirmar_pago_reportado(sid, registrado_por=None):
     rep = next((s for s in pagos_reportados(None, "pendiente") if s["id"] == sid), None)
     if not rep:
         return False, "Ese reporte ya no está pendiente."
-    # El monto sale del reporte guardado, NO de algo que el admin retecleó.
-    if not registrar_pago(rep["cliente_id"], rep["monto"],
-                          nota=((rep["nota"] + " ") if rep["nota"] else "")
-                               + "[reportado por el dueño]",
+    if monto_real is None:
+        monto_real = rep["monto"]
+    try:
+        monto_real = round(float(monto_real), 2)
+    except Exception:
+        return False, "El monto recibido debe ser un número."
+    if monto_real <= 0:
+        return False, "El monto recibido debe ser mayor que 0."
+
+    dif = round(monto_real - rep["monto"], 2)
+    # La nota deja constancia de las DOS cifras cuando no coinciden. Si solo
+    # quedara la que llegó, dentro de un mes nadie sabría que hubo diferencia.
+    nota = (rep["nota"] + " ") if rep["nota"] else ""
+    nota += ("[reportado por el dueño]" if not dif else
+             f"[el dueño reportó {formato_monto(rep['monto'])}; se recibió "
+             f"{formato_monto(monto_real)}]")
+
+    if not registrar_pago(rep["cliente_id"], monto_real, nota=nota,
                           registrado_por=registrado_por,
                           fecha=rep["fecha_pago"] or None,
                           medio_pago=rep["medio_pago"]):
         return False, "No se pudo registrar el pago. La deuda quedó igual."
     resolver_solicitud(sid, "resuelta")
-    return True, f"Pago de {formato_monto(rep['monto'])} confirmado y descontado de la deuda."
+
+    if dif > 0:
+        cabeza = (f"Recibido {formato_monto(monto_real)} — "
+                  f"{formato_monto(dif)} MÁS de lo que reportó.")
+    elif dif < 0:
+        cabeza = (f"Recibido {formato_monto(monto_real)} — "
+                  f"{formato_monto(-dif)} MENOS de lo que reportó.")
+    else:
+        cabeza = f"Recibido {formato_monto(monto_real)}, igual a lo reportado."
+
+    deuda = calcular_deuda_cliente(rep["cliente_id"])
+    favor = saldo_a_favor_cliente(rep["cliente_id"])
+    if favor > 0:
+        cola = f"Le queda {formato_monto(favor)} A FAVOR para el próximo cobro."
+    elif deuda > 0:
+        cola = f"Le queda una deuda de {formato_monto(deuda)}."
+    else:
+        cola = "Quedaron tablas: no debe nada."
+
+    # Si lo que llegó NO fue lo que él dijo, el dueño tiene que enterarse — para
+    # él la cuenta quedaba de otra manera.
+    if dif:
+        notificar_evento_async(
+            "pago_confirmado_distinto", "⚠ EL PAGO CONFIRMADO NO COINCIDE",
+            rep["cliente_id"], f"{cabeza} {cola}")
+    return True, f"{cabeza} {cola}"
 
 
 def rechazar_pago_reportado(sid, motivo=""):
@@ -4411,12 +4455,11 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
         return False
 
 
-def calcular_deuda_cliente(cliente_id):
-    """Deuda = comisiones GENERADAS (apostado * porcentaje) menos PAGADO.
+def _balance_cliente(cliente_id):
+    """Comisión GENERADA (apostado × porcentaje) menos lo PAGADO.
 
-    NUNCA devuelve un número negativo: si el cliente pagó de más, la deuda es cero
-    y el excedente queda reflejado en lo cobrado. El "saldo a favor" no existe en
-    este negocio — antes salían cosas como "Debe $-560.000", que no significan nada.
+    Positivo = debe. Negativo = pagó de más. Es el número crudo del que salen las
+    dos caras: `calcular_deuda_cliente` y `saldo_a_favor_cliente`.
     """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
@@ -4431,9 +4474,34 @@ def calcular_deuda_cliente(cliente_id):
             (cliente_id,)).fetchone()[0]
         conn.close()
         generado = apostado * pct / 100.0
-        return max(0.0, round(generado - pagado, 2))
+        return round(generado - pagado, 2)
     except Exception:
         return 0.0
+
+
+def calcular_deuda_cliente(cliente_id):
+    """Lo que el cliente DEBE hoy. Nunca negativo.
+
+    Si pagó de más, acá da cero y el excedente sale por `saldo_a_favor_cliente`.
+    Sigue sin devolver negativos porque medio programa muestra este número, y
+    "Debe $-560.000" no significa nada para nadie.
+    """
+    return max(0.0, _balance_cliente(cliente_id))
+
+
+def saldo_a_favor_cliente(cliente_id):
+    """Lo que el cliente tiene A FAVOR por haber pagado de más. Nunca negativo.
+
+    No hay que restarlo a mano en ningún lado: la deuda es (generado − pagado), o
+    sea que a medida que se genere comisión nueva el excedente se va consumiendo
+    solo, y cuando se acabe la deuda vuelve a subir desde cero.
+
+    Antes esto no existía a propósito —el código decía que "el saldo a favor no
+    existe en este negocio"— pero Danny lo pidió el 15 ago 2026: si alguien paga
+    de más, ese sobrante le tiene que quedar para el cobro siguiente en vez de
+    perderse de vista.
+    """
+    return max(0.0, -_balance_cliente(cliente_id))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -17123,6 +17191,15 @@ class DueñoApp:
         self._lbl_deuda_general = tk.Label(f, text="$0", bg=T["panel"], fg=COLOR_ROJO,
                                            font=self.f_subtitulo)
         self._lbl_deuda_general.pack(side="right")
+        # Saldo a favor: solo aparece cuando de verdad hay. Se consume solo contra
+        # la comisión que se vaya generando, no hay que aplicarlo a mano.
+        fsf = tk.Frame(wrap, bg=T["panel"]); fsf.pack(fill="x", pady=2)
+        self._lbl_saldo_favor_tit = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
+                                             font=self.f_pequena)
+        self._lbl_saldo_favor_tit.pack(side="left")
+        self._lbl_saldo_favor = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
+                                         font=self.f_subtitulo)
+        self._lbl_saldo_favor.pack(side="right")
         # La «parte de este local» solo tiene sentido dentro de un local específico.
         if self.local_seleccionado:
             f2 = tk.Frame(wrap, bg=T["panel"]); f2.pack(fill="x", pady=2)
@@ -17697,6 +17774,11 @@ class DueñoApp:
             return
         deuda_gen = calcular_deuda_cliente(self.cliente_id)
         self._lbl_deuda_general.configure(text=formato_monto(deuda_gen))
+        if getattr(self, "_lbl_saldo_favor", None):
+            _favor = saldo_a_favor_cliente(self.cliente_id)
+            self._lbl_saldo_favor_tit.configure(
+                text=("Saldo a favor (se descuenta del próximo cobro)" if _favor else ""))
+            self._lbl_saldo_favor.configure(text=(formato_monto(_favor) if _favor else ""))
         if self.local_seleccionado and getattr(self, "_lbl_deuda_local", None):
             local_id = self.local_seleccionado
             t_local = [t for t in self.tickets if t.get("local_id") in (local_id, None)]
@@ -21446,18 +21528,42 @@ class SuperAdminApp:
             if not rep:
                 messagebox.showwarning("Ya no está", "Ese reporte ya se resolvió.", parent=win)
                 _pintar(); self._actualizar_campana_sa(); return
+            # Lo que manda es lo que RECIBIÓ, no lo que el dueño dijo. Por eso se
+            # pregunta la cifra en vez de dar el reporte por bueno: de comparar
+            # las dos sale si quedaron tablas o si le queda saldo a favor.
+            _nom = _nombre_negocio(rep["cliente_id"])
+            _txt = simpledialog.askstring(
+                "¿Cuánto recibiste?",
+                f"{_nom} reportó {formato_monto(rep['monto'])}"
+                + (f" por {rep['medio_pago']}" if rep["medio_pago"] else "")
+                + f", pagado el {rep['fecha_pago']}.\n\n"
+                f"Escribe lo que RECIBISTE de verdad. Si coincide, déjalo igual.",
+                initialvalue=_formato_miles(rep["monto"]), parent=win)
+            if _txt is None:
+                return
+            # "150.000" es ciento cincuenta mil, no ciento cincuenta.
+            try:
+                monto_real = float(_txt.strip().replace(".", "").replace(",", ""))
+            except Exception:
+                messagebox.showerror("Monto", "El monto debe ser un número.", parent=win); return
+            if monto_real <= 0:
+                messagebox.showerror("Monto", "El monto debe ser mayor que 0.", parent=win); return
+            _dif = round(monto_real - rep["monto"], 2)
+            _aviso = ("" if not _dif else
+                      f"\n\n⚠ Es {formato_monto(abs(_dif))} "
+                      f"{'MÁS' if _dif > 0 else 'MENOS'} de lo que él reportó.")
+            if not messagebox.askyesno(
+                    "Confirmar pago",
+                    f"¿Confirmar que recibiste {formato_monto(monto_real)} de {_nom}?"
+                    f"{_aviso}\n\nSe le descuenta de la deuda. Confírmalo solo si el "
+                    f"dinero ya llegó.", parent=win):
+                return
             # Se pide la clave del que está logueado (admin O superadmin), no la de
             # superadmin a secas: confirmar pagos es del encargado del cliente.
             if not self._pedir_clave("confirmar este pago"):
                 return
-            if not messagebox.askyesno(
-                    "Confirmar pago",
-                    f"¿Confirmar que {_nombre_negocio(rep['cliente_id'])} pagó "
-                    f"{formato_monto(rep['monto'])}?\n\n"
-                    f"Se le descuenta de la deuda. Confírmalo solo si el dinero ya llegó.",
-                    parent=win):
-                return
-            ok, msg = confirmar_pago_reportado(rep["id"], registrado_por=self.actor_id)
+            ok, msg = confirmar_pago_reportado(rep["id"], registrado_por=self.actor_id,
+                                               monto_real=monto_real)
             (messagebox.showinfo if ok else messagebox.showerror)(
                 "Pago" if ok else "No se pudo", msg, parent=win)
             _pintar(); self._actualizar_campana_sa()

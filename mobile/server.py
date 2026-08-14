@@ -1192,7 +1192,10 @@ def dueno_cuenta(u: dict = Depends(solo_dueno)):
             # `deuda` en crudo además del formateado: la pantalla la sugiere como
             # monto a reportar, y para eso necesita el número, no "$100.000".
             "deuda": core.calcular_deuda_cliente(u["cliente_id"]),
-            "deuda_fmt": _fmt(core.calcular_deuda_cliente(u["cliente_id"]))}
+            "deuda_fmt": _fmt(core.calcular_deuda_cliente(u["cliente_id"])),
+            # Si pagó de más, el sobrante le queda para el próximo cobro.
+            "saldo_favor": core.saldo_a_favor_cliente(u["cliente_id"]),
+            "saldo_favor_fmt": _fmt(core.saldo_a_favor_cliente(u["cliente_id"]))}
 
 
 class PagoReportarIn(BaseModel):
@@ -2303,24 +2306,45 @@ def sa_eliminar_vendedor(vid: int, datos: ClaveIn, u: dict = Depends(solo_supera
 # que se confirma en /api/superadmin/entregas/{eid}/confirmar.
 
 
+def _monto_reportado(s) -> float:
+    """El monto de un 'pago_reportado', para pre-llenar la casilla de confirmación.
+
+    0 en los demás tipos: su `referencia` es un código de ticket o un usuario, no
+    una cifra.
+    """
+    if s.get("tipo") != "pago_reportado":
+        return 0.0
+    try:
+        return float(json.loads(s.get("referencia") or "{}").get("monto") or 0)
+    except Exception:
+        return 0.0
+
+
+def _fila_notificacion(s) -> dict:
+    """Una solicitud como la ve la bandeja del móvil (superadmin y admin)."""
+    cli = next((c for c in core.listar_clientes() if c["id"] == s.get("cliente_id")), {})
+    return {
+        "id": s["id"], "tipo": s.get("tipo", ""), "referencia": s.get("referencia", ""),
+        "detalle": s.get("detalle", ""), "fecha": s.get("fecha", ""),
+        "cliente_id": s.get("cliente_id"),
+        "cliente_nombre": cli.get("nombre_negocio") or cli.get("usuario") or "—",
+        "monto": _monto_reportado(s),
+    }
+
+
 # ── SUPERADMIN — notificaciones (bandeja) ──────────────────────────────────────
 @app.get("/api/superadmin/notificaciones")
 def sa_notificaciones(u: dict = Depends(solo_superadmin)):
-    out = []
-    for s in core.listar_solicitudes("pendiente"):
-        cli = next((c for c in core.listar_clientes() if c["id"] == s.get("cliente_id")), {})
-        out.append({
-            "id": s["id"], "tipo": s.get("tipo", ""), "referencia": s.get("referencia", ""),
-            "detalle": s.get("detalle", ""), "fecha": s.get("fecha", ""),
-            "cliente_id": s.get("cliente_id"),
-            "cliente_nombre": cli.get("nombre_negocio") or cli.get("usuario") or "—",
-        })
+    out = [_fila_notificacion(s) for s in core.listar_solicitudes("pendiente")]
     return sorted(out, key=lambda x: x["fecha"], reverse=True)
 
 
 class NotifResolverIn(BaseModel):
     password: str
     nueva_clave: str = ""   # solo para tipo "reset_clave"
+    # Solo para "pago_reportado": lo que se RECIBIÓ de verdad, que puede no ser lo
+    # que el dueño reportó. Si no viene, se toma el monto reportado.
+    monto_real: Optional[float] = None
 
 
 @app.post("/api/superadmin/notificaciones/{sid}/aprobar")
@@ -2346,7 +2370,8 @@ def sa_aprobar_notificacion(sid: int, datos: NotifResolverIn, u: dict = Depends(
         # Sin esta rama caía al `resolver_solicitud` de abajo: el pago quedaba
         # "resuelto" y la deuda NO bajaba nunca. El dueño creyendo que pagó, el
         # admin creyendo que lo aprobó, y la plata sin descontarse de ningún lado.
-        ok, msg = core.confirmar_pago_reportado(sid, registrado_por=f"superadmin")
+        ok, msg = core.confirmar_pago_reportado(sid, registrado_por="superadmin",
+                                                monto_real=datos.monto_real)
         if not ok:
             raise HTTPException(400, msg)
         return {"ok": True, "mensaje": msg}
@@ -2794,17 +2819,8 @@ def admin_notificaciones(u: dict = Depends(solo_admin)):
     """Avisos de SUS clientes."""
     aid = u["admin_id"]
     ids = {c["id"] for c in _mis_clientes(aid)}
-    out = []
-    for s in core.listar_solicitudes("pendiente"):
-        if s.get("cliente_id") not in ids:
-            continue
-        cli = next((c for c in core.listar_clientes() if c["id"] == s.get("cliente_id")), {})
-        out.append({
-            "id": s["id"], "tipo": s.get("tipo", ""), "referencia": s.get("referencia", ""),
-            "detalle": s.get("detalle", ""), "fecha": s.get("fecha", ""),
-            "cliente_id": s.get("cliente_id"),
-            "cliente_nombre": cli.get("nombre_negocio") or cli.get("usuario") or "—",
-        })
+    out = [_fila_notificacion(s) for s in core.listar_solicitudes("pendiente")
+           if s.get("cliente_id") in ids]
     return sorted(out, key=lambda x: x["fecha"], reverse=True)
 
 
@@ -2896,6 +2912,8 @@ def admin_soporte_cerrar(cid: int, u: dict = Depends(solo_admin)):
 class AdminNotifResolverIn(BaseModel):
     password: str
     nueva_clave: str = ""
+    # Solo para "pago_reportado": lo que se RECIBIÓ de verdad. Ver NotifResolverIn.
+    monto_real: Optional[float] = None
 
 
 @app.post("/api/admin/notificaciones/{sid}/aprobar")
@@ -2926,7 +2944,8 @@ def admin_aprobar_notificacion(sid: int, datos: AdminNotifResolverIn,
     if s["tipo"] == "pago_reportado":
         # Confirmar el pago de un cliente propio SÍ es del Admin: es él quien le
         # cobra. Sin esta rama caía abajo y la deuda quedaba sin descontar.
-        ok, msg = core.confirmar_pago_reportado(sid, registrado_por=f"admin:{u['admin_id']}")
+        ok, msg = core.confirmar_pago_reportado(sid, registrado_por=f"admin:{u['admin_id']}",
+                                                monto_real=datos.monto_real)
         if not ok:
             raise HTTPException(400, msg)
         return {"ok": True, "mensaje": msg}
