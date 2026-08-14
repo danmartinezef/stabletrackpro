@@ -1174,12 +1174,20 @@ async function vistaHipodromos() {
       : `<b>${n}</b> de ${total} pistas permitidas.`;
   }
 
-  function pintarLista() {
+  // Los que se estan viendo AHORA, con la busqueda y el filtro de pais puestos.
+  // "Todos" y "Ninguno" tienen que usar ESTE mismo criterio: antes marcaban la
+  // lista entera aunque hubiera un filtro, asi que el dueño filtraba por USA,
+  // pulsaba Todos y le quedaban activados tambien los de Australia y Francia.
+  function hipVisibles() {
     const q = document.getElementById("hip-buscar").value.trim().toLowerCase();
     const pais = document.getElementById("hip-pais").value;
-    const visibles = r.hipodromos.filter(h =>
+    return r.hipodromos.filter(h =>
       (!pais || h.pais === pais) &&
       (!q || h.nombre.toLowerCase().includes(q) || h.codigo.toLowerCase().includes(q)));
+  }
+
+  function pintarLista() {
+    const visibles = hipVisibles();
     const lista = document.getElementById("hip-lista");
     if (!visibles.length) {
       lista.innerHTML = '<div class="vacio">Ningún hipódromo coincide con la búsqueda.</div>';
@@ -1218,10 +1226,12 @@ async function vistaHipodromos() {
   function repintar() { pintarLista(); pintarEstado(); }
 
   document.getElementById("hip-todos").addEventListener("click", () => {
-    r.hipodromos.forEach(h => marcados.add(h.codigo)); repintar();
+    hipVisibles().forEach(h => marcados.add(h.codigo)); repintar();
   });
   document.getElementById("hip-ninguno").addEventListener("click", () => {
-    marcados.clear(); repintar();
+    // Tambien solo los filtrados: si no, "Ninguno" con un filtro puesto apagaba
+    // pistas que el dueño ni estaba viendo.
+    hipVisibles().forEach(h => marcados.delete(h.codigo)); repintar();
   });
   document.getElementById("hip-pais").addEventListener("change", pintarLista);
   let timer;

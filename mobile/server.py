@@ -1378,13 +1378,21 @@ def dueno_hipodromos(u: dict = Depends(solo_dueno)):
     sin_restriccion = not permitidos
     try:
         conn = sqlite3.connect(core.DB_PATH, timeout=15)
-        rows = conn.execute("SELECT codigo, nombre, pais FROM hipodromos ORDER BY pais, nombre").fetchall()
+        rows = conn.execute("SELECT codigo, nombre, pais FROM hipodromos "
+                            "ORDER BY nombre").fetchall()
         conn.close()
     except Exception:
         rows = []
-    return {"sin_restriccion": sin_restriccion,
-            "hipodromos": [{"codigo": r[0], "nombre": r[1], "pais": r[2] or "—",
-                            "activo": sin_restriccion or r[0] in set(permitidos)} for r in rows]}
+    # TRES grupos, no un grupo por país: Estados Unidos, Canadá y Resto del mundo.
+    # Antes se agrupaba por el país crudo de la base y salían decenas de bloques
+    # de un hipódromo cada uno. Se usa la MISMA función que la computadora, para
+    # que las dos versiones agrupen igual.
+    _ORDEN = {"Estados Unidos": 0, "Canadá": 1, "Resto del mundo": 2}
+    hips = [{"codigo": r[0], "nombre": r[1],
+             "pais": core._pais_hipodromo(r[1], r[2]),
+             "activo": sin_restriccion or r[0] in set(permitidos)} for r in rows]
+    hips.sort(key=lambda h: (_ORDEN.get(h["pais"], 9), (h["nombre"] or "").lower()))
+    return {"sin_restriccion": sin_restriccion, "hipodromos": hips}
 
 
 class HipodromosIn(BaseModel):
