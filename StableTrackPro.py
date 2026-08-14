@@ -6100,11 +6100,10 @@ def _cargar_cartelera():
         hips = datos.get("hipodromos") or []
         if not hips:
             return _cargar_desde_tvg()
-        # El estado ya viene RESUELTO: se guarda en la carrera para que
-        # `estado_carrera` lo use tal cual y nadie lo recalcule.
-        for h in hips:
-            for c in h.get("carreras", []):
-                c["_estado_servidor"] = c.get("estado")
+        # El cierre NO se toca: si el hipodromo esta en Stake cierra por Stake, y
+        # si no esta, por el metodo de los 3 minutos + 4. Esa regla ya estaba
+        # definida y el servidor central no la cambia — de aca solo salen los
+        # hipodromos, las carreras y los caballos.
         return hips, "ok"
     except Exception:
         # Cualquier problema —servidor caído, red, respuesta rara— y se sigue como
