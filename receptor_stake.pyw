@@ -44,6 +44,18 @@ def _anotar(texto):
 
 
 def main():
+    # UNA SOLA COPIA. El 15 ago 2026 había dos de estas corriendo, arrancadas con
+    # un segundo de diferencia. La segunda no rompía nada —al encontrar el puerto
+    # tomado se quedaba "de reserva"— pero cargaba el programa entero en memoria
+    # para no hacer nada. Se comprueba ANTES de importar, que es lo que pesa.
+    try:
+        from instancia_unica import solo_una_copia
+        if not solo_una_copia("receptor_stake"):
+            _anotar("ya hay otro receptor corriendo; este no arranca")
+            return 0
+    except Exception:
+        pass      # sin candado se sigue igual: un duplicado es mejor que no arrancar
+
     try:
         import StableTrackPro as core
     except Exception as e:
