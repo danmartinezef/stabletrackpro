@@ -10660,9 +10660,24 @@ class UIManagerMixin:
             _lineas_jugada.append(f"[B]{ticket['tipo']}")
             _box = _cpp.get("box") or []
             if _box:
-                # En BOX el orden no importa: valen todas las combinaciones.
-                _txt = "  ".join(f"#{n}" for n in _box)
-                _lineas_jugada += _partir(_txt, "BOX: ")
+                # NUNCA se imprime la palabra "BOX": el apostador no tiene por qué
+                # saber qué significa, y si no la entiende no puede comprobar que le
+                # dieron lo que pidió. Se despliega QUÉ PUEDE IR EN CADA PUESTO, que
+                # es lo mismo dicho de forma que se entienda sin saber de apuestas.
+                #
+                # Un box de los caballos 1 y 2 en una exacta sale:
+                #     1RO: 1-2
+                #     2DO: 2-1
+                # o sea: en el primer puesto puede ir el 1 o el 2, y en el segundo
+                # el que quede.
+                _req_box = CABALLOS_REQUERIDOS.get(ticket.get("tipo", ""), 2)
+                for _i in range(1, _req_box + 1):
+                    # Cada puesto lista los mismos caballos, empezando por el que le
+                    # toca: así se lee natural y no parece repetido porque sí.
+                    _rot = _box[_i - 1:] + _box[:_i - 1]
+                    _txt = "-".join(str(n) for n in _rot)
+                    _lineas_jugada += _partir(_txt,
+                                              f"{POS_LABELS_SHORT.get(_i, _i)}: ")
             else:
                 for _p in sorted(k for k in _cpp if str(k).isdigit()):
                     _nums = _cpp.get(_p) or []
