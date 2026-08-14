@@ -3915,7 +3915,10 @@ def desglose_por_cajero(tickets, estado_fn):
     cuánto debería tener— más el total al final.
 
     `estado_fn` es la que decide la etiqueta de cada ticket (cada panel usa la
-    suya), igual que en el resumen del historial.
+    suya), igual que en el resumen del historial. OJO: tiene que devolver
+    (texto, color) —como `_estado_ticket_display`—, no solo el texto: si se le
+    pasa una que devuelve una cadena, se toma su primera LETRA y los estados
+    salen como "P" y "C" en vez de "PERDEDOR" y "COBRADO".
     """
     por_caja = {}
     for t in tickets:
@@ -3932,6 +3935,10 @@ def desglose_por_cajero(tickets, estado_fn):
             "vendido": r["apostado"], "pagado": r["pagado"],
             "devuelto": r["devuelto"], "en_caja": r["en_caja"],
             "por_pagar": r["por_pagar"] + r["por_devolver"],
+            # Los MISMOS renglones que el cierre de una caja: cuántos tickets hay
+            # en cada estado y con cuánta plata. Solo el total vendido no sirve
+            # para cuadrar — hay que ver dónde está cada peso.
+            "por_estado": r["por_estado"],
         })
 
     total = resumen_historial(filas_resumen(tickets, estado_fn))
@@ -3940,6 +3947,7 @@ def desglose_por_cajero(tickets, estado_fn):
         "pagado": total["pagado"], "devuelto": total["devuelto"],
         "en_caja": total["en_caja"],
         "por_pagar": total["por_pagar"] + total["por_devolver"],
+        "por_estado": total["por_estado"],
     }
 
 
@@ -3985,13 +3993,18 @@ def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLID
         sub_caja = sub_tk = 0
         for f in por_local[lid]:
             L.append(f"[B]{f['caja']}  ·  {f['cajero'][:14]}")
-            L.append(fila("  Tickets", str(f["tickets"])))
+            L.append(fila("  Tickets del periodo", str(f["tickets"])))
+            # Los MISMOS renglones que el cierre de una caja: cada estado con su
+            # cantidad y su plata. Con el total vendido solo no se cuadra nada —
+            # hay que ver donde esta cada peso.
+            for est in sorted(f.get("por_estado") or {}):
+                d = f["por_estado"][est]
+                L.append(fila(f"  {est} ({d['n']})", formato_monto(d["monto"])))
             L.append(fila("  Vendido", formato_monto(f["vendido"])))
-            if f["pagado"]:
-                L.append(fila("  Pagado", "-" + formato_monto(f["pagado"])))
+            L.append(fila("  Pagado en premios", "-" + formato_monto(f["pagado"])))
             if f["devuelto"]:
                 L.append(fila("  Reembolsado", "-" + formato_monto(f["devuelto"])))
-            L.append(f"[B]{fila('  Debe haber', formato_monto(f['en_caja']))}")
+            L.append(f"[B]{fila('  DEBE HABER EN CAJA', formato_monto(f['en_caja']))}")
             if f["por_pagar"]:
                 L.append(fila("  Puede salir aun", formato_monto(f["por_pagar"])))
             L.append("")
@@ -4002,12 +4015,21 @@ def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLID
         L.append("")
 
     L.append(DOBLE)
-    L.append(f"[B]{fila('TOTAL GENERAL', formato_monto(total['en_caja']))}")
-    L.append(fila("  Tickets", str(total["tickets"])))
-    L.append(fila("  Vendido", formato_monto(total["vendido"])))
-    if total["pagado"]:
-        L.append(fila("  Pagado", "-" + formato_monto(total["pagado"])))
+    L.append(C("TOTAL GENERAL"))
     L.append(DOBLE)
+    L.append(fila("Tickets del periodo", str(total["tickets"])))
+    for est in sorted(total.get("por_estado") or {}):
+        d = total["por_estado"][est]
+        L.append(fila(f"{est} ({d['n']})", formato_monto(d["monto"])))
+    L.append(fila("Vendido", formato_monto(total["vendido"])))
+    L.append(fila("Pagado en premios", "-" + formato_monto(total["pagado"])))
+    if total["devuelto"]:
+        L.append(fila("Reembolsado", "-" + formato_monto(total["devuelto"])))
+    L.append(DOBLE)
+    L.append(f"[B]{fila('DEBE HABER EN TOTAL', formato_monto(total['en_caja']))}")
+    L.append(DOBLE)
+    if total["por_pagar"]:
+        L.append(fila("Puede salir aun", formato_monto(total["por_pagar"])))
     L.append("")
     L.append(C(datetime.now().strftime("%d/%m/%Y %H:%M:%S")))
     L.append("")
