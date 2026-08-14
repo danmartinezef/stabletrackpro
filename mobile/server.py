@@ -1189,7 +1189,46 @@ def dueno_cuenta(u: dict = Depends(solo_dueno)):
             "pais": cli.get("pais", ""), "porcentaje": cli.get("porcentaje", 0),
             "dia_cobro": cli.get("dia_cobro", -1),
             "dia_cobro_txt": core.nombre_dia_cobro(cli.get("dia_cobro", -1)),
+            # `deuda` en crudo además del formateado: la pantalla la sugiere como
+            # monto a reportar, y para eso necesita el número, no "$100.000".
+            "deuda": core.calcular_deuda_cliente(u["cliente_id"]),
             "deuda_fmt": _fmt(core.calcular_deuda_cliente(u["cliente_id"]))}
+
+
+class PagoReportarIn(BaseModel):
+    monto: float
+    medio_pago: str = ""
+    fecha: str = ""
+    nota: str = ""
+
+
+@app.post("/api/dueno/pago/reportar")
+def dueno_reportar_pago(datos: PagoReportarIn, u: dict = Depends(solo_dueno)):
+    """El dueño avisa que ya le pagó a StableTrack.
+
+    NO le baja la deuda: eso lo hace su encargado al confirmarlo con su clave. Si
+    bajara acá, cualquiera se borraría su propia deuda diciendo que pagó.
+    """
+    cid = u["cliente_id"]
+    sid = core.reportar_pago_stabletrack(
+        cid, datos.monto, medio_pago=(datos.medio_pago or "").strip(),
+        fecha=(datos.fecha or "").strip() or None,
+        nota=(datos.nota or "").strip(), origen="movil")
+    if not sid:
+        raise HTTPException(400, "El monto debe ser un número mayor que 0.")
+    _log_accion_dueno(cid, "REPORTA PAGO A STABLETRACK", None, datos.monto)
+    return {"ok": True,
+            "mensaje": f"Le avisamos a tu encargado que pagaste {_fmt(datos.monto)}. "
+                       f"Tu deuda baja cuando él lo confirme."}
+
+
+@app.get("/api/dueno/pagos/reportados")
+def dueno_pagos_reportados(u: dict = Depends(solo_dueno)):
+    """Lo que el dueño reportó y todavía nadie le confirmó."""
+    return [{"id": p["id"], "monto_fmt": _fmt(p["monto"]),
+             "medio_pago": p["medio_pago"], "fecha_pago": p["fecha_pago"],
+             "nota": p["nota"], "reportado": p.get("fecha", "")}
+            for p in core.pagos_reportados(u["cliente_id"], "pendiente")]
 
 
 class ClaveIn(BaseModel):
@@ -2303,12 +2342,26 @@ def sa_aprobar_notificacion(sid: int, datos: NotifResolverIn, u: dict = Depends(
             raise HTTPException(400, mot or "No se pudo restablecer.")
         core.resolver_solicitud(sid, "resuelta")
         return {"ok": True, "mensaje": f"Nueva contraseña de {s.get('referencia','')}: {datos.nueva_clave}"}
+    if s["tipo"] == "pago_reportado":
+        # Sin esta rama caía al `resolver_solicitud` de abajo: el pago quedaba
+        # "resuelto" y la deuda NO bajaba nunca. El dueño creyendo que pagó, el
+        # admin creyendo que lo aprobó, y la plata sin descontarse de ningún lado.
+        ok, msg = core.confirmar_pago_reportado(sid, registrado_por=f"superadmin")
+        if not ok:
+            raise HTTPException(400, msg)
+        return {"ok": True, "mensaje": msg}
     core.resolver_solicitud(sid, "resuelta")
     return {"ok": True, "mensaje": "Resuelta."}
 
 
 @app.post("/api/superadmin/notificaciones/{sid}/rechazar")
 def sa_rechazar_notificacion(sid: int, u: dict = Depends(solo_superadmin)):
+    # Un pago no reconocido se le avisa al dueño (él cree que ya pagó); las demás
+    # solicitudes se rechazan sin más.
+    s = next((x for x in core.listar_solicitudes("pendiente") if x["id"] == sid), None)
+    if s and s.get("tipo") == "pago_reportado":
+        core.rechazar_pago_reportado(sid, "No reconocido por el superadmin.")
+        return {"ok": True}
     core.resolver_solicitud(sid, "rechazada")
     return {"ok": True}
 
@@ -2870,6 +2923,13 @@ def admin_aprobar_notificacion(sid: int, datos: AdminNotifResolverIn,
         core.resolver_solicitud(sid, "resuelta")
         return {"ok": True,
                 "mensaje": f"Nueva contraseña de {s.get('referencia','')}: {datos.nueva_clave}"}
+    if s["tipo"] == "pago_reportado":
+        # Confirmar el pago de un cliente propio SÍ es del Admin: es él quien le
+        # cobra. Sin esta rama caía abajo y la deuda quedaba sin descontar.
+        ok, msg = core.confirmar_pago_reportado(sid, registrado_por=f"admin:{u['admin_id']}")
+        if not ok:
+            raise HTTPException(400, msg)
+        return {"ok": True, "mensaje": msg}
     core.resolver_solicitud(sid, "resuelta")
     return {"ok": True, "mensaje": "Resuelta."}
 
@@ -2881,6 +2941,9 @@ def admin_rechazar_notificacion(sid: int, u: dict = Depends(solo_admin)):
         raise HTTPException(404, "Esa solicitud ya no está pendiente.")
     if not _es_mio(u["admin_id"], s.get("cliente_id")):
         raise HTTPException(403, "Esa solicitud no es de su cartera.")
+    if s.get("tipo") == "pago_reportado":
+        core.rechazar_pago_reportado(sid, "No reconocido por el encargado.")
+        return {"ok": True}
     core.resolver_solicitud(sid, "rechazada")
     return {"ok": True}
 

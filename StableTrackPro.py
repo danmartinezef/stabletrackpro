@@ -4273,6 +4273,105 @@ def listar_pagos(cliente_id=None):
         return []
 
 
+# ── PAGOS QUE EL DUEÑO REPORTA ───────────────────────────────────────────────
+# El dueño avisa "ya te pagué". Con eso la deuda NO baja: baja cuando su
+# encargado (el admin) o el superadmin lo CONFIRMA con su clave.
+#
+# Tiene que ser en dos pasos. `registrar_pago()` descuenta de la deuda en el
+# acto, así que si el dueño pudiera llamarlo estaría borrando su propia deuda con
+# solo decir que pagó. Reportar y confirmar son dos personas distintas.
+#
+# Se apoya en la tabla `solicitudes`, que ya existe: así hereda la campana del
+# admin, el conteo de no leídas y la bandeja, sin duplicar nada.
+
+def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
+                              nota="", origen="escritorio"):
+    """El dueño reporta un pago que ya hizo. Devuelve el id del reporte, o None.
+
+    NO toca la deuda: solo deja el reporte esperando confirmación.
+    """
+    try:
+        monto = round(float(monto), 2)
+    except Exception:
+        return None
+    if monto <= 0:
+        return None
+    fecha = fecha or datetime.now().strftime("%Y-%m-%d")
+    # En `referencia` va lo que la máquina necesita para confirmar sin que nadie
+    # vuelva a teclear la cifra —volver a teclearla es justo por donde se cuelan
+    # los errores de plata—; en `detalle`, lo que el admin lee.
+    ref = json.dumps({"monto": monto, "medio": medio_pago, "fecha": fecha,
+                      "nota": nota}, ensure_ascii=False)
+    detalle = (f"{_nombre_negocio(cliente_id)} (cliente {cliente_id}) reporta un pago de "
+               f"{formato_monto(monto)}"
+               + (f" · {medio_pago}" if medio_pago else "")
+               + f" · pagado el {fecha}"
+               + (f" · {nota}" if nota else "")
+               + (" · [enviado desde el móvil]" if origen == "movil" else ""))
+    sid = crear_solicitud("pago_reportado", cliente_id, ref, detalle)
+    if sid:
+        # Va al ENCARGADO del cliente, igual que las solicitudes de eliminación:
+        # es plata de ESE cliente, no un aviso para todo el equipo.
+        notificar_evento_async("pago_reportado", "💵 PAGO REPORTADO POR EL DUEÑO",
+                               cliente_id, detalle)
+    return sid
+
+
+def pagos_reportados(cliente_id=None, estado="pendiente"):
+    """Los reportes de pago, con el monto y el medio ya desempacados."""
+    salida = []
+    for s in listar_solicitudes(estado):
+        if s.get("tipo") != "pago_reportado":
+            continue
+        if cliente_id is not None and s.get("cliente_id") != cliente_id:
+            continue
+        try:
+            d = json.loads(s.get("referencia") or "{}")
+        except Exception:
+            d = {}
+        s["monto"]       = float(d.get("monto") or 0)
+        s["medio_pago"]  = d.get("medio") or ""
+        s["fecha_pago"]  = d.get("fecha") or ""
+        s["nota"]        = d.get("nota") or ""
+        salida.append(s)
+    return salida
+
+
+def confirmar_pago_reportado(sid, registrado_por=None):
+    """El admin/superadmin da por bueno el reporte: AHORA sí baja la deuda.
+
+    Quien llama debe haber pedido la clave ANTES; esto no vuelve a preguntar.
+    Devuelve (ok, mensaje).
+    """
+    rep = next((s for s in pagos_reportados(None, "pendiente") if s["id"] == sid), None)
+    if not rep:
+        return False, "Ese reporte ya no está pendiente."
+    # El monto sale del reporte guardado, NO de algo que el admin retecleó.
+    if not registrar_pago(rep["cliente_id"], rep["monto"],
+                          nota=((rep["nota"] + " ") if rep["nota"] else "")
+                               + "[reportado por el dueño]",
+                          registrado_por=registrado_por,
+                          fecha=rep["fecha_pago"] or None,
+                          medio_pago=rep["medio_pago"]):
+        return False, "No se pudo registrar el pago. La deuda quedó igual."
+    resolver_solicitud(sid, "resuelta")
+    return True, f"Pago de {formato_monto(rep['monto'])} confirmado y descontado de la deuda."
+
+
+def rechazar_pago_reportado(sid, motivo=""):
+    """El admin no reconoce ese pago. La deuda queda INTACTA."""
+    rep = next((s for s in pagos_reportados(None, "pendiente") if s["id"] == sid), None)
+    if not rep:
+        return False
+    resolver_solicitud(sid, "rechazada")
+    # El dueño tiene que enterarse: para él ese pago estaba hecho.
+    notificar_evento_async("pago_rechazado", "⚠ PAGO REPORTADO NO RECONOCIDO",
+                           rep["cliente_id"],
+                           f"{formato_monto(rep['monto'])} del {rep['fecha_pago']}"
+                           + (f" · {motivo}" if motivo else ""))
+    return True
+
+
 def eliminar_cliente_db(cliente_id) -> bool:
     """Elimina un cliente y TODO lo que le pertenece, de forma PERMANENTE e
     irreversible: tickets, cajeros, locales, pagos, solicitudes, alertas,
@@ -17037,6 +17136,26 @@ class DueñoApp:
             tk.Label(wrap, text="Es lo que le debes a StableTrack por todos tus locales.",
                      bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                      wraplength=280).pack(anchor="w", pady=(4, 0))
+        # Reportar un pago que YA se hizo. Ojo: esto no baja la deuda — la baja el
+        # encargado cuando confirma que el dinero llegó. Si bajara sola, cualquiera
+        # se borraría la deuda diciendo que pagó.
+        RoundedButton(wrap, text="💵  Reportar pago a StableTrack", bg=COLOR_VERDE,
+                      fg="white", app_bg=T["panel"], font=self.f_pequena,
+                      padx=10, pady=7, cursor="hand2",
+                      command=self._ventana_reportar_pago).pack(fill="x", pady=(10, 2))
+        # Lo ya reportado y todavía sin confirmar, para que no lo reporte dos veces
+        # y para que sepa que está en manos del encargado.
+        try:
+            _pend = pagos_reportados(self.cliente_id, "pendiente")
+        except Exception:
+            _pend = []
+        if _pend:
+            _tot = sum(p["monto"] for p in _pend)
+            tk.Label(wrap, text=f"⏳ {len(_pend)} pago(s) reportado(s) por "
+                                f"{formato_monto(_tot)}, esperando confirmación.",
+                     bg=T["panel"], fg=COLOR_AMBAR, font=self.f_mini, justify="left",
+                     wraplength=280).pack(anchor="w", pady=(2, 0))
+
         cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {})
         vid = cli.get("vendedor_id")
         vend = next((x for x in listar_vendedores() if x["id"] == vid), None) if vid else None
@@ -17048,6 +17167,102 @@ class DueñoApp:
             _vtxt = "Sin vendedor asignado (el 100% es de StableTrack)."
         tk.Label(wrap, text=_vtxt, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
                  justify="left", wraplength=280).pack(anchor="w", pady=(6, 0))
+
+    def _ventana_reportar_pago(self):
+        """El dueño avisa que ya le pagó a StableTrack.
+
+        Esto NO le baja la deuda. Solo deja el aviso para que su encargado lo
+        confirme con su clave, y ahí sí baja. Si bajara con solo reportarlo,
+        cualquiera se borraría la deuda diciendo que pagó.
+        """
+        from tkinter import messagebox, ttk
+        T = self.T
+        deuda = calcular_deuda_cliente(self.cliente_id)
+        dlg = tk.Toplevel(self.root); dlg.title("Reportar pago a StableTrack")
+        dlg.configure(bg=T["app"]); dlg.grab_set(); dlg.resizable(False, False)
+        tk.Label(dlg, text="REPORTAR PAGO A STABLETRACK", bg=COLOR_VERDE, fg="white",
+                 font=self.f_subtitulo, pady=8).pack(fill="x")
+        tk.Label(dlg, text=f"Tu deuda actual: {formato_monto(deuda)}", bg=T["app"],
+                 fg=COLOR_AMBAR, font=self.f_subtitulo).pack(padx=20, pady=(12, 2))
+        tk.Label(dlg, text="Avísale a tu encargado que ya pagaste. La deuda se te\n"
+                          "descuenta cuando él confirme que el dinero llegó.",
+                 bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
+                 justify="center").pack(padx=20, pady=(0, 8))
+        frm = tk.Frame(dlg, bg=T["app"], padx=24, pady=6); frm.pack()
+        v_monto = tk.StringVar(); v_nota = tk.StringVar()
+        v_fecha = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
+        v_medio = tk.StringVar(value="Efectivo")
+
+        def _campo(fila, texto):
+            tk.Label(frm, text=texto, bg=T["app"], fg=T["texto"], font=self.f_pequena,
+                     anchor="e", width=16).grid(row=fila, column=0, sticky="e",
+                                                pady=4, padx=(0, 8))
+
+        def _entrada(var, ancho=20):
+            return tk.Entry(frm, textvariable=var, font=self.f_pequena, width=ancho,
+                            bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
+                            relief="flat")
+
+        _campo(0, "Monto pagado:")
+        _e_monto = _entrada(v_monto)
+        _e_monto.grid(row=0, column=1, sticky="w", pady=4, ipady=3)
+        # Formato de miles en vivo: sin esto, "150.000" y "150000" se escriben
+        # distinto según quién teclee, y el punto es justo lo que puede volver
+        # 150.000 en 150 al leerlo.
+        _wire_miles_vivo(v_monto, _e_monto)
+
+        _campo(1, "Fecha del pago:")
+        ffrm = tk.Frame(frm, bg=T["app"]); ffrm.grid(row=1, column=1, sticky="w", pady=4)
+        tk.Entry(ffrm, textvariable=v_fecha, font=self.f_pequena, width=13, bg=T["panel"],
+                 fg=T["texto"], insertbackground=T["texto"], relief="flat").pack(side="left", ipady=3)
+        RoundedButton(ffrm, text="📅", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                      padx=8, pady=3, cursor="hand2",
+                      command=lambda: _popup_calendario(dlg, v_fecha, "Fecha del pago")
+                      ).pack(side="left", padx=(4, 0))
+
+        _campo(2, "Medio de pago:")
+        ttk.Combobox(frm, textvariable=v_medio, values=_MEDIOS_PAGO_SUGERIDOS,
+                     width=18, font=self.f_pequena).grid(row=2, column=1, sticky="w", pady=4)
+
+        _campo(3, "Referencia/nota:")
+        _entrada(v_nota).grid(row=3, column=1, sticky="w", pady=4, ipady=3)
+
+        def _enviar():
+            # Se quitan los puntos de miles ANTES de leer el número: "150.000" es
+            # ciento cincuenta mil, no ciento cincuenta.
+            s = (v_monto.get() or "").strip().replace(".", "").replace(",", "")
+            try:
+                monto = float(s)
+            except Exception:
+                messagebox.showerror("Pago", "El monto debe ser un número.", parent=dlg); return
+            if monto <= 0:
+                messagebox.showerror("Pago", "El monto debe ser mayor que 0.", parent=dlg); return
+            if monto > deuda and not messagebox.askyesno(
+                    "Más que la deuda",
+                    f"Estás reportando {formato_monto(monto)} y tu deuda es "
+                    f"{formato_monto(deuda)}.\n\n¿Lo reportas igual?", parent=dlg):
+                return
+            sid = reportar_pago_stabletrack(
+                self.cliente_id, monto, medio_pago=v_medio.get(),
+                fecha=(v_fecha.get().strip() or None), nota=v_nota.get().strip())
+            if not sid:
+                messagebox.showerror("No se pudo", "No se pudo enviar el reporte.",
+                                     parent=dlg); return
+            dlg.destroy()
+            messagebox.showinfo(
+                "Reporte enviado",
+                f"Le avisamos a tu encargado que pagaste {formato_monto(monto)}.\n\n"
+                f"Tu deuda baja cuando él lo confirme.", parent=self.root)
+            self._ir_a("resumen")
+
+        bf = tk.Frame(dlg, bg=T["app"]); bf.pack(fill="x", padx=24, pady=(10, 16))
+        RoundedButton(bf, text="Cancelar", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                      font=self.f_pequena, padx=14, pady=7, cursor="hand2",
+                      command=dlg.destroy).pack(side="right")
+        RoundedButton(bf, text="💵  Enviar reporte", bg=COLOR_VERDE, fg="white",
+                      app_bg=T["app"], font=self.f_pequena, padx=14, pady=7, cursor="hand2",
+                      command=_enviar).pack(side="right", padx=(0, 8))
+        _e_monto.focus_set()
 
     # ── Sidebar de locales ──
     def _refrescar_sidebar_locales(self):
@@ -21182,8 +21397,9 @@ class SuperAdminApp:
         _maximizar_ventana(win)
         tk.Label(win, text="🔔  Notificaciones", bg=COLOR_MORADO, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
-        tk.Label(win, text="Mensajes de soporte, olvidos de contraseña y solicitudes de eliminar "
-                 "tickets. En rojo = sin leer.", bg="#0F172A", fg="#94A3B8",
+        tk.Label(win, text="Mensajes de soporte, olvidos de contraseña, pagos reportados por los "
+                 "dueños y solicitudes de eliminar tickets. En rojo = sin leer.",
+                 bg="#0F172A", fg="#94A3B8",
                  font=self.f_norm).pack(fill="x", padx=16, pady=(8, 4))
         wrap, cv, lista = _crear_area_chat(win, "#0F172A")
         wrap.pack(fill="both", expand=True, padx=10, pady=6)
@@ -21222,7 +21438,41 @@ class SuperAdminApp:
             else:
                 messagebox.showerror("Error", mot or "No se pudo.", parent=win)
 
+        def _confirmar_pago(s):
+            """Dar por bueno un pago que el dueño reportó. Acá —y solo acá— baja la
+            deuda: el dueño reportándolo no la mueve."""
+            rep = next((x for x in pagos_reportados(None, "pendiente")
+                        if x["id"] == s["id"]), None)
+            if not rep:
+                messagebox.showwarning("Ya no está", "Ese reporte ya se resolvió.", parent=win)
+                _pintar(); self._actualizar_campana_sa(); return
+            # Se pide la clave del que está logueado (admin O superadmin), no la de
+            # superadmin a secas: confirmar pagos es del encargado del cliente.
+            if not self._pedir_clave("confirmar este pago"):
+                return
+            if not messagebox.askyesno(
+                    "Confirmar pago",
+                    f"¿Confirmar que {_nombre_negocio(rep['cliente_id'])} pagó "
+                    f"{formato_monto(rep['monto'])}?\n\n"
+                    f"Se le descuenta de la deuda. Confírmalo solo si el dinero ya llegó.",
+                    parent=win):
+                return
+            ok, msg = confirmar_pago_reportado(rep["id"], registrado_por=self.actor_id)
+            (messagebox.showinfo if ok else messagebox.showerror)(
+                "Pago" if ok else "No se pudo", msg, parent=win)
+            _pintar(); self._actualizar_campana_sa()
+
         def _rechazar(s):
+            # Un pago rechazado no es una solicitud más: el dueño cree que ya pagó,
+            # así que se le avisa y se deja constancia del motivo.
+            if s.get("tipo") == "pago_reportado":
+                mot = simpledialog.askstring(
+                    "No reconocer el pago",
+                    "¿Por qué no se reconoce? (se le avisa al dueño)", parent=win)
+                if mot is None:
+                    return
+                rechazar_pago_reportado(s["id"], mot.strip())
+                _pintar(); self._actualizar_campana_sa(); return
             if messagebox.askyesno("Rechazar", "¿Rechazar esta solicitud?", parent=win):
                 resolver_solicitud(s["id"], "rechazada"); _pintar(); self._actualizar_campana_sa()
 
@@ -21256,6 +21506,9 @@ class SuperAdminApp:
                     det = f"{data['nlei']} mensaje(s) sin leer" if data["nlei"] else "Conversación abierta"
                 elif tipo == "reset_clave":
                     ico, tit, col = "🔑", "Olvido de contraseña", "#FBBF24"; det = data.get("detalle", "")
+                elif tipo == "pago_reportado":
+                    ico, tit, col = "💵", "Pago reportado por el dueño", "#34D399"
+                    det = data.get("detalle", "")
                 else:
                     ico, tit, col = "🗑", "Solicitud de eliminar ticket", "#F87171"; det = data.get("detalle", "")
                 top = tk.Frame(card, bg="#1E293B"); top.pack(fill="x", padx=12, pady=(8, 2))
@@ -21278,6 +21531,13 @@ class SuperAdminApp:
                               app_bg="#1E293B", font=self.f_norm, padx=12, pady=5, cursor="hand2",
                               command=lambda s=data: _aprobar_reset(s)).pack(side="left", padx=(0, 6))
                     RoundedButton(bf, text="Rechazar", bg="#475569", fg="white", app_bg="#1E293B",
+                              font=self.f_norm, padx=12, pady=5, cursor="hand2",
+                              command=lambda s=data: _rechazar(s)).pack(side="left")
+                elif tipo == "pago_reportado":
+                    RoundedButton(bf, text="💵 Confirmar pago", bg=COLOR_VERDE, fg="white",
+                              app_bg="#1E293B", font=self.f_norm, padx=12, pady=5, cursor="hand2",
+                              command=lambda s=data: _confirmar_pago(s)).pack(side="left", padx=(0, 6))
+                    RoundedButton(bf, text="No reconocerlo", bg="#475569", fg="white", app_bg="#1E293B",
                               font=self.f_norm, padx=12, pady=5, cursor="hand2",
                               command=lambda s=data: _rechazar(s)).pack(side="left")
                 else:

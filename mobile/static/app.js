@@ -1041,6 +1041,11 @@ async function vistaCuenta() {
     <div class="card">
       <div class="card-titulo">Comisión</div>
       <div class="card-sub">${pct(c.porcentaje)}% · Deuda actual: ${c.deuda_fmt}</div>
+      <button class="btn btn-verde" id="dc-reportar-pago" style="margin-top:8px">💵 Reportar pago a StableTrack</button>
+      <div class="card-sub" style="margin-top:6px">Avise que ya pagó. Su deuda baja
+        cuando su encargado confirme que el dinero llegó.</div>
+      <div id="dc-pagos-pend"></div>
+      <div id="dc-pago-form"></div>
     </div>
     ${formClaveHtml("dc")}
     ${tarjetaTelegramHtml()}
@@ -1064,7 +1069,35 @@ async function vistaCuenta() {
       limpiarClaveForm("dc");
     } catch (err) { mostrarError(err.message); }
   });
+  // Mismo flujo que usa el Admin para reportarle un pago al Superadmin: reportar
+  // no descuenta nada, solo deja el aviso esperando confirmación.
+  document.getElementById("dc-reportar-pago").addEventListener("click", () => {
+    flujoPagoSuperior(document.getElementById("dc-pago-form"), c.deuda,
+                      "Reportar pago a StableTrack", "/api/dueno/pago/reportar",
+                      vistaCuenta);
+  });
+  await cargarPagosReportadosDueno();
   await cargarLocalesDueno();
+}
+
+/** Lo que el dueño ya reportó y nadie le ha confirmado. Se muestra para que no lo
+ *  reporte dos veces y para que vea que está en manos de su encargado. */
+async function cargarPagosReportadosDueno() {
+  const slot = document.getElementById("dc-pagos-pend");
+  if (!slot) return;
+  let pend = [];
+  try { pend = await api("/api/dueno/pagos/reportados"); } catch { return; }
+  if (!pend.length) { slot.innerHTML = ""; return; }
+  slot.innerHTML = `<div class="card-sub" style="margin-top:8px;color:#FBBF24">
+      ⏳ Esperando confirmación:</div>` +
+    pend.map(p => `<div class="fila">
+        <div class="fila-izq">
+          <div class="fila-nombre">${esc(p.monto_fmt)}</div>
+          <div class="fila-detalle">${esc(p.medio_pago || "—")} · pagado el ${esc(p.fecha_pago || "—")}${
+            p.nota ? " · " + esc(p.nota) : ""}</div>
+        </div>
+        <span class="chip chip-ambar">PENDIENTE</span>
+      </div>`).join("");
 }
 
 async function cargarLocalesDueno() {
@@ -2342,10 +2375,11 @@ async function vistaSANotificaciones() {
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   const items = await api(rutaRol("notificaciones"));
   if (!items.length) { cont.innerHTML = '<div class="vacio">✅ No hay notificaciones pendientes.</div>'; return; }
-  const iconos = { eliminar_ticket: "🗑", reset_clave: "🔑" };
+  const iconos = { eliminar_ticket: "🗑", reset_clave: "🔑", pago_reportado: "💵" };
   const accionTxt = {
     eliminar_ticket: "Solicita ELIMINAR un ticket",
     reset_clave: "Solicita restablecer su contraseña",
+    pago_reportado: "Reporta que ya pagó",
   };
   cont.innerHTML = items.map(n => `
     <div class="card" data-sid="${n.id}">
@@ -2373,6 +2407,11 @@ async function vistaSANotificaciones() {
         etiquetaClave: "Tu contraseña de superadmin",
         texto: n.tipo === "eliminar_ticket"
           ? `¿ELIMINAR el ticket ${n.referencia}? No se puede deshacer.`
+          : n.tipo === "pago_reportado"
+          // Sin esta rama salía "¿Restablecer la contraseña de {…}?" con el
+          // contenido interno del reporte a la vista. Y acá se está aprobando
+          // plata: el texto tiene que decir exactamente qué se va a descontar.
+          ? `${n.detalle}\n\n¿Confirma que el dinero ya llegó? Se le descuenta de su deuda.`
           : `¿Restablecer la contraseña de ${n.referencia}?`,
       });
       if (!r.ok) return;
