@@ -16,7 +16,18 @@ a = Analysis(
     # El icono se incluye como dato porque el código lo carga con resource_path(...).
     datas=[('iconostabletrack.ico', '.')],
     # curl_cffi y requests se importan de forma dinámica (importlib) → hay que declararlos.
-    hiddenimports=['curl_cffi', 'curl_cffi.requests', 'requests'],
+    hiddenimports=[
+        'curl_cffi', 'curl_cffi.requests', 'requests',
+        # IMPRESION. Sin esto el .exe NO VE la impresora aunque Windows la tenga
+        # instalada, y falla EN SILENCIO: paso el 13 ago 2026 en el equipo de
+        # Danny — la Xprinter conectada, el programa sin verla y ni un mensaje.
+        # PyInstaller no los detecta solos porque se importan dentro de funciones.
+        'win32print', 'win32api', 'win32con', 'pywintypes',
+        # El respaldo ESC/POS por USB (escpos + pyusb) NO esta instalado, asi que
+        # no se lista: PyInstaller solo avisaria de un import que no existe. Si
+        # algun dia hace falta una impresora sin driver de Windows, hay que
+        # instalar esos dos paquetes y volver a agregarlos aca.
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

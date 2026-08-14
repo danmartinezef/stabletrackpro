@@ -7,7 +7,7 @@ cd /d "%~dp0"
 
 echo.
 echo == Instalando/actualizando PyInstaller (y dependencias HTTP) ==
-".venv\Scripts\python.exe" -m pip install --upgrade pyinstaller requests curl_cffi
+".venv\Scripts\python.exe" -m pip install --upgrade pyinstaller requests curl_cffi pywin32
 
 echo.
 echo == Compilando (esto tarda unos minutos) ==
