@@ -13377,7 +13377,16 @@ class DataManagerMixin:
         local = self._nombre_local_actual()
         L.append(C(("Local: " + local)[:self.ANCHO_TICKET] if local else "Todos los locales"))
         L.append("")
-        L.append(self._linea_cierre("Caja", str(self.usuario_actual.get("usuario", "-"))))
+        # El cierre es POR CAJA, así que tiene que decir de qué caja y de quién:
+        # sin eso no se le puede reclamar a nadie. Salía "Caja: -" porque buscaba
+        # una clave ("usuario") que la sesión del cajero no trae.
+        L.append(self._linea_cierre(
+            "Caja", str(self.usuario_actual.get("login")
+                        or self.usuario_actual.get("usuario") or "-")))
+        L.append(self._linea_cierre(
+            "Cajero", str(self.usuario_actual.get("nombre") or "-")))
+        L.append(self._linea_cierre(
+            "ID caja", f"{int(getattr(self, 'caja_num', 0) or 0):04d}"))
         L.append(self._linea_cierre("Emitido", ahora.strftime("%d/%m/%Y %H:%M:%S")))
         L.append(SEP)
 
