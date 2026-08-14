@@ -10649,7 +10649,7 @@ class UIManagerMixin:
             for _leg in _legs:
                 _nums = _leg.get("caballos_num") or (
                     [_leg.get("caballo_num")] if _leg.get("caballo_num") else [])
-                _txt = "  ".join(f"#{n}" for n in _nums) or "—"
+                _txt = "-".join(str(n) for n in _nums) or "—"
                 _lineas_jugada += _partir(_txt, f"C{_leg.get('carrera_num', '')}: ")
         elif ticket.get("caballos_por_puesto"):
             # EXÓTICAS (Exacta → Superfecta): EXACTAMENTE como se jugó, puesto por
@@ -10681,7 +10681,10 @@ class UIManagerMixin:
                     _nums = _cpp.get(_p) or []
                     if not _nums:
                         continue
-                    _txt = "  ".join(f"#{n}" for n in _nums)
+                    # Mismo formato que el box: "1-2-3". Antes las exóticas sin
+                    # box escribían "#1  #2  #3" y el box "1-2", o sea dos maneras
+                    # de decir lo mismo en el mismo ticket.
+                    _txt = "-".join(str(n) for n in _nums)
                     _lineas_jugada += _partir(_txt, f"{POS_LABELS_SHORT.get(int(_p), _p)}: ")
         else:
             _lineas_jugada = _partir(f"{ticket['tipo']}: {cab_nums}")
