@@ -12959,10 +12959,12 @@ class DataManagerMixin:
                   padx=16, pady=7, cursor="hand2",
                   command=self._exportar_log_pdf
                   ).pack(side="left", padx=(0, 6))
-        RoundedButton(f_btns, text="📊  CIERRE DE CAJA", font=self.f_normal_bold,
+        # CORTE DE LECTURA: lo que va del turno hasta ahora. No cierra nada, no
+        # pide clave y no archiva nada — es para mirar, no para contabilidad.
+        RoundedButton(f_btns, text="👁  CORTE DE LECTURA", font=self.f_normal_bold,
                   bg=COLOR_AMBAR, fg="white", app_bg=T["panel"],
                   padx=16, pady=7, cursor="hand2",
-                  command=self._exportar_cierre_caja_pdf
+                  command=self._corte_de_lectura
                   ).pack(side="left", padx=6)
         # El PDF es para archivar; ESTE es el que se usa para cuadrar la caja al
         # final del turno: sale por la ticketera y se cuenta el efectivo contra él.
@@ -13745,12 +13747,29 @@ class DataManagerMixin:
                              self.usuario_actual.get("nombre", ""),
                              esperado, contado, tickets=len(tickets), texto=final)
             dlg.destroy()
-            # 5) IMPRIMIR.
+
+            # 5) IMPRIMIR — y archivar el PDF en el equipo, SIEMPRE.
+            #    El cierre es el papel de contabilidad: si se pierde el tirillo o
+            #    se borra con el calor (el térmico se borra), tiene que quedar el
+            #    archivo. El corte de lectura NO se guarda: ese es solo para mirar.
+            try:
+                carpeta = os.path.join(_DIR, "Cierres")
+                os.makedirs(carpeta, exist_ok=True)
+                _loc = re.sub(r"[^\w]+", "_", self._nombre_local_actual() or "").strip("_")
+                _arch = ("cierre_" + (f"{_loc}_" if _loc else "")
+                         + f"{self.usuario_actual.get('login','')}_"
+                         + datetime.now().strftime("%Y-%m-%d_%H%M") + ".pdf")
+                self._exportar_cierre_caja_pdf(ruta=os.path.join(carpeta, _arch),
+                                               filtrados=tickets)
+            except Exception:
+                pass      # que falle el PDF no puede impedir el cierre
+
             try:
                 self._enviar_a_impresora(final)
-                self._mostrar_aviso("Cierre hecho y enviado a la impresora")
+                self._mostrar_aviso("Cierre hecho, archivado y enviado a la impresora")
             except Exception as e:
                 self._mostrar_aviso(f"Cierre guardado, pero no se pudo imprimir: {e}")
+
 
         f_btn = tk.Frame(pie, bg=T["app"]); f_btn.pack(fill="x", pady=(12, 0))
         RoundedButton(f_btn, text="CERRAR CAJA E IMPRIMIR", font=self.f_normal_bold,
@@ -13767,22 +13786,51 @@ class DataManagerMixin:
         dlg.bind("<Escape>", lambda e: dlg.destroy())
         e_cont.focus_set()
 
-    def _exportar_cierre_caja_pdf(self):
-        """Genera PDF profesional de cierre de caja con lista detallada de tickets."""
-        filtrados = self._tickets_filtrados()
+    # --- _corte_de_lectura ---
+    def _corte_de_lectura(self):
+        """Lo que va del turno hasta AHORA. No cierra nada.
+
+        Es el otro papel: se saca las veces que haga falta, no pide clave, no
+        guarda cuadre y no archiva PDF — sirve para que el cajero se controle a
+        media jornada o para que el encargado pase a mirar. Sale marcado PARCIAL
+        para que nadie lo confunda con el cierre de contabilidad.
+        """
+        tickets = self._tickets_filtrados()
+        if not tickets:
+            self._mostrar_aviso("No hay tickets todavía")
+            return
+        texto = self._texto_cierre_caja(tickets)
+        # La marca va PRIMERO y centrada, como el COPIA de los tickets.
+        texto = ("[C]* * *  P A R C I A L  * * *\n"
+                 "[C]No es el cierre de caja\n") + texto
+        try:
+            self._enviar_a_impresora(texto)
+            self._mostrar_aviso("Corte de lectura enviado a la impresora")
+        except Exception as e:
+            self._mostrar_aviso(f"No se pudo imprimir: {e}")
+
+    def _exportar_cierre_caja_pdf(self, ruta=None, filtrados=None):
+        """Genera PDF profesional de cierre de caja con lista detallada de tickets.
+
+        Con `ruta`, lo guarda ahi SIN preguntar: eso lo usa el cierre de caja, que
+        deja siempre su PDF archivado en el equipo. Sin `ruta`, pregunta donde
+        guardarlo, como hasta ahora."""
+        if filtrados is None:
+            filtrados = self._tickets_filtrados()
         if not filtrados:
             self._mostrar_aviso("No hay tickets para el cierre")
             return
 
-        from tkinter import filedialog
         local_nombre = self._nombre_local_actual()
         local_slug = re.sub(r"[^\w]+", "_", local_nombre).strip("_") if local_nombre else ""
         nombre = "cierre_" + (f"{local_slug}_" if local_slug else "") + f"{datetime.now().strftime('%Y-%m-%d')}.pdf"
-        ruta   = filedialog.asksaveasfilename(
-            defaultextension=".pdf",
-            filetypes=[("PDF", "*.pdf"), ("Todos los archivos", "*.*")],
-            initialfile=nombre,
-            title="Guardar Cierre de Caja (PDF)")
+        if not ruta:
+            from tkinter import filedialog
+            ruta = filedialog.asksaveasfilename(
+                defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf"), ("Todos los archivos", "*.*")],
+                initialfile=nombre,
+                title="Guardar Cierre de Caja (PDF)")
         if not ruta:
             return
 
