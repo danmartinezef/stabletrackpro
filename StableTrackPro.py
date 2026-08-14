@@ -1745,7 +1745,14 @@ def init_db():
                 contado       REAL NOT NULL, -- lo que el cajero contó
                 diferencia    REAL NOT NULL, -- contado - esperado
                 tickets       INTEGER,       -- cuántos tickets entraron en el cierre
-                nota          TEXT           -- lo que el cajero quiera explicar
+                nota          TEXT,          -- lo que el cajero quiera explicar
+                -- EL TEXTO EXACTO que se imprimió. Se guarda tal cual para poder
+                -- reimprimirlo idéntico: si se recalculara, un ticket cobrado
+                -- después cambiaría los números y el papel reimpreso no
+                -- coincidiría con el original. Para contabilidad eso no sirve.
+                texto         TEXT,
+                impresiones   INTEGER DEFAULT 0,   -- cuántas veces se sacó en papel
+                automatico    INTEGER DEFAULT 0    -- cerrado solo por inactividad
             )""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_cuadres_cliente "
                      "ON cuadres_caja (cliente_id, fecha)")
@@ -3783,7 +3790,7 @@ def puede_cerrar_descuadrado(cliente_id) -> bool:
 
 
 def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
-                     esperado, contado, tickets=0, nota=""):
+                     esperado, contado, tickets=0, nota="", texto="", automatico=False):
     """Guarda el cuadre de una caja. Devuelve (diferencia, dentro_de_tolerancia).
 
     `esperado` es lo que el sistema calculó y NO se toca nunca: si se ajustara
@@ -3799,11 +3806,13 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute(
             "INSERT INTO cuadres_caja (cliente_id, local_id, caja_id, caja_num, "
-            "cajero_nombre, fecha, esperado, contado, diferencia, tickets, nota) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "cajero_nombre, fecha, esperado, contado, diferencia, tickets, nota, "
+            "texto, automatico) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (cliente_id, local_id, caja_id, caja_num, cajero_nombre,
              datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-             esperado, contado, dif, int(tickets or 0), (nota or "")[:300]))
+             esperado, contado, dif, int(tickets or 0), (nota or "")[:300],
+             texto or "", 1 if automatico else 0))
         conn.commit(); conn.close()
     except Exception:
         pass
@@ -3826,6 +3835,73 @@ def listar_cuadres(cliente_id, local_id=None, limite=200):
                 "ORDER BY fecha DESC LIMIT ?", (cliente_id, limite)).fetchall()
         conn.close()
         return [dict(f) for f in filas]
+    except Exception:
+        return []
+
+
+def texto_para_reimprimir(cuadre_id):
+    """El texto EXACTO de un cierre ya hecho, listo para volver a sacarlo en papel.
+
+    Devuelve (texto, veces_impreso_antes). Sale tal cual se imprimió la primera
+    vez —no se recalcula— porque un cierre reimpreso tiene que coincidir con el
+    original: si un ticket se cobró después, los números de hoy ya no son los de
+    aquel momento, y para contabilidad eso no vale.
+
+    A partir de la segunda vez va marcado COPIA, igual que los tickets.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        r = conn.execute("SELECT texto, impresiones FROM cuadres_caja WHERE id=?",
+                         (cuadre_id,)).fetchone()
+        if not r or not (r["texto"] or "").strip():
+            conn.close()
+            return "", 0
+        veces = int(r["impresiones"] or 0)
+        conn.execute("UPDATE cuadres_caja SET impresiones=? WHERE id=?",
+                     (veces + 1, cuadre_id))
+        conn.commit(); conn.close()
+        texto = r["texto"]
+        if veces >= 1:
+            # Ya se imprimió antes: este papel es una copia y tiene que decirlo,
+            # para que no circulen dos cierres que parezcan dos cuadres distintos.
+            texto = "[C]COPIA\n" + texto
+        return texto, veces
+    except Exception:
+        return "", 0
+
+
+def cierre_por_inactividad(cliente_id, horas=2):
+    """Cajas que llevan `horas` sin emitir un ticket y siguen sin cerrar.
+
+    Danny: el cierre se hace solo tras dos horas sin actividad. Así ninguna caja
+    queda abierta para siempre porque el cajero se fue sin cerrar, y el cierre
+    automático queda MARCADO como tal —sin conteo— en vez de mezclarse con el
+    turno de otro.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        # Último ticket y último cierre de cada caja.
+        filas = conn.execute(
+            "SELECT caja_id, local_id, MAX(fecha) ult FROM tickets "
+            "WHERE cliente_id=? GROUP BY caja_id, local_id", (cliente_id,)).fetchall()
+        pendientes = []
+        for f in filas:
+            if not f["ult"]:
+                continue
+            ultimo_cierre = conn.execute(
+                "SELECT MAX(fecha) f FROM cuadres_caja WHERE cliente_id=? AND caja_id=?",
+                (cliente_id, f["caja_id"])).fetchone()["f"]
+            if ultimo_cierre and ultimo_cierre >= f["ult"]:
+                continue          # ya se cerró después del último ticket
+            try:
+                t = datetime.strptime(f["ult"][:19], "%Y-%m-%d %H:%M:%S")
+            except Exception:
+                continue
+            if (datetime.now() - t).total_seconds() >= horas * 3600:
+                pendientes.append({"caja_id": f["caja_id"], "local_id": f["local_id"],
+                                   "ultimo_ticket": f["ult"]})
+        conn.close()
+        return pendientes
     except Exception:
         return []
 
