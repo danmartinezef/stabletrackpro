@@ -10537,7 +10537,18 @@ class UIManagerMixin:
         papel otra vez. Va marcado como COPIA para que no se pueda confundir con el
         original ni cobrarse dos veces.
         """
-        sede = self.config_app.get("sede", "Sede Principal").upper()
+        # El nombre del NEGOCIO, que es como lo conoce el apostador. Antes salía la
+        # "sede" de la configuración —que acá decía "Majestic"— en vez del nombre
+        # real del cliente, "Grupo Majestic". Si por lo que sea no se puede leer,
+        # cae a la sede como antes.
+        sede = ""
+        try:
+            _cli = next((c for c in listar_clientes()
+                         if c["id"] == getattr(self, "cliente_id", None)), None)
+            sede = (_cli or {}).get("nombre_negocio") or ""
+        except Exception:
+            sede = ""
+        sede = (sede or self.config_app.get("sede", "Sede Principal")).upper()
 
         caballos = ticket.get("caballos", [])
         cab_txt  = "  ".join(f"#{c['num']} {c['nombre']}" for c in caballos) if caballos else "—"
