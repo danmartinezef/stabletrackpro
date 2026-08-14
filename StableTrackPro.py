@@ -10639,6 +10639,25 @@ class UIManagerMixin:
                     [_leg.get("caballo_num")] if _leg.get("caballo_num") else [])
                 _txt = "  ".join(f"#{n}" for n in _nums) or "—"
                 _lineas_jugada += _partir(_txt, f"C{_leg.get('carrera_num', '')}: ")
+        elif ticket.get("caballos_por_puesto"):
+            # EXÓTICAS (Exacta → Superfecta): EXACTAMENTE como se jugó, puesto por
+            # puesto. Antes salía una lista plana con todos los caballos juntos, y
+            # así el papel no decía en qué orden se habían puesto — que es
+            # justamente lo que decide si el ticket gana o no.
+            _cpp = ticket["caballos_por_puesto"]
+            _lineas_jugada.append(f"[B]{ticket['tipo']}")
+            _box = _cpp.get("box") or []
+            if _box:
+                # En BOX el orden no importa: valen todas las combinaciones.
+                _txt = "  ".join(f"#{n}" for n in _box)
+                _lineas_jugada += _partir(_txt, "BOX: ")
+            else:
+                for _p in sorted(k for k in _cpp if str(k).isdigit()):
+                    _nums = _cpp.get(_p) or []
+                    if not _nums:
+                        continue
+                    _txt = "  ".join(f"#{n}" for n in _nums)
+                    _lineas_jugada += _partir(_txt, f"{POS_LABELS_SHORT.get(int(_p), _p)}: ")
         else:
             _lineas_jugada = _partir(f"{ticket['tipo']}: {cab_nums}")
 
