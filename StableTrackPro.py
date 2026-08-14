@@ -6070,6 +6070,48 @@ def _tvg_odds_val_str(od):
         return None, ""
 
 
+def _cargar_cartelera():
+    """La jornada, pidiéndosela primero al SERVIDOR CENTRAL.
+
+    Devuelve lo mismo que `_cargar_desde_tvg()`: (hipodromos, estado). Si no hay
+    servidor configurado, o no contesta, o contesta mal, cae a TVG — o sea que en
+    el peor caso se comporta EXACTAMENTE como antes.
+
+    Por qué: hoy cada caja sale por su cuenta a preguntarle lo mismo a TVG (4,6 s
+    al abrir; con cinco cajas, cinco consultas idénticas) y encima cada una vuelve
+    a calcular el estado de cada carrera. El servidor ya lo resuelve una sola vez
+    para todas y contesta en ~84 ms.
+
+    Se configura con `servidor_central` (ej. "http://192.168.1.50:8100"). Vacío =
+    apagado, que es como viene: esto no cambia nada hasta que alguien lo prenda.
+    """
+    try:
+        cfg = _cargar_config()
+        url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+        if not url:
+            return _cargar_desde_tvg()
+        token = (cfg.get("servidor_central_token") or "").strip()
+        import urllib.request
+        pedido = urllib.request.Request(f"{url}/api/cartelera")
+        if token:
+            pedido.add_header("Authorization", "Bearer " + token)
+        with urllib.request.urlopen(pedido, timeout=6) as r:
+            datos = json.loads(r.read().decode("utf-8"))
+        hips = datos.get("hipodromos") or []
+        if not hips:
+            return _cargar_desde_tvg()
+        # El estado ya viene RESUELTO: se guarda en la carrera para que
+        # `estado_carrera` lo use tal cual y nadie lo recalcule.
+        for h in hips:
+            for c in h.get("carreras", []):
+                c["_estado_servidor"] = c.get("estado")
+        return hips, "ok"
+    except Exception:
+        # Cualquier problema —servidor caído, red, respuesta rara— y se sigue como
+        # siempre. Que el servidor falle no puede dejar a la caja sin jornada.
+        return _cargar_desde_tvg()
+
+
 def _cargar_desde_tvg():
     """Arma HIPODROMOS del día LEYENDO DIRECTO DE TVG (todas las pistas del feed,
     incluidas las internacionales). Las horas salen del postTime UTC de TVG
@@ -10374,7 +10416,7 @@ class UIManagerMixin:
 
         # 2. Hipodromos y carreras EN VIVO desde TVG
         def _recargar_bg():
-            hips, estado = _cargar_desde_tvg()
+            hips, estado = _cargar_cartelera()
             if hips:
                 def _aplicar():
                     self._aplicar_hipodromos(hips, datos_reales=True)
@@ -10404,7 +10446,7 @@ class UIManagerMixin:
         así que es seguro correrlo en vivo. Respeta los hipódromos permitidos."""
         def _bg():
             try:
-                hips, _ = _cargar_desde_tvg()
+                hips, _ = _cargar_cartelera()
             except Exception:
                 hips = None
             if not hips:
@@ -13449,7 +13491,7 @@ class NetworkManagerMixin:
             # ── FUENTE ÚNICA: TVG en vivo ────────────────────────────────────────
             # Arma TODO el programa (todas las pistas del feed, horas correctas desde
             # el postTime UTC) directo de TVG. El poll de 8-12s lo mantiene en vivo.
-            hips_tvg, _estado_tvg = _cargar_desde_tvg()
+            hips_tvg, _estado_tvg = _cargar_cartelera()
             if hips_tvg:
                 n = sum(len(h["carreras"]) for h in hips_tvg)
                 def _aplicar_tvg():
@@ -13505,7 +13547,7 @@ class NetworkManagerMixin:
         db_carrera_id ahora que la DB ya está poblada. No se repite: el
         cronograma ya está completo y el poll en vivo hace el resto."""
         def _bg():
-            hips, _ = _cargar_desde_tvg()
+            hips, _ = _cargar_cartelera()
             if hips:
                 self.root.after(0, lambda: self._aplicar_hipodromos(hips, datos_reales=True))
         threading.Thread(target=_bg, daemon=True).start()
@@ -16691,7 +16733,7 @@ class DueñoApp:
     def _conectar_dueno_bg(self):
         def _bg():
             try:
-                hips, estado = _cargar_desde_tvg()
+                hips, estado = _cargar_cartelera()
                 if hips:
                     def _upd():
                         global HIPODROMOS, _api_estado
