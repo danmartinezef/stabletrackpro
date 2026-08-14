@@ -1591,7 +1591,9 @@ async function vistaSAClientes() {
       <div class="fila" data-cid="${c.id}" style="cursor:pointer">
         <div class="fila-izq">
           <div class="fila-nombre">🏇 ${c.nombre_negocio || c.usuario}</div>
-          <div class="fila-detalle">${pct(c.porcentaje)}% · deuda ${c.deuda_fmt}</div>
+          <div class="fila-detalle">${pct(c.porcentaje)}% · ${c.saldo_favor > 0
+            ? `<span style="color:#4ADE80">a favor ${esc(c.saldo_favor_fmt)}</span>`
+            : `deuda ${c.deuda_fmt}`}</div>
         </div>
         ${c.habilitado ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-rojo">INACTIVO</span>'}
       </div>`;
@@ -1865,6 +1867,8 @@ async function abrirDetalleCliente(cid, alTerminar) {
           c.porcentaje > PCT_STABLETRACK
             ? ` · vendedor ${pct(c.porcentaje - PCT_STABLETRACK)}%` : ""}</div>
       <div class="card-sub">Deuda actual: <b>${c.deuda_fmt}</b></div>
+      ${c.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
+        Saldo a favor: <b>${esc(c.saldo_favor_fmt)}</b> · se descuenta del próximo cobro</div>` : ""}
       <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>
       <div class="acciones-ticket">
         <button class="btn btn-verde" id="cli-editar">✏️ Editar datos</button>
@@ -2476,7 +2480,9 @@ async function vistaSAPagos() {
     <div class="buscador">
       <input type="text" id="pg-buscar" placeholder="Cliente, vendedor o admin…">
     </div>
+    <button class="btn" id="pg-global" style="margin-bottom:10px">📊 Historial global (por cliente)</button>
     <div id="pg-lista"><div class="cargando">Cargando…</div></div>`;
+  document.getElementById("pg-global").addEventListener("click", vistaHistorialGlobal);
 
   async function cargar() {
     const q = new URLSearchParams();
@@ -2671,7 +2677,10 @@ async function vistaAdminCartera() {
   // preguntar qué, porque ya solo hay una respuesta posible.
   const clis = (r.clientes || []).map(c =>
     `<div class="fila" data-cid="${c.id}" style="cursor:pointer"><span>🏇 ${c.nombre}</span>` +
-    `<span style="color:${c.deuda > 0 ? '#FCA5A5' : '#4ADE80'}">debe ${c.deuda_fmt} ›</span></div>`
+    // Con saldo a favor decía "debe $0", indistinguible de uno al día.
+    (c.saldo_favor > 0
+      ? `<span style="color:#4ADE80">a favor ${esc(c.saldo_favor_fmt)} ›</span></div>`
+      : `<span style="color:${c.deuda > 0 ? '#FCA5A5' : '#4ADE80'}">debe ${c.deuda_fmt} ›</span></div>`)
   ).join("") || `<div class="vacio">Tu cartera está vacía por ahora.</div>`;
   cont.innerHTML = `
     <button class="btn btn-verde" id="adm-agregar" style="margin-bottom:10px">➕ Agregar cliente</button>
@@ -2762,6 +2771,7 @@ async function vistaAdminPagos() {
       <button class="btn btn-verde" id="ap-declarar" style="margin-top:6px">Reportar pago</button>
       <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que el Superadmin lo confirme.</div>
     </div>
+    <button class="btn" id="ap-global" style="margin:4px 0 10px">📊 Historial global (por cliente)</button>
     <div class="card">
       <div class="card-titulo">Historial de mis pagos al Superadmin</div>
       <div id="ap-mispagos"><div class="cargando">Cargando…</div></div>
@@ -2775,6 +2785,7 @@ async function vistaAdminPagos() {
     </div>
     ${campoHtml("ap-nota", "Nota (opcional)")}`;
 
+  document.getElementById("ap-global").addEventListener("click", vistaHistorialGlobal);
   document.getElementById("ap-declarar").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
     const monto = Number(v("ap-monto") || 0);
@@ -2806,6 +2817,60 @@ async function vistaAdminPagos() {
         ${chip[x.estado] || ""}
       </div>`).join("");
   }
+}
+
+// ── Historial global de cobros (Admin y Superadmin) ─────────────────────────
+// Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó. Es
+// control: NO va pago por pago —para eso está la lista de "Historial de pagos"—.
+async function vistaHistorialGlobal() {
+  setTitulo("Historial global", "Lo que lleva pagado cada cliente");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = '<div class="cargando">Cargando…</div>';
+  let h;
+  try { h = await api(rutaRol("historial_cobros")); }
+  catch (err) { mostrarError(err.message); return; }
+
+  // Las tres cifras NO son la misma y por eso van con su nombre completo: una es
+  // lo que ya entró, otra lo que le toca a uno de todo lo generado (haya entrado
+  // o no), y otra lo que falta por cobrar.
+  const filas = (h.filas || []).map(f => {
+    const estado = f.saldo_favor > 0
+      ? `<span style="color:#4ADE80">a favor ${esc(f.saldo_favor_fmt)}</span>`
+      : (f.debe > 0 ? `<span style="color:#FCA5A5">debe ${esc(f.debe_fmt)}</span>`
+                    : `<span style="color:#4ADE80">al día</span>`);
+    return `<div class="fila" style="flex-direction:column; align-items:stretch; gap:2px">
+      <div style="display:flex; justify-content:space-between">
+        <div class="fila-nombre">${esc(f.nombre)}</div>
+        <div class="fila-monto">${esc(f.total_pagado_fmt)}</div>
+      </div>
+      <div class="fila-detalle">${esc((f.locales || []).join(", ") || "sin locales")}</div>
+      <div class="fila-detalle">${f.n_pagos} pago(s)${
+        f.ultimo_pago ? " · último " + esc(f.ultimo_pago) : ""} · ${estado}</div>
+    </div>`;
+  }).join("") || '<div class="vacio">Todavía no hay cobros registrados.</div>';
+
+  cont.innerHTML = `
+    <div class="kpi-grid">
+      <div class="card"><div class="card-titulo">Total cobrado a los clientes</div>
+        <div class="card-valor" style="color:#4ADE80">${esc(h.total_pagado_fmt)}</div></div>
+      <div class="card"><div class="card-titulo">Tu parte de todo lo generado</div>
+        <div class="card-valor">${esc(h.mi_parte_fmt)}</div></div>
+    </div>
+    <div class="card">
+      <div class="card-sub">${h.n_clientes} cliente(s) · ${h.n_pagos} pago(s) recibido(s)</div>
+      <div class="card-sub">Todavía por cobrar: <b>${esc(h.por_cobrar_fmt)}</b></div>
+      ${h.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
+        Saldos a favor de clientes: <b>${esc(h.saldo_favor_fmt)}</b></div>` : ""}
+    </div>
+    <button class="btn btn-secundario" id="hg-pdf" style="margin:4px 0 10px">📥 Descargar en PDF</button>
+    <div class="card"><div class="card-titulo">Por cliente</div>${filas}</div>`;
+
+  document.getElementById("hg-pdf").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try { await descargarArchivo(rutaRol("historial_cobros.pdf"), "historial_cobros.pdf"); }
+    catch (err) { mostrarError(err.message); }
+    e.target.disabled = false;
+  });
 }
 
 const RENDER = {

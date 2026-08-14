@@ -1735,6 +1735,8 @@ def sa_clientes(u: dict = Depends(solo_superadmin)):
             "dia_cobro": c.get("dia_cobro", -1),
             "dia_cobro_txt": core.nombre_dia_cobro(c.get("dia_cobro", -1)),
             "deuda_fmt": _fmt(core.calcular_deuda_cliente(c["id"])),
+            "saldo_favor": core.saldo_a_favor_cliente(c["id"]),
+            "saldo_favor_fmt": _fmt(core.saldo_a_favor_cliente(c["id"])),
             # La cadena: de quién es y bajo qué Admin cuenta.
             "encargado": quien,
             "encargado_tipo": tipo,
@@ -1870,6 +1872,10 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
               "num_locales", "num_cajas", "dia_cobro")
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
+    # Si pago de mas, el sobrante le queda para el proximo cobro. Sin esto la
+    # ficha decia "deuda $0" igual que un cliente al dia.
+    out["saldo_favor"] = core.saldo_a_favor_cliente(cid)
+    out["saldo_favor_fmt"] = _fmt(out["saldo_favor"])
     # Se CUENTA, no se lee de la columna: el dato guardado se escribía a mano y se
     # quedaba viejo en cuanto se agregaba o quitaba un local.
     out["num_locales"] = len(core.listar_locales(cid))
@@ -2536,12 +2542,17 @@ def admin_cartera(u: dict = Depends(solo_admin)):
     vend_out = []
     cli_out = []
     for c in sorted(clientes, key=lambda x: (x.get("nombre_negocio") or x.get("usuario") or "").lower()):
-        try: deuda = core.calcular_deuda_cliente(c["id"])
-        except Exception: deuda = 0
+        try:
+            deuda = core.calcular_deuda_cliente(c["id"])
+            favor = core.saldo_a_favor_cliente(c["id"])
+        except Exception:
+            deuda = favor = 0
         cli_out.append({
             "id": c["id"],
             "nombre": c.get("nombre_negocio") or c.get("usuario") or "—",
             "deuda": deuda, "deuda_fmt": _fmt(deuda),
+            # Con plata adelantada la fila decía "debe $0", igual que uno al día.
+            "saldo_favor": favor, "saldo_favor_fmt": _fmt(favor),
         })
     return {"vendedores": vend_out, "clientes": cli_out}
 
@@ -2663,6 +2674,10 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
               "num_cajas", "dia_cobro")
     out = {k: cli.get(k) for k in campos}
     out["deuda_fmt"] = _fmt(core.calcular_deuda_cliente(cid))
+    # Si pago de mas, el sobrante le queda para el proximo cobro. Sin esto la
+    # ficha decia "deuda $0" igual que un cliente al dia.
+    out["saldo_favor"] = core.saldo_a_favor_cliente(cid)
+    out["saldo_favor_fmt"] = _fmt(out["saldo_favor"])
     out["num_locales"] = len(core.listar_locales(cid))   # contado, no escrito a mano
     out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
     # Para un ADMIN: solo si todavía no lo pactó.
@@ -3014,6 +3029,64 @@ def sa_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_superadmin)):
 def admin_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_admin)):
     _cliente_en_cartera_admin(u["admin_id"], cid)
     return _pdf_cierre_de_cliente(cid, dia)
+
+
+# ── Historial global de cobros (Admin y Superadmin) ───────────────────────────
+# Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó, más un
+# total global. Es control: NO va pago por pago —para eso está /api/*/pagos—.
+
+def _historial_de(rol: str, actor_id=None) -> tuple:
+    """El historial acotado al que mira, y con qué nombre firmarlo.
+
+    El rol lo pone cada endpoint, que ya sabe a quién dejó entrar: leerlo del dict
+    de sesión sería fiarse de un campo que no todas las dependencias ponen.
+    """
+    if rol == "admin":
+        datos = core.historial_global_cobros("admin", actor_id)
+        quien = f"Admin: {core._nombre_vendedor(actor_id)}"
+    else:
+        datos = core.historial_global_cobros("superadmin", None)
+        quien = "Superadmin"
+    # Las cifras se formatean ACÁ y no en el teléfono, para que el escritorio y el
+    # móvil muestren el dinero exactamente igual: `formato_monto` es el único que
+    # sabe hacerlo. Duplicar esa cuenta en JavaScript era garantía de que un día
+    # se separaran.
+    for k in ("total_pagado", "por_cobrar", "saldo_favor", "mi_parte"):
+        datos[k + "_fmt"] = _fmt(datos[k])
+    for f in datos["filas"]:
+        for k in ("total_pagado", "debe", "saldo_favor"):
+            f[k + "_fmt"] = _fmt(f[k])
+    return datos, quien
+
+
+def _historial_pdf(rol: str, actor_id=None) -> Response:
+    datos, quien = _historial_de(rol, actor_id)
+    contenido = core.generar_pdf_historial_cobros(datos, quien=quien)
+    if not contenido:
+        raise HTTPException(500, "No se pudo generar el PDF.")
+    nombre = f"historial_cobros_{datetime.now():%Y-%m-%d}.pdf"
+    return Response(content=contenido, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+@app.get("/api/superadmin/historial_cobros")
+def sa_historial_cobros(u: dict = Depends(solo_superadmin)):
+    return _historial_de("superadmin")[0]
+
+
+@app.get("/api/superadmin/historial_cobros.pdf")
+def sa_historial_cobros_pdf(u: dict = Depends(solo_superadmin)):
+    return _historial_pdf("superadmin")
+
+
+@app.get("/api/admin/historial_cobros")
+def admin_historial_cobros(u: dict = Depends(solo_admin)):
+    return _historial_de("admin", u["admin_id"])[0]
+
+
+@app.get("/api/admin/historial_cobros.pdf")
+def admin_historial_cobros_pdf(u: dict = Depends(solo_admin)):
+    return _historial_pdf("admin", u["admin_id"])
 
 
 # ── Conectar Telegram ─────────────────────────────────────────────────────────

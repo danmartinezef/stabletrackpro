@@ -263,9 +263,11 @@ def _cargar_config():
     # esos. Override por cajero en "hipodromos_por_cajero" = {caja_id: [códigos]}.
     cfg.setdefault("hipodromos_permitidos", None)
     cfg.setdefault("hipodromos_por_cajero", {})
-    # Moneda del sistema (COP/CLP/USD/EUR/VES) e incentivo al jugador (monto extra
-    # a pagar por cada 'unidad' apostada — 1000 en pesos, 1 en dólar/euro/bolívar).
-    cfg.setdefault("moneda",    "COP")
+    # Incentivo al jugador: monto extra a pagar por cada 'unidad' apostada (1000).
+    #
+    # Acá había también un `cfg["moneda"]`. Se quitó porque NO lo leía nadie: la
+    # moneda es fija por build (`MONEDA_BUILD`), y dejar la llave en el archivo de
+    # configuración invitaba a cambiarla ahí esperando que hiciera algo.
     cfg.setdefault("incentivo", 0)
     # Plazo máximo (en HORAS) que tiene el apostador para cobrar un ticket ganador.
     # Por defecto 24 horas desde la emisión. Pasado ese plazo el ticket vence.
@@ -4616,6 +4618,9 @@ def desglose_cliente(cliente_id, cli=None):
         "generado_vendedor": apostado * pct_vend / 100.0,      # el margen del vendedor
         "cobrado": cobrado,
         "debe": max(0.0, generado - cobrado),
+        # Las dos caras del mismo balance: si pagó de más, el sobrante le queda
+        # para el próximo cobro (ver `saldo_a_favor_cliente`).
+        "saldo_favor": max(0.0, cobrado - generado),
     }
 
 
@@ -5093,6 +5098,11 @@ def avisar_cobros_manana():
         propio = " (cliente directo tuyo)" if tipo == "superadmin" else ""
         cuerpo = [f"📅 Mañana ({dia}) toca cobrarle a {d['nombre']}{propio}.",
                   f"Te debe {formato_monto(d['debe'])}."]
+        # Sin esto, un cliente con plata adelantada salía como "Te debe $0" a
+        # secas y se le iba a cobrar igual.
+        if d.get("saldo_favor"):
+            cuerpo.append(f"Ojo: tiene {formato_monto(d['saldo_favor'])} A FAVOR "
+                          f"de un pago anterior.")
         if d["pct_vendedor"] > 0:
             cuerpo.append(f"De eso, {formato_monto(d['generado_stabletrack'])} "
                           f"hay que entregarlos y {formato_monto(d['generado_vendedor'])} "
@@ -20121,6 +20131,95 @@ class SuperAdminApp:
                     _w.configure(cursor="hand2")
                     _w.bind("<Button-1>", lambda e, c=cmd: c())
 
+    def _ventana_historial_global(self):
+        """Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó.
+
+        Es control, no contabilidad: NO va pago por pago (para eso está la lista de
+        movimientos de «Pagos»), sino el acumulado por cliente y un total global.
+        Se puede bajar en PDF. Acotado a la cartera del que mira.
+        """
+        from tkinter import ttk, filedialog, messagebox
+        rol = "admin" if self.es_admin else "superadmin"
+        datos = historial_global_cobros(rol, self.actor_id)
+        quien = (f"Admin: {_nombre_vendedor(self.actor_id)}" if self.es_admin
+                 else "Superadmin")
+
+        win = tk.Toplevel(self.root); win.title("Historial global de cobros")
+        win.configure(bg="#0F172A"); win.geometry("900x620"); win.grab_set()
+        _maximizar_ventana(win)
+        tk.Label(win, text="📊 Historial global de cobros", bg="#7C3AED", fg="white",
+                 font=self.f_tit, pady=10).pack(fill="x")
+        tk.Label(win, text=quien, bg="#0F172A", fg="#94A3B8",
+                 font=self.f_norm).pack(fill="x", padx=16, pady=(8, 0))
+
+        # Las tres cifras NO son lo mismo y se dicen por separado a propósito: una
+        # es lo que ya entró, otra lo que le toca a uno de todo lo generado (haya
+        # entrado o no), y otra lo que falta por cobrar.
+        kpis = tk.Frame(win, bg="#0F172A"); kpis.pack(fill="x", padx=16, pady=(6, 4))
+        for _tit, _val, _col in (
+                ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), "#4ADE80"),
+                ("Tu parte de todo lo generado", formato_monto(datos["mi_parte"]), "#93C5FD"),
+                ("Todavía por cobrar", formato_monto(datos["por_cobrar"]), "#FBBF24")):
+            _c = tk.Frame(kpis, bg="#1E293B"); _c.pack(side="left", expand=True, fill="x", padx=4)
+            tk.Label(_c, text=_tit, bg="#1E293B", fg="#94A3B8",
+                     font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=(8, 0))
+            tk.Label(_c, text=_val, bg="#1E293B", fg=_col,
+                     font=self.f_sub).pack(anchor="w", padx=10, pady=(0, 8))
+        tk.Label(win, text=f"{datos['n_clientes']} cliente(s)  ·  {datos['n_pagos']} pago(s) recibido(s)"
+                          + (f"  ·  {formato_monto(datos['saldo_favor'])} en saldos a favor"
+                             if datos["saldo_favor"] else ""),
+                 bg="#0F172A", fg="#CBD5E1", font=self.f_norm).pack(fill="x", padx=16, pady=(2, 6))
+
+        cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=14, pady=(0, 6))
+        cols = ("cliente", "locales", "pagos", "total", "estado")
+        tree = ttk.Treeview(cont, columns=cols, show="headings")
+        for _c, _h, _a in (("cliente", "CLIENTE", "w"), ("locales", "LOCALES", "w"),
+                           ("pagos", "PAGOS", "center"), ("total", "TOTAL PAGADO", "center"),
+                           ("estado", "ESTADO", "w")):
+            tree.heading(_c, text=_h, anchor=_a)
+            tree.column(_c, anchor=_a)
+        sb = tk.Scrollbar(cont, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
+        tree.pack(side="left", fill="both", expand=True)
+        tree.tag_configure("favor", background="#DCFCE7", foreground="#064E3B")
+        tree.tag_configure("debe", background="#FEF3C7", foreground="#78350F")
+        for f in datos["filas"]:
+            if f["saldo_favor"]:
+                estado, tag = f"a favor {formato_monto(f['saldo_favor'])}", "favor"
+            elif f["debe"]:
+                estado, tag = f"debe {formato_monto(f['debe'])}", "debe"
+            else:
+                estado, tag = "al día", ""
+            tree.insert("", "end", values=(
+                f["nombre"], ", ".join(f["locales"]) or "sin locales",
+                f["n_pagos"], formato_monto(f["total_pagado"]), estado), tags=(tag,))
+        # Regla de Danny: ningún historial lleva barra horizontal.
+        repartir_columnas(tree, {"cliente": 3, "locales": 3, "pagos": 1,
+                                 "total": 2, "estado": 2},
+                          minimos={"pagos": 60, "total": 110})
+
+        def _pdf():
+            ruta = filedialog.asksaveasfilename(
+                defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf"), ("Todos los archivos", "*.*")],
+                initialfile=f"historial_cobros_{datetime.now():%Y-%m-%d}.pdf",
+                title="Guardar historial global (PDF)", parent=win)
+            if not ruta:
+                return
+            try:
+                generar_pdf_historial_cobros(datos, quien=quien, ruta=ruta)
+            except Exception as e:
+                messagebox.showerror("PDF", f"No se pudo generar: {e}", parent=win); return
+            messagebox.showinfo("PDF", f"Guardado en:\n\n{ruta}", parent=win)
+
+        pie = tk.Frame(win, bg="#0F172A"); pie.pack(fill="x", padx=12, pady=(0, 12))
+        RoundedButton(pie, text="Cerrar", bg=COLOR_AZUL, fg="white", app_bg="#0F172A",
+                  font=self.f_sub, padx=16, pady=8, cursor="hand2",
+                  command=win.destroy).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        RoundedButton(pie, text="📄 Descargar en PDF", bg="#7C3AED", fg="white",
+                  app_bg="#0F172A", font=self.f_sub, padx=16, pady=8, cursor="hand2",
+                  command=_pdf).pack(side="left", expand=True, fill="x", padx=(6, 0))
+
     def _ventana_pagos(self):
         """TODO el dinero en UN panel: reportar cobros de clientes (entrante), CONFIRMAR
         los pagos que te reportan vendedores/admins, y —si eres Admin— reportar tu pago
@@ -20145,6 +20244,11 @@ class SuperAdminApp:
                       app_bg="#0F172A", padx=14, pady=7, cursor="hand2", font=("Segoe UI", 9, "bold"),
                       command=lambda: self._declarar_pago_superadmin(
                           cuenta_de("admin", self.actor_id)["debo"], _recargar)).pack(side="left")
+        # La mirada de arriba: cada cliente con lo que lleva pagado, sin ir pago por
+        # pago. La lista de acá abajo es el movimiento; esto es el acumulado.
+        RoundedButton(btns, text="📊 Historial global", bg="#7C3AED", fg="white",
+                  app_bg="#0F172A", padx=14, pady=7, cursor="hand2", font=("Segoe UI", 9, "bold"),
+                  command=self._ventana_historial_global).pack(side="right")
 
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
@@ -22144,8 +22248,13 @@ class SuperAdminApp:
                      anchor="w").pack(fill="x", padx=12, pady=(1, 0))
             _nums = (f"% {d['pct_total']:.2f}      apostado {formato_monto(d['apostado'])}      "
                      f"por cobrar {formato_monto(d['debe'])}")
-            tk.Label(card, text=_nums, bg=_cbg, fg="#FBBF24", font=self.f_mono,
-                     anchor="w").pack(fill="x", padx=12, pady=(2, 9))
+            # Un cliente con saldo a favor mostraba "por cobrar $0" a secas, igual
+            # que uno al día: no se veía que tenía plata adelantada.
+            if d.get("saldo_favor"):
+                _nums += f"      a favor {formato_monto(d['saldo_favor'])}"
+            tk.Label(card, text=_nums, bg=_cbg,
+                     fg=("#4ADE80" if d.get("saldo_favor") else "#FBBF24"),
+                     font=self.f_mono, anchor="w").pack(fill="x", padx=12, pady=(2, 9))
 
     def _ventana_salud_conexion(self):
         """Estado en vivo de las fuentes de datos (TVG/TwinSpires/Stake/daemon de
@@ -22965,6 +23074,116 @@ def generar_pdf_cierre(tickets, dia, ruta=None, titulo="CIERRE DE CAJA", resumen
         return None
     return p.bytes() if hasattr(p, "bytes") else None
 
+
+
+def historial_global_cobros(rol="superadmin", actor_id=None):
+    """Cuánto ha PAGADO cada cliente en total. Para control, no para contabilidad.
+
+    Danny lo pidió así: NO va pago por pago, sino el acumulado de cada cliente con
+    sus locales y cuántas veces pagó, más un total global. Un extracto completo ya
+    existe en las pantallas de pagos; esto es la mirada de arriba.
+
+    `rol`/`actor_id` acotan a la cartera del que mira: un Admin ve solo la suya.
+
+    Ojo con las tres cifras del resumen, que NO son la misma:
+      · total_pagado → lo que los clientes ya entregaron.
+      · mi_parte     → lo que le toca a quien mira de TODO lo generado, haya
+                       entrado o no. Es lo devengado, no lo que tiene en la mano.
+      · por_cobrar   → lo generado que todavía nadie pagó.
+    """
+    filas = []
+    for c in clientes_visibles(rol, actor_id):
+        cid = c["id"]
+        pagos = listar_pagos(cid)
+        fechas = sorted(p.get("fecha_pago") or "" for p in pagos if p.get("fecha_pago"))
+        filas.append({
+            "cliente_id": cid,
+            "nombre": c.get("nombre_negocio") or c.get("usuario") or f"Cliente {cid}",
+            "locales": [(l.get("nombre") or f"Local {l.get('id')}")
+                        for l in listar_locales(cid)],
+            "n_pagos": len(pagos),
+            "total_pagado": round(sum((p.get("monto") or 0) for p in pagos), 2),
+            "primer_pago": fechas[0] if fechas else "",
+            "ultimo_pago": fechas[-1] if fechas else "",
+            "debe": calcular_deuda_cliente(cid),
+            "saldo_favor": saldo_a_favor_cliente(cid),
+        })
+    filas.sort(key=lambda f: f["total_pagado"], reverse=True)
+    try:
+        mi_parte = cuenta_de(rol, actor_id)["gano"]
+    except Exception:
+        mi_parte = 0.0
+    return {
+        "filas": filas,
+        "n_clientes": len(filas),
+        "n_pagos": sum(f["n_pagos"] for f in filas),
+        "total_pagado": round(sum(f["total_pagado"] for f in filas), 2),
+        "por_cobrar": round(sum(f["debe"] for f in filas), 2),
+        "saldo_favor": round(sum(f["saldo_favor"] for f in filas), 2),
+        "mi_parte": round(mi_parte, 2),
+    }
+
+
+def generar_pdf_historial_cobros(datos, quien="", ruta=None):
+    """El historial global en PDF. Con `ruta` lo escribe; sin ella devuelve bytes
+    (que es lo que necesita el teléfono para descargarlo)."""
+    AZL = (30, 58, 138); GRS = (110, 110, 110); NEG = (20, 20, 20); VRD = (4, 120, 87)
+    MG = _PDFWriter.MARGIN
+    p = _PDFWriter()
+    p.row("StableTrack Pro", size=18, bold=True, rgb=AZL)
+    p.row("HISTORIAL GLOBAL DE COBROS", size=12, bold=True, rgb=NEG)
+    if quien:
+        p.row(quien, size=10, rgb=GRS)
+    p.row(f"Generado el {datetime.now():%Y-%m-%d %H:%M}", size=10, rgb=GRS)
+    p.gap(4); p.hline(); p.gap(6)
+
+    for etiqueta, valor, color in (
+            ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), VRD),
+            ("Tu parte de todo lo generado", formato_monto(datos["mi_parte"]), NEG),
+            ("Todavia por cobrar",           formato_monto(datos["por_cobrar"]), NEG),
+            ("Clientes",                     str(datos["n_clientes"]), NEG),
+            ("Pagos recibidos",              str(datos["n_pagos"]), NEG)):
+        p.cols([(MG, f"{etiqueta}:"), (MG + 220, valor)], size=11, bold=True, fg_rgb=color)
+    if datos.get("saldo_favor"):
+        p.cols([(MG, "Saldo a favor de clientes:"),
+                (MG + 220, formato_monto(datos["saldo_favor"]))],
+               size=11, bold=True, fg_rgb=VRD)
+    p.gap(4); p.hline(); p.gap(6)
+
+    p.row("Por cliente", size=11, bold=True, rgb=AZL)
+    p.cols([(MG, "Cliente"), (MG + 200, "Locales"), (MG + 330, "Pagos"),
+            (MG + 390, "Total pagado")], size=9, bold=True, fg_rgb=GRS)
+    p.gap(2)
+    for f in datos["filas"]:
+        # Cada cliente puede ocupar dos renglones (el suyo y el de sus locales),
+        # así que se pide sitio para los dos: si no, el de locales caía solo al
+        # empezar la página siguiente, separado de su cliente.
+        p.check(34)
+        _locs = ", ".join(f["locales"]) or "sin locales"
+        p.cols([(MG, _acortar(f["nombre"], 30)),
+                (MG + 200, _acortar(_locs, 22)),
+                (MG + 330, str(f["n_pagos"])),
+                (MG + 390, formato_monto(f["total_pagado"]))], size=9, fg_rgb=NEG)
+        _pie = []
+        # Los locales se repiten abajo SOLO si no cupieron arriba; si no, salían
+        # dos veces en el mismo renglón.
+        if len(_locs) > 22:
+            _pie.append(f"locales: {_locs}")
+        if f["ultimo_pago"]:
+            _pie.append(f"ultimo pago {f['ultimo_pago']}")
+        if f["debe"]:
+            _pie.append(f"debe {formato_monto(f['debe'])}")
+        if f["saldo_favor"]:
+            _pie.append(f"a favor {formato_monto(f['saldo_favor'])}")
+        if _pie:
+            p.row("    " + "  ·  ".join(_pie), size=8, rgb=GRS)
+    p.gap(4); p.hline(); p.gap(4)
+    p.cols([(MG, "TOTAL GLOBAL"), (MG + 390, formato_monto(datos["total_pagado"]))],
+           size=12, bold=True, fg_rgb=AZL)
+    if ruta:
+        p.save(ruta)
+        return None
+    return p.bytes()
 
 
 def _acortar(texto, maximo):
