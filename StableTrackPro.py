@@ -15250,8 +15250,30 @@ class DueñoApp:
         T = self.T
         nom = next((l["nombre"] for l in listar_locales(self.cliente_id)
                     if l["id"] == self.local_seleccionado), "Todos los locales")
-        self.lbl_titulo_vista.configure(text="Cierres de caja")
-        self.lbl_sub_vista.configure(text=f"{nom} · lo que cerró cada caja")
+        self.lbl_titulo_vista.configure(text="Ver cierres de caja")
+
+        # ¿Cuántas cajas ya cerraron y cuántas siguen abiertas? Una caja SIN cerrar
+        # a estas horas es información: significa que ese cajero no ha cuadrado. Si
+        # no se dice, el dueño mira números que todavía se pueden mover y cree que
+        # son definitivos.
+        try:
+            _cerradas = {c.get("caja_id") for c in listar_cuadres(
+                self.cliente_id, self.local_seleccionado)
+                if str(c.get("fecha", ""))[:10] == datetime.now().strftime("%Y-%m-%d")}
+            _cajas_hoy = {t.get("caja_id") for t in self._tickets_periodo()
+                          if t.get("caja_id")}
+            _abiertas = sorted(_cajas_hoy - _cerradas)
+        except Exception:
+            _abiertas, _cerradas = [], set()
+
+        if _abiertas:
+            _sub = (f"{nom} · {len(_cerradas)} caja(s) ya cerraron · "
+                    f"SIN CERRAR todavía: {', '.join(_abiertas)}")
+        elif _cerradas:
+            _sub = f"{nom} · todas las cajas cerraron ({len(_cerradas)})"
+        else:
+            _sub = f"{nom} · ninguna caja ha cerrado todavía — esto es el corte parcial"
+        self.lbl_sub_vista.configure(text=_sub)
         # Período
         per_bar = tk.Frame(self._cont, bg=T["app"]); per_bar.pack(fill="x", pady=(0, 8))
         tk.Label(per_bar, text="Período:", bg=T["app"], fg=T["texto_sec"],
@@ -16900,7 +16922,10 @@ class DueñoApp:
         locales = listar_locales(self.cliente_id)
         def _subs(loc):
             return [
-                ("💵", "Cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
+                # "VER cierres": el dueño NO cierra cajas — cerrar implica contar el
+                # efectivo de la gaveta, y eso solo se hace parado frente a ella.
+                # El dueño ve en digital lo que el cajero ya cerró.
+                ("💵", "Ver cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
                 ("👥", "Cajeros", lambda l=loc["id"]: self._ir_a("cajeros", l)),
                 ("🔑", "Código", lambda l=loc["id"]: self._ver_codigo_local(l)),
                 ("🏇", "Hipódromos", self._ventana_hipodromos_permitidos),
