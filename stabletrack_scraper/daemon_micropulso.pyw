@@ -75,7 +75,27 @@ def _hay_datos_hoy():
     except Exception:
         return False
 
+# Cuánto esperar entre intentos cuando la cartelera todavía no está publicada.
+#
+# El daemon arranca de madrugada y TVG no publica la jornada hasta más tarde. Sin
+# esta espera pasaba esto: el orquestador corría, no encontraba nada, no marcaba el
+# día (correcto), y el bucle lo volvía a lanzar 60 segundos después. Un proceso
+# pesado corriendo sin parar toda la madrugada, machacando a TVG, para no traer
+# nada — que además es como a uno lo terminan bloqueando.
+_ESPERA_REINTENTO = 900        # 15 min
+_ultimo_intento = 0.0
+
+
+def _toca_intentar() -> bool:
+    """Si corresponde lanzar el orquestador ahora."""
+    if _orquestador_ya_corrio_hoy():
+        return False
+    return (time.time() - _ultimo_intento) >= _ESPERA_REINTENTO
+
+
 def _correr_orquestador():
+    global _ultimo_intento
+    _ultimo_intento = time.time()
     log.info("Corriendo orquestador para %s ...", __import__('datetime').date.today())
     try:
         result = subprocess.run(
@@ -101,18 +121,21 @@ def _correr_orquestador():
         _marcar_orquestador_hoy()
         log.info("Datos cargados correctamente para hoy — marca escrita.")
     else:
-        log.warning("Orquestador terminó pero NO hay datos en DB para hoy.")
+        log.warning("Orquestador terminó pero NO hay datos para hoy — se reintenta "
+                    "en %d min (TVG todavía no publicó la jornada).",
+                    _ESPERA_REINTENTO // 60)
 
 log.info("=== Daemon micro-pulso iniciado (con orquestador diario) ===")
 
-# Correr orquestador inmediatamente si no lo hizo hoy
-if not _orquestador_ya_corrio_hoy():
+# Al arrancar se intenta enseguida: _ultimo_intento vale 0.
+if _toca_intentar():
     _correr_orquestador()
 
 while True:
     try:
-        # Correr orquestador si cambia el día
-        if not _orquestador_ya_corrio_hoy():
+        # Cuando cambia el día, o cuando el intento anterior no encontró jornada
+        # y ya pasó la espera. NO en cada vuelta del bucle.
+        if _toca_intentar():
             _correr_orquestador()
 
         micro_pulso.ejecutar_pulso()
