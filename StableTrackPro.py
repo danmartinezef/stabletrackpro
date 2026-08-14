@@ -13976,6 +13976,29 @@ class DataManagerMixin:
                              getattr(self, "caja_num", 0),
                              self.usuario_actual.get("nombre", ""),
                              esperado, contado, tickets=len(tickets), texto=final)
+            # EL AVISO AL DUEÑO, según lo que él eligió en su Configuración. No se
+            # decide acá qué es importante: un dueño quiere enterarse de todo y
+            # otro solo de los descuadres grandes.
+            try:
+                _quiere = str(neg_get(self.cliente_id, "avisar_cuadre",
+                                      "descuadre") or "descuadre")
+                _dif = estado["dif"] or 0
+                _cuadra = abs(_dif) < 0.005
+                _mandar = (_quiere == "siempre"
+                           or (_quiere == "descuadre" and not _cuadra)
+                           or (_quiere == "fuera" and not estado["dentro"]))
+                if _mandar:
+                    _txt = (f"🧾 Cierre de caja {self.usuario_actual.get('login','')}"
+                            f" ({self.usuario_actual.get('nombre','')})"
+                            f" en {self._nombre_local_actual() or 'tu local'}:\n"
+                            f"{texto_estado_cuadre(_dif, estado['dentro'])}\n"
+                            f"Debía haber {formato_monto(esperado)}, "
+                            f"contó {formato_monto(contado)}.")
+                    threading.Thread(target=_cliente_tg_push,
+                                     args=(self.cliente_id, _txt), daemon=True).start()
+            except Exception:
+                pass      # que falle el aviso no puede frenar el cierre
+
             dlg.destroy()
 
             # 5) IMPRIMIR — y archivar el PDF en el equipo, SIEMPRE.
