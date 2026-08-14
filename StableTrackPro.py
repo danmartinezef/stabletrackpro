@@ -12265,7 +12265,12 @@ class TicketManagerMixin:
                     if ln.startswith(m):
                         return ln[len(m):]
                 return ln
-            limpio = "\n".join(_strip_marca(ln) for ln in texto.split("\n"))
+            # SIN EL PIN. Este archivo queda en una carpeta del equipo que el
+            # cajero puede abrir, y con el PIN se cobra un ticket. El cajero nunca
+            # debe verlo — es la misma razón por la que no sale en su historial ni
+            # se deja caer el ticket a PDF cuando falla la impresora.
+            limpio = "\n".join(_strip_marca(ln) for ln in texto.split("\n")
+                               if not _strip_marca(ln).strip().upper().startswith("PIN"))
             with open(ruta, "w", encoding="utf-8") as f:
                 f.write(limpio)
         except Exception:
@@ -12321,15 +12326,17 @@ class TicketManagerMixin:
                     return
                 if self._imprimir_escpos(texto):
                     return
-                # Ni el driver de Windows ni el USB: queda el PDF, pero el cajero
-                # TIENE que enterarse. Antes esto fallaba en silencio —el ticket se
-                # emitía, no salía papel y nadie sabía por qué—, que fue justo lo
-                # que pasó cuando faltaba pywin32: la impresora estaba conectada y
-                # el programa ni la veía.
-                self._imprimir_pdf_66mm(texto)
+                # NO HAY PDF DE RESPALDO PARA EL TICKET.
+                #
+                # El ticket lleva el PIN de cobro, y el cajero NO puede verlo: con
+                # el PIN se cobra. Si al fallar la impresora se guardara un PDF, ese
+                # PIN quedaría en un archivo del equipo que el cajero abre cuando
+                # quiera. Es preferible que no salga el papel —y que se sepa— antes
+                # que dejar el PIN al alcance de quien no debe tenerlo.
+                #
+                # El cierre de caja sí archiva su PDF, y está bien: ahí no hay PIN.
                 hay, porque = impresora_disponible()
-                _avisar("⚠ NO SE IMPRIMIÓ: " + (porque or "la impresora no responde")
-                        + " — quedó en PDF")
+                _avisar("⚠ NO SE IMPRIMIÓ: " + (porque or "la impresora no responde"))
             except Exception as e:
                 # Que la impresora falle no puede tumbar la caja, pero tampoco
                 # puede quedar mudo.
