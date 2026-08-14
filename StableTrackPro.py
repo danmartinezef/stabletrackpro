@@ -8303,7 +8303,11 @@ def _iniciar_receptor_stake():
 _avisado_suspendida: set = set()
 _avisado_demorada: set = set()
 _avisado_hipodromo: set = set()
-MIN_ATRASO_AVISO = 15      # minutos de atraso a partir de los cuales se avisa
+MIN_ATRASO_AVISO = 15
+# A partir de cuantos minutos de atraso se le pone la palabra "retrasada" DEBAJO
+# del circulo amarillo en el cajero. Antes de eso solo va el contador: que una
+# carrera arranque con unos minutos de mas es normal y no hay que alarmar.
+MIN_ATRASO_ETIQUETA = 10      # minutos de atraso a partir de los cuales se avisa
 
 
 def _avisar_suspendida(codigo, numero, key):
@@ -8669,9 +8673,22 @@ class UIManagerMixin:
                 elapsed = _time.monotonic() - ts
                 secs = max(0, int(mtp_secs - elapsed))
             if secs == 0:
-                # Llegó la hora pero TVG aún no marca SK → por empezar (amarillo)
+                # Llegó la hora pero la fuente aún no la marca corriendo: círculo
+                # AMARILLO y, al lado, cuánto lleva de atraso. Antes solo se veía el
+                # círculo y el cajero no sabía si llevaba un minuto o veinte.
                 self.lbl_badge_estado.configure(text="●", fg="#F59E0B")
-                self.lbl_countdown.configure(text="")
+                _atraso = 0
+                try:
+                    _atraso = max(0, int((ahora - cierre).total_seconds() // 60))
+                except Exception:
+                    _atraso = 0
+                # La palabra "retrasada" solo después de 10 minutos: antes de eso
+                # es normal que una carrera arranque con unos minutos de más, y
+                # ponerlo enseguida sería alarmar por nada. Va chiquita, debajo.
+                _txt = f"+{_atraso} min"
+                if _atraso >= MIN_ATRASO_ETIQUETA:
+                    _txt += "\nretrasada"
+                self.lbl_countdown.configure(text=_txt, fg="#F59E0B")
             else:
                 if secs > 3600:
                     hrs = secs // 3600; mins = (secs % 3600) // 60
@@ -11732,9 +11749,10 @@ class TicketManagerMixin:
         # una carrera que se cerró y al rato está abierta otra vez, y lo natural es
         # pensar que el programa falló — cuando en realidad la carrera está
         # retrasada y la fuente sigue reportándola abierta.
+        # El atraso NO va en el titulo: se ve en el circulo amarillo con su
+        # contador de minutos, que es donde el cajero ya mira el estado. Antes salia
+        # "RETRASADA" en letras grandes al lado del nombre y tapaba lo importante.
         _aviso = ""
-        if carrera.get("_demorada"):
-            _aviso = "   ⏱ RETRASADA — volvió a abrirse"
         self.lbl_carrera_titulo.configure(
             text=(f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}"
                   f"  ·  {carrera['hora']}{_aviso}"))
