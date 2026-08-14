@@ -12863,11 +12863,25 @@ class DataManagerMixin:
             update_ticket_status(ticket["id"], cobrado=True)
             self._actualizar_contadores()
             self._refrescar_ventana_historial()
-            # Sin la letra chica: que ya lleva el incentivo y que es el dividendo
+            # POR QUÉ SE PAGA MENOS. En exóticas y horizontales el premio puede
+            # salir recortado porque retiraron un caballo o suspendieron una pata:
+            # ahí solo cobran las combinaciones que quedaron vivas. Si el papel no
+            # lo explica, el apostador cree que se le está pagando mal y el cajero
+            # no tiene con qué defenderse.
+            _motivo = ""
+            _reemb = ticket.get("reembolso_monto", 0) or 0
+            if _reemb > 0:
+                _total = ticket.get("total_apuesta") or ticket.get("monto", 0)
+                _motivo = ("\n\nSe paga solo una parte: retiraron un caballo, así que "
+                           f"{formato_monto(_reemb)} de los {formato_monto(_total)} "
+                           "jugados se devuelven aparte y solo cobran las "
+                           "combinaciones que quedaron vivas.")
+            # Sin más letra chica: que ya lleva el incentivo y que es el dividendo
             # oficial se sobreentiende. Al cajero solo le importa cuánto pagar.
             _mb.showinfo("Cobro exitoso",
                          f"Ticket {codigo} COBRADO.\n"
-                         f"PAGAR AL APOSTADOR: {formato_monto(premio_final)}")
+                         f"PAGAR AL APOSTADOR: {formato_monto(premio_final)}"
+                         + _motivo)
 
 
     # --- _buscar_anulacion ---
