@@ -241,33 +241,79 @@ def _crear_driver():
     return drv
 
 
+# EL RESUMEN SE HACE DENTRO DE LA PÁGINA, a propósito.
+#
+# Antes esto era `r.json()` y `cb(JSON.stringify(j))`: bajaba el cartel COMPLETO
+# del día, lo parseaba, lo volvía a serializar entero y lo empujaba por el cable
+# de WebDriver. Medido el 15 ago 2026: 488 KB por sondeo, de los que se usan 12 KB
+# (44 veces menos). Y sondea CADA SEGUNDO — o sea medio mega por segundo, unos
+# 43 GB al día, para quedarse con el 2%.
+#
+# Eso es lo que reventaba la pestaña con "tab crashed": un renderer sin memoria.
+# El daemon se recuperaba —el bucle recrea Chrome— pero volvía a reventar en el
+# siguiente fetch, así que nunca alcanzaba a escribir y parecía muerto.
+#
+# Devolviendo solo [nombre, [[numero, estado], ...]] el renderer no tiene nada
+# grande que serializar y el feed entero muere dentro de la página, que es donde
+# el recolector de basura de Chrome sabe deshacerse de él.
 _FETCH_JS = """
 const cb = arguments[arguments.length-1];
+const quiereMuestra = arguments[1];
 fetch(arguments[0], {headers:{accept:'application/json'}})
-  .then(r=>r.json()).then(j=>cb(JSON.stringify(j)))
+  .then(r=>r.json())
+  .then(j=>{
+    const pistas = [];
+    for (const t of (j||[])) {
+      const carreras = [];
+      for (const x of (t.races||[])) {
+        if (x.raceNumber != null && x.status) carreras.push([x.raceNumber, x.status]);
+      }
+      if (carreras.length) pistas.push([t.name||'', carreras]);
+    }
+    const res = {pistas: pistas};
+    if (quiereMuestra) {
+      // Solo la PRIMERA vez: qué campos trae la API, para saber si sirve para
+      // algo más que el estado. Es una muestra de una carrera, no el feed.
+      const t0 = (j||[])[0] || {};
+      const r0 = ((t0.races)||[])[0] || {};
+      const corto = {};
+      for (const k of Object.keys(r0)) corto[k] = String(r0[k]).slice(0,80);
+      res.muestra = {claves_pista: Object.keys(t0).sort(),
+                     claves_carrera: Object.keys(r0).sort(),
+                     muestra_carrera: corto};
+    }
+    cb(JSON.stringify(res));
+  })
   .catch(e=>cb('ERR:'+String(e)));
 """
 
 
 def _leer_estados(drv):
-    raw = drv.execute_async_script(_FETCH_JS, API)
+    quiere_muestra = not globals().get("_ya_volcado")
+    raw = drv.execute_async_script(_FETCH_JS, API, quiere_muestra)
     if not raw or raw.startswith("ERR:"):
         return None
     data = json.loads(raw)
+
+    # UNA SOLA VEZ: deja anotado QUÉ TRAE la API, no solo lo que usamos hoy.
+    global _ya_volcado
+    if quiere_muestra and data.get("muestra"):
+        _ya_volcado = True
+        try:
+            with open(os.path.join(APP_DIR, "twinspires_campos.json"), "w",
+                      encoding="utf-8") as f:
+                json.dump(data["muestra"], f, ensure_ascii=False, indent=1)
+        except Exception:
+            pass
+
     pistas = {}
-    for t in data:
-        nombre = t.get("name", "")
+    for nombre, carreras in data.get("pistas", []):
         key = _norm(nombre)
         if not key:
             continue
-        carreras = {}
-        for x in t.get("races", []):
-            n = x.get("raceNumber")
-            st = x.get("status")
-            if n is not None and st:
-                carreras[str(n)] = st
-        if carreras:
-            pistas[key] = carreras
+        d = {str(n): st for n, st in carreras if n is not None and st}
+        if d:
+            pistas[key] = d
     return pistas
 
 
