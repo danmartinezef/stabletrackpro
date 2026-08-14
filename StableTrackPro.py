@@ -2092,13 +2092,26 @@ _CANADA_TRACKS = {
 }
 
 
+# Prefijos que NO son pais aunque parezcan: siglas de EEUU que aparecen antes de
+# un guion en algunos nombres. Si aparece alguna mas, se agrega aca.
+_PREFIJOS_NO_PAIS = {"OTB", "ADW", "XB"}
+
+
 def _pais_hipodromo(nombre, pais_db=None):
     """Devuelve el país agrupado: 'Estados Unidos', 'Canadá' o 'Resto del mundo'.
     Los que no son de EE.UU./Canadá (prefijo internacional en el nombre, p. ej.
     'GB - Newmarket', 'AU - Doomben') van a 'Resto del mundo', como en Stake."""
     n = (nombre or "").strip()
     mtch = re.match(r"^([A-Z]{2,4})\d*\s*-\s", n)
-    if (mtch and mtch.group(1) in _PAIS_INTERNAC) or n.lower().startswith("korea"):
+    # CUALQUIER prefijo de pais cuenta, no solo los de una lista escrita a mano.
+    # TVG antepone el pais en TODOS los de afuera ("AU - Taree", "NZH - Oamaru"),
+    # asi que el prefijo ES la señal. Con la lista fija, un pais nuevo caia en
+    # "Estados Unidos" y el dueño terminaba aceptando apuestas que no queria.
+    # Se excluyen los prefijos que en EEUU son estados o siglas conocidas.
+    if mtch and (mtch.group(1) in _PAIS_INTERNAC
+                 or mtch.group(1) not in _PREFIJOS_NO_PAIS):
+        return "Resto del mundo"
+    if n.lower().startswith("korea"):
         return "Resto del mundo"
     nl = n.lower()
     if pais_db == "CA" or any(k in nl for k in _CANADA_TRACKS):
@@ -19074,9 +19087,24 @@ class DueñoApp:
         v_busq.trace_add("write", _pintar)
         _pintar()
 
+        def _visibles():
+            """Los que se están viendo AHORA, con el filtro puesto. Es el mismo
+            criterio que usa `_pintar`, para que activar/desactivar todos haga
+            exactamente lo que el dueño está viendo."""
+            filtro = v_busq.get().strip().lower()
+            return [cod for cod, nom, _p in datos
+                    if not filtro or filtro in nom.lower() or filtro in cod.lower()]
+
         def _aplicar_todos(estado):
-            for var in self._hip_vars.values():
-                var.set(estado)
+            # SOLO LOS FILTRADOS. Antes marcaba TODA la lista aunque hubiera un
+            # filtro puesto: el dueño buscaba "USA", pulsaba "Activar todos" y le
+            # quedaban activados también los de Australia y Francia — o sea,
+            # aceptaba apuestas de pistas que no quería.
+            cods = _visibles()
+            for cod in cods:
+                var = self._hip_vars.get(cod)
+                if var is not None:
+                    var.set(estado)
             _pintar()
 
         def _aplicar_cajero():
