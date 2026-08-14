@@ -13755,10 +13755,35 @@ class DataManagerMixin:
             try:
                 carpeta = os.path.join(_DIR, "Cierres")
                 os.makedirs(carpeta, exist_ok=True)
-                _loc = re.sub(r"[^\w]+", "_", self._nombre_local_actual() or "").strip("_")
-                _arch = ("cierre_" + (f"{_loc}_" if _loc else "")
-                         + f"{self.usuario_actual.get('login','')}_"
-                         + datetime.now().strftime("%Y-%m-%d_%H%M") + ".pdf")
+
+                # LA FECHA DEL TURNO, no la de ahora. Un turno que arranca a las
+                # 8 de la noche y cierra a las 2 de la mañana cruza la medianoche:
+                # si se guardara solo con la fecha del cierre, el archivo diria
+                # que es del dia siguiente y no coincidiria con los tickets.
+                # Cuando cruza, se guardan LAS DOS fechas.
+                _fechas = sorted({str(t.get("fecha", ""))[:10]
+                                  for t in tickets if t.get("fecha")})
+                if len(_fechas) > 1:
+                    _cuando = f"{_fechas[0]}_a_{_fechas[-1]}"
+                elif _fechas:
+                    _cuando = _fechas[0]
+                else:
+                    _cuando = datetime.now().strftime("%Y-%m-%d")
+
+                def _limpio(x):
+                    return re.sub(r"[^\w]+", "_", str(x or "")).strip("_")
+
+                # Local, cajero, caja y número de caja: con eso el archivo se
+                # identifica solo, sin tener que abrirlo.
+                _arch = "_".join(x for x in (
+                    "cierre",
+                    _cuando,
+                    _limpio(self._nombre_local_actual()),
+                    _limpio(self.usuario_actual.get("nombre")),
+                    _limpio(self.usuario_actual.get("login")),
+                    f"id{int(getattr(self, 'caja_num', 0) or 0):04d}",
+                    datetime.now().strftime("%H%M"),
+                ) if x) + ".pdf"
                 self._exportar_cierre_caja_pdf(ruta=os.path.join(carpeta, _arch),
                                                filtrados=tickets)
             except Exception:
