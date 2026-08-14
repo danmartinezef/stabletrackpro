@@ -10614,14 +10614,12 @@ class UIManagerMixin:
             *(["[C]COPIA"] if copia else []),
             f"[SEDE]{sede[:28]}",
             f"[SEP]{sep}",
-            # Nombre DINÁMICO de la caja (el login/nombre que el cliente configuró
-            # para ese cajero, ej. CAJ001). No es fijo entre clientes.
-            f"[B]Caja: {ticket.get('caja_id', '')}",
-            # El NÚMERO DEL TICKET (que ya lleva la caja adentro: CAJ001-0081) y el
-            # PIN, que es lo único que hace falta para cobrar.
+            # El NÚMERO DEL TICKET y el PIN, que es lo único que hace falta para
+            # cobrar. No va una línea aparte de "Caja": el número ya empieza por
+            # ella (CAJ001-0085), así que repetirla sobra.
             #
-            # El ID aleatorio de caja NO va impreso: es control interno del sistema.
-            # Al apostador no le sirve de nada y solo ensucia el papel.
+            # El ID aleatorio de caja tampoco va impreso: es control interno del
+            # sistema y al apostador no le sirve de nada.
             f"[B]Ticket: {ticket.get('codigo', '')}",
             f"[B]PIN: {ticket['pin']}",
             f"{fecha_p}  {hora_p}",
