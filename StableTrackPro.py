@@ -15209,6 +15209,13 @@ class DueñoApp:
                       font=self.f_pequena, padx=14, pady=4, cursor="hand2",
                       command=lambda c=cod: (setattr(self, "_periodo", c),
                                              self._ir_a("cierres", self.local_seleccionado))).pack(side="left", padx=2)
+        # IMPRIMIR el consolidado de lo que se esta viendo. Sale agrupado por
+        # local, con el desglose de cada caja: los mismos renglones que un cierre.
+        RoundedButton(per_bar, text="🖨  IMPRIMIR CONSOLIDADO", bg=COLOR_VERDE,
+                      fg="white", font=self.f_pequena, padx=14, pady=4,
+                      cursor="hand2",
+                      command=self._imprimir_consolidado).pack(side="right", padx=(6, 0))
+
         if actual == "personalizado":
             if not hasattr(self, "_rango_desde"):
                 self._rango_desde = tk.StringVar()
@@ -17132,6 +17139,51 @@ class DueñoApp:
             return datetime.strptime(s, "%Y-%m-%d").date() if s else None
         except Exception:
             return None
+
+    def _imprimir_consolidado(self, solo_caja=None):
+        """Saca por la ticketera el consolidado de lo que se está viendo.
+
+        Las tres vistas que pidió Danny salen de la MISMA función, cambiando qué
+        tickets se le pasan:
+          · por cajero          → `solo_caja` con su login
+          · un local            → con un local elegido en la barra lateral
+          · todos los locales   → sin local elegido (ahí van agrupados por local)
+        """
+        from tkinter import messagebox      # no es global en este archivo
+        tickets = self._tickets_periodo()
+        if solo_caja:
+            tickets = [t for t in tickets if t.get("caja_id") == solo_caja]
+        if not tickets:
+            messagebox.showinfo("Consolidado", "No hay tickets en este período.",
+                                parent=self.root)
+            return
+
+        nom_local = next((l["nombre"] for l in listar_locales(self.cliente_id)
+                          if l["id"] == self.local_seleccionado), None)
+        if solo_caja:
+            titulo = f"CIERRE DE {solo_caja}"
+        elif nom_local:
+            titulo = "CONSOLIDADO DEL LOCAL"
+        else:
+            titulo = "CONSOLIDADO DE TODOS LOS LOCALES"
+
+        texto = texto_consolidado(tickets, self._estado_ticket_display,
+                                  self.cliente_id, titulo=titulo)
+        # El Dueño no tiene los mixins del cajero, así que imprime con la función
+        # de módulo — la MISMA que usa el cajero por debajo.
+        try:
+            if imprimir_win32(texto):
+                messagebox.showinfo("Consolidado", "Enviado a la impresora.",
+                                    parent=self.root)
+            else:
+                hay, porque = impresora_disponible()
+                messagebox.showerror(
+                    "Consolidado",
+                    "NO SE IMPRIMIÓ: " + (porque or "la impresora no responde"),
+                    parent=self.root)
+        except Exception as e:
+            messagebox.showerror("Consolidado", f"No se pudo imprimir: {e}",
+                                 parent=self.root)
 
     def _tickets_periodo(self):
         """Tickets del cliente según el período (Hoy/Semana/Mes/Todo/Personalizado) y
