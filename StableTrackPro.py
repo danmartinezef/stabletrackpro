@@ -4036,6 +4036,48 @@ def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLID
     return "\n".join(L)
 
 
+def ejecutar_cierres_automaticos(cliente_id, horas=2, estado_fn=None):
+    """Cierra solas las cajas que llevan `horas` sin emitir y siguen abiertas.
+
+    Danny: el cierre se hace solo tras dos horas sin actividad. Así ninguna caja
+    queda abierta para siempre porque el cajero se fue sin cerrar.
+
+    El cuadre queda MARCADO como automático y con `contado = 0`: nadie contó esa
+    gaveta, y poner el esperado como si se hubiera contado sería inventar un
+    cuadre que nadie hizo. Se ve distinto en el historial justamente para que el
+    dueño sepa que esa caja no la contó nadie.
+
+    Devuelve cuántas cerró.
+    """
+    pendientes = cierre_por_inactividad(cliente_id, horas)
+    if not pendientes:
+        return 0
+    if estado_fn is None:
+        # Etiqueta neutra: acá no hay panel, así que se usa la del programa.
+        estado_fn = lambda t: (estado_ticket(t), "")
+
+    todos = load_tickets(cliente_id)
+    hechos = 0
+    for p in pendientes:
+        suyos = [t for t in todos
+                 if t.get("caja_id") == p["caja_id"]
+                 and (t.get("local_id") or None) == (p["local_id"] or None)]
+        if not suyos:
+            continue
+        r = resumen_historial(filas_resumen(suyos, estado_fn))
+        texto = texto_consolidado(suyos, estado_fn, cliente_id,
+                                  titulo="CIERRE AUTOMATICO")
+        nombre = next((t.get("cajero_nombre") for t in suyos
+                       if t.get("cajero_nombre")), "")
+        registrar_cuadre(cliente_id, p["local_id"], p["caja_id"], 0, nombre,
+                         r["en_caja"], 0, tickets=len(suyos),
+                         nota=f"Cerrado solo tras {horas}h sin actividad. "
+                              f"NADIE CONTÓ la caja.",
+                         texto=texto, automatico=True)
+        hechos += 1
+    return hechos
+
+
 def texto_estado_cuadre(diferencia, dentro) -> str:
     """Cómo se le dice al cajero y al dueño, en una línea."""
     if abs(diferencia) < 0.005:
@@ -16445,6 +16487,26 @@ class DueñoApp:
                 return
         except Exception:
             return
+
+        # CIERRE AUTOMATICO por inactividad. Se revisa cada 10 minutos, no en cada
+        # pasada: recorre los tickets del cliente y no hay ninguna prisa — una caja
+        # que lleva dos horas quieta puede esperar diez minutos mas.
+        try:
+            _ahora = _time_mod.monotonic()
+            if _ahora - getattr(self, "_ultimo_cierre_auto", 0) > 600:
+                self._ultimo_cierre_auto = _ahora
+                _n = ejecutar_cierres_automaticos(
+                    self.cliente_id, 2, self._estado_ticket_display)
+                if _n:
+                    threading.Thread(
+                        target=_cliente_tg_push,
+                        args=(self.cliente_id,
+                              f"🔒 Se cerraron solas {_n} caja(s) tras 2 horas sin "
+                              f"actividad. NADIE las contó: revisa el cuadre."),
+                        daemon=True).start()
+        except Exception:
+            pass      # que falle esto no puede tumbar el panel del dueño
+
         motivo = None
         try:
             motivo = consultar_desalojo(self.cliente_id, _LOGIN_EQUIPO)
