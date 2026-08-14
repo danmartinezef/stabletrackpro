@@ -20,6 +20,22 @@ logging.basicConfig(
 )
 log = logging.getLogger("daemon")
 
+# UNA SOLA COPIA. Hoy este no está duplicado, pero era el único que quedaba sin
+# candado: dos copias lanzarían el orquestador dos veces el mismo día, cada una
+# escribiendo sobre la otra. Va ANTES de importar micro_pulso, que es lo que pesa.
+try:
+    _APP_ST = r"C:\Users\ASUS\Desktop\stabletrack"
+    if _APP_ST not in sys.path:
+        sys.path.insert(0, _APP_ST)
+    from instancia_unica import solo_una_copia
+    if not solo_una_copia("daemon_micropulso"):
+        log.warning("Ya hay otro micro-pulso corriendo. Saliendo.")
+        raise SystemExit(0)
+except SystemExit:
+    raise
+except Exception:
+    pass      # sin candado se sigue igual: un duplicado es mejor que no arrancar
+
 import micro_pulso
 
 _MARCA_ORQ = os.path.join(tempfile.gettempdir(), "stabletrack_orq_last.txt")

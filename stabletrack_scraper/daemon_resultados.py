@@ -1415,6 +1415,22 @@ def _hilo_multi_fuente():
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
+    # UNA SOLA COPIA. El 15 ago 2026 había TRES de estas corriendo a la vez, 302 MB
+    # entre las tres. Y no era solo memoria: las tres consultaban las mismas
+    # fuentes —el triple de tráfico, que es como a uno lo terminan bloqueando— y
+    # escribían en la misma base pisándose.
+    try:
+        if APP_DIR_ST not in sys.path:
+            sys.path.insert(0, APP_DIR_ST)
+        from instancia_unica import solo_una_copia
+        if not solo_una_copia("daemon_resultados"):
+            log.warning("Ya hay otro daemon de resultados corriendo. Saliendo.")
+            sys.exit(0)
+    except SystemExit:
+        raise
+    except Exception:
+        pass      # sin candado se sigue igual: un duplicado es mejor que no arrancar
+
     log.info("=" * 60)
     log.info("Daemon de resultados iniciado")
     log.info("  TVG status poll:  cada %ds", INTERVALO_TVG_STATUS)
