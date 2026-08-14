@@ -3722,12 +3722,29 @@ def contar_cajeros_local(local_id):
 
 
 # ── Cajeros del dueño (auto login/ID de solo lectura) ─────────────────────────
-def proximo_login_cajero(cliente_id):
-    """Login automático CAJ001, CAJ002, ... sin colisión por cliente."""
+def proximo_login_cajero(cliente_id, local_id=None):
+    """Login automático CAJ001, CAJ002, … numerado POR LOCAL.
+
+    Cada local empieza en CAJ001: el primer cajero del local A y el primer cajero
+    del local B son los dos CAJ001, que es como Danny los nombra en la práctica.
+    Antes se numeraba por CLIENTE, así que el primer cajero del segundo local salía
+    CAJ003 y no coincidía con cómo se le llama en el local.
+
+    Que el número se repita entre locales NO deja nada ambiguo: cada cajero además
+    tiene su `usuario_login` (único global, es con el que entra) y su `caja_num`
+    (el ID que sale impreso en el ticket).
+    """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        exist = {r[0] for r in conn.execute(
-            "SELECT login FROM cajeros WHERE cliente_id=?", (cliente_id,))}
+        if local_id:
+            exist = {r[0] for r in conn.execute(
+                "SELECT login FROM cajeros WHERE cliente_id=? AND local_id=?",
+                (cliente_id, local_id))}
+        else:
+            # Sin local (cajero suelto): se sigue mirando todo el cliente, para no
+            # pisar a ninguno de los que ya existen.
+            exist = {r[0] for r in conn.execute(
+                "SELECT login FROM cajeros WHERE cliente_id=?", (cliente_id,))}
         conn.close()
     except Exception:
         exist = set()
@@ -3776,7 +3793,8 @@ def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None
     """Crea un cajero. `login` (CAJ00x) es el nombre de caja (va en tickets, puede repetir).
     `usuario_login` es el usuario de ACCESO único global; si no se da, se genera uno.
     Devuelve el login (CAJ00x) creado, o None si el usuario de acceso ya está tomado."""
-    login = proximo_login_cajero(cliente_id)
+    # POR LOCAL: cada local numera sus cajeros desde CAJ001.
+    login = proximo_login_cajero(cliente_id, local_id)
     u = (usuario_login or "").strip() or _usuario_login_unico(login, cliente_id)
     if usuario_login_existe(u):
         return None   # el usuario de acceso ya existe en otro cajero
@@ -12219,8 +12237,14 @@ class DataManagerMixin:
         # puede cobrar el ticket emitido por otra caja (evita cobros cruzados).
         # Si un PIN se reusó tras liquidarse un ticket viejo, se PREFIERE el ticket
         # cobrable (no cobrado/anulado/perdedor) para no confundir cobros tardíos.
+        # El LOCAL también, no solo la caja: desde que los cajeros se numeran POR
+        # LOCAL, el CAJ001 del local A y el CAJ001 del local B tienen el mismo
+        # `caja_id`. Sin comparar el local, un ticket de un local se podría cobrar
+        # en el otro del mismo dueño.
         matches = [t for t in self.tickets
-                   if str(t.get("pin", "")) == pin and t.get("caja_id") == self.caja_id]
+                   if str(t.get("pin", "")) == pin
+                   and t.get("caja_id") == self.caja_id
+                   and (t.get("local_id") or None) == (getattr(self, "local_id", None) or None)]
         ticket = next((t for t in matches
                        if not t.get("cobrado") and not t.get("anulado")
                        and t.get("resultado") != "perdedor"), matches[0] if matches else None)
@@ -12351,7 +12375,8 @@ class DataManagerMixin:
         # ANTI-FRAUDE: solo tickets de ESTA caja (no se anula el de otra caja).
         ticket = next((t for t in self.tickets
                        if str(t.get("pin", "")) == pin
-                       and t.get("caja_id") == self.caja_id), None)
+                       and t.get("caja_id") == self.caja_id
+                       and (t.get("local_id") or None) == (getattr(self, "local_id", None) or None)), None)
         if ticket is None:
             self.lbl_res_anular.configure(
                 text="PIN no encontrado en esta caja.", fg=COLOR_ROJO)
