@@ -7852,6 +7852,37 @@ def _pistas_que_ve_stake():
     return None
 
 
+def _stake_guardar_inventario(pistas) -> int:
+    """Guarda la lista COMPLETA de pistas que Stake muestra hoy.
+
+    La manda el userscript cada pocos minutos (tipo "inventario"). Se escribe en
+    el MISMO archivo y con el mismo formato que usa `daemon_stake.py`, así que
+    `_pistas_que_ve_stake()` la lee sin cambiar nada y sin importar cuál de los
+    dos caminos la haya escrito.
+
+    Devuelve cuántas pistas quedaron guardadas.
+    """
+    limpias = []
+    vistas = set()
+    for p in pistas:
+        s = str(p or "").strip()
+        if not s or s.lower() in vistas:
+            continue
+        vistas.add(s.lower())
+        limpias.append(s)
+    if not limpias:
+        return 0
+    try:
+        tmp = STAKE_PISTAS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ts": _time_mod.time(), "pistas": limpias,
+                       "fuente": "userscript"}, f, ensure_ascii=False)
+        os.replace(tmp, STAKE_PISTAS_PATH)   # atómico: nadie lee un archivo a medias
+    except Exception:
+        return 0
+    return len(limpias)
+
+
 def _stake_userscript_vivo(tolerancia=300) -> bool:
     """True si el userscript del navegador dio señales hace poco. Es el latido que
     manda en CADA POST, haya o no una carrera cerrando en ese momento."""
@@ -8446,7 +8477,18 @@ def _iniciar_receptor_stake():
                 # pasar por _stake_recibir/_stake_suspender (esos son solo para
                 # cierres/suspensiones reales de una carrera puntual).
                 _stake_registrar_latido()
-                if _tipo == "heartbeat":
+                if _tipo == "inventario":
+                    # LA LISTA COMPLETA de pistas que Stake muestra hoy, de una vez.
+                    #
+                    # Antes la cobertura de Stake se deducía a la inversa: se
+                    # esperaba a que las carreras fueran cerrando y se apuntaba de
+                    # qué pista era cada una. O sea que a media mañana el programa
+                    # todavía no sabía si una pista estaba en Stake, y mientras
+                    # tanto le aplicaba el respaldo con el retraso de TVG. La
+                    # información estaba a la vista en la página desde el minuto
+                    # uno; solo había que mandarla.
+                    _stake_guardar_inventario(d.get("pistas") or [])
+                elif _tipo == "heartbeat":
                     pass
                 elif _tipo in ("suspendida", "abandoned", "abandonada", "abandonado"):
                     _stake_suspender(d.get("hipodromo"), d.get("numero"))
