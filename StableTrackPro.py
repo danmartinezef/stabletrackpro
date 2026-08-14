@@ -1895,6 +1895,11 @@ def autenticar_cajero_db(login, password):
         # NO el usuario de acceso tecleado. Así los tickets siguen usando el nombre de caja.
         return {"login": r["login"], "rol": "cajero", "nombre": r["nombre"] or r["login"],
                 "cliente_id": r["cliente_id"],
+                # EL LOCAL DEL CAJERO. Faltaba, y era la raíz de varios problemas:
+                # la sesión quedaba sin local, así que el ticket se guardaba sin
+                # local y el cierre de caja salía como "Todos los locales" en vez
+                # del local de esa caja.
+                "local_id": (r["local_id"] if "local_id" in r.keys() else None),
                 "caja_num": (r["caja_num"] if "caja_num" in r.keys() else 0)}
     return None
 
