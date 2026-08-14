@@ -453,8 +453,15 @@ def imprimir_win32(texto: str) -> bool:
         # Marcas del texto del ticket: [SEDE] y [B] van en negrita, [SEP] es una
         # línea separadora, el resto sale tal cual.
         data = ESC + b'@'   # inicializar impresora
+        CENTRAR, IZQUIERDA = ESC + b'a\x01', ESC + b'a\x00'
         for ln in texto.split("\n"):
-            if ln.startswith("[SEDE]"):
+            if ln.startswith("[C]"):
+                # Centrado de verdad, con el comando de la impresora — no con
+                # espacios, que dependen del ancho del papel y de la fuente.
+                data += (CENTRAR + BOLD_ON
+                         + ln[3:].encode("cp1252", errors="replace")
+                         + b'\n' + BOLD_OFF + IZQUIERDA)
+            elif ln.startswith("[SEDE]"):
                 data += BOLD_ON + ln[6:].encode("cp1252", errors="replace") + b'\n' + BOLD_OFF
             elif ln.startswith("[SEP]"):
                 data += ln[5:].encode("cp1252", errors="replace") + b'\n'
@@ -10575,7 +10582,7 @@ class UIManagerMixin:
         lineas = [
             # COPIA va PRIMERO, antes que nada: es lo primero que tiene que ver
             # quien agarra el papel. Solo esa palabra, sin explicaciones.
-            *([f"[SEDE]COPIA"] if copia else []),
+            *(["[C]COPIA"] if copia else []),
             f"[SEDE]{sede[:28]}",
             f"[SEP]{sep}",
             # Nombre DINÁMICO de la caja (el login/nombre que el cliente configuró
@@ -11921,7 +11928,7 @@ class TicketManagerMixin:
             ruta    = os.path.join(carpeta, nombre)
             # Limpiar marcas de formato antes de guardar
             def _strip_marca(ln):
-                for m in ("[SEDE]", "[SEP]", "[B]"):
+                for m in ("[SEDE]", "[SEP]", "[B]", "[C]"):
                     if ln.startswith(m):
                         return ln[len(m):]
                 return ln
