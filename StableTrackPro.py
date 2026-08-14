@@ -6525,17 +6525,30 @@ def _cargar_desde_tvg():
         return None, "red"
     _tvg_warmup(session, es_curl)
     races = None
+    contesto = False      # ¿TVG llegó a responder BIEN alguna de las 3 veces?
     for _int in range(3):
         try:
             r = session.post(_TVG_GQL, json={"query": _TVG_CARD_Q}, timeout=20)
             if _tvg_respuesta_ok(r):
+                contesto = True
                 races = (r.json().get("data") or {}).get("races") or []
                 break
         except Exception:
             pass
         import time as _t; _t.sleep(2)
     if not races:
-        return None, "red"
+        # SIN DATOS y NO LLEGO son cosas DISTINTAS, y confundirlas cuesta caro.
+        #
+        #   · "sin_datos" → TVG contestó perfecto, pero todavía no publicó la
+        #                   jornada. Es lo normal de madrugada. No hay nada que
+        #                   arreglar: hay que esperar.
+        #   · "red"       → no se llegó a TVG. VPN apagada, DNS, bloqueo. Eso SÍ
+        #                   es una falla y alguien tiene que atenderla.
+        #
+        # Antes las dos devolvían "red", y el 14 ago 2026 eso costó una mañana:
+        # se veía la jornada vacía y se dio por hecho que no había carreras a esa
+        # hora, cuando lo que pasaba era que el VPN estaba apagado.
+        return ([], "sin_datos") if contesto else (None, "red")
 
     # Mapa (codigo_nuestro, numero) -> db_carrera_id para enlazar cobros
     db_ids: dict[tuple, int] = {}
@@ -14476,12 +14489,21 @@ class NetworkManagerMixin:
                         pass
                 self.root.after(0, _aplicar_tvg)
             else:
-                # TVG no respondió → rojo y reintento en 15s. No mostrar datos viejos.
+                # No hay jornada, pero hay DOS motivos posibles y no son lo mismo:
+                # que no se haya llegado a TVG (falla: VPN/DNS/bloqueo) o que TVG
+                # haya contestado bien y todavía no publique la jornada (normal de
+                # madrugada). Antes las dos decían "Sin conexión", que mandaba a
+                # buscar un problema de red donde a veces solo había que esperar.
+                # En los dos casos se reintenta igual: lo que cambia es qué se dice.
+                _sin_datos = (_estado_tvg == "sin_datos")
                 def _sin_conexion():
                     try:
-                        self._actualizar_led("red")
+                        self._actualizar_led("yellow" if _sin_datos else "red")
                         try:
-                            self._lbl_led_txt.configure(text="Sin conexión — reintentando…")
+                            self._lbl_led_txt.configure(
+                                text=("Conectado — la jornada aún no está publicada"
+                                      if _sin_datos else
+                                      "Sin conexión con TVG — reintentando…"))
                         except Exception:
                             pass
                         self.root.after(15_000, lambda: threading.Thread(
