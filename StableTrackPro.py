@@ -1220,7 +1220,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 # Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
 # (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
-ESQUEMA_VERSION = 3   # 3: columna pct_fijado (el Admin pacta el % una sola vez)
+ESQUEMA_VERSION = 4   # 4: tabla cuadres_caja (lo que el cajero conto al cerrar)
 
 
 def init_db():
@@ -1717,6 +1717,38 @@ def init_db():
             "UPDATE clientes SET vendedor_id=NULL "
             "WHERE vendedor_id IS NOT NULL "
             "  AND vendedor_id NOT IN (SELECT id FROM vendedores)")
+    except Exception:
+        pass
+
+    # CUADRES DE CAJA. Lo que el cajero contó de verdad en la gaveta al cerrar,
+    # contra lo que el sistema decía que debía haber.
+    #
+    # Hasta ahora esto no se guardaba en ningún lado: el tirillo salía con
+    # "Contado" y "Diferencia" en blanco para llenar a mano, así que el dato moría
+    # en un papel. Y lo que de verdad importa no es un descuadre suelto sino el
+    # patrón —el mismo cajero descuadrando siempre para el mismo lado—, y eso solo
+    # se ve con el historial.
+    #
+    # `esperado` NUNCA se ajusta para que cuadre: si se tocara, se borraría la
+    # prueba de que faltó algo.
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS cuadres_caja (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                cliente_id    INTEGER NOT NULL,
+                local_id      INTEGER,
+                caja_id       TEXT,          -- el login de la caja (CAJ001)
+                caja_num      INTEGER,       -- el ID interno de esa caja
+                cajero_nombre TEXT,
+                fecha         TEXT NOT NULL, -- cuándo se cerró
+                esperado      REAL NOT NULL, -- lo que el sistema dice que debe haber
+                contado       REAL NOT NULL, -- lo que el cajero contó
+                diferencia    REAL NOT NULL, -- contado - esperado
+                tickets       INTEGER,       -- cuántos tickets entraron en el cierre
+                nota          TEXT           -- lo que el cajero quiera explicar
+            )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_cuadres_cliente "
+                     "ON cuadres_caja (cliente_id, fecha)")
     except Exception:
         pass
 
@@ -3727,6 +3759,86 @@ def contar_cajeros_local(local_id):
 
 
 # ── Cajeros del dueño (auto login/ID de solo lectura) ─────────────────────────
+def tolerancia_cuadre(cliente_id) -> float:
+    """Hasta cuánto descuadre le da igual a ESTE dueño. 0 = ninguna tolerancia.
+
+    No hay un número "correcto" que valga para todos: cada dueño sabe cómo maneja
+    su negocio, así que esto lo configura él. El programa solo registra y avisa
+    según lo que haya puesto.
+    """
+    try:
+        return abs(float(neg_get(cliente_id, "tolerancia_cuadre", 0) or 0))
+    except Exception:
+        return 0.0
+
+
+def puede_cerrar_descuadrado(cliente_id) -> bool:
+    """Si el cajero puede cerrar aunque no le cuadre. Por defecto SÍ.
+
+    Bloquearlo suena estricto pero deja al cajero trabado de madrugada sin poder
+    irse, y el descuadre queda igual sin registrar. Es mejor dejarlo cerrar y que
+    quede anotado y avisado. Cada dueño lo decide."""
+    v = neg_get(cliente_id, "cerrar_descuadrado", None)
+    return True if v is None else bool(v)
+
+
+def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
+                     esperado, contado, tickets=0, nota=""):
+    """Guarda el cuadre de una caja. Devuelve (diferencia, dentro_de_tolerancia).
+
+    `esperado` es lo que el sistema calculó y NO se toca nunca: si se ajustara
+    para que diera cero, se borraría la prueba de que faltó o sobró algo.
+    """
+    try:
+        esperado = float(esperado or 0)
+        contado = float(contado or 0)
+    except (TypeError, ValueError):
+        return 0.0, True
+    dif = round(contado - esperado, 2)
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.execute(
+            "INSERT INTO cuadres_caja (cliente_id, local_id, caja_id, caja_num, "
+            "cajero_nombre, fecha, esperado, contado, diferencia, tickets, nota) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (cliente_id, local_id, caja_id, caja_num, cajero_nombre,
+             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+             esperado, contado, dif, int(tickets or 0), (nota or "")[:300]))
+        conn.commit(); conn.close()
+    except Exception:
+        pass
+    return dif, abs(dif) <= tolerancia_cuadre(cliente_id)
+
+
+def listar_cuadres(cliente_id, local_id=None, limite=200):
+    """Los cuadres guardados, del más nuevo al más viejo. Con `local_id`, solo los
+    de ese local. Es lo que deja ver el PATRÓN de un cajero, que es lo que de
+    verdad importa: un descuadre suelto no dice nada."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        if local_id:
+            filas = conn.execute(
+                "SELECT * FROM cuadres_caja WHERE cliente_id=? AND local_id=? "
+                "ORDER BY fecha DESC LIMIT ?", (cliente_id, local_id, limite)).fetchall()
+        else:
+            filas = conn.execute(
+                "SELECT * FROM cuadres_caja WHERE cliente_id=? "
+                "ORDER BY fecha DESC LIMIT ?", (cliente_id, limite)).fetchall()
+        conn.close()
+        return [dict(f) for f in filas]
+    except Exception:
+        return []
+
+
+def texto_estado_cuadre(diferencia, dentro) -> str:
+    """Cómo se le dice al cajero y al dueño, en una línea."""
+    if abs(diferencia) < 0.005:
+        return "LA CAJA CUADRA"
+    que = "SOBRA" if diferencia > 0 else "FALTA"
+    monto = formato_monto(abs(diferencia))
+    return f"{que} {monto}" + ("  (dentro de lo tolerado)" if dentro else "")
+
+
 def proximo_login_cajero(cliente_id, local_id=None):
     """Login automático CAJ001, CAJ002, … numerado POR LOCAL.
 
