@@ -10667,16 +10667,14 @@ class UIManagerMixin:
                 #
                 # Un box de los caballos 1 y 2 en una exacta sale:
                 #     1RO: 1-2
-                #     2DO: 2-1
-                # o sea: en el primer puesto puede ir el 1 o el 2, y en el segundo
-                # el que quede.
+                #     2DO: 1-2
+                # o sea: en CUALQUIERA de los dos puestos puede ir el 1 o el 2. Los
+                # mismos caballos y en el MISMO orden en todas las líneas — eso es
+                # exactamente lo que significa un box.
                 _req_box = CABALLOS_REQUERIDOS.get(ticket.get("tipo", ""), 2)
+                _txt_box = "-".join(str(n) for n in _box)
                 for _i in range(1, _req_box + 1):
-                    # Cada puesto lista los mismos caballos, empezando por el que le
-                    # toca: así se lee natural y no parece repetido porque sí.
-                    _rot = _box[_i - 1:] + _box[:_i - 1]
-                    _txt = "-".join(str(n) for n in _rot)
-                    _lineas_jugada += _partir(_txt,
+                    _lineas_jugada += _partir(_txt_box,
                                               f"{POS_LABELS_SHORT.get(_i, _i)}: ")
             else:
                 for _p in sorted(k for k in _cpp if str(k).isdigit()):
