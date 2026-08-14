@@ -10573,14 +10573,11 @@ class UIManagerMixin:
         cab_nums = "  ".join(f"#{c['num']}" for c in caballos) if caballos else "—"
 
         lineas = [
+            # COPIA va PRIMERO, antes que nada: es lo primero que tiene que ver
+            # quien agarra el papel. Solo esa palabra, sin explicaciones.
+            *([f"[SEDE]COPIA"] if copia else []),
             f"[SEDE]{sede[:28]}",
             f"[SEP]{sep}",
-            # Encabezado de COPIA: solo al reimprimir. Que se vea de entrada, para
-            # que nadie lo tome por un ticket distinto ni lo intente cobrar aparte
-            # — es el mismo ticket, con el mismo código y el mismo PIN.
-            *([f"[B]*** C O P I A ***",
-               "[B]Reimpresion del mismo ticket",
-               f"[SEP]{sep}"] if copia else []),
             # Nombre DINÁMICO de la caja (el login/nombre que el cliente configuró
             # para ese cajero, ej. CAJ001). No es fijo entre clientes.
             f"[B]Caja: {ticket.get('caja_id', '')}",
@@ -11907,10 +11904,11 @@ class TicketManagerMixin:
             _mb.showinfo("Reimprimir", "No hay tickets emitidos en esta sesión.")
             return
         ultimo = tickets_caja[-1]
-        # copia=True: sale marcado COPIA. Acá no se crea ningún ticket — es el
-        # mismo, con su mismo código y su mismo PIN, impreso otra vez.
+        # copia=True: el PAPEL sale marcado COPIA. En pantalla NO se avisa nada de
+        # copias: para el sistema no pasó nada, es sacar otro papel del mismo
+        # ticket y ya.
         self._mostrar_ticket_impreso(ultimo, copia=True)
-        self._mostrar_toast(f"🖨 COPIA de {ultimo['codigo']}")
+        self._mostrar_toast(f"🖨 Reimprimiendo {ultimo['codigo']}")
 
 
     # --- _guardar_ticket_txt ---
