@@ -51,8 +51,13 @@ FUENTES = [
      "usa_chrome": False},
 ]
 
-INTERVALO = 60          # cada cuánto se revisa
-_estado = {}            # nombre -> {"avisado": bool, "ultimo_intento": epoch}
+INTERVALO = 60           # cada cuánto se revisa
+GRACIA = 180             # tras levantarla, cuánto se le da ANTES de volver a juzgar
+AVISO_CADA = 3600        # como mucho un aviso por fuente por hora
+LIMPIAR_TRAS = 3         # limpiar el chromedriver recién al 3er intento fallido
+
+# nombre -> {"avisado": epoch, "ultimo_intento": epoch, "fallos": int}
+_estado = {}
 
 
 def _anotar(txt):
@@ -122,8 +127,15 @@ def _corriendo(script):
         return []
 
 
-def _revivir(f):
-    """Mata lo que quede y lo vuelve a levantar."""
+def _revivir(f, fallos=0):
+    """Mata lo que quede y lo vuelve a levantar.
+
+    `fallos` = cuántos intentos seguidos llevan sin que la fuente vuelva a
+    escribir. Se usa para NO limpiar el chromedriver en cada intento: limpiarlo
+    siempre borraba el que el intento anterior acababa de descargar, y el daemon
+    no llegaba nunca a arrancar. Fueron 78 reinicios seguidos, cada uno
+    saboteando al anterior.
+    """
     for pid in _corriendo(f["script"]):
         try:
             subprocess.run(["taskkill", "/F", "/PID", pid],
@@ -132,9 +144,19 @@ def _revivir(f):
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except Exception:
             pass
-    if f.get("usa_chrome"):
+    # Esperar a que MUERA de verdad: el daemon tiene un mutex, y si se lanza el
+    # nuevo antes de que el viejo lo suelte, el nuevo sale al instante
+    # ("ya hay un daemon corriendo") y no queda ninguno.
+    for _ in range(10):
+        if not _corriendo(f["script"]):
+            break
+        time.sleep(1)
+
+    # El chromedriver SOLO se limpia cuando ya se intentó varias veces sin
+    # suerte: es el remedio para el archivo trabado, no algo de cada arranque.
+    if f.get("usa_chrome") and fallos >= LIMPIAR_TRAS:
         _limpiar_chromedriver()
-    time.sleep(2)
+    time.sleep(3)
     try:
         subprocess.Popen([PY, f["script"]], cwd=os.path.dirname(f["script"]),
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -161,21 +183,27 @@ def _silencio(f):
 def revisar():
     """Una pasada. Devuelve cuántas revivió."""
     revividas = 0
+    ahora = time.time()
     for f in FUENTES:
-        est = _estado.setdefault(f["nombre"], {"avisado": False, "ultimo_intento": 0})
+        est = _estado.setdefault(f["nombre"],
+                                 {"avisado": 0, "ultimo_intento": 0, "fallos": 0})
         seg = _silencio(f)
         callada = (seg is None) or (seg > f["silencio"])
 
         if not callada:
-            if est["avisado"]:
-                est["avisado"] = False
-                _avisar(f"✅ {f['nombre']} volvió a reportar.")
+            if est["fallos"]:
+                est["fallos"] = 0
+                if est["avisado"]:
+                    est["avisado"] = 0
+                    _avisar(f"✅ {f['nombre']} volvió a reportar.")
             continue
 
-        # No reintentar en bucle: si se acaba de levantar, se le da tiempo.
-        if time.time() - est["ultimo_intento"] < max(180, f["silencio"] // 2):
+        # GRACIA: levantar el daemon y que llegue a escribir toma su tiempo
+        # (Chrome + Kasada). Sin esperar, se lo mataba mientras arrancaba.
+        if ahora - est["ultimo_intento"] < max(GRACIA, f["silencio"]):
             continue
-        est["ultimo_intento"] = time.time()
+        est["ultimo_intento"] = ahora
+        est["fallos"] += 1
 
         # AVISA SOLO CUANDO ACTÚA, no cuando detecta.
         #
@@ -185,11 +213,15 @@ def revisar():
         # NADIE hacia —y es lo unico que aporta— es levantarla: eso si se cuenta,
         # porque significa que algo se arreglo solo.
         cuanto = "nunca escribió" if seg is None else f"{int(seg // 60)} min callada"
-        if _revivir(f):
+        if _revivir(f, est["fallos"]):
             revividas += 1
-            if not est["avisado"]:
-                est["avisado"] = True
-                _avisar(f"🔧 {f['nombre']} estaba caída ({cuanto}) y se levantó sola.")
+            # COMO MUCHO UN AVISO POR HORA. Antes mandaba uno por intento: con el
+            # daemon sin levantar, eso llenó el Telegram de 17 mensajes en una
+            # mañana. Un aviso dice lo mismo que veinte.
+            if ahora - est["avisado"] > AVISO_CADA:
+                est["avisado"] = ahora
+                _avisar(f"🔧 {f['nombre']} lleva {cuanto} — intentando levantarla "
+                        f"(intento {est['fallos']}).")
     return revividas
 
 
