@@ -10617,9 +10617,13 @@ class UIManagerMixin:
             # Nombre DINÁMICO de la caja (el login/nombre que el cliente configuró
             # para ese cajero, ej. CAJ001). No es fijo entre clientes.
             f"[B]Caja: {ticket.get('caja_id', '')}",
-            # ID aleatorio de caja + PIN en una línea. El PIN de 4 díg es lo único
-            # para cobrar; el ID hace el número de cobro único (no cobrable en otra caja).
-            f"[B]ID: {ticket.get('caja_num', 0):04d}  ·  PIN: {ticket['pin']}",
+            # El NÚMERO DEL TICKET (que ya lleva la caja adentro: CAJ001-0081) y el
+            # PIN, que es lo único que hace falta para cobrar.
+            #
+            # El ID aleatorio de caja NO va impreso: es control interno del sistema.
+            # Al apostador no le sirve de nada y solo ensucia el papel.
+            f"[B]Ticket: {ticket.get('codigo', '')}",
+            f"[B]PIN: {ticket['pin']}",
             f"{fecha_p}  {hora_p}",
             f"[SEP]{sep}",
             f"[B]{hip_txt[:24]}  C:{num_car}",
