@@ -6691,6 +6691,58 @@ def _cargar_cartelera():
         return _cargar_desde_tvg()
 
 
+def _quitar_apuestas_cruzadas(grupos) -> list:
+    """Saca de la lista lo que NO es un hipódromo sino una apuesta de varias carreras.
+
+    TVG publica cosas como "Cross Country Pick 5", "Del Mar Turf Pick 3" o
+    "Delaware Turf Pick 3" con la misma forma que un hipódromo, y así aparecían en
+    la lista del cajero como si fueran pistas donde se puede apostar. No lo son:
+    son una apuesta que enlaza carreras de pistas de verdad.
+
+    Cómo se reconocen, sin depender del nombre: **TODAS sus carreras ya existen en
+    otra pista**. Se comprobó el 15 ago 2026 y da exacto —
+
+        Cross Country Pick 5  = Monmouth C5, Saratoga C7, Monmouth C6, Saratoga C8/C9
+        Del Mar Turf Pick 3   = Del Mar C4, C6, C8
+        Delaware Turf Pick 3  = Delaware C3, C5, C7
+
+    Se comparan por HORA + los caballos que corren, que es lo que identifica una
+    carrera sin importar cómo la numere cada quien.
+
+    Filtrar por el nombre ("Pick", "Cross Country") sería frágil: bastaría que le
+    cambiaran una palabra. Y filtrar por los tipos de apuesta no sirve —lo probé—
+    porque al estar hechas de carreras reales heredan todos sus tipos.
+
+    Devuelve los códigos que se quitaron.
+    """
+    def _firma(c):
+        cab = tuple(sorted((x.get("nombre") or "") for x in (c.get("caballos") or [])))
+        return (c.get("hora"), cab)
+
+    # Dónde aparece cada carrera. Una pista de verdad puede compartir alguna, pero
+    # no TODAS: por eso la condición es que no le quede ninguna propia.
+    dónde: dict = {}
+    for cod, g in grupos.items():
+        for c in g.get("carreras", []):
+            dónde.setdefault(_firma(c), set()).add(cod)
+
+    fuera = []
+    for cod, g in list(grupos.items()):
+        carreras = g.get("carreras") or []
+        if not carreras:
+            continue
+        if all(len(dónde.get(_firma(c), ())) > 1 for c in carreras):
+            # Todas sus carreras están también en otro lado. Se queda la pista con
+            # MÁS carreras, que es la de verdad; esta es la apuesta.
+            otras = {o for c in carreras for o in dónde.get(_firma(c), ()) if o != cod}
+            if otras and all(len(grupos[o].get("carreras", [])) >= len(carreras)
+                             for o in otras if o in grupos):
+                fuera.append(cod)
+    for cod in fuera:
+        grupos.pop(cod, None)
+    return fuera
+
+
 def _cargar_desde_tvg():
     """Arma HIPODROMOS del día LEYENDO DIRECTO DE TVG (todas las pistas del feed,
     incluidas las internacionales). Las horas salen del postTime UTC de TVG
@@ -6831,6 +6883,8 @@ def _cargar_desde_tvg():
         # 1ª categoría: hipódromos con TODAS sus carreras terminadas van al fondo.
         todas_terminadas = 1 if g.get("_no_ro", 1) == 0 else 0
         return (todas_terminadas, primera, (g.get("nombre") or "").lower())
+
+    _quitar_apuestas_cruzadas(grupos)
 
     hipodromos = []
     hid = 90
