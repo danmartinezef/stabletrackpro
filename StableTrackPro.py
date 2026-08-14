@@ -10608,6 +10608,40 @@ class UIManagerMixin:
         # Solo números de caballo, sin nombre
         cab_nums = "  ".join(f"#{c['num']}" for c in caballos) if caballos else "—"
 
+        # LO QUE SE JUGÓ. El papel se alarga lo que haga falta: antes esta parte se
+        # cortaba a 32 caracteres, así que una jugada con varios caballos salía
+        # incompleta y el apostador no podía ver qué había jugado.
+        _ANCHO = 32
+
+        def _partir(texto, prefijo=""):
+            """Parte el texto en líneas que entren en el papel, sin cortar números
+            por la mitad. Lo que sigue va con sangría, para que se lea como una
+            sola cosa."""
+            salida, resto, primera = [], texto, True
+            sangria = " " * len(prefijo)
+            while resto:
+                cabe = _ANCHO - len(prefijo if primera else sangria)
+                trozo = resto[:cabe]
+                if len(resto) > cabe and " " in trozo:
+                    trozo = trozo[:trozo.rfind(" ")]
+                salida.append((prefijo if primera else sangria) + trozo.strip())
+                resto, primera = resto[len(trozo):].strip(), False
+            return salida or [prefijo.strip()]
+
+        _lineas_jugada = []
+        _legs = ticket.get("pick_legs") or []
+        if _legs:
+            # Horizontales (Daily Double → Pick 6): UNA LÍNEA POR PATA, con el
+            # número de su carrera, para que se vea qué se jugó en cada una.
+            _lineas_jugada.append(f"[B]{ticket['tipo']}")
+            for _leg in _legs:
+                _nums = _leg.get("caballos_num") or (
+                    [_leg.get("caballo_num")] if _leg.get("caballo_num") else [])
+                _txt = "  ".join(f"#{n}" for n in _nums) or "—"
+                _lineas_jugada += _partir(_txt, f"C{_leg.get('carrera_num', '')}: ")
+        else:
+            _lineas_jugada = _partir(f"{ticket['tipo']}: {cab_nums}")
+
         lineas = [
             # COPIA va PRIMERO, antes que nada: es lo primero que tiene que ver
             # quien agarra el papel. Solo esa palabra, sin explicaciones.
@@ -10625,7 +10659,7 @@ class UIManagerMixin:
             f"{fecha_p}  {hora_p}",
             f"[SEP]{sep}",
             f"[B]{hip_txt[:24]}  C:{num_car}",
-            f"{ticket['tipo']}: {cab_nums}"[:32],
+            *_lineas_jugada,
             f"[SEP]{sep}",
             f"[B]Total = {monto_txt}",
             # (Se eliminó el separador final "---" que iba después del Total.)
