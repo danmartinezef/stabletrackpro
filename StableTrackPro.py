@@ -9844,25 +9844,44 @@ class UIManagerMixin:
         pie = tk.Frame(padre, bg=T["panel"])
         pie.pack(fill="x", pady=(8, 2))
 
-        tk.Label(pie, text="Monto por jugada:", bg=T["panel"], fg=T["texto"],
-                 font=self.f_normal_bold).pack(side="left", padx=(8, 6))
+        # MISMA barra que Exacta→Superfecta (Danny la eligió): Jugadas · Total ·
+        # Monto · ENVIAR. Antes esta era distinta —empezaba por el monto y no tenía
+        # botón—, así que pasar de Exacta a Pick 3 cambiaba la barra de lugar y de
+        # nombres, y eso confundía al cajero.
+        tk.Label(pie, text="Jugadas:", bg=T["panel"], fg=T["titulo"],
+                 font=self.f_normal_bold).pack(side="left", padx=(12, 4))
+        self._lbl_pick_jugadas = tk.Label(pie, text="0", bg=T["panel"],
+                                          fg=COLOR_AZUL, font=self.f_normal_bold)
+        self._lbl_pick_jugadas.pack(side="left", padx=(0, 16))
+
+        tk.Frame(pie, bg=T["borde"], width=1).pack(side="left", fill="y", pady=6)
+
+        tk.Label(pie, text="Total:", bg=T["panel"], fg=T["titulo"],
+                 font=self.f_normal_bold).pack(side="left", padx=(16, 4))
+        self._lbl_pick_total = tk.Label(pie, text=formato_monto(0), bg=T["panel"],
+                                        fg=T["premio"], font=self.f_normal_bold)
+        self._lbl_pick_total.pack(side="left", padx=(0, 16))
+
+        tk.Label(pie, text="Monto:", bg=T["panel"], fg=T["titulo"],
+                 font=self.f_normal_bold).pack(side="left", padx=(16, 4))
         ent = tk.Entry(pie, textvariable=self.var_monto, font=self.f_normal_bold,
                        width=10, justify="center", relief="flat",
                        bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
                        highlightbackground=T["borde"], highlightthickness=1)
-        ent.pack(side="left", ipady=4)
+        ent.pack(side="left", ipady=3, padx=(0, 8))
         # Enter emite el ticket, igual que en "Monto de la apuesta" del panel
         # derecho. Este campo cumple la misma función para las horizontales, así que
         # tiene que responder igual: antes había que soltar el teclado y buscar el
         # botón con el mouse.
         ent.bind("<Return>", lambda e: self._emitir_directo())
 
-        self._lbl_pick_total = tk.Label(pie, text="", bg=T["panel"], fg=COLOR_VERDE,
-                                        font=self.f_normal_bold, anchor="e")
-        self._lbl_pick_total.pack(side="right", padx=8)
-        self._lbl_pick_jugadas = tk.Label(pie, text="", bg=T["panel"], fg=T["texto"],
-                                          font=self.f_normal_bold, anchor="e")
-        self._lbl_pick_jugadas.pack(side="right", padx=(0, 14))
+        # ENVIAR, como en la barra de Exacta→Superfecta: el botón queda al lado de
+        # donde se escribe el monto, sin cruzar la pantalla.
+        RoundedButton(pie, text="ENVIAR ▶", font=self.f_normal_bold,
+                      bg=COLOR_NARANJA, fg="white", app_bg=T["panel"],
+                      padx=18, pady=6, cursor="hand2",
+                      command=self._emitir_directo).pack(side="right", padx=12, pady=6)
+
         self._pick_actualizar_pie()
 
     # --- _pick_marcar_todos ---
@@ -9910,9 +9929,12 @@ class UIManagerMixin:
         except Exception:
             jugadas = 0
         try:
-            self._lbl_pick_jugadas.configure(text=f"Jugadas: {jugadas} combinaciones")
+            # Solo el número y el monto: los rótulos "Jugadas:" y "Total:" ya están
+            # en la barra, igual que en Exacta→Superfecta.
+            self._lbl_pick_jugadas.configure(
+                text=str(jugadas), fg=COLOR_AZUL if jugadas > 0 else COLOR_ROJO)
             self._lbl_pick_total.configure(
-                text=f"Total: {formato_monto(self.monto * jugadas)}")
+                text=formato_monto(self.monto * jugadas))
         except tk.TclError:
             pass
 
