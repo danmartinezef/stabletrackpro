@@ -13003,6 +13003,13 @@ class DataManagerMixin:
                   padx=16, pady=7, cursor="hand2",
                   command=self._corte_de_lectura
                   ).pack(side="left", padx=6)
+        # Los cierres ya hechos, para volver a sacarlos en papel: el termico se
+        # borra y el tirillo se pierde, y el cierre es el papel de contabilidad.
+        RoundedButton(f_btns, text="🗂  CIERRES ANTERIORES", font=self.f_normal_bold,
+                  bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
+                  padx=16, pady=7, cursor="hand2",
+                  command=self._ver_cierres_pasados
+                  ).pack(side="left", padx=6)
         # El PDF es para archivar; ESTE es el que se usa para cuadrar la caja al
         # final del turno: sale por la ticketera y se cuenta el efectivo contra él.
         RoundedButton(f_btns, text="🖨  IMPRIMIR CIERRE", font=self.f_normal_bold,
@@ -13847,6 +13854,91 @@ class DataManagerMixin:
         e_cont.bind("<Return>", lambda e: e_cl.focus_set())
         dlg.bind("<Escape>", lambda e: dlg.destroy())
         e_cont.focus_set()
+
+    # --- _ver_cierres_pasados ---
+    def _ver_cierres_pasados(self):
+        """Los cierres ya hechos de ESTA caja, para volver a sacarlos en papel.
+
+        El térmico se borra con el calor y el tirillo se pierde. Como el cierre es
+        el papel de contabilidad, tiene que poder reimprimirse — y sale idéntico al
+        original, porque se guardó el texto tal cual, no los números para
+        recalcular.
+        """
+        from tkinter import ttk, messagebox as _mb
+        T = self.T
+        cierres = listar_cuadres(self.cliente_id, getattr(self, "local_id", None))
+        # Solo los de ESTA caja: el cajero no tiene por qué ver los de otra.
+        mio = self.usuario_actual.get("login", "")
+        cierres = [c for c in cierres if not mio or c.get("caja_id") == mio]
+
+        win = tk.Toplevel(self.root)
+        win.title("Cierres anteriores")
+        win.configure(bg=T["app"]); win.geometry("760x420")
+        win.transient(self.root)
+        tk.Label(win, text="CIERRES ANTERIORES", bg=COLOR_AZUL, fg="white",
+                 font=self.f_titulo, pady=8).pack(fill="x")
+
+        if not cierres:
+            tk.Label(win, text="Todavía no hay cierres guardados de esta caja.",
+                     bg=T["app"], fg=T["texto_sec"], font=self.f_normal
+                     ).pack(padx=16, pady=24)
+            RoundedButton(win, text="Cerrar", command=win.destroy,
+                          bg=COLOR_AZUL, fg="white", app_bg=T["app"]).pack(pady=10)
+            return
+
+        cont = tk.Frame(win, bg=T["app"]); cont.pack(fill="both", expand=True,
+                                                    padx=14, pady=10)
+        cols = ("fecha", "esperado", "contado", "diferencia", "tickets")
+        tree = ttk.Treeview(cont, columns=cols, show="headings", height=12)
+        for c, txt, an in (("fecha", "FECHA", 150), ("esperado", "DEBÍA HABER", 120),
+                           ("contado", "CONTADO", 120), ("diferencia", "DIFERENCIA", 120),
+                           ("tickets", "TICKETS", 80)):
+            tree.heading(c, text=txt)
+            tree.column(c, width=an, anchor="center" if c != "fecha" else "w",
+                        stretch=False)
+        barra = ttk.Scrollbar(cont, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y"); tree.pack(side="left", fill="both", expand=True)
+
+        tree.tag_configure("cuadra", foreground=COLOR_VERDE)
+        tree.tag_configure("descuadra", foreground=COLOR_ROJO)
+        por_fila = {}
+        for c in cierres:
+            dif = c.get("diferencia", 0) or 0
+            iid = tree.insert("", "end", values=(
+                c.get("fecha", ""), formato_monto(c.get("esperado", 0)),
+                formato_monto(c.get("contado", 0)), fmt_movimiento(dif),
+                c.get("tickets", 0)),
+                tags=("cuadra" if abs(dif) < 0.005 else "descuadra",))
+            por_fila[iid] = c["id"]
+
+        activar_scroll(tree, win)
+
+        def _reimprimir():
+            sel = tree.selection()
+            if not sel:
+                _mb.showinfo("Reimprimir", "Elegí un cierre de la lista.", parent=win)
+                return
+            texto, veces = texto_para_reimprimir(por_fila[sel[0]])
+            if not texto:
+                _mb.showinfo("Reimprimir", "Ese cierre no tiene el papel guardado.",
+                             parent=win)
+                return
+            self._enviar_a_impresora(texto)
+            self._mostrar_aviso("Cierre enviado a la impresora"
+                                + ("  (COPIA)" if veces >= 1 else ""))
+
+        pie = tk.Frame(win, bg=T["app"]); pie.pack(fill="x", padx=14, pady=(0, 12))
+        RoundedButton(pie, text="🖨  REIMPRIMIR", font=self.f_normal_bold,
+                      bg=COLOR_VERDE, fg="white", app_bg=T["app"],
+                      padx=16, pady=7, cursor="hand2",
+                      command=_reimprimir).pack(side="left")
+        RoundedButton(pie, text="Cerrar", font=self.f_normal_bold,
+                      bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                      padx=16, pady=7, cursor="hand2",
+                      command=win.destroy).pack(side="right")
+        tree.bind("<Double-Button-1>", lambda e: _reimprimir())
+        win.bind("<Escape>", lambda e: win.destroy())
 
     # --- _corte_de_lectura ---
     def _corte_de_lectura(self):
