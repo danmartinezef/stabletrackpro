@@ -16082,6 +16082,52 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
+        # ── CUADRE DE CAJA ─────────────────────────────────────────────────
+        # Cuánto descuadre tolera ESTE dueño y si deja cerrar sin cuadrar. No hay
+        # un número correcto que valga para todos: cada uno sabe cómo maneja su
+        # negocio. El programa solo registra y avisa según lo que ponga acá.
+        cq = self._card(colR, "💰 Cuadre de caja", fill="x")
+
+        _tol = tolerancia_cuadre(self.cliente_id)
+        self._tol_cuadre = tk.StringVar(value=(str(int(_tol)) if _tol else ""))
+        r = tk.Frame(cq, bg=T["panel"]); r.pack(fill="x", pady=4)
+        tk.Label(r, text="Diferencia tolerada", bg=T["panel"], fg=T["texto_sec"],
+                 font=self.f_pequena, width=24, anchor="w").pack(side="left")
+        tk.Entry(r, textvariable=self._tol_cuadre, font=self.f_normal, relief="flat",
+                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                 width=8).pack(side="left", ipady=3)
+        tk.Label(cq, text="Hasta cuánto puede faltar o sobrar en la gaveta sin que se "
+                 "considere un problema. Un descuadre de $500 en un día de mil "
+                 "apuestas es error de vuelto. 0 o vacío = ninguna tolerancia.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300).pack(anchor="w", pady=(4, 6))
+
+        self._cerrar_descuadrado = tk.BooleanVar(
+            value=puede_cerrar_descuadrado(self.cliente_id))
+        tk.Checkbutton(cq, text="Dejar cerrar aunque no cuadre",
+                       variable=self._cerrar_descuadrado, bg=T["panel"],
+                       fg=T["texto"], selectcolor=T["suave"],
+                       activebackground=T["panel"], activeforeground=T["texto"],
+                       font=self.f_pequena, anchor="w").pack(anchor="w")
+        tk.Label(cq, text="Recomendado dejarlo activado: si se bloquea, el cajero queda "
+                 "trabado de madrugada sin poder irse y el descuadre igual no queda "
+                 "registrado. Cerrando, queda anotado y te llega el aviso.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300).pack(anchor="w", pady=(4, 6))
+
+        self._avisar_cuadre = tk.StringVar(
+            value=str(neg_get(self.cliente_id, "avisar_cuadre", "descuadre") or "descuadre"))
+        tk.Label(cq, text="Avisarme cuando una caja cierre:", bg=T["panel"],
+                 fg=T["texto_sec"], font=self.f_pequena, anchor="w").pack(anchor="w")
+        for _v, _t in (("siempre", "Siempre, cuadre o no"),
+                       ("descuadre", "Solo si NO cuadra"),
+                       ("fuera", "Solo si se pasa de lo tolerado"),
+                       ("nunca", "Nunca")):
+            tk.Radiobutton(cq, text=_t, value=_v, variable=self._avisar_cuadre,
+                           bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                           activebackground=T["panel"], activeforeground=T["texto"],
+                           font=self.f_mini, anchor="w").pack(anchor="w")
+
         # ── Alertas / Notificaciones programables ──
         ca = self._card(colR, "🔔 Alertas que quieres recibir", fill="x")
         cfg_al = alertas_config(self.cliente_id)
@@ -16280,6 +16326,16 @@ class DueñoApp:
         neg_set(self.cliente_id, "min_caballos_suspender", val)
         self._notificar_accion("Suspensión automática por pocos caballos actualizada",
                                f"{val} caballo(s) o menos" if val > 0 else "desactivada")
+
+        # CUADRE DE CAJA
+        try:
+            _t = "".join(c for c in (self._tol_cuadre.get() or "") if c.isdigit())
+            neg_set(self.cliente_id, "tolerancia_cuadre", int(_t or 0))
+            neg_set(self.cliente_id, "cerrar_descuadrado",
+                    bool(self._cerrar_descuadrado.get()))
+            neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
+        except Exception:
+            return ("Cuadre de caja", "La diferencia tolerada debe ser un número.")
         return None
 
     # ── Gestión de locales (ver lista + editar nombre/encargado/contacto) ────────
