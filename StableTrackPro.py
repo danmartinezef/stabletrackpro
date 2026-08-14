@@ -11100,6 +11100,15 @@ class CarreraManagerMixin:
     # --- _tick ---
     def _tick(self):
         try:
+            # Si la impresión (que corre en otro hilo) dejó un aviso, se pinta acá,
+            # que es el hilo de la pantalla. Ver `_enviar_a_impresora`.
+            _av = getattr(self, "_aviso_impresion", None)
+            if _av:
+                self._aviso_impresion = None
+                try:
+                    self._mostrar_aviso(_av)
+                except Exception:
+                    pass
             ahora = datetime.now()
             # Actualizar reloj solo si el widget existe
             if hasattr(self, "lbl_hora") and self.lbl_hora is not None:
@@ -12295,15 +12304,36 @@ class TicketManagerMixin:
         seguro: el cajero ve el ticket emitido al instante y la impresión sigue
         su curso por detrás.
         """
+        def _avisar(msg):
+            """Deja el aviso anotado; lo pinta el latido, que corre en el hilo de la
+            pantalla.
+
+            No se usa `root.after` desde acá: llamarlo desde otro hilo NO es seguro
+            en Tkinter y el aviso se perdía en silencio — comprobado, los tres
+            caminos de impresión corrían y el mensaje nunca aparecía. Que justo el
+            aviso de "no se imprimió" se perdiera sin decir nada era el mismo
+            problema que se estaba tratando de arreglar."""
+            self._aviso_impresion = msg
+
         def _trabajo():
             try:
                 if self._imprimir_win32(texto):
                     return
                 if self._imprimir_escpos(texto):
                     return
+                # Ni el driver de Windows ni el USB: queda el PDF, pero el cajero
+                # TIENE que enterarse. Antes esto fallaba en silencio —el ticket se
+                # emitía, no salía papel y nadie sabía por qué—, que fue justo lo
+                # que pasó cuando faltaba pywin32: la impresora estaba conectada y
+                # el programa ni la veía.
                 self._imprimir_pdf_66mm(texto)
-            except Exception:
-                pass      # una impresora que falla no puede tumbar la caja
+                hay, porque = impresora_disponible()
+                _avisar("⚠ NO SE IMPRIMIÓ: " + (porque or "la impresora no responde")
+                        + " — quedó en PDF")
+            except Exception as e:
+                # Que la impresora falle no puede tumbar la caja, pero tampoco
+                # puede quedar mudo.
+                _avisar(f"⚠ NO SE IMPRIMIÓ: {e}")
 
         threading.Thread(target=_trabajo, daemon=True).start()
 
