@@ -9978,7 +9978,11 @@ class UIManagerMixin:
 
         # Cabeceras: N° | CABALLO | ODDS | 1RO … | BOX
         hdrs       = ["N°", "CABALLO", "ODDS"] + [POS_LABELS_SHORT[p] for p in pos_cols] + ["BOX"]
-        anchos_col = [40,    0,         56    ] + [64] * len(pos_cols)                    + [64]
+        # El ancho de las columnas de posicion se ADAPTA a cuantas hay. Con ancho
+        # fijo, la superfecta (4 posiciones + BOX = 5 columnas) no entraba y la de
+        # BOX quedaba cortada fuera de la pantalla, sin forma de marcarla.
+        _ancho_pos = 64 if len(pos_cols) <= 2 else (58 if len(pos_cols) == 3 else 48)
+        anchos_col = [36,    0,         50    ] + [_ancho_pos] * len(pos_cols)            + [_ancho_pos]
         box_col_i  = len(hdrs) - 1
         _POS_INI   = 3   # primera columna de posición (tras N°, CABALLO, ODDS)
 
