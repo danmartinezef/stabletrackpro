@@ -13619,16 +13619,153 @@ class DataManagerMixin:
         return "\n".join(L)
 
     def _imprimir_cierre_caja(self):
-        """Saca el cierre por la ticketera para hacer el cuadre en físico."""
+        """CIERRE DE CAJA, con el flujo que pidió Danny:
+        se ve en pantalla → se pregunta el conteo → se calcula la diferencia sola
+        → se pide la clave → se imprime.
+
+        La clave no es burocracia: el cierre queda guardado como el cuadre de ese
+        turno y con el nombre del cajero encima. Sin ella, cualquiera que pase por
+        el equipo puede cerrar una caja ajena, o el propio cajero puede sacar uno
+        sin querer y ensuciar el historial.
+        """
+        from tkinter import messagebox as _mb, ttk
         tickets = self._tickets_filtrados()
         if not tickets:
             self._mostrar_aviso("No hay tickets para el cierre")
             return
-        try:
-            self._enviar_a_impresora(self._texto_cierre_caja(tickets))
-            self._mostrar_aviso("Cierre enviado a la impresora")
-        except Exception as e:
-            self._mostrar_aviso(f"No se pudo imprimir: {e}")
+
+        T = self.T
+        # La MISMA cuenta que imprime el tirillo: si acá se calculara aparte, la
+        # pantalla y el papel podrían decir cosas distintas.
+        r = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
+        esperado = r["en_caja"]
+        texto = self._texto_cierre_caja(tickets)
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Cierre de caja")
+        dlg.configure(bg=T["app"])
+        dlg.transient(self.root)
+        dlg.grab_set()
+
+        tk.Label(dlg, text="CIERRE DE CAJA", bg=COLOR_AZUL, fg="white",
+                 font=self.f_titulo, pady=8).pack(fill="x")
+
+        # 2) EL CIERRE EN PANTALLA, tal cual va a salir impreso: el cajero ve lo
+        #    que está por firmar antes de escribir nada.
+        cuerpo = tk.Frame(dlg, bg=T["app"]); cuerpo.pack(fill="both", expand=True,
+                                                        padx=14, pady=(10, 6))
+        vista = tk.Text(cuerpo, width=36, height=18, font=("Consolas", 10),
+                        bg=T["panel"], fg=T["texto"], relief="flat",
+                        highlightbackground=T["borde"], highlightthickness=1)
+        _limpio = "\n".join(
+            ln.replace("[SEDE]", "").replace("[SEP]", "").replace("[B]", "").replace("[C]", "")
+            for ln in texto.split("\n"))
+        vista.insert("1.0", _limpio)
+        vista.configure(state="disabled")
+        barra = ttk.Scrollbar(cuerpo, orient="vertical", command=vista.yview)
+        vista.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y"); vista.pack(side="left", fill="both", expand=True)
+
+        pie = tk.Frame(dlg, bg=T["app"]); pie.pack(fill="x", padx=14, pady=(0, 12))
+
+        tk.Label(pie, text=f"Debe haber en caja:  {formato_monto(esperado)}",
+                 bg=T["app"], fg=T["texto"], font=self.f_normal_bold,
+                 anchor="w").pack(fill="x", pady=(2, 6))
+
+        # 3) EL CONTEO. La diferencia se calcula sola mientras escribe.
+        f_cont = tk.Frame(pie, bg=T["app"]); f_cont.pack(fill="x")
+        tk.Label(f_cont, text="¿Cuánto contaste?", bg=T["app"], fg=T["texto"],
+                 font=self.f_normal_bold).pack(side="left")
+        var_cont = tk.StringVar()
+        e_cont = tk.Entry(f_cont, textvariable=var_cont, font=self.f_normal_bold,
+                          width=14, justify="center", relief="flat", bg=T["panel"],
+                          fg=T["texto"], insertbackground=T["texto"],
+                          highlightbackground=T["borde"], highlightthickness=1)
+        e_cont.pack(side="left", padx=8, ipady=3)
+
+        lbl_dif = tk.Label(pie, text="", bg=T["app"], font=self.f_normal_bold, anchor="w")
+        lbl_dif.pack(fill="x", pady=(8, 4))
+
+        estado = {"dif": None, "dentro": True}
+
+        def _recalcular(*_a):
+            dig = "".join(c for c in var_cont.get() if c.isdigit())
+            if not dig:
+                lbl_dif.configure(text="", fg=T["texto"]); estado["dif"] = None
+                return
+            contado = float(dig)
+            dif = round(contado - esperado, 2)
+            dentro = abs(dif) <= tolerancia_cuadre(self.cliente_id)
+            estado["dif"], estado["dentro"] = dif, dentro
+            if abs(dif) < 0.005:
+                color = COLOR_VERDE
+            elif dentro:
+                color = COLOR_AMBAR
+            else:
+                color = COLOR_ROJO
+            lbl_dif.configure(text=texto_estado_cuadre(dif, dentro), fg=color)
+
+        var_cont.trace_add("write", _recalcular)
+
+        # 4) LA CLAVE.
+        f_cl = tk.Frame(pie, bg=T["app"]); f_cl.pack(fill="x", pady=(4, 0))
+        tk.Label(f_cl, text="Tu clave:", bg=T["app"], fg=T["texto"],
+                 font=self.f_normal_bold).pack(side="left")
+        var_cl = tk.StringVar()
+        e_cl = tk.Entry(f_cl, textvariable=var_cl, show="•", font=self.f_normal_bold,
+                        width=14, justify="center", relief="flat", bg=T["panel"],
+                        fg=T["texto"], insertbackground=T["texto"],
+                        highlightbackground=T["borde"], highlightthickness=1)
+        e_cl.pack(side="left", padx=8, ipady=3)
+
+        def _confirmar():
+            if estado["dif"] is None:
+                _mb.showinfo("Cierre", "Escribí cuánto contaste.", parent=dlg)
+                e_cont.focus_set(); return
+            login = (self.usuario_actual.get("usuario")
+                     or self.usuario_actual.get("login") or "")
+            if not autenticar_cajero_db(login, var_cl.get()):
+                _mb.showerror("Clave incorrecta",
+                              "Esa no es tu clave. El cierre no se hizo.", parent=dlg)
+                var_cl.set(""); e_cl.focus_set(); return
+            if not estado["dentro"] and not puede_cerrar_descuadrado(self.cliente_id):
+                _mb.showerror("No cuadra",
+                              "La caja no cuadra y el dueño no permite cerrar así.\n"
+                              "Contá de nuevo o avisale.", parent=dlg)
+                return
+
+            dig = "".join(c for c in var_cont.get() if c.isdigit())
+            contado = float(dig or 0)
+            # El texto se completa con lo contado ANTES de guardarlo, para que el
+            # papel reimpreso mañana diga exactamente lo mismo que el de hoy.
+            final = texto.replace("Contado", f"Contado {formato_monto(contado)}", 1)
+            registrar_cuadre(self.cliente_id, getattr(self, "local_id", None),
+                             self.usuario_actual.get("login", ""),
+                             getattr(self, "caja_num", 0),
+                             self.usuario_actual.get("nombre", ""),
+                             esperado, contado, tickets=len(tickets), texto=final)
+            dlg.destroy()
+            # 5) IMPRIMIR.
+            try:
+                self._enviar_a_impresora(final)
+                self._mostrar_aviso("Cierre hecho y enviado a la impresora")
+            except Exception as e:
+                self._mostrar_aviso(f"Cierre guardado, pero no se pudo imprimir: {e}")
+
+        f_btn = tk.Frame(pie, bg=T["app"]); f_btn.pack(fill="x", pady=(12, 0))
+        RoundedButton(f_btn, text="CERRAR CAJA E IMPRIMIR", font=self.f_normal_bold,
+                      bg=COLOR_VERDE, fg="white", app_bg=T["app"],
+                      padx=16, pady=8, cursor="hand2",
+                      command=_confirmar).pack(side="left")
+        RoundedButton(f_btn, text="Cancelar", font=self.f_normal_bold,
+                      bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                      padx=16, pady=8, cursor="hand2",
+                      command=dlg.destroy).pack(side="right")
+
+        e_cl.bind("<Return>", lambda e: _confirmar())
+        e_cont.bind("<Return>", lambda e: e_cl.focus_set())
+        dlg.bind("<Escape>", lambda e: dlg.destroy())
+        e_cont.focus_set()
 
     def _exportar_cierre_caja_pdf(self):
         """Genera PDF profesional de cierre de caja con lista detallada de tickets."""
