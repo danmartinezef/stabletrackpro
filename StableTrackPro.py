@@ -8677,15 +8677,21 @@ class UIManagerMixin:
                 # AMARILLO y, al lado, cuánto lleva de atraso. Antes solo se veía el
                 # círculo y el cajero no sabía si llevaba un minuto o veinte.
                 self.lbl_badge_estado.configure(text="●", fg="#F59E0B")
-                _atraso = 0
+                # Con SEGUNDOS, contados desde la hora exacta en que debía largar.
+                # Solo con minutos, el cajero ve "+3 min" quieto durante un minuto
+                # entero y no sabe si el contador está vivo o se colgó.
+                _seg = 0
                 try:
-                    _atraso = max(0, int((ahora - cierre).total_seconds() // 60))
+                    _seg = max(0, int((ahora - cierre).total_seconds()))
                 except Exception:
-                    _atraso = 0
+                    _seg = 0
+                _atraso = _seg // 60
                 # La palabra "retrasada" solo después de 10 minutos: antes de eso
                 # es normal que una carrera arranque con unos minutos de más, y
                 # ponerlo enseguida sería alarmar por nada. Va chiquita, debajo.
-                _txt = f"+{_atraso} min"
+                _m, _s = divmod(_seg, 60)
+                _txt = (f"+{_m//60}h {_m%60:02d}:{_s:02d}" if _m >= 60
+                        else f"+{_m}:{_s:02d}")
                 if _atraso >= MIN_ATRASO_ETIQUETA:
                     _txt += "\nretrasada"
                 self.lbl_countdown.configure(text=_txt, fg="#F59E0B")
