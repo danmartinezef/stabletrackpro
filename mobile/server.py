@@ -778,6 +778,58 @@ def _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
     return True
 
 
+@app.get("/api/cartelera")
+def cartelera(u: dict = Depends(usuario_actual)):
+    """LA JORNADA COMPLETA, CON LOS ESTADOS YA RESUELTOS.
+
+    Este es el servidor central de información. Hoy cada caja sale por su cuenta a
+    preguntarle lo mismo a TVG —4,6 s de espera al abrir, y con cinco cajas son
+    cinco consultas idénticas— y encima cada una recalcula por su lado si cada
+    carrera está abierta, corriendo o terminada: eso costaba ~360 ms cada vez y era
+    lo que trababa el buscador y el cuadro de montos.
+
+    Acá se resuelve UNA sola vez, del lado del servidor, y las cajas solo leen.
+    Como el estado sale de las mismas fuentes para todas, además desaparece que dos
+    cajas vean cosas distintas en el mismo instante.
+    """
+    salida = []
+    for h in (core.HIPODROMOS or []):
+        codigo = h.get("codigo", "")
+        carreras = []
+        for c in h.get("carreras", []):
+            try:
+                estado = core.estado_carrera(c)
+            except Exception:
+                estado = "open"
+            try:
+                susp = bool(core._carrera_suspendida(codigo, c.get("numero")))
+            except Exception:
+                susp = False
+            carreras.append({
+                "id":            c.get("id"),
+                "numero":        c.get("numero"),
+                "nombre":        c.get("nombre"),
+                "hora":          c.get("hora"),
+                "db_carrera_id": c.get("db_carrera_id"),
+                "estado":        estado,      # RESUELTO: la caja no lo recalcula
+                "suspendida":    susp,
+                "caballos":      c.get("caballos", []),
+                "tipos":         list(c.get("tipos_disponibles") or []),
+            })
+        salida.append({
+            "id":       h.get("id"),
+            "codigo":   codigo,
+            "nombre":   h.get("nombre"),
+            # Si tiene alguna carrera abierta: es lo que el buscador del cajero
+            # necesita saber y hoy calcula a mano en cada tecla.
+            "abierto":  any(c["estado"] == "open" for c in carreras),
+            "carreras": carreras,
+        })
+    return {"ts": datetime.now(timezone.utc).isoformat(),
+            "hipodromos": salida,
+            "total_carreras": sum(len(x["carreras"]) for x in salida)}
+
+
 @app.get("/api/dueno/carreras_cerrables")
 def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
     import sqlite3
