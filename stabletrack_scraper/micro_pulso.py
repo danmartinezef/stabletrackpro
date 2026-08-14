@@ -64,7 +64,7 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
 
 from pathlib import Path
 
-import scraper_equibase as equibase
+import scraper_hrn as hrn
 from config import DB_NAME, LOG_SCRATCHES, LOG_MICROPULSO, LISTA_HIPODROMOS, TIMEZONE_HIPODROMOS
 
 
@@ -150,7 +150,7 @@ def ejecutar_pulso() -> int:
     fecha = _hoy_bogota()
     log.info("Micro-pulso iniciado — %s", fecha)
 
-    scratches = equibase.get_scratches(fecha)
+    scratches = hrn.get_scratches(fecha)
     log.debug("Scratches totales encontrados en fuente: %d", len(scratches))
 
     if not scratches:
@@ -566,7 +566,7 @@ def ejecutar_resultados(fecha: str | None = None) -> dict:
             # Obtener resultados del track (una sola vez por track/fecha)
             if codigo not in codigos_vistos:
                 try:
-                    codigos_vistos[codigo] = equibase.get_results(fecha_proc, codigo)
+                    codigos_vistos[codigo] = hrn.get_results(fecha_proc, codigo)
                     log.debug("[RESULTS] %s %s: %d carreras", codigo, fecha_proc, len(codigos_vistos[codigo]))
                 except Exception as exc:
                     log.warning("[RESULTS] Error %s %s: %s", codigo, fecha_proc, exc)

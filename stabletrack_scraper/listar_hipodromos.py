@@ -1,6 +1,6 @@
 import sqlite3
 from config import DB_NAME, LISTA_HIPODROMOS
-from scraper_equibase import _HRN_SLUGS
+from scraper_hrn import _HRN_SLUGS
 from scraper_otb import OTB_IDS
 
 conn = sqlite3.connect(DB_NAME)

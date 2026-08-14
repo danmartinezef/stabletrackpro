@@ -2,7 +2,7 @@
   {
     "numero_carrera": 2,
     "hora": "19:10",
-    "distancia": "7 f",
+    "distancia": "7F",
     "superficie": "Dirt",
     "mercados": {
       "win": true,
@@ -202,7 +202,7 @@
     "numero_carrera": 5,
     "hora": "20:30",
     "distancia": "6F",
-    "superficie": "Turf",
+    "superficie": "Dirt",
     "mercados": {
       "win": true,
       "place": true,
@@ -390,7 +390,7 @@
     "numero_carrera": 7,
     "hora": "21:30",
     "distancia": "6F",
-    "superficie": "Dirt",
+    "superficie": "Turf",
     "mercados": {
       "win": true,
       "place": true,

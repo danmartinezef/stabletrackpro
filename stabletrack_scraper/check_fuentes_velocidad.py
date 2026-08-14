@@ -7,7 +7,7 @@ from datetime import datetime, date
 
 sys.path.insert(0, os.path.dirname(__file__))
 from config import DB_NAME
-import scraper_equibase as eq
+import scraper_hrn as eq
 from scraper_otb import _fetch_otb, OTB_IDS, _BET_MAP, _num
 
 HOY   = date.today().isoformat()

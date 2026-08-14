@@ -2,7 +2,7 @@
 import sqlite3, sys
 sys.path.insert(0, '.')
 from config import DB_NAME, LISTA_HIPODROMOS
-import scraper_equibase as eq
+import scraper_hrn as eq
 from datetime import date
 
 HOY = date.today().isoformat()

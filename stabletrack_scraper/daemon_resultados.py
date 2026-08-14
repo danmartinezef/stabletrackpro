@@ -95,7 +95,7 @@ from pathlib import Path
 
 import requests
 
-import scraper_equibase as equibase
+import scraper_hrn as hrn
 import scraper_harness as harness
 from config import DB_NAME, LOG_MICROPULSO, LOG_SCRATCHES, LISTA_HIPODROMOS, TIMEZONE_HIPODROMOS
 from micro_pulso import (
@@ -289,7 +289,7 @@ def _scrape_track_hoy(codigo: str, fecha: str):
             conn.close()
             return
 
-        carreras = equibase.get_entries(fecha, codigo)
+        carreras = hrn.get_entries(fecha, codigo)
         if not carreras and codigo in harness.NUESTRO_A_USTA:
             log.info("[LAZY] HRN sin entries de %s, probando USTA harness...", codigo)
             carreras = harness.get_entries(fecha, codigo)
@@ -385,7 +385,7 @@ def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
 
     if codigo not in resultados_cache:
         try:
-            resultados_cache[codigo] = equibase.get_results(fecha, codigo)
+            resultados_cache[codigo] = hrn.get_results(fecha, codigo)
             log.debug("[FETCH] %s %s: %d resultados", codigo, fecha, len(resultados_cache[codigo]))
         except Exception as exc:
             log.warning("[FETCH] Error %s: %s", codigo, exc)
@@ -1046,7 +1046,7 @@ def _hilo_scratches():
     participantes en DB hoy (evita scraping innecesario de 92 tracks).
     """
     from scraper_otb import OTB_IDS, _fetch_otb
-    import scraper_equibase as eq
+    import scraper_hrn as eq
 
     while True:
         time.sleep(INTERVALO_SCRATCHES)

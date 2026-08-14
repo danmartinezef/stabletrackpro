@@ -11,10 +11,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -112,10 +112,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -195,10 +195,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -305,10 +305,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -406,10 +406,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -534,10 +534,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -653,10 +653,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -791,7 +791,7 @@
     "numero_carrera": 8,
     "hora": "21:47",
     "distancia": "5F",
-    "superficie": "Turf",
+    "superficie": "Dirt",
     "mercados": {
       "win": true,
       "place": true,
@@ -799,10 +799,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -900,10 +900,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {
@@ -1011,7 +1011,7 @@
     "numero_carrera": 10,
     "hora": "22:46",
     "distancia": "350Y",
-    "superficie": "Dirt",
+    "superficie": "Turf",
     "mercados": {
       "win": true,
       "place": true,
@@ -1019,10 +1019,10 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true,
       "daily_double": true,
-      "pick3": true,
-      "pick5": true
+      "pick5": true,
+      "pick4": true,
+      "pick3": true
     },
     "caballos": [
       {

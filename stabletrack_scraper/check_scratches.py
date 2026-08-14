@@ -2,7 +2,7 @@
 import sys, os, requests, time
 sys.path.insert(0, os.path.dirname(__file__))
 from datetime import date
-import scraper_equibase as eq
+import scraper_hrn as eq
 
 HOY = date.today().isoformat()
 HDR = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}

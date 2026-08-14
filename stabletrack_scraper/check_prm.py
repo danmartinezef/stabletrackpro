@@ -2,7 +2,7 @@ import sqlite3, sys
 from datetime import datetime, date
 sys.path.insert(0, ".")
 from config import DB_NAME
-from scraper_equibase import get_results
+from scraper_hrn import get_results
 from scraper_otb import get_results_otb, _fetch_otb, OTB_IDS
 
 HOY = date.today().isoformat()

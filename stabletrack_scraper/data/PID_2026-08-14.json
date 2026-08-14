@@ -1,0 +1,615 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "16:30",
+    "distancia": "1 m",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Rachael'S Wagon",
+        "jinete": "Alex Gonzalez",
+        "entrenador": "Paul Mcentee",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Duck Hunter",
+        "jinete": "Huber Villa-Gomez",
+        "entrenador": "Adam Rice",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Junior Chief",
+        "jinete": "Erik Barbaran",
+        "entrenador": "Horacio Barbaran",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Youreawizard Harry",
+        "jinete": "Carlos Barbosa",
+        "entrenador": "Kevin Rice",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Gideon",
+        "jinete": "Mike Allen",
+        "entrenador": "Lisa Allen",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "King Reigert",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "Kevin Rice",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "16:57",
+    "distancia": "1M",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Inanna'S Quest",
+        "jinete": "Scott Spieth",
+        "entrenador": "Katy Cheeks",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Kitten'S War",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "Kevin Rice",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Highland Holiday",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "John Guciardo",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Trumpetta",
+        "jinete": "Kris Fox",
+        "entrenador": "Cally Ann Herrington",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Lady Hamilton",
+        "jinete": "Jose A. Bracho",
+        "entrenador": "Nestor R. Rivera",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bravo Kitten",
+        "jinete": "Antonio A. Gallardo",
+        "entrenador": "Brandon L. Kulp",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "17:24",
+    "distancia": "6 1/2F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Wicked Genius",
+        "jinete": "Mike Allen",
+        "entrenador": "John Fennessy",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Hit That Review (Ire)",
+        "jinete": "David Delgado",
+        "entrenador": "Kelly R. Spanabel",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "The Boy'S Warrior",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "Brandon L. Kulp",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Jimmy The Hat",
+        "jinete": "Walber Alencar",
+        "entrenador": "Brendan Gilmartin",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Rocket Dragon",
+        "jinete": "Scott Spieth",
+        "entrenador": "Aldana Spieth",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Saint Goar",
+        "jinete": "Victor Severino",
+        "entrenador": "Michael C. Pappada",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "17:51",
+    "distancia": "5 1/2F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Pretty Boy Bubba",
+        "jinete": "Jose A. Bracho",
+        "entrenador": "Alice Beckman",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Trashy Mission",
+        "jinete": "Mike Allen",
+        "entrenador": "Lisa Allen",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Matowy",
+        "jinete": "Carlos Barbosa",
+        "entrenador": "Ron G. Potts",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sushi Party",
+        "jinete": "Antonio A. Gallardo",
+        "entrenador": "H. Graham Motion",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Walker",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "S. Matthew Kintz",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bowstring",
+        "jinete": "Israel O. Rodriguez",
+        "entrenador": "Eoin G. Harty",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Windhurst",
+        "jinete": "Martina Rojas",
+        "entrenador": "Timothy E. Hamm",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "18:18",
+    "distancia": "5 1/2F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Judy Chop",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "Kevin Rice",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Viva Victory",
+        "jinete": "David Delgado",
+        "entrenador": "Megan Reust",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Paul'S Guitar",
+        "jinete": "Martina Rojas",
+        "entrenador": "Robert Leaf Iii",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Party At The Beach",
+        "jinete": "Walber Alencar",
+        "entrenador": "John Fennessy",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Milchin",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "John Guciardo",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hightail Fox",
+        "jinete": "Rosario Montanez",
+        "entrenador": "Michael C. Pappada",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "19:05",
+    "distancia": "6 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Correto",
+        "jinete": "Antonio A. Gallardo",
+        "entrenador": "H. Graham Motion",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Out In The Cold",
+        "jinete": "Hector Rafael Diaz, Jr.",
+        "entrenador": "Timothy E. Hamm",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Golden Thread",
+        "jinete": "Israel O. Rodriguez",
+        "entrenador": "Eoin G. Harty",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Equinamous",
+        "jinete": "Victor Severino",
+        "entrenador": "Cathy Carr Rozantz",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "La Crema",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "Elena Bondar",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Elle'S Dancer",
+        "jinete": "Jose A. Bracho",
+        "entrenador": "Claude L. Brownfield Iii",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Wherever We Are",
+        "jinete": "Addiel J. Ayala",
+        "entrenador": "J. Michael Rogers",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "19:32",
+    "distancia": "6 1/2F",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Shadow Factor",
+        "jinete": "Huber Villa-Gomez",
+        "entrenador": "Ron G. Potts",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Twilight Dancer",
+        "jinete": "Israel O. Rodriguez",
+        "entrenador": "Tim Girten",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Dowagiac Chief",
+        "jinete": "Martina Rojas",
+        "entrenador": "J. Michael Rogers",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Jupiter",
+        "jinete": "Jose A. Bracho",
+        "entrenador": "Nestor R. Rivera",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Big Vince",
+        "jinete": "Gaddiel A. Martinez",
+        "entrenador": "Cipriano Contreras",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Certain",
+        "jinete": "Antonio A. Gallardo",
+        "entrenador": "Scooter Davis",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "19:59",
+    "distancia": "6 f",
+    "superficie": "All Weather",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Pauline'S Angel",
+        "jinete": "Jane Elliott",
+        "entrenador": "Barry L. King",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Name Dropper",
+        "jinete": "Hector Rafael Diaz, Jr.",
+        "entrenador": "Timothy E. Hamm",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Imprudent",
+        "jinete": "Jose A. Bracho",
+        "entrenador": "Nestor R. Rivera",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Pedital",
+        "jinete": "Martina Rojas",
+        "entrenador": "Timothy E. Hamm",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Boujie Betz",
+        "jinete": "Mike Allen",
+        "entrenador": "Lisa Allen",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Knicks Factor",
+        "jinete": "Carlos Barbosa",
+        "entrenador": "Randall R. Russell",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Hardly Ready",
+        "jinete": "Walber Alencar",
+        "entrenador": "J. Michael Rogers",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Spoken Vow",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "Moises Valdez",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  }
+]

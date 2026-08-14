@@ -30,7 +30,7 @@ print()
 print("=== Verificando HRN para GP y LRL ===")
 from datetime import date
 HOY = date.today().isoformat()
-import scraper_equibase as eq
+import scraper_hrn as eq
 for cod in ["GP", "LRL", "GP2", "GUL"]:
     slug = eq._HRN_SLUGS.get(cod)
     if not slug:

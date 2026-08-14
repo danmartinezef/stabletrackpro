@@ -1,0 +1,339 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:03 PM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sauced Up",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Vahevala",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "73/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Tiger Luck",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Kathy's House",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Shemakesmemad",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 6,
+        "nombre": "Thirsty Elusive",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "61/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Less Please",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Princess Luna",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Vonntastic",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "First Time Listing",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Lying Zero",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "6:04 PM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Cloudy Women",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dad's Bad Bunny",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "18/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Butterfly Beach",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Twisted Humor",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "27/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Nosox",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 6,
+        "nombre": "Elsa Dutton",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sparkle Sweetly",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": true
+      },
+      {
+        "numero": 8,
+        "nombre": "Magical Miss",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Jager Angel",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 10,
+        "nombre": "Dragon Kat",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "49/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Elite Heat (Gb)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Angelica Bay (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 13,
+        "nombre": "My Girl Mia",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "7:06 PM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "A. Z. Wildcat",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Visually",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "21/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Miss Mandalay (Gb)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Kuwaitya (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Rethink",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lee's Baby Girl",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Young Love",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "35/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bit's Tiger Magic",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  }
+]

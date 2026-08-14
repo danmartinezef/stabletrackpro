@@ -6,7 +6,7 @@ estuviera ahí no existía para la base, por más que el cajero lo estuviera vie
 pantalla. El 13 ago 2026 eso eran 22 hipódromos guardados contra 55 en vivo.
 
 Este módulo lee de TVG lo mismo que ve el cajero, y expone las dos funciones que ya
-usa el orquestador, devolviendo exactamente la misma forma que `scraper_equibase`:
+usa el orquestador, devolviendo exactamente la misma forma que `scraper_hrn`:
 
     get_tracks()               -> [{"codigo", "nombre", "pais"}]
     get_entries(fecha, codigo) -> [{"numero_carrera", "hora", "hora_raw",

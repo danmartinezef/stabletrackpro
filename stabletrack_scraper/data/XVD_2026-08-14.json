@@ -1,0 +1,746 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:15 AM",
+    "distancia": "11.9f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Epidaurus (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Evening News (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Captain's Express (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 4,
+        "nombre": "Clairwood Breeze (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Comic Artist (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Eden Gardens (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "31/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "5:51 AM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Corsaro Super (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Autograph (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Golden Slipstream (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Justhavefun (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": true
+      },
+      {
+        "numero": 5,
+        "nombre": "Torpedo (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "41/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lady Enid (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Shiraz Glow (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "49/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "The Bachelorette (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": true
+      },
+      {
+        "numero": 9,
+        "nombre": "Thorn Bird (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:25 AM",
+    "distancia": "8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Northern European (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Be The One (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/2",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Life's Treasures (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Royal Rant (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Grains Of Paradise (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Volare Veloce (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "31/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Pilates (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tea For Three (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "7:01 AM",
+    "distancia": "8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Crimson Ranger (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "One State (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Campo Formio (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Steel Spring (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "32/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Flotilla (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "74/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Reachingforthemoon (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Skitt Smiling (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/2",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Verdandi (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:35 AM",
+    "distancia": "9f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Scarlet O'hara (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/5",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Surprise Party (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Azaleas For All (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lady Sabrina (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Utsaah (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Instant Attraction (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Red Sparrow (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "32/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Kylie's Angel (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "35/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "8:10 AM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Var Park (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "14/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "Trompe L'oeil (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Hammer Blow (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ice Dragon (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": true
+      },
+      {
+        "numero": 5,
+        "nombre": "Angel's Oasis (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lonely As A Cloud (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sergeant Soqrat (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Oriental Bouquet (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "8:45 AM",
+    "distancia": "7.2f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Turbo Power (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Fair Proposal (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "14/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Big Unit (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cold Shine (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "After Hours (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sea Shanty (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Onceinabluemoon (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Longsword (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Gunboat (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "9:21 AM",
+    "distancia": "7.2f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Frere Jacques (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Gallic Victor (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Brave Waam (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Matroosberg (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tracksuit Dave (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Laughing William (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": true
+      },
+      {
+        "numero": 7,
+        "nombre": "Unsolved Riddle (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": true
+      },
+      {
+        "numero": 8,
+        "nombre": "Coming In Hot (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "26/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Sunset Warrior (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "19/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Elusive Red (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Ubermensch (Saf)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  }
+]

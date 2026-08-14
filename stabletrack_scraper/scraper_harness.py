@@ -233,7 +233,7 @@ def get_entries(fecha: str, codigo: str) -> list[dict]:
     Obtener entries de un track de harness para una fecha dada.
     fecha: 'YYYY-MM-DD'
     codigo: nuestro código de track (YON, HOO, HAR, etc.)
-    Devuelve lista de carreras en el mismo formato que scraper_equibase.
+    Devuelve lista de carreras en el mismo formato que scraper_hrn.
     """
     usta_code = NUESTRO_A_USTA.get(codigo)
     if not usta_code:

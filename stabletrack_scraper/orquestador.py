@@ -70,7 +70,7 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
     return dt_track_aware.astimezone(timezone.utc)
 
 
-import scraper_equibase as equibase
+import scraper_hrn as hrn
 import scraper_tvg as tvg
 
 
@@ -89,7 +89,7 @@ def _tracks_de_todas_las_fuentes():
     """
     salida, vistos = [], set()
     for nombre_fuente, fn in (("TVG", tvg.get_tracks),
-                              ("HRN/lista", equibase.get_tracks)):
+                              ("HRN/lista", hrn.get_tracks)):
         try:
             encontrados = fn() or []
         except Exception as e:
@@ -378,7 +378,7 @@ def carga_diaria(fecha: str | None = None) -> dict:
             # contradicen: no hay que elegir una "mejor", solo la que conteste.
             carreras = tvg.get_entries(fecha, codigo)
             if not carreras:
-                carreras = equibase.get_entries(fecha, codigo)
+                carreras = hrn.get_entries(fecha, codigo)
             if not carreras and codigo in harness.NUESTRO_A_USTA:
                 log.info("   HRN sin entries para %s, probando USTA harness...", codigo)
                 carreras = harness.get_entries(fecha, codigo)

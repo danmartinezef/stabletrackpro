@@ -8,7 +8,7 @@ GQL = "https://api.tvg.com/cosmo/v1/graphql"
 HEADERS = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
 HOY = date.today().isoformat()
 
-# Query que usa el scraper actual (copiado de scraper_equibase)
+# Query que usa el scraper actual (copiado de scraper_hrn)
 QUERY = """
 query {
   raceList(filter: { startDate: "%s", endDate: "%s" }) {

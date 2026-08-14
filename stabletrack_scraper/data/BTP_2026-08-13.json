@@ -74,6 +74,7 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
+      "daily_double": true,
       "pick3": true,
       "pick4": true
     },
@@ -306,7 +307,9 @@
       "exacta": true,
       "trifecta": true,
       "superfecta": true,
-      "pick4": true
+      "pick3": true,
+      "pick4": true,
+      "pick5": true
     },
     "caballos": [
       {

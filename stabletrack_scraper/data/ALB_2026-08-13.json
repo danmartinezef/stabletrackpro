@@ -360,7 +360,7 @@
     "numero_carrera": 4,
     "hora": "01:20",
     "distancia": "870Y",
-    "superficie": "Turf",
+    "superficie": "Dirt",
     "mercados": {
       "win": true,
       "place": true,
@@ -592,7 +592,7 @@
     "numero_carrera": 6,
     "hora": "02:10",
     "distancia": "870Y",
-    "superficie": "Dirt",
+    "superficie": "Turf",
     "mercados": {
       "win": true,
       "place": true,
