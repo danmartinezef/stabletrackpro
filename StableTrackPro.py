@@ -10522,8 +10522,14 @@ class UIManagerMixin:
     # ═════════════════════════════════════════════════════════════════════════
 
     # --- _mostrar_ticket_impreso ---
-    def _mostrar_ticket_impreso(self, ticket):
-        """Imprime el ticket a la impresora y muestra toast. El PIN nunca aparece en pantalla."""
+    def _mostrar_ticket_impreso(self, ticket, copia: bool = False):
+        """Imprime el ticket a la impresora y muestra toast. El PIN nunca aparece en pantalla.
+
+        `copia=True` sale desde Reimprimir: NO es un ticket nuevo —no se crea nada,
+        no se toca la base, no se genera otro código ni otro PIN—, es el mismo
+        papel otra vez. Va marcado como COPIA para que no se pueda confundir con el
+        original ni cobrarse dos veces.
+        """
         sede = self.config_app.get("sede", "Sede Principal").upper()
 
         caballos = ticket.get("caballos", [])
@@ -10569,6 +10575,12 @@ class UIManagerMixin:
         lineas = [
             f"[SEDE]{sede[:28]}",
             f"[SEP]{sep}",
+            # Encabezado de COPIA: solo al reimprimir. Que se vea de entrada, para
+            # que nadie lo tome por un ticket distinto ni lo intente cobrar aparte
+            # — es el mismo ticket, con el mismo código y el mismo PIN.
+            *([f"[B]*** C O P I A ***",
+               "[B]Reimpresion del mismo ticket",
+               f"[SEP]{sep}"] if copia else []),
             # Nombre DINÁMICO de la caja (el login/nombre que el cliente configuró
             # para ese cajero, ej. CAJ001). No es fijo entre clientes.
             f"[B]Caja: {ticket.get('caja_id', '')}",
@@ -11895,8 +11907,10 @@ class TicketManagerMixin:
             _mb.showinfo("Reimprimir", "No hay tickets emitidos en esta sesión.")
             return
         ultimo = tickets_caja[-1]
-        self._mostrar_ticket_impreso(ultimo)
-        self._mostrar_toast(f"🖨 Reimprimiendo {ultimo['codigo']}")
+        # copia=True: sale marcado COPIA. Acá no se crea ningún ticket — es el
+        # mismo, con su mismo código y su mismo PIN, impreso otra vez.
+        self._mostrar_ticket_impreso(ultimo, copia=True)
+        self._mostrar_toast(f"🖨 COPIA de {ultimo['codigo']}")
 
 
     # --- _guardar_ticket_txt ---
