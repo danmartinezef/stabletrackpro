@@ -778,6 +778,41 @@ def _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
     return True
 
 
+_CARTELERA_SEGUNDOS = 30      # cada cuánto se refresca la jornada
+
+
+def _refrescar_cartelera_siempre():
+    """Mantiene la jornada cargada EN EL SERVIDOR, refrescándola sola.
+
+    Sin esto, /api/cartelera devolvía lo que hubiera en memoria — y en el proceso
+    del servidor eso es nada, porque quien llama a `_cargar_desde_tvg()` es la app
+    de escritorio, no él. O sea: el endpoint existía pero contestaba vacío.
+
+    Ahora el servidor es de verdad la fuente central: pide la jornada UNA vez cada
+    medio minuto y todas las cajas leen de ahí. Es exactamente al revés de como
+    está hoy, donde cada caja pregunta por su cuenta.
+    """
+    import threading as _th
+    import time as _tm
+
+    def _ciclo():
+        while True:
+            try:
+                hips, _ = core._cargar_desde_tvg()
+                if hips:
+                    core.HIPODROMOS = hips
+            except Exception:
+                pass      # si falla, se conserva la última que sí llegó
+            _tm.sleep(_CARTELERA_SEGUNDOS)
+
+    _th.Thread(target=_ciclo, daemon=True).start()
+
+
+@app.on_event("startup")
+def _arrancar_cartelera():
+    _refrescar_cartelera_siempre()
+
+
 @app.get("/api/cartelera")
 def cartelera(u: dict = Depends(usuario_actual)):
     """LA JORNADA COMPLETA, CON LOS ESTADOS YA RESUELTOS.
