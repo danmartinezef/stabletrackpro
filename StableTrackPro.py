@@ -11613,6 +11613,25 @@ class TicketManagerMixin:
                 return f"{tipo}: ingrese el número del caballo y pulse Enter"
         if self.monto < MONTO_MINIMO:
             return f"Monto mínimo: {formato_monto(MONTO_MINIMO)}"
+
+        # NINGUNA COMBINACIÓN VÁLIDA = NO HAY TICKET.
+        #
+        # Pasó de verdad: una superfecta con 3 caballos marcados en los 4 puestos.
+        # Una superfecta necesita 4 caballos DISTINTOS, así que no sale ni una
+        # combinación — la barra decía "Jugadas: 0 · Total: $0" y aun así dejaba
+        # emitir. Eso es un ticket por nada: el apostador paga o no paga, pero en
+        # cualquier caso queda un papel que no puede ganar.
+        try:
+            _j = self._calcular_jugadas()
+        except Exception:
+            _j = 0
+        if _j <= 0:
+            _req = CABALLOS_REQUERIDOS.get(tipo, 2)
+            if tipo in TIPOS_COMBINADOS:
+                return (f"{tipo} necesita {_req} caballos DISTINTOS y no alcanzan "
+                        f"con los marcados: no sale ninguna combinación.")
+            return "Esa selección no arma ninguna jugada."
+
         motivo = self._chequear_tope_pool()
         if motivo:
             return motivo
