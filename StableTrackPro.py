@@ -9688,12 +9688,19 @@ class UIManagerMixin:
                     return
                 cv.itemconfig(ventana_f, width=cv.winfo_width())
 
-                # Cuánto puede medir cada fila si el cuadro ocupa TODO el alto.
-                alto_libre = alto_cv - _alto_encabezado()
-                por_fila   = alto_libre / max(len(nums), 1)
-                # alto_fila ≈ 1,79 × puntos + 8,7 (medido). Nunca menos de 10 puntos:
-                # por debajo de eso la casilla deja de verse y hay que usar la barra.
-                puntos = int((por_fila - 8.7) / 1.79)
+                # El tamaño de la casilla lo manda CUÁNTAS CARRERAS tiene la apuesta,
+                # NO cuántos caballos corren.
+                #
+                # Antes se calculaba repartiendo el alto entre las filas, así que la
+                # misma apuesta tenía casillas grandes en una carrera de 6 caballos y
+                # diminutas en una de 20 — sin ninguna razón, porque cuando no entran
+                # están la barra y la rueda para bajar. Lo que sí manda de verdad es
+                # el ancho: en un Daily Double cada columna es ancha y la casilla
+                # puede ser grande; en un Pick 6 hay que repartir entre seis.
+                ancho_col = (cv.winfo_width() - 90) / max(len(patas), 1)   # 90 = la de "Caballo"
+                # ancho_casilla ≈ 1,6 × puntos + 10 (medido). Tope 22 (más no se ve
+                # mejor) y piso 10 (menos deja de verse).
+                puntos = int((ancho_col - 10) / 1.6)
                 puntos = max(10, min(22, puntos))
                 if puntos != getattr(self, "_pick_puntos", None):
                     self._pick_puntos = puntos
@@ -9784,7 +9791,12 @@ class UIManagerMixin:
         # Tamaño de arranque nomás: el bueno lo pone `_ajustar` cuando ya conoce el
         # alto real del cuadro. Las filas llevan weight para repartirse ese alto y
         # que no quede espacio muerto abajo.
-        _fuente_chk = (CHECK_FONT[0], 22 if len(nums) <= 6 else 14)
+        # Tamaño de arranque segun CUANTAS CARRERAS son (no cuantos caballos): el
+        # definitivo lo pone `_ajustar` cuando ya conoce el ancho real.
+        _fuente_chk = (CHECK_FONT[0], 22 if len(patas) <= 4 else 14)
+        # Se olvida el tamaño anterior: si no, al cambiar de carrera las casillas
+        # nuevas se quedaban con el de la vista pasada.
+        self._pick_puntos = None
         for _r in range(1, len(nums) + 1):
             f.grid_rowconfigure(_r, weight=1)
 
