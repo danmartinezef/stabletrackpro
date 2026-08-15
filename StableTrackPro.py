@@ -4042,8 +4042,13 @@ def listar_locales(cliente_id):
 
 def actualizar_local(local_id, **campos):
     permitidos = {"nombre", "direccion", "ciudad", "pais", "telefono",
-                  "limite_cajeros", "activo", "encargado", "email"}
+                  "limite_cajeros", "activo", "encargado", "email", "porcentaje"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
+    # `porcentaje` es el único que SÍ se puede dejar en NULL a propósito: vacío
+    # significa "que herede el del cliente". El filtro de arriba descarta los None,
+    # así que si no se trata aparte no habría forma de volver a heredar.
+    if "porcentaje" in campos and campos["porcentaje"] is None:
+        sets["porcentaje"] = None
     if not sets:
         return
     cols = ", ".join(f"{k}=?" for k in sets)
@@ -4894,6 +4899,26 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
         return n > 0
     except Exception:
         return False
+
+
+def pct_de_local(cliente_id, local_id, pct_cliente=None) -> float:
+    """El porcentaje que se le cobra a ESTE local. Si no tiene uno propio, el del
+    cliente. Punto único: cualquier pantalla que muestre la comisión de un local
+    tiene que preguntarlo acá, no multiplicar por el del cliente."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        if pct_cliente is None:
+            _c = conn.execute("SELECT porcentaje FROM clientes WHERE id=?",
+                              (cliente_id,)).fetchone()
+            pct_cliente = (_c["porcentaje"] if _c else 5.0) or 0
+        r = conn.execute("SELECT porcentaje FROM locales WHERE id=? AND cliente_id=?",
+                         (local_id, cliente_id)).fetchone()
+        conn.close()
+        if r and r["porcentaje"] is not None:
+            return float(r["porcentaje"])
+    except Exception:
+        pass
+    return float(pct_cliente or 0)
 
 
 def comision_generada(cliente_id, pct_cliente=None) -> float:
@@ -18944,7 +18969,8 @@ class DueñoApp:
             t_local = [t for t in self.tickets if t.get("local_id") in (local_id, None)]
             apostado = sum(t["monto"] for t in t_local if not t["anulado"])
             cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {})
-            pct = cli.get("porcentaje", 5.0) or 0
+            # El porcentaje de ESTE local, que puede no ser el del cliente.
+            pct = pct_de_local(self.cliente_id, local_id, cli.get("porcentaje", 5.0))
             self._lbl_deuda_local.configure(text=formato_monto(round(apostado * pct / 100.0, 2)))
 
     def _actualizar_cajeros(self):
@@ -21747,7 +21773,9 @@ class SuperAdminApp:
         neg = cli.get("nombre_negocio") or cli.get("usuario") or ""
         activos = {l["id"]: bool(l.get("activo", 1)) for l in listar_locales(cid)}
         for loc_id, nombre, apostado, ntk in datos:
-            comision = apostado * pct / 100.0
+            # Cada local con SU porcentaje: dos locales del mismo cliente pueden
+            # tener comisiones distintas.
+            comision = apostado * pct_de_local(cid, loc_id, pct) / 100.0
             f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
             for i, (_, w) in enumerate(self.COLS):
                 f.grid_columnconfigure(i, minsize=w)
@@ -21830,12 +21858,47 @@ class SuperAdminApp:
             tk.Entry(frm, textvariable=var, font=self.f_norm, width=28, bg="#1E293B", fg="white",
                      insertbackground="white", relief="flat").grid(row=i, column=1, sticky="w",
                      pady=4, ipady=3)
+        # ── Porcentaje por ticket de ESTE local ────────────────────────────────
+        # Dos locales del mismo cliente pueden cobrar distinto. Vacío = hereda el
+        # del cliente. El Admin lo VE pero no lo toca (regla de Danny).
+        _cli_sa = next((c for c in listar_clientes() if c["id"] == cliente_id), {}) or {}
+        _pct_cli = _cli_sa.get("porcentaje", 0) or 0
+        _fila = len(campos)
+        tk.Label(frm, text="% por ticket:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                 anchor="e", width=14).grid(row=_fila, column=0, sticky="e", pady=4, padx=(0, 8))
+        _v_pct = tk.StringVar(value=("" if l.get("porcentaje") is None
+                                     else str(l.get("porcentaje"))))
+        _e_pct = tk.Entry(frm, textvariable=_v_pct, font=self.f_norm, width=28, bg="#1E293B",
+                          fg="white", insertbackground="white", relief="flat")
+        _e_pct.grid(row=_fila, column=1, sticky="w", pady=4, ipady=3)
+        if getattr(self, "es_admin", False):
+            _e_pct.configure(state="readonly", readonlybackground="#1E293B", fg="#94A3B8")
+        _pct_txt = ("%g" % float(_pct_cli)).replace(".", ",")
+        tk.Label(frm, text=(("Vacío = usa el del cliente (%s%%). Solo lo cambia el Superadmin."
+                             % _pct_txt) if getattr(self, "es_admin", False)
+                            else ("Vacío = usa el del cliente (%s%%)." % _pct_txt)),
+                 bg="#0F172A", fg="#64748B", font=("Segoe UI", 8, "italic")
+                 ).grid(row=_fila + 1, column=1, sticky="w", padx=(2, 0))
         def _guardar():
             if not vs["nombre"].get().strip():
                 messagebox.showerror("Local", "El nombre no puede quedar vacío.", parent=dlg); return
             upd = {k: var.get().strip() for k, var in vs.items() if k != "limite_cajeros"}
             try: upd["limite_cajeros"] = int(vs["limite_cajeros"].get() or 3)
             except Exception: pass
+            if not getattr(self, "es_admin", False):
+                _txt = _v_pct.get().strip().replace(",", ".")
+                if _txt == "":
+                    upd["porcentaje"] = None          # vuelve a heredar
+                else:
+                    try:
+                        _n = float(_txt)
+                    except ValueError:
+                        messagebox.showerror("Porcentaje", "El porcentaje debe ser un número.",
+                                             parent=dlg); return
+                    if not (0 <= _n <= 100):
+                        messagebox.showerror("Porcentaje", "El porcentaje va entre 0 y 100.",
+                                             parent=dlg); return
+                    upd["porcentaje"] = _n
             actualizar_local(local_id, **upd)
             dlg.destroy()
             self._refrescar()
