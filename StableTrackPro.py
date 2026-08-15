@@ -22074,10 +22074,22 @@ class SuperAdminApp:
         """Configuración del superadmin: cambiar su propia contraseña de acceso."""
         from tkinter import messagebox
         dlg = tk.Toplevel(self.root); dlg.title("Configuración — Superadmin")
-        dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
+        dlg.configure(bg="#0F172A"); dlg.grab_set()
+        # La ventana era de tamaño FIJO y sin scroll, así que el contenido de
+        # abajo —el bot de Telegram, los chats de acciones y avisos, y el botón
+        # de guardar— quedaba cortado y no había forma de llegar a él.
+        dlg.geometry("700x720"); dlg.resizable(True, True); dlg.minsize(560, 400)
+        _maximizar_ventana(dlg)
         tk.Label(dlg, text="⚙  CONFIGURACIÓN DEL SUPERADMIN", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=10).pack(fill="x")
-        frm = tk.Frame(dlg, bg="#0F172A", padx=26, pady=18); frm.pack()
+        # Acceso directo a la otra mitad de la configuración: qué avisos recibir.
+        # Danny los buscó acá, que es donde tiene sentido buscarlos.
+        RoundedButton(dlg, text="🔔  Elegir qué avisos quiero recibir", bg="#7C3AED",
+                  fg="white", app_bg="#0F172A", font=self.f_norm, pady=7, cursor="hand2",
+                  command=self._ventana_mis_avisos).pack(fill="x", padx=14, pady=(10, 4))
+        _wrap_cfg, _cv_cfg, _inner_cfg = _crear_area_chat(dlg, "#0F172A")
+        _wrap_cfg.pack(fill="both", expand=True, padx=6, pady=4)
+        frm = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=18); frm.pack()
         tk.Label(frm, text="Cambiar contraseña de acceso", bg="#0F172A", fg="#93C5FD",
                  font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2,
                                                    sticky="w", pady=(0, 10))
@@ -22091,15 +22103,15 @@ class SuperAdminApp:
             tk.Entry(frm, textvariable=v, show="•", font=self.f_norm, width=24,
                      relief="solid", bd=1, bg="#1E293B", fg="white",
                      insertbackground="white").grid(row=i, column=1, sticky="w", pady=6, ipady=3)
-        lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm)
+        lbl_e = tk.Label(_inner_cfg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm)
         lbl_e.pack()
 
         # ── Bot de soporte (Telegram): a este grupo llegan los mensajes de los dueños ──
         # ── El reparto de las ganancias ───────────────────────────────────────
         # Los tres números que deciden cuánto le queda a cada uno. Estaban fijos en
         # el código y solo se podían cambiar editándolo.
-        tk.Frame(dlg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
-        frm3 = tk.Frame(dlg, bg="#0F172A", padx=26, pady=10); frm3.pack(fill="x")
+        tk.Frame(_inner_cfg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
+        frm3 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm3.pack(fill="x")
         tk.Label(frm3, text="Reparto de las ganancias", bg="#0F172A", fg="#93C5FD",
                  font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2, sticky="w")
         tk.Label(frm3, text=("De lo que paga cada cliente, cuánto te queda a TI y cuánto al "
@@ -22167,8 +22179,8 @@ class SuperAdminApp:
                   font=self.f_norm, pady=6, cursor="hand2", command=_guardar_reparto
                   ).grid(row=6, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
-        tk.Frame(dlg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
-        frm2 = tk.Frame(dlg, bg="#0F172A", padx=26, pady=10); frm2.pack(fill="x")
+        tk.Frame(_inner_cfg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
+        frm2 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm2.pack(fill="x")
         tk.Label(frm2, text="Bot de soporte (Telegram)", bg="#0F172A", fg="#93C5FD",
                  font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2, sticky="w")
         tk.Label(frm2, text="ACCIONES = solicitudes donde alguien tiene que hacer algo (eliminar un "
