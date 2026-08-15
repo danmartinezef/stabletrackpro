@@ -16938,7 +16938,13 @@ class DueñoApp:
                       relief="flat", bd=0, font=self.f_normal_bold, pady=10, cursor="hand2",
                       command=self._guardar_configuracion).pack(fill="x")
 
-        cols = tk.Frame(self._cont, bg=T["app"]); cols.pack(fill="both", expand=True)
+        # CON SCROLL. Las tarjetas crecen —la de alertas pasó de 4 opciones a 11 el
+        # 15 ago 2026— y sin scroll la de más abajo se cortaba a media altura: se
+        # veía el marco pero no las últimas opciones, ni forma de llegar a ellas.
+        # El botón de guardar va aparte (side="bottom"), así que sigue siempre a la
+        # vista por más que crezca el contenido de arriba.
+        _wrap_cfg, _cv_cfg, cols = _crear_area_chat(self._cont, T["app"])
+        _wrap_cfg.pack(fill="both", expand=True)
         cols.grid_columnconfigure(0, weight=1)
         cols.grid_columnconfigure(1, weight=1)
         cols.grid_rowconfigure(0, weight=1)
