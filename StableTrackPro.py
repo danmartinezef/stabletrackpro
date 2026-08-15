@@ -6506,9 +6506,25 @@ def _tvg_poll_loop():
     de quedarse callado con datos viejos."""
     import time as _time
 
-    session, es_curl = _tvg_crear_sesion()
-    if session is None:
-        return
+    # ESPERA hasta que TVG esté accesible, en vez de rendirse.
+    #
+    # Acá había un `return`: si TVG no respondía en el instante de abrir el
+    # programa, el sondeo de estado moría PARA SIEMPRE. Y como `_iniciar_tvg_poll`
+    # deja `_tvg_poll_activo = True`, tampoco se podía relanzar.
+    #
+    # El resultado lo vio Danny el 15 ago 2026: abrió el programa con el VPN
+    # apagado (TVG solo responde desde EEUU), el sondeo murió, y aunque después
+    # prendió el VPN ninguna carrera volvía a marcarse como arrancada. Todas se
+    # quedaban en amarillo sumando minutos de atraso indefinidamente, porque el
+    # amarillo significa justo eso: "pasó la hora y ninguna fuente la marca
+    # corriendo".
+    session, es_curl = None, False
+    _espera = 15
+    while session is None:
+        session, es_curl = _tvg_crear_sesion()
+        if session is None:
+            _time.sleep(_espera)
+            _espera = min(_espera * 2, 300)   # hasta 5 min entre intentos
     _tvg_warmup(session, es_curl)
 
     global _tvg_inicio
