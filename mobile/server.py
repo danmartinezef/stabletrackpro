@@ -3138,6 +3138,70 @@ def tg_capturar(u: dict = Depends(usuario_actual)):
     return {"ok": True, "mensaje": "Conectado. Te enviamos un mensaje de prueba."}
 
 
+# ── Grupo de Telegram de cada LOCAL ──────────────────────────────────────────
+# No se puede usar el camino del chat del dueño: ahí se pulsa START en una
+# conversación privada con el bot, y en un grupo eso no existe. Acá el dueño arma
+# el grupo, mete al bot y escribe un código dentro; lo buscamos entre los mensajes
+# de grupo. El grupo lo arma él con quien quiera — el encargado solo, o todos.
+
+@app.get("/api/dueno/locales/{lid}/telegram")
+def dueno_telegram_local(lid: int, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    _local_del_dueno(cid, lid)
+    return {"codigo": "STLOCAL%d" % lid,
+            "conectado": bool(core.chat_local(cid, lid)),
+            "bot": core.enlace_conectar_telegram("x")[1] or ""}
+
+
+@app.post("/api/dueno/locales/{lid}/telegram/capturar")
+def dueno_telegram_local_capturar(lid: int, u: dict = Depends(solo_dueno)):
+    """Busca el grupo donde se escribió el código. Solo acepta GRUPOS: si tomara
+    un chat privado, el dueño podría conectar el suyo por error y recibir todo
+    dos veces."""
+    cid = u["cliente_id"]
+    _local_del_dueno(cid, lid)
+    codigo = "STLOCAL%d" % lid
+    tok, _ = core._equipo_tg_cfg()
+    if not tok:
+        raise HTTPException(400, "Todavía no hay un bot de Telegram activo.")
+    import urllib.request
+    try:
+        with urllib.request.urlopen(
+                "https://api.telegram.org/bot%s/getUpdates?timeout=0" % tok, timeout=15) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception:
+        raise HTTPException(503, "No pude consultar Telegram. Revise su internet.")
+    chat_id = None
+    for upd in reversed(j.get("result", [])):
+        msg = upd.get("message") or upd.get("channel_post") or {}
+        ch = msg.get("chat") or {}
+        if ch.get("type") not in ("group", "supergroup", "channel"):
+            continue
+        if codigo.lower() in str(msg.get("text", "")).lower():
+            chat_id = ch.get("id")
+            break
+    if not chat_id:
+        raise HTTPException(404, "Todavía no veo el grupo. Revise que el bot esté DENTRO "
+                                 "y que haya escrito el código ahí.")
+    core.fijar_chat_local(cid, lid, chat_id)
+    nombre = next((l.get("nombre", "") for l in core.listar_locales(cid)
+                   if l.get("id") == lid), "el local")
+    import threading
+    threading.Thread(target=core._tg_enviar, args=(
+        chat_id, "✅ Grupo conectado para %s.\nAcá van a llegar los cierres de caja con "
+                 "la cifra, las aperturas de turno y los avisos de carreras." % nombre),
+        daemon=True).start()
+    return {"ok": True, "mensaje": "Conectado. Le enviamos un mensaje de prueba al grupo."}
+
+
+@app.post("/api/dueno/locales/{lid}/telegram/desconectar")
+def dueno_telegram_local_quitar(lid: int, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    _local_del_dueno(cid, lid)
+    core.fijar_chat_local(cid, lid, "")
+    return {"ok": True, "mensaje": "Desconectado. Los avisos de ese local van solo a su chat."}
+
+
 class TransferirClienteIn(BaseModel):
     admin_id: Optional[int] = None       # None = directo del superadmin
     vendedor_id: Optional[int] = None    # None = sin vendedor

@@ -1136,10 +1136,60 @@ async function cargarLocalesDueno() {
         <div class="fila-detalle">${[l.ciudad, l.encargado && "Encargado: " + l.encargado].filter(Boolean).join(" · ") || "Sin datos de contacto"}</div>
       </div>
       <span class="chip chip-azul">EDITAR</span>
-    </div>`).join("");
+    </div>
+    <button class="btn btn-secundario" data-tglid="${l.id}" style="margin:-2px 0 10px">📱 Grupo de Telegram de este local</button>`).join("");
   slot.querySelectorAll(".fila[data-lid]").forEach(f => {
     const l = locales.find(x => x.id === Number(f.dataset.lid));
     f.addEventListener("click", () => abrirEditarLocalDueno(l));
+  });
+  slot.querySelectorAll("[data-tglid]").forEach(b => {
+    const l = locales.find(x => x.id === Number(b.dataset.tglid));
+    b.addEventListener("click", () => abrirTelegramLocal(l));
+  });
+}
+
+// Grupo de Telegram propio de un local: cierres de caja con la cifra, aperturas
+// de turno y avisos de carreras, solo de ESE local. En un grupo no se puede
+// "pulsar START" como en el chat privado del dueño, así que se identifica
+// escribiendo un código dentro del grupo.
+async function abrirTelegramLocal(l) {
+  let info;
+  try { info = await api(`/api/dueno/locales/${l.id}/telegram`); }
+  catch (err) { mostrarError(err.message); return; }
+  const cont = document.getElementById("contenido");
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-titulo">📱 Grupo de Telegram · ${esc(l.nombre)}</div>
+    <div class="card-sub">Acá llegan los cierres de caja de ESTE local con la cifra,
+      las aperturas de turno y los avisos de carreras.</div>
+    <div class="card-sub" style="margin-top:8px">
+      1) Cree un grupo con quien quiera (su encargado, los cajeros, todos).<br>
+      2) Agregue al bot${info.bot ? " <b>@" + esc(info.bot) + "</b>" : ""} y hágalo administrador.<br>
+      3) Escriba este código dentro del grupo:</div>
+    <div style="font:700 20px/1.6 monospace;text-align:center;background:rgba(255,255,255,.06);
+                border-radius:8px;margin:8px 0;padding:8px">${esc(info.codigo)}</div>
+    ${info.conectado ? '<div class="card-sub" style="color:#4ADE80">Ya hay un grupo conectado. Si conecta otro, reemplaza al anterior.</div>' : ""}
+    <button class="btn btn-verde" id="tgl-ok" style="margin-top:8px">✅ Ya escribí el código</button>
+    ${info.conectado ? '<button class="btn btn-ambar" id="tgl-off" style="margin-top:6px">Desconectar este grupo</button>' : ""}
+    <button class="btn btn-secundario" id="tgl-cerrar" style="margin-top:6px">Cerrar</button>`;
+  cont.prepend(card);
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("tgl-cerrar").addEventListener("click", () => card.remove());
+  document.getElementById("tgl-ok").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = await api(`/api/dueno/locales/${l.id}/telegram/capturar`, { method: "POST" });
+      alert(r.mensaje); card.remove(); vistaCuenta();
+    } catch (err) { mostrarError(err.message); e.target.disabled = false; }
+  });
+  const off = document.getElementById("tgl-off");
+  if (off) off.addEventListener("click", async () => {
+    if (!confirm("¿Dejar de mandar avisos a ese grupo?")) return;
+    try {
+      const r = await api(`/api/dueno/locales/${l.id}/telegram/desconectar`, { method: "POST" });
+      alert(r.mensaje); card.remove(); vistaCuenta();
+    } catch (err) { mostrarError(err.message); }
   });
 }
 

@@ -16866,6 +16866,107 @@ class DueñoApp:
         self._notificar_accion("Configuración de alertas actualizada")
         return None
 
+    def _conectar_telegram_local(self, local_id):
+        """Conecta el grupo de Telegram de UN local (encargado + su gente).
+
+        No se puede usar el mismo camino que el chat del dueño: ahí se pulsa START
+        en una conversación privada con el bot, y en un grupo eso no existe. Acá el
+        dueño arma el grupo, mete al bot y escribe un código dentro; lo buscamos
+        entre los mensajes de grupo.
+
+        El grupo lo arma él con quien quiera: el encargado solo, o todos los
+        empleados. El programa no decide eso.
+        """
+        from tkinter import messagebox
+        import urllib.request, json as _json
+        T = self.T
+        tok, _c = self._soporte_tg_cfg()
+        if not tok:
+            messagebox.showinfo("Telegram",
+                "Aún no hay un bot de Telegram activo. Tu proveedor lo activa una vez.",
+                parent=self.root)
+            return
+        nombre_loc = next((l.get("nombre", "") for l in listar_locales(self.cliente_id)
+                           if l.get("id") == local_id), "este local")
+        codigo = "STLOCAL%s" % local_id
+        ya = chat_local(self.cliente_id, local_id)
+
+        win = tk.Toplevel(self.root); win.title("Telegram del local")
+        win.configure(bg=T["app"]); win.geometry("560x420"); win.grab_set()
+        win.resizable(False, False)
+        tk.Label(win, text="📱 Grupo de Telegram · %s" % nombre_loc, bg=COLOR_AZUL,
+                 fg="white", font=self.f_subtitulo, pady=10).pack(fill="x")
+        tk.Label(win, text=("Acá llegan los cierres de caja de ESTE local, con la cifra,\n"
+                            "las aperturas de turno y lo que pase en las carreras.\n\n"
+                            "1) Crea un grupo en Telegram con quien quieras (tu encargado,\n"
+                            "    los cajeros, todos).\n"
+                            "2) Agrega al bot al grupo y hazlo administrador.\n"
+                            "3) Escribe este código dentro del grupo:"),
+                 bg=T["app"], fg=T["texto"], font=self.f_pequena, justify="left"
+                 ).pack(anchor="w", padx=16, pady=(10, 4))
+        ent = tk.Entry(win, font=("Consolas", 15, "bold"), relief="flat",
+                       bg=T["suave"], fg=T["texto"], justify="center")
+        ent.insert(0, codigo); ent.configure(state="readonly")
+        ent.pack(fill="x", padx=16, pady=4, ipady=7)
+        est = tk.Label(win, text=("Ya hay un grupo conectado. Si conectas otro, reemplaza al anterior."
+                                  if ya else ""),
+                       bg=T["app"], fg=(COLOR_VERDE if ya else T["texto_sec"]),
+                       font=self.f_mini, justify="left", wraplength=500)
+        est.pack(anchor="w", padx=16, pady=(6, 0))
+
+        def _capturar():
+            est.configure(text="Buscando el grupo…", fg=T["texto_sec"]); win.update_idletasks()
+            try:
+                r = urllib.request.urlopen(
+                    "https://api.telegram.org/bot%s/getUpdates?timeout=0" % tok, timeout=15)
+                j = _json.loads(r.read().decode("utf-8", "replace"))
+            except Exception:
+                est.configure(text="No pude consultar Telegram. Revisa tu internet.", fg=COLOR_ROJO)
+                return
+            chat_id = None
+            for upd in reversed(j.get("result", [])):
+                msg = upd.get("message") or upd.get("channel_post") or {}
+                ch = msg.get("chat") or {}
+                # SOLO grupos: si aceptáramos un chat privado, el dueño podría
+                # conectar su propio chat por error y recibiría todo dos veces.
+                if ch.get("type") not in ("group", "supergroup", "channel"):
+                    continue
+                if codigo.lower() in str(msg.get("text", "")).lower():
+                    chat_id = ch.get("id")
+                    break
+            if not chat_id:
+                est.configure(text="Todavía no lo veo. Revisa que el bot esté DENTRO del grupo "
+                                   "y que hayas escrito el código ahí.", fg=COLOR_AMBAR)
+                return
+            fijar_chat_local(self.cliente_id, local_id, chat_id)
+            est.configure(text="¡Conectado! Le mandamos un mensaje de prueba al grupo.",
+                          fg=COLOR_VERDE)
+            threading.Thread(
+                target=lambda: _tg_enviar(
+                    chat_id, "✅ Grupo conectado para %s.\nAcá van a llegar los cierres de "
+                             "caja con la cifra, las aperturas de turno y los avisos de "
+                             "carreras." % nombre_loc),
+                daemon=True).start()
+
+        def _desconectar():
+            if not messagebox.askyesno("Desconectar",
+                    "¿Dejar de mandar avisos a ese grupo?", parent=win):
+                return
+            fijar_chat_local(self.cliente_id, local_id, "")
+            est.configure(text="Desconectado. Los avisos de este local van solo a tu chat.",
+                          fg=COLOR_AMBAR)
+
+        RoundedButton(win, text="✅ Ya escribí el código", bg=COLOR_VERDE, fg="white",
+                  app_bg=T["app"], font=self.f_normal_bold, pady=8, cursor="hand2",
+                  command=_capturar).pack(fill="x", padx=16, pady=(12, 4))
+        if ya:
+            RoundedButton(win, text="Desconectar este grupo", bg=COLOR_AMBAR, fg="white",
+                      app_bg=T["app"], font=self.f_pequena, pady=6, cursor="hand2",
+                      command=_desconectar).pack(fill="x", padx=16, pady=(0, 4))
+        RoundedButton(win, text="Cerrar", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                  font=self.f_pequena, pady=6, cursor="hand2",
+                  command=win.destroy).pack(fill="x", padx=16, pady=(0, 12))
+
     def _conectar_telegram_alertas(self):
         """Auto-servicio: el dueño pulsa START en el bot y capturamos su chat_id solo
         (deep-link con su cliente_id). Usa el bot de soporte que el proveedor ya activó."""
@@ -17757,6 +17858,9 @@ class DueñoApp:
                 ("💵", "Ver cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
                 ("👥", "Cajeros", lambda l=loc["id"]: self._ir_a("cajeros", l)),
                 ("🔑", "Código", lambda l=loc["id"]: self._ver_codigo_local(l)),
+                # Grupo de Telegram propio del local: cierres de caja con la cifra,
+                # aperturas de turno y avisos de carreras, solo de ESTE local.
+                ("📱", "Telegram", lambda l=loc["id"]: self._conectar_telegram_local(l)),
                 ("🏇", "Hipódromos", self._ventana_hipodromos_permitidos),
                 ("📋", "Historial", self._ver_historial),
                 ("🏁", "Cerrar carrera", self._ventana_cerrar_carrera),
