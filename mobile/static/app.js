@@ -3094,6 +3094,24 @@ async function vistaAdminPagos() {
 // ── Historial global de cobros (Admin y Superadmin) ─────────────────────────
 // Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó. Es
 // control: NO va pago por pago —para eso está la lista de "Historial de pagos"—.
+// Los porcentajes con los que se calculó cada cifra del historial. Sin ellos una
+// cantidad no se puede auditar: no se sabe con qué vara se midió.
+function fmtPct(v) {
+  const t = Number(v || 0).toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  return (t || "0").replace(".", ",");
+}
+
+function porcentajesFila(f) {
+  let t = `cobra ${fmtPct(f.pct_cliente)}%`;
+  if (f.pct_locales && f.pct_locales.length) {
+    t += " (" + f.pct_locales.map(([n, v]) => `${esc(n)} ${fmtPct(v)}%`).join(", ") + ")";
+  }
+  t += f.tiene_admin
+    ? ` · reparto SA ${fmtPct(f.pct_superadmin)}% / Admin ${fmtPct(f.pct_admin)}%`
+    : " · directo del Superadmin (100%)";
+  return t;
+}
+
 async function vistaHistorialGlobal() {
   setTitulo("Historial global", "Lo que lleva pagado cada cliente");
   const cont = document.getElementById("contenido");
@@ -3118,6 +3136,7 @@ async function vistaHistorialGlobal() {
       <div class="fila-detalle">${esc((f.locales || []).join(", ") || "sin locales")}</div>
       <div class="fila-detalle">${f.n_pagos} pago(s)${
         f.ultimo_pago ? " · último " + esc(f.ultimo_pago) : ""} · ${estado}</div>
+      <div class="fila-detalle" style="color:var(--azul-claro)">${porcentajesFila(f)}</div>
     </div>`;
   }).join("") || '<div class="vacio">Todavía no hay cobros registrados.</div>';
 

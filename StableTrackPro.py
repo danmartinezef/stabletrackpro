@@ -21585,9 +21585,13 @@ class SuperAdminApp:
                  bg="#0F172A", fg="#CBD5E1", font=self.f_norm).pack(fill="x", padx=16, pady=(2, 6))
 
         cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=14, pady=(0, 6))
-        cols = ("cliente", "locales", "pagos", "total", "estado")
+        # La columna de porcentajes no es decorativa: sin ella una cifra de este
+        # historial no se puede auditar, porque no se sabe con qué vara se midió.
+        cols = ("cliente", "locales", "pct", "reparto", "pagos", "total", "estado")
         tree = ttk.Treeview(cont, columns=cols, show="headings")
         for _c, _h, _a in (("cliente", "CLIENTE", "w"), ("locales", "LOCALES", "w"),
+                           ("pct", "% AL CLIENTE", "center"),
+                           ("reparto", "REPARTO SA / ADMIN", "center"),
                            ("pagos", "PAGOS", "center"), ("total", "TOTAL PAGADO", "center"),
                            ("estado", "ESTADO", "w")):
             tree.heading(_c, text=_h, anchor=_a)
@@ -21604,13 +21608,21 @@ class SuperAdminApp:
                 estado, tag = f"debe {formato_monto(f['debe'])}", "debe"
             else:
                 estado, tag = "al día", ""
+            _pct = _fmt_pct(f.get("pct_cliente", 0)) + "%"
+            if f.get("pct_locales"):
+                _pct += " (" + ", ".join("%s %s%%" % (n, _fmt_pct(v))
+                                         for n, v in f["pct_locales"]) + ")"
+            _rep = ("%s%% / %s%%" % (_fmt_pct(f.get("pct_superadmin", 0)),
+                                     _fmt_pct(f.get("pct_admin", 0)))
+                    if f.get("tiene_admin") else "directo (100%)")
             tree.insert("", "end", values=(
                 f["nombre"], ", ".join(f["locales"]) or "sin locales",
+                _pct, _rep,
                 f["n_pagos"], formato_monto(f["total_pagado"]), estado), tags=(tag,))
         # Regla de Danny: ningún historial lleva barra horizontal.
-        repartir_columnas(tree, {"cliente": 3, "locales": 3, "pagos": 1,
-                                 "total": 2, "estado": 2},
-                          minimos={"pagos": 60, "total": 110})
+        repartir_columnas(tree, {"cliente": 3, "locales": 3, "pct": 2, "reparto": 2,
+                                 "pagos": 1, "total": 2, "estado": 2},
+                          minimos={"pagos": 60, "total": 110, "pct": 90, "reparto": 130})
 
         def _pdf():
             ruta = filedialog.asksaveasfilename(
@@ -24693,11 +24705,28 @@ def historial_global_cobros(rol="superadmin", actor_id=None):
         cid = c["id"]
         pagos = listar_pagos(cid)
         fechas = sorted(p.get("fecha_pago") or "" for p in pagos if p.get("fecha_pago"))
+        # Los porcentajes con los que se calculó ese dinero. Danny los pidió en el
+        # historial: sin ellos una cifra no se puede auditar, porque no se sabe con
+        # qué vara se midió. Van los tres: lo que paga el cliente, lo que paga cada
+        # local que tenga trato aparte, y cómo se parte entre Admin y Superadmin.
+        _pct_cli = float(c.get("porcentaje") or 0)
+        _locs_obj = listar_locales(cid)
+        _pct_locs = [(l.get("nombre") or f"Local {l.get('id')}", float(l["porcentaje"]))
+                     for l in _locs_obj if l.get("porcentaje") is not None]
+        try:
+            _rc = reparto_cliente(c)
+            _pct_sa = float(_rc.get("pct_superadmin") or 0)
+        except Exception:
+            _pct_sa = 100.0
         filas.append({
             "cliente_id": cid,
             "nombre": c.get("nombre_negocio") or c.get("usuario") or f"Cliente {cid}",
-            "locales": [(l.get("nombre") or f"Local {l.get('id')}")
-                        for l in listar_locales(cid)],
+            "locales": [(l.get("nombre") or f"Local {l.get('id')}") for l in _locs_obj],
+            "pct_cliente": round(_pct_cli, 2),
+            "pct_locales": [(nom, round(v, 2)) for nom, v in _pct_locs],
+            "tiene_admin": bool(c.get("admin_id")),
+            "pct_superadmin": round(_pct_sa, 2),
+            "pct_admin": round(100.0 - _pct_sa, 2),
             "n_pagos": len(pagos),
             "total_pagado": round(sum((p.get("monto") or 0) for p in pagos), 2),
             "primer_pago": fechas[0] if fechas else "",
@@ -24762,6 +24791,18 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
                 (MG + 330, str(f["n_pagos"])),
                 (MG + 390, formato_monto(f["total_pagado"]))], size=9, fg_rgb=NEG)
         _pie = []
+        # Los porcentajes con los que se calculó esa plata. Van primero porque son
+        # los que permiten auditar la cifra de al lado.
+        _p = "cobra %s%%" % _fmt_pct(f.get("pct_cliente", 0))
+        if f.get("pct_locales"):
+            _p += " (" + ", ".join("%s %s%%" % (_acortar(n, 12), _fmt_pct(v))
+                                   for n, v in f["pct_locales"]) + ")"
+        if f.get("tiene_admin"):
+            _p += "  ·  reparto SA %s%% / Admin %s%%" % (
+                _fmt_pct(f.get("pct_superadmin", 0)), _fmt_pct(f.get("pct_admin", 0)))
+        else:
+            _p += "  ·  directo del Superadmin (100%)"
+        _pie.append(_p)
         # Los locales se repiten abajo SOLO si no cupieron arriba; si no, salían
         # dos veces en el mismo renglón.
         if len(_locs) > 22:
@@ -24781,6 +24822,15 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
         p.save(ruta)
         return None
     return p.bytes()
+
+
+def _fmt_pct(v):
+    """Porcentaje con coma decimal y sin ceros de sobra: 66,66 · 0,45 · 10."""
+    try:
+        t = ("%.2f" % float(v)).rstrip("0").rstrip(".")
+    except Exception:
+        return "0"
+    return (t or "0").replace(".", ",")
 
 
 def _acortar(texto, maximo):
