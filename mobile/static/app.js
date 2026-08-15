@@ -2480,6 +2480,7 @@ async function abrirDetalleVendedor(vid, alTerminar) {
           : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
         <div class="acciones-ticket">
           <button class="btn btn-verde" id="vd-editar">✏️ Editar datos</button>
+          ${esSuper ? '<button class="btn" id="vd-reparto">🤝 Reparto pactado</button>' : ""}
           <button class="btn ${v.habilitado ? "btn-ambar" : "btn-verde"}" id="vd-toggle">${
             v.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
           ${esSuper ? '<button class="btn btn-rojo" id="vd-eliminar">🗑 Eliminar (permanente)</button>' : ""}
@@ -2491,6 +2492,72 @@ async function abrirDetalleVendedor(vid, alTerminar) {
         <div class="card-titulo">Sus clientes</div>
         ${clientes}
       </div>`,
+  });
+
+  // El reparto se pacta CON CADA ADMIN, no de forma general: por eso vive acá y
+  // no en Configuración. Vacío = ese Admin usa el valor general.
+  const btnRep = document.getElementById("vd-reparto");
+  if (btnRep) btnRep.addEventListener("click", async () => {
+    const slot = document.getElementById("vd-form-slot");
+    let r;
+    try { r = await api(`/api/superadmin/vendedores/${vid}/reparto`); }
+    catch (err) { mostrarError(err.message); return; }
+    const campo = (id, etiq, valor, propio, gral, paso) => `
+      <div class="campo"><label>${etiq}</label>
+        <input type="number" step="${paso}" id="${id}" value="${propio ? valor : ""}"
+               placeholder="general: ${gral}"></div>`;
+    slot.innerHTML = `<div class="card" style="margin-top:10px">
+      <div class="card-titulo">Reparto pactado con ${esc(v.nombre)}</div>
+      <div class="card-sub" style="margin-bottom:8px">
+        De lo que paga cada cliente de este Admin, cuánto te queda a TI.
+        Deja el campo vacío para usar el valor general.</div>
+      ${campo("rp-tope", "Tu parte (%)", r.tope, r.tope_propio, r.tope_general, "0.01")}
+      ${campo("rp-exc", "Pasado el tope (%)", r.excedente, r.excedente_propio,
+              r.excedente_general, "0.01")}
+      ${campo("rp-lim", "Tope de clientes", r.limite, r.limite_propio, r.limite_general, "1")}
+      <div class="card-sub" id="rp-ejemplo" style="margin:2px 0 8px"></div>
+      <button class="btn btn-verde" id="rp-guardar">Guardar reparto</button>
+      <button class="btn" id="rp-cancelar">Cancelar</button></div>`;
+
+    const leer = id => {
+      const t = document.getElementById(id).value.trim();
+      return t === "" ? null : Number(t.replace(",", "."));
+    };
+    // Lo mismo que muestra la computadora: qué significan esos números en plata.
+    const ejemplo = () => {
+      const tu = leer("rp-tope");
+      const usa = tu === null ? r.tope_general : tu;
+      const el = document.getElementById("rp-ejemplo");
+      if (!isFinite(usa) || usa <= 0 || usa > 100) { el.textContent = ""; return; }
+      el.textContent = `Con ${pct(usa)}% para ti, al Admin le queda ${pct(100 - usa)}%.`
+        + (tu === null ? "  (valor general)" : "");
+    };
+    ["rp-tope", "rp-exc", "rp-lim"].forEach(id =>
+      document.getElementById(id).addEventListener("input", ejemplo));
+    ejemplo();
+
+    document.getElementById("rp-cancelar").addEventListener("click", () => {
+      slot.innerHTML = "";
+    });
+    document.getElementById("rp-guardar").addEventListener("click", async () => {
+      const tope = leer("rp-tope"), excedente = leer("rp-exc"), limite = leer("rp-lim");
+      for (const [val, nom] of [[tope, "Tu parte"], [excedente, "Pasado el tope"]]) {
+        if (val !== null && (!isFinite(val) || val <= 0 || val > 100)) {
+          mostrarError(`${nom}: los porcentajes van entre 0 y 100.`); return;
+        }
+      }
+      if (limite !== null && (!isFinite(limite) || limite <= 0)) {
+        mostrarError("El tope de clientes tiene que ser mayor que 0."); return;
+      }
+      try {
+        await api(`/api/superadmin/vendedores/${vid}/reparto`, {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tope, excedente, limite: limite === null ? null : Math.round(limite) }),
+        });
+        alert("Reparto guardado. Lo ya cobrado no cambia: aplica de acá en adelante.");
+        abrirDetalleVendedor(vid, alTerminar);
+      } catch (err) { mostrarError(err.message); }
+    });
   });
 
   // Desde acá se entra a la ficha del cliente, para cobrarle o editarlo sin
@@ -2923,8 +2990,25 @@ function abrirFormNuevoClienteAdmin(alTerminar) {
 async function vistaAdminCuenta() {
   setTitulo("Mi cuenta", "Admin");
   const cont = document.getElementById("contenido");
+  // El Admin VE su reparto pero no lo cambia: lo pacta el Superadmin. No hay PUT
+  // en /api/admin/reparto, así que el candado no depende de esta pantalla.
+  let rep = "";
+  try {
+    const r = await api("/api/admin/reparto");
+    rep = `<div class="card">
+      <div class="card-titulo">🤝 Reparto pactado</div>
+      <div class="card-sub">De lo que paga cada uno de tus clientes:</div>
+      <div class="card-sub">· Al Superadmin: <b>${pct(r.tope)}%</b>  ·  a ti: <b>${
+        pct(100 - r.tope)}%</b></div>
+      <div class="card-sub">· Pasados <b>${r.limite}</b> clientes, al Superadmin le va <b>${
+        pct(r.excedente)}%</b> y a ti <b>${pct(100 - r.excedente)}%</b></div>
+      <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
+        Esto lo pacta el Superadmin. Si crees que no corresponde, háblalo con él.</div>
+    </div>`;
+  } catch (err) { rep = ""; }
+
   cont.innerHTML = `<div class="card"><div class="card-titulo">Seguridad</div>${formClaveHtml("ac")}</div>`
-    + tarjetaTelegramHtml() + tarjetaMisAvisosHtml();
+    + rep + tarjetaTelegramHtml() + tarjetaMisAvisosHtml();
   activarMisAvisos();
   activarTarjetaTelegram();
   document.getElementById("ac-guardar").addEventListener("click", async () => {
