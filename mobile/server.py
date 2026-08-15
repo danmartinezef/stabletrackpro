@@ -1884,6 +1884,7 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
     # "Hoy lo lleva —" en vez del nombre: el dato nunca llegaba.
     out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
     out["pct_editable"] = core.puede_cambiar_pct("superadmin", cli)
+    out["pct_motivo"] = core.motivo_deuda_pct(cli)
     out["pct_min"] = core.PCT_CLIENTE_MIN
     out["pct_max"] = core.PCT_CLIENTE_MAX
     return out
@@ -1957,7 +1958,19 @@ def sa_ver_local(lid: int, u: dict = Depends(solo_superadmin)):
 
 @app.put("/api/superadmin/locales/{lid}")
 def sa_editar_local(lid: int, datos: LocalEditarSAIn, u: dict = Depends(solo_superadmin)):
-    core.actualizar_local(lid, **_campos_local(datos, con_porcentaje=True))
+    # El % del local es el que se le cobra al cliente: le corre la MISMA regla que
+    # al del cliente. Solo se revisa si de verdad lo están cambiando, para no
+    # bloquear la corrección de un teléfono o una dirección.
+    campos = _campos_local(datos, con_porcentaje=True)
+    _actual = next((l for c in core.listar_clientes()
+                    for l in core.listar_locales(c["id"]) if l["id"] == lid), None)
+    if _actual and campos.get("porcentaje") != _actual.get("porcentaje"):
+        _cli = next((c for c in core.listar_clientes()
+                     if c["id"] == _actual.get("cliente_id")), None)
+        _mot = core.motivo_deuda_pct(_cli)
+        if _mot:
+            raise HTTPException(409, _mot)
+    core.actualizar_local(lid, **campos)
     return {"ok": True}
 
 
@@ -2061,6 +2074,11 @@ def _aplicar_pct(cid, campos, rol):
         return campos
     cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
     if not core.puede_cambiar_pct(rol, cli):
+        # Si es por deuda, se dice eso y no "ya lo pactaste": son dos motivos
+        # distintos y el segundo dejaría al superadmin sin entender por qué.
+        _mot = core.motivo_deuda_pct(cli)
+        if _mot:
+            raise HTTPException(409, _mot)
         raise HTTPException(403, "Ya pactaste el porcentaje de este cliente. "
                                  "Solo el Superadmin puede cambiarlo.")
     ok, valor, motivo = core.pct_cliente_valido(campos["porcentaje"])
@@ -2392,6 +2410,8 @@ def sa_fijar_reparto(vid: int, datos: RepartoIn, u: dict = Depends(solo_superadm
     try:
         core.fijar_reparto_admin(vid, tope=datos.tope, excedente=datos.excedente,
                                  limite=datos.limite)
+    except core.DeudaPendiente as e:
+        raise HTTPException(409, str(e))
     except ValueError as e:
         raise HTTPException(400, "Los porcentajes van entre 0 y 100, y el tope de "
                                  "clientes tiene que ser mayor que 0.")

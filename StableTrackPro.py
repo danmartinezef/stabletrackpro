@@ -209,6 +209,26 @@ def motivo_pct_bloqueado(cliente) -> str:
             f"porcentaje nuevo.")
 
 
+def motivo_deuda_pct(cliente):
+    """Si ese cliente tiene deuda abierta, devuelve el texto que explica por qué no
+    se le puede tocar el porcentaje. Cadena vacía = está en cero y se puede pactar.
+
+    Se usa desde las dos versiones para que digan exactamente lo mismo. Al dar de
+    alta no aplica: ahí no hay deuda ni historia todavía.
+    """
+    if not cliente or not cliente.get("id"):
+        return ""
+    try:
+        deuda = calcular_deuda_cliente(cliente["id"])
+    except Exception:
+        return ""
+    if deuda <= 0.005:
+        return ""
+    return ("No se puede cambiar el porcentaje mientras haya deuda: este cliente "
+            "debe %s. Primero se salda la cuenta, después se pacta el porcentaje "
+            "nuevo." % formato_monto(deuda))
+
+
 def puede_cambiar_pct(rol, cliente) -> bool:
     """Quién puede tocar el porcentaje de un cliente.
 
@@ -222,6 +242,12 @@ def puede_cambiar_pct(rol, cliente) -> bool:
     pactando el precio, no cambiándolo.
     """
     if rol not in ("superadmin", "admin"):
+        return False
+    # REGLA DEL NEGOCIO, por encima de todo lo demás: no se toca un porcentaje en
+    # medio de una deuda, ni siquiera el Superadmin. El cobro se calcula sobre TODO
+    # lo apostado, así que cambiarlo con saldo abierto revalúa tickets ya vendidos
+    # y lo que el cliente pagó queda medido con otra vara.
+    if motivo_deuda_pct(cliente):
         return False
     if rol == "superadmin":
         # El Superadmin puede SIEMPRE. La regla del día del último cobro es del
@@ -5194,9 +5220,52 @@ def limite_clientes_directos(admin_id=None):
                         entero=True)
 
 
+def _corte_reparto(admin_id):
+    """El punto donde quedó liquidado el reparto anterior de ESE Admin.
+
+    Hace falta porque el reparto se calcula sobre TODOS los tickets de siempre: sin
+    un corte, cambiar el porcentaje volvería a repartir dinero ya entregado y la
+    deuda se reabriría sola. Guarda cuánto se le debía al Superadmin en ese momento
+    y con qué base de cada cliente, para que de ahí en adelante solo se reparta lo
+    NUEVO. `None` = nunca se cambió el reparto, se calcula todo con el vigente.
+    """
+    d = neg_get(0, "reparto_corte_a%d" % int(admin_id), None)
+    if not isinstance(d, dict) or "sa" not in d:
+        return None
+    return {"sa": float(d.get("sa") or 0.0),
+            "bases": {str(k): float(v or 0.0) for k, v in (d.get("bases") or {}).items()}}
+
+
+def deuda_admin_pendiente(admin_id):
+    """Lo que ESE Admin todavía no le ha entregado al Superadmin, contando también
+    lo declarado pero sin confirmar (mientras no se confirme, no está saldado)."""
+    c = cuenta_de("admin", admin_id)
+    return round(float(c["debo"]) + float(c["pendiente_confirmar"]), 2)
+
+
 def fijar_reparto_admin(admin_id, tope=None, excedente=None, limite=None):
     """Guarda el trato de UN Admin. `None` en un campo = borrarlo para que vuelva
-    a usar el valor general."""
+    a usar el valor general.
+
+    REGLA DEL NEGOCIO: no se toca un porcentaje en medio de una deuda. Tiene que
+    estar en cero. Si no, el cambio movería plata que ya se cobró y nadie sabría
+    con qué vara se midió lo entregado.
+    """
+    pend = deuda_admin_pendiente(admin_id)
+    if pend > 0.005:
+        raise DeudaPendiente(
+            "No se puede cambiar el reparto mientras haya deuda: este Admin debe "
+            "%s. Primero se salda, después se pacta el nuevo porcentaje."
+            % formato_monto(pend))
+    # Deuda en cero = todo lo de antes quedó liquidado. Se marca el corte ANTES de
+    # guardar los números nuevos, para que lo viejo siga valorado al precio viejo.
+    _filas = [reparto_cliente(c) for c in listar_clientes()
+              if c.get("admin_id") == admin_id]
+    neg_set(0, "reparto_corte_a%d" % int(admin_id), {
+        "sa": round(sum(f["para_superadmin"] for f in _filas), 2),
+        "bases": {str(f["cliente_id"]): round(f["base_reparto"], 2) for f in _filas},
+        "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    })
     for clave, val, ent in (("reparto_tope", tope, False),
                             ("reparto_excedente", excedente, False),
                             ("limite_clientes", limite, True)):
@@ -5298,6 +5367,12 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
         renumerar_clientes_admin(anterior[0])
     renumerar_clientes_admin(admin_id)
     return True
+
+
+class DeudaPendiente(Exception):
+    """Se intentó cambiar un porcentaje con deuda abierta. Regla del negocio: los
+    porcentajes solo se pactan con la cuenta en cero."""
+    pass
 
 
 class PermisoDenegado(Exception):
@@ -5526,13 +5601,15 @@ def reparto_cliente(cli):
     admin_id = cli.get("admin_id")
     origen = _origen_cliente(cli)
     if not admin_id:
-        return {**d, "admin_id": None, "origen": origen, "posicion": 0,
+        return {**d, "cliente_id": cli["id"],
+                "admin_id": None, "origen": origen, "posicion": 0,
                 "pct_superadmin": 100.0, "base_reparto": base,
                 "para_superadmin": base, "para_admin": 0.0}
     pos = int(cli.get("orden_admin", 0) or 0)
     pct = reparto_superadmin(origen, pos, admin_id)
     para_sa = base * pct / 100.0
-    return {**d, "admin_id": admin_id, "origen": origen, "posicion": pos,
+    return {**d, "cliente_id": cli["id"],
+            "admin_id": admin_id, "origen": origen, "posicion": pos,
             "pct_superadmin": pct, "base_reparto": base,
             "para_superadmin": para_sa, "para_admin": base - para_sa}
 
@@ -5766,6 +5843,18 @@ def cuenta_de(rol, actor_id=None):
     elif rol == "admin":
         gano = sum(f["para_admin"] for f in filas)
         debo_bruto = sum(f["para_superadmin"] for f in filas)
+        # Si a este Admin se le cambió el reparto alguna vez, lo de ANTES del
+        # cambio quedó liquidado al precio viejo: solo se reparte al precio nuevo
+        # lo facturado desde entonces. Sin esto, cambiar el porcentaje revaluaría
+        # tickets ya pagados y la deuda se reabriría sola.
+        _corte = _corte_reparto(actor_id)
+        if _corte:
+            debo_bruto = _corte["sa"] + sum(
+                max(0.0, f["base_reparto"] - _corte["bases"].get(str(f["cliente_id"]), 0.0))
+                * f["pct_superadmin"] / 100.0 for f in filas)
+            # Lo que gana el Admin es el resto de la MISMA base: si solo se
+            # corrigiera la deuda, las dos cifras dejarían de sumar el total.
+            gano = sum(f["base_reparto"] for f in filas) - debo_bruto
         sup_id, sup_nom = None, "Superadmin"
     else:  # superadmin
         gano = sum(f["para_superadmin"] for f in filas)
@@ -21951,6 +22040,13 @@ class SuperAdminApp:
                         messagebox.showerror("Porcentaje", "El porcentaje va entre 0 y 100.",
                                              parent=dlg); return
                     upd["porcentaje"] = _n
+                # Misma regla que el % del cliente: no se cambia con deuda abierta.
+                # Solo se revisa si de verdad lo están moviendo, para no estorbar
+                # cuando lo único que se corrige es un teléfono.
+                if upd.get("porcentaje") != l.get("porcentaje"):
+                    _mot = motivo_deuda_pct(_cli_sa)
+                    if _mot:
+                        messagebox.showerror("Porcentaje", _mot, parent=dlg); return
             actualizar_local(local_id, **upd)
             dlg.destroy()
             self._refrescar()
@@ -23461,7 +23557,16 @@ class SuperAdminApp:
                     _t, _x, _l = _leer_reparto()
                 except ValueError as _e:
                     messagebox.showerror("Reparto", str(_e), parent=dlg); return
-                fijar_reparto_admin(vid, tope=_t, excedente=_x, limite=_l)
+                # Solo si de verdad cambió: guardar los mismos números no debería
+                # tropezar con la regla de la deuda.
+                if (_t, _x, _l) != (
+                        _rep["tope"] if _rep["tope_propio"] else None,
+                        _rep["excedente"] if _rep["excedente_propio"] else None,
+                        _rep["limite"] if _rep["limite_propio"] else None):
+                    try:
+                        fijar_reparto_admin(vid, tope=_t, excedente=_x, limite=_l)
+                    except DeudaPendiente as _e:
+                        messagebox.showerror("Reparto", str(_e), parent=dlg); return
             # La clave NO se cambia aquí: tiene su propia sección abajo.
             actualizar_vendedor(vid, **upd)
             dlg.destroy()
