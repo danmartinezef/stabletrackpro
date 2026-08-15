@@ -520,6 +520,37 @@ def _hay_internet(ttl: float = _INTERNET_TTL) -> bool:
     return _internet_estado["ok"]
 
 
+def _hay_fuente_viva() -> bool:
+    """Si HAY ALGUNA fuente capaz de confirmar que una carrera arrancó.
+
+    Es la pregunta que importa, y no "¿hay internet?". El cajero puede tener
+    internet perfecto y nosotros tener TVG, Stake y TwinSpires caídos: en ese caso
+    tampoco sabemos nada, y esperar 25 minutos por si alguna reporta es aceptar
+    apuestas a ciegas — con la carrera posiblemente corriendo. Danny (16 ago 2026):
+    "si se cae el servidor central por nuestra culpa, no por el internet del
+    cajero, el sistema debería cerrar todas las carreras a la hora pautada".
+
+    Basta UNA viva. Sin ninguna, se cierra en la hora exacta y se reabre en cuanto
+    alguna vuelva.
+    """
+    try:
+        if not _tvg_esta_caido():
+            return True
+    except Exception:
+        pass
+    try:
+        if _stake_userscript_vivo() or _stake_receptor_vivo():
+            return True
+    except Exception:
+        pass
+    try:
+        if (_time_mod.time() - os.path.getmtime(TS_OFF_PATH)) < 300:
+            return True
+    except Exception:
+        pass
+    return False
+
+
 _offline_min_cache = {"val": 5, "ts": 0.0}
 
 
@@ -9495,7 +9526,8 @@ def estado_carrera(carrera):
     #    marcar como finished para no dejar la carrera abierta indefinidamente.
     #    Para hipódromos EN STAKE se usa 30 min (Stake es la fuente primaria).
     if carrera.get("_tvg_hora") and carrera.get("cierre"):
-        _sin_red = not _hay_internet()
+        # Sin FUENTE (no solo sin internet): ver _hay_fuente_viva.
+        _sin_red = not _hay_fuente_viva()
         if _sin_red:
             # SIN INTERNET: se cierra A LA HORA PAUTADA, ni un minuto después.
             #
@@ -9527,7 +9559,7 @@ def estado_carrera(carrera):
     #    Buffer de 25 min tras la hora programada para no cerrar carreras que salen tarde.
     if not en_stake:
         # Mismo criterio: sin red, a la hora pautada y sin pisar el dato.
-        if not _hay_internet():
+        if not _hay_fuente_viva():
             if ahora >= carrera["cierre"]:
                 carrera["_cerrada_sin_red"] = True
                 return "finished"
