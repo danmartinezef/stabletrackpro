@@ -2351,6 +2351,7 @@ class NotifResolverIn(BaseModel):
     # Solo para "pago_reportado": lo que se RECIBIÓ de verdad, que puede no ser lo
     # que el dueño reportó. Si no viene, se toma el monto reportado.
     monto_real: Optional[float] = None
+    medio_real: str = ""
 
 
 @app.post("/api/superadmin/notificaciones/{sid}/aprobar")
@@ -2377,7 +2378,8 @@ def sa_aprobar_notificacion(sid: int, datos: NotifResolverIn, u: dict = Depends(
         # "resuelto" y la deuda NO bajaba nunca. El dueño creyendo que pagó, el
         # admin creyendo que lo aprobó, y la plata sin descontarse de ningún lado.
         ok, msg = core.confirmar_pago_reportado(sid, registrado_por="superadmin",
-                                                monto_real=datos.monto_real)
+                                                monto_real=datos.monto_real,
+                                                medio_real=datos.medio_real)
         if not ok:
             raise HTTPException(400, msg)
         return {"ok": True, "mensaje": msg}
@@ -2929,6 +2931,7 @@ class AdminNotifResolverIn(BaseModel):
     nueva_clave: str = ""
     # Solo para "pago_reportado": lo que se RECIBIÓ de verdad. Ver NotifResolverIn.
     monto_real: Optional[float] = None
+    medio_real: str = ""
 
 
 @app.post("/api/admin/notificaciones/{sid}/aprobar")
@@ -2960,7 +2963,8 @@ def admin_aprobar_notificacion(sid: int, datos: AdminNotifResolverIn,
         # Confirmar el pago de un cliente propio SÍ es del Admin: es él quien le
         # cobra. Sin esta rama caía abajo y la deuda quedaba sin descontar.
         ok, msg = core.confirmar_pago_reportado(sid, registrado_por=f"admin:{u['admin_id']}",
-                                                monto_real=datos.monto_real)
+                                                monto_real=datos.monto_real,
+                                                medio_real=datos.medio_real)
         if not ok:
             raise HTTPException(400, msg)
         return {"ok": True, "mensaje": msg}

@@ -4579,7 +4579,7 @@ def pagos_reportados(cliente_id=None, estado="pendiente"):
     return salida
 
 
-def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None):
+def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_real=None):
     """El admin/superadmin confirma CUÁNTO llegó de verdad. AHORA sí baja la deuda.
 
     `monto_real` es lo que efectivamente entró. Si no se da, se toma el monto que
@@ -4595,6 +4595,11 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None):
         return False, "Ese reporte ya no está pendiente."
     if monto_real is None:
         monto_real = rep["monto"]
+    # El MEDIO también lo dice quien confirma, no se hereda del reporte. Danny:
+    # "debe pedir el medio de pago y el monto para reconfirmar completamente".
+    # Si el dueño dice "transferencia" y llegó en efectivo, lo que vale es lo que
+    # vio el que recibió — y el historial tiene que quedar con eso.
+    medio_final = (str(medio_real).strip() if medio_real else "") or rep["medio_pago"]
     try:
         monto_real = round(float(monto_real), 2)
     except Exception:
@@ -4609,11 +4614,14 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None):
     nota += ("[reportado por el dueño]" if not dif else
              f"[el dueño reportó {formato_monto(rep['monto'])}; se recibió "
              f"{formato_monto(monto_real)}]")
+    # Si el medio tampoco coincide, queda constancia de los dos.
+    if rep["medio_pago"] and medio_final != rep["medio_pago"]:
+        nota += f" [reportó {rep['medio_pago']}; llegó por {medio_final}]"
 
     if not registrar_pago(rep["cliente_id"], monto_real, nota=nota,
                           registrado_por=registrado_por,
                           fecha=rep["fecha_pago"] or None,
-                          medio_pago=rep["medio_pago"]):
+                          medio_pago=medio_final):
         return False, "No se pudo registrar el pago. La deuda quedó igual."
     resolver_solicitud(sid, "resuelta")
 
@@ -4625,6 +4633,8 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None):
                   f"{formato_monto(-dif)} MENOS de lo que reportó.")
     else:
         cabeza = f"Recibido {formato_monto(monto_real)}, igual a lo reportado."
+    if medio_final:
+        cabeza += f" ({medio_final})"
 
     deuda = calcular_deuda_cliente(rep["cliente_id"])
     favor = saldo_a_favor_cliente(rep["cliente_id"])
@@ -22522,9 +22532,9 @@ class SuperAdminApp:
                       f"{'MÁS' if _dif > 0 else 'MENOS'} de lo que él reportó.")
             if not messagebox.askyesno(
                     "Confirmar pago",
-                    f"¿Confirmar que recibiste {formato_monto(monto_real)} de {_nom}?"
-                    f"{_aviso}\n\nSe le descuenta de la deuda. Confírmalo solo si el "
-                    f"dinero ya llegó.", parent=win):
+                    f"¿Confirmar que recibiste {formato_monto(monto_real)} de {_nom} "
+                    f"por {_medio}?{_aviso}\n\nSe le descuenta de la deuda. Confírmalo "
+                    f"solo si el dinero ya llegó.", parent=win):
                 return
             # Se pide la clave del que está logueado (admin O superadmin), no la de
             # superadmin a secas: confirmar pagos es del encargado del cliente.

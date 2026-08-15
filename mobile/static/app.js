@@ -2498,11 +2498,19 @@ async function vistaSANotificaciones() {
           : `¿Restablecer la contraseña de ${n.referencia}?`,
       });
       if (!r.ok) return;
+      // El MEDIO se reconfirma igual que el monto: lo que vale es lo que vio
+      // quien recibió, no lo que dijo el dueño.
+      let medioReal = "";
+      if (n.tipo === "pago_reportado") {
+        medioReal = prompt("¿Por dónde le llegó de verdad? (efectivo, transferencia, Nequi…)",
+                           "Efectivo") || "";
+        if (!medioReal.trim()) { mostrarError("Hay que decir por dónde llegó."); return; }
+      }
       try {
         const resp = await api(rutaRol(`notificaciones/${sid}/aprobar`), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ password: r.clave, nueva_clave: nuevaClave,
-                                 monto_real: r.monto }),
+                                 monto_real: r.monto, medio_real: medioReal.trim() }),
         });
         alert(resp.mensaje || "Listo.");
         vistaSANotificaciones();
