@@ -12209,14 +12209,60 @@ class CarreraManagerMixin:
                 _todas = list(self._todas_las_carreras()) if hasattr(self, "_todas_las_carreras") else []
             except Exception:
                 _todas = []
+            # SOLO LAS QUE PUEDEN CAMBIAR AHORA.
+            #
+            # Antes se le preguntaba el estado a TODAS las carreras del día, cada
+            # segundo. Medido el 16 ago 2026: 671 carreras × 3,47 ms = 2.325 ms —
+            # o sea el 233% de cada segundo para una sola tarea. El ciclo nunca
+            # terminaba antes de que le tocara empezar otra vez, y la interfaz se
+            # quedaba sin tiempo para atender el teclado: por eso escribir iba
+            # lento y la ventana de imprimir se pegaba.
+            #
+            # Una carrera que larga en seis horas no puede cambiar de estado
+            # ahora, y una que terminó hace rato tampoco. Se mira solo la ventana
+            # donde de verdad pasan las cosas: desde 15 min antes de la hora hasta
+            # 45 min después (que cubre de sobra el retraso más largo que hemos
+            # visto). Fuera de esa ventana el estado se recalcula igual, pero cada
+            # 30 s en vez de cada segundo, por si a alguna le cambian la hora.
+            _ahora_t = datetime.now()
+            self._tick_lento = getattr(self, "_tick_lento", 0) + 1
+            if self._tick_lento % 30 != 0:
+                _cerca = []
+                for _c in _todas:
+                    _ci = _c.get("cierre")
+                    if not _ci:
+                        _cerca.append(_c)          # sin hora: no se puede descartar
+                        continue
+                    _seg = (_ci - _ahora_t).total_seconds()
+                    if -2700 <= _seg <= 900:
+                        _cerca.append(_c)
+                # La que el cajero está viendo SIEMPRE se mira, aunque falte mucho:
+                # es la única en pantalla y tiene que responder al instante.
+                _act = self.carrera_actual
+                if _act is not None and _act not in _cerca:
+                    _cerca.append(_act)
+                _todas = _cerca
             if _todas:
-                estados = tuple(
-                    (estado_carrera(c),
-                     _esta_corriendo(c.get("track_codigo", ""), c.get("numero", 0)),
-                     bool(c.get("_resultado")))
-                    for c in _todas)
-                if estados != self._estados_prev:
-                    self._estados_prev = estados
+                # Se compara POR CARRERA, no por posición en una lista.
+                #
+                # Antes era una tupla ordenada: como ahora la lista cambia de
+                # tamaño según cuáles estén en su ventana horaria, una tupla
+                # posicional daría "cambió" en cada vuelta y repintaría la
+                # pantalla siempre — justo lo contrario de lo que se busca.
+                _prev = getattr(self, "_estados_prev_map", None)
+                if not isinstance(_prev, dict):
+                    _prev = {}
+                _hubo_cambio = False
+                for c in _todas:
+                    _k = (c.get("track_codigo", ""), c.get("numero", 0))
+                    _v = (estado_carrera(c),
+                          _esta_corriendo(_k[0], _k[1]),
+                          bool(c.get("_resultado")))
+                    if _prev.get(_k) != _v:
+                        _hubo_cambio = True
+                        _prev[_k] = _v
+                self._estados_prev_map = _prev
+                if _hubo_cambio:
                     self._refrescar_carreras_rapidas()
                     # Si la carrera que se ESTÁ VIENDO acaba de recibir resultados,
                     # repintar su vista de INMEDIATO (antes solo se refrescaba cada 15s,
