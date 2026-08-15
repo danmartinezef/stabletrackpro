@@ -3100,6 +3100,12 @@ def admin_historial_cobros_pdf(u: dict = Depends(solo_admin)):
 # teléfono no tenía forma de recibir los avisos de sus clientes.
 
 
+# El token pendiente de cada quien, mientras dura la conexión. Vive en memoria a
+# propósito: si el servidor se reinicia, el token se pierde y hay que volver a
+# pulsar Conectar — que es más seguro que dejarlo dando vueltas.
+_TOKENS_TG: dict = {}
+
+
 def _marca_telegram(u: dict) -> str:
     rol = u.get("rol")
     if rol in ("vendedor", "admin"):
@@ -3109,7 +3115,11 @@ def _marca_telegram(u: dict) -> str:
 
 @app.get("/api/telegram/enlace")
 def tg_enlace(u: dict = Depends(usuario_actual)):
-    enlace, usuario = core.enlace_conectar_telegram(_marca_telegram(u))
+    # Token AL AZAR y de un solo uso (antes era "cli7"/"vend3": adivinable, y con
+    # eso se podía capturar el chat de otro). Se guarda para validarlo al capturar.
+    _tok = core.nuevo_token_telegram(_marca_telegram(u))
+    _TOKENS_TG[_marca_telegram(u)] = _tok
+    enlace, usuario = core.enlace_conectar_telegram(_tok)
     if not enlace:
         raise HTTPException(400, "Todavía no hay un bot de Telegram activo. "
                                  "El superadmin lo activa una sola vez.")
@@ -3126,7 +3136,8 @@ def _chat_actual(u: dict):
 @app.post("/api/telegram/capturar")
 def tg_capturar(u: dict = Depends(usuario_actual)):
     """Se llama DESPUÉS de pulsar START en el bot."""
-    chat_id = core.capturar_chat_telegram(_marca_telegram(u))
+    _marca = _marca_telegram(u)
+    chat_id = core.capturar_chat_telegram(_marca, _TOKENS_TG.get(_marca))
     if not chat_id:
         raise HTTPException(404, "Todavía no llega tu mensaje. Pulsa START en el bot "
                                  "y vuelve a intentar.")

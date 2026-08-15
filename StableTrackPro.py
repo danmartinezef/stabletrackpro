@@ -17349,7 +17349,9 @@ class DueñoApp:
                         .get("username", ""))
         except Exception:
             username = ""
-        token_pl = f"alert{self.cliente_id}"
+        # Token AL AZAR y de un solo uso: antes era "alert<id>", correlativo y
+        # adivinable, y con eso se podía capturar el chat de otro cliente.
+        token_pl = nuevo_token_telegram(f"cli{self.cliente_id}")
         link = f"https://t.me/{username}?start={token_pl}" if username else ""
 
         win = tk.Toplevel(self.root); win.title("Conectar Telegram")
@@ -17381,6 +17383,7 @@ class DueñoApp:
                 if str(msg.get("text", "")).startswith("/start") and token_pl in str(msg.get("text", "")):
                     chat_id = (msg.get("chat") or {}).get("id")
                     if chat_id:
+                        _quemar_token(token_pl)   # vale una sola vez
                         break
             if not chat_id:
                 est.configure(text="Aún no te encuentro. Pulsa START en el bot y reintenta.",
@@ -23816,6 +23819,63 @@ def tickets_en_periodo(cliente_id, periodo="total"):
 
 
 
+# ── TOKEN DE CONEXIÓN: ALEATORIO Y DE UN SOLO USO ───────────────────────────
+# Antes la marca era el propio identificador: "alert1", "alert2", "vend3"… O sea
+# CORRELATIVA Y ADIVINABLE. El agujero era real: si alguien le escribía
+# "/start alert2" al bot y después el dueño 2 pulsaba "Ya pulsé Start", el
+# programa capturaba el chat del primero como si fuera el del segundo — y toda la
+# operación de ese cliente se iba al Telegram de otro. Es el único camino por el
+# que un cliente podía terminar viendo datos de otro.
+#
+# Ahora la marca es un token al azar, guardado bajo su dueño, que caduca a los 15
+# minutos y se borra en cuanto se usa. Adivinarlo no sirve: no se sabe de quién
+# es, y para cuando se probara ya no vale.
+_TOKEN_TTL = 900       # 15 min: sobra para abrir el enlace y pulsar START
+
+
+def nuevo_token_telegram(quien) -> str:
+    """Crea (y guarda) un token de conexión de un solo uso para `quien`.
+
+    `quien` es la marca de siempre: "cli7", "vend3"… Solo identifica dónde
+    guardar el token; lo que viaja en el /start es el token, no el identificador.
+    """
+    import secrets
+    token = "st" + secrets.token_hex(8)      # 16 caracteres al azar
+    try:
+        neg_set(0, "tg_pend_" + token, "%s|%d" % (quien, int(_time_mod.time())))
+    except Exception:
+        pass
+    return token
+
+
+def _dueno_del_token(token):
+    """De quién es ese token, si sigue vigente. None si no existe o caducó."""
+    if not token:
+        return None
+    try:
+        crudo = neg_get(0, "tg_pend_" + token, None)
+    except Exception:
+        return None
+    if not crudo or "|" not in str(crudo):
+        return None
+    quien, ts = str(crudo).rsplit("|", 1)
+    try:
+        if _time_mod.time() - float(ts) > _TOKEN_TTL:
+            neg_set(0, "tg_pend_" + token, "")     # caducado: se tira
+            return None
+    except Exception:
+        return None
+    return quien
+
+
+def _quemar_token(token):
+    """Un token vale UNA vez. Después se borra, aunque no haya caducado."""
+    try:
+        neg_set(0, "tg_pend_" + token, "")
+    except Exception:
+        pass
+
+
 def enlace_conectar_telegram(marca):
     """(enlace, usuario_del_bot) para que alguien conecte SU Telegram.
 
@@ -23835,12 +23895,22 @@ def enlace_conectar_telegram(marca):
     return (f"https://t.me/{usuario}?start={marca}" if usuario else ""), usuario
 
 
-def capturar_chat_telegram(marca):
-    """Busca en los mensajes recientes del bot el /start con esa marca y devuelve
-    el chat_id, o None si todavía no llegó."""
+def capturar_chat_telegram(marca, token=None):
+    """El chat_id de quien pulsó START con ESE token, o None si todavía no llegó.
+
+    Con `token` (lo normal ahora) se exige que el token sea de `marca` y esté
+    vigente, y se quema al usarlo: así nadie puede quedarse con el chat de otro
+    mandando un /start con su identificador.
+
+    Sin `token` se comporta como antes, buscando la marca en el texto. Se deja por
+    si algún llamador viejo quedó sin migrar; no debería usarse.
+    """
     tok, _chat = _equipo_tg_cfg()
     if not tok:
         return None
+    if token and _dueno_del_token(token) != marca:
+        return None          # token de otro, caducado o ya usado
+    buscado = token or marca
     try:
         import urllib.request
         r = urllib.request.urlopen(
@@ -23851,9 +23921,11 @@ def capturar_chat_telegram(marca):
     for upd in reversed(j.get("result", [])):
         msg = upd.get("message") or {}
         texto = str(msg.get("text", ""))
-        if texto.startswith("/start") and marca in texto:
+        if texto.startswith("/start") and buscado in texto:
             chat_id = (msg.get("chat") or {}).get("id")
             if chat_id:
+                if token:
+                    _quemar_token(token)
                 return chat_id
     return None
 
