@@ -7194,9 +7194,12 @@ def _cargar_desde_tvg():
         primera = min(cs) if cs else datetime.max
         # Redondear al minuto: pistas a la misma hora quedan en orden alfabético
         primera = primera.replace(second=0, microsecond=0)
-        # 1ª categoría: hipódromos con TODAS sus carreras terminadas van al fondo.
-        todas_terminadas = 1 if g.get("_no_ro", 1) == 0 else 0
-        return (todas_terminadas, primera, (g.get("nombre") or "").lower())
+        # SOLO por la hora en que arrancó el hipódromo. Antes las que ya habían
+        # terminado se mandaban al fondo, y eso hace que la lista se reacomode
+        # cuando la jornada se recarga a media tarde — el cajero busca una pista
+        # donde estaba y ya no está. Danny (16 ago 2026): el orden lo fija la hora
+        # de inicio y no cambia nunca.
+        return (primera, (g.get("nombre") or "").lower())
 
     _quitar_apuestas_cruzadas(grupos)
 
@@ -11651,6 +11654,18 @@ class UIManagerMixin:
         global HIPODROMOS
         if not HIPODROMOS:
             return
+        # DESACTIVADO por decisión de Danny (16 ago 2026): el orden lo fija la hora
+        # en que ARRANCÓ cada hipódromo, y eso no cambia en todo el día. Mover una
+        # pista al fondo cuando termina su última carrera hacía que la lista se
+        # reacomodara sola bajo el cursor del cajero — y encima explica el "orden
+        # raro" que él veía: no estaba mal ordenada, se estaba reordenando.
+        #
+        # El orden bueno ya lo pone `_clave_horario` al cargar la jornada, por la
+        # PRIMERA carrera de cada pista. Acá no hay nada que corregir.
+        #
+        # De paso se ahorran ~395 ms cada minuto: preguntar el estado de todas las
+        # carreras solo para decidir un orden que no debía cambiar.
+        return
         # NO en cada latido. Para decidir el orden hay que preguntar el estado de
         # TODAS las carreras del día (451 en una jornada normal), y eso solo medía
         # 362 ms de los 380 que tardaba cada latido del cajero: era la causa de que
