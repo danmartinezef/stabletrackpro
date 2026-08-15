@@ -4489,7 +4489,8 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
         conn.commit(); conn.close()
         # Evento COMERCIAL: le interesa al vendedor de ese cliente y al superadmin,
         # no al dueño (él ya sabe que pagó).
-        notificar_evento_async("pago_registrado", "💵 Pago registrado", cliente_id,
+        notificar_evento_async("pago_registrado",
+                               f"💵 Pagó {_nombre_negocio(cliente_id)}", cliente_id,
                                f"{formato_monto(monto)}"
                                + (f" · {medio_pago}" if medio_pago else "")
                                + (f" · {nota}" if nota else ""))
@@ -5524,7 +5525,7 @@ def declarar_entrega(vendedor_id, monto, medio_pago="", nota="", fecha=None):
             (vendedor_id, float(monto), fecha or datetime.now().strftime("%Y-%m-%d"),
              medio_pago, nota))
         conn.commit(); eid = cur.lastrowid; conn.close()
-        notificar_evento_async("entrega_declarada", "💸 Un vendedor declaró una entrega",
+        notificar_evento_async("entrega_declarada", "💸 Declaró una entrega: " + (_nombre_vendedor(vendedor_id) or "un vendedor"),
                                None, f"{_nombre_vendedor(vendedor_id)}: {formato_monto(monto)}"
                                      + (f" · {medio_pago}" if medio_pago else ""))
         return eid
@@ -5576,8 +5577,11 @@ def _avisar_entrega_resuelta(vendedor_id, monto, medio, confirmada):
         _falta = _cta.get("debo", 0)
     except Exception:
         _falta = None
-    lineas = [("✅ Confirmaron tu entrega" if confirmada
-               else "⚠ NO reconocieron tu entrega"),
+    # Con NOMBRE de quien confirma: "confirmaron" a secas no dice quien, y en una
+    # jerarquia de tres niveles eso importa para saber a quien reclamarle.
+    _quien = "el Superadmin"
+    lineas = [("✅ %s confirmó tu entrega" % _quien if confirmada
+               else "⚠ %s NO reconoció tu entrega" % _quien),
               formato_monto(monto) + ((" · " + medio) if medio else "")]
     if confirmada and _falta is not None:
         lineas.append("Te queda por entregar: " + formato_monto(_falta)
@@ -7932,25 +7936,35 @@ def _chequear_caballos_retirados(cliente_id, tickets):
              and (t.get("resultado") or "pendiente") == "pendiente"]
     if not vivos:
         return
+    # Se AGRUPA por carrera. Antes salía un mensaje por ticket, con su código
+    # adentro: si diez personas apostaron a ese caballo llegaban diez mensajes, y
+    # además el número de ticket no le sirve a nadie para decidir nada. Lo que
+    # importa es cuántos quedaron afectados.
+    afectadas = {}
     for t in vivos:
         try:
             if not _caballo_del_ticket_retirado(t):
                 continue
             cod = (t.get("hipodromo_codigo") or t.get("track_codigo") or "")
-            num = t.get("carrera")
-            clave = (str(cod), str(num), str(t.get("caballos")))
-            if clave in _avisado_retirado:
-                continue
-            _avisado_retirado.add(clave)
-            notificar_evento_async(
-                "caballo_retirado",
-                "🚫 Retiraron un caballo con apuestas abiertas",
-                _cliente_avisable(cod),
-                "%s · carrera %s · ticket %s%s" % (
-                    t.get("hipodromo") or cod, num, t.get("codigo", ""),
-                    chr(10) + "El ticket sigue ABIERTO: para anularlo hace falta el PIN."))
+            clave = (str(cod), str(t.get("carrera")))
+            d = afectadas.setdefault(clave, {"n": 0, "pista": t.get("hipodromo") or cod,
+                                             "carrera": t.get("carrera"), "codigo": cod,
+                                             "monto": 0.0})
+            d["n"] += 1
+            d["monto"] += float(t.get("monto") or 0)
         except Exception:
             continue
+    for clave, d in afectadas.items():
+        if clave in _avisado_retirado:
+            continue
+        _avisado_retirado.add(clave)
+        notificar_evento_async(
+            "caballo_retirado",
+            "🚫 Retiraron un caballo con apuestas abiertas",
+            _cliente_avisable(d["codigo"]),
+            "%s · carrera %s%s%d ticket(s) afectado(s) por %s%s" % (
+                d["pista"], d["carrera"], chr(10), d["n"], formato_monto(d["monto"]),
+                chr(10) + "Siguen ABIERTOS: para anular hace falta el PIN."))
 
 
 def _chequear_tickets_vencidos(cliente_id):
