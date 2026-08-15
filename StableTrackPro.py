@@ -7579,6 +7579,11 @@ def _equipo_tg_push(texto):
 #               superadmin si el cliente es directo suyo)
 #   acciones  → grupo del equipo, cosas que el superadmin tiene que atender
 #   avisos    → grupo del equipo, informativo general
+# Avisos que, además del dueño, van a los grupos de SUS LOCALES. Son los de la
+# pista: al encargado le toca atender al cliente que pregunta por su ticket.
+EVENTOS_TAMBIEN_AL_LOCAL = {"carrera_suspendida", "hipodromo_suspendido",
+                            "carrera_demorada", "caballo_retirado"}
+
 RUTEO_NOTIFICACIONES = {
     # ── De UN cliente: solo a quien le toca, nunca al grupo ──────────────────
     "accion_cajero":       ("dueno",),
@@ -7717,6 +7722,18 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
         # Y solo si él pidió recibir este tipo de aviso (Configuración → Alertas).
         if not _dueno_quiere(cliente_id, evento):
             return
+        # Lo que pasa en la PISTA va también a los grupos de cada local: el
+        # encargado tiene que enterarse de que le suspendieron una carrera sin
+        # que el dueño se lo tenga que reenviar. Lo demás NO — un pago confirmado
+        # es plata del dueño, no asunto del local.
+        if evento in EVENTOS_TAMBIEN_AL_LOCAL:
+            try:
+                for _l in listar_locales(cliente_id):
+                    _cl = chat_local(cliente_id, _l.get("id"))
+                    if _cl:
+                        _tg_enviar(_cl, "🔔 " + cuerpo)
+            except Exception:
+                pass
         chat = neg_get(cliente_id, "alertas_tg_chat_id", None)
         if chat:
             _tg_enviar(chat, "🔔 " + cuerpo)
