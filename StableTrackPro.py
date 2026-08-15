@@ -8275,6 +8275,69 @@ def _stake_guardar_inventario(pistas) -> int:
     return len(limpias)
 
 
+STAKE_FUTURAS_PATH = os.path.join(_DIR, "stake_carteleras_futuras.json")
+
+
+def _stake_guardar_futura(fecha, disciplina, pistas) -> int:
+    """Guarda las pistas que Stake anuncia para un día FUTURO.
+
+    Formato: {"2026-08-16": {"horse-racing": [...], "harness": [...]}, ...}
+
+    Se limpian solas las fechas ya pasadas: si no, el archivo crecería para
+    siempre y arrastraría pistas de días viejos.
+    """
+    fecha = str(fecha or "").strip()
+    disciplina = str(disciplina or "").strip() or "horse-racing"
+    if len(fecha) != 10 or not pistas:
+        return 0
+    # Una fecha ya pasada no se guarda. La limpieza de abajo corre al leer, así
+    # que sin esto un día viejo entraba igual y se quedaba hasta la escritura
+    # siguiente.
+    if fecha < datetime.now().strftime("%Y-%m-%d"):
+        return 0
+    try:
+        datos = {}
+        if os.path.exists(STAKE_FUTURAS_PATH):
+            with open(STAKE_FUTURAS_PATH, encoding="utf-8") as f:
+                datos = json.load(f) or {}
+        hoy = datetime.now().strftime("%Y-%m-%d")
+        datos = {k: v for k, v in datos.items() if k >= hoy}
+        limpias, vistas = [], set()
+        for p in pistas:
+            s = str(p or "").strip()
+            if s and s.lower() not in vistas:
+                vistas.add(s.lower()); limpias.append(s)
+        datos.setdefault(fecha, {})[disciplina] = limpias
+        tmp = STAKE_FUTURAS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, STAKE_FUTURAS_PATH)
+        return len(limpias)
+    except Exception:
+        return 0
+
+
+def cartelera_futura(fecha=None):
+    """Las pistas que Stake anuncia para esa fecha (todas las disciplinas juntas).
+
+    Sin `fecha`, la de mañana. Devuelve [] si todavía no llegó nada.
+    """
+    if not fecha:
+        fecha = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        with open(STAKE_FUTURAS_PATH, encoding="utf-8") as f:
+            datos = json.load(f) or {}
+    except Exception:
+        return []
+    dia = datos.get(str(fecha)) or {}
+    salida, vistas = [], set()
+    for lista in dia.values():
+        for p in lista or []:
+            if p.lower() not in vistas:
+                vistas.add(p.lower()); salida.append(p)
+    return sorted(salida)
+
+
 def _stake_userscript_vivo(tolerancia=300) -> bool:
     """True si el userscript del navegador dio señales hace poco. Es el latido que
     manda en CADA POST, haya o no una carrera cerrando en ese momento."""
@@ -8880,6 +8943,13 @@ def _iniciar_receptor_stake():
                     # información estaba a la vista en la página desde el minuto
                     # uno; solo había que mandarla.
                     _stake_guardar_inventario(d.get("pistas") or [])
+                elif _tipo == "cartelera_futura":
+                    # Las pistas que van a correr en un día FUTURO. Stake acepta
+                    # cualquier fecha en su URL; TVG no —su consulta no lleva
+                    # fecha—, así que esta es la única forma que tenemos de saber
+                    # qué viene mañana en vez de esperar a que se publique.
+                    _stake_guardar_futura(d.get("fecha"), d.get("disciplina"),
+                                          d.get("pistas") or [])
                 elif _tipo == "heartbeat":
                     pass
                 elif _tipo in ("suspendida", "abandoned", "abandonada", "abandonado"):
