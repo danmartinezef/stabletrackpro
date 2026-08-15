@@ -2740,6 +2740,26 @@ def _fijar_favorito(carrera):
     if fav:
         carrera["_favorito_num"] = str(fav.get("num", ""))
         carrera["_favorito_odds"] = float(fav.get("odds") or 0)
+    # La SUPERFICIE con la que se cerraron las apuestas. Si después cambia —lo
+    # típico es que llueva y pasen una carrera de césped a tierra— nadie que ya
+    # había apostado pudo saberlo, y esa pata se da por buena para todos
+    # ("all win"). Sin esta foto no hay forma de saber que cambió.
+    carrera["_superficie_cierre"] = str(carrera.get("superficie") or "").strip().lower()
+
+
+def _cambio_de_superficie(carrera) -> bool:
+    """True si la carrera se corrió en una superficie distinta de la que tenía al
+    cerrar las apuestas (lo típico: de césped a tierra por lluvia).
+
+    Solo cuenta si hay foto del cierre: sin ella no se puede afirmar que cambió, y
+    ante la duda NO se declara el cambio — dar por buena una pata que en realidad
+    se corrió como estaba sería regalar tickets.
+    """
+    antes = (carrera or {}).get("_superficie_cierre")
+    if not antes:
+        return False
+    ahora = str((carrera or {}).get("superficie") or "").strip().lower()
+    return bool(ahora) and ahora != antes
 
 
 def _resultado_pick(ticket):
@@ -2765,6 +2785,14 @@ def _resultado_pick(ticket):
         # esto el ticket quedaba colgado como "pendiente" para siempre.
         if car and _carrera_suspendida(car.get("track_codigo", ""), car.get("numero")):
             return -1, True
+        # CAMBIO DE SUPERFICIE después de cerrar: esa pata se da por buena para
+        # todos. Es la regla de Nueva York ("all win") y es la que conviene acá:
+        # el que apostó no pudo saber que iban a mover la carrera de césped a
+        # tierra, y como el dividendo se paga espejando a la pista, un "todos
+        # ganan" hace que ese dividendo se desplome — o sea que al local le cuesta
+        # muy poco. Protege a los dos lados.
+        if car and _cambio_de_superficie(car):
+            continue
         res = car.get("_resultado") if car else None
         if not res:
             return None, False   # falta una pata → aún pendiente
