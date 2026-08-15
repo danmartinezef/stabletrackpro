@@ -1476,7 +1476,8 @@ def dueno_config(u: dict = Depends(solo_dueno)):
     return {
         "incentivo": cfg.get("incentivo", 0) or 0,
         "incentivo_tipo": cfg.get("incentivo_tipo", "fijo"),
-        "horas_cobro": cfg.get("horas_cobro", 24),
+        # En DIAS para la pantalla; por dentro se sigue guardando en horas.
+        "dias_cobro": round((cfg.get("horas_cobro", 24) or 24) / 24, 2),
         "offline_cierre_minutos": cfg.get("offline_cierre_minutos", 5),
         "limite_min": lim.get("min", 0) or 0,
         "limite_max": lim.get("default", 0) or 0,
@@ -1494,7 +1495,7 @@ def dueno_config(u: dict = Depends(solo_dueno)):
 class ConfigIn(BaseModel):
     incentivo: float = 0
     incentivo_tipo: str = "fijo"
-    horas_cobro: int = 24
+    dias_cobro: float = 1.0
     offline_cierre_minutos: int = 5
     limite_min: float = 0
     limite_max: float = 0
@@ -1513,7 +1514,7 @@ def dueno_guardar_config(datos: ConfigIn, u: dict = Depends(solo_dueno)):
     cfg = core._cargar_config()
     cfg["incentivo"] = datos.incentivo
     cfg["incentivo_tipo"] = datos.incentivo_tipo if datos.incentivo_tipo in ("fijo", "pct") else "fijo"
-    cfg["horas_cobro"] = max(1, int(datos.horas_cobro or 24))
+    cfg["horas_cobro"] = max(1, int(round((datos.dias_cobro or 1) * 24)))
     cfg["offline_cierre_minutos"] = max(1, min(30, int(datos.offline_cierre_minutos or 5)))
     # El nombre de la impresora NO se toca acá a propósito (ver dueno_config).
     core._guardar_config(cfg)

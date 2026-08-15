@@ -13726,7 +13726,7 @@ class DataManagerMixin:
                 self.lbl_res_cobrar.configure(text="")
                 self.var_pin_cobrar.set("")
                 _mb.showinfo("Ticket no reclamado a tiempo",
-                             f"Ticket {ticket['codigo']}: pasaron más de {horas_cobro} horas "
+                             f"Ticket {ticket['codigo']}: pasaron más de {horas_cobro / 24:g} día(s) "
                              f"desde su emisión.\nEl plazo de cobro venció — no se paga; queda para el local.")
                 return
         except Exception:
@@ -16990,11 +16990,16 @@ class DueñoApp:
         # ── Ajustes del sistema (antes era una ventana aparte; sin moneda) ──
         _cfgs = _cargar_config()
         cs = self._card(colL, "Ajustes del sistema", fill="x")
-        self._sys_horas = tk.StringVar(value=str(_cfgs.get("horas_cobro", 24)))
+        # La pantalla habla en DÍAS (Danny, 16 ago 2026: "debe ser en formato de
+        # días y no de horas"); por dentro se sigue guardando en HORAS, que es lo
+        # que usan los cálculos de vencimiento. Así no hay que migrar nada.
+        self._sys_horas = tk.StringVar(
+            value=str(round((int(_cfgs.get("horas_cobro", 24) or 24)) / 24, 2)).rstrip("0").rstrip("."))
         self._sys_offline = tk.StringVar(value=str(_cfgs.get("offline_cierre_minutos", 5)))
         for lbl, var, ayuda in [
-            ("Horas para cobrar un premio", self._sys_horas,
-             "Pasado ese tiempo, un ticket premiado ya no se puede cobrar."),
+            ("Días para cobrar un premio", self._sys_horas,
+             "Pasado ese plazo, un ticket premiado ya no se puede cobrar. "
+             "Se puede poner con decimales: 0.5 son 12 horas."),
             ("Minutos de cierre sin internet", self._sys_offline,
              "Si se cae la conexión, las carreras se cierran solas tras estos minutos (1–30).")]:
             r = tk.Frame(cs, bg=T["panel"]); r.pack(fill="x", pady=4)
@@ -20511,7 +20516,9 @@ class DueñoApp:
         impresora). La moneda ya no se cambia aquí: es fija por versión/país."""
         cfg = _cargar_config()
         try:
-            cfg["horas_cobro"] = int((self._sys_horas.get() or "24").strip())
+            # De DÍAS (lo que se escribe) a HORAS (lo que se guarda y se usa).
+            _dias = float((self._sys_horas.get() or "1").strip().replace(",", "."))
+            cfg["horas_cobro"] = max(1, int(round(_dias * 24)))
             cfg["offline_cierre_minutos"] = max(1, min(30,
                 int((self._sys_offline.get() or "5").strip())))
         except Exception:
@@ -20523,7 +20530,7 @@ class DueñoApp:
         _guardar_config(cfg)
         self.config_app = cfg
         self._notificar_accion("Ajustes del sistema actualizados",
-                               f"cobro {cfg['horas_cobro']}h · cierre sin internet {cfg['offline_cierre_minutos']}min "
+                               f"cobro {cfg['horas_cobro'] / 24:g} día(s) · cierre sin internet {cfg['offline_cierre_minutos']}min "
                                f"· impresora '{cfg['impresora_nombre'] or 'automática'}'")
         return None
 

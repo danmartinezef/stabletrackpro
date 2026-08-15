@@ -1390,7 +1390,7 @@ async function vistaConfig() {
     </div>
     <div class="card">
       <div class="card-titulo">Ajustes del sistema</div>
-      ${campoHtml("cf-horas", "Horas para cobrar un premio", c.horas_cobro, "number")}
+      ${campoHtml("cf-horas", "Días para cobrar un premio", c.dias_cobro, "number")}
       ${campoHtml("cf-offline", "Minutos de cierre sin internet", c.offline_cierre_minutos, "number")}
       <div class="card-sub">El nombre de la impresora se configura en la computadora de cada caja,
         no desde aquí.</div>
@@ -1440,7 +1440,7 @@ async function vistaConfig() {
         body: JSON.stringify({
           incentivo: Number(v("cf-inc") || 0),
           incentivo_tipo: document.getElementById("cf-inc-tipo").value,
-          horas_cobro: Number(v("cf-horas") || 24),
+          dias_cobro: Number(v("cf-horas") || 1),
           offline_cierre_minutos: Number(v("cf-offline") || 5),
           limite_min: Number(v("cf-lim-min") || 0),
           limite_max: Number(v("cf-lim-max") || 0),
