@@ -8059,7 +8059,7 @@ def _chequear_caidas_fuentes():
         _detalle = "Revisa la conexión o reinicia el daemon correspondiente."
         if any(a.startswith("Stake") for a in avisos):
             _detalle = ("SIN STAKE todas las pistas pasan a las otras fuentes y cierran "
-                        "por el tope de los 3 minutos. Hay que arreglarlo: revisa si "
+                        "por el tope de cierre. Hay que arreglarlo: revisa si "
                         "el VPN está puesto y si la ventana de Chrome de Stake pide "
                         "iniciar sesión.")
         notificar_evento_async("fuente_caida", "🚨 Fuente caída: " + ", ".join(avisos),
@@ -8462,8 +8462,8 @@ def _ts_estado(codigo_track: str, numero_carrera: int):
 # cubre, el cierre depende de TwinSpires, que llega un poco más tarde, y algunas
 # carreras quedaban abiertas después de arrancar. Para ESAS —y solo esas— hay un
 # tope: pasados unos minutos de la hora pautada, se cierra sin esperar a nadie.
-TOPE_SIN_STAKE_MIN    = 3      # cierra a los 3 min de la hora pautada
-# Y si CUATRO MINUTOS MÁS TARDE (o sea, 7 desde la hora pautada) la fuente la
+TOPE_SIN_STAKE_MIN    = 2      # cierra a los 2 min de la hora pautada
+# Y si CINCO MINUTOS MÁS TARDE (o sea, 7 desde la hora pautada) la fuente la
 # sigue viendo abierta, es que la carrera está retrasada, no que arrancó: se
 # REABRE y se queda abierta hasta que la fuente diga que arrancó de verdad.
 #
@@ -8472,7 +8472,11 @@ TOPE_SIN_STAKE_MIN    = 3      # cierra a los 3 min de la hora pautada
 # corriendo seguía aceptando apuestas. Pero cerrar 40 minutos una carrera que
 # solo está demorada por lluvia es el error contrario, y ese sí le quita venta al
 # cliente. Por eso el tope cierra rápido y la reapertura lo corrige solo.
-REABRIR_SIN_STAKE_MIN = TOPE_SIN_STAKE_MIN + 4
+# Ajustado por Danny el 16 ago 2026: el tope baja de 3 a 2 minutos (cerrar antes
+# expone menos a que entre una apuesta con la carrera ya corriendo) y la espera
+# para reabrir sube de 4 a 5 (más margen antes de dar por demorada una carrera que
+# quizá sí arrancó). El total desde la hora pautada sigue siendo 7 minutos.
+REABRIR_SIN_STAKE_MIN = TOPE_SIN_STAKE_MIN + 5
 STAKE_PISTAS_PATH = os.path.join(_DIR, "stake_pistas.json")   # pistas que ve Stake
 # FanDuel: cuarta fuente. Mismo formato que TwinSpires, mismo camino de cierre.
 FANDUEL_OFF_PATH = os.path.join(_DIR, "fanduel_off.json")
@@ -8492,7 +8496,7 @@ def _pistas_que_ve_stake():
     El primero es el que anda siempre; el segundo se traba en el login o en
     Cloudflare y a veces ni abre la ventana. Antes esto miraba SOLO el archivo del
     daemon, así que con el userscript trabajando perfecto el programa daba Stake
-    por caído, mandaba TODAS las pistas al respaldo con tope de 3 minutos y encima
+    por caído, mandaba TODAS las pistas al respaldo con el tope de cierre y encima
     avisaba al grupo cada 5 minutos. Ahora, si el daemon no está, se usa lo que el
     userscript viene reportando.
     """
@@ -8622,7 +8626,7 @@ def pistas_sin_cierre_rapido():
 
     Una pista cierra rápido si Stake la cubre (señal en el segundo exacto) o si
     TwinSpires está reportando. Si no la cubre ninguna de las dos, se cierra por
-    el tope de 3 minutos y por TVG — correcto, pero lento, y ahí es donde un
+    el tope de cierre y por TVG — correcto, pero lento, y ahí es donde un
     apostador alcanza a meter un ticket con la carrera ya arrancada.
 
     Existe porque eso hoy no se ve en ningún lado: Danny se enteró de que Delta
@@ -9447,7 +9451,7 @@ def estado_carrera(carrera):
             return "finished"
 
     # Si la carrera ya tiene resultados oficiales en la DB, terminarla sin importar
-    # fuentes. Evita que el tope de 3 min o TwinSpires/TVG retrasen el cierre de
+    # fuentes. Evita que el tope de cierre o TwinSpires/TVG retrasen el cierre de
     # carreras que ya produjeron ganadores.
     dbid = carrera.get("db_carrera_id")
     if dbid and _hay_resultado_oficial(dbid):
@@ -9494,7 +9498,7 @@ def estado_carrera(carrera):
             carrera["cierre"] = ahora
             return "finished"
 
-    # 1.5 TOPE de 3 minutos — SOLO en los hipódromos que no salen en Stake.
+    # 1.5 TOPE de cierre (TOPE_SIN_STAKE_MIN) — SOLO en los hipodromos sin Stake.
     if not en_stake and (codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
         pautada = carrera["cierre"]
         if ahora >= pautada + timedelta(minutes=TOPE_SIN_STAKE_MIN):
