@@ -7194,12 +7194,15 @@ def _cargar_desde_tvg():
         primera = min(cs) if cs else datetime.max
         # Redondear al minuto: pistas a la misma hora quedan en orden alfabético
         primera = primera.replace(second=0, microsecond=0)
-        # SOLO por la hora en que arrancó el hipódromo. Antes las que ya habían
-        # terminado se mandaban al fondo, y eso hace que la lista se reacomode
-        # cuando la jornada se recarga a media tarde — el cajero busca una pista
-        # donde estaba y ya no está. Danny (16 ago 2026): el orden lo fija la hora
-        # de inicio y no cambia nunca.
-        return (primera, (g.get("nombre") or "").lower())
+        # Orden: por la hora en que ARRANCÓ el hipódromo, y al fondo solo los que
+        # YA TERMINARON DE VERDAD.
+        #
+        # "Terminado" = todas sus carreras con estado RO en TVG, o sea con
+        # RESULTADOS CONFIRMADOS. No basta con que hayan largado: una pista con su
+        # última carrera corriendo todavía interesa —falta pagar—, y mandarla al
+        # fondo ahí es lo que hacía que la lista pareciera mal ordenada.
+        todas_terminadas = 1 if g.get("_no_ro", 1) == 0 else 0
+        return (todas_terminadas, primera, (g.get("nombre") or "").lower())
 
     _quitar_apuestas_cruzadas(grupos)
 
@@ -11654,18 +11657,11 @@ class UIManagerMixin:
         global HIPODROMOS
         if not HIPODROMOS:
             return
-        # DESACTIVADO por decisión de Danny (16 ago 2026): el orden lo fija la hora
-        # en que ARRANCÓ cada hipódromo, y eso no cambia en todo el día. Mover una
-        # pista al fondo cuando termina su última carrera hacía que la lista se
-        # reacomodara sola bajo el cursor del cajero — y encima explica el "orden
-        # raro" que él veía: no estaba mal ordenada, se estaba reordenando.
-        #
-        # El orden bueno ya lo pone `_clave_horario` al cargar la jornada, por la
-        # PRIMERA carrera de cada pista. Acá no hay nada que corregir.
-        #
-        # De paso se ahorran ~395 ms cada minuto: preguntar el estado de todas las
-        # carreras solo para decidir un orden que no debía cambiar.
-        return
+        # Una pista pasa al fondo SOLO cuando su última carrera ya corrió Y tiene
+        # RESULTADOS CONFIRMADOS. Antes bastaba con `estado_carrera == "finished"`,
+        # que también es cierto en cuanto la carrera LARGA — así que la pista se
+        # iba al fondo con la carrera todavía corriendo y sin pagar. Eso es lo que
+        # Danny veía como "el orden está mal".
         # NO en cada latido. Para decidir el orden hay que preguntar el estado de
         # TODAS las carreras del día (451 en una jornada normal), y eso solo medía
         # 362 ms de los 380 que tardaba cada latido del cajero: era la causa de que
@@ -11694,7 +11690,14 @@ class UIManagerMixin:
             estados = [estado_carrera(c) for c in carreras]
             if any(e == "open" for e in estados):
                 abiertos.add(h["id"])
-            todas_term = 1 if (carreras and all(e == "finished" for e in estados)) else 0
+            # "Terminada" exige RESULTADOS, no solo que haya largado. `finished`
+            # es cierto desde que la carrera arranca, así que con la condición
+            # vieja la pista caía al fondo con su última carrera corriendo y sin
+            # pagar todavía — y quedaba gris y fuera del buscador justo cuando el
+            # cajero más la necesita.
+            todas_term = 1 if (carreras and all(
+                e == "finished" and (c.get("_posiciones") or c.get("_resultado"))
+                for e, c in zip(estados, carreras))) else 0
             return (todas_term, primera, (h.get("nombre") or "").lower())
         nuevo = sorted(HIPODROMOS, key=_clave)
         self._abiertos = abiertos      # lo lee el buscador, ya calculado
