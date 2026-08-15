@@ -5513,17 +5513,61 @@ def declarar_entrega(vendedor_id, monto, medio_pago="", nota="", fecha=None):
 
 
 def confirmar_entrega(entrega_id, confirmada=True):
-    """El superadmin confirma (o rechaza) que recibió la entrega."""
+    """El superadmin confirma (o rechaza) que recibió la entrega.
+
+    Y AHORA LE AVISA AL QUE LA DECLARÓ. Faltaba: el Admin reportaba su pago al
+    Superadmin y se quedaba sin saber si lo habían dado por recibido — la única
+    forma de enterarse era entrar a mirar la pantalla de Pagos.
+    """
     _init_entregas_tabla()
+    vid, monto, medio = None, 0.0, ""
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        fila = conn.execute("SELECT * FROM entregas_vendedor WHERE id=?",
+                            (entrega_id,)).fetchone()
+        if fila:
+            vid = fila["vendedor_id"]
+            monto = float(fila["monto"] or 0)
+            medio = fila["medio_pago"] or ""
         conn.execute("UPDATE entregas_vendedor SET estado=?, fecha_confirmada=? WHERE id=?",
                      ("confirmada" if confirmada else "rechazada",
                       datetime.now().strftime("%Y-%m-%d %H:%M"), entrega_id))
         conn.commit(); conn.close()
-        return True
     except Exception:
         return False
+    if vid:
+        try:
+            threading.Thread(target=_avisar_entrega_resuelta,
+                             args=(vid, monto, medio, confirmada), daemon=True).start()
+        except Exception:
+            pass
+    return True
+
+
+def _avisar_entrega_resuelta(vendedor_id, monto, medio, confirmada):
+    """Al Admin/vendedor que declaró la entrega, a su chat propio."""
+    if _admin_silencio(vendedor_id, "entrega_confirmada"):
+        return
+    chat = vendedor_tg_chat(vendedor_id)
+    if not chat:
+        return
+    try:
+        _cta = cuenta_de("admin", vendedor_id)
+        _falta = _cta.get("debo", 0)
+    except Exception:
+        _falta = None
+    lineas = [("✅ Confirmaron tu entrega" if confirmada
+               else "⚠ NO reconocieron tu entrega"),
+              formato_monto(monto) + ((" · " + medio) if medio else "")]
+    if confirmada and _falta is not None:
+        lineas.append("Te queda por entregar: " + formato_monto(_falta)
+                      if _falta > 0 else "Quedaste al día: no debes nada.")
+    elif not confirmada:
+        lineas.append("Habla con el Superadmin para aclararlo.")
+    try:
+        _tg_enviar(chat, chr(10).join(lineas))
+    except Exception:
+        pass
 
 
 def listar_entregas(vendedor_id=None, estado=None):
