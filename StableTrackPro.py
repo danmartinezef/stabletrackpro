@@ -18039,6 +18039,10 @@ class DueñoApp:
         cv.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
         cv.pack(side="left", fill="both", expand=True)
         self._frame_cajeros = tk.Frame(cv, bg=T["panel"])
+        # Marco NUEVO: se olvida la firma anterior. Sin esto, al reconstruir la
+        # vista la firma coincidiria, se saltaria el dibujo y la lista quedaria
+        # VACIA — que es peor que el parpadeo que se esta arreglando.
+        self._firma_cajeros = None
         _wid = cv.create_window((0, 0), window=self._frame_cajeros, anchor="nw")
         self._frame_cajeros.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
         cv.bind("<Configure>", lambda e: cv.itemconfigure(_wid, width=e.width))
@@ -18659,8 +18663,13 @@ class DueñoApp:
     def _actualizar_cajeros(self):
         if not self._frame_cajeros:
             return
-        for w in self._frame_cajeros.winfo_children():
-            w.destroy()
+        # NO se destruye de entrada. Primero se calculan los datos y se comparan
+        # con los de la vuelta anterior; solo se redibuja si de verdad cambiaron.
+        #
+        # Antes se borraba y se volvía a crear la lista entera en CADA refresco, y
+        # el refresco del Dueño corre cada 5 segundos: eso es el parpadeo que veía
+        # Danny. Es el mismo error que el del Cajero — rehacer trabajo que ya
+        # estaba hecho porque no se miraba si hacía falta.
         T = self.T
         th = self._tickets_periodo()
         cajeros = listar_cajeros(self.cliente_id)
@@ -18670,6 +18679,11 @@ class DueñoApp:
             cajeros = {lg: d for lg, d in cajeros.items()
                        if not isinstance(d, dict) or d.get("local_id") in (self.local_seleccionado, None)}
         if not cajeros:
+            if getattr(self, "_firma_cajeros", None) == "vacio":
+                return
+            self._firma_cajeros = "vacio"
+            for w in self._frame_cajeros.winfo_children():
+                w.destroy()
             tk.Label(self._frame_cajeros, text="  Sin cajeros en este local.",
                      bg=T["panel"], fg=T["texto_sec"], font=self.f_normal).pack(anchor="w", padx=10, pady=8)
             return
@@ -18689,6 +18703,14 @@ class DueñoApp:
             utilidad = apostado - pagado
             ranking.append((login, nombre, activo, cn, n, cobrados, anulados, apostado, utilidad))
         ranking.sort(key=lambda x: x[7], reverse=True)   # por lo apostado
+        # La firma incluye TODO lo que se muestra: si un solo número cambia, se
+        # redibuja; si no, se deja la lista tal cual y no hay parpadeo.
+        _firma = (tuple(ranking), bool(self.local_seleccionado))
+        if _firma == getattr(self, "_firma_cajeros", None):
+            return
+        self._firma_cajeros = _firma
+        for w in self._frame_cajeros.winfo_children():
+            w.destroy()
         medallas = {0: "🥇", 1: "🥈", 2: "🥉"}
         for i, (login, nombre, activo, cn, n, cobrados, anulados, apostado, utilidad) in enumerate(ranking):
             fila = tk.Frame(self._frame_cajeros, bg=T["suave"],
