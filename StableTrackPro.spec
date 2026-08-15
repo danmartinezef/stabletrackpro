@@ -23,6 +23,12 @@ a = Analysis(
         # Danny — la Xprinter conectada, el programa sin verla y ni un mensaje.
         # PyInstaller no los detecta solos porque se importan dentro de funciones.
         'win32print', 'win32api', 'win32con', 'pywintypes',
+        # LECTURA DE HTML. El scraper de harness (USTA) usa BeautifulSoup con el
+        # parser 'lxml'. Faltaba instalado y el fallo salia como un TIMEOUT de red,
+        # asi que el respaldo de harness llevaba tiempo muerto sin que nadie lo
+        # supiera: cuando TVG no traia una pista de harness, no habia respaldo.
+        # Encontrado el 16 ago 2026.
+        'lxml', 'lxml.etree', 'bs4',
         # El respaldo ESC/POS por USB (escpos + pyusb) NO esta instalado, asi que
         # no se lista: PyInstaller solo avisaria de un import que no existe. Si
         # algun dia hace falta una impresora sin driver de Windows, hay que
