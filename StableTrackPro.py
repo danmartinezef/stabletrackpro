@@ -3253,6 +3253,32 @@ def alertas_config(cliente_id) -> dict:
     return out
 
 
+def _admin_silencio(admin_id, evento) -> bool:
+    """Si este Admin apagó ESTE tipo de aviso.
+
+    Se guarda igual que su Telegram: en la config global bajo su id, para no tocar
+    el esquema de `vendedores`. Por defecto NO está silenciado — un Admin nuevo
+    recibe todo y apaga lo que no quiera, no al revés.
+    """
+    try:
+        cfg = neg_get(0, "avisos_off_vend_%s" % int(admin_id), []) or []
+        return evento in cfg
+    except Exception:
+        return False
+
+
+def fijar_avisos_admin(admin_id, apagados):
+    """Los tipos de aviso que este Admin NO quiere recibir."""
+    neg_set(0, "avisos_off_vend_%s" % int(admin_id), list(apagados or []))
+
+
+def avisos_apagados_admin(admin_id):
+    try:
+        return list(neg_get(0, "avisos_off_vend_%s" % int(admin_id), []) or [])
+    except Exception:
+        return []
+
+
 def _dueno_quiere(cliente_id, evento) -> bool:
     """Si el dueño pidió recibir ESTE tipo de aviso.
 
@@ -7518,7 +7544,10 @@ RUTEO_NOTIFICACIONES = {
     # están pagando a él, no al encargado del cliente.
     "entrega_declarada":   ("acciones",),
     # ── GENERALES: al grupo del equipo ───────────────────────────────────────
-    "fuente_caida":        ("avisos",),
+    # Al grupo TECNICO (superadmin) y ademas a CADA Admin en su chat: si una
+    # fuente se cae, sus clientes dejan de poder cerrar carreras y el que va a
+    # recibir las llamadas es el.
+    "fuente_caida":        ("avisos", "admins"),
     # Al equipo SIEMPRE (admin y superadmin ven todo, de todos los hipodromos) y
     # ademas al dueño — pero solo si tiene ESE hipodromo habilitado. Antes salian
     # con cliente_id=None, o sea que ningun cliente se enteraba nunca de que le
@@ -7532,7 +7561,7 @@ RUTEO_NOTIFICACIONES = {
     "hipodromo_suspendido": ("dueno",),
     "carrera_demorada":    ("dueno",),
     "caballo_retirado":    ("dueno",),   # con apuestas abiertas en su local
-    "sistema":             ("avisos",),
+    "sistema":             ("avisos", "admins"),
 }
 
 
@@ -7638,6 +7667,15 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
 
     if "avisos" in destinos:
         _tg_enviar(_chat_avisos(), "📡 " + etiqueta + cuerpo)
+
+    if "admins" in destinos:
+        # A CADA Admin, a su propio chat. Una fuente caida les afecta a todos por
+        # igual —sus clientes dejan de poder cerrar carreras— asi que no se acota
+        # por cartera: no es informacion de un cliente, es del sistema.
+        for _a in listar_admins():
+            _ch = vendedor_tg_chat(_a.get("id"))
+            if _ch and not _admin_silencio(_a.get("id"), evento):
+                _tg_enviar(_ch, "📡 " + etiqueta + cuerpo)
 
 
 def notificar_evento_async(evento, texto, cliente_id=None, detalle=""):
