@@ -7912,6 +7912,47 @@ def _chequear_min_caballos(cliente_id):
             threading.Thread(target=_cliente_tg_push, args=(cliente_id, texto), daemon=True).start()
 
 
+_avisado_retirado = set()      # (codigo, numero, caballo) ya avisados
+
+
+def _chequear_caballos_retirados(cliente_id, tickets):
+    """Avisa cuando retiran un caballo que TIENE APUESTAS ABIERTAS.
+
+    La opción existía en Configuración desde el principio pero no la disparaba
+    nadie: el dueño la veía marcada y no le llegaba nunca nada.
+
+    Solo se avisa si hay tickets vivos con ese caballo. Que retiren un caballo
+    donde nadie apostó no es noticia para nadie — y avisar de todos los retiros
+    de 59 pistas sería un aguacero de mensajes que se terminan silenciando.
+    """
+    if not HIPODROMOS or not tickets:
+        return
+    vivos = [t for t in tickets
+             if not t.get("anulado") and not t.get("cobrado")
+             and (t.get("resultado") or "pendiente") == "pendiente"]
+    if not vivos:
+        return
+    for t in vivos:
+        try:
+            if not _caballo_del_ticket_retirado(t):
+                continue
+            cod = (t.get("hipodromo_codigo") or t.get("track_codigo") or "")
+            num = t.get("carrera")
+            clave = (str(cod), str(num), str(t.get("caballos")))
+            if clave in _avisado_retirado:
+                continue
+            _avisado_retirado.add(clave)
+            notificar_evento_async(
+                "caballo_retirado",
+                "🚫 Retiraron un caballo con apuestas abiertas",
+                _cliente_avisable(cod),
+                "%s · carrera %s · ticket %s%s" % (
+                    t.get("hipodromo") or cod, num, t.get("codigo", ""),
+                    chr(10) + "El ticket sigue ABIERTO: para anularlo hace falta el PIN."))
+        except Exception:
+            continue
+
+
 def _chequear_tickets_vencidos(cliente_id):
     """Cierra automáticamente los tickets GANADORES que nadie fue a cobrar dentro
     del plazo de cobro (`horas_cobro`, Configuración → Ajustes del sistema — 24h
@@ -18903,6 +18944,12 @@ class DueñoApp:
             pass
         try:
             _chequear_min_caballos(self.cliente_id)
+        except Exception:
+            pass
+        try:
+            # Retiros con apuestas abiertas. Va aparte para que un fallo acá
+            # no tumbe el chequeo de arriba, que suspende carreras.
+            _chequear_caballos_retirados(self.cliente_id, getattr(self, 'tickets', []))
         except Exception:
             pass
         try:
