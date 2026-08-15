@@ -2707,6 +2707,41 @@ _PICK_CODES = {
 }
 
 
+def favorito_post_time(carrera):
+    """El FAVORITO de una carrera: el caballo ACTIVO con la cuota más baja.
+
+    Hace falta para las combinadas: si a un Pick le retiran un caballo a media
+    secuencia, la apuesta pasa al favorito en vez de morir. Ver
+    `_favorito_de_pata`.
+
+    Se ignoran los retirados, obviamente, y los que no tienen cuota — un caballo
+    sin cuota no puede ser favorito de nada.
+    """
+    vivos = [c for c in (carrera or {}).get("caballos", [])
+             if not c.get("retirado") and (c.get("odds") or 0) > 0]
+    if not vivos:
+        return None
+    return min(vivos, key=lambda c: float(c.get("odds") or 9e9))
+
+
+def _fijar_favorito(carrera):
+    """Guarda quién era el favorito EN EL MOMENTO DEL CIERRE.
+
+    Tiene que quedar congelado ahí: las cuotas siguen moviéndose mientras la
+    carrera corre y después ya no hay forma de saber quién era el favorito cuando
+    largaron. Si se calculara al resolver el ticket —minutos u horas después— se
+    estaría usando un favorito que no es el que manda la regla.
+
+    Solo se fija UNA vez por carrera: la primera llamada gana.
+    """
+    if not carrera or carrera.get("_favorito_num"):
+        return
+    fav = favorito_post_time(carrera)
+    if fav:
+        carrera["_favorito_num"] = str(fav.get("num", ""))
+        carrera["_favorito_odds"] = float(fav.get("odds") or 0)
+
+
 def _resultado_pick(ticket):
     """Pick (Daily Double / Pick 3-6): GANA si el caballo elegido en CADA pata ganó
     su carrera. Usa el resultado EN VIVO de TVG por pata (id estable db_carrera_id).
@@ -2728,6 +2763,22 @@ def _resultado_pick(ticket):
             cn = leg.get("caballo_num")
             elegidos = [cn] if cn is not None else []
         elegidos = {str(x) for x in elegidos}
+        # SUSTITUCIÓN POR EL FAVORITO DE POST-TIME.
+        #
+        # Si a esta pata le retiraron un caballo que el apostador había elegido, la
+        # apuesta pasa al favorito del momento del cierre. Antes el ticket moría
+        # ahí: alguien que acertó tres carreras de un Pick 6 lo perdía por un
+        # retiro que no dependía de él.
+        #
+        # El favorito SE AÑADE, no reemplaza: si el apostador ya lo tenía elegido,
+        # sus otras selecciones siguen valiendo. Así nunca queda peor que antes.
+        if car:
+            _retirados = {str(c.get("num", "")) for c in car.get("caballos", [])
+                          if c.get("retirado")}
+            if _retirados & elegidos:
+                _fav = car.get("_favorito_num")
+                if _fav:
+                    elegidos = elegidos | {str(_fav)}
         if not ganador or str(ganador["num"]) not in elegidos:
             gano_todas = False
     if not gano_todas:
@@ -9245,6 +9296,7 @@ def estado_carrera(carrera):
     # Cierre MANUAL del dueño: prioridad sobre cualquier fuente automática.
     if key in _cargar_cierres_manuales():
         carrera["cierre"] = carrera.get("cierre") or ahora
+        _fijar_favorito(carrera)   # congelar el favorito AL CERRAR
         return "finished"
 
     # Si ya hay un cierre registrado para esta carrera, respetar la primera fuente.
@@ -9260,15 +9312,18 @@ def estado_carrera(carrera):
     dbid = carrera.get("db_carrera_id")
     if dbid and _hay_resultado_oficial(dbid):
         carrera["cierre"] = carrera.get("cierre") or ahora
+        _fijar_favorito(carrera)   # congelar el favorito AL CERRAR
         return "finished"
     if carrera.get("_posiciones") or carrera.get("_resultado"):
         carrera["cierre"] = carrera.get("cierre") or ahora
+        _fijar_favorito(carrera)   # congelar el favorito AL CERRAR
         return "finished"
 
     # 0. SUSPENDIDA ('Abandoned' de Stake o manual): deja de aceptar apuestas.
     #     Los tickets de esta carrera se reembolsan solos (_auto_marcar_suspendidas).
     if codigo and numero and _carrera_suspendida(codigo, numero):
         carrera["cierre"] = carrera.get("cierre") or ahora
+        _fijar_favorito(carrera)   # congelar el favorito AL CERRAR
         try:
             _avisar_suspendida(codigo, numero, (codigo, numero))
         except Exception:
