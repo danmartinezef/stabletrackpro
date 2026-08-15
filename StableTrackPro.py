@@ -3226,6 +3226,9 @@ ALERTAS_CATALOGO = [
     # enteraba de en qué quedó.
     ("pago_confirmado",     "✅ Confirmaron un pago que reporté",  False, "", 0),
     ("solicitud_resuelta",  "✅ Resolvieron una solicitud mía",    False, "", 0),
+    # ── Lo que hacen tus cajeros ─────────────────────────────────────────────
+    ("cierre_caja",         "🧾 Cierres de caja (con la cifra)",   False, "", 0),
+    ("apertura_cajero",     "🔓 Un cajero abrió su turno",         False, "", 0),
 ]
 
 
@@ -3235,7 +3238,8 @@ ALERTAS_CATALOGO = [
 # pago, no es algo que haya que ir a activar: es lo mínimo que tiene que saber.
 _ALERTAS_POR_DEFECTO_ON = {"carrera_suspendida", "caballo_retirado",
                            "carrera_demorada", "pago_confirmado",
-                           "solicitud_resuelta"}
+                           "solicitud_resuelta", "cierre_caja",
+                           "apertura_cajero"}
 
 
 def alertas_config(cliente_id) -> dict:
@@ -3863,6 +3867,127 @@ def puede_cerrar_descuadrado(cliente_id) -> bool:
     return True if v is None else bool(v)
 
 
+# ── TELEGRAM POR LOCAL ───────────────────────────────────────────────────────
+# El perfil del local ES el del encargado: no son dos cosas distintas. El dueño
+# arma un grupo con quien quiera —el encargado, los cajeros, todos— y lo conecta
+# acá.
+#
+# Antes solo existía un chat por CLIENTE, así que un dueño con tres locales
+# recibía todo mezclado, y no había forma de que el encargado de un local viera
+# lo suyo sin ver también el movimiento de los otros.
+
+def chat_local(cliente_id, local_id):
+    """Telegram del local, si lo conectaron. None si no."""
+    if not local_id:
+        return None
+    return neg_get(cliente_id, "tg_chat_local_%s" % local_id, None)
+
+
+def fijar_chat_local(cliente_id, local_id, chat_id):
+    neg_set(cliente_id, "tg_chat_local_%s" % local_id, str(chat_id) if chat_id else "")
+
+
+def _destinos_del_local(cliente_id, local_id):
+    """A quién le toca lo que pasa en ESTE local: al dueño y al grupo del local.
+
+    Si el dueño no separó por local, el chat del local no existe y queda solo él —
+    que es justo la opción de "mándame todo a un solo grupo".
+    """
+    salida = []
+    chat_d = neg_get(cliente_id, "alertas_tg_chat_id", None)
+    if chat_d:
+        salida.append(chat_d)
+    chat_l = chat_local(cliente_id, local_id)
+    if chat_l and chat_l not in salida:
+        salida.append(chat_l)
+    return salida
+
+
+def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
+                       esperado, contado, dif, tickets=0, automatico=False):
+    """Aviso del cierre de una caja, CON LA CIFRA. Al dueño y al grupo del local.
+
+    Va con el número a propósito: un aviso que solo diga "el cajero cerró" no
+    sirve para nada. Lo que se quiere saber al ver el teléfono es con cuánto
+    cerró y si cuadró.
+    """
+    if not _dueno_quiere(cliente_id, "cierre_caja"):
+        return
+    _loc = ""
+    try:
+        _loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
+                     if l.get("id") == local_id), "")
+    except Exception:
+        pass
+    if abs(dif) < 0.005:
+        estado = "cuadró exacto"
+    elif dif > 0:
+        estado = "SOBRA " + formato_monto(dif)
+    else:
+        estado = "FALTA " + formato_monto(-dif)
+    lineas = [
+        ("🧾 Cierre AUTOMÁTICO de caja (2 h sin actividad)" if automatico
+         else "🧾 Cierre de caja"),
+        "Caja %s · %s%s" % (caja_num or "?", cajero_nombre or "?",
+                            (" · " + _loc) if _loc else ""),
+        "Esperado: " + formato_monto(esperado),
+        "Contado:  " + formato_monto(contado),
+        estado,
+    ]
+    if tickets:
+        lineas.append("%d tickets" % tickets)
+    texto = "🔔 " + "\n".join(lineas)
+    for chat in _destinos_del_local(cliente_id, local_id):
+        try:
+            _tg_enviar(chat, texto)
+        except Exception:
+            pass
+
+
+_APERTURAS_AVISADAS = set()      # (caja_id, fecha) ya avisadas en esta corrida
+
+
+def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_id):
+    """"Fulano abrió su turno". UNA sola vez al día por caja.
+
+    Sin ese control llegaría un mensaje cada vez que alguien reabre el programa —
+    y el cajero lo reabre varias veces al día. Lo que el dueño quiere saber es
+    que su gente llegó y a qué hora, no cuántas veces entró.
+
+    La marca se guarda en la base y no en memoria, porque si no un reinicio del
+    programa haría que volviera a avisar.
+    """
+    if not _dueno_quiere(cliente_id, "apertura_cajero"):
+        return
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    clave = (str(caja_id), hoy)
+    if clave in _APERTURAS_AVISADAS:
+        return
+    _APERTURAS_AVISADAS.add(clave)
+    marca = "apertura_avisada_%s" % caja_id
+    try:
+        if neg_get(cliente_id, marca, "") == hoy:
+            return
+        neg_set(cliente_id, marca, hoy)
+    except Exception:
+        pass
+    _loc = ""
+    try:
+        _loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
+                     if l.get("id") == local_id), "")
+    except Exception:
+        pass
+    texto = ("🔔 🔓 Abrió su turno" + chr(10) +
+             "Caja %s · %s%s" % (caja_num or "?", cajero_nombre or "?",
+                                 (" · " + _loc) if _loc else "") + chr(10) +
+             datetime.now().strftime("%d/%m/%Y a las %H:%M"))
+    for chat in _destinos_del_local(cliente_id, local_id):
+        try:
+            _tg_enviar(chat, texto)
+        except Exception:
+            pass
+
+
 def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
                      esperado, contado, tickets=0, nota="", texto="", automatico=False):
     """Guarda el cuadre de una caja. Devuelve (diferencia, dentro_de_tolerancia).
@@ -3888,6 +4013,15 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
              esperado, contado, dif, int(tickets or 0), (nota or "")[:300],
              texto or "", 1 if automatico else 0))
         conn.commit(); conn.close()
+    except Exception:
+        pass
+    # El aviso va DESPUÉS de guardar y en un hilo aparte: si Telegram no responde,
+    # el cuadre ya quedó asentado y el cajero no se queda esperando.
+    try:
+        threading.Thread(target=avisar_cierre_caja,
+                         args=(cliente_id, local_id, caja_num, cajero_nombre,
+                               esperado, contado, dif, tickets, automatico),
+                         daemon=True).start()
     except Exception:
         pass
     return dif, abs(dif) <= tolerancia_cuadre(cliente_id)
@@ -15016,6 +15150,16 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self.cajero_nombre = _nombre_cajero(self.usuario_actual, self.config_app)
         # Local al que pertenece esta caja (para respetar cierres manuales POR LOCAL).
         self.local_id      = self.usuario_actual.get("local_id") or None
+        # Aviso de que abrió su turno. Una vez al día por caja: el dueño quiere
+        # saber que su gente llegó y a qué hora, no recibir un mensaje cada vez
+        # que alguien reabre el programa.
+        try:
+            threading.Thread(target=avisar_apertura_cajero,
+                             args=(self.cliente_id, self.local_id, self.caja_num,
+                                   self.cajero_nombre, self.caja_id),
+                             daemon=True).start()
+        except Exception:
+            pass
 
         # Base de datos
         init_db()
