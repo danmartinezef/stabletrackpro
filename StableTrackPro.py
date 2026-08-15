@@ -7305,6 +7305,11 @@ RUTEO_NOTIFICACIONES = {
     "soporte_escalado":    ("encargado",),
     "cobro_manana":        ("encargado",),
     "pago_registrado":     ("encargado",),
+    # Faltaban en la tabla y caian al destino por defecto (el grupo tecnico).
+    # Un pago que el dueño reporta es responsabilidad de su ENCARGADO, que es
+    # quien lo confirma y a quien le entra la plata.
+    "pago_reportado":      ("encargado",),
+    "pago_rechazado":      ("dueno",),      # al dueño: el creia que ya pago
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
     # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente
@@ -7320,12 +7325,14 @@ RUTEO_NOTIFICACIONES = {
     # ademas al dueño — pero solo si tiene ESE hipodromo habilitado. Antes salian
     # con cliente_id=None, o sea que ningun cliente se enteraba nunca de que le
     # suspendieron una carrera donde tenia tickets vendidos.
-    # A "acciones" (grupo EQUIPO), no a "avisos" (grupo TECNICO): una carrera
-    # suspendida no es una falla del sistema, es operacion — y alguien tiene que
-    # reembolsar. TECNICO se reserva para fuentes caidas y cosas del programa.
-    "carrera_suspendida":  ("dueno", "acciones"),
-    "hipodromo_suspendido": ("dueno", "acciones"),
-    "carrera_demorada":    ("dueno", "acciones"),
+    # SOLO al dueño. Regla de Danny (15 ago 2026): a un grupo solo le llega lo
+    # que es SU responsabilidad. Que un hipodromo suspenda una carrera no es
+    # responsabilidad de nadie de este lado —ni del equipo ni del area tecnica—,
+    # asi que mandarselo seria ruido puro. Al dueño SI le corresponde: es el que
+    # tiene que reembolsar esos tickets y avisarle a su gente.
+    "carrera_suspendida":  ("dueno",),
+    "hipodromo_suspendido": ("dueno",),
+    "carrera_demorada":    ("dueno",),
     "sistema":             ("avisos",),
 }
 
