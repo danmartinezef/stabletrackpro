@@ -4927,6 +4927,30 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
         return False
 
 
+def comision_de_tickets(cliente_id, tickets, pct_cliente=None) -> float:
+    """La comisión que generan ESOS tickets, con el porcentaje de cada local.
+
+    Es `comision_generada` pero sobre una lista ya filtrada (un período, un local),
+    para que las pantallas que recortan por fecha no tengan que multiplicar a mano.
+    Multiplicar por el porcentaje POR DEFECTO del sistema —que es lo que hacía el
+    teléfono— ignora lo pactado con cada cliente.
+    """
+    if pct_cliente is None:
+        try:
+            c = next((x for x in listar_clientes() if x["id"] == cliente_id), None)
+            pct_cliente = (c or {}).get("porcentaje", 0) or 0
+        except Exception:
+            pct_cliente = 0
+    cache = {}
+    total = 0.0
+    for t in (tickets or []):
+        lid = t.get("local_id") if isinstance(t, dict) else None
+        if lid not in cache:
+            cache[lid] = pct_de_local(cliente_id, lid, pct_cliente)
+        total += float((t.get("monto") if isinstance(t, dict) else 0) or 0) * cache[lid] / 100.0
+    return round(total, 2)
+
+
 def pct_de_local(cliente_id, local_id, pct_cliente=None) -> float:
     """El porcentaje que se le cobra a ESTE local. Si no tiene uno propio, el del
     cliente. Punto único: cualquier pantalla que muestre la comisión de un local
@@ -5234,6 +5258,26 @@ def _corte_reparto(admin_id):
         return None
     return {"sa": float(d.get("sa") or 0.0),
             "bases": {str(k): float(v or 0.0) for k, v in (d.get("bases") or {}).items()}}
+
+
+def para_superadmin_de_admin(admin_id, filas=None):
+    """Cuánto le corresponde al Superadmin por la cartera de ESE Admin, con el
+    corte ya aplicado.
+
+    PUNTO ÚNICO. Antes lo calculaban `cuenta_de` y `cuenta_admin` por su cuenta y
+    una aplicaba el corte y la otra no: la misma deuda salía con dos cifras según
+    la pantalla. Cualquier sitio que necesite este número tiene que pedirlo acá.
+    """
+    if filas is None:
+        filas = [reparto_cliente(c) for c in listar_clientes()
+                 if c.get("admin_id") == admin_id]
+    bruto = sum(f["para_superadmin"] for f in filas)
+    corte = _corte_reparto(admin_id)
+    if not corte:
+        return bruto
+    return corte["sa"] + sum(
+        max(0.0, f["base_reparto"] - corte["bases"].get(str(f["cliente_id"]), 0.0))
+        * f["pct_superadmin"] / 100.0 for f in filas)
 
 
 def deuda_admin_pendiente(admin_id):
@@ -5623,19 +5667,23 @@ def cuenta_admin(admin_id):
     por_vend = [f for f in filas if f["origen"] == "vendedor"]
     entregas = listar_entregas(admin_id)
     confirmado = sum(e["monto"] for e in entregas if e["estado"] == "confirmada")
-    para_sa = sum(f["para_superadmin"] for f in filas)
+    para_sa = para_superadmin_de_admin(admin_id, filas)
     return {
         "admin_id": admin_id, "nombre": _nombre_vendedor(admin_id),
         "clientes": len(filas),
         "directos": len(directos), "por_vendedor": len(por_vend),
         "directos_en_tope": min(len(directos), limite_clientes_directos(admin_id)),
         "directos_excedente": max(0, len(directos) - limite_clientes_directos(admin_id)),
-        "vend_en_tope": min(len(por_vend), LIMITE_CLIENTES_VENDEDOR),
-        "vend_excedente": max(0, len(por_vend) - LIMITE_CLIENTES_VENDEDOR),
+        # `vend_en_tope` y `vend_excedente` se quitaron: contaban contra
+        # LIMITE_CLIENTES_VENDEDOR, una constante del modelo viejo de vendedores
+        # que se eliminó con él. La referencia quedó colgando y hacía reventar esta
+        # función entera con NameError apenas alguien la llamara.
         "vendedores": len(vendedores_de_admin(admin_id)),
         "base_total": sum(f["base_reparto"] for f in filas),
         "para_superadmin": para_sa,
-        "para_admin": sum(f["para_admin"] for f in filas),
+        # El resto de la MISMA base, no la suma suelta: si no, con un corte de por
+        # medio las dos cifras dejarían de sumar el total.
+        "para_admin": sum(f["base_reparto"] for f in filas) - para_sa,
         "entregado_confirmado": confirmado,
         "debe_entregar": max(0.0, para_sa - confirmado),
         "detalle": filas,
@@ -5808,8 +5856,10 @@ def desglose_local(cliente_id, local_id):
         "dia_cobro": loc.get("dia_cobro", -1),
         "tickets": ntk,
         "apostado": apostado,
-        "pct_total": d["pct_total"],
-        "genera": apostado * d["pct_total"] / 100.0,            # lo que paga este local
+        # El porcentaje de ESTE local, que puede no ser el del cliente.
+        "pct_total": pct_de_local(cliente_id, local_id, d["pct_total"]),
+        "genera": apostado * pct_de_local(cliente_id, local_id,
+                                          d["pct_total"]) / 100.0,
         "para_stabletrack": apostado * d["pct_stabletrack"] / 100.0,
         "para_vendedor": apostado * d["pct_vendedor"] / 100.0,
     }
@@ -5847,11 +5897,8 @@ def cuenta_de(rol, actor_id=None):
         # cambio quedó liquidado al precio viejo: solo se reparte al precio nuevo
         # lo facturado desde entonces. Sin esto, cambiar el porcentaje revaluaría
         # tickets ya pagados y la deuda se reabriría sola.
-        _corte = _corte_reparto(actor_id)
-        if _corte:
-            debo_bruto = _corte["sa"] + sum(
-                max(0.0, f["base_reparto"] - _corte["bases"].get(str(f["cliente_id"]), 0.0))
-                * f["pct_superadmin"] / 100.0 for f in filas)
+        if _corte_reparto(actor_id):
+            debo_bruto = para_superadmin_de_admin(actor_id, filas)
             # Lo que gana el Admin es el resto de la MISMA base: si solo se
             # corrigiera la deuda, las dos cifras dejarían de sumar el total.
             gano = sum(f["base_reparto"] for f in filas) - debo_bruto
@@ -21390,7 +21437,9 @@ class SuperAdminApp:
             if cli.get("habilitado", 1) and not cli.get("bloqueado"):
                 n_act += 1
             apostado, ntk = self._apostado_tickets(cli["id"])
-            comision = apostado * (cli.get("porcentaje", 0) or 0) / 100.0
+            # Por el punto único: multiplicar por el % del cliente ignoraba a los
+            # locales con trato propio y el total del panel no cuadraba con la deuda.
+            comision = comision_generada(cli["id"], cli.get("porcentaje", 0) or 0)
             total_com += comision; total_ap += apostado; total_tk += ntk
             info.append((cli, apostado, ntk, comision))
         try:

@@ -1650,9 +1650,11 @@ def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
         apostado = sum(t.get("monto", 0) for t in tickets)
         total_tk += len(tickets)
         total_ap += apostado
-        # La comisión de StableTrack es su porcentaje fijo, no el total que el
-        # vendedor le cobra al cliente (eso incluye el margen del vendedor).
-        total_com += apostado * core.pct_stabletrack() / 100.0
+        # El porcentaje PACTADO con este cliente (y con cada local que tenga trato
+        # aparte), no el de por defecto del sistema: usar el fijo daba una cifra
+        # distinta a la de la computadora para todo cliente que no estuviera en el
+        # valor por defecto.
+        total_com += core.comision_de_tickets(c["id"], tickets, c.get("porcentaje"))
     deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
     # Lo que falta que los Admins entreguen: ellos le cobran al cliente y después
     # le pasan al superadmin su parte.
@@ -2651,7 +2653,9 @@ def admin_resumen(periodo: str = "total", u: dict = Depends(solo_admin)):
         # tramo, con el reparto que le toca a este cliente. Antes salía siempre el
         # acumulado total y no cambiaba al tocar "Hoy" o "Semana".
         rep = core.reparto_cliente(c)
-        base = ap_c * core.pct_stabletrack() / 100.0
+        # Misma corrección: la base es lo que paga ESTE cliente, no el porcentaje
+        # por defecto del sistema.
+        base = core.comision_de_tickets(c["id"], tk, c.get("porcentaje"))
         pct_sa = rep.get("pct_superadmin", 100.0)
         comision += base * (100.0 - pct_sa) / 100.0
     cta = core.cuenta_de("admin", aid)
