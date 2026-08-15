@@ -70,7 +70,6 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
     return dt_track_aware.astimezone(timezone.utc)
 
 
-import scraper_hrn as hrn
 import scraper_tvg as tvg
 
 
@@ -88,8 +87,11 @@ def _tracks_de_todas_las_fuentes():
     otra: manda el primero que lo trajo.
     """
     salida, vistos = [], set()
-    for nombre_fuente, fn in (("TVG", tvg.get_tracks),
-                              ("HRN/lista", hrn.get_tracks)):
+    # HRN se quito el 15 ago 2026. Aportaba 85 pistas que TVG no tiene, pero
+    # devuelve CERO carreras para todas —comprobado con hoy, mañana y pasado—,
+    # asi que esas pistas entraban a la base como filas vacias: hipodromos sin
+    # jornada, que despues hay que filtrar en todas las pantallas.
+    for nombre_fuente, fn in (("TVG", tvg.get_tracks),):
         try:
             encontrados = fn() or []
         except Exception as e:
@@ -377,10 +379,10 @@ def carga_diaria(fecha: str | None = None) -> dict:
             # dividendos salen del hipodromo, asi que las fuentes no se
             # contradicen: no hay que elegir una "mejor", solo la que conteste.
             carreras = tvg.get_entries(fecha, codigo)
-            if not carreras:
-                carreras = hrn.get_entries(fecha, codigo)
+            # HRN estaba aca como respaldo y devolvia siempre 0: era una peticion
+            # de mas por pista, en cada corrida, para no traer nada.
             if not carreras and codigo in harness.NUESTRO_A_USTA:
-                log.info("   HRN sin entries para %s, probando USTA harness...", codigo)
+                log.info("   TVG sin entries para %s, probando USTA harness...", codigo)
                 carreras = harness.get_entries(fecha, codigo)
             if not carreras:
                 log.warning("   Sin carreras para %s en %s", codigo, fecha)
