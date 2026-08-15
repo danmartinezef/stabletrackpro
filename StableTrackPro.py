@@ -2782,11 +2782,23 @@ def _resultado_pick(ticket):
                 _fav = car.get("_favorito_num")
                 if _fav:
                     elegidos = elegidos | {str(_fav)}
+                else:
+                    # NO SE PUDO SABER quién era el favorito (esa carrera no trajo
+                    # cuotas). Sin sustituto, el ticket moriría por algo que no
+                    # dependió del apostador NI de una regla, sino de un dato que
+                    # nos faltó a nosotros. Eso no se le puede cobrar a él: se
+                    # devuelve lo apostado.
+                    ticket["_sin_favorito"] = True
         # Gana la pata si CUALQUIERA de los ganadores está entre sus elegidos.
         if not ganadores or not (ganadores & elegidos):
             gano_todas = False
     if not gano_todas:
+        # Si la pata que lo tumbó fue una donde le retiraron el caballo y no había
+        # favorito con el que sustituir, no es una derrota: es una devolución.
+        if ticket.pop("_sin_favorito", False):
+            return -1, True          # -1 = reembolso, lo interpreta quien llama
         return 0, True
+    ticket.pop("_sin_favorito", None)
     # Ganó todas: dividendo del pick desde los payoffs de la última pata (si vino).
     ult = legs[-1]
     car = _carrera_viva({"db_carrera_id": ult.get("db_carrera_id"),
@@ -2880,6 +2892,21 @@ def _resolver_tickets(tickets):
             t["reembolso_monto"] = 0
             try: update_ticket_reembolso(t["id"], 0)
             except Exception: pass
+        if premio == -1:
+            # Señal de _resultado_pick: le retiraron un caballo y no había favorito
+            # con el que sustituir, así que se le devuelve lo apostado. No es
+            # derrota ni premio.
+            t["resultado"] = "reembolso"
+            t["premio"] = t.get("total_apuesta") or t.get("monto", 0)
+            t["reembolso_monto"] = t["premio"]
+            try: update_ticket_resultado(t["id"], "reembolso")
+            except Exception: pass
+            try: update_ticket_premio(t["id"], t["premio"])
+            except Exception: pass
+            try: update_ticket_reembolso(t["id"], t["premio"])
+            except Exception: pass
+            cambios = True
+            continue
         if premio and premio > 0:
             t["resultado"] = "ganador"
             t["premio"]    = premio
