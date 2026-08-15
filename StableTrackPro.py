@@ -1548,7 +1548,14 @@ def init_db():
                        ("pais", "TEXT DEFAULT ''"), ("telefono", "TEXT DEFAULT ''"),
                        ("encargado", "TEXT DEFAULT ''"), ("email", "TEXT DEFAULT ''"),
                        ("fecha_creacion", "TEXT DEFAULT ''"),
-                       ("dia_cobro", "INTEGER DEFAULT -1")):
+                       ("dia_cobro", "INTEGER DEFAULT -1"),
+                       # PORCENTAJE PROPIO DEL LOCAL. NULL = usa el del cliente.
+                       # Un mismo cliente puede tener locales con comisiones
+                       # distintas (uno recién abierto con un porcentaje más bajo,
+                       # por ejemplo). NULL y no 0 a propósito: 0 seria "no cobra
+                       # nada", que es una decisión válida y distinta de "no tiene
+                       # porcentaje propio".
+                       ("porcentaje", "REAL DEFAULT NULL")):
         if _lc not in _loc_cols:
             conn.execute(f"ALTER TABLE locales ADD COLUMN {_lc} {_ldef}")
     # Tickets → local_id / cajero_id (para reportes por local y por caja).
@@ -4889,6 +4896,43 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
         return False
 
 
+def comision_generada(cliente_id, pct_cliente=None) -> float:
+    """Lo que este cliente DEBE por todo lo que ha apostado.
+
+    PUNTO ÚNICO del cálculo. Antes cada pantalla lo hacía por su cuenta
+    (`calcular_deuda_cliente` por un lado, `desglose_cliente` por otro), y en
+    cuanto una cambió para usar el porcentaje por local, la misma deuda salía con
+    dos cifras distintas según dónde se mirara. Sobre dinero eso no puede pasar.
+
+    Cada local aporta con SU porcentaje; los que no tienen uno propio (NULL) y los
+    tickets sin local usan el del cliente.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        if pct_cliente is None:
+            _c = conn.execute("SELECT porcentaje FROM clientes WHERE id=?",
+                              (cliente_id,)).fetchone()
+            pct_cliente = (_c["porcentaje"] if _c else 5.0) or 0
+        por_local = {}
+        try:
+            for r in conn.execute("SELECT id, porcentaje FROM locales WHERE cliente_id=?",
+                                  (cliente_id,)):
+                if r["porcentaje"] is not None:
+                    por_local[r["id"]] = float(r["porcentaje"])
+        except Exception:
+            por_local = {}
+        total = 0.0
+        for r in conn.execute(
+                "SELECT local_id, COALESCE(SUM(monto),0) AS m FROM tickets "
+                "WHERE cliente_id=? GROUP BY local_id",   # anulados SÍ pagan comisión
+                (cliente_id,)):
+            total += float(r["m"] or 0) * por_local.get(r["local_id"], pct_cliente) / 100.0
+        conn.close()
+        return round(total, 2)
+    except Exception:
+        return 0.0
+
+
 def _balance_cliente(cliente_id):
     """Comisión GENERADA (apostado × porcentaje) menos lo PAGADO.
 
@@ -4900,14 +4944,16 @@ def _balance_cliente(cliente_id):
         cli = conn.execute("SELECT porcentaje FROM clientes WHERE id=?",
                            (cliente_id,)).fetchone()
         pct = (cli["porcentaje"] if cli else 5.0) or 0
-        apostado = conn.execute(
-            "SELECT COALESCE(SUM(monto),0) FROM tickets WHERE cliente_id=?",  # anulados SÍ pagan comisión; los eliminados se borran
-            (cliente_id,)).fetchone()[0]
+        # COMISIÓN POR LOCAL. Un mismo cliente puede tener locales con porcentajes
+        # distintos, así que no se puede aplicar uno solo a todo lo apostado: se
+        # suma local por local con el suyo, y los que no tienen porcentaje propio
+        # (NULL) usan el del cliente. Los tickets sin local_id —los de antes de que
+        # existiera esa columna— también van con el del cliente.
+        generado = comision_generada(cliente_id, pct)
         pagado = conn.execute(
             "SELECT COALESCE(SUM(monto),0) FROM pagos WHERE cliente_id=?",
             (cliente_id,)).fetchone()[0]
         conn.close()
-        generado = apostado * pct / 100.0
         return round(generado - pagado, 2)
     except Exception:
         return 0.0
@@ -5035,7 +5081,10 @@ def desglose_cliente(cliente_id, cli=None):
 
     apostado = apostado_cliente(cliente_id)
     cobrado = cobrado_cliente(cliente_id)
-    generado = apostado * pct_total / 100.0
+    # MISMO cálculo que la deuda: cada local con su porcentaje. Antes multiplicaba
+    # todo por el del cliente, así que en cuanto un local tuviera uno propio esta
+    # pantalla y el panel del Dueño mostraban cifras distintas para la misma deuda.
+    generado = comision_generada(cliente_id, pct_total)
     return {
         "cliente_id": cliente_id,
         "nombre": cli.get("nombre_negocio") or cli.get("usuario") or f"Cliente {cliente_id}",
