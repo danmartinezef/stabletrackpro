@@ -7316,9 +7316,16 @@ RUTEO_NOTIFICACIONES = {
     "entrega_declarada":   ("acciones",),
     # ── GENERALES: al grupo del equipo ───────────────────────────────────────
     "fuente_caida":        ("avisos",),
-    "carrera_suspendida":  ("avisos",),
-    "hipodromo_suspendido": ("avisos",),
-    "carrera_demorada":    ("avisos",),
+    # Al equipo SIEMPRE (admin y superadmin ven todo, de todos los hipodromos) y
+    # ademas al dueño — pero solo si tiene ESE hipodromo habilitado. Antes salian
+    # con cliente_id=None, o sea que ningun cliente se enteraba nunca de que le
+    # suspendieron una carrera donde tenia tickets vendidos.
+    # A "acciones" (grupo EQUIPO), no a "avisos" (grupo TECNICO): una carrera
+    # suspendida no es una falla del sistema, es operacion — y alguien tiene que
+    # reembolsar. TECNICO se reserva para fuentes caidas y cosas del programa.
+    "carrera_suspendida":  ("dueno", "acciones"),
+    "hipodromo_suspendido": ("dueno", "acciones"),
+    "carrera_demorada":    ("dueno", "acciones"),
     "sistema":             ("avisos",),
 }
 
@@ -8612,6 +8619,51 @@ MIN_ATRASO_AVISO = 15
 MIN_ATRASO_ETIQUETA = 10      # minutos de atraso a partir de los cuales se avisa
 
 
+# Quién está usando el programa en ESTA máquina. Lo ponen las apps al abrir.
+#
+# Hace falta para los avisos que nacen fuera de una app —una carrera suspendida la
+# detecta el motor de estados, no una pantalla— y que aun así tienen que llegarle
+# al dueño. Sin esto salían con `cliente_id=None` y por eso NINGÚN cliente se
+# enteraba nunca de que le suspendieron una carrera: el aviso moría en el grupo
+# del equipo.
+_CLIENTE_EN_SESION = None
+
+
+def fijar_cliente_en_sesion(cliente_id):
+    global _CLIENTE_EN_SESION
+    _CLIENTE_EN_SESION = cliente_id
+
+
+def _hipodromo_activo_para_el_cliente(codigo) -> bool:
+    """Si este hipódromo está entre los que el dueño tiene habilitados.
+
+    Regla de Danny (15 ago 2026): un hipódromo DESACTIVADO no genera ningún aviso
+    para ese cliente — ni suspensiones ni demoras. No le sirve de nada enterarse
+    de una pista donde no vende.
+
+    Lista vacía o sin definir = todos habilitados, que es como viene de fábrica.
+    """
+    try:
+        perm = _cargar_config().get("hipodromos_permitidos")
+    except Exception:
+        return True
+    if not perm:
+        return True
+    return str(codigo).strip().upper() in {str(x).strip().upper() for x in perm}
+
+
+def _cliente_avisable(codigo):
+    """A qué cliente hay que avisarle de algo que pasó en este hipódromo.
+
+    Devuelve el cliente en sesión si tiene ese hipódromo habilitado, o None si no
+    (y entonces el aviso va solo al equipo). El equipo lo recibe siempre: admin y
+    superadmin ven todo, de todos los hipódromos.
+    """
+    if _CLIENTE_EN_SESION and _hipodromo_activo_para_el_cliente(codigo):
+        return _CLIENTE_EN_SESION
+    return None
+
+
 def _avisar_suspendida(codigo, numero, key):
     """Aviso GENERAL al grupo del equipo cuando se suspende una carrera.
 
@@ -8647,14 +8699,16 @@ def _avisar_suspendida(codigo, numero, key):
             _avisado_suspendida.add((codigo, n))
         notificar_evento_async(
             "hipodromo_suspendido", f"⛔ HIPÓDROMO suspendido: {nombre}",
-            None, f"Se suspendieron las {len(carreras_pista)} carreras de la jornada. "
-                  "Todos sus tickets quedan POR REEMBOLSAR.")
+            _cliente_avisable(codigo),
+            f"Se suspendieron las {len(carreras_pista)} carreras de la jornada. "
+            "Todos sus tickets quedan POR REEMBOLSAR.")
         return
 
     _avisado_suspendida.add(key)
     notificar_evento_async(
         "carrera_suspendida", f"⛔ Carrera SUSPENDIDA: {nombre} · carrera {numero}",
-        None, "Los tickets de esa carrera quedan POR REEMBOLSAR.")
+        _cliente_avisable(codigo),
+        "Los tickets de esa carrera quedan POR REEMBOLSAR.")
 
 
 def _avisar_demorada(codigo, numero, key, minutos):
@@ -14879,6 +14933,9 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         # Identidad de caja (login del cajero = caja_id) y cliente (dueño) dueño
         self.caja_id       = self.usuario_actual.get("login", "CAJ")
         self.cliente_id    = self.usuario_actual.get("cliente_id", 1)
+        # Para los avisos que nacen fuera de la pantalla (una carrera
+        # suspendida la detecta el motor de estados, no una vista).
+        fijar_cliente_en_sesion(self.cliente_id)
         # Número identificador de la caja (va ANTES del PIN → número de cobro único)
         self.caja_num      = int(self.usuario_actual.get("caja_num", 0) or 0)
         self.cajero_nombre = _nombre_cajero(self.usuario_actual, self.config_app)
@@ -15077,6 +15134,7 @@ class DueñoApp:
 
         self.usuario_actual = usuario or {"nombre": "Propietario", "rol": "dueño"}
         self.cliente_id = self.usuario_actual.get("cliente_id", 1)
+        fijar_cliente_en_sesion(self.cliente_id)   # ver el comentario en CajeroApp
         self.config_app = _cargar_config()
         # El chat de Marce arranca LIMPIO cada vez que el dueño entra (así no se acumula
         # una conversación infinita, aunque la sesión anterior se haya cerrado con la X).
