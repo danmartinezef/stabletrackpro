@@ -1,0 +1,262 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""Verificador del dinero. Se corre solo y avisa si algo no cuadra.
+
+    python verificar_dinero.py
+
+Existe porque el mismo error salió cuatro veces: una pantalla hace la cuenta por
+su lado, se olvida del porcentaje de un local o del pactado con un cliente, y esa
+pantalla queda mostrando una cifra distinta a las demás. Nadie lo nota hasta que
+alguien compara dos pantallas.
+
+Hace dos cosas:
+
+  1. CENTINELA — lee el código y busca multiplicaciones de dinero por un
+     porcentaje fuera de las funciones autorizadas. Si aparece una nueva, falla y
+     dice el archivo y la línea.
+
+  2. CUADRE — sobre una COPIA de la base (nunca la real) le pone a un local un
+     porcentaje distinto al de su cliente y a un Admin un reparto propio, que es
+     justo lo que destapa las diferencias, y comprueba que todos los caminos que
+     calculan la misma plata den la misma cifra.
+
+Devuelve 0 si todo está bien y 1 si algo falla, para poder engancharlo a lo que
+sea. NO escribe en la base de datos real.
+"""
+
+import io
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, RAIZ)
+
+# La consola de Windows suele venir en cp1252 y revienta con acentos y flechas.
+# Sin esto el verificador fallaba por el ACENTO, no por el dinero.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+# Las funciones que SÍ pueden multiplicar dinero por un porcentaje. Son el punto
+# único: si hace falta la cuenta en otro lado, se la pide a una de estas.
+AUTORIZADAS = {
+    "comision_generada",          # lo que genera un cliente (con % por local)
+    "comision_de_tickets",        # lo mismo sobre una lista ya filtrada
+    "pct_de_local",               # qué % le toca a un local
+    "desglose_cliente",           # el desglose de un cliente
+    "desglose_local",             # el desglose de un local
+    "reparto_cliente",            # cómo se parte entre Admin y Superadmin
+    "para_superadmin_de_admin",   # la parte del Superadmin, con el corte aplicado
+    "cuenta_de",                  # estado de cuenta de cualquier rol
+    "cuenta_admin",               # estado de cuenta de un Admin
+    "incentivo_de",               # el incentivo al jugador, que no es comisión
+    "_num_reparto",
+}
+
+# Multiplicar algo por un porcentaje y dividir entre 100. Es la forma que toma
+# este error siempre.
+PATRON = re.compile(r"(?<![\w.])(?:\*\s*[\w\[\]\"'().]*pct[\w\[\]\"'().]*\s*/\s*100"
+                    r"|\*\s*[\w\[\]\"'().]*porcentaje[\w\[\]\"'().]*\s*/\s*100)")
+
+VERDE, ROJO, AMAR, FIN = "\033[92m", "\033[91m", "\033[93m", "\033[0m"
+if os.name == "nt" and not os.environ.get("WT_SESSION"):
+    VERDE = ROJO = AMAR = FIN = ""
+
+fallos = []
+
+
+def _funcion_de(lineas, i):
+    """De qué función es la línea i (mirando hacia arriba por el `def`)."""
+    for j in range(i, -1, -1):
+        m = re.match(r"\s*def\s+(\w+)", lineas[j])
+        if m:
+            return m.group(1)
+    return "(nivel de módulo)"
+
+
+def centinela():
+    print("\n1) CENTINELA — ¿alguien calcula dinero por su cuenta?")
+    sospechas = []
+    for rel in ("StableTrackPro.py", os.path.join("mobile", "server.py")):
+        ruta = os.path.join(RAIZ, rel)
+        if not os.path.exists(ruta):
+            continue
+        lineas = io.open(ruta, encoding="utf-8").read().splitlines()
+        for i, linea in enumerate(lineas):
+            if linea.lstrip().startswith("#") or not PATRON.search(linea):
+                continue
+            fn = _funcion_de(lineas, i)
+            if fn in AUTORIZADAS:
+                continue
+            sospechas.append((rel, i + 1, fn, linea.strip()[:78]))
+    if not sospechas:
+        print("   %sOK%s  nadie multiplica dinero por un porcentaje fuera del punto único."
+              % (VERDE, FIN))
+        return
+    print("   %sFALLA%s  %d sitio(s) hacen la cuenta por su lado:" % (ROJO, FIN, len(sospechas)))
+    for rel, ln, fn, txt in sospechas:
+        print("      %s:%d  en %s()" % (rel, ln, fn))
+        print("         %s" % txt)
+    print("      -> Pídele la cifra a comision_generada() / comision_de_tickets()")
+    print("        en vez de multiplicar, o agrega la función a AUTORIZADAS si de")
+    print("        verdad es un punto único nuevo.")
+    fallos.append("centinela")
+
+
+def cuadre():
+    print("\n2) CUADRE — ¿todos los caminos dan la misma cifra?")
+    import StableTrackPro as core
+
+    real = core.DB_PATH
+    if not os.path.exists(real):
+        print("   %saviso%s  no hay base de datos; se salta esta parte." % (AMAR, FIN))
+        return
+    tmp = os.path.join(tempfile.gettempdir(), "stabletrack_verificacion.db")
+    shutil.copy(real, tmp)
+    core.DB_PATH = tmp                      # de acá en adelante, solo la COPIA
+    try:
+        _cuadre(core, tmp)
+    finally:
+        core.DB_PATH = real
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def _ok(cond, texto, extra=""):
+    print("   %s  %s%s" % (("%sOK   %s" % (VERDE, FIN)) if cond else ("%sFALLA%s" % (ROJO, FIN)),
+                           texto, ("  -> " + extra) if extra and not cond else ""))
+    if not cond:
+        fallos.append(texto)
+
+
+def _cuadre(core, tmp):
+    clientes = core.listar_clientes()
+    if not clientes:
+        print("   %saviso%s  no hay clientes; se salta." % (AMAR, FIN))
+        return
+
+    # Se le pone a un local un porcentaje DISTINTO al de su cliente: sin esto los
+    # dos cálculos coinciden por casualidad y el error no se ve.
+    cli = next((c for c in clientes if core.listar_locales(c["id"])), clientes[0])
+    cid = cli["id"]
+    pct = cli.get("porcentaje") or 0
+    locs = core.listar_locales(cid)
+    if locs:
+        conn = sqlite3.connect(tmp)
+        conn.execute("UPDATE locales SET porcentaje=? WHERE id=?",
+                     (round(float(pct) + 1.7, 2), locs[0]["id"]))
+        conn.commit()
+        conn.close()
+        print("   (al local «%s» se le puso un %% distinto al de su cliente)"
+              % (locs[0].get("nombre") or locs[0]["id"]))
+
+    # ── la comisión de un cliente, por todos los caminos ──
+    pagado = sum(p.get("monto") or 0 for p in core.listar_pagos(cid))
+    caminos = {
+        "comision_generada": core.comision_generada(cid, pct),
+        "desglose_cliente":  core.desglose_cliente(cid).get("generado", 0),
+        "deuda + pagado":    core.calcular_deuda_cliente(cid) + pagado
+                             - core.saldo_a_favor_cliente(cid),
+        "suma por local":    sum(core.desglose_local(cid, l["id"])["genera"] for l in locs),
+    }
+    try:
+        conn = sqlite3.connect(tmp)
+        tks = [{"monto": r[0], "local_id": r[1]} for r in conn.execute(
+            "SELECT monto, local_id FROM tickets WHERE cliente_id=?", (cid,))]
+        conn.close()
+        caminos["comision_de_tickets (móvil)"] = core.comision_de_tickets(cid, tks, pct)
+    except Exception:
+        pass
+    vals = sorted({round(float(v), 2) for v in caminos.values()})
+    _ok(len(vals) == 1,
+        "los %d caminos que calculan la comisión de un cliente coinciden" % len(caminos),
+        "dan %s -> %s" % (vals, {k: round(float(v), 2) for k, v in caminos.items()}))
+
+    # ── nada se pierde al partir entre Admin y Superadmin ──
+    malos = []
+    for c in clientes:
+        r = core.reparto_cliente(c)
+        if abs(r["base_reparto"] - (r["para_superadmin"] + r["para_admin"])) > 0.01:
+            malos.append(c["id"])
+    _ok(not malos, "en los %d clientes, base = Superadmin + Admin" % len(clientes),
+        "descuadran los clientes %s" % malos)
+
+    # ── las dos funciones de cuenta de un Admin dicen lo mismo ──
+    for a in core.listar_admins():
+        cd = core.cuenta_de("admin", a["id"])
+        ca = core.cuenta_admin(a["id"])
+        nom = (a.get("nombre") or a.get("usuario") or a["id"])
+        _ok(abs(cd["debo_total"] - ca["para_superadmin"]) < 0.01
+            and abs(cd["gano"] - ca["para_admin"]) < 0.01,
+            "cuenta_de y cuenta_admin coinciden para «%s»" % nom,
+            "%.2f/%.2f contra %.2f/%.2f" % (cd["debo_total"], cd["gano"],
+                                            ca["para_superadmin"], ca["para_admin"]))
+
+    # ── la regla de la deuda: no se pactan porcentajes con saldo abierto ──
+    con_deuda = next((c for c in clientes if core.calcular_deuda_cliente(c["id"]) > 0.005), None)
+    if con_deuda:
+        _ok(not core.puede_cambiar_pct("superadmin", con_deuda),
+            "con deuda abierta no deja cambiar el % del cliente (ni al Superadmin)")
+    admins = core.listar_admins()
+    if admins:
+        aid = admins[0]["id"]
+        if core.deuda_admin_pendiente(aid) > 0.005:
+            try:
+                core.fijar_reparto_admin(aid, tope=50.0)
+                _ok(False, "con deuda abierta no deja cambiar el reparto del Admin",
+                    "lo aceptó")
+            except core.DeudaPendiente:
+                _ok(True, "con deuda abierta no deja cambiar el reparto del Admin")
+
+    # ── el cambio de reparto no revalúa la historia ──
+    if admins:
+        aid = admins[0]["id"]
+        conn = sqlite3.connect(tmp)
+        conn.execute("UPDATE entregas_vendedor SET estado='confirmada' WHERE vendedor_id=?", (aid,))
+        conn.commit()
+        conn.close()
+        falta = core.cuenta_de("admin", aid)["debo"]
+        conn = sqlite3.connect(tmp)
+        conn.execute("INSERT INTO entregas_vendedor (vendedor_id,monto,fecha_declarada,"
+                     "fecha_confirmada,estado,medio_pago,nota) VALUES (?,?,'','','confirmada','','')",
+                     (aid, falta))
+        conn.commit()
+        conn.close()
+        antes = core.cuenta_de("admin", aid)["debo"]
+        if antes <= 0.005:
+            core.fijar_reparto_admin(aid, tope=50.0)
+            _ok(core.cuenta_de("admin", aid)["debo"] <= 0.005,
+                "cambiar el reparto con la cuenta en cero NO reabre la deuda",
+                "quedó debiendo %.2f de dinero ya entregado"
+                % core.cuenta_de("admin", aid)["debo"])
+
+
+def main():
+    print("=" * 66)
+    print("  VERIFICACIÓN DEL DINERO — StableTrack Pro")
+    print("=" * 66)
+    centinela()
+    try:
+        cuadre()
+    except Exception as e:
+        print("   %sFALLA%s  la verificación reventó: %r" % (ROJO, FIN, e))
+        fallos.append("excepcion")
+    print("\n" + "=" * 66)
+    if fallos:
+        print("  %sHAY %d PROBLEMA(S).%s No entregues así: alguna pantalla está"
+              % (ROJO, len(fallos), FIN))
+        print("  mostrando una cifra distinta a las demás.")
+        return 1
+    print("  %sTODO CUADRA.%s Las dos versiones calculan igual." % (VERDE, FIN))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

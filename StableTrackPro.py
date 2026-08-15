@@ -19154,12 +19154,13 @@ class DueñoApp:
             self._lbl_saldo_favor.configure(text=(formato_monto(_favor) if _favor else ""))
         if self.local_seleccionado and getattr(self, "_lbl_deuda_local", None):
             local_id = self.local_seleccionado
-            t_local = [t for t in self.tickets if t.get("local_id") in (local_id, None)]
-            apostado = sum(t["monto"] for t in t_local if not t["anulado"])
+            t_local = [t for t in self.tickets
+                       if t.get("local_id") in (local_id, None) and not t["anulado"]]
             cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {})
-            # El porcentaje de ESTE local, que puede no ser el del cliente.
-            pct = pct_de_local(self.cliente_id, local_id, cli.get("porcentaje", 5.0))
-            self._lbl_deuda_local.configure(text=formato_monto(round(apostado * pct / 100.0, 2)))
+            # Por el punto único, que ya aplica el porcentaje de cada local. Hacer
+            # la multiplicación acá es justo como se desincronizan las pantallas.
+            self._lbl_deuda_local.configure(text=formato_monto(
+                comision_de_tickets(self.cliente_id, t_local, cli.get("porcentaje", 5.0))))
 
     def _actualizar_cajeros(self):
         if not self._frame_cajeros:
