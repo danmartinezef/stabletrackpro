@@ -989,6 +989,26 @@ def _password_necesita_migrar(guardado) -> bool:
     return guardado is not None and not _es_hash_password(guardado)
 
 
+def usuario_superadmin() -> str:
+    """El usuario con el que entra el superadmin. Configurable.
+
+    Antes era la constante SUPER_ADMIN["usuario"] = "SUPERADMIN", fija en el
+    código: se podía cambiar la clave pero no el usuario, así que el nombre de
+    acceso del dueño del sistema era público y siempre el mismo.
+    """
+    try:
+        u = (_leer_flags().get("usuario") or "").strip()
+    except Exception:
+        u = ""
+    return (u or SUPER_ADMIN["usuario"]).upper()
+
+
+def _set_superadmin_usuario(nuevo: str):
+    d = _leer_flags()
+    d["usuario"] = (nuevo or "").strip().upper()
+    _guardar_flags(d)
+
+
 def _set_superadmin_password(nueva: str):
     d = _leer_flags()
     d["password"] = _hash_password(nueva)
@@ -20883,8 +20903,10 @@ class SuperAdminApp:
         # también el Admin, acotados a SU cartera — como en el teléfono, donde ya los
         # tenía. Que el escritorio se los negara era una diferencia entre las dos
         # versiones, no una regla.
-        if not self.es_admin:
-            _tb("⚙ Config", "#475569", self._config_superadmin).pack(side="right", padx=6)
+        # El Admin TAMBIEN tiene Configuración: ahí cambia su usuario y su clave,
+        # elige qué avisos recibir y conecta su Telegram. Antes no tenía ninguna,
+        # así que no podía hacer nada de eso.
+        _tb("⚙ Config", "#475569", self._config_superadmin).pack(side="right", padx=6)
         # Solo el superadmin: su equipo son los Admins. El Admin ya no tiene equipo
         # debajo —el rol Vendedor no existe—, así que el botón le sobraba.
         if not self.es_admin:
@@ -22530,9 +22552,21 @@ class SuperAdminApp:
         _wrap_cfg, _cv_cfg, _inner_cfg = _crear_area_chat(dlg, "#0F172A")
         _wrap_cfg.pack(fill="both", expand=True, padx=6, pady=4)
         frm = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=18); frm.pack()
-        tk.Label(frm, text="Cambiar contraseña de acceso", bg="#0F172A", fg="#93C5FD",
+        tk.Label(frm, text="Tu acceso", bg="#0F172A", fg="#93C5FD",
                  font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2,
                                                    sticky="w", pady=(0, 10))
+        # USUARIO. Antes no se podía cambiar: el del superadmin estaba fijo en el
+        # código y el del Admin no tenía pantalla donde tocarlo.
+        _usr_actual = usuario_superadmin()
+        if self.es_admin:
+            _usr_actual = next((v.get("usuario", "") for v in listar_vendedores()
+                                if v.get("id") == self.actor_id), "")
+        _v_usr = tk.StringVar(value=_usr_actual)
+        tk.Label(frm, text="Usuario:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                 anchor="e", width=18).grid(row=90, column=0, sticky="e", pady=6, padx=(0, 8))
+        tk.Entry(frm, textvariable=_v_usr, font=self.f_norm, width=24, relief="solid",
+                 bd=1, bg="#1E293B", fg="white", insertbackground="white"
+                 ).grid(row=90, column=1, sticky="w", pady=6, ipady=3)
         vs = {}
         for i, (lbl, key) in enumerate([("Contraseña actual:", "actual"),
                                         ("Nueva contraseña:", "nueva"),
@@ -22661,17 +22695,34 @@ class SuperAdminApp:
                   ).grid(row=6, column=0, columnspan=2, sticky="we", pady=(8, 0))
 
         def _guardar():
-            if not _verificar_password_superadmin(vs["actual"].get()):
+            # La clave actual valida contra QUIEN ESTÁ LOGUEADO, no siempre contra
+            # el superadmin: si no, un Admin no podría cambiar nunca la suya.
+            _ok = (_verificar_password_vendedor_id(self.actor_id, vs["actual"].get())
+                   if self.es_admin else _verificar_password_superadmin(vs["actual"].get()))
+            if not _ok:
                 lbl_e.configure(text="La contraseña actual no es correcta."); return
+            _usr = (_v_usr.get() or "").strip()
+            if len(_usr) < 3:
+                lbl_e.configure(text="El usuario debe tener al menos 3 caracteres."); return
             nueva = vs["nueva"].get()
-            if len(nueva) < 4:
-                lbl_e.configure(text="La nueva contraseña debe tener al menos 4 caracteres."); return
-            if nueva != vs["rep"].get():
-                lbl_e.configure(text="Las contraseñas nuevas no coinciden."); return
-            _set_superadmin_password(nueva)
+            # La clave es OPCIONAL: puede querer cambiar solo el usuario.
+            if nueva:
+                if len(nueva) < 4:
+                    lbl_e.configure(text="La nueva contraseña debe tener al menos 4 caracteres."); return
+                if nueva != vs["rep"].get():
+                    lbl_e.configure(text="Las contraseñas nuevas no coinciden."); return
+            if self.es_admin:
+                actualizar_vendedor(self.actor_id, usuario=_usr)
+                if nueva:
+                    actualizar_vendedor(self.actor_id, password=nueva)
+            else:
+                _set_superadmin_usuario(_usr)
+                if nueva:
+                    _set_superadmin_password(nueva)
             dlg.destroy()
-            messagebox.showinfo("Listo", "Contraseña actualizada. Úsala la próxima vez "
-                                "que inicies sesión.", parent=self.root)
+            messagebox.showinfo("Listo",
+                ("Usuario y contraseña actualizados." if nueva else "Usuario actualizado.")
+                + chr(10) + "Úsalos la próxima vez que inicies sesión.", parent=self.root)
 
         RoundedButton(dlg, text="GUARDAR", bg=COLOR_VERDE, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=_guardar
@@ -23301,7 +23352,7 @@ class SuperAdminApp:
             usr = vs["usuario"].get().strip()
             if not usr:
                 lbl_e.configure(text="El usuario (identificador) es obligatorio"); return
-            if usr.upper() == SUPER_ADMIN["usuario"]:
+            if usr.upper() == usuario_superadmin():
                 lbl_e.configure(text="Usuario reservado"); return
             if len(v_pw.get()) < 4:
                 lbl_e.configure(text="La clave debe tener al menos 4 caracteres"); return
@@ -23806,7 +23857,7 @@ class SuperAdminApp:
             usr = vs["usuario"].get().strip()
             if not usr:
                 lbl_e.configure(text="El usuario no puede quedar vacío"); return
-            if usr.upper() == SUPER_ADMIN["usuario"]:
+            if usr.upper() == usuario_superadmin():
                 lbl_e.configure(text="Ese usuario está reservado"); return
             try:
                 campos_ok = dict(
