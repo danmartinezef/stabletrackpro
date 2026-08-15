@@ -2753,6 +2753,18 @@ def _resultado_pick(ticket):
     for leg in legs:
         car = _carrera_viva({"db_carrera_id": leg.get("db_carrera_id"),
                              "carrera_id": leg.get("carrera_id")})
+        # CARRERA SUSPENDIDA en una pata: se DEVUELVE lo apostado.
+        #
+        # Decisión de Danny (16 ago 2026). No hay favorito que poner porque no hay
+        # carrera, y resolver el pick con las patas que sí corrieron obligaría a
+        # inventar un dividendo para una apuesta incompleta. Devolver es lo único
+        # que se explica solo en el mostrador y no le cuesta nada al local: el
+        # dinero nunca fue suyo.
+        #
+        # Va ANTES de mirar el resultado: una carrera suspendida no lo tiene, y sin
+        # esto el ticket quedaba colgado como "pendiente" para siempre.
+        if car and _carrera_suspendida(car.get("track_codigo", ""), car.get("numero")):
+            return -1, True
         res = car.get("_resultado") if car else None
         if not res:
             return None, False   # falta una pata → aún pendiente
