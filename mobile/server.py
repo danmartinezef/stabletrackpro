@@ -1910,6 +1910,83 @@ def sa_cliente_locales(cid: int, u: dict = Depends(solo_superadmin)):
     return core.listar_locales(cid)
 
 
+# ── Editar un local desde el teléfono (Superadmin y Admin) ────────────────────
+# Existía en la computadora y no acá. El campo que importa es `porcentaje`: el %
+# por ticket de ESE local, que puede no ser el del cliente. NULL = hereda el del
+# cliente. El Admin lo VE pero no lo escribe: la regla es que solo el Superadmin
+# mueve porcentajes.
+class LocalEditarSAIn(BaseModel):
+    nombre: str = ""
+    encargado: str = ""
+    direccion: str = ""
+    ciudad: str = ""
+    pais: str = ""
+    telefono: str = ""
+    email: str = ""
+    limite_cajeros: int = 0
+    # None = vaciarlo para que herede el del cliente. No es "no lo mandaron":
+    # el formulario manda siempre el campo.
+    porcentaje: Optional[float] = None
+
+
+def _campos_local(datos: "LocalEditarSAIn", con_porcentaje: bool) -> dict:
+    """Convierte el formulario en los campos que espera `core.actualizar_local`."""
+    if not datos.nombre.strip():
+        raise HTTPException(400, "El nombre del local no puede quedar vacío.")
+    campos = datos.model_dump()
+    pct = campos.pop("porcentaje", None)
+    if con_porcentaje:
+        if pct is not None and not (0 <= float(pct) <= 100):
+            raise HTTPException(400, "El porcentaje va entre 0 y 100.")
+        campos["porcentaje"] = None if pct is None else float(pct)
+    if not campos.get("limite_cajeros"):
+        campos.pop("limite_cajeros", None)
+    return campos
+
+
+@app.get("/api/superadmin/locales/{lid}")
+def sa_ver_local(lid: int, u: dict = Depends(solo_superadmin)):
+    for c in core.listar_clientes():
+        for l in core.listar_locales(c["id"]):
+            if l["id"] == lid:
+                l["pct_cliente"] = c.get("porcentaje", 0) or 0
+                l["pct_editable"] = True
+                return l
+    raise HTTPException(404, "No existe ese local.")
+
+
+@app.put("/api/superadmin/locales/{lid}")
+def sa_editar_local(lid: int, datos: LocalEditarSAIn, u: dict = Depends(solo_superadmin)):
+    core.actualizar_local(lid, **_campos_local(datos, con_porcentaje=True))
+    return {"ok": True}
+
+
+@app.get("/api/admin/locales/{lid}")
+def admin_ver_local(lid: int, u: dict = Depends(solo_admin)):
+    _local_en_cartera_admin(u["admin_id"], lid)
+    for c in core.listar_clientes():
+        for l in core.listar_locales(c["id"]):
+            if l["id"] == lid:
+                l["pct_cliente"] = c.get("porcentaje", 0) or 0
+                l["pct_editable"] = False     # el Admin lo lee, no lo cambia
+                return l
+    raise HTTPException(404, "No existe ese local.")
+
+
+@app.put("/api/admin/locales/{lid}")
+def admin_editar_local(lid: int, datos: LocalEditarSAIn, u: dict = Depends(solo_admin)):
+    _local_en_cartera_admin(u["admin_id"], lid)
+    # con_porcentaje=False: aunque el formulario lo mande, acá se descarta.
+    core.actualizar_local(lid, **_campos_local(datos, con_porcentaje=False))
+    return {"ok": True}
+
+
+@app.get("/api/admin/clientes/{cid}/locales")
+def admin_cliente_locales(cid: int, u: dict = Depends(solo_admin)):
+    _cliente_en_cartera_admin(u["admin_id"], cid)
+    return core.listar_locales(cid)
+
+
 class ClienteCrearIn(BaseModel):
     usuario: str
     password: str

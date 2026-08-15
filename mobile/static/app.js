@@ -1712,6 +1712,65 @@ function campoDiaHtml(id, valor) {
 
 
 
+// Ficha de UN local, para Superadmin y Admin. El único campo con reglas propias
+// es el porcentaje: lo escribe el Superadmin, el Admin solo lo lee.
+async function editarLocalRol(lid, cid) {
+  const slot = document.getElementById("cli-form-slot");
+  let l;
+  try { l = await api(rutaRol(`locales/${lid}`)); }
+  catch (err) { mostrarError(err.message); return; }
+  const puede = !!l.pct_editable;
+  const pctVal = (l.porcentaje === null || l.porcentaje === undefined) ? "" : l.porcentaje;
+  slot.innerHTML = `<div class="card" style="margin-top:10px">
+    <div class="card-titulo">${esc(l.nombre || "Local")}</div>
+    ${campoHtml("el-nombre", "Nombre del local", esc(l.nombre || ""))}
+    ${campoHtml("el-encargado", "Encargado", esc(l.encargado || ""))}
+    ${campoHtml("el-direccion", "Dirección", esc(l.direccion || ""))}
+    ${campoHtml("el-ciudad", "Ciudad", esc(l.ciudad || ""))}
+    ${campoHtml("el-telefono", "Teléfono", esc(l.telefono || ""))}
+    ${campoHtml("el-email", "Email", esc(l.email || ""))}
+    <div class="campo"><label>% por ticket de este local</label>
+      <input type="number" step="0.01" min="0" max="100" id="el-pct"
+             value="${pctVal}"${puede ? "" : " disabled"}></div>
+    <div class="card-sub" style="margin:-4px 0 8px">
+      Vacío = usa el del cliente (${pct(l.pct_cliente)}%).${
+        puede ? "" : " Solo lo cambia el Superadmin."}</div>
+    <button class="btn btn-verde" id="el-guardar">Guardar</button>
+    <button class="btn" id="el-cancelar">Cancelar</button></div>`;
+  document.getElementById("el-cancelar").addEventListener("click", () => {
+    slot.innerHTML = "";
+  });
+  document.getElementById("el-guardar").addEventListener("click", async () => {
+    const nombre = document.getElementById("el-nombre").value.trim();
+    if (!nombre) { mostrarError("El local necesita un nombre."); return; }
+    const crudo = document.getElementById("el-pct").value.trim();
+    let porcentaje = null;
+    if (puede && crudo !== "") {
+      porcentaje = Number(crudo.replace(",", "."));
+      if (!isFinite(porcentaje) || porcentaje < 0 || porcentaje > 100) {
+        mostrarError("El porcentaje va entre 0 y 100."); return;
+      }
+    }
+    try {
+      await api(rutaRol(`locales/${lid}`), {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre,
+          encargado: document.getElementById("el-encargado").value.trim(),
+          direccion: document.getElementById("el-direccion").value.trim(),
+          ciudad: document.getElementById("el-ciudad").value.trim(),
+          telefono: document.getElementById("el-telefono").value.trim(),
+          email: document.getElementById("el-email").value.trim(),
+          porcentaje,
+        }),
+      });
+      alert("Local actualizado.");
+      volver();
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+
 function campoHtml(id, label, valor = "", tipo = "text") {
   return `<div class="campo"><label>${label}</label>
     <input type="${tipo}" id="${id}" value="${valor ?? ""}"></div>`;
@@ -1930,6 +1989,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn" id="cli-tickets">📋 Ver tickets</button>
         <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
         <button class="btn" id="cli-local">🏪 Agregar local</button>
+        <button class="btn" id="cli-locales-editar">✏️ Editar locales</button>
         <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
         ${esSuper ? '<button class="btn" id="cli-transferir">🔀 Transferir a otro responsable</button>' : ""}
@@ -2040,6 +2100,29 @@ async function abrirDetalleCliente(cid, alTerminar) {
         volver();
       } catch (err) { mostrarError(err.message); }
     });
+  });
+
+  // Editar los locales de un cliente. Existía en la computadora y no acá.
+  // Lo que importa: el % por ticket de CADA local, que puede no ser el del
+  // cliente. Vacío = hereda. El Admin lo ve pero el campo le queda bloqueado
+  // (y el servidor lo descarta igual, no basta con esconderlo).
+  document.getElementById("cli-locales-editar").addEventListener("click", async () => {
+    const slot = document.getElementById("cli-form-slot");
+    try {
+      const locs = await api(rutaRol(`clientes/${cid}/locales`));
+      if (!locs.length) { alert("Este cliente no tiene locales todavía."); return; }
+      slot.innerHTML = `<div class="card" style="margin-top:10px">
+        <div class="card-titulo">Editar locales</div>
+        <div class="card-sub" style="margin-bottom:8px">
+          El % por ticket puede ser distinto en cada local. Vacío = usa el del
+          cliente (${pct(c.porcentaje)}%).</div>
+        ${locs.map(l => `<button class="btn" data-lid="${l.id}">🏪 ${esc(l.nombre || "Local")}${
+          l.porcentaje === null || l.porcentaje === undefined
+            ? "" : `  ·  ${pct(l.porcentaje)}%`}</button>`).join("")}
+        </div>`;
+      slot.querySelectorAll("button[data-lid]").forEach(b =>
+        b.addEventListener("click", () => editarLocalRol(Number(b.dataset.lid), cid)));
+    } catch (err) { mostrarError(err.message); }
   });
 
   document.getElementById("cli-codigo").addEventListener("click", async () => {
