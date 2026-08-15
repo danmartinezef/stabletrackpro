@@ -3395,6 +3395,14 @@ AVISOS_EQUIPO_CATALOGO = [
 ]
 
 
+def _superadmin_silencio(evento) -> bool:
+    """Si el superadmin apagó ESE aviso en su Configuración."""
+    try:
+        return evento in (neg_get(0, "avisos_off_superadmin", []) or [])
+    except Exception:
+        return False
+
+
 def _admin_silencio(admin_id, evento) -> bool:
     """Si este Admin apagó ESTE tipo de aviso.
 
@@ -7886,6 +7894,16 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
         # recibiéndolo por este otro camino.
         _tipo_e, _eid_e, _ = encargado_de_cliente(cliente_id)
         chat_e = None if (_eid_e and _admin_silencio(_eid_e, evento)) else chat_encargado(cliente_id)
+        # COPIA AL SUPERADMIN. Danny (16 ago 2026): en su grupo recibe lo de SUS
+        # clientes directos y ademas lo mismo que le llega a cada Admin de los
+        # suyos. Es supervision: si un Admin no atiende a un cliente, el se entera.
+        #
+        # Solo cuando el encargado es OTRO: si el cliente ya es directo suyo,
+        # chat_encargado devuelve su propio grupo y llegaria dos veces.
+        if _tipo_e != "superadmin":
+            _sup = _chat_acciones()
+            if _sup and _sup != chat_e and not _superadmin_silencio(evento):
+                _tg_enviar(_sup, "👁 " + etiqueta + cuerpo)
         if chat_e:
             _tg_enviar(chat_e, "🤝 " + etiqueta + cuerpo)
 
