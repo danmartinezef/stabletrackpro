@@ -1415,6 +1415,11 @@ async function vistaConfig() {
         </div>`).join("")}
       <div class="card-sub" style="margin-top:6px">Las alertas te llegan por Telegram.</div>
     </div>
+    <!-- CONECTAR Telegram va JUNTO a las alertas, no en otra pantalla.
+         Estaba solo en "Mi cuenta": se podia elegir que alertas recibir sin
+         tener donde recibirlas, y quien venia a configurarlas no encontraba
+         como conectar. Se elige y se conecta en el mismo sitio. -->
+    ${tarjetaTelegramHtml()}
     ${c.topes_puestos ? `<div class="card">
       <div class="card-titulo">📊 Topes de pool</div>
       <div class="card-sub">Tiene <b>${c.topes_puestos}</b> tope(s) puestos y siguen aplicándose.
@@ -1422,6 +1427,9 @@ async function vistaConfig() {
         demasiado enredados de usar.</div>
     </div>` : ""}
     <button class="btn btn-verde" id="cf-guardar">💾 GUARDAR TODA LA CONFIGURACIÓN</button>`;
+
+  // Sin esto la tarjeta se pinta pero el boton de Conectar no hace nada.
+  activarTarjetaTelegram();
 
   document.getElementById("cf-guardar").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
