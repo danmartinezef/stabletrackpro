@@ -22276,11 +22276,6 @@ class SuperAdminApp:
         _maximizar_ventana(dlg)
         tk.Label(dlg, text="⚙  CONFIGURACIÓN DEL SUPERADMIN", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=10).pack(fill="x")
-        # Acceso directo a la otra mitad de la configuración: qué avisos recibir.
-        # Danny los buscó acá, que es donde tiene sentido buscarlos.
-        RoundedButton(dlg, text="🔔  Elegir qué avisos quiero recibir", bg="#7C3AED",
-                  fg="white", app_bg="#0F172A", font=self.f_norm, pady=7, cursor="hand2",
-                  command=self._ventana_mis_avisos).pack(fill="x", padx=14, pady=(10, 4))
         _wrap_cfg, _cv_cfg, _inner_cfg = _crear_area_chat(dlg, "#0F172A")
         _wrap_cfg.pack(fill="both", expand=True, padx=6, pady=4)
         frm = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=18); frm.pack()
@@ -22377,16 +22372,20 @@ class SuperAdminApp:
         frm2 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm2.pack(fill="x")
         tk.Label(frm2, text="Bot de soporte (Telegram)", bg="#0F172A", fg="#93C5FD",
                  font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2, sticky="w")
-        tk.Label(frm2, text="ACCIONES = solicitudes donde alguien tiene que hacer algo (eliminar un "
-                 "ticket, reset de clave).\nAVISOS = informativo (caídas de TVG/Stake). Si los dejas "
-                 "vacíos, todo cae en el grupo de siempre.",
+        tk.Label(frm2, text="EQUIPO = solicitudes y dinero: alguien tiene que hacer algo (eliminar un "
+                 "ticket, reset de clave, pagos).\nTÉCNICO = fuentes caídas y avisos del sistema. "
+                 "Si los dejas vacíos, todo cae en el mismo sitio.",
                  bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w", justify="left"
                  ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
+        # Se quitó "ID del grupo" (soporte_tg_chat_id): pedía el mismo dato DOS
+        # veces —uno general y luego los dos por utilidad— y no se entendía cuál
+        # mandaba. Ahora se piden solo los dos que se usan de verdad. El valor
+        # viejo sigue en la base como respaldo si alguno queda vacío, pero ya no
+        # se pide ni se muestra.
         vtg = {}
         for i, (lbl, key) in enumerate([("Token del bot:", "soporte_tg_token"),
-                                        ("ID del grupo:", "soporte_tg_chat_id"),
-                                        ("Grupo ACCIONES:", "acciones_tg_chat_id"),
-                                        ("Grupo AVISOS:", "avisos_tg_chat_id")], start=2):
+                                        ("Grupo EQUIPO:", "acciones_tg_chat_id"),
+                                        ("Grupo TÉCNICO:", "avisos_tg_chat_id")], start=2):
             tk.Label(frm2, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                      anchor="e", width=18).grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
             v = tk.StringVar(value=str(neg_get(0, key, "") or ""))
@@ -22394,6 +22393,13 @@ class SuperAdminApp:
             tk.Entry(frm2, textvariable=v, font=self.f_norm, width=30, relief="solid", bd=1,
                      bg="#1E293B", fg="white", insertbackground="white"
                      ).grid(row=i, column=1, sticky="w", pady=6, ipady=3)
+
+        # Elegir QUÉ avisos recibir va junto a DÓNDE se reciben. Estaba suelto
+        # arriba de la ventana, separado de lo que configura.
+        RoundedButton(frm2, text="🔔  Elegir qué avisos quiero recibir", bg="#7C3AED",
+                  fg="white", app_bg="#0F172A", font=self.f_norm, padx=12, pady=7,
+                  cursor="hand2", command=self._ventana_mis_avisos
+                  ).grid(row=90, column=0, columnspan=2, sticky="we", pady=(12, 2))
 
         def _guardar_tg():
             for key, v in vtg.items():
