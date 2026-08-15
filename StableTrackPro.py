@@ -3253,6 +3253,26 @@ def alertas_config(cliente_id) -> dict:
     return out
 
 
+# Lo que un Admin o el Superadmin pueden recibir, y por tanto elegir. Es aparte
+# del catálogo del Dueño (ALERTAS_CATALOGO): son avisos distintos, de otro rol.
+AVISOS_EQUIPO_CATALOGO = [
+    ("fuente_caida",        "🚨 Una fuente de datos se cayó"),
+    ("sistema",             "⚙ Avisos del sistema"),
+    ("pago_reportado",      "💵 Un cliente tuyo reportó un pago"),
+    ("pago_registrado",     "💵 Se registró el pago de un cliente tuyo"),
+    ("entrega_confirmada",  "✅ Confirmaron (o rechazaron) tu entrega"),
+    ("entrega_declarada",   "💸 Alguien declaró una entrega"),
+    ("solicitud_eliminar",  "🗑 Piden eliminar un ticket"),
+    ("solicitud_reset",     "🔑 Olvido de contraseña"),
+    ("soporte_escalado",    "💬 Mensaje de soporte"),
+    ("cobro_manana",        "📅 Mañana toca cobrarle a un cliente"),
+    ("cliente_deuda_alta",  "⚠ Un cliente tuyo debe mucho"),
+    ("cliente_nuevo",       "🏇 Cliente nuevo en tu cartera"),
+    ("cliente_transferido", "🔀 Te transfirieron un cliente"),
+    ("cliente_estado",      "🚫 Habilitaron o inhabilitaron un cliente"),
+]
+
+
 def _admin_silencio(admin_id, evento) -> bool:
     """Si este Admin apagó ESTE tipo de aviso.
 
@@ -7702,7 +7722,11 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
             _tg_enviar(chat, "🔔 " + cuerpo)
 
     if "encargado" in destinos and cliente_id:
-        chat_e = chat_encargado(cliente_id)
+        # Respeta lo que el encargado eligió en su Configuración. Antes solo el
+        # destino "admins" lo miraba, así que podía apagar un aviso y seguir
+        # recibiéndolo por este otro camino.
+        _tipo_e, _eid_e, _ = encargado_de_cliente(cliente_id)
+        chat_e = None if (_eid_e and _admin_silencio(_eid_e, evento)) else chat_encargado(cliente_id)
         if chat_e:
             _tg_enviar(chat_e, "🤝 " + etiqueta + cuerpo)
 
@@ -20434,6 +20458,9 @@ class SuperAdminApp:
             # Acceso DIRECTO al chat de soporte (donde llegan los que piden hablar con una
             # persona). Aparte de la campana: esto es la conversación, no las notificaciones.
             _tb("💬 Soporte", "#0EA5E9", lambda: self._ventana_soporte()).pack(side="right", padx=6)
+            # Qué avisos quiere recibir por Telegram. El Dueño tiene los suyos en
+            # su propia Configuración; estos son de otro rol.
+            _tb("🔔 Mis avisos", "#7C3AED", self._ventana_mis_avisos).pack(side="right", padx=6)
             _tb("📡 Salud de conexión", "#0891B2", self._ventana_salud_conexion).pack(side="right", padx=6)
         _tb("➕ Agregar", COLOR_VERDE, self._agregar_perfil).pack(side="right", padx=6)
         self.root.after(8000, self._campana_tick)   # refresca el contador de la campana
@@ -20705,6 +20732,72 @@ class SuperAdminApp:
                 for _w in (card, inner, lb1, lb2, lb3):
                     _w.configure(cursor="hand2")
                     _w.bind("<Button-1>", lambda e, c=cmd: c())
+
+    def _ventana_mis_avisos(self):
+        """Qué avisos quiere recibir POR TELEGRAM el que está logueado.
+
+        Es del Admin y del Superadmin. El Dueño tiene los suyos aparte
+        (Configuración → Alertas): son avisos de otro rol y mezclarlos haría que
+        cada uno viera opciones que no le sirven.
+
+        Se guarda lo APAGADO, no lo encendido: así, si mañana se agrega un aviso
+        nuevo, todos lo reciben por defecto en vez de quedarse sin él porque su
+        configuración vieja no lo mencionaba.
+        """
+        from tkinter import messagebox
+        win = tk.Toplevel(self.root); win.title("Mis avisos")
+        win.configure(bg="#0F172A"); win.geometry("620x620"); win.grab_set()
+        _maximizar_ventana(win)
+        tk.Label(win, text="🔔  Mis avisos de Telegram", bg=COLOR_MORADO, fg="white",
+                 font=self.f_tit, pady=10).pack(fill="x")
+        _quien = (_nombre_vendedor(self.actor_id) if self.es_admin else "Superadmin")
+        tk.Label(win, text="%s · marca lo que quieres que te llegue al teléfono." % _quien,
+                 bg="#0F172A", fg="#94A3B8", font=self.f_norm).pack(fill="x", padx=16, pady=(8, 2))
+
+        _chat = (vendedor_tg_chat(self.actor_id) if self.es_admin else _chat_avisos())
+        tk.Label(win, text=("✓ Tu Telegram está conectado." if _chat else
+                            "⚠ Todavía no conectaste tu Telegram: marca lo que quieras, "
+                            "pero no te va a llegar nada hasta que lo conectes."),
+                 bg="#0F172A", fg=(COLOR_VERDE if _chat else COLOR_AMBAR),
+                 font=self.f_norm, wraplength=560, justify="left"
+                 ).pack(fill="x", padx=16, pady=(0, 8))
+
+        wrap, _cv, lista = _crear_area_chat(win, "#0F172A")
+        wrap.pack(fill="both", expand=True, padx=10, pady=4)
+        apagados = set(avisos_apagados_admin(self.actor_id) if self.es_admin
+                       else (neg_get(0, "avisos_off_superadmin", []) or []))
+        vars_ = {}
+        for tipo, etiqueta in AVISOS_EQUIPO_CATALOGO:
+            # "entrega_confirmada" es del que ENTREGA: el superadmin no le entrega
+            # a nadie, así que no tiene sentido ofrecérselo.
+            if tipo == "entrega_confirmada" and not self.es_admin:
+                continue
+            v = tk.BooleanVar(value=(tipo not in apagados))
+            vars_[tipo] = v
+            f = tk.Frame(lista, bg="#1E293B"); f.pack(fill="x", padx=8, pady=3)
+            tk.Checkbutton(f, text="  " + etiqueta, variable=v, bg="#1E293B", fg="white",
+                           selectcolor="#0F172A", activebackground="#1E293B",
+                           activeforeground="white", font=self.f_norm, anchor="w",
+                           highlightthickness=0, bd=0).pack(fill="x", padx=10, pady=7)
+
+        def _guardar():
+            off = [t for t, v in vars_.items() if not v.get()]
+            if self.es_admin:
+                fijar_avisos_admin(self.actor_id, off)
+            else:
+                neg_set(0, "avisos_off_superadmin", off)
+            messagebox.showinfo("Guardado",
+                "Vas a recibir %d de %d avisos." % (len(vars_) - len(off), len(vars_)),
+                parent=win)
+            win.destroy()
+
+        pie = tk.Frame(win, bg="#0F172A"); pie.pack(fill="x", padx=12, pady=(4, 12))
+        RoundedButton(pie, text="Cancelar", bg="#475569", fg="white", app_bg="#0F172A",
+                  font=self.f_sub, padx=16, pady=8, cursor="hand2",
+                  command=win.destroy).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        RoundedButton(pie, text="Guardar", bg=COLOR_VERDE, fg="white", app_bg="#0F172A",
+                  font=self.f_sub, padx=16, pady=8, cursor="hand2",
+                  command=_guardar).pack(side="left", expand=True, fill="x", padx=(6, 0))
 
     def _ventana_historial_global(self):
         """Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó.

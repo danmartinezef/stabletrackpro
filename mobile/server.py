@@ -3138,6 +3138,54 @@ def tg_capturar(u: dict = Depends(usuario_actual)):
     return {"ok": True, "mensaje": "Conectado. Te enviamos un mensaje de prueba."}
 
 
+# ── Qué avisos quiere recibir cada perfil del equipo ─────────────────────────
+# Del Admin y del Superadmin. El Dueño tiene los suyos aparte (alertas_config):
+# son avisos de otro rol y mezclarlos le mostraría opciones que no le sirven.
+#
+# Se guarda lo APAGADO, no lo encendido: si mañana se agrega un aviso nuevo,
+# todos lo reciben por defecto en vez de quedarse sin él.
+
+def _mis_avisos(u: dict) -> dict:
+    es_admin = u.get("rol") == "admin" or u.get("admin_id")
+    aid = u.get("admin_id") or u.get("vendedor_id")
+    apagados = set(core.avisos_apagados_admin(aid) if es_admin
+                   else (core.neg_get(0, "avisos_off_superadmin", []) or []))
+    tiene_chat = bool(core.vendedor_tg_chat(aid) if es_admin else core._chat_avisos())
+    items = []
+    for tipo, etiqueta in core.AVISOS_EQUIPO_CATALOGO:
+        # "entrega_confirmada" es del que ENTREGA: el superadmin no le entrega a
+        # nadie, así que no se le ofrece.
+        if tipo == "entrega_confirmada" and not es_admin:
+            continue
+        items.append({"tipo": tipo, "etiqueta": etiqueta, "on": tipo not in apagados})
+    return {"telegram_conectado": tiene_chat, "avisos": items}
+
+
+class MisAvisosIn(BaseModel):
+    apagados: list = []
+
+
+@app.get("/api/equipo/mis_avisos")
+def equipo_mis_avisos(u: dict = Depends(usuario_actual)):
+    if u.get("rol") not in ("admin", "superadmin", "vendedor"):
+        raise HTTPException(403, "Solo para perfiles del equipo.")
+    return _mis_avisos(u)
+
+
+@app.post("/api/equipo/mis_avisos")
+def equipo_guardar_avisos(datos: MisAvisosIn, u: dict = Depends(usuario_actual)):
+    if u.get("rol") not in ("admin", "superadmin", "vendedor"):
+        raise HTTPException(403, "Solo para perfiles del equipo.")
+    validos = {t for t, _ in core.AVISOS_EQUIPO_CATALOGO}
+    off = [t for t in (datos.apagados or []) if t in validos]
+    if u.get("rol") == "admin" or u.get("admin_id"):
+        core.fijar_avisos_admin(u.get("admin_id") or u.get("vendedor_id"), off)
+    else:
+        core.neg_set(0, "avisos_off_superadmin", off)
+    return {"ok": True,
+            "mensaje": "Vas a recibir %d de %d avisos." % (len(validos) - len(off), len(validos))}
+
+
 # ── Grupo de Telegram de cada LOCAL ──────────────────────────────────────────
 # No se puede usar el camino del chat del dueño: ahí se pulsa START en una
 # conversación privada con el bot, y en un grupo eso no existe. Acá el dueño arma

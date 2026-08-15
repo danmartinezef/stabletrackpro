@@ -2572,9 +2572,51 @@ async function vistaSAPagos() {
   await cargar();
 }
 
+// Qué avisos quiere recibir por Telegram el que está logueado (Admin o
+// Superadmin). El Dueño tiene los suyos aparte: son avisos de otro rol.
+function tarjetaMisAvisosHtml() {
+  return `<div class="card">
+      <div class="card-titulo">🔔 Mis avisos de Telegram</div>
+      <div class="card-sub">Marque lo que quiere que le llegue al teléfono.</div>
+      <div id="ma-lista"><div class="cargando">Cargando…</div></div>
+    </div>`;
+}
+
+async function activarMisAvisos() {
+  const slot = document.getElementById("ma-lista");
+  if (!slot) return;
+  let d;
+  try { d = await api("/api/equipo/mis_avisos"); }
+  catch { slot.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; return; }
+  slot.innerHTML =
+    (d.telegram_conectado ? "" :
+      `<div class="card-sub" style="color:#FBBF24">⚠ Todavía no conectó su Telegram:
+        marque lo que quiera, pero no le va a llegar nada hasta que lo conecte.</div>`) +
+    d.avisos.map(a => `
+      <label class="fila" style="cursor:pointer">
+        <span class="fila-izq"><span class="fila-nombre">${esc(a.etiqueta)}</span></span>
+        <input type="checkbox" data-av="${esc(a.tipo)}" ${a.on ? "checked" : ""}>
+      </label>`).join("") +
+    `<button class="btn btn-verde" id="ma-guardar" style="margin-top:8px">Guardar</button>`;
+  document.getElementById("ma-guardar").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    const apagados = [...slot.querySelectorAll("[data-av]")]
+      .filter(c => !c.checked).map(c => c.dataset.av);
+    try {
+      const r = await api("/api/equipo/mis_avisos", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apagados }),
+      });
+      alert(r.mensaje);
+    } catch (err) { mostrarError(err.message); }
+    e.target.disabled = false;
+  });
+}
+
 async function vistaSACuenta() {
   setTitulo("Mi cuenta", "Superadmin");
-  document.getElementById("contenido").innerHTML = formClaveHtml("sc");
+  document.getElementById("contenido").innerHTML = formClaveHtml("sc") + tarjetaMisAvisosHtml();
+  activarMisAvisos();
   document.getElementById("sc-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("sc");
     if (!datos) return;
@@ -2787,7 +2829,8 @@ async function vistaAdminCuenta() {
   setTitulo("Mi cuenta", "Admin");
   const cont = document.getElementById("contenido");
   cont.innerHTML = `<div class="card"><div class="card-titulo">Seguridad</div>${formClaveHtml("ac")}</div>`
-    + tarjetaTelegramHtml();
+    + tarjetaTelegramHtml() + tarjetaMisAvisosHtml();
+  activarMisAvisos();
   activarTarjetaTelegram();
   document.getElementById("ac-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("ac");
