@@ -9495,7 +9495,27 @@ def estado_carrera(carrera):
     #    marcar como finished para no dejar la carrera abierta indefinidamente.
     #    Para hipódromos EN STAKE se usa 30 min (Stake es la fuente primaria).
     if carrera.get("_tvg_hora") and carrera.get("cierre"):
-        espera = (30 if en_stake else 20) if _hay_internet() else _offline_cierre_minutos()
+        _sin_red = not _hay_internet()
+        if _sin_red:
+            # SIN INTERNET: se cierra A LA HORA PAUTADA, ni un minuto después.
+            #
+            # Regla de Danny (16 ago 2026). Sin fuentes no hay forma de saber si la
+            # carrera arrancó, así que esperar "unos minutos por si se retrasa" es
+            # apostar a ciegas: con el plazo viejo de 5 minutos se aceptaban
+            # apuestas durante 5 minutos de carrera posiblemente corriendo.
+            #
+            # Y NO se pisa `cierre` con la hora actual: eso borraba la hora pautada
+            # y la carrera no podía volver a abrirse nunca. Se marca aparte, para
+            # que al volver el internet —si ninguna fuente la da por cerrada— la
+            # carrera REABRA y siga su curso normal.
+            if ahora >= carrera["cierre"]:
+                carrera["_cerrada_sin_red"] = True
+                return "finished"
+            return "open"
+        # CON INTERNET: si estaba cerrada solo por falta de red, se REABRE. Llegar
+        # hasta acá significa que ninguna fuente la dio por cerrada más arriba.
+        carrera.pop("_cerrada_sin_red", None)
+        espera = 30 if en_stake else 20
         if ahora >= carrera["cierre"] + timedelta(minutes=espera):
             _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
             _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
@@ -9506,7 +9526,14 @@ def estado_carrera(carrera):
     # 3. Fallback por tiempo — SOLO para carreras SIN hora de TVG y SIN STAKE (raro).
     #    Buffer de 25 min tras la hora programada para no cerrar carreras que salen tarde.
     if not en_stake:
-        espera_fb = 25 if _hay_internet() else _offline_cierre_minutos()
+        # Mismo criterio: sin red, a la hora pautada y sin pisar el dato.
+        if not _hay_internet():
+            if ahora >= carrera["cierre"]:
+                carrera["_cerrada_sin_red"] = True
+                return "finished"
+            return "open"
+        carrera.pop("_cerrada_sin_red", None)
+        espera_fb = 25
         if ahora >= carrera["cierre"] + timedelta(minutes=espera_fb):
             _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
             _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
