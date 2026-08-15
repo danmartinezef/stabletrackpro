@@ -8396,6 +8396,42 @@ def cartelera_futura(fecha=None):
     return sorted(salida)
 
 
+def pistas_sin_cierre_rapido():
+    """Las pistas de HOY que van a cerrar TARDE, y por qué.
+
+    Una pista cierra rápido si Stake la cubre (señal en el segundo exacto) o si
+    TwinSpires está reportando. Si no la cubre ninguna de las dos, se cierra por
+    el tope de 3 minutos y por TVG — correcto, pero lento, y ahí es donde un
+    apostador alcanza a meter un ticket con la carrera ya arrancada.
+
+    Existe porque eso hoy no se ve en ningún lado: Danny se enteró de que Delta
+    Downs no estaba en Stake por casualidad. Devuelve
+    [{"codigo", "nombre", "carreras"}] ordenado por nombre.
+    """
+    try:
+        ts_fresco = (_time_mod.time() - os.path.getmtime(TS_OFF_PATH)) < 300
+    except Exception:
+        ts_fresco = False
+    if ts_fresco:
+        return []          # TwinSpires cubre a todas: no hay pista lenta
+    salida = []
+    for h in (HIPODROMOS or []):
+        cod = h.get("codigo") or ""
+        if not cod or _stake_cubre(cod):
+            continue
+        # Solo las que todavía tienen carreras por correr: una jornada terminada
+        # ya no le importa a nadie.
+        _abiertas = 0
+        for c in h.get("carreras", []):
+            ci = c.get("cierre")
+            if ci and ci > datetime.now():
+                _abiertas += 1
+        if _abiertas:
+            salida.append({"codigo": cod, "nombre": h.get("nombre") or cod,
+                           "carreras": _abiertas})
+    return sorted(salida, key=lambda x: x["nombre"])
+
+
 def _stake_userscript_vivo(tolerancia=300) -> bool:
     """True si el userscript del navegador dio señales hace poco. Es el latido que
     manda en CADA POST, haya o no una carrera cerrando en ese momento."""
