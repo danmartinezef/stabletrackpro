@@ -15812,8 +15812,8 @@ class DueñoApp:
                                       fg=T["texto"], activebackground=T["suave"], relief="flat",
                                       bd=0, padx=8, cursor="hand2", command=self._ver_notificaciones)
         self._btn_campana.pack(side="right", padx=(0, 8))
-        _ToolTip(self._btn_campana, "Alertas: hipódromos que alcanzaron su tope, "
-                 "cajeros activos sin ventas, o fuente de datos sin conexión")
+        _ToolTip(self._btn_campana, "Alertas: hipódromos que alcanzaron su tope "
+                 "o cajeros activos sin ventas")
         # (El botón «Cerrar sesión» vive SOLO en el pie del sidebar, bajo el nombre del
         #  negocio. Se quitó el duplicado que estaba aquí en la barra superior.)
 
@@ -18439,8 +18439,10 @@ class DueñoApp:
             if activo and login not in con_ventas:
                 nombre = dd.get("nombre", login) if isinstance(dd, dict) else login
                 avisos.append(("info", f"⚪ {nombre} [{login}] está activo pero sin ventas hoy."))
-        if not HIPODROMOS:
-            avisos.append(("warn", "🟠 No hay carreras cargadas (la fuente de datos está sin conexión)."))
+        # NO se avisa de fuentes caídas. Regla de Danny (16 ago 2026): el dueño no
+        # recibe eso nunca — ni por Telegram, ni en el móvil, ni acá. No es su
+        # problema y no puede hacer nada; lo único que consigue es asustarlo y que
+        # llame. Las caídas van al grupo TÉCNICO y a los Admin, que sí actúan.
         return avisos
 
     def _actualizar_campana(self):
