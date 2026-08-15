@@ -18226,9 +18226,12 @@ class DueñoApp:
                 ("💵", "Ver cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
                 ("👥", "Cajeros", lambda l=loc["id"]: self._ir_a("cajeros", l)),
                 ("🔑", "Código", lambda l=loc["id"]: self._ver_codigo_local(l)),
-                # Grupo de Telegram propio del local: cierres de caja con la cifra,
-                # aperturas de turno y avisos de carreras, solo de ESTE local.
-                ("📱", "Telegram", lambda l=loc["id"]: self._conectar_telegram_local(l)),
+                # (Se quitó "📱 Telegram" del local. Decisión de Danny (16 ago 2026):
+                #  el Telegram es SOLO del Dueño y recibe todo junto de todos sus
+                #  locales; por eso los avisos de caja llevan el nombre del local y
+                #  del cajero. Pedirle a un cliente que cree grupos, meta el bot y
+                #  escriba un código era demasiado, y el código `STLOCAL<n>` era
+                #  adivinable: escribiendo el de otro local se recibían sus avisos.)
                 ("🏇", "Hipódromos", self._ventana_hipodromos_permitidos),
                 ("📋", "Historial", self._ver_historial),
                 ("🏁", "Cerrar carrera", self._ventana_cerrar_carrera),

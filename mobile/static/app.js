@@ -1137,14 +1137,10 @@ async function cargarLocalesDueno() {
       </div>
       <span class="chip chip-azul">EDITAR</span>
     </div>
-    <button class="btn btn-secundario" data-tglid="${l.id}" style="margin:-2px 0 10px">📱 Grupo de Telegram de este local</button>`).join("");
+`).join("");
   slot.querySelectorAll(".fila[data-lid]").forEach(f => {
     const l = locales.find(x => x.id === Number(f.dataset.lid));
     f.addEventListener("click", () => abrirEditarLocalDueno(l));
-  });
-  slot.querySelectorAll("[data-tglid]").forEach(b => {
-    const l = locales.find(x => x.id === Number(b.dataset.tglid));
-    b.addEventListener("click", () => abrirTelegramLocal(l));
   });
 }
 
