@@ -3162,13 +3162,36 @@ def listar_solicitudes(estado="pendiente"):
 
 
 def resolver_solicitud(sid, estado="resuelta"):
-    """Marca una solicitud como resuelta/rechazada."""
+    """Marca una solicitud como resuelta/rechazada, y le avisa a quien la pidió.
+
+    El aviso faltaba: el dueño pedía eliminar un ticket o restablecer una clave y
+    se quedaba esperando sin saber si alguien la había atendido.
+    """
     _init_solicitudes_tabla()
+    _cid, _tipo = None, ""
+    try:
+        for _s in listar_solicitudes(None):
+            if _s.get("id") == sid:
+                _cid, _tipo = _s.get("cliente_id"), (_s.get("tipo") or "")
+                break
+    except Exception:
+        pass
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE solicitudes SET estado=?, resuelto_fecha=? WHERE id=?",
                      (estado, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), sid))
         conn.commit(); conn.close()
+        # El pago reportado avisa por su cuenta (con el monto y la deuda nueva), asi
+        # que no se duplica aca.
+        if _cid and _tipo != "pago_reportado":
+            _texto = {"eliminar_ticket": "tu solicitud de eliminar un ticket",
+                      "reset_clave": "tu solicitud de restablecer la contraseña",
+                      }.get(_tipo, "tu solicitud")
+            notificar_evento_async(
+                "solicitud_resuelta",
+                ("✅ Resolvieron " + _texto) if estado == "resuelta"
+                else ("⚠ No aprobaron " + _texto),
+                _cid, "")
         return True
     except Exception:
         return False
@@ -3191,7 +3214,28 @@ ALERTAS_CATALOGO = [
     # "fuentes_caidas" (caída de TVG/daemon) se quitó de aquí: el aviso de caída de
     # fuentes va SOLO al superadmin (ver _chequear_caidas_fuentes/_equipo_tg_push),
     # nunca a un cliente — mostrarlo como opción acá contradecía esa regla.
+    #
+    # ── Lo que pasa en la PISTA ────────────────────────────────────────────────
+    # Solo le llega al Dueño y al grupo de cada local. A los demás perfiles no:
+    # que un hipódromo suspenda una carrera no es responsabilidad de ellos.
+    ("carrera_suspendida",  "⛔ Carreras suspendidas",             False, "", 0),
+    ("caballo_retirado",    "🚫 Caballo retirado con apuestas abiertas", False, "", 0),
+    ("carrera_demorada",    "🕒 Carreras muy retrasadas",          False, "", 0),
+    # ── Respuestas a lo que TÚ pediste ─────────────────────────────────────────
+    # Sin esto, el dueño reportaba un pago o pedía eliminar un ticket y nunca se
+    # enteraba de en qué quedó.
+    ("pago_confirmado",     "✅ Confirmaron un pago que reporté",  False, "", 0),
+    ("solicitud_resuelta",  "✅ Resolvieron una solicitud mía",    False, "", 0),
 ]
+
+
+# Estas vienen ENCENDIDAS de fábrica. Las demás (ticket grande, volumen, deuda
+# alta) son umbrales que cada dueño calibra, así que arrancan apagadas. Pero que
+# le suspendan una carrera donde tiene tickets vendidos, o que le confirmen un
+# pago, no es algo que haya que ir a activar: es lo mínimo que tiene que saber.
+_ALERTAS_POR_DEFECTO_ON = {"carrera_suspendida", "caballo_retirado",
+                           "carrera_demorada", "pago_confirmado",
+                           "solicitud_resuelta"}
 
 
 def alertas_config(cliente_id) -> dict:
@@ -3200,9 +3244,24 @@ def alertas_config(cliente_id) -> dict:
     out = {}
     for tipo, _lbl, _tu, _ul, umbral_def in ALERTAS_CATALOGO:
         g = guardado.get(tipo, {}) if isinstance(guardado, dict) else {}
-        out[tipo] = {"on": bool(g.get("on", False)),
+        out[tipo] = {"on": bool(g.get("on", tipo in _ALERTAS_POR_DEFECTO_ON)),
                      "umbral": float(g.get("umbral", umbral_def) or umbral_def)}
     return out
+
+
+def _dueno_quiere(cliente_id, evento) -> bool:
+    """Si el dueño pidió recibir ESTE tipo de aviso.
+
+    Solo se consulta para los eventos que están en el catálogo de Configuración;
+    los que no están (una solicitud de eliminación, por ejemplo) se mandan siempre,
+    porque no son opcionales.
+    """
+    if evento not in {t for t, *_ in ALERTAS_CATALOGO}:
+        return True
+    try:
+        return bool(alertas_config(cliente_id).get(evento, {}).get("on"))
+    except Exception:
+        return True
 
 
 def _init_alertas_tabla():
@@ -4395,12 +4454,13 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None):
     else:
         cola = "Quedaron tablas: no debe nada."
 
-    # Si lo que llegó NO fue lo que él dijo, el dueño tiene que enterarse — para
-    # él la cuenta quedaba de otra manera.
-    if dif:
-        notificar_evento_async(
-            "pago_confirmado_distinto", "⚠ EL PAGO CONFIRMADO NO COINCIDE",
-            rep["cliente_id"], f"{cabeza} {cola}")
+    # AVISARLE AL DUEÑO. Antes solo se le avisaba si las cifras no coincidían, o
+    # sea que en el caso normal reportaba su pago y nunca se enteraba de que se lo
+    # habían confirmado ni de cómo le quedó la deuda.
+    notificar_evento_async(
+        "pago_confirmado",
+        ("✅ Confirmaron tu pago" if not dif else "⚠ EL PAGO CONFIRMADO NO COINCIDE"),
+        rep["cliente_id"], f"{cabeza} {cola}")
     return True, f"{cabeza} {cola}"
 
 
@@ -7310,6 +7370,10 @@ RUTEO_NOTIFICACIONES = {
     # quien lo confirma y a quien le entra la plata.
     "pago_reportado":      ("encargado",),
     "pago_rechazado":      ("dueno",),      # al dueño: el creia que ya pago
+    # Respuestas a lo que el dueño pidio. Sin estos, reportaba un pago o pedia
+    # eliminar un ticket y se quedaba sin saber en que quedo.
+    "pago_confirmado":     ("dueno",),
+    "solicitud_resuelta":  ("dueno",),
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
     # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente
@@ -7333,6 +7397,7 @@ RUTEO_NOTIFICACIONES = {
     "carrera_suspendida":  ("dueno",),
     "hipodromo_suspendido": ("dueno",),
     "carrera_demorada":    ("dueno",),
+    "caballo_retirado":    ("dueno",),   # con apuestas abiertas en su local
     "sistema":             ("avisos",),
 }
 
@@ -7422,6 +7487,9 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
 
     if "dueno" in destinos and cliente_id:
         # SIN respaldo al chat del equipo: la operación del cliente es del cliente.
+        # Y solo si él pidió recibir este tipo de aviso (Configuración → Alertas).
+        if not _dueno_quiere(cliente_id, evento):
+            return
         chat = neg_get(cliente_id, "alertas_tg_chat_id", None)
         if chat:
             _tg_enviar(chat, "🔔 " + cuerpo)
