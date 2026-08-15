@@ -2756,7 +2756,10 @@ def _resultado_pick(ticket):
         res = car.get("_resultado") if car else None
         if not res:
             return None, False   # falta una pata → aún pendiente
-        ganador = next((d for d in res if d["pos"] == 1), None)
+        # DEAD HEAT: puede haber MÁS DE UN ganador. Antes se tomaba solo el primero
+        # de la lista con posición 1, así que si dos caballos empataban, el que
+        # apostó al otro perdía su ticket habiendo ganado. Se le pagaba de menos.
+        ganadores = {str(d["num"]) for d in res if d.get("pos") == 1}
         # La pata gana si el ganador está ENTRE los caballos elegidos (uno o varios).
         elegidos = leg.get("caballos_num")
         if not elegidos:
@@ -2779,7 +2782,8 @@ def _resultado_pick(ticket):
                 _fav = car.get("_favorito_num")
                 if _fav:
                     elegidos = elegidos | {str(_fav)}
-        if not ganador or str(ganador["num"]) not in elegidos:
+        # Gana la pata si CUALQUIERA de los ganadores está entre sus elegidos.
+        if not ganadores or not (ganadores & elegidos):
             gano_todas = False
     if not gano_todas:
         return 0, True
