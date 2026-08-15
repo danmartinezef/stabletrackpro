@@ -60,18 +60,34 @@ def _marcar_orquestador_hoy():
         pass
 
 def _hay_datos_hoy():
-    """Verifica que la DB tenga carreras para hoy."""
+    """Si el día se puede dar por CARGADO.
+
+    ANTES bastaba UNA carrera (`COUNT(*) > 0`), y eso rompía el día entero: a las
+    5 de la mañana las únicas carreras publicadas son las de Australia y Corea —su
+    jornada de día cae en nuestra madrugada—, así que el orquestador cargaba esas
+    diez pistas, marcaba el día como listo y NUNCA volvía a cargar la cartelera de
+    Estados Unidos cuando se publicaba horas después.
+
+    La condición ahora es del NEGOCIO, no del reloj ni de un total: que ya haya
+    carreras de pistas de Estados Unidos o Canadá, que es lo que se vende acá. Una
+    cartelera con solo pistas de madrugada no es la jornada del día.
+
+    Probé antes con "cuando el total deje de crecer" y NO sirve: a las 5:15 las
+    mismas 46 carreras australianas están estables y lo daría por completo.
+    """
     from datetime import date
     import sqlite3
     try:
         from config import DB_NAME
         conn = sqlite3.connect(DB_NAME)
         n = conn.execute(
-            "SELECT COUNT(*) FROM carreras WHERE fecha=?",
+            """SELECT COUNT(*) FROM carreras c
+                 JOIN hipodromos h ON h.id = c.id_hipodromo
+                WHERE c.fecha = ? AND UPPER(COALESCE(h.pais,'')) IN ('USA','CA')""",
             (date.today().isoformat(),)
         ).fetchone()[0]
         conn.close()
-        return n > 0
+        return int(n) > 0
     except Exception:
         return False
 
