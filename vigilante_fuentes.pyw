@@ -49,6 +49,15 @@ FUENTES = [
      "silencio": 0,
      "script": os.path.join(SCRAP, "stabletrack_scraper", "daemon_resultados.py"),
      "usa_chrome": False},
+    # El servidor movil no estaba vigilado por nadie: si se caia, se quedaba
+    # caido hasta que alguien lo notara — y quien lo nota es el dueño cuando
+    # abre el telefono y no funciona. Se vigila por PROCESO: no escribe ningun
+    # archivo con cada vuelta.
+    {"nombre": "Servidor movil",
+     "archivo": None,
+     "silencio": 0,
+     "script": os.path.join(_DIR, "mobile", "server.py"),
+     "usa_chrome": False},
 ]
 
 INTERVALO = 60           # cada cuánto se revisa

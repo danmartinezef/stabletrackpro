@@ -3397,11 +3397,22 @@ if __name__ == "__main__":
     print(f"  Desde el celular:  http://{ip_local}:8100   (misma red WiFi)")
     threading.Thread(target=_anunciar_mdns, args=(ip_local,), daemon=True).start()
     print("=" * 60)
-    # `reload=True`: al guardar un cambio en el código, el servidor se reinicia
-    # solo. Sin esto había que acordarse de cerrarlo y volver a abrirlo a mano, y
-    # mientras tanto el teléfono pedía rutas que el proceso viejo no conocía y
-    # respondía "Not Found" — parecía un error del programa y no lo era.
+    # RECARGA AUTOMÁTICA: APAGADA salvo que se pida a propósito.
+    #
+    # Estaba prendida siempre, y eso reinicia el servidor cada vez que alguien
+    # guarda un archivo del proyecto. Mientras se reinicia, el teléfono queda sin
+    # servicio unos segundos y responde "Not Found" — que es como Danny lo vio:
+    # "el servidor móvil a cada rato está caído". No estaba fallando, lo estaba
+    # tumbando cada edición del código.
+    #
+    # Además levanta DOS procesos (vigilante + servidor) en vez de uno, y en algo
+    # de lo que dependen las cajas eso no se justifica.
+    #
+    # Para desarrollar:  set STABLETRACK_RELOAD=1  antes de arrancarlo.
+    _recargar = (os.environ.get("STABLETRACK_RELOAD") or "").strip() in ("1", "true", "si")
+    if _recargar:
+        print("  (recarga automática ACTIVA — solo para desarrollo)")
     # Se pasa la app por ruta ("server:app") porque recargar exige poder volver a
     # importar el módulo; con el objeto ya construido uvicorn no puede.
-    uvicorn.run("server:app", host="0.0.0.0", port=8100, reload=True,
+    uvicorn.run("server:app", host="0.0.0.0", port=8100, reload=_recargar,
                 reload_dirs=[os.path.dirname(os.path.abspath(__file__))])
