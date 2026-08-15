@@ -21504,8 +21504,10 @@ class SuperAdminApp:
             ("👥", "Clientes", str(n_cli), f"{n_act} activos", "#3B82F6", None),
             ("🎫", "Tickets", str(n_tk), per, "#8B5CF6", None),
             ("💵", "Apostado", formato_monto(apostado), per, "#F59E0B", None),
+            # No dice "% fijo": cada cliente tiene el suyo y un local puede tener
+            # otro distinto, así que un solo número acá era mentira.
             ("🤝", "Tu comisión", formato_monto(comision),
-             f"{pct_stabletrack():.2f}% fijo de lo apostado", "#10B981", None),
+             "según el % de cada cliente", "#10B981", None),
             ("⚠", "Deuda de clientes", formato_monto(deuda), "por cobrar · ver pagos",
              ("#EF4444" if deuda > 0 else "#64748B"), self._ventana_pagos),
             ("💸", "Por pagar", formato_monto(_por_liquidar), _sub_liq,
