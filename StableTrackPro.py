@@ -27873,7 +27873,7 @@ def _pantalla_login(root: tk.Tk):
                 _c = next((c for c in listar_clientes()
                            if str(c.get("usuario", "")).upper() == u.upper()), None)
                 if _c:
-                    _quien = "%s (%s)" % (_c.get("nombre_negocio") or u, u)
+                    _quien = "%s · usuario %s" % (_c.get("nombre_negocio") or u, u)
                 else:
                     # Puede ser un CAJERO: se busca en qué local trabaja.
                     for _cl in listar_clientes():
@@ -27883,14 +27883,14 @@ def _pantalla_login(root: tk.Tk):
                             # CAJ001 hay en todos los locales de todos los
                             # clientes: lo que de verdad lo identifica es su N° de
                             # ID (el de los tickets) y el usuario con el que entra.
-                            # El usuario solo se repite si es DISTINTO del login
-                            # de la caja; si no, decía "caja CAJ001 · usuario
-                            # CAJ001", que no agrega nada.
-                            _ul = (_cj.get("usuario_login") or "").strip()
-                            _quien = "cajero %s · caja %s · N° ID %04d%s" % (
-                                _cj.get("nombre") or u, u,
-                                int(_cj.get("caja_num") or 0),
-                                (" · usuario %s" % _ul) if _ul and _ul.upper() != u.upper() else "")
+                            # El USUARIO va SIEMPRE, aunque coincida con el login
+                            # de la caja. Lo quité una vez por parecer repetido y
+                            # es justo el dato con el que se lo identifica: sin él
+                            # no se sabe con qué entra.
+                            _ul = (_cj.get("usuario_login") or "").strip() or u
+                            _quien = "cajero %s · usuario %s · caja %s · N° ID %04d" % (
+                                _cj.get("nombre") or u, _ul, u,
+                                int(_cj.get("caja_num") or 0))
                             _lo = next((l for l in listar_locales(_cl["id"])
                                         if l["id"] == _cj.get("local_id")), None)
                             _local = " · local %s de %s" % (
