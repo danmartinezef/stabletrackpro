@@ -71,3 +71,14 @@ respaldos/
 
 # Clave con la que el servidor movil firma las sesiones: es un secreto.
 clave_movil.txt
+
+# Estado que dejan las fuentes mientras corren (igual que los de arriba).
+stake_pistas.json
+twinspires_campos.json
+
+# Archivos de trabajo de auditorias y depuracion. Se acumulaban de a veinte en
+# la raiz del proyecto: son borradores, no codigo.
+_*.py
+_*.txt
+_indice_*.txt
+*.bak
