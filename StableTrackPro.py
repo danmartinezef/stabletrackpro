@@ -9651,7 +9651,7 @@ def _iniciar_receptor_stake():
     class _H(BaseHTTPRequestHandler):
         def _cors(self):
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-ST-Llave")
             # Private Network Access (Chrome/Chromium): una página en un origen
             # PÚBLICO (https://stake.com) que llama a un destino PRIVADO/loopback
             # (http://127.0.0.1:8080) necesita este header además del CORS normal,
@@ -9663,6 +9663,11 @@ def _iniciar_receptor_stake():
             self.send_header("Access-Control-Allow-Private-Network", "true")
 
         def do_POST(self):
+            # Con el receptor abierto, cada POST tiene que traer la llave. Sin
+            # esto, cualquiera que sepa la dirección cierra carreras ajenas.
+            if _abierto and self.headers.get("X-ST-Llave", "") != _llave:
+                self.send_response(403); self._cors(); self.end_headers()
+                return
             try:
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 d = json.loads(self.rfile.read(n).decode("utf-8", "replace"))
@@ -9727,6 +9732,22 @@ def _iniciar_receptor_stake():
     class _HTTPServer6(HTTPServer):
         address_family = socket.AF_INET6
 
+    # ── Escuchar desde OTRA máquina (para el día del VPS) ────────────────────
+    # Hoy el receptor solo oye en localhost, así que el navegador con el
+    # userscript tiene que estar en la misma máquina que el programa. Con el VPS
+    # eso deja de ser cierto.
+    #
+    # Abrirlo sin más NO es opción: quien conozca la dirección podría mandar
+    # "carrera cerrada" falsos y cerrar carreras ajenas, que es dinero. Por eso
+    # la llave es OBLIGATORIA para abrirlo: sin llave se queda en localhost por
+    # mucho que se active la casilla.
+    _abierto = bool(neg_get(0, "stake_receptor_abierto", False))
+    _llave = str(neg_get(0, "stake_receptor_llave", "") or "").strip()
+    if _abierto and not _llave:
+        print("[STAKE] receptor abierto pedido SIN llave: se queda en localhost.",
+              flush=True)
+        _abierto = False
+
     def _run(host, cls):
         try:
             cls((host, _STAKE_PUERTO), _H).serve_forever()
@@ -9738,6 +9759,11 @@ def _iniciar_receptor_stake():
     # IPv4 (127.0.0.1) e IPv6 (::1): cubrir cualquier resolución de 'localhost'.
     threading.Thread(target=_run, args=("127.0.0.1", HTTPServer), daemon=True).start()
     threading.Thread(target=_run, args=("::1", _HTTPServer6), daemon=True).start()
+    if _abierto:
+        # Se suma a las de localhost, no las reemplaza: si el navegador está en la
+        # misma máquina sigue funcionando igual que siempre.
+        threading.Thread(target=_run, args=("0.0.0.0", HTTPServer), daemon=True).start()
+        print("[STAKE] receptor abierto a la red, con llave.", flush=True)
 
 
 # Avisos ya mandados, para no repetir el mismo cada vez que se repinta la pantalla
