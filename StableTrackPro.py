@@ -14999,14 +14999,18 @@ class DataManagerMixin:
         # esperar al cierre. Es la misma cuenta que hacen el dueño y el superadmin
         # (totales_historial), para que los tres den lo mismo sobre los mismos
         # tickets.
-        if not filtrados:
-            info = "Sin resultados para los filtros aplicados."
-        else:
-            _l = lineas_resumen(filas_resumen(filtrados, self._estado_ticket_display))
-            info = (_l[0] + f"   ·   (de {len(self.tickets)} en total)"
-                    + "\n" + _l[1])
         try:
-            self._lbl_hist_info.configure(text=info)
+            if not filtrados:
+                for _w in self._marco_hist_info.winfo_children():
+                    _w.destroy()
+                self._lbl_hist_info.configure(
+                    text="Sin resultados para los filtros aplicados.")
+            else:
+                pintar_resumen(self._marco_hist_info,
+                               filas_resumen(filtrados, self._estado_ticket_display),
+                               self.T)
+                self._lbl_hist_info.configure(
+                    text="de %d tickets en total" % len(self.tickets))
         except tk.TclError:
             pass
 
@@ -20611,10 +20615,17 @@ class DueñoApp:
         # vista y es la tabla la que cede espacio, no el resumen. Al revés, en una
         # pantalla chica desaparece justo el total que hay que mirar.
         resumen_frame.pack(side="bottom", fill="x", padx=12, pady=(4, 6))
+        # Mismo diseño que el historial del cajero: fichas de color, no texto
+        # plano. `pintar_resumen` es la misma función para los tres perfiles.
+        self._marco_resumen_hist = tk.Frame(resumen_frame, bg="#EFF6FF")
+        self._marco_resumen_hist.pack(anchor="w", fill="x", padx=10, pady=(6, 2))
         self._lbl_resumen_hist = tk.Label(resumen_frame, text="", bg="#EFF6FF",
-                                           fg=COLOR_AZUL, font=self.f_normal_bold,
+                                           fg=COLOR_AZUL, font=("Segoe UI", 9),
                                            anchor="w", justify="left")
-        self._lbl_resumen_hist.pack(anchor="w", fill="x", padx=10, pady=7)
+        self._lbl_resumen_hist.pack(anchor="w", fill="x", padx=10, pady=(0, 6))
+        # El resumen se pinta sobre fondo CLARO acá: se le pasan sus colores.
+        self._T_resumen = {"panel": "#EFF6FF", "suave": "#DBEAFE",
+                           "texto": "#1E293B", "texto_sec": "#64748B"}
 
         # Igual que en el historial del cajero: el resumen es largo y en una sola
         # línea se salía de la ventana, quedando cortado por la derecha. Con el
@@ -20835,11 +20846,12 @@ class DueñoApp:
             # todavía tiene que salir de la caja.
             _r = resumen_historial(filas_resumen(filtrados, self._estado_ticket_display))
             _l = lineas_resumen(filas_resumen(filtrados, self._estado_ticket_display))
+            _fr = filas_resumen(filtrados, self._estado_ticket_display)
+            _r = resumen_historial(_fr)
+            pintar_resumen(self._marco_resumen_hist, _fr, self._T_resumen)
             self._lbl_resumen_hist.configure(
-                text=(_l[0]
-                      + f"   ·   Utilidad: "
-                        f"{formato_monto(_r['apostado'] - _r['pagado'] - _r['devuelto'])}"
-                      + "\n" + _l[1]))
+                text="Utilidad: %s"
+                     % formato_monto(_r["apostado"] - _r["pagado"] - _r["devuelto"]))
             return filtrados
 
         def _exportar_historial_pdf():
@@ -27588,6 +27600,93 @@ def resumen_historial(filas):
     }
 
 
+# Cada estado con su color. El resumen del pie era texto plano: catorce valores
+# en fila, todos iguales, sin forma de distinguir de un vistazo lo que ya se pagó
+# de lo que falta pagar. El color hace ese trabajo antes de leer.
+COLOR_ESTADO_RESUMEN = {
+    "COBRADO":        "#EF4444",   # salió plata de la caja
+    "PENDIENTE":      "#F59E0B",   # ganó y todavía no cobra: va a salir
+    "POR REEMBOLSAR": "#F59E0B",   # también va a salir
+    "REEMBOLSADO":    "#94A3B8",   # ni ganancia ni pérdida
+    "NO RECLAMADO":   "#10B981",   # el pasivo se volvió ingreso
+    "PERDEDOR":       "#10B981",   # entró plata
+    "ABIERTO":        "#60A5FA",   # todavía no se sabe
+    "ANULADO":        "#64748B",
+}
+
+
+def datos_resumen(filas):
+    """El resumen ya masticado para pintarlo: la cuenta y TODOS los estados.
+
+    Devuelve (cuenta, estados) donde `cuenta` son los pasos de la operación en
+    orden —lo que entra, lo que sale, y lo que debe quedar en caja— y `estados`
+    es la lista COMPLETA, incluidos los que están en cero: que un estado esté
+    vacío también es información, y esconderlo obliga a preguntarse si falta.
+    """
+    r = resumen_historial(filas)
+    cuenta = [("Apostado", formato_monto(r["apostado"]), "#10B981"),
+              ("Pagado", "− " + formato_monto(r["pagado"]), "#EF4444"),
+              ("Reembolsado", "− " + formato_monto(r["devuelto"]), "#94A3B8"),
+              ("EN CAJA", fmt_movimiento(r["en_caja"]),
+               "#10B981" if r["en_caja"] >= 0 else "#EF4444")]
+    if r["por_pagar"]:
+        cuenta.insert(3, ("⚠ Falta pagar", formato_monto(r["por_pagar"]), "#F59E0B"))
+    if r["por_devolver"]:
+        cuenta.insert(3, ("⚠ Falta reembolsar", formato_monto(r["por_devolver"]), "#F59E0B"))
+    estados = []
+    _vistos = set()
+    for est in list(ESTADOS_RESUMEN) + sorted(r["por_estado"]):
+        if est in _vistos:
+            continue
+        _vistos.add(est)
+        d = r["por_estado"].get(est) or {"n": 0, "monto": 0.0}
+        estados.append((est, d["n"], formato_monto(d["monto"]),
+                        COLOR_ESTADO_RESUMEN.get(est, "#94A3B8")))
+    return cuenta, estados, r
+
+
+def pintar_resumen(marco, filas, T):
+    """Dibuja el resumen del pie: la cuenta arriba, los estados abajo en fichas.
+
+    Recibe un marco vacío y lo llena. Lo usan los historiales de los tres
+    perfiles, así que los tres se ven —y suman— igual.
+    """
+    for w in marco.winfo_children():
+        w.destroy()
+    cuenta, estados, r = datos_resumen(filas)
+
+    fila1 = tk.Frame(marco, bg=T["panel"]); fila1.pack(fill="x", pady=(2, 0))
+    tk.Label(fila1, text="%d tickets" % r["n"], bg=T["panel"], fg=T["texto_sec"],
+             font=("Segoe UI", 9)).pack(side="left", padx=(0, 14))
+    for i, (etq, val, col) in enumerate(cuenta):
+        if i == len(cuenta) - 1:
+            tk.Label(fila1, text="=", bg=T["panel"], fg=T["texto_sec"],
+                     font=("Segoe UI", 10)).pack(side="left", padx=(6, 8))
+        celda = tk.Frame(fila1, bg=T["panel"]); celda.pack(side="left", padx=(0, 16))
+        tk.Label(celda, text=etq.upper(), bg=T["panel"], fg=T["texto_sec"],
+                 font=("Segoe UI", 7)).pack(anchor="w")
+        _ultimo = (i == len(cuenta) - 1)
+        tk.Label(celda, text=val, bg=T["panel"], fg=col,
+                 font=("Segoe UI", 11 if _ultimo else 10, "bold")).pack(anchor="w")
+
+    # Los estados, TODOS, cada uno como una ficha con su color. Los que están en
+    # cero se atenúan en vez de esconderse: siguen diciendo algo.
+    fila2 = tk.Frame(marco, bg=T["panel"]); fila2.pack(fill="x", pady=(4, 2))
+    for est, n, monto, col in estados:
+        vacio = (n == 0)
+        chip = tk.Frame(fila2, bg=T["suave"], padx=7, pady=2)
+        chip.pack(side="left", padx=(0, 5))
+        tk.Frame(chip, bg=(T["suave"] if vacio else col), width=3, height=22
+                 ).pack(side="left", fill="y", padx=(0, 6))
+        txt = tk.Frame(chip, bg=T["suave"]); txt.pack(side="left")
+        tk.Label(txt, text=est.capitalize(), bg=T["suave"],
+                 fg=(T["texto_sec"] if vacio else T["texto"]),
+                 font=("Segoe UI", 7)).pack(anchor="w")
+        tk.Label(txt, text="%d · %s" % (n, monto), bg=T["suave"],
+                 fg=(T["texto_sec"] if vacio else col),
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+
+
 def lineas_resumen(filas):
     """El resumen del pie de los historiales, en dos renglones.
 
@@ -27621,16 +27720,15 @@ def lineas_resumen(filas):
     # aparezcan y no estén en la lista (para no perder una categoría nueva).
     def _fmt(est, d):
         return "%s %d (%s)" % (est.capitalize(), d["n"], formato_monto(d["monto"]))
+    # TODOS los estados, también los que están en cero: en el papel no hay color
+    # que los distinga, y que un estado esté vacío también es información.
     abajo = []
-    for est in ESTADOS_RESUMEN:
-        d = r["por_estado"].get(est)
-        if d and d["n"]:
-            abajo.append(_fmt(est, d))
-    for est in sorted(r["por_estado"]):
-        if est not in ESTADOS_RESUMEN and r["por_estado"][est]["n"]:
-            abajo.append(_fmt(est, r["por_estado"][est]))
-    if not abajo:
-        abajo = ["sin tickets en estos filtros"]
+    _vistos = set()
+    for est in list(ESTADOS_RESUMEN) + sorted(r["por_estado"]):
+        if est in _vistos:
+            continue
+        _vistos.add(est)
+        abajo.append(_fmt(est, r["por_estado"].get(est) or {"n": 0, "monto": 0.0}))
     if pend:
         abajo = pend + abajo
     return ["      ".join(arriba), "      ".join(abajo)]
