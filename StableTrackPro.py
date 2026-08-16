@@ -21408,7 +21408,10 @@ class SuperAdminApp:
             self.root.minsize(1100, 680)
         except Exception:
             pass
-        self.periodo = "hoy"
+        # Fijo: la pantalla principal no filtra por fecha. Lo acumulado del
+        # período de facturación es lo que hay que ver, y el historial de pagos es
+        # el que permite mirar hacia atrás.
+        self.periodo = "total"
         self.f_tit  = tkfont.Font(family="Segoe UI", size=15, weight="bold")
         self.f_sub  = tkfont.Font(family="Segoe UI", size=11, weight="bold")
         self.f_norm = tkfont.Font(family="Segoe UI", size=10)
@@ -21541,10 +21544,13 @@ class SuperAdminApp:
         barra = tk.Frame(self.root, bg="#1E293B"); barra.pack(fill="x")
         tk.Label(barra, text="Período:", bg="#1E293B", fg="#CBD5E1",
                  font=self.f_norm).pack(side="left", padx=(16, 6), pady=8)
-        for txt, key in [("HOY","hoy"),("AYER","ayer"),("SEMANA","semana"),("MES","mes"),("TOTAL","total")]:
-            RoundedButton(barra, text=txt, bg=COLOR_AZUL, fg="white", app_bg="#1E293B",
-                      padx=12, pady=4, cursor="hand2",
-                      command=lambda k=key: self._set_periodo(k)).pack(side="left", padx=3)
+        # SIN botones de período acá. Danny: la pantalla principal muestra siempre
+        # el PERÍODO DE FACTURACIÓN en curso —lo que se lleva acumulado hasta que
+        # paguen— y se reinicia cuando pagan. Mirar por fechas es del historial de
+        # pagos, que es donde tiene sentido: ahí se ve todo lo que ya entró.
+        # Con los botones acá no se sabía si la cifra era del día o la deuda real.
+        tk.Label(barra, text="período de facturación en curso", bg="#1E293B",
+                 fg="#94A3B8", font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
         self.lbl_tot = tk.Label(barra, text="", bg="#1E293B", fg="#4ADE80",
                                 font=self.f_sub); self.lbl_tot.pack(side="right", padx=16)
 
@@ -21806,46 +21812,22 @@ class SuperAdminApp:
             _pend_conf = 0
         _sub_liq = (f"⏳ {_pend_conf} pago(s) por confirmar" if _pend_conf
                     else "confirmar · ver pagos")
+        # CUATRO cuadros y nada más. Danny: "solo necesito que salga el total de
+        # clientes, el total de tickets, el total apostado y el total de deuda, y
+        # ya". Las divisiones internas entre Superadmin y Admin se llevan aparte,
+        # fuera del programa, asi que aca no se muestran.
+        #
+        # El Admin ve exactamente lo mismo pero SOLO de sus clientes: ni los de
+        # otro Admin ni los directos del Superadmin.
         cards = [
-            ("👥", "Clientes", str(n_cli), f"{n_act} activos", "#3B82F6", None),
-            ("🎫", "Tickets", str(n_tk), per, "#8B5CF6", None),
-            ("💵", "Apostado", formato_monto(apostado), per, "#F59E0B", None),
-            # No dice "% fijo": cada cliente tiene el suyo y un local puede tener
-            # otro distinto, así que un solo número acá era mentira.
-            ("🤝", "Tu comisión", formato_monto(comision),
-             "según el % de cada cliente", "#10B981", None),
-            # Dos deudas DISTINTAS, y antes salían sumadas en una sola tarjeta:
-            #   · lo que deben MIS clientes directos → me lo pagan a mí.
-            #   · lo que deben los Admin de SUS clientes → ellos cobran y me
-            #     entregan mi parte.
-            # Mezclarlas escondía a quién hay que ir a cobrarle.
-            # Títulos CORTOS: los largos salían cortados ("DEUDA DE MIS CLIENT…") y
-            # así no se entendía de quién era cada cifra. El subtítulo explica.
-            ("⚠", "MIS CLIENTES", formato_monto(_deuda_directos),
-             ("los que llevo yo" if not self.es_admin else "los de mi cartera"),
-             ("#EF4444" if _deuda_directos > 0 else "#64748B"), self._ventana_pagos),
-        ] + ([
-            ("🛡", "LOS ADMIN", formato_monto(_deuda_admins),
-             "de lo que cobran a los suyos",
-             ("#F59E0B" if _deuda_admins > 0 else "#64748B"), self._gestionar_vendedores),
-            ("Σ", "DEUDA TOTAL", formato_monto(_deuda_directos + _deuda_admins),
-             "todo lo que me deben",
-             ("#F87171" if (_deuda_directos + _deuda_admins) > 0 else "#64748B"),
-             self._ventana_pagos),
-            # Lo que el negocio FACTURA en total, de todos los clientes: la
-            # comisión de arriba es la parte que te toca a TI, y son dos cifras
-            # distintas cuando hay Admins de por medio.
-            ("🏦", "FACTURADO", formato_monto(_facturado_total),
-             "todos los clientes, histórico", "#A78BFA", None),
-        ] if not self.es_admin else [
-            # El Admin no tiene Admins debajo; lo que sí tiene es lo que ÉL debe.
-            ("📤", "LE DEBO AL SUPER", formato_monto(_debo_yo),
-             "de lo que ya cobré",
-             ("#F59E0B" if _debo_yo > 0 else "#64748B"), self._ventana_pagos),
-        ]) + [
-            ("💸", "Por pagar", formato_monto(_por_liquidar), _sub_liq,
-             (COLOR_ROJO if _pend_conf else ("#F59E0B" if _por_liquidar > 0 else "#64748B")),
-             self._ventana_pagos),
+            ("👥", "CLIENTES", str(n_cli), "%d activos" % n_act, "#3B82F6", None),
+            ("🎫", "TICKETS", str(n_tk), "período de facturación", "#8B5CF6", None),
+            ("💵", "APOSTADO", formato_monto(apostado),
+             "período de facturación", "#F59E0B", None),
+            # La deuda baja sola cuando se reporta un pago, así que este número
+            # dice siempre cuánto falta cobrar AHORA.
+            ("⚠", "DEUDA", formato_monto(deuda), "falta cobrar · ver pagos",
+             ("#EF4444" if deuda > 0 else "#10B981"), self._ventana_pagos),
         ]
         for i, (ic, titulo, valor, sub, color, cmd) in enumerate(cards):
             self.kpis.grid_columnconfigure(i, weight=1, uniform="kpi")
