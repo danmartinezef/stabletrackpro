@@ -2787,6 +2787,27 @@ _PICK_CODES = {
 }
 
 
+def pista_terminada(h) -> bool:
+    """True si esa pista ya cerró su jornada: TODAS sus carreras corrieron Y
+    tienen resultados.
+
+    PUNTO ÚNICO. El orden de la lista y el COLOR del botón usaban condiciones
+    distintas —el color solo miraba que no quedara ninguna abierta— así que una
+    pista que ya largó su última carrera pero todavía no paga salía GRIS arriba
+    del todo: gris como terminada, arriba como pendiente. Las dos cosas tienen
+    que salir de la misma pregunta.
+    """
+    carreras = (h or {}).get("carreras") or []
+    if not carreras:
+        return False
+    for c in carreras:
+        if estado_carrera(c) != "finished":
+            return False
+        if not (c.get("_posiciones") or c.get("_resultado")):
+            return False
+    return True
+
+
 def favorito_post_time(carrera):
     """El FAVORITO de una carrera: el caballo ACTIVO con la cuota más baja.
 
@@ -10575,7 +10596,11 @@ class UIManagerMixin:
                 continue
             sel = self.hipodromo_actual and h["id"] == self.hipodromo_actual["id"]
             nav = nav_id and h["id"] == nav_id and not sel
-            activo = any(estado_carrera(c) == "open" for c in h.get("carreras", []))
+            # Gris solo cuando la pista TERMINÓ de verdad (corrió y pagó todo).
+            # Antes bastaba con que no quedara ninguna abierta, y una pista con su
+            # última carrera corriendo ya salía gris —y fuera del buscador— justo
+            # cuando el cajero la necesita para cobrar.
+            activo = not pista_terminada(h)
             if sel:
                 bg, fg = COLOR_AZUL, "white"
             elif nav:
@@ -12423,9 +12448,7 @@ class UIManagerMixin:
             # vieja la pista caía al fondo con su última carrera corriendo y sin
             # pagar todavía — y quedaba gris y fuera del buscador justo cuando el
             # cajero más la necesita.
-            todas_term = 1 if (carreras and all(
-                e == "finished" and (c.get("_posiciones") or c.get("_resultado"))
-                for e, c in zip(estados, carreras))) else 0
+            todas_term = 1 if pista_terminada(h) else 0
             return (todas_term, primera, (h.get("nombre") or "").lower())
         nuevo = sorted(HIPODROMOS, key=_clave)
         self._abiertos = abiertos      # lo lee el buscador, ya calculado
