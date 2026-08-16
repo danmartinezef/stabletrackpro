@@ -21443,7 +21443,9 @@ class SuperAdminApp:
             _tb("💬 Soporte", "#0EA5E9", lambda: self._ventana_soporte()).pack(side="right", padx=6)
             # Qué avisos quiere recibir por Telegram. El Dueño tiene los suyos en
             # su propia Configuración; estos son de otro rol.
-            _tb("🔔 Mis avisos", "#7C3AED", self._ventana_mis_avisos).pack(side="right", padx=6)
+            # "Mis avisos" salió de la barra: Configuración ya tiene «Elegir qué
+            # avisos quiero recibir», que abre exactamente esta misma ventana.
+            # Dos botones para lo mismo en la misma pantalla solo confunden.
             _tb("📡 Salud de conexión", "#0891B2", self._ventana_salud_conexion).pack(side="right", padx=6)
         _tb("➕ Agregar", COLOR_VERDE, self._agregar_perfil).pack(side="right", padx=6)
         self.root.after(8000, self._campana_tick)   # refresca el contador de la campana
