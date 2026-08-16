@@ -8277,6 +8277,7 @@ def _chequear_caidas_fuentes():
 
     nombres = {"tvg": "TVG", "twinspires": "TwinSpires", "stake": "Stake"}
     avisos = []
+    vueltas = []
     with _caidas_lock:
         estado = _leer_estado_caidas()
         cambios = False
@@ -8296,6 +8297,10 @@ def _chequear_caidas_fuentes():
                 estado[k] = {"avisado": True, "ts": ahora}
                 cambios = True
             elif not caido and prev.get("avisado"):
+                # Se recupero. Antes se marcaba el estado y NO se avisaba: el
+                # grupo se enteraba de la caida y nunca de que ya estaba resuelta,
+                # asi que quedaba una alarma abierta para siempre.
+                vueltas.append(nombres[k])
                 estado[k] = {"avisado": False, "ts": ahora}
                 cambios = True
         if cambios:
@@ -8315,7 +8320,52 @@ def _chequear_caidas_fuentes():
                         "el VPN está puesto y si la ventana de Chrome de Stake pide "
                         "iniciar sesión.")
         notificar_evento_async("fuente_caida", "🚨 Fuente caída: " + ", ".join(avisos),
-                               None, _detalle)
+                               None, _detalle + chr(10) + chr(10) + texto_salud_fuentes())
+    if vueltas:
+        notificar_evento_async("fuente_caida", "✅ Ya volvió: " + ", ".join(vueltas),
+                               None, texto_salud_fuentes())
+
+
+def texto_salud_fuentes():
+    """El mismo panorama que muestra «Salud de conexión», en texto para Telegram.
+
+    Va pegado a cada aviso técnico: enterarse de que una fuente se cayó sin ver
+    cómo están las demás no dice si el problema es de una o de todas. Se arma acá
+    —y no en cada sitio que manda un mensaje— para que la pantalla y el grupo
+    digan siempre lo mismo.
+    """
+    def _edad(ruta, tope):
+        try:
+            seg = _time_mod.time() - os.path.getmtime(ruta)
+            return ("🟢" if seg < tope else "🔴"), "hace %ds" % int(seg)
+        except Exception:
+            return "🔴", "nunca reportó"
+    lineas = ["📡 Estado de las fuentes"]
+    try:
+        lineas.append(("🟢" if not _tvg_esta_caido() else "🔴") + " TVG")
+    except Exception:
+        lineas.append("🔴 TVG")
+    for etq, ruta, tope in (("TwinSpires", TS_OFF_PATH, 90),
+                            ("Daemon de resultados", RESULTADOS_HB_PATH, 180)):
+        ic, det = _edad(ruta, tope)
+        lineas.append("%s %s · %s" % (ic, etq, det))
+    try:
+        _lat = _stake_ultimo_latido_hace()
+        lineas.append(("🟢" if (_lat is not None and _lat < 60) else "🔴")
+                      + " Stake · " + ("latido hace %ds" % int(_lat) if _lat is not None
+                                       else "sin latido"))
+    except Exception:
+        lineas.append("🔴 Stake")
+    # El VPS todavía no existe: se dice, en vez de callarlo y que parezca sano.
+    lineas.append("○ Servidor central (VPS) · sin montar todavía")
+    try:
+        _lentas = pistas_sin_cierre_rapido()
+        if _lentas:
+            lineas.append("⏱ %d pista(s) cierran lento (ni Stake ni TwinSpires las cubren)"
+                          % len(_lentas))
+    except Exception:
+        pass
+    return chr(10).join(lineas)
 
 
 def _cliente_tg_push(cliente_id, texto):
