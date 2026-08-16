@@ -23856,10 +23856,12 @@ class SuperAdminApp:
             """Dice en voz alta lo que queda del otro lado, para no hacer la resta
             de cabeza. Es informativo: el dato que se guarda es uno solo."""
             try:
-                _t = float((_vrep["tope"].get().strip() or _rep["tope_general"]
-                            ).replace(",", "."))
-                _x = float((_vrep["excedente"].get().strip() or _rep["excedente_general"]
-                            ).replace(",", "."))
+                # str() antes del replace: con el campo vacío, `or` devuelve el
+                # número general (un float) y los floats no tienen .replace.
+                _t = float(str(_vrep["tope"].get().strip()
+                               or _rep["tope_general"]).replace(",", "."))
+                _x = float(str(_vrep["excedente"].get().strip()
+                               or _rep["excedente_general"]).replace(",", "."))
             except ValueError:
                 _lbl_resto.configure(text=""); return
             if not (0 < _t <= 100) or not (0 < _x <= 100):
@@ -24532,7 +24534,8 @@ class SuperAdminApp:
         # El PORCENTAJE ya no se toca acá: se cobra POR LOCAL, porque dos locales
         # del mismo cliente pueden pagar distinto. Se dice dónde está en vez de
         # mostrar un número muerto que no se puede editar.
-        _locs_pct = [l for l in listar_locales(cid) if l.get("porcentaje") is not None]
+        _locs_pct = [l for l in listar_locales(cliente_id)
+                     if l.get("porcentaje") is not None]
         _txt_pct = ("  ·  ".join("%s %s%%" % ((l.get("nombre") or "Local")[:14],
                                               _fmt_pct(l["porcentaje"]))
                                  for l in _locs_pct)
