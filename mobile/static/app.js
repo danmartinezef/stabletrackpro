@@ -2779,8 +2779,60 @@ async function activarMisAvisos() {
 
 async function vistaSACuenta() {
   setTitulo("Mi cuenta", "Superadmin");
-  document.getElementById("contenido").innerHTML = formClaveHtml("sc") + tarjetaMisAvisosHtml();
+  // La Configuración del Superadmin vivía SOLO en la computadora: desde el
+  // teléfono no se podía cambiar el usuario ni conectar los grupos de Telegram.
+  // (El reparto NO va acá: se pacta con cada Admin, en su ficha.)
+  // Si la carga falla NO se pinta el formulario: saldría con los campos vacíos y
+  // guardar borraría los dos IDs de Telegram sin que nadie lo pidiera.
+  let cfg = null;
+  try { cfg = await api("/api/superadmin/config"); } catch (err) { cfg = null; }
+  const tarjetaCfg = cfg === null ? `
+    <div class="card">
+      <div class="card-titulo">⚙️ Configuración</div>
+      <div class="card-sub">No se pudo cargar. Vuelve a entrar a esta pantalla:
+        no se muestra el formulario en blanco para no borrar lo que ya está
+        guardado.</div>
+    </div>` : `
+    <div class="card">
+      <div class="card-titulo">🔑 Tu acceso</div>
+      ${campoHtml("sa-usuario", "Usuario para entrar", esc(cfg.usuario || ""))}
+      ${campoHtml("sa-clave-actual", "Tu contraseña actual", "", "password")}
+      <div class="card-sub" style="margin:-4px 0 8px">
+        La contraseña solo hace falta si cambias el usuario: es la llave de
+        entrada al sistema.</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">💬 Grupos de Telegram</div>
+      ${campoHtml("sa-chat-sa", "Grupo Superadmin (el tuyo)", esc(cfg.chat_superadmin || ""))}
+      <div class="card-sub" style="margin:-4px 0 8px">Pagos, solicitudes y entregas,
+        más la copia 👁 de lo de cada Admin.</div>
+      ${campoHtml("sa-chat-tec", "Grupo Técnico", esc(cfg.chat_tecnico || ""))}
+      <div class="card-sub" style="margin:-4px 0 8px">Solo fuentes caídas y avisos
+        del sistema, con el estado completo.</div>
+      <button class="btn btn-verde" id="sa-cfg-guardar">Guardar configuración</button>
+    </div>`;
+  document.getElementById("contenido").innerHTML =
+    formClaveHtml("sc") + tarjetaCfg + tarjetaMisAvisosHtml();
   activarMisAvisos();
+  const btnCfg = document.getElementById("sa-cfg-guardar");
+  if (btnCfg) btnCfg.addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    try {
+      const r = await api("/api/superadmin/config", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          usuario: v("sa-usuario"),
+          password_actual: v("sa-clave-actual"),
+          chat_superadmin: v("sa-chat-sa"),
+          chat_tecnico: v("sa-chat-tec"),
+        }),
+      });
+      document.getElementById("sa-clave-actual").value = "";
+      alert(r.cambios && r.cambios.length
+        ? "Guardado: " + r.cambios.join(", ") + "."
+        : "No había nada que cambiar.");
+    } catch (err) { mostrarError(err.message); }
+  });
   document.getElementById("sc-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("sc");
     if (!datos) return;

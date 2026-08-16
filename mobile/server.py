@@ -2581,6 +2581,55 @@ def sa_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_superadmin)):
     return {"ok": True}
 
 
+# ── Configuración del Superadmin ─────────────────────────────────────────────
+# Estaba SOLO en la computadora: desde el teléfono no se podía cambiar el usuario
+# ni conectar los grupos de Telegram. Era el último hueco de paridad.
+#
+# El "Reparto de las ganancias" NO va acá: se pacta con cada Admin, en su ficha.
+class SAConfigIn(BaseModel):
+    usuario: Optional[str] = None
+    password_actual: str = ""            # solo hace falta para cambiar el usuario
+    chat_superadmin: Optional[str] = None
+    chat_tecnico: Optional[str] = None
+
+
+@app.get("/api/superadmin/config")
+def sa_config(u: dict = Depends(solo_superadmin)):
+    return {
+        "usuario": core.usuario_superadmin(),
+        "chat_superadmin": core.neg_get(0, "acciones_tg_chat_id", "") or "",
+        "chat_tecnico": core.neg_get(0, "avisos_tg_chat_id", "") or "",
+    }
+
+
+@app.put("/api/superadmin/config")
+def sa_guardar_config(datos: SAConfigIn, u: dict = Depends(solo_superadmin)):
+    cambios = []
+    # Cambiar el USUARIO es cambiar la llave de entrada al sistema: se pide la
+    # clave actual, igual que en la computadora. Esconder el campo no alcanza.
+    nuevo = (datos.usuario or "").strip().upper()
+    if nuevo and nuevo != core.usuario_superadmin():
+        if not core._verificar_password_superadmin(datos.password_actual):
+            raise HTTPException(400, "Para cambiar el usuario hay que poner la "
+                                     "contraseña actual.")
+        if len(nuevo) < 3:
+            raise HTTPException(400, "El usuario debe tener al menos 3 caracteres.")
+        core._set_superadmin_usuario(nuevo)
+        cambios.append("usuario")
+    for campo, clave, etiqueta in (("chat_superadmin", "acciones_tg_chat_id", "grupo Superadmin"),
+                                   ("chat_tecnico", "avisos_tg_chat_id", "grupo técnico")):
+        val = getattr(datos, campo, None)
+        if val is None:
+            continue
+        val = str(val).strip()
+        if val and not (val.lstrip("-").isdigit()):
+            raise HTTPException(400, "El ID del %s debe ser un número (puede "
+                                     "empezar con -)." % etiqueta)
+        core.neg_set(0, clave, val)
+        cambios.append(etiqueta)
+    return {"ok": True, "cambios": cambios, **sa_config(u)}
+
+
 # ── VENDEDOR ──────────────────────────────────────────────────────────────────
 def _fila_desglose(d, cli):
     """Un cliente con toda su plata repartida, listo para pintar."""
