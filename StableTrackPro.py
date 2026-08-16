@@ -27864,13 +27864,38 @@ def _pantalla_login(root: tk.Tk):
                              if str(c.get("usuario", "")).upper() == u.upper()), None)
             except Exception:
                 _cid = None
-            detalle = f"Usuario «{u}» olvidó su contraseña y dice no tener su código (desde el login)."
+            # El aviso dice QUIÉN olvidó la clave, con sus datos, y nada más. Antes
+            # decía "sin código", que no es asunto de quien lo recibe: si no tiene
+            # el código, la persona llama y se le pasa. Lo que hace falta es saber
+            # a quién le pasó, para reconocerlo cuando escriba.
+            _quien, _local = u, ""
+            try:
+                _c = next((c for c in listar_clientes()
+                           if str(c.get("usuario", "")).upper() == u.upper()), None)
+                if _c:
+                    _quien = "%s (%s)" % (_c.get("nombre_negocio") or u, u)
+                else:
+                    # Puede ser un CAJERO: se busca en qué local trabaja.
+                    for _cl in listar_clientes():
+                        _cj = (listar_cajeros(_cl["id"]) or {}).get(u)
+                        if _cj:
+                            _cid = _cl["id"]
+                            _quien = "cajero %s (%s)" % (_cj.get("nombre") or u, u)
+                            _lo = next((l for l in listar_locales(_cl["id"])
+                                        if l["id"] == _cj.get("local_id")), None)
+                            _local = " · local %s de %s" % (
+                                (_lo or {}).get("nombre", "?"),
+                                _cl.get("nombre_negocio") or _cl.get("usuario"))
+                            break
+            except Exception:
+                pass
+            detalle = "%s%s olvidó su contraseña." % (_quien, _local)
             crear_solicitud("reset_clave", _cid, u, detalle)
             # Va al chat de ACCIONES (no al de avisos): alguien tiene que resolverlo.
-            notificar_evento_async("solicitud_reset", "🔑 RESET DE CONTRASEÑA sin código",
+            notificar_evento_async("solicitud_reset", "🔑 Olvidó su contraseña",
                                    _cid, detalle)
             messagebox.showinfo("Aviso enviado",
-                "Le avisamos a tu proveedor. Te reenviará tu código o restablecerá tu acceso.",
+                "Le avisamos a tu proveedor. Escríbele para que te pase tu código.",
                 parent=win)
 
         d = tk.Toplevel(win); d.title("¿Olvidaste tu contraseña?"); d.configure(bg=C_BG)

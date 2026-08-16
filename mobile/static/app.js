@@ -2021,10 +2021,12 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
         <button class="btn" id="cli-tickets">📋 Ver tickets</button>
         <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
+        <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
       </div>
       <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
-        Para crear o editar clientes y locales, usa la computadora.</div>
+        Desde el teléfono se puede VER todo. Para crear o cambiar datos de
+        clientes y locales, usa la computadora.</div>
       <div id="cli-form-slot"></div></div>`,
   });
 
