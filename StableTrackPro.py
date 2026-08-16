@@ -8871,7 +8871,27 @@ STAKE_FUTURAS_PATH = os.path.join(_DIR, "stake_carteleras_futuras.json")
 HORA_PUBLICAR_CARTELERA = 7
 
 
-def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None) -> int:
+STAKE_MUESTRA_PATH = os.path.join(_DIR, "stake_muestra_cartelera.json")
+
+
+def _stake_guardar_muestra(fecha, disciplina, muestra):
+    """Guarda cómo se ve el HTML alrededor de un enlace de carrera.
+
+    Sirve para escribir el lector de HORAS sobre la página REAL en vez de
+    adivinar el diseño. Son tres enlaces, sin datos de nadie. Se pisa cada vez.
+    """
+    if not muestra:
+        return
+    try:
+        with open(STAKE_MUESTRA_PATH, "w", encoding="utf-8") as f:
+            json.dump({"fecha": fecha, "disciplina": disciplina,
+                       "cuando": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                       "muestra": muestra[:3]}, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None, horas=None) -> int:
     """Guarda las pistas que Stake anuncia para un día FUTURO, con sus números
     de carrera si vienen.
 
@@ -8912,7 +8932,21 @@ def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None) -> int:
                 _lista = []
             if _lista:
                 _cars[str(pista)] = _lista
-        datos.setdefault(fecha, {})[disciplina] = {"pistas": limpias, "carreras": _cars}
+        # Las horas de largada, "pista|num" -> "HH:MM". Pueden venir vacías: el
+        # lector no siempre las encuentra y eso no invalida el resto.
+        _hrs = {}
+        for clave, hora in (horas or {}).items():
+            _h = str(hora or "").strip()
+            # Se valida el RANGO, no solo la forma: "99:99" tiene pinta de hora y
+            # no lo es. Sin esto entraba tal cual.
+            try:
+                _hh, _mm = _h.split(":")
+                if len(_h) == 5 and 0 <= int(_hh) <= 23 and 0 <= int(_mm) <= 59:
+                    _hrs[str(clave)] = _h
+            except Exception:
+                continue
+        datos.setdefault(fecha, {})[disciplina] = {"pistas": limpias, "carreras": _cars,
+                                                   "horas": _hrs}
         tmp = STAKE_FUTURAS_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(datos, f, ensure_ascii=False, indent=1)
@@ -8962,6 +8996,22 @@ def carreras_futuras(fecha=None):
             for pista, nums in (bloque.get("carreras") or {}).items():
                 salida.setdefault(pista, []).extend(nums or [])
     return {k: sorted(set(v)) for k, v in salida.items()}
+
+
+def horas_futuras(fecha=None):
+    """Hora de largada de cada carrera ese día: {"pista|num": "HH:MM"}."""
+    if not fecha:
+        fecha = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        with open(STAKE_FUTURAS_PATH, encoding="utf-8") as f:
+            datos = json.load(f) or {}
+    except Exception:
+        return {}
+    salida = {}
+    for bloque in (datos.get(str(fecha)) or {}).values():
+        if isinstance(bloque, dict):
+            salida.update(bloque.get("horas") or {})
+    return salida
 
 
 def cartelera_publicable(ahora=None):
@@ -9629,7 +9679,10 @@ def _iniciar_receptor_stake():
                     # pistas corren.
                     _stake_guardar_futura(d.get("fecha"), d.get("disciplina"),
                                           d.get("pistas") or [],
-                                          d.get("carreras") or {})
+                                          d.get("carreras") or {},
+                                          d.get("horas") or {})
+                    _stake_guardar_muestra(d.get("fecha"), d.get("disciplina"),
+                                           d.get("muestra") or [])
                 elif _tipo == "heartbeat":
                     pass
                 elif _tipo in ("suspendida", "abandoned", "abandonada", "abandonado"):
