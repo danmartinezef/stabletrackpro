@@ -215,6 +215,30 @@ def _cuadre(core, tmp):
             except core.DeudaPendiente:
                 _ok(True, "con deuda abierta no deja cambiar el reparto del Admin")
 
+    # ── crear no puede dejar un local a medias ──
+    # Va acá porque el error real fue justo este: la validacion exigia el
+    # porcentaje y el INSERT no lo guardaba, asi que el local nacia sin el. La
+    # validacion sola no alcanza; hay que mirar la fila que quedo en la base.
+    try:
+        pedidos = []
+        try:
+            core.crear_local(cid, "PRUEBA verificador", 3)
+            pedidos.append("dejo crear un local SIN datos")
+        except Exception:
+            pass
+        lid = core.crear_local(cid, "PRUEBA verificador", 3, telefono="300",
+                               encargado="Prueba", porcentaje=1.23)
+        fila = sqlite3.connect(tmp).execute(
+            "SELECT porcentaje, encargado FROM locales WHERE id=?", (lid,)).fetchone()
+        if not fila or fila[0] is None:
+            pedidos.append("el local se creo SIN porcentaje guardado")
+        elif abs(float(fila[0]) - 1.23) > 0.001:
+            pedidos.append("guardo %s en vez de 1.23" % fila[0])
+        _ok(not pedidos, "crear un local exige los datos Y los guarda",
+            "; ".join(pedidos))
+    except Exception as e:
+        _ok(False, "crear un local exige los datos Y los guarda", repr(e))
+
     # ── el cambio de reparto no revalúa la historia ──
     if admins:
         aid = admins[0]["id"]
