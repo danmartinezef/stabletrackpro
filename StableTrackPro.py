@@ -21735,14 +21735,18 @@ class SuperAdminApp:
         # acá y se pasan a las tarjetas para no repetir la cuenta en dos sitios.
         try:
             if self.es_admin:
-                self._deuda_directos, self._deuda_admins = deuda, 0.0
+                _ca = cuenta_de("admin", self.actor_id)
+                self._deuda_directos = _ca["por_cobrar"]
+                self._deuda_admins = 0.0
+                self._debo_yo = _ca["debo"]
             else:
                 _ct = cuenta_de("superadmin", self.actor_id)
                 self._deuda_directos = _ct["por_cobrar"]
                 self._deuda_admins = sum(cuenta_de("admin", a["id"])["debo"]
                                          for a in listar_admins())
+                self._debo_yo = 0.0
         except Exception:
-            self._deuda_directos, self._deuda_admins = deuda, 0.0
+            self._deuda_directos, self._deuda_admins, self._debo_yo = deuda, 0.0, 0.0
         try:
             n_pend = len(listar_solicitudes("pendiente"))
         except Exception:
@@ -21770,6 +21774,7 @@ class SuperAdminApp:
     def _pintar_kpis(self, n_cli, n_act, n_tk, apostado, comision, deuda, n_pend):
         _deuda_directos = getattr(self, "_deuda_directos", deuda)
         _deuda_admins = getattr(self, "_deuda_admins", 0.0)
+        _debo_yo = getattr(self, "_debo_yo", 0.0)
         if not hasattr(self, "kpis"):
             return
         for w in self.kpis.winfo_children():
@@ -21807,13 +21812,24 @@ class SuperAdminApp:
             #   · lo que deben los Admin de SUS clientes → ellos cobran y me
             #     entregan mi parte.
             # Mezclarlas escondía a quién hay que ir a cobrarle.
-            ("⚠", ("Deuda de mis clientes" if not self.es_admin else "Deuda de clientes"),
-             formato_monto(_deuda_directos), "los que llevo yo · ver pagos",
+            # Títulos CORTOS: los largos salían cortados ("DEUDA DE MIS CLIENT…") y
+            # así no se entendía de quién era cada cifra. El subtítulo explica.
+            ("⚠", "MIS CLIENTES", formato_monto(_deuda_directos),
+             ("los que llevo yo" if not self.es_admin else "los de mi cartera"),
              ("#EF4444" if _deuda_directos > 0 else "#64748B"), self._ventana_pagos),
-        ] + ([] if self.es_admin else [
-            ("🛡", "Me deben los Admin", formato_monto(_deuda_admins),
+        ] + ([
+            ("🛡", "LOS ADMIN", formato_monto(_deuda_admins),
              "de lo que cobran a los suyos",
              ("#F59E0B" if _deuda_admins > 0 else "#64748B"), self._gestionar_vendedores),
+            ("Σ", "DEUDA TOTAL", formato_monto(_deuda_directos + _deuda_admins),
+             "todo lo que me deben",
+             ("#F87171" if (_deuda_directos + _deuda_admins) > 0 else "#64748B"),
+             self._ventana_pagos),
+        ] if not self.es_admin else [
+            # El Admin no tiene Admins debajo; lo que sí tiene es lo que ÉL debe.
+            ("📤", "LE DEBO AL SUPER", formato_monto(_debo_yo),
+             "de lo que ya cobré",
+             ("#F59E0B" if _debo_yo > 0 else "#64748B"), self._ventana_pagos),
         ]) + [
             ("💸", "Por pagar", formato_monto(_por_liquidar), _sub_liq,
              (COLOR_ROJO if _pend_conf else ("#F59E0B" if _por_liquidar > 0 else "#64748B")),
