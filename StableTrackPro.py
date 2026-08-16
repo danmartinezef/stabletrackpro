@@ -8891,7 +8891,8 @@ def _stake_guardar_muestra(fecha, disciplina, muestra):
         pass
 
 
-def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None, horas=None) -> int:
+def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None, horas=None,
+                          sellos=None) -> int:
     """Guarda las pistas que Stake anuncia para un día FUTURO, con sus números
     de carrera si vienen.
 
@@ -8934,8 +8935,22 @@ def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None, horas=None) 
                 _cars[str(pista)] = _lista
         # Las horas de largada, "pista|num" -> "HH:MM". Pueden venir vacías: el
         # lector no siempre las encuentra y eso no invalida el resto.
+        # La MARCA DE TIEMPO del enlace es la fuente buena: el número que Stake
+        # pone en la URL de cada carrera es su hora exacta en milisegundos
+        # (comprobado: 1786897200000 = Gulfstream R1 a las 11:20, igual que en la
+        # página). Leerla no depende del diseño ni del texto, así que va primero;
+        # lo leído del texto queda de respaldo por si algún día falta.
         _hrs = {}
+        for clave, ms in (sellos or {}).items():
+            try:
+                _t = float(ms) / 1000.0
+                if _t > 0:
+                    _hrs[str(clave)] = datetime.fromtimestamp(_t).strftime("%H:%M")
+            except Exception:
+                continue
         for clave, hora in (horas or {}).items():
+            if str(clave) in _hrs:      # ya la dio la marca de tiempo
+                continue
             _h = str(hora or "").strip()
             # Se valida el RANGO, no solo la forma: "99:99" tiene pinta de hora y
             # no lo es. Sin esto entraba tal cual.
@@ -9680,7 +9695,8 @@ def _iniciar_receptor_stake():
                     _stake_guardar_futura(d.get("fecha"), d.get("disciplina"),
                                           d.get("pistas") or [],
                                           d.get("carreras") or {},
-                                          d.get("horas") or {})
+                                          d.get("horas") or {},
+                                          d.get("sellos") or {})
                     _stake_guardar_muestra(d.get("fecha"), d.get("disciplina"),
                                            d.get("muestra") or [])
                 elif _tipo == "heartbeat":
