@@ -8809,10 +8809,20 @@ def _stake_guardar_inventario(pistas) -> int:
 STAKE_FUTURAS_PATH = os.path.join(_DIR, "stake_carteleras_futuras.json")
 
 
-def _stake_guardar_futura(fecha, disciplina, pistas) -> int:
-    """Guarda las pistas que Stake anuncia para un día FUTURO.
+# A qué hora del día que corren se pueden MOSTRAR las carteleras precargadas.
+# Danny: se traen con anticipación para tenerlas listas, pero no deben aparecer
+# hasta las 7 am del día que corren, que es cuando TwinSpires y TVG terminan de
+# llenar la lista. Antes de esa hora la cartelera está incompleta y mostrarla
+# haría que el cajero viera media jornada y creyera que eso es todo.
+HORA_PUBLICAR_CARTELERA = 7
 
-    Formato: {"2026-08-16": {"horse-racing": [...], "harness": [...]}, ...}
+
+def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None) -> int:
+    """Guarda las pistas que Stake anuncia para un día FUTURO, con sus números
+    de carrera si vienen.
+
+    Formato: {"2026-08-16": {"horse-racing": {"pistas": [...],
+                                              "carreras": {"pista": [1,2,3]}}}}
 
     Se limpian solas las fechas ya pasadas: si no, el archivo crecería para
     siempre y arrastraría pistas de días viejos.
@@ -8838,7 +8848,17 @@ def _stake_guardar_futura(fecha, disciplina, pistas) -> int:
             s = str(p or "").strip()
             if s and s.lower() not in vistas:
                 vistas.add(s.lower()); limpias.append(s)
-        datos.setdefault(fecha, {})[disciplina] = limpias
+        # Los números de carrera de cada pista. Llegaban del userscript y se
+        # tiraban: sin ellos solo se sabe QUÉ pistas corren, no cuántas carreras.
+        _cars = {}
+        for pista, nums in (carreras or {}).items():
+            try:
+                _lista = sorted({int(n) for n in (nums or []) if str(n).strip()})
+            except Exception:
+                _lista = []
+            if _lista:
+                _cars[str(pista)] = _lista
+        datos.setdefault(fecha, {})[disciplina] = {"pistas": limpias, "carreras": _cars}
         tmp = STAKE_FUTURAS_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(datos, f, ensure_ascii=False, indent=1)
@@ -8862,11 +8882,46 @@ def cartelera_futura(fecha=None):
         return []
     dia = datos.get(str(fecha)) or {}
     salida, vistas = [], set()
-    for lista in dia.values():
-        for p in lista or []:
-            if p.lower() not in vistas:
-                vistas.add(p.lower()); salida.append(p)
+    for bloque in dia.values():
+        # El formato viejo guardaba una lista pelada; el nuevo, un diccionario
+        # con pistas y carreras. Se aceptan los dos para no perder un archivo
+        # que ya estuviera en disco.
+        lista = bloque.get("pistas", []) if isinstance(bloque, dict) else (bloque or [])
+        for p in lista:
+            if str(p).lower() not in vistas:
+                vistas.add(str(p).lower()); salida.append(p)
     return sorted(salida)
+
+
+def carreras_futuras(fecha=None):
+    """Cuántas carreras trae cada pista ese día: {"pista": [1, 2, 3]}."""
+    if not fecha:
+        fecha = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        with open(STAKE_FUTURAS_PATH, encoding="utf-8") as f:
+            datos = json.load(f) or {}
+    except Exception:
+        return {}
+    salida = {}
+    for bloque in (datos.get(str(fecha)) or {}).values():
+        if isinstance(bloque, dict):
+            for pista, nums in (bloque.get("carreras") or {}).items():
+                salida.setdefault(pista, []).extend(nums or [])
+    return {k: sorted(set(v)) for k, v in salida.items()}
+
+
+def cartelera_publicable(ahora=None):
+    """La cartelera precargada de HOY, pero solo a partir de las 7 am.
+
+    Antes de esa hora devuelve [] aunque los datos estén en disco: la lista
+    todavía se está llenando y mostrarla a medias es peor que no mostrarla.
+    Para ver lo precargado sin el filtro —diagnóstico del superadmin— está
+    `cartelera_futura`.
+    """
+    ahora = ahora or datetime.now()
+    if ahora.hour < HORA_PUBLICAR_CARTELERA:
+        return []
+    return cartelera_futura(ahora.strftime("%Y-%m-%d"))
 
 
 def pistas_sin_cierre_rapido():
@@ -9515,8 +9570,12 @@ def _iniciar_receptor_stake():
                     # cualquier fecha en su URL; TVG no —su consulta no lleva
                     # fecha—, así que esta es la única forma que tenemos de saber
                     # qué viene mañana en vez de esperar a que se publique.
+                    # `carreras` llegaba del userscript y se ignoraba: con ella
+                    # se sabe cuántas carreras trae cada pista, no solo cuáles
+                    # pistas corren.
                     _stake_guardar_futura(d.get("fecha"), d.get("disciplina"),
-                                          d.get("pistas") or [])
+                                          d.get("pistas") or [],
+                                          d.get("carreras") or {})
                 elif _tipo == "heartbeat":
                     pass
                 elif _tipo in ("suspendida", "abandoned", "abandonada", "abandonado"):
