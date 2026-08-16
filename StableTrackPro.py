@@ -23266,6 +23266,18 @@ class SuperAdminApp:
 
     def _campana_tick(self):
         self._actualizar_campana_sa()
+        # Vigilar las fuentes TAMBIÉN desde acá. Estaba solo en Cajero y Dueño, así
+        # que con el Superadmin abierto solo —que es como trabaja Danny— nadie
+        # miraba si una fuente se caía y el grupo técnico no recibía nada. Los
+        # avisos que sí llegaban eran porque había otro perfil abierto al mismo
+        # tiempo. Cada ~40s (1 de cada 5 vueltas de 8s): es un chequeo de archivos
+        # en disco, no hace falta más seguido.
+        self._tick_fuentes = getattr(self, "_tick_fuentes", 0) + 1
+        if self._tick_fuentes % 5 == 0:
+            try:
+                threading.Thread(target=_chequear_caidas_fuentes, daemon=True).start()
+            except Exception:
+                pass
         try:
             self.root.after(8000, self._campana_tick)
         except Exception:
