@@ -8065,7 +8065,10 @@ RUTEO_NOTIFICACIONES = {
     # Al grupo TECNICO (superadmin) y ademas a CADA Admin en su chat: si una
     # fuente se cae, sus clientes dejan de poder cerrar carreras y el que va a
     # recibir las llamadas es el.
-    "fuente_caida":        ("avisos", "admins"),
+    # Solo al grupo TÉCNICO. Antes iba también al chat privado de cada Admin, y
+    # con todos ellos dentro del grupo técnico les llegaba dos veces. El chat de
+    # un Admin es para SUS clientes; lo del sistema es de todos y va al técnico.
+    "fuente_caida":        ("avisos",),
     # Al equipo SIEMPRE (admin y superadmin ven todo, de todos los hipodromos) y
     # ademas al dueño — pero solo si tiene ESE hipodromo habilitado. Antes salian
     # con cliente_id=None, o sea que ningun cliente se enteraba nunca de que le
@@ -8079,7 +8082,7 @@ RUTEO_NOTIFICACIONES = {
     "hipodromo_suspendido": ("dueno",),
     "carrera_demorada":    ("dueno",),
     "caballo_retirado":    ("dueno",),   # con apuestas abiertas en su local
-    "sistema":             ("avisos", "admins"),
+    "sistema":             ("avisos",),
 }
 
 
@@ -8213,9 +8216,10 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
         _tg_enviar(_chat_avisos(), "📡 " + etiqueta + cuerpo)
 
     if "admins" in destinos:
-        # A CADA Admin, a su propio chat. Una fuente caida les afecta a todos por
-        # igual —sus clientes dejan de poder cerrar carreras— asi que no se acota
-        # por cartera: no es informacion de un cliente, es del sistema.
+        # HOY NINGÚN EVENTO USA ESTE DESTINO. Lo técnico va solo al grupo TÉCNICO,
+        # donde ya están todos los Admin; mandarlo además a cada chat privado lo
+        # duplicaba. El mecanismo se deja porque la tabla de arriba puede volver a
+        # pedirlo, pero el chat de un Admin es para SUS clientes.
         for _a in listar_admins():
             _ch = vendedor_tg_chat(_a.get("id"))
             if _ch and not _admin_silencio(_a.get("id"), evento):
