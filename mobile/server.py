@@ -1925,6 +1925,9 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
 class LocalCrearIn(BaseModel):
     nombre: str
     limite_cajeros: int = 3
+    encargado: str = ""
+    telefono: str = ""
+    porcentaje: Optional[float] = None
 
 
 @app.post("/api/superadmin/clientes/{cid}/local")
@@ -1932,7 +1935,12 @@ def sa_crear_local(cid: int, datos: LocalCrearIn, u: dict = Depends(solo_superad
     """Agrega un local a cualquier cliente. Los cajeros se definen POR LOCAL."""
     if not datos.nombre.strip():
         raise HTTPException(400, "El local necesita un nombre.")
-    lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3)
+    try:
+        lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3,
+                               telefono=datos.telefono, encargado=datos.encargado,
+                               porcentaje=datos.porcentaje)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
     if not lid:
         raise HTTPException(400, "No se pudo crear el local.")
     return {"ok": True, "id": lid}
@@ -2063,12 +2071,15 @@ def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
         datos.porcentaje if datos.porcentaje is not None else core.pct_stabletrack())
     if not _ok:
         raise HTTPException(400, _mot)
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), _pct,
-                             nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
-                             pais=datos.pais.strip(), num_locales=datos.num_locales,
-                             num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
-                             referido_por=datos.referido_por.strip(),
-                             dia_cobro=datos.dia_cobro)
+    try:
+        cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), _pct,
+                                 nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
+                                 pais=datos.pais.strip(), num_locales=datos.num_locales,
+                                 num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
+                                 referido_por=datos.referido_por.strip(),
+                                 dia_cobro=datos.dia_cobro)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
     if cid is None:
         raise HTTPException(400, "Ese usuario ya existe.")
     core.actualizar_cliente(cid, email=datos.email.strip(), medios_pago=datos.medios_pago.strip(),
@@ -2076,7 +2087,12 @@ def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
     # Ya NO hay código por-cliente: el cliente nace con su Local Principal, y ESE local
     # trae su código de activación (por local). El dueño activa su cuenta con el código
     # del PRIMER local; después cada local que se agregue aparece con el suyo.
-    lid = core.crear_local(cid, "Local Principal", datos.num_cajas)
+    # El Local Principal nace con el % pactado y el contacto del cliente: el
+    # porcentaje ya no se hereda, tiene que quedar escrito en el local.
+    lid = core.crear_local(cid, "Local Principal", datos.num_cajas,
+                           pais=datos.pais.strip(), telefono=datos.contacto.strip(),
+                           encargado=(datos.nombre.strip() or "Encargado"),
+                           porcentaje=_pct)
     info = core.codigo_de_local(lid) if lid else None
     return {"ok": True, "id": cid, "codigo": (info or {}).get("codigo")}
 
@@ -2870,11 +2886,14 @@ def admin_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_admin)):
         datos.porcentaje if datos.porcentaje is not None else core.pct_stabletrack())
     if not _ok:
         raise HTTPException(400, _mot)
-    cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), _pct,
-                             nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
-                             pais=datos.pais.strip(), num_locales=datos.num_locales,
-                             num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
-                             dia_cobro=datos.dia_cobro)
+    try:
+        cid = core.crear_cliente(usr, datos.password, datos.nombre_negocio.strip(), _pct,
+                                 nombre=datos.nombre.strip(), apellido=datos.apellido.strip(),
+                                 pais=datos.pais.strip(), num_locales=datos.num_locales,
+                                 num_cajas=datos.num_cajas, contacto=datos.contacto.strip(),
+                                 dia_cobro=datos.dia_cobro)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
     if cid is None:
         raise HTTPException(400, "Ese usuario ya existe.")
     core.asignar_cliente_a_admin(cid, aid)
@@ -2882,7 +2901,9 @@ def admin_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_admin)):
     # es fijo. El Superadmin lo sigue pudiendo cambiar.
     core.actualizar_cliente(cid, email=datos.email.strip(), pct_fijado=1,
                             medios_pago=datos.medios_pago.strip(), notas=datos.notas.strip())
-    core.crear_local(cid, "Local Principal", datos.num_cajas)
+    core.crear_local(cid, "Local Principal", datos.num_cajas,
+                     pais=datos.pais.strip(), telefono=datos.contacto.strip(),
+                     encargado=(datos.nombre.strip() or "Encargado"), porcentaje=_pct)
     return {"ok": True, "id": cid}
 
 
@@ -3103,7 +3124,12 @@ def admin_crear_local(cid: int, datos: LocalCrearIn, u: dict = Depends(solo_admi
     _cliente_en_cartera_admin(u["admin_id"], cid)
     if not datos.nombre.strip():
         raise HTTPException(400, "El local necesita un nombre.")
-    lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3)
+    try:
+        lid = core.crear_local(cid, datos.nombre.strip(), datos.limite_cajeros or 3,
+                               telefono=datos.telefono, encargado=datos.encargado,
+                               porcentaje=datos.porcentaje)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
     if not lid:
         raise HTTPException(400, "No se pudo crear el local.")
     return {"ok": True, "id": lid}

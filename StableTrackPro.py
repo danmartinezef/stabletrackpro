@@ -776,6 +776,9 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
     campos = [("Nombre del local", "nombre", ""), ("Encargado", "encargado", ""),
               ("Dirección", "direccion", ""), ("Ciudad", "ciudad", ""),
               ("País", "pais", cli.get("pais", "") or ""), ("Teléfono", "telefono", ""),
+              # El porcentaje es POR LOCAL y es obligatorio: ya no existe uno del
+              # cliente del que heredar, así que sin él no hay con qué cobrarle.
+              ("% por ticket", "porcentaje", ""),
               ("Límite de cajeros", "limite_cajeros",
                str(cli.get("limite_cajeros_local", 3) or 3))]
     vs = {}
@@ -797,13 +800,17 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
             lim = int(vs["limite_cajeros"].get() or 3)
         except ValueError:
             lbl_e.configure(text="El límite de cajeros debe ser un número."); return
-        lid = crear_local(cliente_id, nombre, lim, vs["direccion"].get().strip(),
-                          vs["ciudad"].get().strip(), vs["pais"].get().strip(),
-                          vs["telefono"].get().strip())
+        try:
+            lid = crear_local(cliente_id, nombre, lim, vs["direccion"].get().strip(),
+                              vs["ciudad"].get().strip(), vs["pais"].get().strip(),
+                              vs["telefono"].get().strip(),
+                              encargado=vs["encargado"].get().strip(),
+                              porcentaje=(vs["porcentaje"].get().strip().replace(",", ".")
+                                          or None))
+        except DatosIncompletos as e:
+            lbl_e.configure(text=str(e)); return
         if not lid:
             lbl_e.configure(text="No se pudo crear el local."); return
-        if vs["encargado"].get().strip():
-            actualizar_local(lid, encargado=vs["encargado"].get().strip())
         dlg.destroy()
         _mb.showinfo("Local creado", f"Local «{nombre}» creado.", parent=parent)
         if al_terminar:
@@ -1848,6 +1855,15 @@ def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRA
     usuario = (usuario or "").strip()
     if not usuario or not password:
         return None
+    # Regla de Danny: un cliente no se crea a medias. Sin nombre ni forma de
+    # contactarlo queda una ficha inservible que después nadie sabe de quién es.
+    _faltan = []
+    if not str(extra.get("nombre") or "").strip():
+        _faltan.append("nombre")
+    if not str(extra.get("contacto") or extra.get("telefono") or "").strip():
+        _faltan.append("contacto")
+    if _faltan:
+        raise DatosIncompletos("Para crear el cliente falta: " + ", ".join(_faltan) + ".")
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         cur = conn.execute(
@@ -4019,14 +4035,43 @@ def validar_codigo_activacion(codigo):
 
 # ── Locales ───────────────────────────────────────────────────────────────────
 def crear_local(cliente_id, nombre, limite_cajeros=3, direccion="", ciudad="",
-                 pais="", telefono=""):
+                 pais="", telefono="", encargado="", porcentaje=None):
+    """Crea un local. Levanta DatosIncompletos si falta algo imprescindible.
+
+    Regla de Danny: un local no se crea a medias. El PORCENTAJE es obligatorio
+    porque ya no existe uno del cliente del que heredar — si el local no lo trae,
+    no hay con qué cobrarle y sus tickets no se podrían facturar.
+    """
+    faltan = []
+    if not str(nombre or "").strip():
+        faltan.append("nombre del local")
+    if not str(encargado or "").strip():
+        faltan.append("encargado")
+    if not str(telefono or "").strip():
+        faltan.append("teléfono de contacto")
+    if porcentaje is None or str(porcentaje).strip() == "":
+        faltan.append("porcentaje por ticket")
+    else:
+        try:
+            _p = float(porcentaje)
+        except (TypeError, ValueError):
+            raise DatosIncompletos("El porcentaje debe ser un número.")
+        if not (0 < _p <= 100):
+            raise DatosIncompletos("El porcentaje va entre 0 y 100.")
+    if faltan:
+        raise DatosIncompletos("Para crear el local falta: " + ", ".join(faltan) + ".")
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         lid = conn.execute(
+            # `encargado` y `porcentaje` van en el INSERT, no después: se validan
+            # arriba como obligatorios, y guardarlos en un UPDATE aparte dejaba al
+            # local existiendo un instante sin porcentaje — justo lo que ya no
+            # puede pasar, porque ya no se hereda del cliente.
             "INSERT INTO locales (cliente_id, nombre, direccion, ciudad, pais, "
-            "telefono, limite_cajeros, activo, fecha_creacion) "
-            "VALUES (?,?,?,?,?,?,?,1,?)",
+            "telefono, encargado, porcentaje, limite_cajeros, activo, fecha_creacion) "
+            "VALUES (?,?,?,?,?,?,?,?,?,1,?)",
             (cliente_id, nombre, direccion, ciudad, pais, telefono,
+             encargado, float(porcentaje),
              int(limite_cajeros), datetime.now().strftime("%Y-%m-%d"))).lastrowid
         conn.commit(); conn.close()
         # Cada local NACE con su propio código de activación (por local). El sistema
@@ -5397,6 +5442,12 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
         renumerar_clientes_admin(anterior[0])
     renumerar_clientes_admin(admin_id)
     return True
+
+
+class DatosIncompletos(Exception):
+    """Se intentó crear algo sin los datos imprescindibles. Lo usan las dos
+    versiones para decir exactamente qué falta."""
+    pass
 
 
 class DeudaPendiente(Exception):
@@ -19044,10 +19095,12 @@ class DueñoApp:
         f = tk.Frame(dlg, bg=self.T["panel"], padx=20, pady=12); f.pack()
         vs = {}
         for i, (lbl, key) in enumerate([("Nombre:", "nombre"),
+                                       ("Encargado:", "encargado"),
                                        ("Dirección:", "direccion"),
                                        ("Ciudad:", "ciudad"),
                                        ("País:", "pais"),
                                        ("Teléfono:", "telefono"),
+                                       ("% por ticket:", "porcentaje"),
                                        ("Límite cajeros:", "limite_cajeros")]):
             tk.Label(f, text=lbl, bg=self.T["panel"], fg=self.T["texto"], font=self.f_normal,
                      anchor="e", width=16).grid(row=i, column=0, sticky="e", pady=3, padx=(0, 6))
@@ -19062,9 +19115,16 @@ class DueñoApp:
                 lc = int(vs["limite_cajeros"].get() or 3)
             except ValueError:
                 lc = 3
-            crear_local(self.cliente_id, nombre, lc, vs["direccion"].get().strip(),
-                        vs["ciudad"].get().strip(), vs["pais"].get().strip(),
-                        vs["telefono"].get().strip())
+            from tkinter import messagebox as _mb2
+            try:
+                crear_local(self.cliente_id, nombre, lc, vs["direccion"].get().strip(),
+                            vs["ciudad"].get().strip(), vs["pais"].get().strip(),
+                            vs["telefono"].get().strip(),
+                            encargado=vs["encargado"].get().strip(),
+                            porcentaje=(vs["porcentaje"].get().strip().replace(",", ".")
+                                        or None))
+            except DatosIncompletos as e:
+                _mb2.showerror("Nuevo local", str(e), parent=dlg); return
             self._notificar_accion("Local nuevo", nombre)
             dlg.destroy(); self._refrescar_sidebar_locales(); self._refrescar_datos()
         RoundedButton(dlg, text="CREAR LOCAL", bg=COLOR_VERDE, fg="white",
@@ -24267,13 +24327,16 @@ class SuperAdminApp:
             ncaj = int(datos.get("num_cajas") or 3)
             # El % pactado en la ficha. Si por lo que sea no vino, el de siempre.
             pct = datos.get("porcentaje") or pct_stabletrack()
-            cid = crear_cliente(
-                datos["usuario"], datos["password"], datos.get("nombre_negocio", ""), pct,
-                nombre=datos.get("nombre", ""), apellido=datos.get("apellido", ""),
-                pais=datos.get("pais", ""), num_locales=nloc, num_cajas=ncaj,
-                contacto=datos.get("contacto", ""),
-                email=datos.get("email", ""), medios_pago=datos.get("medios_pago", ""),
-                notas=datos.get("notas", ""), dia_cobro=datos.get("dia_cobro", -1))
+            try:
+                cid = crear_cliente(
+                    datos["usuario"], datos["password"], datos.get("nombre_negocio", ""), pct,
+                    nombre=datos.get("nombre", ""), apellido=datos.get("apellido", ""),
+                    pais=datos.get("pais", ""), num_locales=nloc, num_cajas=ncaj,
+                    contacto=datos.get("contacto", ""),
+                    email=datos.get("email", ""), medios_pago=datos.get("medios_pago", ""),
+                    notas=datos.get("notas", ""), dia_cobro=datos.get("dia_cobro", -1))
+            except DatosIncompletos as e:
+                lbl_e.configure(text=str(e)); return
             if cid is None:
                 lbl_e.configure(text="Ese usuario ya existe"); return
             # Si lo crea un Admin, es cliente DIRECTO suyo: entra a su cartera y se numera
@@ -24286,7 +24349,14 @@ class SuperAdminApp:
             # El cliente nace con su Local Principal, que trae su propio código (POR
             # LOCAL). Ya no hay código por-cliente: el dueño activa su cuenta con el
             # código del PRIMER local; los demás locales aparecen luego con el suyo.
-            _lid = crear_local(cid, "Local Principal", ncaj)
+            # El Local Principal nace con el % pactado en la ficha y con el
+            # contacto del cliente: el porcentaje ya no se hereda, tiene que
+            # quedar escrito en el local desde el primer día.
+            _lid = crear_local(cid, "Local Principal", ncaj,
+                               pais=datos.get("pais", ""),
+                               telefono=datos.get("contacto", ""),
+                               encargado=datos.get("nombre", "") or "Encargado",
+                               porcentaje=pct)
             _info = codigo_de_local(_lid) if _lid else None
             codigo = (_info or {}).get("codigo") or ""
             dlg.destroy()
