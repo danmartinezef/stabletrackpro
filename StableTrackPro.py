@@ -24451,6 +24451,7 @@ class SuperAdminApp:
         _cv.bind("<Leave>", lambda e: _cv.unbind_all("<MouseWheel>"))
         f = tk.Frame(body, bg="#0F172A", padx=26, pady=14); f.pack(fill="x")
         _dsg_info = desglose_cliente(cliente_id, cli)
+        _rep_info = reparto_cliente(cli)
         filas = [
             ("Local", cli.get("nombre_negocio")),
             ("Nombre", f"{cli.get('nombre','')} {cli.get('apellido','')}".strip()),
@@ -24462,13 +24463,25 @@ class SuperAdminApp:
             ("Medios de pago", cli.get("medios_pago") or "—"),
             ("Notas", cli.get("notas") or "—"),
             ("Usuario", cli.get("usuario")),
-            # Se muestra el reparto REAL (calculado), no un porcentaje suelto que
-            # nadie mantenía: total = mi parte fija + el margen del vendedor.
-            ("% que paga", f'{_dsg_info["pct_total"]:.2f}%'),
-            ("  → StableTrack", f'{_dsg_info["pct_stabletrack"]:.2f}%  '
-                             f'({formato_monto(_dsg_info["generado_stabletrack"])})'),
-            ("  → del vendedor", f'{_dsg_info["pct_vendedor"]:.2f}%  '
-                                 f'({formato_monto(_dsg_info["generado_vendedor"])})'),
+            # Son DOS cosas distintas y antes se mezclaban:
+            #   1) lo que paga el cliente: un % de lo APOSTADO -> genera una plata.
+            #   2) cómo se reparte ESA PLATA entre Superadmin y Admin.
+            # El reparto NO es un porcentaje de lo apostado; es del cobro. Antes
+            # se pintaban los dos como si fueran lo mismo, y decía "del vendedor"
+            # cuando ese rol ya no existe.
+            ("% que paga (de lo apostado)",
+             "  ·  ".join("%s %s%%" % ((l.get("nombre") or "Local")[:14],
+                                       _fmt_pct(l["porcentaje"]))
+                          for l in listar_locales(cliente_id)
+                          if l.get("porcentaje") is not None) or "—"),
+            ("Genera", formato_monto(_rep_info["base_reparto"])),
+            ("  → Superadmin", "%s%% de eso  (%s)"
+             % (_fmt_pct(_rep_info["pct_superadmin"]),
+                formato_monto(_rep_info["para_superadmin"]))),
+            ("  → Admin", ("%s%% de eso  (%s)"
+                           % (_fmt_pct(100 - _rep_info["pct_superadmin"]),
+                              formato_monto(_rep_info["para_admin"])))
+             if _rep_info["admin_id"] else "— (cliente directo del Superadmin)"),
             ("Registrado", cli.get("fecha_registro")),
             ("Estado", "HABILITADO" if cli.get("habilitado") else "DESHABILITADO"),
         ]
