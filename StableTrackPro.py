@@ -27589,28 +27589,51 @@ def resumen_historial(filas):
 
 
 def lineas_resumen(filas):
-    """El resumen en dos renglones, para el pie de los historiales."""
+    """El resumen del pie de los historiales, en dos renglones.
+
+    Antes era una fila de catorce valores separados por puntos, con TODOS los
+    estados aunque estuvieran en cero: no se entendía de dónde salía la plata ni
+    qué había que mirar. Ahora:
+
+      · el primer renglón muestra la CUENTA, con sus signos, y termina en el
+        número que tiene que cuadrar contra el efectivo.
+      · el segundo solo lista los estados que EXISTEN. Catorce ceros no informan
+        de nada y tapan lo que sí pasó.
+    """
     r = resumen_historial(filas)
-    arriba = [f"{r['n']} tickets",
-              f"Apostado: {formato_monto(r['apostado'])}",
-              f"Pagado: {formato_monto(r['pagado'])}",
-              f"Reembolsado: {formato_monto(r['devuelto'])}",
-              f"EN CAJA: {fmt_movimiento(r['en_caja'])}"]
+    # La cuenta, escrita como cuenta: entra − sale = queda.
+    arriba = ["%d tickets" % r["n"],
+              "Apostado  %s" % formato_monto(r["apostado"])]
+    if r["pagado"]:
+        arriba.append("− Pagado  %s" % formato_monto(r["pagado"]))
+    if r["devuelto"]:
+        arriba.append("− Reembolsado  %s" % formato_monto(r["devuelto"]))
+    arriba.append("=  EN CAJA  %s" % fmt_movimiento(r["en_caja"]))
+    # Lo que está pendiente va aparte y con aviso: no es plata que ya se movió,
+    # es plata que falta mover.
+    pend = []
     if r["por_pagar"]:
-        arriba.append(f"⚠ Por pagar: {formato_monto(r['por_pagar'])}")
+        pend.append("⚠ falta pagar %s" % formato_monto(r["por_pagar"]))
     if r["por_devolver"]:
-        arriba.append(f"⚠ Por reembolsar: {formato_monto(r['por_devolver'])}")
+        pend.append("⚠ falta reembolsar %s" % formato_monto(r["por_devolver"]))
+
+    # Solo los estados con tickets. El orden fijo primero, después los que
+    # aparezcan y no estén en la lista (para no perder una categoría nueva).
+    def _fmt(est, d):
+        return "%s %d (%s)" % (est.capitalize(), d["n"], formato_monto(d["monto"]))
     abajo = []
     for est in ESTADOS_RESUMEN:
-        d = r["por_estado"].get(est) or {"n": 0, "monto": 0.0}
-        abajo.append(f"{est}: {d['n']} ({formato_monto(d['monto'])})")
-    # Los estados que aparecieron y no están en la lista fija (por si mañana se
-    # agrega uno): mejor que sobre a que se pierda plata en una categoría muda.
+        d = r["por_estado"].get(est)
+        if d and d["n"]:
+            abajo.append(_fmt(est, d))
     for est in sorted(r["por_estado"]):
-        if est not in ESTADOS_RESUMEN:
-            d = r["por_estado"][est]
-            abajo.append(f"{est}: {d['n']} ({formato_monto(d['monto'])})")
-    return ["   ·   ".join(arriba), "   ·   ".join(abajo)]
+        if est not in ESTADOS_RESUMEN and r["por_estado"][est]["n"]:
+            abajo.append(_fmt(est, r["por_estado"][est]))
+    if not abajo:
+        abajo = ["sin tickets en estos filtros"]
+    if pend:
+        abajo = pend + abajo
+    return ["      ".join(arriba), "      ".join(abajo)]
 
 
 def _recortar_a_ancho(texto, fuente, ancho_px):
