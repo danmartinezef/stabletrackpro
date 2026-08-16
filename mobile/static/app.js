@@ -2025,10 +2025,17 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
         <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
+        ${esSuper ? '<button class="btn btn-rojo" id="cli-eliminar">🗑 Eliminar cliente</button>' : ""}
       </div>
       <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
         Desde el teléfono se puede VER todo. Para crear o cambiar datos de
         clientes y locales, usa la computadora.</div>
+      </div>
+      <div class="card">
+        <div class="card-titulo">Sus locales</div>
+        <div class="card-sub" style="margin-bottom:6px">Toque un local para ver su
+          información, su código de activación y sus tickets.</div>
+        <div id="cli-locales-lista"><div class="cargando">Cargando…</div></div>
       <div id="cli-form-slot"></div></div>`,
   });
 
@@ -2225,7 +2232,84 @@ async function abrirDetalleCliente(cid, alTerminar) {
   });
 }
 
-async function abrirTicketsCliente(cid, nombre) {
+// Ficha de UN LOCAL: toda su información, su código de activación y sus
+// tickets. Solo se MIRA — crear y cambiar datos es de la computadora.
+async function abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente) {
+  const esSuper = SESION.rol === "superadmin";
+  let l = {}, cod = null;
+  try { l = await api(rutaRol(`locales/${lid}`)); } catch (err) { mostrarError(err.message); return; }
+  try {
+    const cods = await api(rutaRol(`clientes/${cid}/codigos_local`));
+    cod = cods.find(x => x.local_id === lid) || null;
+  } catch (err) { cod = null; }
+
+  const dato = (v) => esc(v || "—");
+  abrirDetalle({
+    titulo: l.nombre || "Local",
+    sub: nombreCliente || "",
+    html: `<div class="card">
+      <div class="card-titulo">${esc(l.nombre || "Local")}</div>
+      <div class="card-sub">Encargado: ${dato(l.encargado)}</div>
+      <div class="card-sub">Teléfono: ${dato(l.telefono)}</div>
+      <div class="card-sub">Email: ${dato(l.email)}</div>
+      <div class="card-sub">Dirección: ${dato(l.direccion)}</div>
+      <div class="card-sub">Ciudad: ${dato(l.ciudad)}</div>
+      <div class="card-sub">País: ${dato(l.pais)}</div>
+      <div class="card-sub">Límite de cajas: ${l.limite_cajeros ?? "—"}</div>
+      <div class="card-sub" style="margin-top:6px">Cobra por ticket:
+        <b>${l.porcentaje != null ? fmtPct(l.porcentaje) + "%" : "sin definir"}</b></div>
+      <div style="margin:6px 0">${l.activo
+        ? '<span class="chip chip-verde">ACTIVO</span>'
+        : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">🔑 Código de activación</div>
+      ${cod ? `<div class="card-valor" style="font-family:monospace;letter-spacing:2px">${
+                esc(cod.codigo || "—")}</div>
+               <div class="card-sub">${cod.num_cajeros || 0} cajero(s)</div>`
+            : '<div class="card-sub">Sin código todavía.</div>'}
+    </div>
+    <div class="card">
+      <div class="acciones-ticket">
+        <button class="btn" id="loc-tickets">📋 Tickets de este local</button>
+        <button class="btn ${l.activo ? "btn-ambar" : "btn-verde"}" id="loc-toggle">${
+          l.activo ? "🚫 Inhabilitar local" : "✓ Habilitar local"}</button>
+      </div>
+      <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
+        Para cambiar los datos o el porcentaje de este local, usa la computadora.</div>
+    </div>`,
+  });
+
+  document.getElementById("det-volver")?.addEventListener("click", (e) => {
+    if (volverAlCliente) { e.stopPropagation(); volverAlCliente(); }
+  }, true);
+
+  document.getElementById("loc-tickets")?.addEventListener("click", () =>
+    abrirTicketsCliente(cid, `${nombreCliente} · ${l.nombre || "local"}`, lid));
+
+  document.getElementById("loc-toggle")?.addEventListener("click", async () => {
+    const r = await mostrarModal({
+      titulo: l.activo ? "Inhabilitar local" : "Habilitar local",
+      texto: l.activo
+        ? `¿Inhabilitar «${l.nombre}»? Sus cajas no podrán emitir tickets.`
+        : `¿Habilitar «${l.nombre}» de nuevo?`,
+      pedirClave: true, textoOk: l.activo ? "Inhabilitar" : "Habilitar",
+      claseOk: l.activo ? "btn-ambar" : "btn-verde",
+      etiquetaClave: esSuper ? "Tu contraseña de superadmin" : "Tu contraseña",
+    });
+    if (!r.ok) return;
+    try {
+      await api(rutaRol(`locales/${lid}/activo`), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activo: !l.activo, password: r.clave }),
+      });
+      abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente);
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+
+async function abrirTicketsCliente(cid, nombre, soloLocal) {
   const cont = document.getElementById("contenido");
   const card = document.createElement("div");
   card.className = "card";
@@ -2248,6 +2332,9 @@ async function abrirTicketsCliente(cid, nombre) {
     const params = new URLSearchParams();
     if (q) params.set("buscar", q);
     if (localSel) params.set("local_id", localSel);
+    // `soloLocal` acota a UN local: es lo que hace falta al entrar desde la ficha
+    // de un local en vez de desde la del cliente.
+    if (soloLocal) params.set("local_id", soloLocal);
     const tickets = await api(rutaRol(`clientes/${cid}/tickets?` + params.toString()));
     const lista = document.getElementById("sat-lista");
     if (!tickets.length) { lista.innerHTML = '<div class="vacio">Sin tickets.</div>'; return; }
@@ -2528,6 +2615,31 @@ async function abrirDetalleVendedor(vid, alTerminar) {
         ${clientes}
       </div>`,
   });
+
+  // La lista de LOCALES del cliente. Desde acá se entra a cada uno: es la
+  // jerarquía que pidió Danny — cartera → cliente → local → su información.
+  (async () => {
+    const cont = document.getElementById("cli-locales-lista");
+    if (!cont) return;
+    try {
+      const locs = await api(rutaRol(`clientes/${cid}/locales`));
+      cont.innerHTML = locs.length ? locs.map(l => `
+        <div class="fila" data-lid="${l.id}" style="cursor:pointer">
+          <div class="fila-izq">
+            <div class="fila-nombre">🏪 ${esc(l.nombre || "Local")}</div>
+            <div class="fila-detalle">${esc(l.encargado || "sin encargado")}${
+              l.porcentaje != null ? " · cobra " + fmtPct(l.porcentaje) + "%" : ""}</div>
+          </div>
+          <span style="flex-shrink:0;color:var(--texto-sec)">›</span>
+        </div>`).join("") : '<div class="vacio">Este cliente no tiene locales.</div>';
+      cont.querySelectorAll(".fila[data-lid]").forEach(f =>
+        f.addEventListener("click", () => abrirDetalleLocal(
+          Number(f.dataset.lid), cid, c.nombre_negocio || c.usuario,
+          () => abrirDetalleCliente(cid, alTerminar))));
+    } catch (err) {
+      cont.innerHTML = '<div class="vacio">No se pudo cargar.</div>';
+    }
+  })();
 
   // El reparto se pacta CON CADA ADMIN, no de forma general: por eso vive acá y
   // no en Configuración. Vacío = ese Admin usa el valor general.

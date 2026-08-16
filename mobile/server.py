@@ -2014,6 +2014,30 @@ def sa_editar_local(lid: int, datos: LocalEditarSAIn, u: dict = Depends(solo_sup
     return {"ok": True}
 
 
+class LocalActivoIn(BaseModel):
+    activo: bool
+    password: str = ""
+
+
+@app.post("/api/superadmin/locales/{lid}/activo")
+def sa_local_activo(lid: int, datos: LocalActivoIn, u: dict = Depends(solo_superadmin)):
+    if not core._verificar_password_superadmin(datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    core.set_local_activo(lid, datos.activo)
+    return {"ok": True}
+
+
+@app.post("/api/admin/locales/{lid}/activo")
+def admin_local_activo(lid: int, datos: LocalActivoIn, u: dict = Depends(solo_admin)):
+    # El Admin SI puede cortar un local de su cartera —es la urgencia del dia a
+    # dia— pero NO puede eliminar nada: eso es del Superadmin.
+    _local_en_cartera_admin(u["admin_id"], lid)
+    if not core._verificar_password_vendedor_id(u["admin_id"], datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    core.set_local_activo(lid, datos.activo)
+    return {"ok": True}
+
+
 @app.get("/api/admin/locales/{lid}")
 def admin_ver_local(lid: int, u: dict = Depends(solo_admin)):
     _local_en_cartera_admin(u["admin_id"], lid)
