@@ -610,8 +610,12 @@ async function abrirDetalleTicket(codigo, alTerminar) {
   detalle.innerHTML = `
     <div class="card-titulo">Ticket ${t.codigo}</div>
     <div class="card-valor" style="font-size:16px">${t.hipodromo} · ${t.tipo}${t.carrera_num ? " · Carrera #" + t.carrera_num : ""}</div>
-    <div class="card-sub">Cajero: ${t.cajero} · ${t.fecha}</div>
+    <div class="card-sub">Cajero: ${esc(t.cajero || "")} · ${esc(t.fecha || "")}</div>
     <div class="card-sub">Apostado: ${t.monto_fmt}${t.premio ? " · Premio: " + t.premio_fmt : ""}</div>
+    ${t.caballos ? `<div class="card-sub">Caballos: ${esc(t.caballos)}</div>` : ""}
+    ${t.movimiento ? `<div class="card-sub">Pago: ${esc(t.movimiento)}</div>` : ""}
+    ${t.pin ? `<div class="card-sub" style="margin-top:6px">PIN:
+      <b style="font-family:monospace;letter-spacing:2px;font-size:15px">${esc(t.pin)}</b></div>` : ""}
     <div style="margin-top:6px">${chipEstado(t.estado)}</div>
     <div class="acciones-ticket">
       ${(!t.anulado && !t.cobrado) ? '<button class="btn btn-verde" id="accion-cobrar">💵 Cobrar ticket</button>' : ""}

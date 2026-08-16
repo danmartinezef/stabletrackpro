@@ -561,16 +561,21 @@ def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None
         d = cajeros_map.get(login)
         return (d.get("nombre", login) if isinstance(d, dict) else login) or login
 
-    return [{
-        "id": t.get("id"), "codigo": t.get("codigo", ""), "fecha": t.get("fecha", ""),
-        "cajero": nombre_caja(t.get("caja_id", "")), "id_caja": t.get("caja_num", 0),
-        "hipodromo": t.get("hipodromo", ""), "tipo": t.get("tipo", ""),
-        "carrera_num": core._num_carrera_ticket(t),
-        "monto": t.get("monto", 0), "monto_fmt": _fmt(t.get("monto", 0)),
-        "premio": t.get("premio", 0), "premio_fmt": _fmt(t.get("premio", 0)),
-        "cobrado": bool(t.get("cobrado")), "anulado": bool(t.get("anulado")),
-        "estado": _estado_ticket(t),
-    } for t in tickets]
+    # Por _ficha_ticket, la MISMA que usan Admin y Superadmin: así el Dueño abre
+    # la ficha completa con el PIN, los caballos y el detalle. Antes acá se armaba
+    # un diccionario recortado y su historial era el único que no abría la ficha.
+    # (El cajero sigue sin ver el PIN: su pantalla es otra y nunca lo muestra.)
+    # Los crudos van ADEMÁS de la ficha: los botones de Cobrar y Anular de la
+    # pantalla del Dueño miran `cobrado` y `anulado`, y `premio` decide si se
+    # muestra el premio. Con solo los *_fmt esos botones desaparecían.
+    return [dict(_ficha_ticket(t),
+                 id=t.get("id"),
+                 cajero=nombre_caja(t.get("caja_id", "")),
+                 id_caja=t.get("caja_num", 0),
+                 monto=t.get("monto", 0),
+                 premio=t.get("premio", 0),
+                 cobrado=bool(t.get("cobrado")),
+                 anulado=bool(t.get("anulado"))) for t in tickets]
 
 
 # ── Acciones sobre un ticket (cobrar / anular / solicitar eliminación) ────────
