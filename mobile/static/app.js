@@ -1649,7 +1649,7 @@ async function vistaSAResumen() {
     <div id="sa-pago-form"></div>
   `;
   const slot = document.getElementById("sa-pago-form");
-  document.getElementById("sa-pago-cli").addEventListener("click", async () => {
+  document.getElementById("sa-pago-cli")?.addEventListener("click", async () => {
     const clientes = (await api("/api/superadmin/clientes")).map(c =>
       ({ id: c.id, nombre: c.nombre_negocio || c.usuario, debe_fmt: c.deuda_fmt }));
     flujoPagoCliente(slot, clientes, (cid) => `/api/superadmin/clientes/${cid}/pago`, vistaSAResumen);
@@ -1707,7 +1707,7 @@ async function vistaSAClientes() {
       f.addEventListener("click", () => abrirDetalleCliente(Number(f.dataset.cid), cargar));
     });
   }
-  document.getElementById("sa-btn-nuevo-cliente").addEventListener("click", () => abrirFormNuevoClienteSA(cargar));
+  document.getElementById("sa-btn-nuevo-cliente")?.addEventListener("click", () => abrirFormNuevoClienteSA(cargar));
   await cargar();
 }
 
@@ -2013,22 +2013,22 @@ async function abrirDetalleCliente(cid, alTerminar) {
       ${c.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
         Saldo a favor: <b>${esc(c.saldo_favor_fmt)}</b> · se descuenta del próximo cobro</div>` : ""}
       <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>
+      <!-- El telefono es para MIRAR y para lo urgente. Crear, editar, transferir,
+           eliminar, codigos y locales se hacen en la computadora: tenerlo todo
+           acá lo volvia complicado y nunca termino de funcionar bien.
+           Quedan las cuatro que se necesitan estando fuera. -->
       <div class="acciones-ticket">
-        <button class="btn btn-verde" id="cli-editar">✏️ Editar datos</button>
         <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
         <button class="btn" id="cli-tickets">📋 Ver tickets</button>
         <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
-        <button class="btn" id="cli-local">🏪 Agregar local</button>
-        <button class="btn" id="cli-locales-editar">✏️ Editar locales</button>
-        <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
-        ${esSuper ? '<button class="btn" id="cli-transferir">🔀 Transferir a otro responsable</button>' : ""}
-        ${esSuper ? '<button class="btn btn-rojo" id="cli-eliminar">🗑 Eliminar cliente (permanente)</button>' : ""}
       </div>
+      <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
+        Para crear o editar clientes y locales, usa la computadora.</div>
       <div id="cli-form-slot"></div></div>`,
   });
 
-  document.getElementById("cli-editar").addEventListener("click", () => {
+  document.getElementById("cli-editar")?.addEventListener("click", () => {
     document.getElementById("cli-form-slot").innerHTML = `
       <div class="card" style="margin-top:10px">
       <div class="card-titulo">Editar datos</div>
@@ -2077,7 +2077,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
     });
   });
 
-  document.getElementById("cli-toggle").addEventListener("click", async () => {
+  document.getElementById("cli-toggle")?.addEventListener("click", async () => {
     try {
       await api(rutaRol(`clientes/${cid}/habilitado`), {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -2087,7 +2087,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
     } catch (err) { mostrarError(err.message); }
   });
 
-  document.getElementById("cli-pago").addEventListener("click", () => {
+  document.getElementById("cli-pago")?.addEventListener("click", () => {
     document.getElementById("cli-form-slot").innerHTML =
       `<div class="card" style="margin-top:10px">${formPagoHtml("cp")}</div>`;
     document.getElementById("cp-guardar").addEventListener("click", async () => {
@@ -2106,11 +2106,11 @@ async function abrirDetalleCliente(cid, alTerminar) {
 
   // El cierre en PDF: mismo documento que la computadora. El Vendedor no llega
   // a esta ficha, y el servidor igual le responde 403.
-  document.getElementById("cli-cierre").addEventListener("click", () =>
+  document.getElementById("cli-cierre")?.addEventListener("click", () =>
     pedirCierrePdf(rutaRol(`clientes/${cid}/cierre.pdf`),
                    `cierre_${(c.nombre_negocio || c.usuario).replace(/ /g, "_")}`));
 
-  document.getElementById("cli-local").addEventListener("click", () => {
+  document.getElementById("cli-local")?.addEventListener("click", () => {
     document.getElementById("cli-form-slot").innerHTML = `
       <div class="card" style="margin-top:10px">
       <div class="card-titulo">Nuevo local</div>
@@ -2136,7 +2136,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
   // Lo que importa: el % por ticket de CADA local, que puede no ser el del
   // cliente. Vacío = hereda. El Admin lo ve pero el campo le queda bloqueado
   // (y el servidor lo descarta igual, no basta con esconderlo).
-  document.getElementById("cli-locales-editar").addEventListener("click", async () => {
+  document.getElementById("cli-locales-editar")?.addEventListener("click", async () => {
     const slot = document.getElementById("cli-form-slot");
     try {
       const locs = await api(rutaRol(`clientes/${cid}/locales`));
@@ -2155,7 +2155,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
     } catch (err) { mostrarError(err.message); }
   });
 
-  document.getElementById("cli-codigo").addEventListener("click", async () => {
+  document.getElementById("cli-codigo")?.addEventListener("click", async () => {
     try {
       const locs = await api(rutaRol(`clientes/${cid}/codigos_local`));
       if (!locs.length) { alert("Este cliente no tiene locales todavía."); return; }
@@ -2164,7 +2164,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
     } catch (err) { mostrarError(err.message); }
   });
 
-  document.getElementById("cli-tickets").addEventListener("click", () =>
+  document.getElementById("cli-tickets")?.addEventListener("click", () =>
     abrirTicketsCliente(cid, c.nombre_negocio || c.usuario));
 
   // Mover un cliente de responsable: SOLO el superadmin, y el candado de verdad
@@ -2384,7 +2384,7 @@ async function vistaSAVendedores() {
     box.querySelectorAll(".fila[data-adm]").forEach(f =>
       f.addEventListener("click", () => abrirDetalleVendedor(Number(f.dataset.adm), cargar)));
   }
-  document.getElementById("sa-btn-nuevo-vend").addEventListener("click", () => abrirFormNuevoVendedorSA(cargar));
+  document.getElementById("sa-btn-nuevo-vend")?.addEventListener("click", () => abrirFormNuevoVendedorSA(cargar));
   await cargar();
 }
 
@@ -2596,10 +2596,10 @@ async function abrirDetalleVendedor(vid, alTerminar) {
     f.addEventListener("click", () =>
       abrirDetalleCliente(Number(f.dataset.cid), () => abrirDetalleVendedor(vid, alTerminar))));
 
-  document.getElementById("vd-editar").addEventListener("click", () =>
+  document.getElementById("vd-editar")?.addEventListener("click", () =>
     abrirEditarVendedor(vid, v, alTerminar));
 
-  document.getElementById("vd-toggle").addEventListener("click", async () => {
+  document.getElementById("vd-toggle")?.addEventListener("click", async () => {
     try {
       await api(rutaRol(`vendedores/${vid}/habilitado`), {
         method: "POST", headers: { "Content-Type": "application/json" },
