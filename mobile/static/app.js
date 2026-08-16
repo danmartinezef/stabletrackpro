@@ -2810,7 +2810,53 @@ async function vistaSASalud() {
     fila("TVG", s.tvg.ok, "Odds, resultados, tarjeta del día") +
     fila("TwinSpires", s.twinspires.ok, s.twinspires.hace_seg != null ? `hace ${Math.round(s.twinspires.hace_seg)}s` : "nunca reportó") +
     fila("Daemon de resultados", s.resultados.ok, s.resultados.hace_seg != null ? `hace ${Math.round(s.resultados.hace_seg)}s` : "nunca reportó") +
-    fila("Stake", s.stake.ok, s.stake.latido_hace_seg != null ? `latido hace ${Math.round(s.stake.latido_hace_seg)}s` : "sin latido nunca");
+    fila("Stake", s.stake.ok, s.stake.latido_hace_seg != null ? `latido hace ${Math.round(s.stake.latido_hace_seg)}s` : "sin latido nunca") +
+    tarjetaMananaHtml(s) + tarjetaLentasHtml(s);
+}
+
+// Cartelera de MAÑANA. Se precarga con anticipación pero no se muestra a los
+// cajeros hasta las 7 am del día que corre: acá se ve lo precargado igual,
+// porque el punto es saber si ya llegó.
+function tarjetaMananaHtml(s) {
+  const m = s.manana || {};
+  const detalle = Object.entries(m.carreras || {})
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([p, n]) => `${esc(p)} (${n})`).join(" · ");
+  return `<div class="card">
+    <div class="card-titulo">📅 Cartelera de mañana (${esc(m.fecha || "")})</div>
+    ${m.n_pistas
+      ? `<div class="card-valor">${m.n_pistas} pista(s) · ${m.n_carreras} carrera(s)</div>
+         <div class="card-sub">${detalle}</div>`
+      : `<div class="card-sub">Todavía no ha llegado nada. Stake la manda una vez,
+           a las 23:00, desde el navegador con el userscript abierto.</div>`}
+    <div class="card-sub" style="margin-top:6px">
+      ${s.hoy_publicada
+        ? "La de hoy ya está publicada."
+        : `La de hoy no se publica hasta las ${s.hora_publicar}:00 —
+           antes de esa hora TwinSpires y TVG todavía la están llenando.`}
+    </div>
+  </div>`;
+}
+
+// Pistas de HOY que van a cerrar tarde porque no las cubre ni Stake ni
+// TwinSpires. Estaba calculado y no lo mostraba ninguna pantalla.
+function tarjetaLentasHtml(s) {
+  const l = s.pistas_lentas || [];
+  if (!l.length) {
+    return `<div class="card">
+      <div class="card-titulo">⏱ Pistas que cierran lento</div>
+      <div class="card-sub">Ninguna: hoy todas están cubiertas por Stake o TwinSpires.</div>
+    </div>`;
+  }
+  return `<div class="card">
+    <div class="card-titulo">⏱ Pistas que cierran lento (${l.length})</div>
+    <div class="card-sub" style="margin-bottom:6px">No las cubre ni Stake ni TwinSpires:
+      cierran por el tope y por TVG, que es correcto pero lento.</div>
+    ${l.map(p => `<div class="fila"><div class="fila-izq">
+        <div class="fila-nombre">${esc(p.nombre || p.codigo || "")}</div>
+        <div class="fila-detalle">${p.carreras || 0} carrera(s)</div>
+      </div></div>`).join("")}
+  </div>`;
 }
 
 // ── Vistas: VENDEDOR ──────────────────────────────────────────────────────

@@ -1853,11 +1853,39 @@ def _salud_sistema():
     receptor_ok = core._stake_receptor_vivo()
     latido = core._stake_ultimo_latido_hace()
     stake_ok = latido is not None and latido < 60
+    # Cartelera de MAÑANA: llega con anticipación y se guarda, pero no se publica
+    # hasta las 7 am del día que corre. Acá se muestra lo precargado —sin ese
+    # filtro— porque es justamente el diagnóstico: saber si ya llegó o no.
+    from datetime import datetime as _dt, timedelta as _td
+    _man = (_dt.now() + _td(days=1)).strftime("%Y-%m-%d")
+    try:
+        _pistas_man = core.cartelera_futura(_man)
+        _cars_man = core.carreras_futuras(_man)
+    except Exception:
+        _pistas_man, _cars_man = [], {}
+    try:
+        _publicada = bool(core.cartelera_publicable())
+        _lentas = core.pistas_sin_cierre_rapido()
+    except Exception:
+        _publicada, _lentas = False, []
     return {
         "tvg": {"ok": tvg_ok},
         "twinspires": {"ok": ts_ok, "hace_seg": ts_edad},
         "resultados": {"ok": res_ok, "hace_seg": res_edad},
         "stake": {"receptor_vivo": receptor_ok, "latido_hace_seg": latido, "ok": stake_ok},
+        "manana": {
+            "fecha": _man,
+            "pistas": _pistas_man,
+            "n_pistas": len(_pistas_man),
+            "carreras": {k: len(v) for k, v in _cars_man.items()},
+            "n_carreras": sum(len(v) for v in _cars_man.values()),
+        },
+        # Si la de HOY ya se puede mostrar (7 am) o todavía está esperando.
+        "hoy_publicada": _publicada,
+        "hora_publicar": core.HORA_PUBLICAR_CARTELERA,
+        # Pistas de hoy que van a cerrar TARDE. Estaba calculado y no lo mostraba
+        # ninguna pantalla; es como Danny se entero de lo de Delta Downs.
+        "pistas_lentas": _lentas,
     }
 
 
