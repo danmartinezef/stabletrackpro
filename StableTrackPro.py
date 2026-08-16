@@ -300,7 +300,6 @@ def _cargar_config():
     cfg.setdefault("horas_cobro", 24)
     # Minutos que espera el cierre POR RELOJ cuando NO hay internet (sin fuentes en
     # vivo). Con internet se mantienen los 20 min habituales. Configurable 1–30.
-    cfg.setdefault("offline_cierre_minutos", 5)
     # Cajeros: dict {login: {nombre, password, activo}}
     # Migra formato antiguo ({login: str}) al nuevo automáticamente
     raw = cfg.get("cajeros", {})
@@ -577,22 +576,9 @@ def _hay_fuente_viva() -> bool:
     return False
 
 
-_offline_min_cache = {"val": 5, "ts": 0.0}
-
-
-def _offline_cierre_minutos() -> int:
-    """Minutos de cierre por reloj cuando NO hay internet (de config, cacheado 10s,
-    limitado a 1–30)."""
-    import time as _t
-    ahora = _t.monotonic()
-    if ahora - _offline_min_cache["ts"] > 10:
-        try:
-            m = int(_cargar_config().get("offline_cierre_minutos", 5))
-        except Exception:
-            m = 5
-        _offline_min_cache["val"] = max(1, min(30, m))
-        _offline_min_cache["ts"] = ahora
-    return _offline_min_cache["val"]
+# El ajuste "minutos de cierre sin internet" se eliminó. Desde que sin fuentes
+# vivas las carreras cierran a su HORA PAUTADA (y reabren al volver la señal), ese
+# número no lo leía nadie: era una perilla que el dueño podía mover sin efecto.
 
 
 # ── Log de diagnóstico de cierres (SOLO superadmin) ───────────────────────────
@@ -17484,13 +17470,10 @@ class DueñoApp:
         # que usan los cálculos de vencimiento. Así no hay que migrar nada.
         self._sys_horas = tk.StringVar(
             value=str(round((int(_cfgs.get("horas_cobro", 24) or 24)) / 24, 2)).rstrip("0").rstrip("."))
-        self._sys_offline = tk.StringVar(value=str(_cfgs.get("offline_cierre_minutos", 5)))
         for lbl, var, ayuda in [
             ("Días para cobrar un premio", self._sys_horas,
              "Pasado ese plazo, un ticket premiado ya no se puede cobrar. "
-             "Se puede poner con decimales: 0.5 son 12 horas."),
-            ("Minutos de cierre sin internet", self._sys_offline,
-             "Si se cae la conexión, las carreras se cierran solas tras estos minutos (1–30).")]:
+             "Se puede poner con decimales: 0.5 son 12 horas.")]:
             r = tk.Frame(cs, bg=T["panel"]); r.pack(fill="x", pady=4)
             tk.Label(r, text=lbl, bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                      width=24, anchor="w").pack(side="left")
@@ -21010,8 +20993,6 @@ class DueñoApp:
             # De DÍAS (lo que se escribe) a HORAS (lo que se guarda y se usa).
             _dias = float((self._sys_horas.get() or "1").strip().replace(",", "."))
             cfg["horas_cobro"] = max(1, int(round(_dias * 24)))
-            cfg["offline_cierre_minutos"] = max(1, min(30,
-                int((self._sys_offline.get() or "5").strip())))
         except Exception:
             return ("Ajustes del sistema", "Los valores deben ser números.")
         # "(elegir automáticamente)" se guarda como vacío: así resolver_impresora()
@@ -21021,7 +21002,7 @@ class DueñoApp:
         _guardar_config(cfg)
         self.config_app = cfg
         self._notificar_accion("Ajustes del sistema actualizados",
-                               f"cobro {cfg['horas_cobro'] / 24:g} día(s) · cierre sin internet {cfg['offline_cierre_minutos']}min "
+                               f"cobro {cfg['horas_cobro'] / 24:g} día(s) "
                                f"· impresora '{cfg['impresora_nombre'] or 'automática'}'")
         return None
 
