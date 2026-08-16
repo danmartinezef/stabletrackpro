@@ -27880,7 +27880,17 @@ def _pantalla_login(root: tk.Tk):
                         _cj = (listar_cajeros(_cl["id"]) or {}).get(u)
                         if _cj:
                             _cid = _cl["id"]
-                            _quien = "cajero %s (%s)" % (_cj.get("nombre") or u, u)
+                            # CAJ001 hay en todos los locales de todos los
+                            # clientes: lo que de verdad lo identifica es su N° de
+                            # ID (el de los tickets) y el usuario con el que entra.
+                            # El usuario solo se repite si es DISTINTO del login
+                            # de la caja; si no, decía "caja CAJ001 · usuario
+                            # CAJ001", que no agrega nada.
+                            _ul = (_cj.get("usuario_login") or "").strip()
+                            _quien = "cajero %s · caja %s · N° ID %04d%s" % (
+                                _cj.get("nombre") or u, u,
+                                int(_cj.get("caja_num") or 0),
+                                (" · usuario %s" % _ul) if _ul and _ul.upper() != u.upper() else "")
                             _lo = next((l for l in listar_locales(_cl["id"])
                                         if l["id"] == _cj.get("local_id")), None)
                             _local = " · local %s de %s" % (
@@ -27889,7 +27899,8 @@ def _pantalla_login(root: tk.Tk):
                             break
             except Exception:
                 pass
-            detalle = "%s%s olvidó su contraseña." % (_quien, _local)
+            # El titular ya dice qué pasó; el detalle dice QUIÉN. Antes lo repetía.
+            detalle = "%s%s" % (_quien, _local)
             crear_solicitud("reset_clave", _cid, u, detalle)
             # Va al chat de ACCIONES (no al de avisos): alguien tiene que resolverlo.
             notificar_evento_async("solicitud_reset", "🔑 Olvidó su contraseña",
