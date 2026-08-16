@@ -1661,7 +1661,9 @@ async function vistaSAResumen() {
 async function vistaSAClientes() {
   setTitulo("Clientes del sistema");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = `<button class="btn btn-verde" id="sa-btn-nuevo-cliente">➕ Nuevo cliente</button>
+  // Sin "Nuevo cliente": crear se hace en la computadora. El telefono es para
+  // mirar y para lo urgente.
+  cont.innerHTML = `
     <div id="sa-clientes-lista" style="margin-top:10px"><div class="cargando">Cargando…</div></div>`;
   async function cargar() {
     const lista = document.getElementById("sa-clientes-lista");
@@ -2511,11 +2513,12 @@ async function abrirDetalleVendedor(vid, alTerminar) {
           ? '<span class="chip chip-verde">ACTIVO</span>'
           : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
         <div class="acciones-ticket">
-          <button class="btn btn-verde" id="vd-editar">✏️ Editar datos</button>
-          ${esSuper ? '<button class="btn" id="vd-reparto">🤝 Reparto pactado</button>' : ""}
+          <!-- Solo MIRAR. Editar sus datos, pactar el reparto y eliminarlo se
+               hacen en la computadora: son decisiones que no se toman de paso.
+               Queda inhabilitar, que es la unica urgente estando fuera. -->
           <button class="btn ${v.habilitado ? "btn-ambar" : "btn-verde"}" id="vd-toggle">${
             v.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
-          ${esSuper ? '<button class="btn btn-rojo" id="vd-eliminar">🗑 Eliminar (permanente)</button>' : ""}
+
         </div>
         <div id="vd-form-slot"></div>
       </div>
@@ -2528,69 +2531,8 @@ async function abrirDetalleVendedor(vid, alTerminar) {
 
   // El reparto se pacta CON CADA ADMIN, no de forma general: por eso vive acá y
   // no en Configuración. Vacío = ese Admin usa el valor general.
-  const btnRep = document.getElementById("vd-reparto");
-  if (btnRep) btnRep.addEventListener("click", async () => {
-    const slot = document.getElementById("vd-form-slot");
-    let r;
-    try { r = await api(`/api/superadmin/vendedores/${vid}/reparto`); }
-    catch (err) { mostrarError(err.message); return; }
-    const campo = (id, etiq, valor, propio, gral, paso) => `
-      <div class="campo"><label>${etiq}</label>
-        <input type="number" step="${paso}" id="${id}" value="${propio ? valor : ""}"
-               placeholder="general: ${gral}"></div>`;
-    slot.innerHTML = `<div class="card" style="margin-top:10px">
-      <div class="card-titulo">Reparto pactado con ${esc(v.nombre)}</div>
-      <div class="card-sub" style="margin-bottom:8px">
-        De lo que paga cada cliente de este Admin, cuánto te queda a TI.
-        Deja el campo vacío para usar el valor general.</div>
-      ${campo("rp-tope", "Tu parte (%)", r.tope, r.tope_propio, r.tope_general, "0.01")}
-      ${campo("rp-exc", "Pasado el tope (%)", r.excedente, r.excedente_propio,
-              r.excedente_general, "0.01")}
-      ${campo("rp-lim", "Tope de clientes", r.limite, r.limite_propio, r.limite_general, "1")}
-      <div class="card-sub" id="rp-ejemplo" style="margin:2px 0 8px"></div>
-      <button class="btn btn-verde" id="rp-guardar">Guardar reparto</button>
-      <button class="btn" id="rp-cancelar">Cancelar</button></div>`;
-
-    const leer = id => {
-      const t = document.getElementById(id).value.trim();
-      return t === "" ? null : Number(t.replace(",", "."));
-    };
-    // Lo mismo que muestra la computadora: qué significan esos números en plata.
-    const ejemplo = () => {
-      const tu = leer("rp-tope");
-      const usa = tu === null ? r.tope_general : tu;
-      const el = document.getElementById("rp-ejemplo");
-      if (!isFinite(usa) || usa <= 0 || usa > 100) { el.textContent = ""; return; }
-      el.textContent = `Con ${pct(usa)}% para ti, al Admin le queda ${pct(100 - usa)}%.`
-        + (tu === null ? "  (valor general)" : "");
-    };
-    ["rp-tope", "rp-exc", "rp-lim"].forEach(id =>
-      document.getElementById(id).addEventListener("input", ejemplo));
-    ejemplo();
-
-    document.getElementById("rp-cancelar").addEventListener("click", () => {
-      slot.innerHTML = "";
-    });
-    document.getElementById("rp-guardar").addEventListener("click", async () => {
-      const tope = leer("rp-tope"), excedente = leer("rp-exc"), limite = leer("rp-lim");
-      for (const [val, nom] of [[tope, "Tu parte"], [excedente, "Pasado el tope"]]) {
-        if (val !== null && (!isFinite(val) || val <= 0 || val > 100)) {
-          mostrarError(`${nom}: los porcentajes van entre 0 y 100.`); return;
-        }
-      }
-      if (limite !== null && (!isFinite(limite) || limite <= 0)) {
-        mostrarError("El tope de clientes tiene que ser mayor que 0."); return;
-      }
-      try {
-        await api(`/api/superadmin/vendedores/${vid}/reparto`, {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tope, excedente, limite: limite === null ? null : Math.round(limite) }),
-        });
-        alert("Reparto guardado. Lo ya cobrado no cambia: aplica de acá en adelante.");
-        abrirDetalleVendedor(vid, alTerminar);
-      } catch (err) { mostrarError(err.message); }
-    });
-  });
+  // El bloque de "Reparto pactado" salio del movil: se pacta en la
+  // computadora. El Admin lo sigue VIENDO en su Mi cuenta.
 
   // Desde acá se entra a la ficha del cliente, para cobrarle o editarlo sin
   // tener que volver a buscarlo en otra pestaña.
