@@ -23,6 +23,9 @@ APP_DIR   = r"C:\Users\ASUS\Desktop\stabletrack"
 OUT_PATH  = os.path.join(APP_DIR, "twinspires_off.json")
 LOCK_PATH = os.path.join(APP_DIR, "twinspires_daemon.lock")  # PID para guard sin wmic
 URL       = "https://www.twinspires.com/bet/todays-races"
+# Página de descanso: mismo dominio (para que valgan las cookies de Kasada y el
+# fetch relativo resuelva) pero sin nada corriendo. Ver el comentario en main().
+URL_LIVIANA = "https://www.twinspires.com/robots.txt"
 API       = "/adw/todays-tracks?affid=2800&sortOrder=nextUp"
 INTERVALO = 1.0   # segundos entre sondeos (cierre casi instantáneo; 1s = mínimo seguro sin gatillar el WAF de TwinSpires)
 
@@ -288,7 +291,82 @@ fetch(arguments[0], {headers:{accept:'application/json'}})
 """
 
 
+# ── Camino SIN navegador ─────────────────────────────────────────────────────
+# Chrome está acá solo para pasar Kasada. Una vez pasado, el feed es un JSON
+# normal: si se puede bajar con una petición corriente, el daemon pasa de ~838 MB
+# y 10 procesos a unos 5 MB y uno, y desaparecen de golpe TODOS sus modos de
+# falla (pestaña muerta, chromedriver trabado, Chrome huérfano).
+#
+# Se INTENTA primero y, si falla por lo que sea, se sigue por Chrome como
+# siempre. Así el ahorro se cobra cuando funciona y nunca se rompe nada cuando
+# no: mientras no esté probado con el sitio accesible, Chrome es la red de
+# seguridad.
+_SIN_CHROME_OK = 0        # cuántas veces seguidas funcionó
+_SIN_CHROME_FALLOS = 0    # cuántas seguidas falló (a los 3, se deja de intentar)
+
+
+def _cookies_del_navegador(drv):
+    """Las cookies que dejó Kasada tras validar. Son la llave del camino liviano."""
+    try:
+        return "; ".join("%s=%s" % (c["name"], c["value"]) for c in drv.get_cookies())
+    except Exception:
+        return ""
+
+
+def _leer_estados_http(cookies, ua):
+    """Baja el feed con una petición normal. None si no se pudo."""
+    import urllib.request
+    cab = {"accept": "application/json", "user-agent": ua or "Mozilla/5.0"}
+    if cookies:
+        cab["cookie"] = cookies
+    try:
+        req = urllib.request.Request("https://www.twinspires.com" + API, headers=cab)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            if r.status != 200:
+                return None
+            crudo = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+    if not isinstance(crudo, list) or not crudo:
+        return None
+    # El mismo resumen que hace el JS dentro de la página: se queda con pista,
+    # número y estado, y tira el resto (488 KB -> 12 KB).
+    pistas = {}
+    for t in crudo:
+        key = _norm((t or {}).get("name") or "")
+        if not key:
+            continue
+        d = {}
+        for x in (t.get("races") or []):
+            if x.get("raceNumber") is not None and x.get("status"):
+                d[str(x["raceNumber"])] = x["status"]
+        if d:
+            pistas[key] = d
+    return pistas or None
+
+
 def _leer_estados(drv):
+    # Primero sin navegador. Si va bien, ni se toca Chrome en este ciclo.
+    global _SIN_CHROME_OK, _SIN_CHROME_FALLOS
+    if _SIN_CHROME_FALLOS < 3:
+        try:
+            _ua = drv.execute_script("return navigator.userAgent")
+        except Exception:
+            _ua = ""
+        _r = _leer_estados_http(_cookies_del_navegador(drv), _ua)
+        if _r:
+            _SIN_CHROME_OK += 1
+            _SIN_CHROME_FALLOS = 0
+            if _SIN_CHROME_OK in (1, 10, 100):
+                print("[sin Chrome] %d sondeos seguidos OK" % _SIN_CHROME_OK,
+                      flush=True)
+            return _r
+        _SIN_CHROME_FALLOS += 1
+        _SIN_CHROME_OK = 0
+        if _SIN_CHROME_FALLOS == 3:
+            print("[sin Chrome] no funciona (3 fallos) - se sigue por Chrome",
+                  flush=True)
+
     quiere_muestra = not globals().get("_ya_volcado")
     raw = drv.execute_async_script(_FETCH_JS, API, quiere_muestra)
     if not raw or raw.startswith("ERR:"):
@@ -484,6 +562,23 @@ def main():
                 _ocultar_chrome()               # ocultar tras navegar
                 time.sleep(12)  # dejar que Kasada valide
                 _ocultar_chrome()               # por si reapareció durante la carga
+                # Una vez validados, SOLTAR la aplicación de TwinSpires.
+                #
+                # Lo que hace falta de esa página son las cookies de Kasada, no la
+                # página en sí: es una aplicación viva que sigue sondeando y
+                # redibujando el cartel entero, y su memoria crece sola ~100 MB por
+                # minuto aunque nosotros no le pidamos nada. Eso terminaba en
+                # `script timeout` a los pocos minutos.
+                #
+                # Se pasa a un archivo mínimo del MISMO dominio: las cookies siguen
+                # valiendo, el `fetch` relativo resuelve igual, y no queda ninguna
+                # aplicación corriendo. Si esa navegación fallara, se sigue con la
+                # página completa —peor, pero funciona— en vez de quedarse sin nada.
+                try:
+                    drv.get(URL_LIVIANA)
+                    _ocultar_chrome()
+                except Exception:
+                    print("No se pudo soltar la app; se sigue con la pagina completa.")
                 nacido = time.time()
                 print("Chrome listo, validado por Kasada.")
 
