@@ -21739,12 +21739,18 @@ class SuperAdminApp:
                 self._deuda_directos = _ca["por_cobrar"]
                 self._deuda_admins = 0.0
                 self._debo_yo = _ca["debo"]
+                # El cuadro global (FACTURADO) es SOLO del Superadmin: el Admin no
+                # tiene por qué ver lo que factura el negocio entero.
+                self._facturado_total = 0.0
             else:
                 _ct = cuenta_de("superadmin", self.actor_id)
                 self._deuda_directos = _ct["por_cobrar"]
                 self._deuda_admins = sum(cuenta_de("admin", a["id"])["debo"]
                                          for a in listar_admins())
                 self._debo_yo = 0.0
+                self._facturado_total = sum(
+                    comision_generada(c["id"], c.get("porcentaje") or 0)
+                    for c in listar_clientes())
         except Exception:
             self._deuda_directos, self._deuda_admins, self._debo_yo = deuda, 0.0, 0.0
         try:
@@ -21775,6 +21781,7 @@ class SuperAdminApp:
         _deuda_directos = getattr(self, "_deuda_directos", deuda)
         _deuda_admins = getattr(self, "_deuda_admins", 0.0)
         _debo_yo = getattr(self, "_debo_yo", 0.0)
+        _facturado_total = getattr(self, "_facturado_total", 0.0)
         if not hasattr(self, "kpis"):
             return
         for w in self.kpis.winfo_children():
@@ -21825,6 +21832,11 @@ class SuperAdminApp:
              "todo lo que me deben",
              ("#F87171" if (_deuda_directos + _deuda_admins) > 0 else "#64748B"),
              self._ventana_pagos),
+            # Lo que el negocio FACTURA en total, de todos los clientes: la
+            # comisión de arriba es la parte que te toca a TI, y son dos cifras
+            # distintas cuando hay Admins de por medio.
+            ("🏦", "FACTURADO", formato_monto(_facturado_total),
+             "todos los clientes, histórico", "#A78BFA", None),
         ] if not self.es_admin else [
             # El Admin no tiene Admins debajo; lo que sí tiene es lo que ÉL debe.
             ("📤", "LE DEBO AL SUPER", formato_monto(_debo_yo),

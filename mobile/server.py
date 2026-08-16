@@ -1668,11 +1668,22 @@ def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
     deuda_vendedores = sum(core.cuenta_de("admin", a["id"])["debo"]
                            for a in core.listar_admins())
     n_pend = len(core.listar_solicitudes("pendiente"))
+    # Las mismas tres deudas que la computadora, separadas: la de MIS clientes
+    # directos, la de los Admin, y el total. Antes solo iba el total y no se
+    # sabia a quien habia que ir a cobrarle.
+    deuda_directos = core.cuenta_de("superadmin")["por_cobrar"]
+    # FACTURADO: lo que el negocio cobra en total, de todos los clientes. Es
+    # distinto de "tu comision", que es la parte que le toca al Superadmin cuando
+    # hay Admins de por medio. Solo para el Superadmin.
+    facturado = sum(core.comision_generada(c["id"], c.get("porcentaje") or 0)
+                    for c in clientes)
     return {
         "clientes": n_cli, "clientes_activos": n_act, "tickets": int(total_tk),
         "apostado_fmt": _fmt(total_ap), "comision_fmt": _fmt(total_com),
+        "deuda_directos": deuda_directos, "deuda_directos_fmt": _fmt(deuda_directos),
         "deuda_total": deuda_total, "deuda_total_fmt": _fmt(deuda_total),
         "deuda_vendedores": deuda_vendedores, "deuda_vendedores_fmt": _fmt(deuda_vendedores),
+        "facturado": facturado, "facturado_fmt": _fmt(facturado),
         "notificaciones_pendientes": n_pend,
     }
 
