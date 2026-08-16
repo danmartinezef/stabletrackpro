@@ -2098,6 +2098,31 @@ async function abrirDetalleCliente(cid, alTerminar) {
     } catch (err) { mostrarError(err.message); }
   });
 
+  // La lista de LOCALES del cliente. Desde acá se entra a cada uno: es la
+  // jerarquía que pidió Danny — cartera → cliente → local → su información.
+  (async () => {
+    const cont = document.getElementById("cli-locales-lista");
+    if (!cont) return;
+    try {
+      const locs = await api(rutaRol(`clientes/${cid}/locales`));
+      cont.innerHTML = locs.length ? locs.map(l => `
+        <div class="fila" data-lid="${l.id}" style="cursor:pointer">
+          <div class="fila-izq">
+            <div class="fila-nombre">🏪 ${esc(l.nombre || "Local")}</div>
+            <div class="fila-detalle">${esc(l.encargado || "sin encargado")}${
+              l.porcentaje != null ? " · cobra " + fmtPct(l.porcentaje) + "%" : ""}</div>
+          </div>
+          <span style="flex-shrink:0;color:var(--texto-sec)">›</span>
+        </div>`).join("") : '<div class="vacio">Este cliente no tiene locales.</div>';
+      cont.querySelectorAll(".fila[data-lid]").forEach(f =>
+        f.addEventListener("click", () => abrirDetalleLocal(
+          Number(f.dataset.lid), cid, c.nombre_negocio || c.usuario,
+          () => abrirDetalleCliente(cid, alTerminar))));
+    } catch (err) {
+      cont.innerHTML = '<div class="vacio">No se pudo cargar.</div>';
+    }
+  })();
+
   document.getElementById("cli-pago")?.addEventListener("click", () => {
     document.getElementById("cli-form-slot").innerHTML =
       `<div class="card" style="margin-top:10px">${formPagoHtml("cp")}</div>`;
@@ -2616,30 +2641,7 @@ async function abrirDetalleVendedor(vid, alTerminar) {
       </div>`,
   });
 
-  // La lista de LOCALES del cliente. Desde acá se entra a cada uno: es la
-  // jerarquía que pidió Danny — cartera → cliente → local → su información.
-  (async () => {
-    const cont = document.getElementById("cli-locales-lista");
-    if (!cont) return;
-    try {
-      const locs = await api(rutaRol(`clientes/${cid}/locales`));
-      cont.innerHTML = locs.length ? locs.map(l => `
-        <div class="fila" data-lid="${l.id}" style="cursor:pointer">
-          <div class="fila-izq">
-            <div class="fila-nombre">🏪 ${esc(l.nombre || "Local")}</div>
-            <div class="fila-detalle">${esc(l.encargado || "sin encargado")}${
-              l.porcentaje != null ? " · cobra " + fmtPct(l.porcentaje) + "%" : ""}</div>
-          </div>
-          <span style="flex-shrink:0;color:var(--texto-sec)">›</span>
-        </div>`).join("") : '<div class="vacio">Este cliente no tiene locales.</div>';
-      cont.querySelectorAll(".fila[data-lid]").forEach(f =>
-        f.addEventListener("click", () => abrirDetalleLocal(
-          Number(f.dataset.lid), cid, c.nombre_negocio || c.usuario,
-          () => abrirDetalleCliente(cid, alTerminar))));
-    } catch (err) {
-      cont.innerHTML = '<div class="vacio">No se pudo cargar.</div>';
-    }
-  })();
+
 
   // El reparto se pacta CON CADA ADMIN, no de forma general: por eso vive acá y
   // no en Configuración. Vacío = ese Admin usa el valor general.
