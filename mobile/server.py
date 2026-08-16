@@ -2113,6 +2113,15 @@ class ClienteEditarIn(BaseModel):
 
 
 def _aplicar_pct(cid, campos, rol):
+    # El PORCENTAJE ya no se edita en el cliente: se cobra POR LOCAL, porque dos
+    # locales del mismo cliente pueden pagar distinto. Se descarta venga de quien
+    # venga —Admin o Superadmin— para que el formulario del cliente no pise el
+    # trato de los locales.
+    campos.pop("porcentaje", None)
+    return campos
+
+
+def _aplicar_pct_viejo(cid, campos, rol):
     """Valida el % pactado y comprueba quién puede tocarlo. Devuelve los campos
     listos para guardar, o levanta el error con el motivo.
 

@@ -635,15 +635,9 @@ def campos_cliente(rol, cliente=None):
     puede_cambiar_pct). A quien no puede tocarlo, el campo no se le pinta: mejor
     que no esté a que esté y el guardado lo rechace.
     """
-    campos = list(CAMPOS_CLIENTE)
-    if puede_cambiar_pct(rol, cliente):
-        actual = (cliente or {}).get("porcentaje")
-        campos.insert(8, (f"% que paga ({PCT_CLIENTE_MIN:.2f}–{PCT_CLIENTE_MAX:.2f})",
-                          "porcentaje",
-                          f"{float(actual):.2f}".replace(".", ",") if actual
-                          else f"{PCT_STABLETRACK_DEFAULT:.2f}".replace(".", ","),
-                          "numero"))   # después de Email
-    return campos
+    # El PORCENTAJE ya no va acá: se cobra POR LOCAL, porque dos locales del mismo
+    # cliente pueden pagar distinto. Se edita en la ficha de cada local.
+    return list(CAMPOS_CLIENTE)
 
 
 def _pintar_campos_cliente(frm, campos, valores=None, colores=None, columnas=2):
@@ -23831,6 +23825,10 @@ class SuperAdminApp:
                  bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w",
                  justify="left").grid(row=_fila + 2, column=0, columnspan=2, sticky="w",
                                       pady=(2, 6))
+        # Solo TU parte: si te queda el 66,66%, es obvio que al Admin le queda el
+        # resto. Poner las dos mitades era pedir dos veces el mismo dato.
+        _lbl_resto = tk.Label(frm, text="", bg="#0F172A", fg="#4ADE80",
+                              font=("Segoe UI", 9, "bold"))
         _vrep = {}
         for _j, (_lbl, _k, _val, _propio, _gral) in enumerate([
                 ("Tu parte (%):", "tope", _rep["tope"], _rep["tope_propio"], _rep["tope_general"]),
@@ -23852,10 +23850,31 @@ class SuperAdminApp:
             _gtxt = str(_gral) if _k == "limite" else ("%.2f" % _gral).replace(".", ",")
             tk.Label(frm, text="general: " + _gtxt, bg="#0F172A", fg="#64748B",
                      font=("Segoe UI", 8, "italic")).grid(row=_r, column=2, sticky="w", padx=(6, 0))
+        _lbl_resto.grid(row=_fila + 6, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+        def _pintar_resto(*_a):
+            """Dice en voz alta lo que queda del otro lado, para no hacer la resta
+            de cabeza. Es informativo: el dato que se guarda es uno solo."""
+            try:
+                _t = float((_vrep["tope"].get().strip() or _rep["tope_general"]
+                            ).replace(",", "."))
+                _x = float((_vrep["excedente"].get().strip() or _rep["excedente_general"]
+                            ).replace(",", "."))
+            except ValueError:
+                _lbl_resto.configure(text=""); return
+            if not (0 < _t <= 100) or not (0 < _x <= 100):
+                _lbl_resto.configure(text=""); return
+            _lbl_resto.configure(text=("Al Admin le queda %s%% en los primeros, y %s%% "
+                                       "pasado el tope."
+                                       % (("%.2f" % (100 - _t)).replace(".", ","),
+                                          ("%.2f" % (100 - _x)).replace(".", ","))))
+        for _v in _vrep.values():
+            _v.trace_add("write", _pintar_resto)
+        _pintar_resto()
         if _solo_leer:
             tk.Label(frm, text="Solo el Superadmin cambia el reparto.", bg="#0F172A",
                      fg="#F59E0B", font=("Segoe UI", 8, "italic"), anchor="w"
-                     ).grid(row=_fila + 6, column=0, columnspan=3, sticky="w", pady=(4, 0))
+                     ).grid(row=_fila + 7, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         def _leer_reparto():
             """Devuelve (tope, excedente, limite) con None donde quedó vacío, o
@@ -24505,28 +24524,25 @@ class SuperAdminApp:
         # Los cajeros son POR LOCAL (se definen al crear cada local); "Recomendado por"
         # se quitó por no usarse. Por eso ya no están en esta ficha.
         # El número de locales no se pide: se cuenta solo cada vez que se agrega uno.
-        _rol_pct = "admin" if self.es_admin else "superadmin"
-        _puede_pct = puede_cambiar_pct(_rol_pct, cli)
         campos = [
             ("Nombre del local:", "nombre_negocio"), ("Nombre:", "nombre"),
             ("Apellido:", "apellido"), ("País:", "pais"),
             ("Contacto:", "contacto"), ("Usuario:", "usuario"),
         ]
-        # El % pactado. Si hoy no toca, no se pinta el campo — pero SÍ se dice por
-        # qué y cuándo: esconderlo sin explicar manda a adivinar.
-        _fuera_de_fecha = requiere_confirmacion_pct(_rol_pct, cli)
-        if _puede_pct:
-            campos.append((f"% que paga ({PCT_CLIENTE_MIN:.2f}–{PCT_CLIENTE_MAX:.2f}):",
-                           "porcentaje"))
-        else:
-            _motivo = motivo_pct_bloqueado(cli)
-            if _motivo:
-                tk.Label(dlg, text=f"% que paga: {float(cli.get('porcentaje') or 0):.2f}%",
-                         bg="#0F172A", fg="#CBD5E1", font=self.f_norm
-                         ).pack(anchor="w", padx=24, pady=(4, 0))
-                tk.Label(dlg, text=_motivo, bg="#0F172A", fg="#94A3B8",
-                         font=("Segoe UI", 8), justify="left", wraplength=420
-                         ).pack(anchor="w", padx=24, pady=(2, 6))
+        # El PORCENTAJE ya no se toca acá: se cobra POR LOCAL, porque dos locales
+        # del mismo cliente pueden pagar distinto. Se dice dónde está en vez de
+        # mostrar un número muerto que no se puede editar.
+        _locs_pct = [l for l in listar_locales(cid) if l.get("porcentaje") is not None]
+        _txt_pct = ("  ·  ".join("%s %s%%" % ((l.get("nombre") or "Local")[:14],
+                                              _fmt_pct(l["porcentaje"]))
+                                 for l in _locs_pct)
+                    or "todavía sin porcentaje")
+        tk.Label(dlg, text="% por ticket (se cobra por LOCAL): " + _txt_pct,
+                 bg="#0F172A", fg="#CBD5E1", font=self.f_norm, justify="left",
+                 wraplength=430).pack(anchor="w", padx=24, pady=(6, 0))
+        tk.Label(dlg, text="Se cambia en cada local: Info → Editar local.",
+                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8)
+                 ).pack(anchor="w", padx=24, pady=(2, 6))
         vs = {}
         for i, (lbl, key) in enumerate(campos):
             tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
@@ -24549,30 +24565,7 @@ class SuperAdminApp:
                     pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip())
             except ValueError:
                 lbl_e.configure(text="Revisa los campos numéricos"); return
-            if _puede_pct:
-                ok_p, valor, motivo = pct_cliente_valido(vs["porcentaje"].get())
-                if not ok_p:
-                    lbl_e.configure(text=motivo); return
-                _cambia = abs(valor - float(cli.get("porcentaje") or 0)) > 0.0001
-                # Fuera del día que manda la regla, el Superadmin puede igual —
-                # pero se le recuerda la regla y se le pide la clave. No es
-                # desconfianza: es que un cambio a mitad de mes parte el cobro en
-                # dos precios, y eso tiene que ser una decisión y no un descuido.
-                if _cambia and _fuera_de_fecha:
-                    if not messagebox.askyesno(
-                            "Fuera del día de cambio",
-                            motivo_pct_bloqueado(cli)
-                            + f"\n\nVas a cambiarlo IGUAL, de "
-                              f"{float(cli.get('porcentaje') or 0):.2f}% a {valor:.2f}%.\n"
-                              "El mes en curso le quedaría cobrado a dos precios.\n\n"
-                              "¿Seguro que quieres hacerlo hoy?",
-                            parent=dlg):
-                        return
-                    if not self._pedir_clave("cambiar el porcentaje fuera de fecha"):
-                        return
-                campos_ok["porcentaje"] = valor
-                if self.es_admin:
-                    campos_ok["pct_fijado"] = 1   # el Admin ya lo pactó
+            # Sin bloque de porcentaje: se cobra POR LOCAL y se edita allá.
             ok, msg = actualizar_cliente(cliente_id, **campos_ok)
             if not ok:
                 lbl_e.configure(text=msg); return
