@@ -382,6 +382,33 @@ async function irA(vista) {
 //
 // `abrirDetalle` reemplaza el contenido por la ficha y deja un botón de volver
 // que vuelve a pintar la vista de donde saliste.
+// Los formularios que se abren DENTRO de una ficha (Editar datos, Agregar local,
+// Editar locales, Reparto pactado) parecian no hacer nada: se pintan al final de
+// una tarjeta larga —doce renglones y nueve botones— asi que en el telefono
+// aparecian fuera de pantalla.
+//
+// En vez de tocar cada sitio que los pinta, se vigila el hueco: cuando se llena,
+// se trae a la vista y se le agrega su propio "volver", porque el de arriba sale
+// de la ficha entera.
+function vigilarHueco(id) {
+  const hueco = document.getElementById(id);
+  if (!hueco || hueco.dataset.vigilado) return;
+  hueco.dataset.vigilado = "1";
+  new MutationObserver(() => {
+    if (!hueco.innerHTML.trim()) return;
+    if (!hueco.querySelector(".volver-ficha")) {
+      const b = document.createElement("button");
+      b.className = "btn btn-secundario volver-ficha";
+      b.style.marginTop = "8px";
+      b.textContent = "← Volver a la ficha";
+      b.addEventListener("click", () => { hueco.innerHTML = ""; });
+      hueco.appendChild(b);
+    }
+    hueco.scrollIntoView({ behavior: "smooth", block: "start" });
+  }).observe(hueco, { childList: true });
+}
+
+
 function abrirDetalle({ titulo, sub, html, volverA }) {
   const destino = volverA || VISTA_ACTUAL;
   setTitulo(titulo, sub);
@@ -392,6 +419,7 @@ function abrirDetalle({ titulo, sub, html, volverA }) {
   cont.scrollTop = 0;
   window.scrollTo({ top: 0 });
   document.getElementById("det-volver").addEventListener("click", () => irA(destino));
+  ["cli-form-slot", "vd-form-slot"].forEach(vigilarHueco);
   return document.getElementById("det-cuerpo");
 }
 
