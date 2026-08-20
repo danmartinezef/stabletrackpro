@@ -8442,6 +8442,33 @@ def _leer_estado_caidas() -> dict:
         return {}
 
 
+_AVISO_CIERRE_HECHO = [False]
+
+
+def avisar_programa_cerrando(motivo="el programa se cerro"):
+    """Le dice al grupo TECNICO que el vigilante deja de mirar.
+
+    Hace falta porque el que vigila las fuentes vive DENTRO del programa: al
+    cerrarlo nadie queda mirando, asi que el ultimo mensaje del grupo se queda
+    congelado en "todo conectado" — que era cierto cuando se escribio y deja de
+    serlo en cuanto se apaga la maquina o se cae el VPN.
+
+    Esto tapa el caso de un cierre NORMAL. No tapa un corte de luz ni un
+    reinicio: para eso hace falta algo que corra siempre y por fuera, que es
+    justamente lo que resuelve el servidor central.
+    """
+    if _AVISO_CIERRE_HECHO[0]:
+        return
+    _AVISO_CIERRE_HECHO[0] = True
+    try:
+        _tg_enviar(_chat_avisos(),
+                   "🔌 StableTrack se cerro (%s).\n"
+                   "Desde ahora NADIE esta vigilando las fuentes: el "
+                   "ultimo estado de arriba ya no vale." % motivo)
+    except Exception:
+        pass
+
+
 def _chequear_caidas_fuentes():
     """Revisa TVG/TwinSpires/Stake y avisa al grupo del EQUIPO si alguna se cae,
     una sola vez por caída. Se llama desde el watchdog de Dueño y Cajero."""
@@ -26393,6 +26420,14 @@ if __name__ == "__main__":
 
     root.deiconify()
     root.state("zoomed")
+    # Al cerrar el programa, avisarle al grupo TECNICO que ya nadie vigila. Sin
+    # esto el ultimo mensaje se quedaba diciendo "todo conectado" para siempre,
+    # aunque la maquina llevara horas apagada.
+    try:
+        import atexit as _atexit
+        _atexit.register(avisar_programa_cerrando)
+    except Exception:
+        pass
     _iniciar_receptor_stake()          # recibe los "Closed" de Stake (POST del userscript)
     app = _lanzar_por_rol(root, usuario)
     root.mainloop()
