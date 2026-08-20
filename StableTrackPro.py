@@ -6862,6 +6862,32 @@ class RoundedFrame(tk.Canvas):
                         height=max(1, h-2*self._pady))
 
 
+_fuentes_medida: dict = {}
+
+
+def _fuente_para_medir(font):
+    """Un objeto de fuente para MEDIR texto, reutilizado.
+
+    Cada RoundedButton creaba el suyo con tkfont.Font(font=...), y eso son ~20 ms
+    por boton: la pantalla de Configuracion, con diez botones, perdia dos decimas
+    solo en esto (Danny, 20 ago 2026: "esta super lento todo para abrir").
+
+    Dos atajos:
+      · Si ya viene un objeto de fuente (self.f_normal_bold y compania), se usa
+        tal cual. Crear otro igual a partir de el era trabajo puro y regalado.
+      · Si viene una tupla o un nombre, se crea UNA vez y se guarda.
+    """
+    import tkinter.font as _tkf
+    if isinstance(font, _tkf.Font):
+        return font
+    clave = repr(font)
+    f = _fuentes_medida.get(clave)
+    if f is None:
+        f = _tkf.Font(font=font)
+        _fuentes_medida[clave] = f
+    return f
+
+
 class RoundedButton(tk.Canvas):
     """Botón tipo píldora (esquinas redondeadas). Soporta .configure(bg=, fg=,
     text=, command=, cursor=) para que el código existente siga funcionando igual.
@@ -6881,7 +6907,7 @@ class RoundedButton(tk.Canvas):
         self._init_state = kw.pop("state", "normal")
         self._appbg = app_bg if app_bg is not None else master.cget("bg")
         self._font = font; self._padx = padx
-        _f = _tkf.Font(font=font)
+        _f = _fuente_para_medir(font)
         # Soporta texto multi-línea ("Nombre\nHora"): ancho = línea más larga,
         # alto = nº de líneas × alto de línea.
         _lines = str(text).split("\n")
@@ -17875,12 +17901,11 @@ class DueñoApp:
                       font=self.f_pequena, padx=14, pady=4, cursor="hand2",
                       command=lambda c=cod: (setattr(self, "_periodo", c),
                                              self._ir_a("cierres", self.local_seleccionado))).pack(side="left", padx=2)
-        # IMPRIMIR el consolidado de lo que se esta viendo. Sale agrupado por
-        # local, con el desglose de cada caja: los mismos renglones que un cierre.
-        RoundedButton(per_bar, text="🖨  IMPRIMIR CONSOLIDADO", bg=COLOR_VERDE,
-                      fg="white", font=self.f_pequena, padx=14, pady=4,
-                      cursor="hand2",
-                      command=self._imprimir_consolidado).pack(side="right", padx=(6, 0))
+        # AQUI NO SE IMPRIME. Danny: "en Dueño no debe existir lo de imprimir,
+        # los que imprimen son los cajeros". El dueño ve en digital lo que el
+        # cajero cerró en papel; su computadora ni siquiera tiene por que tener
+        # una impresora enchufada. Los PDF de abajo se quedan: son un archivo,
+        # no un papel, y es como se guarda o se manda un consolidado.
 
         if actual == "personalizado":
             if not hasattr(self, "_rango_desde"):
@@ -18012,7 +18037,7 @@ class DueñoApp:
         # CON SCROLL. La tarjeta de Telegram quedaba cortada por abajo y el boton
         # de "elegir que avisos quiero recibir" no se alcanzaba: se veia el marco
         # y nada mas. Es el mismo patron que usa la pantalla de Configuracion.
-        _wrap_cta, _cv_cta, cols = _crear_area_chat(self._cont, T["app"])
+        _wrap_cta, _cv_cta, cols = _crear_area_chat(self._cont, T["app"], al_final=False)
         _wrap_cta.pack(fill="both", expand=True)
         cols.grid_columnconfigure(0, weight=1)
         cols.grid_columnconfigure(1, weight=1)
@@ -18632,8 +18657,6 @@ class DueñoApp:
             self.local_seleccionado = _locales[0]["id"]
         _nombre_actual = next((l.get("nombre", "") for l in _locales
                                if l.get("id") == self.local_seleccionado), "")
-        _aviso_local = ("Ajustes de «%s». Cada local tiene los suyos." % _nombre_actual
-                        if _nombre_actual else "Ajustes de este local.")
         self.lbl_titulo_vista.configure(text="Configuración del local")
         self.lbl_sub_vista.configure(
             text=("Ajustes de «%s» — cada local tiene los suyos" % _nombre_actual)
@@ -18657,7 +18680,7 @@ class DueñoApp:
         # veía el marco pero no las últimas opciones, ni forma de llegar a ellas.
         # El botón de guardar va aparte (side="bottom"), así que sigue siempre a la
         # vista por más que crezca el contenido de arriba.
-        _wrap_cfg, _cv_cfg, cols = _crear_area_chat(self._cont, T["app"])
+        _wrap_cfg, _cv_cfg, cols = _crear_area_chat(self._cont, T["app"], al_final=False)
         _wrap_cfg.pack(fill="both", expand=True)
         cols.grid_columnconfigure(0, weight=1)
         cols.grid_columnconfigure(1, weight=1)
@@ -18672,9 +18695,6 @@ class DueñoApp:
         _inc_loc = incentivo_de_local(self.cliente_id, self.local_seleccionado)
         cfg_inc = _inc_loc.get("incentivo", 0)
         ci = self._card(colL, "Incentivo al jugador", fill="x")
-        tk.Label(ci, text=_aviso_local, bg=T["panel"], fg="#93C5FD",
-                 font=self.f_mini, justify="left", wraplength=300,
-                 anchor="w").pack(fill="x", pady=(0, 4))
         self._incentivo_tipo = tk.StringVar(value=_inc_loc.get("incentivo_tipo", "fijo"))
         self._incentivo_var = tk.StringVar(
             value=(str(cfg_inc).rstrip("0").rstrip(".") if cfg_inc else ""))
@@ -18705,7 +18725,7 @@ class DueñoApp:
 
         # ── Ajustes DE ESTE LOCAL ─────────────────────────────────────────────
         _cfgs = _cargar_config()
-        cs = self._card(colL, "Ajustes de este local", fill="x")
+        cs = self._card(colL, "Cobro de premios", fill="x")
         # El plazo para cobrar es de CADA LOCAL (Danny: "los días para cobrar un
         # premio son cosa de local a local también"). El local que no lo tocó
         # hereda el general, así que al que ya lo tenía puesto no le cambia nada.
@@ -18739,9 +18759,7 @@ class DueñoApp:
         # decirlo, el dueño cambiaba algo creyendo que valia para todos sus
         # locales y solo afectaba a uno.
         d = loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {}
-        cl = self._card(colR, "Límites de apuesta por ticket", fill="x")
-        tk.Label(cl, text=_aviso_local, bg=T["panel"], fg="#93C5FD",
-                 font=self.f_mini, anchor="w", justify="left").pack(anchor="w", pady=(0, 4))
+        cl = self._card(colL, "Límites de apuesta por ticket", fill="x")
         self._lim_min = tk.StringVar(value=(_formato_miles(d.get("min", 0)) if d.get("min") else ""))
         self._lim_apuesta = tk.StringVar(value=(_formato_miles(d.get("default", 0)) if d.get("default") else ""))
         for lbl, var in [("Mínimo por ticket", self._lim_min), ("Máximo por ticket", self._lim_apuesta)]:
@@ -18764,7 +18782,7 @@ class DueñoApp:
         # revisa en cada tick), se suspende sola para TODOS los locales y se
         # reembolsan sus tickets — mismo mecanismo que "Suspender" manual.
         _minc = loc_get(self.cliente_id, self.local_seleccionado, "min_caballos_suspender", 0) or 0
-        cm = self._card(colR, "🐎 Suspensión automática por pocos caballos", fill="x")
+        cm = self._card(colL, "🐎 Suspensión automática por pocos caballos", fill="x")
         self._min_caballos = tk.StringVar(value=(str(int(_minc)) if _minc else ""))
         r = tk.Frame(cm, bg=T["panel"]); r.pack(fill="x", pady=4)
         tk.Label(r, text="Suspender si quedan (o menos)", bg=T["panel"], fg=T["texto_sec"],
@@ -19870,23 +19888,33 @@ class DueñoApp:
     def _refrescar_sidebar_locales(self):
         if not getattr(self, "_frame_lista_locales", None):
             return
+        locales = listar_locales(self.cliente_id)
+        # NO se rehace si no cambio nada. Esta barra se reconstruia entera en CADA
+        # navegacion —diez botones por local, con sus medidas— y era la mitad del
+        # tiempo de abrir cualquier pantalla (Danny: "esta super lento todo para
+        # abrir"). Lo unico que cambia al navegar es cual local esta resaltado.
+        _firma = (self.local_seleccionado,
+                  tuple((l["id"], l["nombre"], bool(l["activo"])) for l in locales))
+        if getattr(self, "_firma_sidebar", None) == _firma:
+            return
+        self._firma_sidebar = _firma
         for w in self._frame_lista_locales.winfo_children():
             w.destroy()
-        limite = (next((c["limite_locales"] for c in listar_clientes()
-                        if c["id"] == self.cliente_id), 1) or 1)
-        locales = listar_locales(self.cliente_id)
+        # UN valor de UN cliente. Antes pedia SELECT * de TODOS los clientes con
+        # todas sus columnas para leer este numero, en cada navegacion.
+        try:
+            _cn = sqlite3.connect(DB_PATH, timeout=15)
+            _r = _cn.execute("SELECT limite_locales FROM clientes WHERE id=?",
+                             (self.cliente_id,)).fetchone()
+            _cn.close()
+            limite = (_r[0] if _r else 1) or 1
+        except Exception:
+            limite = 1
         def _subs(loc):
             return [
                 # "VER cierres": el dueño NO cierra cajas — cerrar implica contar el
                 # efectivo de la gaveta, y eso solo se hace parado frente a ella.
                 # El dueño ve en digital lo que el cajero ya cerró.
-                # Configuracion, DENTRO del local. Danny: "ESTO NO DEBERIA EXISTIR
-                # [en el menu general]... la configuracion es POR LOCAL y NO EN
-                # GENERAL PARA TODO EL PERFIL DE DUEÑO". Estaba suelta en GESTION,
-                # se entraba sin local elegido y editaba el valor del cliente.
-                # Entrando por aca, el local viene puesto y no hay forma de
-                # equivocarse.
-                ("⚙", "Configuración", lambda l=loc["id"]: self._ir_a("negocio", l)),
                 ("💵", "Ver cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
                 ("👥", "Cajeros", lambda l=loc["id"]: self._ir_a("cajeros", l)),
                 ("🔑", "Código", lambda l=loc["id"]: self._ver_codigo_local(l)),
@@ -19899,6 +19927,11 @@ class DueñoApp:
                 ("🏇", "Hipódromos", self._ventana_hipodromos_permitidos),
                 ("📋", "Historial", self._ver_historial),
                 ("🏁", "Cerrar carrera", self._ventana_cerrar_carrera),
+                # Configuracion, DENTRO del local y LA ULTIMA de la lista (Danny).
+                # Estaba suelta en GESTION —o sea, en el perfil—, se entraba sin
+                # local elegido y terminaba editando el valor del cliente.
+                # Entrando por aca el local viene puesto y no hay forma de fallar.
+                ("⚙", "Configuración", lambda l=loc["id"]: self._ir_a("negocio", l)),
             ]
         if not locales:
             tk.Label(self._frame_lista_locales, text="   Sin locales.",
@@ -20210,65 +20243,9 @@ class DueñoApp:
         except Exception:
             return None
 
-    def _imprimir_consolidado(self, solo_caja=None):
-        """Saca por la ticketera el consolidado de lo que se está viendo.
-
-        Las tres vistas que pidió Danny salen de la MISMA función, cambiando qué
-        tickets se le pasan:
-          · por cajero          → `solo_caja` con su login
-          · un local            → con un local elegido en la barra lateral
-          · todos los locales   → sin local elegido (ahí van agrupados por local)
-        """
-        from tkinter import messagebox      # no es global en este archivo
-        tickets = self._tickets_periodo()
-        if solo_caja:
-            tickets = [t for t in tickets if t.get("caja_id") == solo_caja]
-        if not tickets:
-            messagebox.showinfo("Consolidado", "No hay tickets en este período.",
-                                parent=self.root)
-            return
-
-        nom_local = next((l["nombre"] for l in listar_locales(self.cliente_id)
-                          if l["id"] == self.local_seleccionado), None)
-        if solo_caja:
-            titulo = f"CIERRE DE {solo_caja}"
-        elif nom_local:
-            titulo = "CONSOLIDADO DEL LOCAL"
-        else:
-            titulo = "CONSOLIDADO DE TODOS LOS LOCALES"
-
-        # COPIA: se marca a partir de la SEGUNDA impresion del mismo consolidado
-        # (mismo periodo y mismo alcance). Igual que los tickets.
-        _clave_imp = "%s|%s|%s" % (getattr(self, "_periodo", "hoy"),
-                                   self.local_seleccionado, solo_caja or "")
-        _ya = getattr(self, "_consolidados_impresos", None)
-        if _ya is None:
-            _ya = self._consolidados_impresos = set()
-        _es_copia = _clave_imp in _ya
-        _ya.add(_clave_imp)
-        texto = texto_consolidado(tickets, self._estado_ticket_display,
-                                  self.cliente_id, titulo=titulo,
-                                  periodo=self._periodo_texto(), copia=_es_copia)
-        # El Dueño no tiene los mixins del cajero, así que imprime con la función
-        # de módulo — la MISMA que usa el cajero por debajo.
-        try:
-            if imprimir_win32(texto):
-                messagebox.showinfo("Consolidado", "Enviado a la impresora.",
-                                    parent=self.root)
-            else:
-                hay, porque = impresora_disponible()
-                messagebox.showerror(
-                    "Consolidado",
-                    "NO SE IMPRIMIÓ: " + (porque or "la impresora no responde"),
-                    parent=self.root)
-        except Exception as e:
-            messagebox.showerror("Consolidado", f"No se pudo imprimir: {e}",
-                                 parent=self.root)
-
-    # Los mismos nombres que ve en pantalla, para que el papel diga lo mismo.
-    _NOMBRE_PERIODO = {"hoy": "HOY", "ayer": "AYER", "semana": "ESTA SEMANA",
-                       "mes": "ESTE MES", "anio": "ESTE AÑO", "todo": "TODO",
-                       "personalizado": "PERIODO ELEGIDO"}
+    # _imprimir_consolidado se borro: era el boton verde de "Ver cierres" del
+    # Dueño, y en el Dueño no se imprime. El cajero tiene el suyo
+    # (_imprimir_consolidado_cajero), que es quien esta frente a la impresora.
 
     def _periodo_texto(self):
         return self._NOMBRE_PERIODO.get(getattr(self, "_periodo", "hoy"), "")
@@ -25520,8 +25497,16 @@ class SuperAdminApp:
         _lanzar_por_rol(self.root, nuevo)
 
 
-def _crear_area_chat(parent, bg):
-    """Área de chat scrolleable (canvas + frame interno) para burbujas. (wrap, cv, inner)."""
+def _crear_area_chat(parent, bg, al_final=True):
+    """Área scrolleable (canvas + frame interno). Devuelve (wrap, cv, inner).
+
+    `al_final` decide dónde queda la vista al abrirse o al redimensionar:
+      · True  — abajo. Es lo correcto en un CHAT: interesa el último mensaje.
+      · False — arriba. Es lo correcto en una PANTALLA DE AJUSTES, que se lee
+        de arriba abajo. Nació para el chat y se reusó en Configuración sin
+        cambiar esto, así que la pantalla abría por el final (Danny, 20 ago 2026:
+        "debería abrir desde arriba, no desde abajo").
+    """
     wrap = tk.Frame(parent, bg=bg)
     cv = tk.Canvas(wrap, bg=bg, highlightthickness=0)
     sb = tk.Scrollbar(wrap, orient="vertical", command=cv.yview)
@@ -25543,7 +25528,7 @@ def _crear_area_chat(parent, bg):
         try:
             cv.update_idletasks()
             cv.configure(scrollregion=(0, 0, e.width, inner.winfo_reqheight()))
-            cv.yview_moveto(1.0)
+            cv.yview_moveto(1.0 if al_final else 0.0)
         except tk.TclError:
             pass
     cv.bind("<Configure>", _on_cfg)
@@ -25880,6 +25865,12 @@ def _iniciar_avisos_cobro():
         return
     def _bucle():
         import time as _t
+        # Un minuto de gracia antes de la primera pasada. Estas revisiones leen
+        # todos los clientes y sus deudas, y arrancando a la vez que la pantalla
+        # se peleaban con ella por la misma base: la app tardaba mas en abrir sin
+        # que nadie viera para que. Los avisos son de una vez al dia — llegar un
+        # minuto mas tarde no le importa a nadie.
+        _t.sleep(60)
         while True:
             try:
                 if datetime.now().hour >= 9:
