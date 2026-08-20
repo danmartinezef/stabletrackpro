@@ -22389,11 +22389,8 @@ class SuperAdminApp:
         RoundedButton(btns, text="💵 Reportar pago de cliente", bg=COLOR_VERDE, fg="white",
                   app_bg="#0F172A", padx=14, pady=7, cursor="hand2", font=("Segoe UI", 9, "bold"),
                   command=lambda: self._reportar_pago_cliente_sa(_recargar)).pack(side="left", padx=(0, 8))
-        if self.es_admin:
-            RoundedButton(btns, text="💸 Reportar pago al Superadmin", bg=COLOR_AMBAR, fg="white",
-                      app_bg="#0F172A", padx=14, pady=7, cursor="hand2", font=("Segoe UI", 9, "bold"),
-                      command=lambda: self._declarar_pago_superadmin(
-                          cuenta_de("admin", self.actor_id)["debo"], _recargar)).pack(side="left")
+        # Sin "Reportar pago al Superadmin": con el reparto fuera del programa, el
+        # Admin no le debe nada al Superadmin por esta via.
         # La mirada de arriba: cada cliente con lo que lleva pagado, sin ir pago por
         # pago. La lista de acá abajo es el movimiento; esto es el acumulado.
         RoundedButton(btns, text="📊 Historial global", bg="#7C3AED", fg="white",

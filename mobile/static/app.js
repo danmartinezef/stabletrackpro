@@ -2420,10 +2420,14 @@ async function vistaSACobranza() {
     </div>` : ""}
 
     <div class="kpi-grid">
-      <div class="card"><div class="card-titulo">Comisión por cobrar (${pct(r.pct_stabletrack)}%)</div>
-        <div class="card-valor" style="color:#FBBF24">${r.total_para_stabletrack_fmt}</div></div>
+      <!-- "Comision por cobrar" era el total HISTORICO de todo lo generado, que
+           no es lo que hay que ir a cobrar: se quito. Lo que importa es la DEUDA
+           del periodo de facturacion en curso, que baja sola cuando pagan. -->
       <div class="card"><div class="card-titulo">Deuda de clientes</div>
-        <div class="card-valor">${r.total_deuda_fmt}</div></div>
+        <div class="card-valor" style="color:${
+          parseFloat(String(r.total_deuda_fmt).replace(/[^0-9]/g, "")) > 0
+            ? "#FCA5A5" : "#4ADE80"}">${r.total_deuda_fmt}</div>
+        <div class="card-sub">del periodo de facturacion en curso</div></div>
     </div>
 
     ${esSuper && vendedores.length ? `<div class="card">
@@ -3086,16 +3090,12 @@ async function vistaAdminResumen() {
     <!-- Sin "Yo debo al Superadmin": el reparto interno salio del programa. Lo
          que un cliente genera es entero de quien lo lleva. -->
     <button class="btn btn-verde" id="adm-pago-cli" style="margin-bottom:8px">💵 Reportar pago de un cliente</button>
-    <button class="btn btn-ambar" id="adm-pago-super" style="margin-bottom:10px">💸 Reportar pago al Superadmin</button>
     <div id="adm-pago-form"></div>`;
   const slot = document.getElementById("adm-pago-form");
   document.getElementById("adm-pago-cli").addEventListener("click", async () => {
     const cartera = await api("/api/admin/cartera");
     const clientes = (cartera.clientes || []).map(c => ({ id: c.id, nombre: c.nombre, debe_fmt: c.deuda_fmt }));
     flujoPagoCliente(slot, clientes, (cid) => `/api/admin/clientes/${cid}/pago`, vistaAdminResumen);
-  });
-  document.getElementById("adm-pago-super").addEventListener("click", () => {
-    flujoPagoSuperior(slot, cta.debo_superadmin, "Reportar pago al Superadmin", "/api/admin/entregas_declarar", vistaAdminResumen);
   });
 }
 async function vistaAdminCartera() {
@@ -3199,10 +3199,9 @@ async function vistaAdminPagos() {
         <div class="card-valor">${cta.por_cobrar_fmt}</div></div>
     </div>
     <div class="card">
-      <div class="card-titulo">💸 Reportar mi pago al Superadmin</div>
+      <div class="card-titulo">Historial de mis pagos</div>
       <div id="ap-form"></div>
-      <button class="btn btn-verde" id="ap-declarar" style="margin-top:6px">Reportar pago</button>
-      <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que el Superadmin lo confirme.</div>
+      <div class="card-sub" style="margin-top:6px">Con el reparto fuera del programa, ya no hay pagos al Superadmin por esta via.</div>
     </div>
     <button class="btn" id="ap-global" style="margin:4px 0 10px">📊 Historial global (por cliente)</button>
     <div class="card">
@@ -3219,7 +3218,7 @@ async function vistaAdminPagos() {
     ${campoHtml("ap-nota", "Nota (opcional)")}`;
 
   document.getElementById("ap-global").addEventListener("click", vistaHistorialGlobal);
-  document.getElementById("ap-declarar").addEventListener("click", async () => {
+  document.getElementById("ap-declarar")?.addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
     const monto = Number(v("ap-monto") || 0);
     if (monto <= 0) { mostrarError("Ingrese el monto."); return; }
