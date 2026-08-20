@@ -835,7 +835,7 @@ async function descargarArchivo(path, nombrePorDefecto) {
 
 // ── Carreras: cerrar o suspender manualmente ─────────────────────────────────
 async function vistaCarreras() {
-  setTitulo("Cerrar carrera", "Solo para casos que la fuente automática no cerró");
+  setTitulo("Cerrar carrera", "Respaldo: solo si la fuente automática no la cerró");
   const cont = document.getElementById("contenido");
   cont.innerHTML = `<div class="cargando">Cargando…</div>`;
   const locales = await api("/api/dueno/locales");
@@ -847,6 +847,9 @@ async function vistaCarreras() {
     </select>` : "";
   cont.innerHTML = `
     ${barraLocal}
+    <div class="card-sub" style="margin-bottom:8px">Las pistas van por hora: primero
+      la que corre antes. Las marcadas <b>YA CORRIÓ</b> pasaron su hora y nadie las
+      resolvió — son las que hay que suspender si la suspendieron después de correr.</div>
     <div class="buscador"><input type="text" id="carreras-buscar" placeholder="Buscar hipódromo o número de carrera…"></div>
     <div id="carreras-lista"><div class="cargando">Cargando…</div></div>
   `;
@@ -876,8 +879,9 @@ async function vistaCarreras() {
       <div class="hip-card">
         <div class="hip-card-head"><div class="hip-card-nombre">${h.nombre}</div></div>
         ${h.carreras.map(c => `
-          <div class="carrera-fila">
-            <div class="carrera-fila-info">Carrera ${c.numero}${c.hora ? " · " + c.hora : ""}</div>
+          <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
+            <div class="carrera-fila-info">Carrera ${c.numero}${c.hora ? " · " + c.hora : ""}${
+              c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRIÓ</span>' : ""}</div>
             <div class="carrera-fila-botones">
               <button class="btn-mini ambar" data-accion="suspender" data-hip="${h.codigo}" data-nombre="${h.nombre}"
                       data-num="${c.numero}" data-dbid="${c.db_id}">Suspender</button>

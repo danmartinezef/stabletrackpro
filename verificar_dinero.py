@@ -273,9 +273,28 @@ def metodos():
     fallos.append("metodos")
 
 
+def amordazar(core):
+    """El verificador NO puede hablar con el mundo de afuera.
+
+    Corre sobre una COPIA de la base, pero registrar_pago avisa por Telegram
+    igual: el aviso no mira DB_PATH. Resultado: cada vez que se verificaba, a
+    Danny le llegaba al telefono un pago de $1.000 que nunca existio, y encima
+    "que no coincide" — lo reporto el 20 ago 2026 y tenia toda la razon.
+
+    Se tapan los caminos de salida: los avisos por evento, el envio directo a
+    Telegram y las alertas del cliente. Se llama ANTES de tocar nada.
+    """
+    core.notificar_evento_async = lambda *a, **k: None
+    core.notificar_evento = lambda *a, **k: None
+    core._tg_enviar = lambda *a, **k: None
+    core._cliente_tg_push = lambda *a, **k: None
+    core._alerta_tg_push = lambda *a, **k: None
+
+
 def cuadre():
     print("\n2) CUADRE — ¿todos los caminos dan la misma cifra?")
     import StableTrackPro as core
+    amordazar(core)
 
     real = core.DB_PATH
     if not os.path.exists(real):
@@ -304,6 +323,7 @@ def auditoria():
     print("\n4) AUDITORIA — las dos cuentas que siempre deben cuadrar")
     import sqlite3
     import StableTrackPro as core
+    amordazar(core)
 
     real = core.DB_PATH
     if not os.path.exists(real):
