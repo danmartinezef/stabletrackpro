@@ -1566,6 +1566,38 @@ def dueno_config(u: dict = Depends(solo_dueno)):
     }
 
 
+# ── Avisos del chat UNIFICADO del dueño ──────────────────────────────────────
+# Los del CHAT DE CADA LOCAL van por /api/dueno/locales/{lid}/config. Estos son
+# los del chat que recibe todos los locales juntos, el de "Mi cuenta". Tienen su
+# propia puerta a proposito: antes colgaban de /api/dueno/config, y al recortar
+# esa pantalla a solo el incentivo el boton de avisos se quedaba sin nada que
+# leer ni donde guardar.
+@app.get("/api/dueno/avisos")
+def dueno_avisos(u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    alertas = core.alertas_config(cid)
+    return {"alertas": [{"tipo": t, "etiqueta": etq, "umbral_label": ul,
+                         "on": alertas[t]["on"], "umbral": alertas[t]["umbral"]}
+                        for t, etq, _tu, ul, _ud in core.ALERTAS_CATALOGO]}
+
+
+class AvisosIn(BaseModel):
+    alertas: list[dict] = []
+
+
+@app.post("/api/dueno/avisos")
+def dueno_guardar_avisos(datos: AvisosIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    cfg = {}
+    for a in datos.alertas:
+        t = (a or {}).get("tipo")
+        if t:
+            cfg[t] = {"on": bool(a.get("on")), "umbral": float(a.get("umbral") or 0)}
+    core.neg_set(cid, "alertas_config", cfg)
+    _log_accion_dueno(cid, "AVISOS (móvil)", "cambiados desde el teléfono")
+    return {"ok": True}
+
+
 class ConfigIn(BaseModel):
     incentivo: float = 0
     incentivo_tipo: str = "fijo"

@@ -3081,14 +3081,14 @@ async function activarAvisosUnificados() {
     if (slot.innerHTML.trim()) { slot.innerHTML = ""; return; }
     slot.innerHTML = '<div class="cargando">Cargando…</div>';
     let cfg;
-    try { cfg = await api("/api/dueno/config"); }
+    try { cfg = await api("/api/dueno/avisos"); }
     catch (err) { slot.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`; return; }
     slot.innerHTML = `<div id="tgav-lista" style="margin-top:6px"></div>
       <button class="btn btn-verde" id="tgav-guardar" style="margin-top:6px">Guardar avisos</button>`;
     pintarAlertas("tgav-lista", cfg.alertas || []);
     document.getElementById("tgav-guardar").addEventListener("click", async () => {
       try {
-        await api("/api/dueno/config", {
+        await api("/api/dueno/avisos", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ alertas: leerAlertas("tgav-lista") }),
         });

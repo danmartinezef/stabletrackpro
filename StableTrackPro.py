@@ -17864,6 +17864,94 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                  justify="left", anchor="w").pack(fill="x")
 
+        # ── Tu Telegram: el chat que recibe TODOS tus locales juntos ──────────
+        # Va aca, en Mi Cuenta, y no en Configuracion: la de alla es de UN local.
+        # Este es el tuyo. El boton de avisos va junto a la conexion a proposito:
+        # antes se podian elegir avisos sin tener donde recibirlos.
+        tg = self._card(colR, "📱 Tu Telegram", fill="x", pady=(10, 0))
+        _tg_ok = bool(neg_get(self.cliente_id, "alertas_tg_chat_id", None))
+        tk.Label(tg, text=("Conectado ✓" if _tg_ok else "Todavía no está conectado."),
+                 bg=T["panel"], fg=(COLOR_VERDE if _tg_ok else T["texto_sec"]),
+                 font=self.f_normal_bold, anchor="w").pack(fill="x")
+        tk.Label(tg, text="Este chat recibe lo de TODOS tus locales junto. Cada local "
+                 "tiene además el suyo, en Configuración.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300, anchor="w").pack(fill="x", pady=(2, 6))
+        RoundedButton(tg, text=("📱  Reconectar mi Telegram" if _tg_ok
+                                else "📱  Conectar mi Telegram"),
+                      bg=(T["suave"] if _tg_ok else COLOR_AZUL),
+                      fg=(T["texto"] if _tg_ok else "white"),
+                      font=self.f_pequena, pady=7,
+                      command=self._conectar_telegram_alertas).pack(fill="x")
+        RoundedButton(tg, text="🔔  Elegir qué avisos quiero recibir aquí",
+                      bg=T["suave"], fg=T["texto"], font=self.f_pequena, pady=7,
+                      command=self._elegir_avisos_unificados).pack(fill="x", pady=(6, 0))
+
+    def _elegir_avisos_unificados(self):
+        """Que avisos llegan al chat de Telegram DEL DUENO (el que recibe todos sus
+        locales juntos). Es el gemelo del boton del telefono.
+
+        Ojo con la diferencia: los de cada local se eligen en Configuracion, con
+        ese local seleccionado. Estos son los del dueno, a nivel de CLIENTE, y por
+        eso se guardan con neg_set y no con loc_set.
+        """
+        from tkinter import messagebox
+        T = self.T
+        cfg_al = alertas_config(self.cliente_id)          # sin local: los del dueno
+        win = tk.Toplevel(self.root); win.title("Avisos de mi Telegram")
+        win.configure(bg=T["app"]); win.geometry("520x560"); win.grab_set()
+        tk.Label(win, text="🔔 Avisos de MI Telegram", bg=COLOR_AZUL, fg="white",
+                 font=self.f_subtitulo, pady=10).pack(fill="x")
+        tk.Label(win, text="Lo que se marque acá llega a tu chat, con todos tus locales "
+                 "juntos. Cada local elige los suyos por separado, en Configuración.",
+                 bg=T["app"], fg=T["texto_sec"], font=self.f_pequena, justify="left",
+                 wraplength=480).pack(anchor="w", padx=16, pady=(10, 8))
+
+        cuerpo = tk.Frame(win, bg=T["app"]); cuerpo.pack(fill="both", expand=True, padx=16)
+        variables = {}
+        for tipo, etq, tiene_umbral, ul, _ud in ALERTAS_CATALOGO:
+            fila = tk.Frame(cuerpo, bg=T["app"]); fila.pack(fill="x", pady=3)
+            on_var = tk.BooleanVar(value=cfg_al[tipo]["on"])
+            tk.Checkbutton(fila, text=etq, variable=on_var, bg=T["app"], fg=T["texto"],
+                           selectcolor=T["suave"], activebackground=T["app"],
+                           font=self.f_pequena, anchor="w").pack(side="left")
+            um_var = None
+            # Solo los avisos que dependen de una cifra llevan campo. "Carrera
+            # suspendida" no depende de ningun numero, y en el telefono salia con
+            # una casilla vacia al lado como si faltara llenarla.
+            if tiene_umbral:
+                um_var = tk.StringVar(value=str(int(cfg_al[tipo]["umbral"])))
+                tk.Entry(fila, textvariable=um_var, font=self.f_pequena, relief="flat",
+                         bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                         width=10).pack(side="right", ipady=2)
+                tk.Label(fila, text=ul, bg=T["app"], fg=T["texto_sec"],
+                         font=self.f_mini).pack(side="right", padx=(0, 6))
+            variables[tipo] = (on_var, um_var)
+
+        def _guardar():
+            nueva = {}
+            for tipo, (on_var, um_var) in variables.items():
+                umbral = 0.0
+                if um_var is not None:
+                    try:
+                        umbral = float((um_var.get() or "0").replace(",", "."))
+                    except ValueError:
+                        messagebox.showerror("Avisos", "Los umbrales deben ser números.",
+                                             parent=win)
+                        return
+                nueva[tipo] = {"on": bool(on_var.get()), "umbral": umbral}
+            neg_set(self.cliente_id, "alertas_config", nueva)
+            self._notificar_accion("Avisos de mi Telegram actualizados")
+            messagebox.showinfo("Avisos", "Guardado.", parent=win)
+            win.destroy()
+
+        RoundedButton(win, text="💾  Guardar avisos", bg=COLOR_VERDE, app_bg=T["app"],
+                      radius=13, font=self.f_subtitulo, pady=9,
+                      command=_guardar).pack(fill="x", padx=16, pady=(8, 6))
+        RoundedButton(win, text="Cerrar", bg=T["texto_sec"], app_bg=T["app"], outline=True,
+                      radius=12, font=self.f_normal_bold,
+                      command=win.destroy).pack(fill="x", padx=16, pady=(0, 12))
+
     def _guardar_mi_cuenta(self):
         from tkinter import messagebox
         v = self._cuenta_vars
@@ -18500,15 +18588,25 @@ class DueñoApp:
                 tk.Label(fila, text=ul, bg=T["panel"], fg=T["texto_sec"],
                          font=self.f_mini).pack(side="right", padx=(0, 6))
             self._alerta_vars[tipo] = (on_var, um_var)
-        tk.Label(ca, text="Se guarda al marcar cada una. Llegan a la campana y a tu Telegram.",
+        tk.Label(ca, text="Se guarda al marcar cada una. Llegan a la campana y al Telegram "
+                 "de ESTE local.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(3, 0))
-        _tg_ok = bool(neg_get(self.cliente_id, "alertas_tg_chat_id", None))
-        RoundedButton(ca, text=("📱  Telegram conectado ✓ (reconectar)" if _tg_ok
-                                else "📱  Conectar mi Telegram para alertas"),
-                      bg=(T["suave"] if _tg_ok else COLOR_AZUL), fg=(T["texto"] if _tg_ok else "white"),
+        # El boton conecta el grupo DE ESTE LOCAL, no el chat del dueno. Antes
+        # conectaba el del dueno, justo debajo de unas alertas que son del local:
+        # se elegia una cosa y se conectaba otra. El chat del dueno, con todos sus
+        # locales juntos, se conecta en Mi Cuenta.
+        _tg_loc = bool(chat_local(self.cliente_id, self.local_seleccionado))
+        RoundedButton(ca, text=("📱  Grupo del local conectado ✓ (reconectar)" if _tg_loc
+                                else "📱  Conectar el grupo de este local"),
+                      bg=(T["suave"] if _tg_loc else COLOR_AZUL),
+                      fg=(T["texto"] if _tg_loc else "white"),
                       font=self.f_pequena, pady=7,
-                      command=self._conectar_telegram_alertas).pack(fill="x", pady=(6, 0))
+                      command=lambda: self._conectar_telegram_local(self.local_seleccionado)
+                      ).pack(fill="x", pady=(6, 0))
+        tk.Label(ca, text="Tu propio Telegram (todos los locales juntos) se conecta en Mi Cuenta.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300).pack(anchor="w", pady=(4, 0))
 
     def _recoger_alertas_cfg(self, strict=False, avisar=True):
         """Lee los checkboxes/umbrales actuales → dict {tipo:{on,umbral}}. En strict=True
@@ -18577,6 +18675,14 @@ class DueñoApp:
         empleados. El programa no decide eso.
         """
         from tkinter import messagebox
+        if not local_id:
+            # Sin local elegido no hay grupo que conectar. Antes armaba el codigo
+            # "STLOCALNone" y el dueno se quedaba esperando un mensaje que nunca
+            # iba a casar con nada.
+            messagebox.showinfo("Telegram del local",
+                "Elige primero un local arriba para conectar su grupo.",
+                parent=self.root)
+            return
         import urllib.request, json as _json
         T = self.T
         tok, _c = self._soporte_tg_cfg()
