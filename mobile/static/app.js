@@ -291,17 +291,23 @@ function activarChipsPeriodo(vista, alCambiar) {
 
 const TABS = {
   "dueño": [
+    // Seis botones y ya. Danny (20 ago 2026): "deberia ser solo el boton de
+    // resumen, el boton de carreras, el boton ayuda, el boton mi cuenta y el
+    // boton mis locales... porque dentro de mis locales seria mas sencillo que
+    // yo entrara al local y viera SU HISTORIAL ahi, SUS CAJEROS ahi, SU
+    // encargado ahi".
+    //
+    // El HISTORIAL general se queda ademas, y eso lo pidio el tambien: "para que
+    // sea mas rapido y no tener que entrar local a local". Dentro del local se
+    // ve el mismo historial pero SOLO de ese local.
+    //
+    // Cierres, Cajeros e Hipodromos dejan de ser botones sueltos: son cosas DE UN
+    // LOCAL, y sueltos obligaban a elegir el local otra vez dentro de cada uno.
     { id: "resumen", icono: "📊", nombre: "Resumen" },
     { id: "historial", icono: "📋", nombre: "Historial" },
     { id: "carreras", icono: "🏁", nombre: "Carreras" },
-    { id: "cierres", icono: "💵", nombre: "Cierres" },
-    { id: "cajeros", icono: "👥", nombre: "Cajeros" },
-    { id: "hipodromos", icono: "🏇", nombre: "Hipódromos" },
-    // "Mis locales" pasa a ser su propio boton: la configuracion es POR LOCAL,
-    // asi que se entra al local y se configura ahi. Estaba escondida dentro de
-    // "Mi cuenta", donde nadie la buscaba.
     { id: "mislocales", icono: "🏪", nombre: "Mis locales" },
-    { id: "soporte", icono: "💬", nombre: "Soporte" },
+    { id: "soporte", icono: "❓", nombre: "Ayuda" },
     { id: "cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
   "superadmin": [
@@ -351,6 +357,22 @@ function marcarTabActiva(vista) {
     b.classList.toggle("activo", b.dataset.vista === vista);
   });
 }
+
+// Historial, cierres y cajeros se abren de dos maneras: desde el menu (todos los
+// locales) o DESDE UN LOCAL (solo el suyo). En el segundo caso no pasan por irA,
+// asi que la barra de abajo no las marca y no habria forma de volver al local:
+// este boton es ese camino de vuelta.
+function htmlVolverAlLocal(lid) {
+  return lid ? '<button class="btn btn-secundario" id="volver-local"'
+             + ' style="margin-bottom:10px">\u2190 Volver al local</button>' : "";
+}
+
+
+function activarVolverAlLocal(lid) {
+  const b = document.getElementById("volver-local");
+  if (b) b.addEventListener("click", () => vistaLocal(lid));
+}
+
 
 async function irA(vista) {
   if (!vista) return;
@@ -490,8 +512,8 @@ function renderResumen(r, locales, localSel) {
   `;
 }
 
-async function vistaHistorial() {
-  setTitulo("Historial de tickets");
+async function vistaHistorial(lidFijo) {
+  setTitulo("Historial de tickets", lidFijo ? "Solo este local" : "Todos tus locales");
   const cont = document.getElementById("contenido");
   cont.innerHTML = `<div class="cargando">Cargando…</div>`;
   const [filtros, locales] = await Promise.all([
@@ -500,6 +522,7 @@ async function vistaHistorial() {
   ]);
   const opt = (v, t) => `<option value="${v}">${t}</option>`;
   cont.innerHTML = `
+    ${htmlVolverAlLocal(lidFijo)}
     <div class="buscador"><input type="text" id="hist-buscar" placeholder="Buscar código o hipódromo…"></div>
     <div class="periodo-chips" id="hist-periodos">
       ${PERIODOS_HISTORIAL.map(p => `<div class="periodo-chip" data-id="${p.id}">${p.nombre}</div>`).join("")}
@@ -599,6 +622,7 @@ async function vistaHistorial() {
   }
   ["hist-estado", "hist-tipo", "hist-hipodromo", "hist-cajero", "hist-local"]
     .forEach(id => document.getElementById(id)?.addEventListener("change", cargar));
+  activarVolverAlLocal(lidFijo);
   // Elegir un chip descarta el día exacto y al revés: son dos formas de decir lo
   // mismo, y tenerlas activas a la vez es lo que confundía.
   document.querySelectorAll("#hist-periodos .periodo-chip").forEach(chip => {
@@ -716,12 +740,13 @@ function rangoPeriodo(id) {
   }
 }
 
-async function vistaCierres() {
+async function vistaCierres(lidFijo) {
   setTitulo("Cierres por caja");
   const cont = document.getElementById("contenido");
   const locales = await api("/api/dueno/locales");
   cont.innerHTML = `
-    ${htmlSelectorLocal("cierre-local", locales, "")}
+    ${htmlVolverAlLocal(lidFijo)}
+    ${lidFijo ? "" : htmlSelectorLocal("cierre-local", locales, "")}
     <div class="periodo-chips" id="cierre-periodos">
       ${PERIODOS_CIERRE.map(p => `<div class="periodo-chip" data-id="${p.id}">${p.nombre}</div>`).join("")}
     </div>
@@ -730,7 +755,7 @@ async function vistaCierres() {
     <button class="btn btn-secundario" id="cierre-pdf" style="margin-top:10px;">📥 Descargar cierre (PDF)</button>
   `;
   let periodoActivo = "semana";
-  let localSel = "";
+  let localSel = lidFijo ? String(lidFijo) : "";
   async function cargar() {
     document.querySelectorAll("#cierre-periodos .periodo-chip").forEach(c =>
       c.classList.toggle("activo", c.dataset.id === periodoActivo));
@@ -767,6 +792,7 @@ async function vistaCierres() {
         ${notas.map(n => `<div class="card-sub">${n.fecha} — ${n.texto}</div>`).join("")}
       </div>` : "";
   }
+  activarVolverAlLocal(lidFijo);
   document.getElementById("cierre-local")?.addEventListener("change", (e) => { localSel = e.target.value; cargar(); });
   document.querySelectorAll("#cierre-periodos .periodo-chip").forEach(chip => {
     chip.addEventListener("click", () => { periodoActivo = chip.dataset.id; cargar(); });
@@ -904,15 +930,17 @@ async function accionarCarrera(ds, localSel, alTerminar) {
   }
 }
 
-async function vistaCajeros() {
+async function vistaCajeros(lidFijo) {
   setTitulo("Cajeros");
   const cont = document.getElementById("contenido");
   const locales = await api("/api/dueno/locales");
+  // Sin "Nuevo cajero": crear cajeros es SOLO del escritorio (Danny, 20 ago
+  // 2026). Desde el telefono se ven y se habilitan o deshabilitan, nada mas.
   cont.innerHTML = `
-    <button class="btn btn-verde" id="caj-nuevo">➕ Nuevo cajero</button>
-    <div style="margin-top:10px">${htmlSelectorLocal("cajeros-local", locales, "")}</div>
+    ${htmlVolverAlLocal(lidFijo)}
+    ${lidFijo ? "" : htmlSelectorLocal("cajeros-local", locales, "")}
     <div id="cajeros-lista"><div class="cargando">Cargando…</div></div>`;
-  let localSel = "";
+  let localSel = lidFijo ? String(lidFijo) : "";
   async function cargar() {
     const lista = document.getElementById("cajeros-lista");
     lista.innerHTML = '<div class="cargando">Cargando…</div>';
@@ -932,142 +960,48 @@ async function vistaCajeros() {
       f.addEventListener("click", () => abrirDetalleCajero(c, cargar));
     });
   }
+  activarVolverAlLocal(lidFijo);
   document.getElementById("cajeros-local")?.addEventListener("change", (e) => { localSel = e.target.value; cargar(); });
-  document.getElementById("caj-nuevo").addEventListener("click", () => abrirFormNuevoCajero(locales, cargar));
   await cargar();
 }
 
-function abrirFormNuevoCajero(locales, alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Nuevo cajero</div>
-    ${campoHtml("nc-nombre", "Nombre del cajero")}
-    ${campoHtml("nc-usuario", "Usuario de acceso (opcional)")}
-    ${campoHtml("nc-password", "Contraseña", "", "password")}
-    ${locales.length ? `<div class="campo"><label>Local</label>
-      <select id="nc-local" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
-        ${locales.map(l => `<option value="${l.id}">${l.nombre}</option>`).join("")}
-      </select></div>` : ""}
-    <div class="card-sub">Si deja el usuario vacío se genera uno solo. El número de caja lo asigna el sistema.</div>
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nc-crear">Crear cajero</button>
-      <button class="btn btn-secundario" id="nc-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("nc-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("nc-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id)?.value.trim() ?? "";
-    if (!v("nc-nombre")) { mostrarError("Escriba un nombre para el cajero."); return; }
-    if (v("nc-password").length < 4) { mostrarError("La contraseña debe tener al menos 4 caracteres."); return; }
-    try {
-      const r = await api("/api/dueno/cajeros", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nombre: v("nc-nombre"), password: v("nc-password"),
-          usuario_login: v("nc-usuario"),
-          local_id: document.getElementById("nc-local") ? Number(document.getElementById("nc-local").value) : null,
-        }),
-      });
-      alert(`Cajero ${r.login} creado.`);
-      card.remove(); if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
-
 function abrirDetalleCajero(c, alTerminar) {
+  // Desde el telefono SOLO se ve al cajero y se le abre o se le cierra la caja.
+  // Danny (20 ago 2026): "ver la informacion de los cajeros y poder habilitarlos
+  // y deshabilitarlos"; crear, editar, cambiarles la clave y eliminarlos es
+  // exclusivo del escritorio. Desactivar es lo unico urgente que puede hacer
+  // falta desde la calle: sirve para cortar una caja al instante.
   const cont = document.getElementById("contenido");
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
-    <div class="card-titulo">${c.nombre}</div>
-    <div class="card-sub">${c.login} · ID ${String(c.caja_num).padStart(4, "0")}</div>
-    <div style="margin:6px 0">${c.activo ? '<span class="chip chip-verde">ACTIVO</span>' : '<span class="chip chip-gris">INACTIVO</span>'}</div>
+    <div class="card-titulo">${esc(c.nombre)}</div>
+    <div class="card-sub">${esc(c.login)} \u00b7 ID ${String(c.caja_num).padStart(4, "0")}</div>
+    <div style="margin:6px 0">${c.activo
+      ? '<span class="chip chip-verde">ACTIVO</span>'
+      : '<span class="chip chip-gris">INACTIVO</span>'}</div>
     <div class="acciones-ticket">
-      <button class="btn ${c.activo ? 'btn-ambar' : 'btn-verde'}" id="cj-toggle">${c.activo ? '🚫 Desactivar' : '✓ Activar'}</button>
-      <button class="btn" id="cj-editar">✏️ Editar datos</button>
-      <button class="btn" id="cj-clave">🔑 Cambiar su contraseña</button>
-      <button class="btn btn-rojo" id="cj-eliminar">🗑 Eliminar cajero</button>
+      <button class="btn ${c.activo ? "btn-ambar" : "btn-verde"}" id="cj-toggle">${
+        c.activo ? "\U0001F6AB Desactivar" : "\u2713 Activar"}</button>
       <button class="btn btn-secundario" id="cj-cerrar">Cerrar</button>
     </div>
-    <div id="cj-form-slot"></div>`;
+    <div class="card-sub" style="margin-top:8px">Para cambiarle el nombre, la contrase\u00f1a
+      o eliminarlo, usa la computadora.</div>`;
   cont.prepend(card);
   card.scrollIntoView({ behavior: "smooth", block: "start" });
-  const cerrarYRecargar = () => { card.remove(); if (alTerminar) alTerminar(); };
   document.getElementById("cj-cerrar").addEventListener("click", () => card.remove());
-
   document.getElementById("cj-toggle").addEventListener("click", async () => {
     try {
       await api(`/api/dueno/cajeros/${encodeURIComponent(c.login)}`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activo: !c.activo }),
       });
-      cerrarYRecargar();
-    } catch (err) { mostrarError(err.message); }
-  });
-
-  document.getElementById("cj-editar").addEventListener("click", () => {
-    document.getElementById("cj-form-slot").innerHTML = `
-      ${campoHtml("cj-nombre", "Nombre", c.nombre)}
-      ${campoHtml("cj-usuario", "Usuario de acceso", c.usuario_login)}
-      <button class="btn btn-verde" id="cj-guardar" style="margin-top:6px">Guardar cambios</button>`;
-    document.getElementById("cj-guardar").addEventListener("click", async () => {
-      const v = (id) => document.getElementById(id).value.trim();
-      if (!v("cj-nombre")) { mostrarError("El nombre no puede quedar vacío."); return; }
-      try {
-        await api(`/api/dueno/cajeros/${encodeURIComponent(c.login)}`, {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ nombre: v("cj-nombre"), usuario_login: v("cj-usuario") }),
-        });
-        alert("Cajero actualizado.");
-        cerrarYRecargar();
-      } catch (err) { mostrarError(err.message); }
-    });
-  });
-
-  // La clave del cajero la cambia el DUEÑO confirmando con la SUYA (él es la
-  // autoridad sobre sus cajas). La nueva se escribe dos veces, como en todo el programa.
-  document.getElementById("cj-clave").addEventListener("click", () => {
-    document.getElementById("cj-form-slot").innerHTML = `
-      ${campoHtml("cjc-actual", "TU contraseña de dueño", "", "password")}
-      ${campoHtml("cjc-nueva", "Nueva contraseña del cajero", "", "password")}
-      ${campoHtml("cjc-repetir", "Repetir la nueva", "", "password")}
-      <button class="btn btn-verde" id="cjc-guardar" style="margin-top:6px">Cambiar contraseña</button>`;
-    document.getElementById("cjc-guardar").addEventListener("click", async () => {
-      const datos = leerClaveForm("cjc");
-      if (!datos) return;
-      try {
-        await api(`/api/dueno/cajeros/${encodeURIComponent(c.login)}/clave`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(datos),
-        });
-        alert(`Contraseña de ${c.nombre} actualizada.`);
-        card.remove();
-      } catch (err) { mostrarError(err.message); }
-    });
-  });
-
-  document.getElementById("cj-eliminar").addEventListener("click", async () => {
-    const r = await mostrarModal({
-      titulo: "Eliminar cajero",
-      texto: `¿Eliminar a ${c.nombre} (${c.login}) para siempre?\n\nLos tickets que ya emitió quedan en el historial. Si solo desea cerrarle el acceso temporalmente, use «Desactivar».`,
-      pedirClave: true,
-      etiquetaClave: "Tu contraseña de dueño",
-      textoOk: "Eliminar",
-      claseOk: "btn-rojo",
-    });
-    if (!r.ok) return;
-    try {
-      await api(`/api/dueno/cajeros/${encodeURIComponent(c.login)}/eliminar`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clave: r.clave }),
-      });
-      cerrarYRecargar();
+      card.remove();
+      if (alTerminar) alTerminar();
     } catch (err) { mostrarError(err.message); }
   });
 }
+
 
 async function vistaCuenta() {
   setTitulo("Mi cuenta");
@@ -1169,7 +1103,7 @@ async function abrirTelegramLocal(l) {
     e.target.disabled = true;
     try {
       const r = await api(`/api/dueno/locales/${l.id}/telegram/capturar`, { method: "POST" });
-      alert(r.mensaje); card.remove(); vistaConfigLocal(l.id);
+      alert(r.mensaje); card.remove(); vistaLocal(l.id);
     } catch (err) { mostrarError(err.message); e.target.disabled = false; }
   });
   const off = document.getElementById("tgl-off");
@@ -1177,46 +1111,7 @@ async function abrirTelegramLocal(l) {
     if (!confirm("¿Dejar de mandar avisos a ese grupo?")) return;
     try {
       const r = await api(`/api/dueno/locales/${l.id}/telegram/desconectar`, { method: "POST" });
-      alert(r.mensaje); card.remove(); vistaConfigLocal(l.id);
-    } catch (err) { mostrarError(err.message); }
-  });
-}
-
-function abrirEditarLocalDueno(l) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Editar ${l.nombre}</div>
-    ${campoHtml("dl-nombre", "Nombre del local", l.nombre)}
-    ${campoHtml("dl-encargado", "Encargado", l.encargado)}
-    ${campoHtml("dl-direccion", "Dirección", l.direccion)}
-    ${campoHtml("dl-ciudad", "Ciudad", l.ciudad)}
-    ${campoHtml("dl-pais", "País", l.pais)}
-    ${campoHtml("dl-telefono", "Teléfono", l.telefono)}
-    ${campoHtml("dl-email", "Email", l.email)}
-    <div class="card-sub">Límite de cajeros: ${l.limite_cajeros || 0} — lo fija el superadmin.</div>
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="dl-guardar">Guardar cambios</button>
-      <button class="btn btn-secundario" id="dl-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("dl-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("dl-guardar").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    if (!v("dl-nombre")) { mostrarError("El nombre del local no puede quedar vacío."); return; }
-    try {
-      await api(`/api/dueno/locales/${l.id}`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nombre: v("dl-nombre"), encargado: v("dl-encargado"), direccion: v("dl-direccion"),
-          ciudad: v("dl-ciudad"), pais: v("dl-pais"), telefono: v("dl-telefono"), email: v("dl-email"),
-        }),
-      });
-      alert("Local actualizado.");
-      card.remove();
-      await vistaConfigLocal(l.id);
+      alert(r.mensaje); card.remove(); vistaLocal(l.id);
     } catch (err) { mostrarError(err.message); }
   });
 }
@@ -1225,131 +1120,6 @@ function abrirEditarLocalDueno(l) {
 // Verde = se aceptan apuestas. Si quedan TODOS marcados se guarda "sin restricción",
 // igual que en la computadora: así también entran pistas del feed en vivo que no
 // están en la tabla local.
-async function vistaHipodromos() {
-  setTitulo("Hipódromos permitidos", "Verde = se aceptan apuestas");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const r = await api("/api/dueno/hipodromos");
-  const paises = [...new Set(r.hipodromos.map(h => h.pais))].sort();
-  // Marcado en memoria: así el buscador y el filtro por país pueden ocultar filas
-  // sin perder lo que ya se había tildado. Antes el estado vivía solo en los
-  // checkboxes del DOM, y al repintar la lista se perdía.
-  const marcados = new Set(r.hipodromos.filter(h => h.activo).map(h => h.codigo));
-
-  cont.innerHTML = `
-    <div class="card">
-      <div class="card-sub" id="hip-estado"></div>
-      <div style="display:flex; gap:8px; margin-top:8px">
-        <button class="btn" id="hip-todos" style="flex:1">✔ Todos</button>
-        <button class="btn" id="hip-ninguno" style="flex:1">✕ Ninguno</button>
-      </div>
-    </div>
-    <div class="buscador"><input type="text" id="hip-buscar" placeholder="Buscar hipódromo…"></div>
-    <div class="filtros">
-      <select id="hip-pais">
-        <option value="">País: todos</option>
-        ${paises.map(p => `<option value="${p}">${p}</option>`).join("")}
-      </select>
-    </div>
-    <div id="hip-lista"></div>
-    <button class="btn btn-verde" id="hip-guardar">💾 Guardar hipódromos</button>`;
-
-  const total = r.hipodromos.length;
-
-  function pintarEstado() {
-    const n = marcados.size;
-    // Los botones muestran el estado ACTUAL, no solo disparan la acción: verde
-    // cuando están todos, rojo cuando no hay ninguno.
-    const bTodos = document.getElementById("hip-todos");
-    const bNinguno = document.getElementById("hip-ninguno");
-    bTodos.className = "btn" + (n === total ? " btn-verde" : " btn-gris");
-    bNinguno.className = "btn" + (n === 0 ? " btn-rojo" : " btn-gris");
-    document.getElementById("hip-estado").innerHTML =
-      n === total ? "Sin restricción: se aceptan <b>todas</b> las pistas."
-      : n === 0 ? "⚠ No hay ninguna pista permitida: los cajeros no podrán apostar."
-      : `<b>${n}</b> de ${total} pistas permitidas.`;
-  }
-
-  // Los que se estan viendo AHORA, con la busqueda y el filtro de pais puestos.
-  // "Todos" y "Ninguno" tienen que usar ESTE mismo criterio: antes marcaban la
-  // lista entera aunque hubiera un filtro, asi que el dueño filtraba por USA,
-  // pulsaba Todos y le quedaban activados tambien los de Australia y Francia.
-  function hipVisibles() {
-    const q = document.getElementById("hip-buscar").value.trim().toLowerCase();
-    const pais = document.getElementById("hip-pais").value;
-    return r.hipodromos.filter(h =>
-      (!pais || h.pais === pais) &&
-      (!q || h.nombre.toLowerCase().includes(q) || h.codigo.toLowerCase().includes(q)));
-  }
-
-  function pintarLista() {
-    const visibles = hipVisibles();
-    const lista = document.getElementById("hip-lista");
-    if (!visibles.length) {
-      lista.innerHTML = '<div class="vacio">Ningún hipódromo coincide con la búsqueda.</div>';
-      return;
-    }
-    const porPais = {};
-    visibles.forEach(h => { (porPais[h.pais] ||= []).push(h); });
-    // Cada hipódromo se pinta VERDE si está permitido y GRIS si está desactivado,
-    // igual que en la computadora. Se toca la fila entera para prender/apagar: es
-    // mucho más fácil de acertar con el dedo que una casilla chiquita.
-    lista.innerHTML = Object.entries(porPais).map(([p, hs]) => `
-      <div class="card">
-        <div class="card-titulo">${p} · ${hs.length}</div>
-        ${hs.map(h => `
-          <div class="hip-fila ${marcados.has(h.codigo) ? "on" : "off"}" data-cod="${h.codigo}">
-            <div class="fila-izq">
-              <div class="fila-nombre">${h.nombre}</div>
-              <div class="fila-detalle">${h.codigo}</div>
-            </div>
-            <span class="hip-marca">${marcados.has(h.codigo) ? "✔" : "✕"}</span>
-          </div>`).join("")}
-      </div>`).join("");
-    lista.querySelectorAll(".hip-fila").forEach(fila => {
-      fila.addEventListener("click", () => {
-        const cod = fila.dataset.cod;
-        const activar = !marcados.has(cod);
-        activar ? marcados.add(cod) : marcados.delete(cod);
-        fila.classList.toggle("on", activar);
-        fila.classList.toggle("off", !activar);
-        fila.querySelector(".hip-marca").textContent = activar ? "✔" : "✕";
-        pintarEstado();
-      });
-    });
-  }
-
-  function repintar() { pintarLista(); pintarEstado(); }
-
-  document.getElementById("hip-todos").addEventListener("click", () => {
-    hipVisibles().forEach(h => marcados.add(h.codigo)); repintar();
-  });
-  document.getElementById("hip-ninguno").addEventListener("click", () => {
-    // Tambien solo los filtrados: si no, "Ninguno" con un filtro puesto apagaba
-    // pistas que el dueño ni estaba viendo.
-    hipVisibles().forEach(h => marcados.delete(h.codigo)); repintar();
-  });
-  document.getElementById("hip-pais").addEventListener("change", pintarLista);
-  let timer;
-  document.getElementById("hip-buscar").addEventListener("input", () => {
-    clearTimeout(timer); timer = setTimeout(pintarLista, 250);
-  });
-  document.getElementById("hip-guardar").addEventListener("click", async () => {
-    const codigos = [...marcados];
-    try {
-      await api("/api/dueno/hipodromos", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ codigos }),
-      });
-      alert(codigos.length && codigos.length < total
-        ? `Listo: ${codigos.length} hipódromos permitidos.`
-        : "Listo: sin restricción, se aceptan todas las pistas.");
-      await vistaHipodromos();
-    } catch (err) { mostrarError(err.message); }
-  });
-  repintar();
-}
-
 // ── Configuración del negocio (Dueño) ──────────────────────────────────────
 // Un solo botón de guardar para toda la pantalla, igual que en la computadora.
 // El nombre de la impresora NO está aquí a propósito: depende de la PC de cada caja.
@@ -1374,90 +1144,76 @@ async function vistaMisLocales() {
         <span style="flex-shrink:0;color:var(--texto-sec)">›</span>
       </div>`).join("") : '<div class="vacio">Todavía no tiene locales.</div>'}`;
   cont.querySelectorAll(".fila[data-lid]").forEach(f =>
-    f.addEventListener("click", () => vistaConfigLocal(Number(f.dataset.lid))));
+    f.addEventListener("click", () => vistaLocal(Number(f.dataset.lid))));
 }
 
 
-async function vistaConfigLocal(lid) {
-  // La configuracion de UN local. Es la que antes estaba en "Ajustes" del perfil
-  // del dueño, aplicada a todos por igual — que era el problema.
-  let l = {}, cfg = {};
-  try {
-    l = await api(`/api/dueno/locales/${lid}`);
-    cfg = await api(`/api/dueno/locales/${lid}/config`);
-  } catch (err) { mostrarError(err.message); return; }
+async function vistaLocal(lid) {
+  // EL LOCAL ES EL CENTRO. Danny (20 ago 2026): "dentro de mis locales seria mas
+  // sencillo que yo entrara al local y viera SU HISTORIAL ahi, reportara SUS
+  // PAGOS ahi, viera SUS CAJEROS ahi, SU encargado ahi. Es mucho mas sencillo de
+  // usar y mas bonito visualmente".
+  //
+  // Lo que NO se hace desde el telefono: crear cajeros y editar los datos del
+  // local. Eso es exclusivo del escritorio.
+  let l;
+  try { l = await api(`/api/dueno/locales/${lid}`); }
+  catch (err) { mostrarError(err.message); return; }
+  LOCAL_ABIERTO = lid;
+
+  const num = (t, d) => `
+    <div class="card">
+      <div class="card-titulo">${t}</div>
+      <div class="kpi-grid">
+        <div><div class="kpi-num">${d.tickets}</div><div class="kpi-lbl">tickets</div></div>
+        <div><div class="kpi-num">${esc(d.apostado_fmt)}</div><div class="kpi-lbl">apostado</div></div>
+        <div><div class="kpi-num">${esc(d.pagado_fmt)}</div><div class="kpi-lbl">pagado</div></div>
+        <div><div class="kpi-num">${esc(d.utilidad_fmt)}</div><div class="kpi-lbl">utilidad</div></div>
+      </div>
+    </div>`;
+
   abrirDetalle({
     titulo: l.nombre || "Local",
-    sub: "Ajustes de este local",
-    html: `<div class="card">
-      <div class="card-titulo">🏪 Este local</div>
-      <div class="card-sub">${esc(l.encargado || "sin encargado")}${
-        l.telefono ? " · " + esc(l.telefono) : ""}${
-        l.direccion ? "<br>" + esc(l.direccion) : ""}${
-        l.ciudad ? " · " + esc(l.ciudad) : ""}</div>
-      <button class="btn btn-secundario" id="lc-datos" style="margin-top:8px">✏️ Corregir los datos</button>
-      <button class="btn btn-secundario" id="lc-tg" style="margin-top:6px">📱 Grupo de Telegram de este local</button>
-    </div>
-    <div class="card">
-      <div class="card-titulo">🎁 Incentivo al jugador</div>
-      <div class="campo"><label>Tipo</label>
-        <select id="lc-inc-tipo" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
-          <option value="fijo" ${cfg.incentivo_tipo === "pct" ? "" : "selected"}>Cantidad fija por ticket</option>
-          <option value="pct" ${cfg.incentivo_tipo === "pct" ? "selected" : ""}>Porcentaje (%)</option>
-        </select></div>
-      ${campoHtml("lc-inc", "Valor", cfg.incentivo || "", "number")}
-      <div class="card-sub">Se suma al premio de cada ticket ganador de ESTE local. 0 = ninguno.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Límites por ticket</div>
-      ${campoHtml("lc-min", "Mínimo por ticket", cfg.limite_min || "", "number")}
-      ${campoHtml("lc-max", "Máximo por ticket", cfg.limite_max || "", "number")}
-      <div class="card-sub">0 o vacío = sin límite. Solo para ESTE local.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Cobro de premios</div>
-      ${campoHtml("lc-dias", "Días para cobrar un premio", cfg.dias_cobro || "", "number")}
-      <div class="card-sub">Pasado ese plazo, un ticket premiado ya no se cobra acá.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">🐎 Suspensión por pocos caballos</div>
-      ${campoHtml("lc-mincab", "Suspender si quedan (o menos)", cfg.min_caballos || "", "number")}
-      <div class="card-sub">0 = desactivado.</div>
-    </div>
-    <button class="btn btn-verde" id="lc-guardar">Guardar ajustes de este local</button>
-    <div class="card" style="margin-top:10px">
-      <div class="card-titulo">🔔 Avisos de este local</div>
-      <div class="card-sub" style="margin-bottom:6px">Puede recibir cosas distintas
-        a las de sus otros locales.</div>
-      <div id="lc-alertas"><div class="cargando">Cargando…</div></div>
-    </div>`,
+    sub: l.activo ? "Abierto" : "Cerrado",
+    volverA: "mislocales",
+    html: `
+      ${num("Hoy", l.hoy)}
+      ${num("Este mes", l.mes)}
+
+      <div class="card">
+        <div class="card-titulo">Encargado y contacto</div>
+        <div class="card-valor" style="font-size:15px">${esc(l.encargado || "Sin encargado")}</div>
+        ${l.telefono ? `<div class="card-sub">Teléfono:
+          <a href="tel:${esc(l.telefono)}" style="color:var(--azul);font-weight:600">${esc(l.telefono)}</a></div>` : ""}
+        ${l.email ? `<div class="card-sub">Email: ${esc(l.email)}</div>` : ""}
+        ${l.direccion ? `<div class="card-sub">${esc(l.direccion)}${
+            l.ciudad ? " · " + esc(l.ciudad) : ""}</div>` : ""}
+        <div class="card-sub" style="margin-top:6px">${l.cajeros_activos} de ${l.cajeros} cajero(s) activos.</div>
+        <div class="card-sub" style="margin-top:6px;opacity:.75">Para corregir estos datos usa la
+          computadora: desde el teléfono solo se consultan.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-titulo">De este local</div>
+        <button class="btn" id="lo-historial">📋 Su historial de tickets</button>
+        <button class="btn" id="lo-cierres" style="margin-top:6px">💵 Sus cierres de caja</button>
+        <button class="btn" id="lo-cajeros" style="margin-top:6px">👥 Sus cajeros</button>
+        <button class="btn" id="lo-tg" style="margin-top:6px">📱 ${
+          l.telegram_conectado ? "Su Telegram (conectado ✓)" : "Conectar su Telegram"}</button>
+      </div>`,
   });
-  pintarAlertas("lc-alertas", cfg.alertas || []);
-  document.getElementById("lc-datos")?.addEventListener("click", () => abrirEditarLocalDueno(l));
-  document.getElementById("lc-tg")?.addEventListener("click", () => abrirTelegramLocal(l));
-  document.getElementById("lc-guardar")?.addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    try {
-      await api(`/api/dueno/locales/${lid}/config`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          limite_min: Number(v("lc-min") || 0),
-          limite_max: Number(v("lc-max") || 0),
-          dias_cobro: Number(v("lc-dias") || 0),
-          min_caballos: Number(v("lc-mincab") || 0),
-          incentivo: Number(v("lc-inc") || 0),
-          incentivo_tipo: document.getElementById("lc-inc-tipo").value,
-          alertas: leerAlertas("lc-alertas"),
-        }),
-      });
-      alert("Ajustes guardados para este local.");
-    } catch (err) { mostrarError(err.message); }
-  });
+
+  document.getElementById("lo-historial").addEventListener("click", () => vistaHistorial(lid));
+  document.getElementById("lo-cierres").addEventListener("click", () => vistaCierres(lid));
+  document.getElementById("lo-cajeros").addEventListener("click", () => vistaCajeros(lid));
+  document.getElementById("lo-tg").addEventListener("click", () => abrirTelegramLocal(l));
 }
 
 
-// Las alertas se pintan igual en todos lados: aca y en el chat unificado de
-// "Mi cuenta". Una sola funcion para que no se separen.
+// Qué local se está mirando. Lo usan las vistas que se abren DESDE un local
+// (historial, cierres, cajeros) para saber a dónde volver.
+let LOCAL_ABIERTO = null;
+
 function pintarAlertas(idHueco, alertas) {
   const c = document.getElementById(idHueco);
   if (!c) return;
@@ -3294,7 +3050,7 @@ async function vistaHistorialGlobal() {
 
 const RENDER = {
   resumen: vistaResumen, historial: vistaHistorial, carreras: vistaCarreras, cierres: vistaCierres,
-  cajeros: vistaCajeros, cuenta: vistaCuenta, hipodromos: vistaHipodromos,
+  cajeros: vistaCajeros, cuenta: vistaCuenta,
   soporte: vistaSoporte, mislocales: vistaMisLocales,
   sa_resumen: vistaSAResumen, sa_cobranza: vistaSACobranza,
   sa_clientes: vistaSAClientes, sa_vendedores: vistaSAVendedores, sa_salud: vistaSASalud,

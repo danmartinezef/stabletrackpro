@@ -1380,69 +1380,6 @@ class ClaveIn(BaseModel):
 # Danny: dos locales del mismo dueño no tienen por que tener las mismas
 # condiciones ni querer los mismos avisos. La configuracion salio del perfil
 # general y vive en cada local.
-class LocalConfigIn(BaseModel):
-    limite_min: float = 0
-    limite_max: float = 0
-    dias_cobro: float = 0
-    min_caballos: int = 0
-    incentivo: float = 0
-    incentivo_tipo: str = "fijo"
-    alertas: list = []
-
-
-@app.get("/api/dueno/locales/{lid}/config")
-def dueno_config_local(lid: int, u: dict = Depends(solo_dueno)):
-    cid = u["cliente_id"]
-    _local_del_dueno(cid, lid)
-    lim = core.loc_get(cid, lid, "limite_apuesta", {}) or {}
-    horas = core.loc_get(cid, lid, "horas_cobro", None)
-    if horas is None:
-        horas = (core._cargar_config() or {}).get("horas_cobro", 24)
-    alertas = core.alertas_config(cid, lid)
-    _inc = core.incentivo_de_local(cid, lid)
-    return {
-        "local": lid,
-        "limite_min": float(lim.get("min", 0) or 0),
-        "limite_max": float(lim.get("default", 0) or 0),
-        # Se muestra en DIAS, que es como lo pidio Danny; se guarda en horas.
-        "dias_cobro": round(float(horas or 24) / 24, 2),
-        "min_caballos": int(core.loc_get(cid, lid, "min_caballos_suspender", 0) or 0),
-        # El incentivo tambien es de cada local (Danny, 20 ago 2026: "TODO ES POR
-        # LOCAL, no hay nada que sea de todo el negocio").
-        "incentivo": float(_inc.get("incentivo", 0) or 0),
-        "incentivo_tipo": _inc.get("incentivo_tipo", "fijo"),
-        "alertas": [{"tipo": t, "etiqueta": etq, "umbral_label": ul,
-                     "on": alertas[t]["on"], "umbral": alertas[t]["umbral"]}
-                    for t, etq, _tu, ul, _ud in core.ALERTAS_CATALOGO],
-    }
-
-
-@app.put("/api/dueno/locales/{lid}/config")
-def dueno_guardar_config_local(lid: int, datos: LocalConfigIn,
-                               u: dict = Depends(solo_dueno)):
-    cid = u["cliente_id"]
-    _local_del_dueno(cid, lid)
-    lim = dict(core.loc_get(cid, lid, "limite_apuesta", {}) or {})
-    lim["min"] = max(0.0, float(datos.limite_min or 0))
-    lim["default"] = max(0.0, float(datos.limite_max or 0))
-    if lim["default"] and lim["min"] > lim["default"]:
-        raise HTTPException(400, "El minimo no puede ser mayor que el maximo.")
-    core.loc_set(cid, lid, "limite_apuesta", lim)
-    core.loc_set(cid, lid, "horas_cobro", max(1, int(round(float(datos.dias_cobro or 1) * 24))))
-    core.loc_set(cid, lid, "min_caballos_suspender", max(0, int(datos.min_caballos or 0)))
-    core.loc_set(cid, lid, "incentivo", max(0.0, float(datos.incentivo or 0)))
-    core.loc_set(cid, lid, "incentivo_tipo",
-                 datos.incentivo_tipo if datos.incentivo_tipo in ("fijo", "pct") else "fijo")
-    if datos.alertas:
-        cfg = {}
-        for a in datos.alertas:
-            t = (a or {}).get("tipo")
-            if t:
-                cfg[t] = {"on": bool(a.get("on")), "umbral": float(a.get("umbral") or 0)}
-        core.loc_set(cid, lid, "alertas_config", cfg)
-    return {"ok": True}
-
-
 @app.get("/api/dueno/locales/{lid}/codigo")
 def dueno_codigo_local(lid: int, u: dict = Depends(solo_dueno)):
     """Código de activación de UN local (DISTINTO por local). Con él se activan los
@@ -1487,28 +1424,6 @@ class CajeroEditarIn(BaseModel):
     activo: Optional[bool] = None
 
 
-@app.post("/api/dueno/cajeros")
-def dueno_crear_cajero(datos: CajeroCrearIn, u: dict = Depends(solo_dueno)):
-    cid = u["cliente_id"]
-    if not datos.nombre.strip():
-        raise HTTPException(400, "El cajero necesita un nombre.")
-    if len(datos.password) < 4:
-        raise HTTPException(400, "La contraseña debe tener al menos 4 caracteres.")
-    # Mismo tope que en escritorio: no se pueden crear más cajas de las contratadas.
-    locales = core.listar_locales(cid)
-    lid = datos.local_id if datos.local_id else (locales[0]["id"] if locales else None)
-    limite = next((l.get("limite_cajeros", 3) for l in locales if l["id"] == lid), 3) or 3
-    ya = sum(1 for _lg, d in core.listar_cajeros(cid).items()
-             if isinstance(d, dict) and d.get("local_id") == lid)
-    if ya >= limite:
-        raise HTTPException(400, f"Ese local ya tiene sus {limite} cajeros. "
-                                 "Pida más al superadmin o desactive uno.")
-    login = core.crear_cajero(cid, datos.nombre.strip(), datos.password,
-                              local_id=lid, usuario_login=datos.usuario_login.strip() or None)
-    if not login:
-        raise HTTPException(400, "Ese usuario de acceso ya está tomado. Pruebe con otro.")
-    _log_accion_dueno(cid, "CREAR CAJERO (móvil)", f"[{login}] {datos.nombre}")
-    return {"ok": True, "login": login}
 
 
 @app.put("/api/dueno/cajeros/{login}")
@@ -1524,88 +1439,21 @@ def dueno_editar_cajero(login: str, datos: CajeroEditarIn, u: dict = Depends(sol
     return {"ok": True}
 
 
-@app.post("/api/dueno/cajeros/{login}/clave")
-def dueno_clave_cajero(login: str, datos: ClaveIn, u: dict = Depends(solo_dueno)):
-    """Cambia la clave de un cajero. `actual` es la clave DEL DUEÑO: él es la
-    autoridad sobre sus cajeros (igual que el «olvidó su clave» del escritorio)."""
-    cid = u["cliente_id"]
-    if login not in core.listar_cajeros(cid):
-        raise HTTPException(404, "Ese cajero no existe.")
-    if not _verificar_clave_dueno(cid, datos.actual):
-        raise HTTPException(400, "Tu contraseña de dueño no es correcta.")
-    if len(datos.nueva) < 4:
-        raise HTTPException(400, "La nueva contraseña debe tener al menos 4 caracteres.")
-    core.editar_cajero(cid, login, password=datos.nueva)
-    _log_accion_dueno(cid, "CAMBIO CLAVE CAJERO (móvil)", f"[{login}]")
-    return {"ok": True}
 
 
 class ClaveDuenoIn(BaseModel):
     clave: str
 
 
-@app.post("/api/dueno/cajeros/{login}/eliminar")
-def dueno_eliminar_cajero(login: str, datos: ClaveDuenoIn, u: dict = Depends(solo_dueno)):
-    cid = u["cliente_id"]
-    if not _verificar_clave_dueno(cid, datos.clave):
-        raise HTTPException(400, "Tu contraseña de dueño no es correcta.")
-    if not core.eliminar_cajero_db(cid, login):
-        raise HTTPException(400, "No se pudo eliminar ese cajero.")
-    _log_accion_dueno(cid, "ELIMINAR CAJERO (móvil)", f"[{login}]")
-    return {"ok": True}
 
 
 # ── Dueño · hipódromos permitidos ─────────────────────────────────────────────
-@app.get("/api/dueno/hipodromos")
-def dueno_hipodromos(u: dict = Depends(solo_dueno)):
-    """Todas las pistas de la tabla local + si están permitidas. permitidos=None en
-    la config significa SIN restricción (todas activas)."""
-    import sqlite3
-    permitidos = core._cargar_config().get("hipodromos_permitidos")
-    sin_restriccion = not permitidos
-    try:
-        conn = sqlite3.connect(core.DB_PATH, timeout=15)
-        rows = conn.execute("SELECT codigo, nombre, pais FROM hipodromos "
-                            "ORDER BY nombre").fetchall()
-        conn.close()
-    except Exception:
-        rows = []
-    # TRES grupos, no un grupo por país: Estados Unidos, Canadá y Resto del mundo.
-    # Antes se agrupaba por el país crudo de la base y salían decenas de bloques
-    # de un hipódromo cada uno. Se usa la MISMA función que la computadora, para
-    # que las dos versiones agrupen igual.
-    _ORDEN = {"Estados Unidos": 0, "Canadá": 1, "Resto del mundo": 2}
-    hips = [{"codigo": r[0], "nombre": r[1],
-             "pais": core._pais_hipodromo(r[1], r[2]),
-             "activo": sin_restriccion or r[0] in set(permitidos)} for r in rows]
-    hips.sort(key=lambda h: (_ORDEN.get(h["pais"], 9), (h["nombre"] or "").lower()))
-    return {"sin_restriccion": sin_restriccion, "hipodromos": hips}
 
 
 class HipodromosIn(BaseModel):
     codigos: list[str]
 
 
-@app.post("/api/dueno/hipodromos")
-def dueno_guardar_hipodromos(datos: HipodromosIn, u: dict = Depends(solo_dueno)):
-    """Mismo criterio que el escritorio: si están TODOS (o ninguno) marcados se guarda
-    None = sin restricción, para que también entren pistas del feed en vivo que no
-    estén en la tabla local. Solo se guarda una lista cuando es un subconjunto real."""
-    import sqlite3
-    try:
-        conn = sqlite3.connect(core.DB_PATH, timeout=15)
-        total = conn.execute("SELECT COUNT(*) FROM hipodromos").fetchone()[0]
-        conn.close()
-    except Exception:
-        total = 0
-    elegidos = [c for c in datos.codigos if c]
-    cfg = core._cargar_config()
-    cfg["hipodromos_permitidos"] = elegidos if (elegidos and len(elegidos) < total) else None
-    core._guardar_config(cfg)
-    _log_accion_dueno(u["cliente_id"], "HIPODROMOS PERMITIDOS (móvil)",
-                      "sin restricción" if cfg["hipodromos_permitidos"] is None
-                      else f"{len(elegidos)} pistas")
-    return {"ok": True}
 
 
 # No hay "configuracion del negocio": TODO es por local. La pantalla general y
