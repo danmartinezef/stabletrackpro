@@ -18293,8 +18293,22 @@ class DueñoApp:
                      justify="left", wraplength=300).pack(anchor="w", pady=(2, 0))
 
         # ── Límites de apuesta por ticket (mínimo y máximo) ──
-        d = neg_get(self.cliente_id, "limite_apuesta", {}) or {}
+        # Estos ajustes son DEL LOCAL SELECCIONADO, no del negocio entero. Sin
+        # decirlo, el dueño cambiaba algo creyendo que valia para todos sus
+        # locales y solo afectaba a uno.
+        _nom_loc = ""
+        try:
+            _nom_loc = next((l.get("nombre", "") for l in listar_locales(self.cliente_id)
+                             if l.get("id") == self.local_seleccionado), "")
+        except Exception:
+            _nom_loc = ""
+        _aviso_loc = ("Ajustes de «%s». Cada local tiene los suyos." % _nom_loc
+                      if _nom_loc else
+                      "Ajustes de este local. Cada local tiene los suyos.")
+        d = loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {}
         cl = self._card(colR, "Límites de apuesta por ticket", fill="x")
+        tk.Label(cl, text=_aviso_loc, bg=T["panel"], fg="#93C5FD",
+                 font=self.f_mini, anchor="w", justify="left").pack(anchor="w", pady=(0, 4))
         self._lim_min = tk.StringVar(value=(_formato_miles(d.get("min", 0)) if d.get("min") else ""))
         self._lim_apuesta = tk.StringVar(value=(_formato_miles(d.get("default", 0)) if d.get("default") else ""))
         for lbl, var in [("Mínimo por ticket", self._lim_min), ("Máximo por ticket", self._lim_apuesta)]:
@@ -18316,7 +18330,7 @@ class DueñoApp:
         # con ese número de caballos ACTIVOS o menos (descontando retirados, se
         # revisa en cada tick), se suspende sola para TODOS los locales y se
         # reembolsan sus tickets — mismo mecanismo que "Suspender" manual.
-        _minc = neg_get(self.cliente_id, "min_caballos_suspender", 0) or 0
+        _minc = loc_get(self.cliente_id, self.local_seleccionado, "min_caballos_suspender", 0) or 0
         cm = self._card(colR, "🐎 Suspensión automática por pocos caballos", fill="x")
         self._min_caballos = tk.StringVar(value=(str(int(_minc)) if _minc else ""))
         r = tk.Frame(cm, bg=T["panel"]); r.pack(fill="x", pady=4)
@@ -18336,7 +18350,7 @@ class DueñoApp:
 
         # ── Alertas / Notificaciones programables ──
         ca = self._card(colR, "🔔 Alertas que quieres recibir", fill="x")
-        cfg_al = alertas_config(self.cliente_id)
+        cfg_al = alertas_config(self.cliente_id, self.local_seleccionado)
         self._alerta_vars = {}
         for tipo, etq, tiene_umbral, ul, _ud in ALERTAS_CATALOGO:
             fila = tk.Frame(ca, bg=T["panel"]); fila.pack(fill="x", pady=3)
@@ -18397,7 +18411,7 @@ class DueñoApp:
         un umbral), sin mensajes ni recargar la vista."""
         cfg = self._recoger_alertas_cfg(strict=False)
         if cfg is not None:
-            neg_set(self.cliente_id, "alertas_config", cfg)
+            loc_set(self.cliente_id, self.local_seleccionado, "alertas_config", cfg)
 
     # ── Guardado de Configuración ────────────────────────────────────────────
     # Cada _aplicar_* valida y guarda SU tarjeta, y devuelve None si salió bien o
@@ -18420,7 +18434,7 @@ class DueñoApp:
         cfg = self._recoger_alertas_cfg(strict=True, avisar=False)
         if cfg is None:
             return ("Alertas", "Revisa los umbrales: deben ser números.")
-        neg_set(self.cliente_id, "alertas_config", cfg)
+        loc_set(self.cliente_id, self.local_seleccionado, "alertas_config", cfg)
         self._notificar_accion("Configuración de alertas actualizada")
         return None
 
@@ -18603,9 +18617,9 @@ class DueñoApp:
             val = float(s) if s else 0
         except Exception:
             messagebox.showerror("Límite", "El valor debe ser un número.", parent=self.root); return
-        d = neg_get(self.cliente_id, "limite_apuesta", {}) or {}
+        d = loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {}
         d["default"] = val
-        neg_set(self.cliente_id, "limite_apuesta", d)
+        loc_set(self.cliente_id, self.local_seleccionado, "limite_apuesta", d)
         self._notificar_accion("Límite de apuesta actualizado", formato_monto(val))
         messagebox.showinfo("Guardado", "Límite de apuesta actualizado.", parent=self.root)
         self._ir_a("negocio")
@@ -18620,7 +18634,7 @@ class DueñoApp:
                 return ("Límites", "Los límites deben ser números.")
         if d.get("min") and d.get("default") and d["min"] > d["default"]:
             return ("Límites", "El mínimo no puede ser mayor que el máximo.")
-        neg_set(self.cliente_id, "limite_apuesta", d)
+        loc_set(self.cliente_id, self.local_seleccionado, "limite_apuesta", d)
         self._notificar_accion("Límites de apuesta actualizados",
                                f"mínimo {formato_monto(d.get('min', 0))} · máximo {formato_monto(d.get('default', 0))}")
         return None
@@ -18633,7 +18647,8 @@ class DueñoApp:
             return ("Suspensión automática", "El valor debe ser un número entero.")
         if val < 0:
             return ("Suspensión automática", "El valor no puede ser negativo.")
-        neg_set(self.cliente_id, "min_caballos_suspender", val)
+        loc_set(self.cliente_id, self.local_seleccionado,
+                "min_caballos_suspender", val)
         self._notificar_accion("Suspensión automática por pocos caballos actualizada",
                                f"{val} caballo(s) o menos" if val > 0 else "desactivada")
 
