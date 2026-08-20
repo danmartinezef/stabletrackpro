@@ -638,7 +638,10 @@ def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
                                      "publicados. Intenta de nuevo en unos minutos.")
         if premio_real <= 0:
             raise HTTPException(400, "Este ticket no resultó ganador; no hay premio.")
-        incentivo    = core.incentivo_pago(t.get("total_apuesta", t.get("monto", 0)))
+        # CON EL LOCAL DEL TICKET: el incentivo es de cada local, y sin pasarlo
+        # el telefono pagaba el general mientras la caja pagaba el del local.
+        incentivo    = core.incentivo_pago(t.get("total_apuesta", t.get("monto", 0)),
+                                           cliente_id=cid, local_id=t.get("local_id"))
         premio_final = premio_real + incentivo
 
     core.update_ticket_premio(t["id"], premio_final)
@@ -1336,6 +1339,8 @@ class LocalConfigIn(BaseModel):
     limite_max: float = 0
     dias_cobro: float = 0
     min_caballos: int = 0
+    incentivo: float = 0
+    incentivo_tipo: str = "fijo"
     alertas: list = []
 
 
@@ -1348,6 +1353,7 @@ def dueno_config_local(lid: int, u: dict = Depends(solo_dueno)):
     if horas is None:
         horas = (core._cargar_config() or {}).get("horas_cobro", 24)
     alertas = core.alertas_config(cid, lid)
+    _inc = core.incentivo_de_local(cid, lid)
     return {
         "local": lid,
         "limite_min": float(lim.get("min", 0) or 0),
@@ -1355,6 +1361,10 @@ def dueno_config_local(lid: int, u: dict = Depends(solo_dueno)):
         # Se muestra en DIAS, que es como lo pidio Danny; se guarda en horas.
         "dias_cobro": round(float(horas or 24) / 24, 2),
         "min_caballos": int(core.loc_get(cid, lid, "min_caballos_suspender", 0) or 0),
+        # El incentivo tambien es de cada local (Danny, 20 ago 2026: "TODO ES POR
+        # LOCAL, no hay nada que sea de todo el negocio").
+        "incentivo": float(_inc.get("incentivo", 0) or 0),
+        "incentivo_tipo": _inc.get("incentivo_tipo", "fijo"),
         "alertas": [{"tipo": t, "etiqueta": etq, "umbral_label": ul,
                      "on": alertas[t]["on"], "umbral": alertas[t]["umbral"]}
                     for t, etq, _tu, ul, _ud in core.ALERTAS_CATALOGO],
@@ -1374,6 +1384,9 @@ def dueno_guardar_config_local(lid: int, datos: LocalConfigIn,
     core.loc_set(cid, lid, "limite_apuesta", lim)
     core.loc_set(cid, lid, "horas_cobro", max(1, int(round(float(datos.dias_cobro or 1) * 24))))
     core.loc_set(cid, lid, "min_caballos_suspender", max(0, int(datos.min_caballos or 0)))
+    core.loc_set(cid, lid, "incentivo", max(0.0, float(datos.incentivo or 0)))
+    core.loc_set(cid, lid, "incentivo_tipo",
+                 datos.incentivo_tipo if datos.incentivo_tipo in ("fijo", "pct") else "fijo")
     if datos.alertas:
         cfg = {}
         for a in datos.alertas:
@@ -1549,21 +1562,10 @@ def dueno_guardar_hipodromos(datos: HipodromosIn, u: dict = Depends(solo_dueno))
     return {"ok": True}
 
 
-# ── Dueño · configuración del negocio ─────────────────────────────────────────
-@app.get("/api/dueno/config")
-def dueno_config(u: dict = Depends(solo_dueno)):
-    """Lo ÚNICO que sigue siendo general de toda la casa: el incentivo al jugador.
-
-    Todo lo demás —límites por ticket, días para cobrar un premio, mínimo de
-    caballos y avisos— es de CADA LOCAL y se maneja en «Mis locales». La pantalla
-    general de ajustes se quitó: editaba a nivel de cliente valores que el local
-    ya pisaba, así que el dueño cambiaba un número y no pasaba nada.
-    """
-    cfg = core._cargar_config()
-    return {
-        "incentivo": cfg.get("incentivo", 0) or 0,
-        "incentivo_tipo": cfg.get("incentivo_tipo", "fijo"),
-    }
+# No hay "configuracion del negocio": TODO es por local. La pantalla general y
+# su endpoint /api/dueno/config se borraron — hasta el incentivo, que era lo
+# ultimo que quedaba ahi, vive ahora en cada local (Danny, 20 ago 2026:
+# "TODO ES POR LOCAL, no hay nada que sea de todo el negocio").
 
 
 # ── Avisos del chat UNIFICADO del dueño ──────────────────────────────────────
@@ -1595,24 +1597,6 @@ def dueno_guardar_avisos(datos: AvisosIn, u: dict = Depends(solo_dueno)):
             cfg[t] = {"on": bool(a.get("on")), "umbral": float(a.get("umbral") or 0)}
     core.neg_set(cid, "alertas_config", cfg)
     _log_accion_dueno(cid, "AVISOS (móvil)", "cambiados desde el teléfono")
-    return {"ok": True}
-
-
-class ConfigIn(BaseModel):
-    incentivo: float = 0
-    incentivo_tipo: str = "fijo"
-
-
-@app.post("/api/dueno/config")
-def dueno_guardar_config(datos: ConfigIn, u: dict = Depends(solo_dueno)):
-    if datos.incentivo < 0:
-        raise HTTPException(400, "El incentivo no puede ser negativo.")
-    # Config global de la app (la misma que lee el escritorio: son el MISMO programa).
-    cfg = core._cargar_config()
-    cfg["incentivo"] = datos.incentivo
-    cfg["incentivo_tipo"] = datos.incentivo_tipo if datos.incentivo_tipo in ("fijo", "pct") else "fijo"
-    core._guardar_config(cfg)
-    _log_accion_dueno(u["cliente_id"], "INCENTIVO (móvil)", "cambiado desde el teléfono")
     return {"ok": True}
 
 

@@ -7250,7 +7250,28 @@ def moneda_actual() -> dict:
     return MONEDAS.get(_MONEDA, MONEDAS["COP"])
 
 
-def incentivo_pago(stake_total, cfg=None):
+def incentivo_de_local(cliente_id, local_id) -> dict:
+    """El incentivo DE ESE LOCAL: {"incentivo": x, "incentivo_tipo": "fijo"|"pct"}.
+
+    Es de cada local, como todo lo demas (Danny, 20 ago 2026: "TODO ES POR
+    LOCAL, no hay nada que sea de todo el negocio"). El local que no lo toco
+    hereda el valor general de siempre, asi que a quien ya lo tenia puesto no le
+    cambia nada.
+    """
+    try:
+        base = _cargar_config() or {}
+    except Exception:
+        base = {}
+    valor = loc_get(cliente_id, local_id, "incentivo", None)
+    tipo = loc_get(cliente_id, local_id, "incentivo_tipo", None)
+    if valor is None:
+        valor = base.get("incentivo", 0)
+    if tipo is None:
+        tipo = base.get("incentivo_tipo", "fijo")
+    return {"incentivo": valor, "incentivo_tipo": tipo}
+
+
+def incentivo_pago(stake_total, cfg=None, cliente_id=None, local_id=None):
     """Incentivo al jugador (extra que se suma al PREMIO del ticket ganador).
     FUENTE ÚNICA de la lógica: la usan el cajero (escritorio) y el cobro del
     dueño (móvil) para que el pago al apostador sea IDÉNTICO en ambos.
@@ -7259,7 +7280,10 @@ def incentivo_pago(stake_total, cfg=None):
       - 'mil' : cantidad por cada $1000 apostado (comportamiento antiguo).
     NO entra en la comisión: la comisión es 0,45% de lo APOSTADO (monto), este
     extra solo se le paga al apostador cuando gana."""
-    if cfg is None:
+    # Con local, manda el del LOCAL. Sin local, lo que venga en cfg (o el general).
+    if cliente_id and local_id:
+        cfg = incentivo_de_local(cliente_id, local_id)
+    elif cfg is None:
         try:
             cfg = _cargar_config() or {}
         except Exception:
@@ -15090,7 +15114,9 @@ class PagoManagerMixin:
     def _incentivo_pago(self, stake_total):
         """Incentivo al jugador. Delega en la función de módulo `incentivo_pago`
         para que escritorio y móvil usen EXACTAMENTE la misma fórmula."""
-        return incentivo_pago(stake_total, self.config_app or {})
+        return incentivo_pago(stake_total, self.config_app or {},
+                              cliente_id=getattr(self, "cliente_id", None),
+                              local_id=getattr(self, "local_id", None))
 
 
     # --- _calcular_premio ---
@@ -17448,7 +17474,6 @@ class DueñoApp:
 
         self._sb_seccion(mid, "GESTIÓN")
         self._nav_item(mid, "cuenta", "👤", "Mi Cuenta", lambda: self._ir_a("cuenta"))
-        self._nav_item(mid, "negocio", "⚙", "Configuración", lambda: self._ir_a("negocio"))
         self._nav_item(mid, "alertas", "🔔", "Alertas", lambda: self._ir_a("alertas"))
         self._nav_item(mid, "soporte", "💬", "Soporte", lambda: self._ir_a("soporte"))
         self._actualizar_badge_alertas()
@@ -17984,7 +18009,11 @@ class DueñoApp:
         self.lbl_sub_vista.configure(text="Tu información y credenciales")
         cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {}) or {}
 
-        cols = tk.Frame(self._cont, bg=T["app"]); cols.pack(fill="both", expand=True)
+        # CON SCROLL. La tarjeta de Telegram quedaba cortada por abajo y el boton
+        # de "elegir que avisos quiero recibir" no se alcanzaba: se veia el marco
+        # y nada mas. Es el mismo patron que usa la pantalla de Configuracion.
+        _wrap_cta, _cv_cta, cols = _crear_area_chat(self._cont, T["app"])
+        _wrap_cta.pack(fill="both", expand=True)
         cols.grid_columnconfigure(0, weight=1)
         cols.grid_columnconfigure(1, weight=1)
         cols.grid_rowconfigure(0, weight=1)
@@ -18083,8 +18112,9 @@ class DueñoApp:
         RoundedButton(cml, text="🏢  Abrir mis locales", bg=COLOR_AZUL, fg="white",
                       font=self.f_normal_bold, pady=7, cursor="hand2",
                       command=self._ventana_locales).pack(fill="x")
-        tk.Label(cml, text="Los ajustes de cada local (límites, días para cobrar, mínimo de "
-                 "caballos y sus avisos) están en Configuración, eligiendo el local arriba.",
+        tk.Label(cml, text="Los ajustes de cada local (incentivo, límites, días para cobrar, "
+                 "mínimo de caballos y sus avisos) están DENTRO de cada local, en la barra "
+                 "de la izquierda: toca el local y luego Configuración.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300, anchor="w").pack(fill="x", pady=(6, 0))
         # ── Tu Telegram: el chat que recibe TODOS tus locales juntos ──────────
@@ -18097,7 +18127,7 @@ class DueñoApp:
                  bg=T["panel"], fg=(COLOR_VERDE if _tg_ok else T["texto_sec"]),
                  font=self.f_normal_bold, anchor="w").pack(fill="x")
         tk.Label(tg, text="Este chat recibe lo de TODOS tus locales junto. Cada local "
-                 "tiene además el suyo, en Configuración.",
+                 "tiene además el suyo, dentro del local.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300, anchor="w").pack(fill="x", pady=(2, 6))
         RoundedButton(tg, text=("📱  Reconectar mi Telegram" if _tg_ok
@@ -18602,6 +18632,8 @@ class DueñoApp:
             self.local_seleccionado = _locales[0]["id"]
         _nombre_actual = next((l.get("nombre", "") for l in _locales
                                if l.get("id") == self.local_seleccionado), "")
+        _aviso_local = ("Ajustes de «%s». Cada local tiene los suyos." % _nombre_actual
+                        if _nombre_actual else "Ajustes de este local.")
         self.lbl_titulo_vista.configure(text="Configuración del local")
         self.lbl_sub_vista.configure(
             text=("Ajustes de «%s» — cada local tiene los suyos" % _nombre_actual)
@@ -18612,27 +18644,9 @@ class DueñoApp:
         # tarjeta al guardar otra, y al crecer una tarjeta su botón dejaba de caber.
         # Va con side="bottom" para que quede siempre visible por más que crezcan
         # las tarjetas de arriba.
-        # Selector del local que se esta configurando. Con un solo local no se
-        # pinta: seria una barra que no hace nada.
-        if len(_locales) > 1:
-            barra_loc = tk.Frame(self._cont, bg=T["panel"]); barra_loc.pack(fill="x", pady=(0, 8))
-            tk.Label(barra_loc, text="Configurando:", bg=T["panel"], fg=T["texto_sec"],
-                     font=self.f_pequena).pack(side="left", padx=(10, 6), pady=6)
-            for _l in _locales:
-                _es = (_l.get("id") == self.local_seleccionado)
-                RoundedButton(barra_loc, text=_l.get("nombre") or "Local",
-                              bg=(COLOR_AZUL if _es else T["suave"]),
-                              fg=("white" if _es else T["texto"]), app_bg=T["panel"],
-                              font=(self.f_normal_bold if _es else self.f_pequena),
-                              padx=12, pady=4, cursor="hand2",
-                              command=lambda x=_l.get("id"): self._ir_a("negocio", x)
-                              ).pack(side="left", padx=3, pady=5)
-        elif _locales:
-            tk.Label(self._cont, text="Estos ajustes son de «%s». Otros locales tendrian "
-                     "los suyos." % (_nombre_actual or "tu local"),
-                     bg=T["app"], fg="#93C5FD", font=self.f_pequena,
-                     anchor="w").pack(fill="x", pady=(0, 8))
-
+        # No hace falta selector: a esta pantalla se entra desde el menu DEL
+        # LOCAL, asi que el local ya viene elegido. Un selector aqui volveria a
+        # sugerir que es una pantalla del negocio entero, que es justo lo que no es.
         pie = tk.Frame(self._cont, bg=T["app"]); pie.pack(side="bottom", fill="x", pady=(10, 0))
         RoundedButton(pie, text="💾  GUARDAR TODA LA CONFIGURACIÓN", bg=COLOR_VERDE, fg="white",
                       relief="flat", bd=0, font=self.f_normal_bold, pady=10, cursor="hand2",
@@ -18651,27 +18665,37 @@ class DueñoApp:
         colL = tk.Frame(cols, bg=T["app"]); colL.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         colR = tk.Frame(cols, bg=T["app"]); colR.grid(row=0, column=1, sticky="nsew")
 
-        # ── Incentivo al jugador (configurable: cantidad FIJA por ticket o PORCENTAJE) ──
-        _cfgn = _cargar_config()
-        cfg_inc = _cfgn.get("incentivo", 0)
+        # ── Incentivo al jugador, DE ESTE LOCAL ───────────────────────────────
+        # Danny, 20 ago 2026: "EL MALDITO INCENTIVO TAMBIEN ES POR LOCAL, TODO ES
+        # POR LOCAL, NO HAY NADA QUE SEA DE TODO EL NEGOCIO". Lo habia sacado a
+        # Mi Cuenta creyendo que era del negocio entero. No lo es.
+        _inc_loc = incentivo_de_local(self.cliente_id, self.local_seleccionado)
+        cfg_inc = _inc_loc.get("incentivo", 0)
         ci = self._card(colL, "Incentivo al jugador", fill="x")
-        self._incentivo_tipo = tk.StringVar(value=_cfgn.get("incentivo_tipo", "fijo"))
+        tk.Label(ci, text=_aviso_local, bg=T["panel"], fg="#93C5FD",
+                 font=self.f_mini, justify="left", wraplength=300,
+                 anchor="w").pack(fill="x", pady=(0, 4))
+        self._incentivo_tipo = tk.StringVar(value=_inc_loc.get("incentivo_tipo", "fijo"))
         self._incentivo_var = tk.StringVar(
             value=(str(cfg_inc).rstrip("0").rstrip(".") if cfg_inc else ""))
         rtipo = tk.Frame(ci, bg=T["panel"]); rtipo.pack(fill="x", pady=4)
         tk.Radiobutton(rtipo, text="Cantidad fija por ticket", variable=self._incentivo_tipo,
                        value="fijo", bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
-                       activebackground=T["panel"], font=self.f_pequena, anchor="w").pack(side="left")
+                       activebackground=T["panel"], font=self.f_pequena,
+                       anchor="w").pack(side="left")
         tk.Radiobutton(rtipo, text="Porcentaje (%)", variable=self._incentivo_tipo, value="pct",
-                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"], activebackground=T["panel"],
-                       font=self.f_pequena, anchor="w").pack(side="left", padx=(10, 0))
+                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                       activebackground=T["panel"], font=self.f_pequena,
+                       anchor="w").pack(side="left", padx=(10, 0))
         ri = tk.Frame(ci, bg=T["panel"]); ri.pack(fill="x", pady=4)
         tk.Label(ri, text="Valor", bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                  width=16, anchor="w").pack(side="left")
         tk.Entry(ri, textvariable=self._incentivo_var, font=self.f_normal, relief="flat",
-                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"], width=12).pack(side="left", ipady=3)
-        tk.Label(ci, text="Se suma al premio de cada ticket ganador.  Fija = cantidad exacta por "
-                 "ticket (ej. 600).  Porcentaje = % del monto apostado.  0 = ninguno.",
+                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                 width=12).pack(side="left", ipady=3)
+        tk.Label(ci, text="Se suma al premio de cada ticket ganador de este local.  "
+                 "Fija = cantidad exacta por ticket (ej. 600).  Porcentaje = % del "
+                 "monto apostado.  0 = ninguno.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
@@ -18714,18 +18738,9 @@ class DueñoApp:
         # Estos ajustes son DEL LOCAL SELECCIONADO, no del negocio entero. Sin
         # decirlo, el dueño cambiaba algo creyendo que valia para todos sus
         # locales y solo afectaba a uno.
-        _nom_loc = ""
-        try:
-            _nom_loc = next((l.get("nombre", "") for l in listar_locales(self.cliente_id)
-                             if l.get("id") == self.local_seleccionado), "")
-        except Exception:
-            _nom_loc = ""
-        _aviso_loc = ("Ajustes de «%s». Cada local tiene los suyos." % _nom_loc
-                      if _nom_loc else
-                      "Ajustes de este local. Cada local tiene los suyos.")
         d = loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {}
         cl = self._card(colR, "Límites de apuesta por ticket", fill="x")
-        tk.Label(cl, text=_aviso_loc, bg=T["panel"], fg="#93C5FD",
+        tk.Label(cl, text=_aviso_local, bg=T["panel"], fg="#93C5FD",
                  font=self.f_mini, anchor="w", justify="left").pack(anchor="w", pady=(0, 4))
         self._lim_min = tk.StringVar(value=(_formato_miles(d.get("min", 0)) if d.get("min") else ""))
         self._lim_apuesta = tk.StringVar(value=(_formato_miles(d.get("default", 0)) if d.get("default") else ""))
@@ -18756,9 +18771,10 @@ class DueñoApp:
                  font=self.f_pequena, width=24, anchor="w").pack(side="left")
         tk.Entry(r, textvariable=self._min_caballos, font=self.f_normal, relief="flat", bg=T["suave"],
                  fg=T["texto"], insertbackground=T["texto"], width=8).pack(side="left", ipady=3)
-        tk.Label(cm, text="Si una carrera abierta se queda con este número de caballos activos o "
-                 "menos (sin contar retiros), se suspende sola para TODOS tus locales y se "
-                 "reembolsan sus tickets. 0 o vacío = desactivado.",
+        tk.Label(cm, text="Si una carrera abierta se queda con este número de caballos activos "
+                 "o menos (sin contar retiros), se suspende sola SOLO EN ESTE LOCAL y se "
+                 "reembolsan sus tickets. Tus otros locales siguen jugando si el suyo lo "
+                 "permite. 0 o vacío = desactivado.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
@@ -19375,11 +19391,21 @@ class DueñoApp:
         except Exception:
             return ("Incentivo", "El valor debe ser un número.")
         tipo = self._incentivo_tipo.get() if hasattr(self, "_incentivo_tipo") else "fijo"
-        cfg = _cargar_config()
-        cfg["incentivo"] = val
-        cfg["incentivo_tipo"] = tipo
-        _guardar_config(cfg); self.config_app = cfg
-        self._notificar_accion("Incentivo actualizado", f"{tipo}: {val:g}")
+        # SE GUARDA EN EL LOCAL. Antes iba al config general y valia para todos:
+        # un local no podia dar 600 de incentivo y el otro nada.
+        if self.local_seleccionado:
+            loc_set(self.cliente_id, self.local_seleccionado, "incentivo", val)
+            loc_set(self.cliente_id, self.local_seleccionado, "incentivo_tipo", tipo)
+            _nom = next((l.get("nombre", "") for l in listar_locales(self.cliente_id)
+                         if l.get("id") == self.local_seleccionado), "")
+            self._notificar_accion("Incentivo actualizado",
+                                   "%s: %g · local %s" % (tipo, val, _nom or "?"))
+        else:
+            cfg = _cargar_config()
+            cfg["incentivo"] = val
+            cfg["incentivo_tipo"] = tipo
+            _guardar_config(cfg); self.config_app = cfg
+            self._notificar_accion("Incentivo actualizado", "%s: %g" % (tipo, val))
         return None
 
     def _guardar_comision_cajeros(self):
@@ -19854,6 +19880,13 @@ class DueñoApp:
                 # "VER cierres": el dueño NO cierra cajas — cerrar implica contar el
                 # efectivo de la gaveta, y eso solo se hace parado frente a ella.
                 # El dueño ve en digital lo que el cajero ya cerró.
+                # Configuracion, DENTRO del local. Danny: "ESTO NO DEBERIA EXISTIR
+                # [en el menu general]... la configuracion es POR LOCAL y NO EN
+                # GENERAL PARA TODO EL PERFIL DE DUEÑO". Estaba suelta en GESTION,
+                # se entraba sin local elegido y editaba el valor del cliente.
+                # Entrando por aca, el local viene puesto y no hay forma de
+                # equivocarse.
+                ("⚙", "Configuración", lambda l=loc["id"]: self._ir_a("negocio", l)),
                 ("💵", "Ver cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
                 ("👥", "Cajeros", lambda l=loc["id"]: self._ir_a("cajeros", l)),
                 ("🔑", "Código", lambda l=loc["id"]: self._ver_codigo_local(l)),

@@ -1096,19 +1096,6 @@ async function vistaCuenta() {
       <div id="dc-pagos-pend"></div>
       <div id="dc-pago-form"></div>
     </div>
-    <div class="card">
-      <div class="card-titulo">🎁 Incentivo al jugador</div>
-      <div class="campo"><label>Tipo</label>
-        <select id="dc-inc-tipo" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
-          <option value="fijo">Cantidad fija por ticket</option>
-          <option value="pct">Porcentaje (%)</option>
-        </select></div>
-      ${campoHtml("dc-inc", "Valor", "", "number")}
-      <div class="card-sub">Se suma al premio de cada ticket ganador. 0 = ninguno.
-        Es igual para toda la casa: lo demás (límites, días para cobrar, mínimo de
-        caballos y avisos) es de cada local, en «Mis locales».</div>
-      <button class="btn btn-verde" id="dc-inc-guardar" style="margin-top:8px">💾 Guardar incentivo</button>
-    </div>
     ${formClaveHtml("dc")}
     ${tarjetaTelegramHtml(true)}
     <div class="card">
@@ -1140,25 +1127,6 @@ async function vistaCuenta() {
                       vistaCuenta);
   });
   document.getElementById("dc-ir-locales").addEventListener("click", () => irA("mislocales"));
-  // El incentivo se carga aparte: si el endpoint falla, la pantalla no se cae y
-  // el resto de "Mi cuenta" sigue sirviendo.
-  try {
-    const g = await api("/api/dueno/config");
-    document.getElementById("dc-inc").value = g.incentivo || "";
-    document.getElementById("dc-inc-tipo").value = g.incentivo_tipo || "fijo";
-  } catch (err) { /* se queda en blanco, no se pierde nada */ }
-  document.getElementById("dc-inc-guardar").addEventListener("click", async () => {
-    try {
-      await api("/api/dueno/config", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          incentivo: Number(document.getElementById("dc-inc").value || 0),
-          incentivo_tipo: document.getElementById("dc-inc-tipo").value,
-        }),
-      });
-      alert("Incentivo guardado.");
-    } catch (err) { mostrarError(err.message); }
-  });
   await cargarPagosReportadosDueno();
 }
 
@@ -1440,6 +1408,16 @@ async function vistaConfigLocal(lid) {
       <button class="btn btn-secundario" id="lc-tg" style="margin-top:6px">📱 Grupo de Telegram de este local</button>
     </div>
     <div class="card">
+      <div class="card-titulo">🎁 Incentivo al jugador</div>
+      <div class="campo"><label>Tipo</label>
+        <select id="lc-inc-tipo" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
+          <option value="fijo" ${cfg.incentivo_tipo === "pct" ? "" : "selected"}>Cantidad fija por ticket</option>
+          <option value="pct" ${cfg.incentivo_tipo === "pct" ? "selected" : ""}>Porcentaje (%)</option>
+        </select></div>
+      ${campoHtml("lc-inc", "Valor", cfg.incentivo || "", "number")}
+      <div class="card-sub">Se suma al premio de cada ticket ganador de ESTE local. 0 = ninguno.</div>
+    </div>
+    <div class="card">
       <div class="card-titulo">Límites por ticket</div>
       ${campoHtml("lc-min", "Mínimo por ticket", cfg.limite_min || "", "number")}
       ${campoHtml("lc-max", "Máximo por ticket", cfg.limite_max || "", "number")}
@@ -1476,6 +1454,8 @@ async function vistaConfigLocal(lid) {
           limite_max: Number(v("lc-max") || 0),
           dias_cobro: Number(v("lc-dias") || 0),
           min_caballos: Number(v("lc-mincab") || 0),
+          incentivo: Number(v("lc-inc") || 0),
+          incentivo_tipo: document.getElementById("lc-inc-tipo").value,
           alertas: leerAlertas("lc-alertas"),
         }),
       });
