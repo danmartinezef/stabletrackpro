@@ -2147,18 +2147,40 @@ def horas_cobro_de(cliente_id, local_id=None) -> int:
     return max(1, base)
 
 
+_cache_neg: dict = {}                 # (cliente_id, clave) -> (epoch, valor)
+SEGUNDOS_CACHE_NEG = 3.0
+
+
 def neg_get(cliente_id, clave, default=None):
-    """Lee un valor JSON de negocio_config para un cliente. `default` si falta."""
+    """Lee un valor JSON de negocio_config para un cliente. `default` si falta.
+
+    CON CACHE DE 3 SEGUNDOS. Cada lectura abria su propia conexion a SQLite, y
+    una sola navegacion del Dueño hace unas quince — las MISMAS quince cada vez
+    que se cambia de pantalla. Eso es parte de lo que se sentia lento (Danny,
+    20 ago 2026: "sigue estando lento para abrir y para puyar cosas").
+
+    Los 3 segundos no son un capricho: el TELEFONO es otro proceso y escribe en
+    esta misma tabla. Una cache sin caducidad dejaria al escritorio sin ver lo
+    que se cambia desde el movil. Con 3 segundos, un cambio hecho en el telefono
+    aparece antes del siguiente refresco de pantalla, que es cada 5.
+    """
+    ahora = _time_mod.time()
+    llave = (cliente_id, clave)
+    guardado = _cache_neg.get(llave)
+    if guardado is not None and guardado[0] > ahora - SEGUNDOS_CACHE_NEG:
+        return guardado[1] if guardado[1] is not None else default
+    valor = None
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         row = conn.execute("SELECT valor FROM negocio_config WHERE cliente_id=? AND clave=?",
                             (cliente_id, clave)).fetchone()
         conn.close()
         if row and row[0]:
-            return json.loads(row[0])
+            valor = json.loads(row[0])
     except Exception:
-        pass
-    return default
+        return default            # sin guardar: un fallo no se cachea
+    _cache_neg[llave] = (ahora, valor)
+    return valor if valor is not None else default
 
 
 def neg_set(cliente_id, clave, valor):
@@ -2169,8 +2191,12 @@ def neg_set(cliente_id, clave, valor):
             "INSERT OR REPLACE INTO negocio_config (cliente_id, clave, valor) VALUES (?,?,?)",
             (cliente_id, clave, json.dumps(valor, ensure_ascii=False)))
         conn.commit(); conn.close()
+        # Lo que ACABA de guardarse tiene que leerse ya, sin esperar los 3
+        # segundos: si no, guardas un ajuste y la pantalla te muestra el viejo.
+        _cache_neg[(cliente_id, clave)] = (_time_mod.time(), valor)
         return True
     except Exception:
+        _cache_neg.pop((cliente_id, clave), None)
         return False
 
 
@@ -20936,8 +20962,10 @@ class DueñoApp:
         tk.Frame(frame, bg=T["borde"], height=1).pack(fill="x", pady=6)
         # Acciones del DUEÑO: puede cobrar o anular el ticket incluso DESPUÉS de que
         # la carrera ya corrió. Ambas piden la contraseña del dueño y se registran.
-        # Solo se muestran las acciones VÁLIDAS según el estado: un ticket cobrado no se
-        # puede anular ni eliminar; uno anulado no se puede cobrar.
+        # Solo se muestran las acciones VÁLIDAS según el estado. ANULAR sale tambien
+        # con el ticket YA COBRADO: revierte el cobro, y el metodo siempre supo
+        # hacerlo — era el boton el que no aparecia. Danny (20 ago 2026): "poder
+        # cobrar o anular un ticket aunque ya este resuelto".
         _anulado = bool(ticket.get("anulado"))
         _cobrado = bool(ticket.get("cobrado"))
         acc = tk.Frame(modal, bg=T["app"]); acc.pack(fill="x", padx=16, pady=(0, 6))
@@ -20946,10 +20974,18 @@ class DueñoApp:
                       fg="white", pady=9, cursor="hand2", app_bg=T["app"],
                       command=lambda: self._dueno_cobrar_ticket(ticket, modal)
                       ).pack(side="left", expand=True, fill="x", padx=(0, 4))
-            RoundedButton(acc, text="✕ Anular", font=self.f_normal_bold, bg=COLOR_ROJO,
+        if not _anulado:
+            RoundedButton(acc, text=("✕ Anular (revierte el cobro)" if _cobrado
+                                     else "✕ Anular"),
+                      font=self.f_normal_bold, bg=COLOR_ROJO,
                       fg="white", pady=9, cursor="hand2", app_bg=T["app"],
                       command=lambda: self._dueno_anular_ticket(ticket, modal)
-                      ).pack(side="left", expand=True, fill="x", padx=(4, 0))
+                      ).pack(side="left", expand=True, fill="x",
+                             padx=((4, 0) if not _cobrado else (0, 0)))
+            tk.Label(modal, text="Anular NO baja la comisión que le pagas a StableTrack: "
+                     "esa se cobra sobre lo apostado.",
+                     bg=T["app"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                     wraplength=420).pack(anchor="w", padx=16, pady=(2, 0))
         if not _cobrado:
             RoundedButton(modal, text="🗑  Solicitar eliminación", font=self.f_normal_bold,
                       bg="#7C3AED", fg="white", pady=9, cursor="hand2",

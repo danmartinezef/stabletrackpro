@@ -662,10 +662,12 @@ async function abrirDetalleTicket(codigo, alTerminar) {
     <div style="margin-top:6px">${chipEstado(t.estado)}</div>
     <div class="acciones-ticket">
       ${(!t.anulado && !t.cobrado) ? '<button class="btn btn-verde" id="accion-cobrar">💵 Cobrar ticket</button>' : ""}
-      ${(!t.anulado && !t.cobrado) ? '<button class="btn btn-ambar" id="accion-anular">🚫 Anular ticket</button>' : ""}
+      ${!t.anulado ? `<button class="btn btn-ambar" id="accion-anular">🚫 ${
+        t.cobrado ? "Anular (revierte el cobro)" : "Anular ticket"}</button>` : ""}
       ${(!t.cobrado) ? '<button class="btn btn-rojo" id="accion-eliminar">🗑 Solicitar eliminación</button>' : ""}
       <button class="btn btn-secundario" id="accion-cerrar">Cerrar</button>
     </div>
+    ${!t.anulado ? '<div class="card-sub" style="margin-top:6px">Anular NO baja la comisión que le pagas a StableTrack: esa se cobra sobre lo apostado.</div>' : ""}
   `;
   cont.prepend(detalle);
   detalle.scrollIntoView({ behavior: "smooth", block: "start" });
