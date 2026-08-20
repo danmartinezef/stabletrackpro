@@ -5444,9 +5444,14 @@ def reparto_superadmin(origen, posicion, admin_id=None):
     desde que no hay vendedores no cambia el resultado: todos los clientes de un
     Admin se reparten igual.
     """
-    # Los tres números son los pactados con ESE Admin, no los generales.
-    return (reparto_tope(admin_id) if posicion <= limite_clientes_directos(admin_id)
-            else reparto_excedente(admin_id))
+    # SIN REPARTO INTERNO. Danny: "retira de todo el programa lo del 66,66% y el
+    # 33,33%... solo lo que corresponde a relacion entre cliente y admin o cliente
+    # y superadmin. Ya de las divisiones internas nos encargamos nosotros".
+    #
+    # Devuelve 100 SIEMPRE: lo que un cliente genera es de quien lo lleva, entero.
+    # Si lo lleva un Admin, es del Admin; si es directo, del Superadmin. Como se
+    # repartan despues entre ellos es cosa suya, fuera del programa.
+    return 100.0
 
 def listar_admins():
     """Los Admin viven en la tabla `vendedores` con tipo='admin'."""
@@ -5744,12 +5749,14 @@ def reparto_cliente(cli):
                 "pct_superadmin": 100.0, "base_reparto": base,
                 "para_superadmin": base, "para_admin": 0.0}
     pos = int(cli.get("orden_admin", 0) or 0)
-    pct = reparto_superadmin(origen, pos, admin_id)
-    para_sa = base * pct / 100.0
+    # SIN REPARTO: lo que genera un cliente es ENTERO de quien lo lleva. Este
+    # cliente cuelga de un Admin, asi que es del Admin. El Superadmin no toma
+    # una parte acá — como se arreglen entre ellos es cosa suya, fuera del
+    # programa.
     return {**d, "cliente_id": cli["id"],
             "admin_id": admin_id, "origen": origen, "posicion": pos,
-            "pct_superadmin": pct, "base_reparto": base,
-            "para_superadmin": para_sa, "para_admin": base - para_sa}
+            "pct_superadmin": 0.0, "base_reparto": base,
+            "para_superadmin": 0.0, "para_admin": base}
 
 
 def cuenta_admin(admin_id):
@@ -5850,6 +5857,107 @@ def _marcar_aviso_cobro(clave):
             json.dump(ya, f)
     except Exception:
         pass
+
+
+def avisar_deuda_al_dueno():
+    """Le avisa AL CLIENTE, el dia ANTES, cuanto tiene que pagar mañana.
+
+    Danny: el periodo de cobro empieza el dia de pago asignado y termina el dia
+    anterior a las 11:59 pm. Avisando la vispera, la cifra que se le dice es la
+    del periodo CERRADO — lo que se apueste el mismo dia de pago ya cuenta para
+    el periodo siguiente y no se le suma encima.
+    """
+    enviados = 0
+    for c in clientes_a_cobrar_manana():
+        cid = c["id"]
+        clave = "%s|duenoaviso|%s" % (datetime.now().strftime("%Y-%m-%d"), cid)
+        if _aviso_cobro_ya_enviado(clave):
+            continue
+        chat = neg_get(cid, "alertas_tg_chat_id", None)
+        if not chat:
+            continue
+        d = desglose_cliente(cid, c)
+        if d["debe"] <= 0.005:
+            continue
+        cuerpo = ["💵 Mañana (%s) es tu dia de pago." % nombre_dia_cobro(c.get("dia_cobro")),
+                  "Tienes que pagar %s." % formato_monto(d["debe"]),
+                  "",
+                  "Esa cifra es la del periodo que cierra HOY a las 11:59 pm. "
+                  "Lo que se apueste mañana ya cuenta para el periodo siguiente."]
+        if d.get("saldo_favor"):
+            cuerpo.insert(2, "Tienes %s a favor de un pago anterior, ya descontado."
+                          % formato_monto(d["saldo_favor"]))
+        try:
+            _tg_enviar(chat, "\n".join(cuerpo))
+            _marcar_aviso_cobro(clave)
+            enviados += 1
+        except Exception:
+            pass
+    return enviados
+
+
+# A que hora se avisa quien NO pago, el mismo dia de cobro. 18 = 6 pm.
+HORA_AVISO_IMPAGOS = 18
+
+
+def avisar_quien_no_pago():
+    """El dia de cobro, a las 6 pm, dice QUIEN no ha pagado.
+
+    Danny: "como sabe quien no ha pagado? porque ni el cliente ni el admin ni
+    superadmin han reportado su pago". Exactamente asi se mide: si hoy no hay
+    NINGUN pago registrado ni reportado para ese cliente, no pago.
+
+    Cada aviso va al encargado de ESE cliente. Nadie ve la cartera de otro.
+    """
+    ahora = datetime.now()
+    if ahora.hour < HORA_AVISO_IMPAGOS:
+        return 0
+    hoy_txt = ahora.strftime("%Y-%m-%d")
+    hoy_dia = ahora.weekday()
+    porcobrar = {}
+    for c in listar_clientes():
+        try:
+            if int(c.get("dia_cobro", -1) if c.get("dia_cobro") is not None else -1) != hoy_dia:
+                continue
+        except Exception:
+            continue
+        cid = c["id"]
+        clave = "%s|impago|%s" % (hoy_txt, cid)
+        if _aviso_cobro_ya_enviado(clave):
+            continue
+        # ¿Hubo movimiento HOY? Cuenta tanto el pago ya confirmado como el
+        # REPORTADO y sin confirmar: si el cliente aviso, no es un moroso, es un
+        # pago por confirmar.
+        pago_hoy = any(str(p.get("fecha_pago", ""))[:10] == hoy_txt
+                       for p in listar_pagos(cid))
+        if not pago_hoy:
+            try:
+                pago_hoy = any(str(r.get("fecha", ""))[:10] == hoy_txt
+                               for r in pagos_reportados(cid, "pendiente"))
+            except Exception:
+                pass
+        if pago_hoy:
+            continue
+        d = desglose_cliente(cid, c)
+        if d["debe"] <= 0.005:
+            continue
+        porcobrar.setdefault(chat_encargado(cid, c), []).append((d["nombre"], d["debe"]))
+        _marcar_aviso_cobro(clave)
+    enviados = 0
+    for chat, filas in porcobrar.items():
+        if not chat or not filas:
+            continue
+        lineas = ["⏰ Hoy era dia de pago y NO han pagado:"]
+        for nom, debe in sorted(filas, key=lambda x: -x[1]):
+            lineas.append("· %s — %s" % (nom, formato_monto(debe)))
+        lineas.append("")
+        lineas.append("Total sin cobrar: %s" % formato_monto(sum(f[1] for f in filas)))
+        try:
+            _tg_enviar(chat, "\n".join(lineas))
+            enviados += 1
+        except Exception:
+            pass
+    return enviados
 
 
 def avisar_cobros_manana():
@@ -22141,7 +22249,8 @@ class SuperAdminApp:
         kpis = tk.Frame(win, bg="#0F172A"); kpis.pack(fill="x", padx=16, pady=(6, 4))
         for _tit, _val, _col in (
                 ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), "#4ADE80"),
-                ("Tu parte de todo lo generado", formato_monto(datos["mi_parte"]), "#93C5FD"),
+                # "Tu parte de todo lo generado" salia del reparto interno, que
+                # ya no existe en el programa: se quito.
                 ("Todavía por cobrar", formato_monto(datos["por_cobrar"]), "#FBBF24")):
             _c = tk.Frame(kpis, bg="#1E293B"); _c.pack(side="left", expand=True, fill="x", padx=4)
             tk.Label(_c, text=_tit, bg="#1E293B", fg="#94A3B8",
@@ -22156,11 +22265,13 @@ class SuperAdminApp:
         cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=14, pady=(0, 6))
         # La columna de porcentajes no es decorativa: sin ella una cifra de este
         # historial no se puede auditar, porque no se sabe con qué vara se midió.
-        cols = ("cliente", "locales", "pct", "reparto", "pagos", "total", "estado")
+        cols = ("cliente", "locales", "pct", "pagos", "total", "estado")
         tree = ttk.Treeview(cont, columns=cols, show="headings")
         for _c, _h, _a in (("cliente", "CLIENTE", "w"), ("locales", "LOCALES", "w"),
                            ("pct", "% AL CLIENTE", "center"),
-                           ("reparto", "REPARTO SA / ADMIN", "center"),
+                           # Sin columna de REPARTO: el 66,66/33,34 salio del
+                           # programa. Lo que importa es lo que el CLIENTE paga
+                           # y a quien se le cobra, no como se divide despues.
                            ("pagos", "PAGOS", "center"), ("total", "TOTAL PAGADO", "center"),
                            ("estado", "ESTADO", "w")):
             tree.heading(_c, text=_h, anchor=_a)
@@ -22181,17 +22292,14 @@ class SuperAdminApp:
             if f.get("pct_locales"):
                 _pct += " (" + ", ".join("%s %s%%" % (n, _fmt_pct(v))
                                          for n, v in f["pct_locales"]) + ")"
-            _rep = ("%s%% / %s%%" % (_fmt_pct(f.get("pct_superadmin", 0)),
-                                     _fmt_pct(f.get("pct_admin", 0)))
-                    if f.get("tiene_admin") else "directo (100%)")
             tree.insert("", "end", values=(
                 f["nombre"], ", ".join(f["locales"]) or "sin locales",
-                _pct, _rep,
+                _pct,
                 f["n_pagos"], formato_monto(f["total_pagado"]), estado), tags=(tag,))
         # Regla de Danny: ningún historial lleva barra horizontal.
-        repartir_columnas(tree, {"cliente": 3, "locales": 3, "pct": 2, "reparto": 2,
+        repartir_columnas(tree, {"cliente": 3, "locales": 3, "pct": 2,
                                  "pagos": 1, "total": 2, "estado": 2},
-                          minimos={"pagos": 60, "total": 110, "pct": 90, "reparto": 130})
+                          minimos={"pagos": 60, "total": 110, "pct": 90})
 
         def _pdf():
             ruta = filedialog.asksaveasfilename(
@@ -22221,14 +22329,61 @@ class SuperAdminApp:
         al Superadmin (saliente). Más un historial único de movimientos. Reemplaza las
         ventanas sueltas de «Historial de pagos» y «Pagos de vendedores»."""
         from tkinter import ttk
-        win = tk.Toplevel(self.root); win.title("Pagos")
+        win = tk.Toplevel(self.root); win.title("Historial de pagos")
         win.configure(bg="#0F172A"); win.geometry("940x640"); win.grab_set()
         _maximizar_ventana(win)
-        tk.Label(win, text="💰 Pagos", bg=COLOR_MORADO, fg="white",
+        tk.Label(win, text="💰 Historial de pagos", bg=COLOR_MORADO, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
         barra = tk.Frame(win, bg="#0F172A"); barra.pack(fill="x", padx=14, pady=(10, 2))
         lbl_res = tk.Label(barra, text="", bg="#0F172A", fg="#CBD5E1", font=self.f_sub)
         lbl_res.pack(side="left")
+        # EL FILTRO POR FECHAS VIVE ACA. Salio de la pantalla principal, donde
+        # confundia —ahi la cifra es la deuda acumulada, no la de un dia— y este
+        # es el sitio donde mirar hacia atras si tiene sentido: es el historial.
+        _periodo = {"cod": "todo"}
+        barra_per = tk.Frame(win, bg="#0F172A"); barra_per.pack(fill="x", padx=14, pady=(6, 0))
+        tk.Label(barra_per, text="Periodo:", bg="#0F172A", fg="#94A3B8",
+                 font=("Segoe UI", 9)).pack(side="left", padx=(0, 8))
+        _lbl_periodo = tk.Label(barra_per, text="", bg="#0F172A", fg="#4ADE80",
+                                font=self.f_sub)
+        _lbl_periodo.pack(side="right", padx=(0, 4))
+        _btns_per = {}
+
+        def _set_periodo(cod):
+            _periodo["cod"] = cod
+            for _c, _b in _btns_per.items():
+                _b.configure(bg=(COLOR_VERDE if _c == cod else COLOR_AZUL))
+            _recargar()
+
+        for _txt, _cod in (("HOY", "hoy"), ("AYER", "ayer"), ("SEMANA", "semana"),
+                           ("MES", "mes"), ("AÑO", "anio"), ("TODO", "todo")):
+            _btns_per[_cod] = RoundedButton(
+                barra_per, text=_txt, bg=(COLOR_VERDE if _cod == "todo" else COLOR_AZUL),
+                fg="white", app_bg="#0F172A", padx=11, pady=4, cursor="hand2",
+                font=("Segoe UI", 8, "bold"),
+                command=lambda c=_cod: _set_periodo(c))
+            _btns_per[_cod].pack(side="left", padx=2)
+
+        def _en_periodo(fecha):
+            """¿Esa fecha (texto 'YYYY-MM-DD...') cae dentro del periodo elegido?"""
+            cod = _periodo["cod"]
+            if cod == "todo":
+                return True
+            f = str(fecha or "")[:10]
+            if len(f) != 10:
+                return False
+            hoy = datetime.now()
+            if cod == "hoy":
+                return f == hoy.strftime("%Y-%m-%d")
+            if cod == "ayer":
+                return f == (hoy - timedelta(days=1)).strftime("%Y-%m-%d")
+            if cod == "semana":
+                return f >= (hoy - timedelta(days=6)).strftime("%Y-%m-%d")
+            if cod == "mes":
+                return f >= (hoy - timedelta(days=29)).strftime("%Y-%m-%d")
+            if cod == "anio":
+                return f[:4] == hoy.strftime("%Y")
+            return True
         # Los ÚNICOS botones de acción. Todo lo demás es mirar el historial / confirmar.
         btns = tk.Frame(win, bg="#0F172A"); btns.pack(fill="x", padx=14, pady=(6, 6))
         RoundedButton(btns, text="💵 Reportar pago de cliente", bg=COLOR_VERDE, fg="white",
@@ -22332,12 +22487,22 @@ class SuperAdminApp:
                     contra, tag = _nombre_vendedor(vid), "liqin"
                 movs.append((e.get("fecha_declarada", ""), tipo, contra, e.get("monto", 0),
                              e.get("medio_pago", "") or "—", _est.get(e["estado"], "RECHAZADA"), tag))
+            movs = [m for m in movs if _en_periodo(m[0])]
             movs.sort(key=lambda m: m[0], reverse=True)
             for (fecha, tipo, contra, monto, medio, estado, tag) in movs:
                 tree.insert("", "end", tags=(tag,),
                             values=(fecha, tipo, contra, formato_monto(monto), medio, estado))
             if not movs:
-                tree.insert("", "end", values=("", "Sin movimientos todavía.", "", "", "", ""))
+                tree.insert("", "end",
+                            values=("", "Sin movimientos en este periodo.", "", "", "", ""))
+            # El TOTAL de lo que entro en el periodo elegido. Es lo que se venia a
+            # ver: cuanto se cobro hoy, esta semana, este mes.
+            _nom = {"hoy": "hoy", "ayer": "ayer", "semana": "esta semana",
+                    "mes": "este mes", "anio": "este año", "todo": "en total"}
+            _lbl_periodo.configure(
+                text="%d movimiento(s) %s  ·  %s"
+                     % (len(movs), _nom.get(_periodo["cod"], ""),
+                        formato_monto(sum(m[3] or 0 for m in movs))))
         _recargar()   # Cerrar ya está fijo abajo (arriba en el código)
 
     def _reportar_pago_cliente_sa(self, on_done=None):
@@ -23484,31 +23649,11 @@ class SuperAdminApp:
         lbl_e.pack()
 
         # ── Bot de soporte (Telegram): a este grupo llegan los mensajes de los dueños ──
-        # ── El reparto de las ganancias ───────────────────────────────────────
-        # YA NO SE PACTA ACÁ. No es una regla general: cada Admin puede tener su
-        # propio trato, así que los tres números viven en la ficha de cada Admin
-        # (Admins → Editar → "Reparto pactado con este Admin"). Lo que quede
-        # guardado en la clave global sigue sirviendo de valor de arranque para
-        # el Admin que no tenga trato propio.
-        tk.Frame(_inner_cfg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
-        frm3 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm3.pack(fill="x")
-        tk.Label(frm3, text="Reparto de las ganancias", bg="#0F172A", fg="#93C5FD",
-                 font=self.f_sub, anchor="w").pack(anchor="w")
-        tk.Label(frm3, text=("Se pacta CON CADA ADMIN, no de forma general.\n"
-                             "Está en Admins → Editar, dentro de la ficha de cada uno.\n\n"
-                             "Hoy, quien no tenga trato propio usa: %s%% para ti, "
-                             "%s%% pasados %d clientes."
-                             % (("%.2f" % reparto_tope()).replace(".", ","),
-                                ("%.2f" % reparto_excedente()).replace(".", ","),
-                                limite_clientes_directos())),
-                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w",
-                 justify="left").pack(anchor="w", pady=(4, 0))
-
         tk.Frame(_inner_cfg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
         frm2 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm2.pack(fill="x")
         tk.Label(frm2, text="Bot de soporte (Telegram)", bg="#0F172A", fg="#93C5FD",
                  font=self.f_sub, anchor="w").grid(row=0, column=0, columnspan=2, sticky="w")
-        tk.Label(frm2, text="EQUIPO = solicitudes y dinero: alguien tiene que hacer algo (eliminar un "
+        tk.Label(frm2, text="SUPERADMINISTRADOR = solicitudes y dinero: alguien tiene que hacer algo "
                  "ticket, reset de clave, pagos).\nTÉCNICO = fuentes caídas y avisos del sistema. "
                  "Si los dejas vacíos, todo cae en el mismo sitio.",
                  bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w", justify="left"
@@ -23520,7 +23665,7 @@ class SuperAdminApp:
         # se pide ni se muestra.
         vtg = {}
         for i, (lbl, key) in enumerate([("Token del bot:", "soporte_tg_token"),
-                                        ("Grupo EQUIPO:", "acciones_tg_chat_id"),
+                                        ("Grupo SUPERADMINISTRADOR:", "acciones_tg_chat_id"),
                                         ("Grupo TÉCNICO:", "avisos_tg_chat_id")], start=2):
             tk.Label(frm2, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                      anchor="e", width=18).grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
@@ -24080,112 +24225,14 @@ class SuperAdminApp:
             tk.Entry(frm, textvariable=var, font=self.f_norm, width=26, bg="#1E293B", fg="white",
                      insertbackground="white", relief="flat").grid(row=i, column=1, sticky="w",
                      pady=4, ipady=3)
-        # ── Reparto pactado con ESTE Admin ────────────────────────────────────
-        # No es una regla general: cada Admin puede tener su propio trato. Vacío =
-        # usa el valor general. El Admin lo VE pero no lo toca.
+        # Sin seccion de REPARTO: el 66,66/33,34 salio del programa por completo.
         _solo_leer = bool(getattr(self, "es_admin", False))
-        _rep = reparto_de_admin(vid)
-        _fila = len(campos)
-        tk.Frame(frm, bg="#334155", height=1).grid(row=_fila, column=0, columnspan=2,
-                                                   sticky="ew", pady=(10, 6))
-        tk.Label(frm, text="Reparto pactado con este Admin", bg="#0F172A", fg="#93C5FD",
-                 font=self.f_sub, anchor="w").grid(row=_fila + 1, column=0, columnspan=2,
-                                                    sticky="w")
-        tk.Label(frm, text=("De lo que paga cada cliente de este Admin, cuánto te queda a TI."
-                            + chr(10) + "Vacío = usa el valor general."),
-                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w",
-                 justify="left").grid(row=_fila + 2, column=0, columnspan=2, sticky="w",
-                                      pady=(2, 6))
-        # Solo TU parte: si te queda el 66,66%, es obvio que al Admin le queda el
-        # resto. Poner las dos mitades era pedir dos veces el mismo dato.
-        _lbl_resto = tk.Label(frm, text="", bg="#0F172A", fg="#4ADE80",
-                              font=("Segoe UI", 9, "bold"))
-        _vrep = {}
-        for _j, (_lbl, _k, _val, _propio, _gral) in enumerate([
-                ("Tu parte (%):", "tope", _rep["tope"], _rep["tope_propio"], _rep["tope_general"]),
-                ("Pasado el tope (%):", "excedente", _rep["excedente"],
-                 _rep["excedente_propio"], _rep["excedente_general"]),
-                ("Tope de clientes:", "limite", _rep["limite"], _rep["limite_propio"],
-                 _rep["limite_general"])]):
-            _r = _fila + 3 + _j
-            tk.Label(frm, text=_lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
-                     anchor="e", width=18).grid(row=_r, column=0, sticky="e", pady=4, padx=(0, 8))
-            _txt = "" if not _propio else (str(_val) if _k == "limite"
-                                           else ("%.2f" % _val).replace(".", ","))
-            _vr = tk.StringVar(value=_txt); _vrep[_k] = _vr
-            _e = tk.Entry(frm, textvariable=_vr, font=self.f_norm, width=12, bg="#1E293B",
-                          fg="white", insertbackground="white", relief="flat")
-            _e.grid(row=_r, column=1, sticky="w", pady=4, ipady=3)
-            if _solo_leer:
-                _e.configure(state="readonly", readonlybackground="#1E293B", fg="#94A3B8")
-            _gtxt = str(_gral) if _k == "limite" else ("%.2f" % _gral).replace(".", ",")
-            tk.Label(frm, text="general: " + _gtxt, bg="#0F172A", fg="#64748B",
-                     font=("Segoe UI", 8, "italic")).grid(row=_r, column=2, sticky="w", padx=(6, 0))
-        _lbl_resto.grid(row=_fila + 6, column=0, columnspan=3, sticky="w", pady=(4, 0))
-
-        def _pintar_resto(*_a):
-            """Dice en voz alta lo que queda del otro lado, para no hacer la resta
-            de cabeza. Es informativo: el dato que se guarda es uno solo."""
-            try:
-                # str() antes del replace: con el campo vacío, `or` devuelve el
-                # número general (un float) y los floats no tienen .replace.
-                _t = float(str(_vrep["tope"].get().strip()
-                               or _rep["tope_general"]).replace(",", "."))
-                _x = float(str(_vrep["excedente"].get().strip()
-                               or _rep["excedente_general"]).replace(",", "."))
-            except ValueError:
-                _lbl_resto.configure(text=""); return
-            if not (0 < _t <= 100) or not (0 < _x <= 100):
-                _lbl_resto.configure(text=""); return
-            _lbl_resto.configure(text=("Al Admin le queda %s%% en los primeros, y %s%% "
-                                       "pasado el tope."
-                                       % (("%.2f" % (100 - _t)).replace(".", ","),
-                                          ("%.2f" % (100 - _x)).replace(".", ","))))
-        for _v in _vrep.values():
-            _v.trace_add("write", _pintar_resto)
-        _pintar_resto()
-        if _solo_leer:
-            tk.Label(frm, text="Solo el Superadmin cambia el reparto.", bg="#0F172A",
-                     fg="#F59E0B", font=("Segoe UI", 8, "italic"), anchor="w"
-                     ).grid(row=_fila + 7, column=0, columnspan=3, sticky="w", pady=(4, 0))
-
-        def _leer_reparto():
-            """Devuelve (tope, excedente, limite) con None donde quedó vacío, o
-            levanta ValueError con el motivo ya redactado."""
-            out = []
-            for _k, _ent in (("tope", False), ("excedente", False), ("limite", True)):
-                _t = _vrep[_k].get().strip().replace(",", ".")
-                if _t == "":
-                    out.append(None); continue
-                try:
-                    _n = int(float(_t)) if _ent else float(_t)
-                except ValueError:
-                    raise ValueError("Escribe números, por ejemplo 66,66.")
-                if (_n <= 0) if _ent else not (0 < _n <= 100):
-                    raise ValueError("Los porcentajes van entre 0 y 100, y el tope de "
-                                     "clientes tiene que ser mayor que 0.")
-                out.append(_n)
-            return out
 
         def _guardar():
             upd = {k: var.get().strip() for k, var in vs.items()}
             if not upd.get("usuario"):
                 messagebox.showerror("Editar", "El usuario no puede quedar vacío.", parent=dlg); return
-            if not _solo_leer:
-                try:
-                    _t, _x, _l = _leer_reparto()
-                except ValueError as _e:
-                    messagebox.showerror("Reparto", str(_e), parent=dlg); return
-                # Solo si de verdad cambió: guardar los mismos números no debería
-                # tropezar con la regla de la deuda.
-                if (_t, _x, _l) != (
-                        _rep["tope"] if _rep["tope_propio"] else None,
-                        _rep["excedente"] if _rep["excedente_propio"] else None,
-                        _rep["limite"] if _rep["limite_propio"] else None):
-                    try:
-                        fijar_reparto_admin(vid, tope=_t, excedente=_x, limite=_l)
-                    except DeudaPendiente as _e:
-                        messagebox.showerror("Reparto", str(_e), parent=dlg); return
+            # Sin guardado de reparto: ya no existe.
             # La clave NO se cambia aquí: tiene su propia sección abajo.
             actualizar_vendedor(vid, **upd)
             dlg.destroy()
@@ -25275,7 +25322,15 @@ def _iniciar_avisos_cobro():
         while True:
             try:
                 if datetime.now().hour >= 9:
+                    # Al ENCARGADO: a quien hay que cobrarle mañana.
                     avisar_cobros_manana()
+                    # Al CLIENTE: cuanto tiene que pagar mañana. La cifra es la
+                    # del periodo que cierra hoy a las 11:59 pm, asi que lo que
+                    # se apueste el dia de pago ya cuenta para el siguiente.
+                    avisar_deuda_al_dueno()
+                # A las 6 pm del DIA DE COBRO: quien no ha pagado. Se mide por lo
+                # que NADIE reporto: ni el cliente, ni el admin, ni el superadmin.
+                avisar_quien_no_pago()
             except Exception:
                 pass          # nunca debe tumbar el programa por un aviso
             _t.sleep(1800)

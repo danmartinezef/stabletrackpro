@@ -2482,45 +2482,9 @@ def sa_editar_vendedor(vid: int, datos: VendedorEditarIn, u: dict = Depends(solo
     return {"ok": True}
 
 
-# ── Reparto pactado con UN Admin ─────────────────────────────────────────────
-# No es una regla general: cada Admin puede tener su propio trato. Estaba en la
-# Configuración global y de ahí se sacó. `null` en un campo = borrarlo para que
-# ese Admin vuelva a usar el valor general.
-class RepartoIn(BaseModel):
-    tope: Optional[float] = None
-    excedente: Optional[float] = None
-    limite: Optional[int] = None
-
-
-@app.get("/api/superadmin/vendedores/{vid}/reparto")
-def sa_ver_reparto(vid: int, u: dict = Depends(solo_superadmin)):
-    r = core.reparto_de_admin(vid)
-    r["editable"] = True
-    return r
-
-
-@app.put("/api/superadmin/vendedores/{vid}/reparto")
-def sa_fijar_reparto(vid: int, datos: RepartoIn, u: dict = Depends(solo_superadmin)):
-    try:
-        core.fijar_reparto_admin(vid, tope=datos.tope, excedente=datos.excedente,
-                                 limite=datos.limite)
-    except core.DeudaPendiente as e:
-        raise HTTPException(409, str(e))
-    except ValueError as e:
-        raise HTTPException(400, "Los porcentajes van entre 0 y 100, y el tope de "
-                                 "clientes tiene que ser mayor que 0.")
-    return {"ok": True, **core.reparto_de_admin(vid)}
-
-
-@app.get("/api/admin/reparto")
-def admin_ver_su_reparto(u: dict = Depends(solo_admin)):
-    """El Admin ve SU reparto, y solo el suyo. No hay PUT: el reparto lo pacta
-    el Superadmin. Esconder el campo en la pantalla no sería protección."""
-    r = core.reparto_de_admin(u["admin_id"])
-    r["editable"] = False
-    return r
-
-
+# Los endpoints de REPARTO se eliminaron: el 66,66/33,34 salio del programa. Lo
+# que se lleva son las relaciones cliente-admin y cliente-superadmin; las
+# divisiones internas se manejan fuera.
 @app.post("/api/superadmin/vendedores/{vid}/habilitado")
 def sa_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(solo_superadmin)):
     core.set_vendedor_habilitado(vid, datos.habilitado)
@@ -2801,7 +2765,6 @@ def admin_resumen(u: dict = Depends(solo_admin)):
         # clientes de OTROS admins, la de los directos del Superadmin y el total
         # del sistema entero. La pantalla las pintaba en tres tarjetas que no le
         # corresponden, y encima salian vacias porque los nombres no coincidian.
-        "debo_superadmin_fmt": _fmt(cta["debo"]),
     }
 
 

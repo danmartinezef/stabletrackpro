@@ -1425,10 +1425,12 @@ async function vistaConfig() {
                    style="width:20px;height:20px;flex-shrink:0">
             <span style="font-size:13px">${a.etiqueta}</span>
           </label>
+          ${a.umbral_label ? `
           <div class="campo" style="margin:6px 0 0">
             <label>${a.umbral_label}</label>
             <input type="number" class="cf-alerta-um" data-i="${i}" data-tipo="${a.tipo}" value="${a.umbral}">
-          </div>
+          </div>` : ""}
+          <input type="hidden" class="cf-alerta-tipo" data-i="${i}" value="${a.tipo}">
         </div>`).join("")}
       <div class="card-sub" style="margin-top:6px">Las alertas te llegan por Telegram.</div>
     </div>
@@ -1450,11 +1452,16 @@ async function vistaConfig() {
 
   document.getElementById("cf-guardar").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
-    const alertas = [...document.querySelectorAll(".cf-alerta-um")].map(inp => ({
-      tipo: inp.dataset.tipo,
-      umbral: Number(inp.value || 0),
-      on: document.querySelector(`.cf-alerta-on[data-i="${inp.dataset.i}"]`).checked,
-    }));
+    // Se recorren las CASILLAS, no los campos numericos: hay alertas sin umbral
+    // ("carreras suspendidas", "caballo retirado"...) y antes se perdian al
+    // guardar, porque no tenian campo numerico que recorrer.
+    const alertas = [...document.querySelectorAll(".cf-alerta-on")].map(chk => {
+      const i = chk.dataset.i;
+      const um = document.querySelector(`.cf-alerta-um[data-i="${i}"]`);
+      const tp = document.querySelector(`.cf-alerta-tipo[data-i="${i}"]`);
+      return { tipo: (um || tp).value !== undefined && um ? um.dataset.tipo : tp.value,
+               umbral: Number((um && um.value) || 0), on: chk.checked };
+    });
     try {
       await api("/api/dueno/config", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -3076,10 +3083,8 @@ async function vistaAdminResumen() {
          corresponden: "deuda de clientes de administradores" (carteras ajenas),
          "de superadmin" y la "deuda total" del sistema entero. Encima salian
          VACIAS, porque el servidor ni siquiera manda esos campos al Admin. -->
-    <div class="card">
-      <div class="card-titulo">Yo debo al Superadmin</div>
-      <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${dato(cta.debo_superadmin_fmt)}</div>
-    </div>
+    <!-- Sin "Yo debo al Superadmin": el reparto interno salio del programa. Lo
+         que un cliente genera es entero de quien lo lleva. -->
     <button class="btn btn-verde" id="adm-pago-cli" style="margin-bottom:8px">💵 Reportar pago de un cliente</button>
     <button class="btn btn-ambar" id="adm-pago-super" style="margin-bottom:10px">💸 Reportar pago al Superadmin</button>
     <div id="adm-pago-form"></div>`;
@@ -3162,22 +3167,8 @@ function abrirFormNuevoClienteAdmin(alTerminar) {
 async function vistaAdminCuenta() {
   setTitulo("Mi cuenta", "Admin");
   const cont = document.getElementById("contenido");
-  // El Admin VE su reparto pero no lo cambia: lo pacta el Superadmin. No hay PUT
-  // en /api/admin/reparto, así que el candado no depende de esta pantalla.
-  let rep = "";
-  try {
-    const r = await api("/api/admin/reparto");
-    rep = `<div class="card">
-      <div class="card-titulo">🤝 Reparto pactado</div>
-      <div class="card-sub">De lo que paga cada uno de tus clientes:</div>
-      <div class="card-sub">· Al Superadmin: <b>${pct(r.tope)}%</b>  ·  a ti: <b>${
-        pct(100 - r.tope)}%</b></div>
-      <div class="card-sub">· Pasados <b>${r.limite}</b> clientes, al Superadmin le va <b>${
-        pct(r.excedente)}%</b> y a ti <b>${pct(100 - r.excedente)}%</b></div>
-      <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
-        Esto lo pacta el Superadmin. Si crees que no corresponde, háblalo con él.</div>
-    </div>`;
-  } catch (err) { rep = ""; }
+  // Sin tarjeta de "Reparto pactado": el reparto interno salio del programa.
+  const rep = "";
 
   cont.innerHTML = `<div class="card"><div class="card-titulo">Seguridad</div>${formClaveHtml("ac")}</div>`
     + rep + tarjetaTelegramHtml() + tarjetaMisAvisosHtml();
@@ -3206,8 +3197,6 @@ async function vistaAdminPagos() {
     <div class="kpi-grid">
       <div class="card"><div class="card-titulo">Por cobrar a clientes</div>
         <div class="card-valor">${cta.por_cobrar_fmt}</div></div>
-      <div class="card"><div class="card-titulo">Yo debo al Superadmin</div>
-        <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${dato(cta.debo_superadmin_fmt)}</div></div>
     </div>
     <div class="card">
       <div class="card-titulo">💸 Reportar mi pago al Superadmin</div>
