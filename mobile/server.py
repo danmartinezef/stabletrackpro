@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -32,6 +33,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from jose import jwt, JWTError
+
+# ── Registro del servidor móvil ────────────────────────────────────────────────
+# El servidor corre con pythonw.exe (sin ventana) y con stdout/stderr redirigidos
+# a _srv_out.txt/_srv_err.txt: la consola no es un canal de confianza. Todo lo
+# importante se escribe a movil_api.log (junto a este script) desde el bloque
+# __main__, que es quien le agrega el FileHandler a este logger.
+_log_movil = logging.getLogger("movil_api")
 
 # ── Config del servidor ──────────────────────────────────────────────────────
 def _clave_firma() -> str:
@@ -784,6 +792,7 @@ def _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
 
 
 _CARTELERA_SEGUNDOS = 30      # cada cuánto se refresca la jornada
+_CARTELERA_ARRANCADA = False  # el hilo arranca UNA sola vez por proceso
 
 
 def _refrescar_cartelera_siempre():
@@ -797,6 +806,14 @@ def _refrescar_cartelera_siempre():
     medio minuto y todas las cajas leen de ahí. Es exactamente al revés de como
     está hoy, donde cada caja pregunta por su cuenta.
     """
+    global _CARTELERA_ARRANCADA
+    # El bucle de supervivencia de __main__ puede arrancar el servidor VARIAS
+    # veces en el mismo proceso (cada uvicorn.run vuelve a disparar el evento de
+    # startup). Sin este candado, cada reintento lanzaría otro hilo pidiéndole la
+    # jornada a TVG y se acumularían.
+    if _CARTELERA_ARRANCADA:
+        return
+    _CARTELERA_ARRANCADA = True
     import threading as _th
     import time as _tm
 
@@ -815,6 +832,13 @@ def _refrescar_cartelera_siempre():
 
 @app.on_event("startup")
 def _arrancar_cartelera():
+    # El arranque de FastAPI terminó bien: este es el momento exacto en que el
+    # servidor móvil queda operativo. (El log va a movil_api.log, que se configura
+    # en __main__ antes de que uvicorn arranque la app.)
+    try:
+        _log_movil.info("Servidor móvil iniciado")
+    except Exception:
+        pass
     _refrescar_cartelera_siempre()
 
 
@@ -1636,54 +1660,32 @@ def sa_soporte_cerrar(cid: int, u: dict = Depends(solo_superadmin)):
 
 # ── SUPERADMIN ────────────────────────────────────────────────────────────────
 @app.get("/api/superadmin/resumen")
-def sa_resumen(periodo: str = "total", u: dict = Depends(solo_superadmin)):
-    """Mismos KPIs que el panel principal de escritorio (n° de clientes, tickets,
-    apostado, tu comisión, deuda total que te deben, y lo que le debemos a los
-    vendedores) — antes el móvil no tenía ningún resumen general, iba directo a
-    la lista de clientes."""
+def sa_resumen(u: dict = Depends(solo_superadmin)):
+    """KPIs del panel principal: n° de clientes, tickets, apostado, deuda de clientes
+    de administradores, deuda de clientes directos del superadmin, deuda total, y
+    lo que le debemos a los vendedores."""
     clientes = core.listar_clientes()
     n_cli = len(clientes)
     n_act = sum(1 for c in clientes if c.get("habilitado", 1))
-    total_tk = total_ap = total_com = 0.0
+    total_tk = total_ap = 0.0
     for c in clientes:
-        # Recortado por período, igual que el panel de la computadora: sin esto el
-        # teléfono siempre mostraba el acumulado total y no se podía comparar.
-        tickets = core.tickets_en_periodo(c["id"], periodo)
+        tickets = core.load_tickets(c["id"])
         apostado = sum(t.get("monto", 0) for t in tickets)
         total_tk += len(tickets)
         total_ap += apostado
-        # El porcentaje PACTADO con este cliente (y con cada local que tenga trato
-        # aparte), no el de por defecto del sistema: usar el fijo daba una cifra
-        # distinta a la de la computadora para todo cliente que no estuviera en el
-        # valor por defecto.
-        total_com += core.comision_de_tickets(c["id"], tickets, c.get("porcentaje"))
     deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
-    # Lo que falta que los Admins entreguen: ellos le cobran al cliente y después
-    # le pasan al superadmin su parte.
-    #
-    # Se usa `cuenta_de("admin", …)`, NO `cuenta_vendedor`. Esa segunda cuenta la
-    # cartera con `clientes_de_vendedor`, que para un Admin está vacía —así que
-    # devolvía 0 y la tarjeta decía "Por cobrar a los Admins: $0" con los Admins
-    # debiendo $42.838.
     deuda_vendedores = sum(core.cuenta_de("admin", a["id"])["debo"]
                            for a in core.listar_admins())
     n_pend = len(core.listar_solicitudes("pendiente"))
-    # Las mismas tres deudas que la computadora, separadas: la de MIS clientes
-    # directos, la de los Admin, y el total. Antes solo iba el total y no se
-    # sabia a quien habia que ir a cobrarle.
-    deuda_directos = core.cuenta_de("superadmin")["por_cobrar"]
-    # FACTURADO: lo que el negocio cobra en total, de todos los clientes. Es
-    # distinto de "tu comision", que es la parte que le toca al Superadmin cuando
-    # hay Admins de por medio. Solo para el Superadmin.
-    facturado = sum(core.comision_generada(c["id"], c.get("porcentaje") or 0)
-                    for c in clientes)
+    deuda_directos = core.deuda_clientes_superadmin()
+    deuda_admins = core.deuda_clientes_admin()
     return {
         "clientes": n_cli, "clientes_activos": n_act, "tickets": int(total_tk),
-        "apostado_fmt": _fmt(total_ap), "comision_fmt": _fmt(total_com),
+        "apostado_fmt": _fmt(total_ap),
         "deuda_directos": deuda_directos, "deuda_directos_fmt": _fmt(deuda_directos),
+        "deuda_admins": deuda_admins, "deuda_admins_fmt": _fmt(deuda_admins),
         "deuda_total": deuda_total, "deuda_total_fmt": _fmt(deuda_total),
         "deuda_vendedores": deuda_vendedores, "deuda_vendedores_fmt": _fmt(deuda_vendedores),
-        "facturado": facturado, "facturado_fmt": _fmt(facturado),
         "notificaciones_pendientes": n_pend,
     }
 
@@ -2774,38 +2776,30 @@ class VendClienteEditarIn(BaseModel):
 
 # ── ADMIN (jerarquía: ve su cartera = sus clientes + los de sus vendedores) ────
 @app.get("/api/admin/resumen")
-def admin_resumen(periodo: str = "total", u: dict = Depends(solo_admin)):
+def admin_resumen(u: dict = Depends(solo_admin)):
     aid = u["admin_id"]
     clientes = core.clientes_visibles("admin", aid)
-    deuda = apostado = comision = 0.0
+    deuda = apostado = 0.0
     n_tk = 0
     for c in clientes:
         try:
             deuda += core.calcular_deuda_cliente(c["id"])
         except Exception:
             pass
-        tk = core.tickets_en_periodo(c["id"], periodo)
+        tk = core.load_tickets(c["id"])
         n_tk += len(tk)
         ap_c = sum(t.get("monto", 0) for t in tk)
         apostado += ap_c
-        # La comisión también sigue al período: se calcula sobre lo apostado EN ESE
-        # tramo, con el reparto que le toca a este cliente. Antes salía siempre el
-        # acumulado total y no cambiaba al tocar "Hoy" o "Semana".
-        rep = core.reparto_cliente(c)
-        # Misma corrección: la base es lo que paga ESTE cliente, no el porcentaje
-        # por defecto del sistema.
-        base = core.comision_de_tickets(c["id"], tk, c.get("porcentaje"))
-        pct_sa = rep.get("pct_superadmin", 100.0)
-        comision += base * (100.0 - pct_sa) / 100.0
     cta = core.cuenta_de("admin", aid)
     return {
-        "periodo": periodo,
         "n_clientes": len(clientes),
         "n_tickets": n_tk,
         "apostado": apostado, "apostado_fmt": _fmt(apostado),
-        "mi_comision_fmt": _fmt(comision),
         "deuda_cartera": deuda,
         "deuda_cartera_fmt": _fmt(deuda),
+        "deuda_admin_fmt": _fmt(core.deuda_clientes_admin()),
+        "deuda_superadmin_fmt": _fmt(core.deuda_clientes_superadmin()),
+        "deuda_total_fmt": _fmt(deuda + core.deuda_clientes_admin() + core.deuda_clientes_superadmin()),
         "debo_superadmin_fmt": _fmt(cta["debo"]),
     }
 
@@ -3669,53 +3663,176 @@ def _liberar_puerto(puerto: int) -> bool:
 
 
 if __name__ == "__main__":
+    import copy
     import socket
     import threading
+    import time
+    import traceback as _traceback
     import uvicorn
 
-    # ── En el VPS ────────────────────────────────────────────────────────────
-    # Ahí adelante hay un proxy (Caddy) que pone el HTTPS. El servidor escucha
-    # SOLO en 127.0.0.1, o sea que desde internet no se lo puede tocar directo:
-    # todo tiene que pasar por el proxy, y por lo tanto va cifrado. Si escuchara
-    # en 0.0.0.0 cualquiera podría entrar por el puerto 8100 sin cifrar y las
-    # claves viajarían a la vista. Tampoco se recarga solo: en producción eso
-    # solo agrega una forma de que el servidor se caiga.
-    if TRAS_PROXY:
-        print("Modo VPS: escuchando solo en 127.0.0.1:8100, detrás del proxy con HTTPS.")
-        uvicorn.run(app, host="127.0.0.1", port=8100)
-        sys.exit(0)
-
+    # ── Registro a archivo ─────────────────────────────────────────────────────
+    # El servidor corre con pythonw.exe (sin ventana) y con stdout/stderr
+    # redirigidos a _srv_out.txt/_srv_err.txt: nadie ve la consola. Todo lo
+    # importante cae en movil_api.log, junto a este script.
+    _DIR = os.path.dirname(os.path.abspath(__file__))
+    _ARCHIVO_LOG = os.path.join(_DIR, "movil_api.log")
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip_local = s.getsockname()[0]
-        s.close()
+        _fh = logging.FileHandler(_ARCHIVO_LOG, encoding="utf-8")
+        _fh.setFormatter(logging.Formatter(
+            "%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"))
+        _log_movil.addHandler(_fh)
+        _log_movil.setLevel(logging.INFO)
+        _log_movil.propagate = False   # a nuestro archivo y nada más
     except Exception:
-        ip_local = "127.0.0.1"
-    if _liberar_puerto(8100):
-        print("Se cerró el servidor anterior que había quedado abierto.")
-    print("=" * 60)
-    print("StableTrack Pro — Servidor móvil")
-    print(f"  En esta PC:        http://localhost:8100")
-    print(f"  Desde el celular:  http://{ip_local}:8100   (misma red WiFi)")
+        pass
+
+    # uvicorn usa sus propios loggers ("uvicorn", "uvicorn.error",
+    # "uvicorn.access") que NO propagan a la raíz. Para que el detalle de una
+    # caída (p. ej. el bind del 8100 o el traceback de un endpoint) también
+    # quede en movil_api.log, se le agrega un FileHandler a su configuración.
+    _log_config = None
+    try:
+        from uvicorn.config import LOGGING_CONFIG as _UVICORN_LOGGING
+        _log_config = copy.deepcopy(_UVICORN_LOGGING)
+        _log_config["disable_existing_loggers"] = False
+        _log_config["formatters"]["movil"] = {
+            "format": "%(asctime)s [%(levelname)s] %(message)s",
+            "datefmt": "%Y-%m-%d %H:%M:%S",
+        }
+        _log_config["handlers"]["movil_archivo"] = {
+            "class": "logging.FileHandler",
+            "filename": _ARCHIVO_LOG,
+            "encoding": "utf-8",
+            "formatter": "movil",
+        }
+        for _nom in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+            _log_config["loggers"][_nom]["handlers"].append("movil_archivo")
+    except Exception:
+        _log_config = None
+
+    def _ip_local() -> str:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            s.close()
+            return ip
+        except Exception:
+            return "127.0.0.1"
+
+    # mDNS se anuncia UNA vez por proceso: en los reintentos no se vuelve a
+    # registrar el mismo nombre (Zeroconf no admite duplicados y solo molesta).
+    ip_local = _ip_local()
     threading.Thread(target=_anunciar_mdns, args=(ip_local,), daemon=True).start()
-    print("=" * 60)
+
     # RECARGA AUTOMÁTICA: APAGADA salvo que se pida a propósito.
     #
     # Estaba prendida siempre, y eso reinicia el servidor cada vez que alguien
     # guarda un archivo del proyecto. Mientras se reinicia, el teléfono queda sin
-    # servicio unos segundos y responde "Not Found" — que es como Danny lo vio:
-    # "el servidor móvil a cada rato está caído". No estaba fallando, lo estaba
-    # tumbando cada edición del código.
-    #
-    # Además levanta DOS procesos (vigilante + servidor) en vez de uno, y en algo
-    # de lo que dependen las cajas eso no se justifica.
+    # servicio unos segundos y responde "Not Found" — que es como se lo vio: "el
+    # servidor móvil a cada rato está caído". No estaba fallando, lo estaba
+    # tumbando cada edición del código. Además levanta DOS procesos (vigilante +
+    # servidor) en vez de uno, y en algo de lo que dependen las cajas eso no se
+    # justifica.
     #
     # Para desarrollar:  set STABLETRACK_RELOAD=1  antes de arrancarlo.
     _recargar = (os.environ.get("STABLETRACK_RELOAD") or "").strip() in ("1", "true", "si")
     if _recargar:
         print("  (recarga automática ACTIVA — solo para desarrollo)")
-    # Se pasa la app por ruta ("server:app") porque recargar exige poder volver a
-    # importar el módulo; con el objeto ya construido uvicorn no puede.
-    uvicorn.run("server:app", host="0.0.0.0", port=8100, reload=_recargar,
-                reload_dirs=[os.path.dirname(os.path.abspath(__file__))])
+
+    # ── Espera entre reintentos ────────────────────────────────────────────────
+    # Arranca en 5 s y crece exponencial (5, 10, 20, 40… hasta 300 s) si el
+    # servidor se cae seguido — un bucle de reinicios apurado hace más daño que
+    # la caída. Si venía funcionando bien más de un minuto, la cuenta vuelve a
+    # cero: una caída puntual no debe castigar al reintento siguiente.
+    _REINTENTO_BASE = 5
+    _REINTENTO_MAX = 300
+    _reintento = 0
+    _t0 = time.time()
+
+    def _esperar() -> float:
+        global _reintento, _t0
+        if time.time() - _t0 > 60:
+            _reintento = 0          # venía sano → la espera vuelve a empezar
+        _reintento += 1
+        _t0 = time.time()
+        return min(_REINTENTO_BASE * (2 ** (_reintento - 1)), _REINTENTO_MAX)
+    # Bucle de supervivencia: el servidor NO termina cuando algo falla — registra
+    # el traceback, espera y vuelve a intentarlo. Lo único que lo detiene es un
+    # apagado pedido a mano (Ctrl+C) o que uvicorn devuelva el control tras un
+    # apagado ordenado.
+    while True:
+        try:
+            # ── En el VPS ────────────────────────────────────────────────────
+            # Ahí adelante hay un proxy (Caddy) que pone el HTTPS. El servidor
+            # escucha SOLO en 127.0.0.1, o sea que desde internet no se lo puede
+            # tocar directo: todo tiene que pasar por el proxy, y por lo tanto va
+            # cifrado. Si escuchara en 0.0.0.0 cualquiera podría entrar por el
+            # puerto 8100 sin cifrar y las claves viajarían a la vista. Tampoco
+            # se recarga solo: en producción eso solo agrega una forma de que el
+            # servidor se caiga. (Ahí además systemd tiene Restart=always; si
+            # uvicorn devuelve el control, se sale limpio y systemd decide.)
+            if TRAS_PROXY:
+                print("Modo VPS: escuchando solo en 127.0.0.1:8100, detrás del proxy con HTTPS.")
+                uvicorn.run(app, host="127.0.0.1", port=8100,
+                            log_config=_log_config)
+                _log_movil.info("Servidor móvil detenido (apagado ordenado).")
+                break
+
+            # ── En la PC de trabajo ──────────────────────────────────────────
+            # Cierra el servidor anterior si quedó tomando el puerto: sin esto,
+            # arrancar de nuevo no sirve de nada (el proceso viejo se queda con
+            # el puerto, el nuevo muere con el bind error y el teléfono sigue
+            # hablando con la versión anterior).
+            if _liberar_puerto(8100):
+                print("Se cerró el servidor anterior que había quedado abierto.")
+            print("=" * 60)
+            print("StableTrack Pro — Servidor móvil")
+            print(f"  En esta PC:        http://localhost:8100")
+            print(f"  Desde el celular:  http://{ip_local}:8100   (misma red WiFi)")
+            print("=" * 60)
+            if _recargar:
+                print("  (recarga automática ACTIVA — solo para desarrollo)")
+
+            # Se pasa la app por ruta ("server:app") porque recargar exige poder
+            # volver a importar el módulo; con el objeto ya construido uvicorn no
+            # puede.
+            uvicorn.run("server:app", host="0.0.0.0", port=8100, reload=_recargar,
+                        reload_dirs=[_DIR], log_config=_log_config)
+            _log_movil.info("Servidor móvil detenido (apagado ordenado).")
+            break
+
+        except KeyboardInterrupt:
+            # Única salida "a propósito": cerrar a mano. Todo lo demás se
+            # reintenta.
+            _log_movil.info("Servidor móvil detenido por el usuario (Ctrl+C).")
+            break
+
+        except SystemExit:
+            # uvicorn sale con SystemExit(3) = STARTUP_FAILURE cuando NO pudo
+            # arrancar (p. ej. el puerto 8100 sigue ocupado). No es un cierre
+            # manual: se registra con el traceback completo y se reintenta.
+            _espera = _esperar()
+            _log_movil.error("Servidor caído, reconectando en %d segundos...",
+                             _espera)
+            _log_movil.error(_traceback.format_exc())
+            time.sleep(_espera)
+
+        except (ConnectionError, TimeoutError) as exc:
+            # Errores de red/socket: cae el listener o se pierde una conexión
+            # crítica. Mismo tratamiento: registro completo y reintento.
+            _espera = _esperar()
+            _log_movil.error("Servidor caído (error de red/socket: %s: %s), "
+                             "reconectando en %d segundos...",
+                             type(exc).__name__, exc, _espera)
+            _log_movil.error(_traceback.format_exc())
+            time.sleep(_espera)
+
+        except Exception as exc:
+            # Cualquier otra cosa (framework, DB, lo inesperado): jamás se cae el
+            # proceso definitivamente.
+            _espera = _esperar()
+            _log_movil.error("Servidor caído (%s: %s), reconectando en %d segundos...",
+                             type(exc).__name__, exc, _espera)
+            _log_movil.error(_traceback.format_exc())
+            time.sleep(_espera)
