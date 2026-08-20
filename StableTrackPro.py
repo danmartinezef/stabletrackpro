@@ -2625,13 +2625,13 @@ def _leer_premio_real(ticket: dict) -> int | None:
 
 # Cuantos caballos tienen que CORRER para que cada apuesta tenga sentido.
 #
-# Danny: "una trifecta en una carrera que solo corren 3 caballos no te la acepta
-# nadie en ningun lado". Y tiene razon: con exactamente 3 en pista, CUALQUIER
-# combinacion que los incluya a los tres acierta. No es una apuesta, es un
-# tramite. Por eso el minimo es SIEMPRE uno mas que los puestos que hay que
-# acertar — que es ademas lo que exigen los hipodromos de verdad.
-MINIMO_CABALLOS = {"EXACTA": 3, "QUINELLA": 3, "TRIFECTA": 4, "SUPERFECTA": 5,
-                   "SUPER HIGH FIVE": 6}
+# El minimo son DOS caballos MAS que los puestos a acertar. Con justo los mismos
+# (3 en una trifecta) cualquier combinacion que los incluya acierta: no es una
+# apuesta. Y con uno solo de sobra sigue siendo demasiado facil, o sea injusto
+# para la banca: el dividendo se desploma pero el riesgo no baja igual.
+# Por eso: exacta 4, trifecta 5, superfecta 6, super high five 7.
+MINIMO_CABALLOS = {"EXACTA": 4, "QUINELLA": 4, "TRIFECTA": 5, "SUPERFECTA": 6,
+                   "SUPER HIGH FIVE": 7}
 
 
 def caballos_en_carrera(carrera) -> int:
@@ -7184,6 +7184,23 @@ def _aplicar_resultados_tvg(races: list):
             carrera["_posiciones"] = pos
             detalle.sort(key=lambda x: x["pos"])
             carrera["_resultado"] = detalle
+        elif (rc.get("status") or {}).get("code", "") == "RO":
+            # TVG dice RESULTADOS OFICIALES pero NO trae ni un puesto.
+            #
+            # Regla de Danny: los resultados no salen hasta que son oficiales y
+            # confirmados en TVG. Si salen y vienen EN BLANCO, es porque la
+            # carrera se suspendio DESPUES de correr. Antes esto dejaba el
+            # ticket colgado como "pendiente" para siempre, porque `_resultado`
+            # solo se guardaba cuando habia posiciones.
+            #
+            # Se marca suspendida, que es lo que hace que los tickets pasen a
+            # POR REEMBOLSAR — y el reembolso lo entrega el cajero con su PIN.
+            print("[VOID] %s c%s: TVG da resultados OFICIALES sin ni un puesto "
+                  "-> suspendida despues de correr" % (track, num_car), flush=True)
+            try:
+                _stake_suspender(track, num_car)
+            except Exception:
+                pass
         # Dividendos de EXÓTICAS y PICKS en vivo (para resolver sin depender del
         # daemon). payoutAmount/wagerAmount = dividendo por $1. selection = combo
         # ganador (ej. "3-5"). Guardado por código de wagerType (EX/TR/SU/DB/P3…).
