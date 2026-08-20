@@ -297,7 +297,10 @@ const TABS = {
     { id: "cierres", icono: "💵", nombre: "Cierres" },
     { id: "cajeros", icono: "👥", nombre: "Cajeros" },
     { id: "hipodromos", icono: "🏇", nombre: "Hipódromos" },
-    { id: "config", icono: "⚙️", nombre: "Ajustes" },
+    // "Mis locales" pasa a ser su propio boton: la configuracion es POR LOCAL,
+    // asi que se entra al local y se configura ahi. Estaba escondida dentro de
+    // "Mi cuenta", donde nadie la buscaba.
+    { id: "mislocales", icono: "🏪", nombre: "Mis locales" },
     { id: "soporte", icono: "💬", nombre: "Soporte" },
     { id: "cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
@@ -1382,6 +1385,120 @@ async function vistaHipodromos() {
 // ── Configuración del negocio (Dueño) ──────────────────────────────────────
 // Un solo botón de guardar para toda la pantalla, igual que en la computadora.
 // El nombre de la impresora NO está aquí a propósito: depende de la PC de cada caja.
+async function vistaMisLocales() {
+  setTitulo("Mis locales");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = '<div class="cargando">Cargando…</div>';
+  let locs = [];
+  try { locs = await api("/api/dueno/locales"); }
+  catch (err) { cont.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`; return; }
+  cont.innerHTML = `
+    <div class="card-sub" style="margin-bottom:8px">Toque un local para ver sus datos
+      y ajustar lo suyo: cada uno puede tener sus propios límites, sus avisos y su
+      Telegram.</div>
+    ${locs.length ? locs.map(l => `
+      <div class="fila" data-lid="${l.id}" style="cursor:pointer">
+        <div class="fila-izq">
+          <div class="fila-nombre">🏪 ${esc(l.nombre || "Local")}</div>
+          <div class="fila-detalle">${esc(l.encargado || "sin encargado")}${
+            l.telefono ? " · " + esc(l.telefono) : ""}</div>
+        </div>
+        <span style="flex-shrink:0;color:var(--texto-sec)">›</span>
+      </div>`).join("") : '<div class="vacio">Todavía no tiene locales.</div>'}`;
+  cont.querySelectorAll(".fila[data-lid]").forEach(f =>
+    f.addEventListener("click", () => vistaConfigLocal(Number(f.dataset.lid))));
+}
+
+
+async function vistaConfigLocal(lid) {
+  // La configuracion de UN local. Es la que antes estaba en "Ajustes" del perfil
+  // del dueño, aplicada a todos por igual — que era el problema.
+  let l = {}, cfg = {};
+  try {
+    l = await api(`/api/dueno/locales/${lid}`);
+    cfg = await api(`/api/dueno/locales/${lid}/config`);
+  } catch (err) { mostrarError(err.message); return; }
+  abrirDetalle({
+    titulo: l.nombre || "Local",
+    sub: "Ajustes de este local",
+    html: `<div class="card">
+      <div class="card-titulo">Límites por ticket</div>
+      ${campoHtml("lc-min", "Mínimo por ticket", cfg.limite_min || "", "number")}
+      ${campoHtml("lc-max", "Máximo por ticket", cfg.limite_max || "", "number")}
+      <div class="card-sub">0 o vacío = sin límite. Solo para ESTE local.</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">Cobro de premios</div>
+      ${campoHtml("lc-dias", "Días para cobrar un premio", cfg.dias_cobro || "", "number")}
+      <div class="card-sub">Pasado ese plazo, un ticket premiado ya no se cobra acá.</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">🐎 Suspensión por pocos caballos</div>
+      ${campoHtml("lc-mincab", "Suspender si quedan (o menos)", cfg.min_caballos || "", "number")}
+      <div class="card-sub">0 = desactivado.</div>
+    </div>
+    <button class="btn btn-verde" id="lc-guardar">Guardar ajustes de este local</button>
+    <div class="card" style="margin-top:10px">
+      <div class="card-titulo">🔔 Avisos de este local</div>
+      <div class="card-sub" style="margin-bottom:6px">Puede recibir cosas distintas
+        a las de sus otros locales.</div>
+      <div id="lc-alertas"><div class="cargando">Cargando…</div></div>
+    </div>`,
+  });
+  pintarAlertas("lc-alertas", cfg.alertas || []);
+  document.getElementById("lc-guardar")?.addEventListener("click", async () => {
+    const v = (id) => document.getElementById(id).value.trim();
+    try {
+      await api(`/api/dueno/locales/${lid}/config`, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          limite_min: Number(v("lc-min") || 0),
+          limite_max: Number(v("lc-max") || 0),
+          dias_cobro: Number(v("lc-dias") || 0),
+          min_caballos: Number(v("lc-mincab") || 0),
+          alertas: leerAlertas("lc-alertas"),
+        }),
+      });
+      alert("Ajustes guardados para este local.");
+    } catch (err) { mostrarError(err.message); }
+  });
+}
+
+
+// Las alertas se pintan igual en todos lados: aca y en el chat unificado de
+// "Mi cuenta". Una sola funcion para que no se separen.
+function pintarAlertas(idHueco, alertas) {
+  const c = document.getElementById(idHueco);
+  if (!c) return;
+  c.innerHTML = alertas.map((a, i) => `
+    <div style="padding:8px 0; border-bottom:1px solid var(--borde)">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
+        <input type="checkbox" class="al-on" data-i="${i}" data-tipo="${a.tipo}"
+               ${a.on ? "checked" : ""} style="width:20px;height:20px;flex-shrink:0">
+        <span style="font-size:13px">${a.etiqueta}</span>
+      </label>
+      ${a.umbral_label ? `
+      <div class="campo" style="margin:6px 0 0">
+        <label>${a.umbral_label}</label>
+        <input type="number" class="al-um" data-i="${i}" value="${a.umbral}">
+      </div>` : ""}
+    </div>`).join("") || '<div class="card-sub">Sin avisos disponibles.</div>';
+}
+
+
+function leerAlertas(idHueco) {
+  const c = document.getElementById(idHueco);
+  if (!c) return [];
+  // Se recorren las CASILLAS: hay avisos sin umbral y si se recorrieran los
+  // campos numericos esos se perderian al guardar.
+  return [...c.querySelectorAll(".al-on")].map(chk => {
+    const um = c.querySelector(`.al-um[data-i="${chk.dataset.i}"]`);
+    return { tipo: chk.dataset.tipo, on: chk.checked,
+             umbral: Number((um && um.value) || 0) };
+  });
+}
+
+
 async function vistaConfig() {
   setTitulo("Ajustes del negocio");
   const cont = document.getElementById("contenido");
@@ -3327,7 +3444,7 @@ async function vistaHistorialGlobal() {
 const RENDER = {
   resumen: vistaResumen, historial: vistaHistorial, carreras: vistaCarreras, cierres: vistaCierres,
   cajeros: vistaCajeros, cuenta: vistaCuenta, hipodromos: vistaHipodromos,
-  config: vistaConfig, soporte: vistaSoporte,
+  config: vistaConfig, soporte: vistaSoporte, mislocales: vistaMisLocales,
   sa_resumen: vistaSAResumen, sa_soporte: vistaSASoporte, sa_cobranza: vistaSACobranza,
   sa_clientes: vistaSAClientes, sa_vendedores: vistaSAVendedores, sa_salud: vistaSASalud,
   sa_notificaciones: vistaSANotificaciones, sa_cuenta: vistaSACuenta, sa_pagos: vistaSAPagos,

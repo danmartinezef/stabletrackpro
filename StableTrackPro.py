@@ -19448,23 +19448,13 @@ class DueñoApp:
             except Exception:
                 pass
 
-        def _regenerar():
-            from tkinter import messagebox
-            if not messagebox.askyesno(
-                    "Regenerar código",
-                    "Se creará un código NUEVO para este local. El anterior dejará de "
-                    "servir.\n\n¿Continuar?", parent=dlg):
-                return
-            generar_codigo_local(lid, cliente_id=self.cliente_id)
-            _pintar()
-
+        # Sin "Regenerar": el codigo del local es UNICO y no cambia. Danny: "eso
+        # no tiene ninguna funcion". Y ademas hacia daño — al regenerarlo, los
+        # dispositivos ya activados con el anterior se quedaban fuera.
         fb = tk.Frame(cuerpo, bg=T["panel"]); fb.pack(fill="x", pady=(4, 0))
         RoundedButton(fb, text="📋 Copiar", bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
                   font=self.f_normal, pady=8, cursor="hand2", command=_copiar
-                  ).pack(side="left", expand=True, fill="x", padx=(0, 5))
-        RoundedButton(fb, text="🔄 Regenerar", bg=COLOR_AMBAR, fg="white", app_bg=T["panel"],
-                  font=self.f_normal, pady=8, cursor="hand2", command=_regenerar
-                  ).pack(side="left", expand=True, fill="x", padx=(5, 0))
+                  ).pack(fill="x")
         RoundedButton(cuerpo, text="Cerrar", bg=COLOR_AZUL, fg="white", app_bg=T["panel"],
                   font=self.f_normal_bold, pady=8, cursor="hand2", command=dlg.destroy
                   ).pack(fill="x", pady=(10, 0))

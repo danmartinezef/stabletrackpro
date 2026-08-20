@@ -1327,6 +1327,63 @@ class ClaveIn(BaseModel):
     password: str
 
 
+# ── Configuracion POR LOCAL ──────────────────────────────────────────────────
+# Danny: dos locales del mismo dueño no tienen por que tener las mismas
+# condiciones ni querer los mismos avisos. La configuracion salio del perfil
+# general y vive en cada local.
+class LocalConfigIn(BaseModel):
+    limite_min: float = 0
+    limite_max: float = 0
+    dias_cobro: float = 0
+    min_caballos: int = 0
+    alertas: list = []
+
+
+@app.get("/api/dueno/locales/{lid}/config")
+def dueno_config_local(lid: int, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    _local_del_dueno(cid, lid)
+    lim = core.loc_get(cid, lid, "limite_apuesta", {}) or {}
+    horas = core.loc_get(cid, lid, "horas_cobro", None)
+    if horas is None:
+        horas = (core._cargar_config() or {}).get("horas_cobro", 24)
+    alertas = core.alertas_config(cid, lid)
+    return {
+        "local": lid,
+        "limite_min": float(lim.get("min", 0) or 0),
+        "limite_max": float(lim.get("default", 0) or 0),
+        # Se muestra en DIAS, que es como lo pidio Danny; se guarda en horas.
+        "dias_cobro": round(float(horas or 24) / 24, 2),
+        "min_caballos": int(core.loc_get(cid, lid, "min_caballos_suspender", 0) or 0),
+        "alertas": [{"tipo": t, "etiqueta": etq, "umbral_label": ul,
+                     "on": alertas[t]["on"], "umbral": alertas[t]["umbral"]}
+                    for t, etq, _tu, ul, _ud in core.ALERTAS_CATALOGO],
+    }
+
+
+@app.put("/api/dueno/locales/{lid}/config")
+def dueno_guardar_config_local(lid: int, datos: LocalConfigIn,
+                               u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    _local_del_dueno(cid, lid)
+    lim = dict(core.loc_get(cid, lid, "limite_apuesta", {}) or {})
+    lim["min"] = max(0.0, float(datos.limite_min or 0))
+    lim["default"] = max(0.0, float(datos.limite_max or 0))
+    if lim["default"] and lim["min"] > lim["default"]:
+        raise HTTPException(400, "El minimo no puede ser mayor que el maximo.")
+    core.loc_set(cid, lid, "limite_apuesta", lim)
+    core.loc_set(cid, lid, "horas_cobro", max(1, int(round(float(datos.dias_cobro or 1) * 24))))
+    core.loc_set(cid, lid, "min_caballos_suspender", max(0, int(datos.min_caballos or 0)))
+    if datos.alertas:
+        cfg = {}
+        for a in datos.alertas:
+            t = (a or {}).get("tipo")
+            if t:
+                cfg[t] = {"on": bool(a.get("on")), "umbral": float(a.get("umbral") or 0)}
+        core.loc_set(cid, lid, "alertas_config", cfg)
+    return {"ok": True}
+
+
 @app.get("/api/dueno/locales/{lid}/codigo")
 def dueno_codigo_local(lid: int, u: dict = Depends(solo_dueno)):
     """Código de activación de UN local (DISTINTO por local). Con él se activan los
