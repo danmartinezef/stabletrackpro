@@ -4530,7 +4530,8 @@ def desglose_por_cajero(tickets, estado_fn):
     }
 
 
-def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLIDADO"):
+def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLIDADO",
+                      periodo="", copia=False):
     """El consolidado PARA IMPRIMIR, agrupado POR LOCAL.
 
     Cada local va con su nombre encima y debajo sus cajas, una por una, con su
@@ -4559,7 +4560,17 @@ def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLID
     except Exception:
         pass
 
-    L = [C("STABLETRACK PRO"), C(titulo), ""]
+    L = [C("STABLETRACK PRO"), C(titulo)]
+    # QUE PERIODO incluye. Sin esto el papel no decia que abarcaba y no habia
+    # forma de saber si era el del dia, la semana o todo.
+    if periodo:
+        L.append(C(periodo))
+    L.append(C(datetime.now().strftime("%d/%m/%Y %H:%M")))
+    # Toda reimpresion va marcada, igual que los tickets: dos papeles iguales sin
+    # distinguir es como se cobra dos veces el mismo cierre.
+    if copia:
+        L += ["", C("*** COPIA ***")]
+    L.append("")
 
     por_local = {}
     for f in filas:
@@ -15327,6 +15338,14 @@ class DataManagerMixin:
                   ).pack(side="left", padx=6)
         # El PDF es para archivar; ESTE es el que se usa para cuadrar la caja al
         # final del turno: sale por la ticketera y se cuenta el efectivo contra él.
+        # CONSOLIDADO del periodo que el cajero tiene filtrado. Antes solo podia
+        # sacar el cierre del dia: si queria ver la semana, no habia forma.
+        RoundedButton(f_btns, text="🖨  CONSOLIDADO DEL PERIODO", font=self.f_normal_bold,
+                  bg="#7C3AED", fg="white", app_bg=T["panel"],
+                  padx=16, pady=7, cursor="hand2",
+                  command=self._imprimir_consolidado_cajero
+                  ).pack(side="left", padx=6)
+
         RoundedButton(f_btns, text="🖨  IMPRIMIR CIERRE", font=self.f_normal_bold,
                   bg=COLOR_AZUL, fg="white", app_bg=T["panel"],
                   padx=16, pady=7, cursor="hand2",
@@ -15992,6 +16011,38 @@ class DataManagerMixin:
         L.append("")
         L.append("")
         return "\n".join(L)
+
+    def _imprimir_consolidado_cajero(self):
+        """El consolidado de lo que el cajero tiene FILTRADO en su historial.
+
+        Sale con el periodo escrito y, a partir de la segunda vez, marcado COPIA:
+        dos papeles iguales sin distinguir es como se cuenta dos veces la misma
+        plata.
+        """
+        from tkinter import messagebox as _mb
+        tickets = self._tickets_filtrados()
+        if not tickets:
+            self._mostrar_aviso("No hay tickets con esos filtros")
+            return
+        _per = ""
+        try:
+            _per = (self._hist_periodo.get() or "").upper() if hasattr(self, "_hist_periodo") else ""
+        except Exception:
+            _per = ""
+        _clave = "%s|%d" % (_per, len(tickets))
+        _ya = getattr(self, "_consolidados_cajero", None)
+        if _ya is None:
+            _ya = self._consolidados_cajero = set()
+        _copia = _clave in _ya
+        _ya.add(_clave)
+        texto = texto_consolidado(tickets, self._estado_ticket_display,
+                                  self.cliente_id, titulo="CONSOLIDADO DE CAJA",
+                                  periodo=_per or "LO FILTRADO", copia=_copia)
+        try:
+            self._enviar_a_impresora(texto)
+            self._mostrar_aviso("Consolidado enviado" + ("  (COPIA)" if _copia else ""))
+        except Exception as e:
+            _mb.showerror("Consolidado", "No se pudo imprimir: %s" % e, parent=self.root)
 
     def _imprimir_cierre_caja(self):
         """CIERRE DE CAJA, con el flujo que pidió Danny:
@@ -19702,8 +19753,18 @@ class DueñoApp:
         else:
             titulo = "CONSOLIDADO DE TODOS LOS LOCALES"
 
+        # COPIA: se marca a partir de la SEGUNDA impresion del mismo consolidado
+        # (mismo periodo y mismo alcance). Igual que los tickets.
+        _clave_imp = "%s|%s|%s" % (getattr(self, "_periodo", "hoy"),
+                                   self.local_seleccionado, solo_caja or "")
+        _ya = getattr(self, "_consolidados_impresos", None)
+        if _ya is None:
+            _ya = self._consolidados_impresos = set()
+        _es_copia = _clave_imp in _ya
+        _ya.add(_clave_imp)
         texto = texto_consolidado(tickets, self._estado_ticket_display,
-                                  self.cliente_id, titulo=titulo)
+                                  self.cliente_id, titulo=titulo,
+                                  periodo=self._periodo_texto(), copia=_es_copia)
         # El Dueño no tiene los mixins del cajero, así que imprime con la función
         # de módulo — la MISMA que usa el cajero por debajo.
         try:
@@ -19719,6 +19780,14 @@ class DueñoApp:
         except Exception as e:
             messagebox.showerror("Consolidado", f"No se pudo imprimir: {e}",
                                  parent=self.root)
+
+    # Los mismos nombres que ve en pantalla, para que el papel diga lo mismo.
+    _NOMBRE_PERIODO = {"hoy": "HOY", "ayer": "AYER", "semana": "ESTA SEMANA",
+                       "mes": "ESTE MES", "anio": "ESTE AÑO", "todo": "TODO",
+                       "personalizado": "PERIODO ELEGIDO"}
+
+    def _periodo_texto(self):
+        return self._NOMBRE_PERIODO.get(getattr(self, "_periodo", "hoy"), "")
 
     def _tickets_periodo(self):
         """Tickets del cliente según el período (Hoy/Semana/Mes/Todo/Personalizado) y
