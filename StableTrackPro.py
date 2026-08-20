@@ -3909,6 +3909,136 @@ def borrar_mensajes_soporte(cliente_id):
         pass
 
 
+# ── PREGUNTAS FRECUENTES ─────────────────────────────────────────
+# Las MISMAS respuestas que daba Marce, pero en botones agrupados por tema en vez
+# de un chat. Danny (20 ago 2026): el chat de soporte se elimina; queda esto mas
+# una ficha de contacto con quien le vendio el programa.
+#
+# Vive en el nucleo para que la computadora y el telefono digan exactamente lo
+# mismo. Escrito por separado en cada version, tarde o temprano una contesta una
+# cosa y la otra, otra.
+PREGUNTAS_FRECUENTES = [
+    ("Mi cuenta", [
+        ("¿Cómo cambio mi contraseña?",
+         "Entra a «Mi Cuenta» → «Cambiar contraseña». Pones tu contraseña ACTUAL, "
+         "la nueva dos veces, y confirmas."),
+        ("Olvidé mi contraseña, ¿cómo entro?",
+         "Lo más rápido es ENTRAR CON TU CÓDIGO de activación: en la pantalla de "
+         "inicio toca «¿Olvidaste tu contraseña?» → «Entrar con mi código». Ya "
+         "adentro la cambias en «Mi Cuenta»."),
+        ("¿Cómo cambio el nombre del negocio?",
+         "El nombre del negocio no lo cambias tú: lo cambia quien te vendió el "
+         "programa. Pídeselo por teléfono o WhatsApp — su contacto está abajo."),
+        ("¿Puedo instalar el programa en otro equipo?",
+         "Sí. Cada equipo se activa con TU CÓDIGO de activación, hasta el número de "
+         "dispositivos que tengas permitido. Si necesitas más, pídeselos a tu "
+         "contacto."),
+    ]),
+    ("Cajeros", [
+        ("¿Cómo agrego un cajero?",
+         "Entra al local en la barra de la izquierda → «Cajeros» → «＋ Agregar "
+         "cajero». Le pones el nombre y queda listo. Su clave por defecto es 1234 y "
+         "él mismo puede cambiarla después."),
+        ("¿Cómo quito un cajero?",
+         "En «Cajeros», junto a cada uno tienes «Desactivar» (cerrarlo un tiempo) o "
+         "«Eliminar» (definitivo). Si es temporal, usa Desactivar: así conservas su "
+         "historial y puedes volver a abrirlo cuando quieras."),
+        ("¿Cómo le pongo comisión a un cajero?",
+         "En «Cajeros», doble clic sobre él (o «Ver / editar») → sección "
+         "«Comisión». Puede ser por porcentaje o por cada $1000 apostado."),
+    ]),
+    ("Tickets", [
+        ("¿Cómo le pago un ticket ganador?",
+         "En «Historial», busca el ticket o escanéalo, ábrelo y usa «Cobrar». El "
+         "sistema te dice exactamente cuánto pagar, con el incentivo ya sumado."),
+        ("¿Qué diferencia hay entre ANULAR y ELIMINAR?",
+         "ANULAR = dejar el ticket sin efecto y DEVOLVER la plata. Queda en el "
+         "historial marcado como anulado, y lo haces tú." + chr(10) +
+         "ELIMINAR = borrarlo por completo, como si nunca hubiera existido. Eso "
+         "SOLO lo hace el soporte, y se pide para errores graves."),
+        ("¿Cómo anulo un ticket?",
+         "En «Historial» abre el ticket y usa «Anular». Solo se puede si todavía no "
+         "se cobró. Anular devuelve la plata al jugador; el ticket no desaparece, "
+         "queda registrado como anulado."),
+        ("¿Cómo busco un ticket?",
+         "Ve a «Historial» y usa el buscador por código, o los filtros por día y "
+         "fecha."),
+        ("El ticket no imprime",
+         "Revisa que la impresora esté encendida, enchufada y con papel. El cajero "
+         "elige qué impresora usar con el botón de impresora de su propia barra, y "
+         "ahí mismo puede hacer una prueba. Para reimprimir un ticket, ábrelo en "
+         "«Historial»."),
+    ]),
+    ("Carreras y resultados", [
+        ("Una carrera no cierra",
+         "Las carreras cierran SOLAS en cuanto arrancan, con lo que reportan Stake, "
+         "TwinSpires y TVG. Si una no cierra, casi siempre es la conexión: revisa "
+         "que la VPN y el internet estén activos."),
+        ("No salen los resultados ni los dividendos",
+         "Llegan de TVG automáticamente al terminar la carrera, y solo cuando son "
+         "oficiales. Que tarden unos segundos es normal; en cuanto llegan, tus "
+         "cajeros ya pueden pagar."),
+        ("¿Por qué se suspendió una carrera sola?",
+         "Por uno de dos motivos: la fuente la reportó como suspendida o abandonada, "
+         "o quedó con menos caballos de los que tú pusiste como mínimo en la "
+         "Configuración de ESE local. En los dos casos se reembolsan los tickets de "
+         "esa carrera."),
+        ("¿Cómo quito un hipódromo?",
+         "Entra al local → «Hipódromos». Verde = se aceptan apuestas. Ahí mismo "
+         "puedes además restringir hipódromos cajero por cajero."),
+    ]),
+    ("Dinero y límites", [
+        ("¿Dónde veo cuánto se apostó?",
+         "En «Ver cierres» y en «Historial», los dos dentro del local. Eliges el "
+         "periodo —hoy, ayer, semana, mes o un rango— y te muestran el resumen "
+         "completo de esos días."),
+        ("¿Cómo pongo un límite por ticket?",
+         "Entra al local → «Configuración» → «Límites de apuesta por ticket». El "
+         "mínimo y el máximo son de ESE local: otro local puede tener otros."),
+        ("¿Qué es el incentivo al jugador?",
+         "Un extra que se le suma al premio de cada ticket ganador. Puede ser una "
+         "cantidad fija por ticket o un porcentaje de lo apostado. Se pone en la "
+         "Configuración de cada local, y cada local puede tener el suyo."),
+        ("¿Cómo le pago a StableTrack?",
+         "Cuando ya hiciste el pago, entra a «Mi Cuenta» → «Reportar pago a "
+         "StableTrack». Eso avisa a tu contacto; la deuda te baja cuando él confirma "
+         "que el dinero llegó."),
+    ]),
+]
+
+
+def contacto_del_cliente(cliente_id, cli=None) -> dict:
+    """Quién le vendió el programa a este cliente, para que sepa a quién llamar.
+
+    Danny: "si es un cliente de un admin, el contacto es ese admin". Se apoya en
+    encargado_de_cliente, que ya sabe la cadena vendedor -> admin -> superadmin.
+    """
+    tipo, eid, nombre = encargado_de_cliente(cliente_id, cli)
+    datos = {"tipo": tipo, "nombre": nombre or "StableTrack",
+             "telefono": "", "email": ""}
+    if eid:
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            conn.row_factory = sqlite3.Row
+            r = conn.execute("SELECT nombre, apellido, telefono, email FROM vendedores "
+                             "WHERE id=?", (eid,)).fetchone()
+            conn.close()
+            if r:
+                completo = ("%s %s" % (r["nombre"] or "", r["apellido"] or "")).strip()
+                datos["nombre"] = completo or datos["nombre"]
+                datos["telefono"] = r["telefono"] or ""
+                datos["email"] = r["email"] or ""
+        except Exception:
+            pass
+    else:
+        # Cliente directo: contesta el equipo. Los datos salen de la configuracion
+        # del superadmin, no escritos a fuego en el programa.
+        datos["nombre"] = neg_get(0, "contacto_nombre", None) or "Equipo StableTrack"
+        datos["telefono"] = neg_get(0, "contacto_telefono", None) or ""
+        datos["email"] = neg_get(0, "contacto_email", None) or ""
+    return datos
+
+
 # ── Marce: asistente AUTOMÁTICO de soporte (resuelve lo común; si no, escala) ──
 def _norm_texto(s):
     s = (s or "").lower()
@@ -5163,6 +5293,12 @@ def comision_generada(cliente_id, pct_cliente=None) -> float:
         return round(total, 2)
     except Exception:
         return 0.0
+
+
+# generado_por_local / deuda_del_local se borraron el mismo dia que se
+# escribieron: eran para repartir la deuda entre locales, y Danny dijo que esa
+# cifra no tiene sentido. Lo que si tiene sentido —cuanto movio un local en un
+# periodo— ya esta en su Historial y en Ver cierres.
 
 
 def _balance_cliente(cliente_id):
@@ -17501,7 +17637,9 @@ class DueñoApp:
         self._sb_seccion(mid, "GESTIÓN")
         self._nav_item(mid, "cuenta", "👤", "Mi Cuenta", lambda: self._ir_a("cuenta"))
         self._nav_item(mid, "alertas", "🔔", "Alertas", lambda: self._ir_a("alertas"))
-        self._nav_item(mid, "soporte", "💬", "Soporte", lambda: self._ir_a("soporte"))
+        # "Ayuda", no "Soporte": ya no se habla con nadie desde aca. Son preguntas
+        # frecuentes y el telefono de quien te vendio el programa.
+        self._nav_item(mid, "soporte", "❓", "Ayuda", lambda: self._ir_a("soporte"))
         self._actualizar_badge_alertas()
         # Si su cuenta se activa en otro equipo, acá se cierra avisando por qué.
         self.root.after(15_000, self._vigilar_desalojo_dueno)
@@ -18314,120 +18452,90 @@ class DueñoApp:
             parent=self.root)
 
     def _vista_soporte(self):
-        """En la barra lateral solo mostramos un lanzador: el chat vive en una VENTANA
-        aparte (movible y con «siempre encima») para poder usar la app mientras te ayudan."""
+        """Preguntas frecuentes + a quién llamar. Ya NO hay chat.
+
+        Danny (20 ago 2026): "vamos a eliminar por completo el chat de soporte y
+        lo vas a dejar solo como una sección de preguntas frecuentes... y una
+        parte de contacto con el número de teléfono y nombre de quien le vendió
+        el programa".
+
+        Las preguntas son las MISMAS que contestaba Marce, agrupadas por tema.
+        Se pulsa una y la respuesta aparece justo debajo; se vuelve a pulsar y se
+        cierra. El catálogo vive en el núcleo (PREGUNTAS_FRECUENTES), así que el
+        teléfono muestra exactamente lo mismo.
+        """
         T = self.T
-        self.lbl_titulo_vista.configure(text="Soporte")
-        self.lbl_sub_vista.configure(text="Marce te ayuda al instante · si no, te conecta con el equipo")
-        card = self._card(self._cont, None, fill="both", expand=True)
-        box = tk.Frame(card, bg=T["panel"]); box.pack(expand=True)
-        tk.Label(box, text="💬", bg=T["panel"], fg=COLOR_AZUL,
-                 font=("Segoe UI", 46)).pack(pady=(20, 6))
-        tk.Label(box, text="Chat de soporte", bg=T["panel"], fg=T["texto"],
-                 font=self.f_subtitulo).pack()
-        tk.Label(box, text=("El chat se abre en una ventana aparte que puedes mover y dejar\n"
-                            "«siempre encima» para seguir usando la app mientras te ayudan."),
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_normal, justify="center").pack(pady=(6, 18))
-        RoundedButton(box, text="💬 Abrir chat de soporte", bg=COLOR_AZUL, fg="white",
-                      font=self.f_normal_bold, padx=22, pady=10,
-                      command=self._abrir_ventana_soporte).pack()
+        self.lbl_titulo_vista.configure(text="Ayuda")
+        self.lbl_sub_vista.configure(text="Respuestas rápidas y a quién llamar")
 
-        self._abrir_ventana_soporte()
-        self._soporte_iniciar_poll()
+        _wrap, _cv, cuerpo = _crear_area_chat(self._cont, T["app"], al_final=False)
+        _wrap.pack(fill="both", expand=True)
 
-    def _abrir_ventana_soporte(self):
-        """Abre (o reenfoca) la ventana flotante del chat de soporte."""
-        win = getattr(self, "_soporte_win", None)
-        if win is not None:
+        # ── A quién llamar. VA PRIMERO: es lo que se busca cuando algo urge.
+        c = contacto_del_cliente(self.cliente_id)
+        cc = self._card(cuerpo, "\U0001F4DE Tu contacto", fill="x")
+        tk.Label(cc, text=c.get("nombre") or "\u2014", bg=T["panel"], fg=T["texto"],
+                 font=self.f_subtitulo, anchor="w").pack(fill="x")
+        _quien = ("Es quien te vendi\u00f3 el programa y quien te atiende."
+                  if c.get("tipo") != "superadmin"
+                  else "Eres cliente directo: te atiende el equipo de StableTrack.")
+        tk.Label(cc, text=_quien, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                 justify="left", wraplength=520, anchor="w").pack(fill="x", pady=(2, 6))
+        for etiqueta, valor in (("Tel\u00e9fono", c.get("telefono")),
+                                ("Email", c.get("email"))):
+            if not valor:
+                continue
+            fila = tk.Frame(cc, bg=T["panel"]); fila.pack(fill="x", pady=2)
+            tk.Label(fila, text=etiqueta, bg=T["panel"], fg=T["texto_sec"],
+                     font=self.f_pequena, width=10, anchor="w").pack(side="left")
+            tk.Label(fila, text=valor, bg=T["panel"], fg=T["texto"],
+                     font=self.f_normal_bold, anchor="w").pack(side="left")
+        if not c.get("telefono") and not c.get("email"):
+            # Sin datos NO se deja el hueco en blanco: se dice qué pasa y qué hacer.
+            tk.Label(cc, text="Todav\u00eda no cargaron su tel\u00e9fono. P\u00eddeselo la pr\u00f3xima "
+                     "vez que hables con \u00e9l y qued\u00e1 ac\u00e1 para siempre.",
+                     bg=T["panel"], fg=COLOR_AMBAR, font=self.f_mini, justify="left",
+                     wraplength=520, anchor="w").pack(fill="x", pady=(4, 0))
+
+        # ── Preguntas frecuentes, por tema.
+        self._faq_abierta = None
+        for categoria, preguntas in PREGUNTAS_FRECUENTES:
+            tarjeta = self._card(cuerpo, categoria, fill="x", pady=(10, 0))
+            for pregunta, respuesta in preguntas:
+                fila = tk.Frame(tarjeta, bg=T["panel"]); fila.pack(fill="x", pady=(2, 0))
+                hueco = tk.Frame(tarjeta, bg=T["panel"]); hueco.pack(fill="x")
+                lbl = tk.Label(hueco, text=respuesta, bg=T["suave"], fg=T["texto"],
+                               font=self.f_pequena, justify="left", wraplength=520,
+                               anchor="w", padx=10, pady=8)
+                # El label de la respuesta se le pasa a la función por valor por
+                # defecto: si se leyera del cierre, todos los botones abrirían la
+                # respuesta de la ÚLTIMA pregunta del bucle.
+                RoundedButton(
+                    fila, text="  " + pregunta, bg=T["suave"], fg=T["texto"],
+                    app_bg=T["panel"], font=self.f_pequena, anchor="w",
+                    padx=10, pady=6, cursor="hand2",
+                    command=lambda lb=lbl: self._faq_alternar(lb)).pack(fill="x")
+            tk.Frame(tarjeta, bg=T["panel"], height=2).pack(fill="x")
+
+    def _faq_alternar(self, etiqueta):
+        """Abre la respuesta y cierra la que estuviera abierta.
+
+        Solo una a la vez: con veinte preguntas, dejarlas todas abiertas convierte
+        la pantalla en un muro de texto y hay que buscar la que se abrió.
+        """
+        anterior = getattr(self, "_faq_abierta", None)
+        if anterior is etiqueta:
+            etiqueta.pack_forget()
+            self._faq_abierta = None
+            return
+        if anterior is not None:
             try:
-                if win.winfo_exists():
-                    win.deiconify(); win.lift(); win.focus_force()
-                    return
-            except Exception:
+                anterior.pack_forget()
+            except tk.TclError:
                 pass
-        T = self.T
-        win = tk.Toplevel(self.root)
-        win.title("Soporte — StableTrack")
-        # Más horizontal que vertical y totalmente redimensionable: las burbujas ya
-        # reajustan su ancho de texto al tamaño (ver _crear_area_chat) y el chat hace
-        # auto-scroll al último mensaje, así siempre se lee sin importar el tamaño.
-        win.configure(bg=T["panel"]); win.geometry("760x520"); win.minsize(420, 340)
-        win.resizable(True, True)
-        self._soporte_win = win
+        etiqueta.pack(fill="x", pady=(0, 4))
+        self._faq_abierta = etiqueta
 
-        def _liberar_grab_ajeno():
-            """Si OTRA ventana de la app tiene un grab modal activo (p.ej. una
-            ventana como 'Hipódromos permitidos' que sigue abierta detrás), Tk
-            bloquea la interacción con CUALQUIER otra ventana de la aplicación
-            -incluida esta, aunque esté 'siempre encima'- hasta que ese grab se
-            libere. El chat debe poder usarse/cerrarse SIEMPRE, así que si hay
-            un grab ajeno activo lo liberamos (no cierra ni afecta esa otra
-            ventana, solo deja de ser exclusiva para la entrada de teclado/mouse)."""
-            try:
-                actual = win.grab_current()
-                if actual is not None and actual != win:
-                    actual.grab_release()
-            except Exception:
-                pass
-
-        def _cerrar():
-            _liberar_grab_ajeno()
-            self._chat_inner = None; self._chat_canvas = None
-            self._chat_entry = None; self._soporte_win = None
-            try: win.destroy()
-            except Exception: pass
-        win.protocol("WM_DELETE_WINDOW", _cerrar)
-
-        con_humano = soporte_escalado(self.cliente_id)
-        head = tk.Frame(win, bg=T["panel"]); head.pack(fill="x", padx=14, pady=(12, 4))
-        self._soporte_estado_lbl = tk.Label(head,
-            text=("👤 Estás con el equipo" if con_humano else "🤖 Marce · asistente automático"),
-            bg=T["panel"], fg=(COLOR_VERDE if con_humano else COLOR_AZUL), font=self.f_normal_bold)
-        self._soporte_estado_lbl.pack(side="left")
-
-        self._soporte_top = tk.BooleanVar(value=False)
-        def _toggle_top():
-            on = not self._soporte_top.get()
-            self._soporte_top.set(on)
-            try: win.attributes("-topmost", on)
-            except Exception: pass
-            if on:
-                _liberar_grab_ajeno()
-            btn_top.configure(fg=(COLOR_AZUL if on else T["texto_sec"]),
-                              text=("📌 Siempre encima: ON" if on else "📌 Siempre encima"))
-        btn_top = tk.Button(head, text="📌 Siempre encima", bg=T["panel"], fg=T["texto_sec"],
-                            relief="flat", bd=0, font=self.f_pequena, cursor="hand2",
-                            activebackground=T["panel"], command=_toggle_top)
-        btn_top.pack(side="right")
-        # Botón de cierre explícito ADEMÁS de la X del sistema (más confiable si
-        # otra ventana modal quedó con el grab activo — ver _liberar_grab_ajeno).
-        tk.Button(head, text="✕ Cerrar", bg=T["panel"], fg=T["texto_sec"],
-                  relief="flat", bd=0, font=self.f_pequena, cursor="hand2",
-                  activebackground=T["panel"], command=_cerrar).pack(side="right", padx=(0, 10))
-
-        self._soporte_btn_escalar = RoundedButton(win, text="🙋 Hablar con una persona", bg=COLOR_AMBAR,
-            fg="white", font=self.f_pequena, padx=12, pady=5, cursor="hand2", app_bg=T["panel"],
-            command=self._soporte_escalar)
-        if not con_humano:
-            self._soporte_btn_escalar.pack(anchor="e", padx=14, pady=(0, 4))
-
-        self._chat_wrap, self._chat_canvas, self._chat_inner = _crear_area_chat(win, T["suave"])
-        self._chat_wrap.pack(fill="both", expand=True, padx=14, pady=6)
-
-        bottom = tk.Frame(win, bg=T["panel"]); bottom.pack(fill="x", padx=14, pady=(4, 12))
-        self._chat_entry = tk.Entry(bottom, font=self.f_normal, relief="flat",
-                                    bg=T["suave"], fg=T["texto"], insertbackground=T["texto"])
-        self._chat_entry.pack(side="left", fill="x", expand=True, ipady=7, padx=(0, 8))
-        self._chat_entry.bind("<Return>", lambda e: self._soporte_enviar())
-        RoundedButton(bottom, text="Enviar ▸", bg=COLOR_AZUL, fg="white",
-                  font=self.f_normal_bold, padx=16, pady=6, cursor="hand2", app_bg=T["panel"],
-                  command=self._soporte_enviar).pack(side="right")
-
-        self._soporte_render()
-        try: self._chat_entry.focus_set()
-        except Exception: pass
-
-    # ── Chat de soporte (puente a Telegram) ──────────────────────────────────
     def _soporte_tg_cfg(self):
         """(token, chat_id) del bot de soporte.
 
@@ -18441,96 +18549,11 @@ class DueñoApp:
         chat = chat_encargado(self.cliente_id) or _chat_acciones()             or _cargar_config().get("soporte_tg_chat_id")
         return (str(tok).strip() if tok else ""), (str(chat).strip() if chat else "")
 
-    def _soporte_archivo(self):
-        return os.path.join(_DIR, f"soporte_chat_{self.cliente_id}.json")
 
-    def _soporte_estado(self):
-        try:
-            with open(self._soporte_archivo(), encoding="utf-8") as f:
-                d = json.load(f)
-                if isinstance(d, dict):
-                    d.setdefault("mensajes", []); d.setdefault("offset", 0)
-                    d.setdefault("sent_ids", [])
-                    return d
-        except Exception:
-            pass
-        return {"mensajes": [], "offset": 0, "sent_ids": []}
 
-    def _soporte_guardar_estado(self, st):
-        st["mensajes"] = st.get("mensajes", [])[-200:]
-        st["sent_ids"] = st.get("sent_ids", [])[-100:]
-        try:
-            with open(self._soporte_archivo(), "w", encoding="utf-8") as f:
-                json.dump(st, f, ensure_ascii=False)
-        except Exception:
-            pass
 
-    def _soporte_render(self):
-        if not getattr(self, "_chat_inner", None):
-            return
-        try:
-            # El saludo de Marce SIEMPRE va primero (no desaparece al haber mensajes).
-            msgs = [{"de": "marce", "texto": MARCE_BIENVENIDA, "fecha": ""}] + \
-                   listar_mensajes_soporte(self.cliente_id)
-            estilos = {"dueno":   ("#1D4ED8", "white", "Tú"),
-                       "marce":   ("#6D28D9", "white", "Marce 🤖"),
-                       "soporte": ("#047857", "white", "Soporte 👤")}
-            _pintar_burbujas(self._chat_inner, self._chat_canvas, msgs, "dueno",
-                             self.T["suave"], estilos)
-        except Exception:
-            pass
 
-    def _soporte_enviar(self):
-        if not getattr(self, "_chat_entry", None):
-            return
-        txt = self._chat_entry.get().strip()
-        if not txt:
-            return
-        self._chat_entry.delete(0, "end")
-        escalado = soporte_escalado(self.cliente_id)
-        crear_mensaje_soporte(self.cliente_id, "dueno", txt)
-        if escalado:
-            # Ya está con una PERSONA: Marce NO debe volver a responder con las
-            # preguntas frecuentes diga lo que diga el mensaje — solo confirma
-            # que ya está con el equipo y que espere la respuesta.
-            crear_mensaje_soporte(self.cliente_id, "soporte",
-                "Tu mensaje ya está con nuestro equipo. En breve te responden aquí mismo, gracias por tu paciencia.")
-            threading.Thread(target=self._soporte_tg_push, args=(txt,), daemon=True).start()
-        else:
-            # Marce intenta resolver PRIMERO, recordando el TEMA (si el mensaje no nombra
-            # otro, sigue con el anterior: "y cómo lo elimino" tras hablar de un ticket).
-            tema = _marce_tema(txt) or getattr(self, "_marce_tema_actual", "")
-            self._marce_tema_actual = tema
-            resp = _marce_responder(txt, tema)
-            if resp:
-                crear_mensaje_soporte(self.cliente_id, "marce", resp)
-            else:
-                crear_mensaje_soporte(self.cliente_id, "marce",
-                    "No tengo una respuesta para eso. Toca «🙋 Hablar con una persona» abajo para "
-                    "que el equipo te ayude directamente.")
-        self._soporte_render()
 
-    def _soporte_escalar(self):
-        """El dueño pide hablar con una persona: escala la conversación al superadmin."""
-        if soporte_escalado(self.cliente_id):
-            self._soporte_render()
-            return
-        escalar_soporte(self.cliente_id)
-        crear_mensaje_soporte(self.cliente_id, "marce",
-            "¡Listo! Te conecté con el equipo 👤. Escríbeles tu consulta por aquí y te responderán "
-            "lo antes posible.")
-        threading.Thread(target=self._soporte_tg_push,
-                         args=("🙋 El cliente pidió hablar con una PERSONA (revisa el chat de soporte).",),
-                         daemon=True).start()
-        lbl = getattr(self, "_soporte_estado_lbl", None)
-        if lbl is not None:
-            try: lbl.configure(text="👤 Estás con el equipo", fg=COLOR_VERDE)
-            except Exception: pass
-        btn = getattr(self, "_soporte_btn_escalar", None)
-        if btn is not None:
-            try: btn.pack_forget()
-            except Exception: pass
-        self._soporte_render()
 
     def _soporte_tg_push(self, texto):
         tok, chat = self._soporte_tg_cfg()
@@ -18544,72 +18567,14 @@ class DueñoApp:
             data = urllib.parse.urlencode({"chat_id": chat, "text": prefijo + texto}).encode()
             req = urllib.request.Request(
                 f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
-            resp = urllib.request.urlopen(req, timeout=15)
-            j = json.loads(resp.read().decode("utf-8", "replace"))
-            mid = j.get("result", {}).get("message_id")
-            if mid:
-                st = self._soporte_estado()
-                st["sent_ids"].append(mid)
-                self._soporte_guardar_estado(st)
+            urllib.request.urlopen(req, timeout=15)
+            # Ya no se guardan los ids de los mensajes: eso lo necesitaba el chat
+            # para saber cuales habia leido, y el chat se elimino.
         except Exception:
             pass
 
-    def _soporte_iniciar_poll(self):
-        # Un solo bucle de sondeo para toda la sesión.
-        if getattr(self, "_soporte_poll_on", False):
-            return
-        self._soporte_poll_on = True
-        self._soporte_poll_tick()
 
-    def _soporte_poll_tick(self):
-        tok, chat = self._soporte_tg_cfg()
-        if tok and chat:
-            threading.Thread(target=self._soporte_poll_once, daemon=True).start()
-        try:
-            self._soporte_render()   # refresca desde DB (respuestas del superadmin en la app)
-        except Exception:
-            pass
-        try:
-            self.root.after(6000, self._soporte_poll_tick)
-        except Exception:
-            pass
 
-    def _soporte_poll_once(self):
-        # Trae respuestas del equipo (mensajes que RESPONDEN a los nuestros en el grupo).
-        tok, _chat = self._soporte_tg_cfg()
-        if not tok:
-            return
-        st = self._soporte_estado()
-        try:
-            import urllib.request, urllib.parse
-            q = urllib.parse.urlencode({"offset": st.get("offset", 0), "timeout": 0})
-            resp = urllib.request.urlopen(
-                f"https://api.telegram.org/bot{tok}/getUpdates?{q}", timeout=15)
-            j = json.loads(resp.read().decode("utf-8", "replace"))
-        except Exception:
-            return
-        if not j.get("ok"):
-            return
-        nuevos = False
-        sent = set(st.get("sent_ids", []))
-        for upd in j.get("result", []):
-            st["offset"] = upd.get("update_id", 0) + 1
-            msg = upd.get("message") or {}
-            reply = msg.get("reply_to_message") or {}
-            if reply.get("message_id") in sent and msg.get("text"):
-                crear_mensaje_soporte(self.cliente_id, "soporte", msg["text"])   # DB
-                # Avisar al chat PRIVADO del dueño (además de guardarlo en la app,
-                # por si no la tiene abierta en este momento).
-                threading.Thread(target=self._alerta_tg_push,
-                                 args=(f"💬 Respuesta de soporte:\n{msg['text']}",),
-                                 daemon=True).start()
-                nuevos = True
-        self._soporte_guardar_estado(st)
-        if nuevos:
-            try:
-                self.root.after(0, self._soporte_render)
-            except Exception:
-                pass
 
     def _config_soporte_tg(self):
         from tkinter import Toplevel, StringVar, messagebox
@@ -19743,19 +19708,16 @@ class DueñoApp:
         self._lbl_saldo_favor = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
                                          font=self.f_subtitulo)
         self._lbl_saldo_favor.pack(side="right")
-        # La «parte de este local» solo tiene sentido dentro de un local específico.
-        if self.local_seleccionado:
-            f2 = tk.Frame(wrap, bg=T["panel"]); f2.pack(fill="x", pady=2)
-            tk.Label(f2, text="Parte de este local", bg=T["panel"],
-                     fg=T["texto_sec"], font=self.f_pequena).pack(side="left")
-            self._lbl_deuda_local = tk.Label(f2, text="—", bg=T["panel"], fg=COLOR_AMBAR,
-                                              font=self.f_subtitulo)
-            self._lbl_deuda_local.pack(side="right")
-        else:
-            self._lbl_deuda_local = None
-            tk.Label(wrap, text="Es lo que le debes a StableTrack por todos tus locales.",
-                     bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                     wraplength=280).pack(anchor="w", pady=(4, 0))
+        # "Parte de este local" se quito. Danny: "eso de parte no tiene sentido; si
+        # el cliente quiere ver cuanto ha hecho en un tiempo, entra al historial o
+        # al historial de cierres". La deuda se le debe a StableTrack UNA vez, por
+        # todo junto: partirla por local no significaba nada y encima confundia.
+        self._lbl_deuda_local = None
+        tk.Label(wrap, text="Es lo que le debes a StableTrack por todos tus locales. "
+                 "Para ver lo que movio un local en un periodo, entra a su Historial "
+                 "o a Ver cierres.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=280).pack(anchor="w", pady=(4, 0))
         # Reportar un pago que YA se hizo. Ojo: esto no baja la deuda — la baja el
         # encargado cuando confirma que el dinero llegó. Si bajara sola, cualquiera
         # se borraría la deuda diciendo que pagó.
@@ -20313,15 +20275,7 @@ class DueñoApp:
             self._lbl_saldo_favor_tit.configure(
                 text=("Saldo a favor (se descuenta del próximo cobro)" if _favor else ""))
             self._lbl_saldo_favor.configure(text=(formato_monto(_favor) if _favor else ""))
-        if self.local_seleccionado and getattr(self, "_lbl_deuda_local", None):
-            local_id = self.local_seleccionado
-            t_local = [t for t in self.tickets
-                       if t.get("local_id") in (local_id, None) and not t["anulado"]]
-            cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {})
-            # Por el punto único, que ya aplica el porcentaje de cada local. Hacer
-            # la multiplicación acá es justo como se desincronizan las pantallas.
-            self._lbl_deuda_local.configure(text=formato_monto(
-                comision_de_tickets(self.cliente_id, t_local, cli.get("porcentaje", 5.0))))
+
 
     def _actualizar_cajeros(self):
         if not self._frame_cajeros:
