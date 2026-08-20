@@ -2608,7 +2608,14 @@ def update_ticket_reembolso(ticket_id, monto: int):
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.execute("UPDATE tickets SET reembolso_monto = ? WHERE id = ?", (monto, ticket_id))
     conn.commit()
+    fila = conn.execute("SELECT cliente_id, local_id FROM tickets WHERE id = ?",
+                        (ticket_id,)).fetchone()
     conn.close()
+    # Un reembolso saca plata de la caja: se revisa que las cuentas sigan
+    # cuadrando. Con límite de una vez por minuto, porque cuando retiran un
+    # caballo esto se llama de golpe para todos los tickets de esa carrera.
+    if fila:
+        auditar_dinero(fila[0], "reembolso", local_id=fila[1])
 
 
 def _leer_premio_real(ticket: dict) -> int | None:
@@ -3184,10 +3191,15 @@ def update_ticket_status(ticket_id, *, anulado=None, cobrado=None):
     conn.commit()
     # Liberar PIN cuando el ticket queda inactivo (anulado o cobrado)
     if anulado or cobrado:
-        row = conn.execute("SELECT pin FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        row = conn.execute("SELECT pin, cliente_id, local_id FROM tickets WHERE id = ?",
+                           (ticket_id,)).fetchone()
         conn.close()
         if row:
             _liberar_pin_pool(row[0])
+            # Pagar un premio y anular sacan plata de la caja. Se revisa acá, que
+            # es por donde pasan los dos, con el límite de una vez por minuto:
+            # en hora punta esto se llama muchas veces seguidas.
+            auditar_dinero(row[1], "cobro/anulación de ticket", local_id=row[2])
     else:
         conn.close()
 
@@ -4442,6 +4454,10 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
         conn.commit(); conn.close()
     except Exception:
         pass
+    # Las dos cuentas de Danny, justo acá: es el momento en que el papel se compara
+    # contra el efectivo. Si no cuadran, queda el renglón [ERROR DINERO] antes de
+    # que nadie firme nada.
+    auditar_dinero(cliente_id, "cierre de caja", local_id=local_id, forzar=True)
     # El aviso va DESPUÉS de guardar y en un hilo aparte: si Telegram no responde,
     # el cuadre ya quedó asentado y el cajero no se queda esperando.
     try:
@@ -4847,6 +4863,7 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
                                f"{formato_monto(monto)}"
                                + (f" · {medio_pago}" if medio_pago else "")
                                + (f" · {nota}" if nota else ""))
+        auditar_dinero(cliente_id, "cobro al cliente", forzar=True)
         return True
     except Exception:
         return False
@@ -5166,6 +5183,178 @@ def _balance_cliente(cliente_id):
         return round(generado - pagado, 2)
     except Exception:
         return 0.0
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# AUDITORIA DEL DINERO: las dos cuentas que TIENEN que cuadrar siempre
+# ══════════════════════════════════════════════════════════════════════════════
+# Danny lo pidio asi, con estas dos formulas:
+#
+#   1) pagado + lo que hay en caja = apostado - devuelto
+#   2) deuda del cliente = comision generada - cobros confirmados
+#
+# No calculan nada nuevo: vuelven a sumar, desde los tickets y los pagos crudos,
+# lo mismo que las pantallas muestran. Si las dos cifras no coinciden es que
+# alguien la esta calculando distinto en algun lado, y eso hay que verlo ANTES de
+# que salga en un papel. Se corre sola despues de cada movimiento de dinero
+# (cobrar un ticket, reembolsar, cerrar caja, registrar un pago) y deja un
+# renglon [ERROR DINERO] cuando no cuadra.
+
+TOLERANCIA_CUADRE = 0.5      # medio peso: el resto es ruido de coma flotante
+
+
+def _tickets_para_cuadre(cliente_id, local_id=None):
+    """Los tickets crudos del cliente (o de UN local suyo) en la forma que
+    entienden estado_ticket y movimiento_caja."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        if local_id:
+            filas = conn.execute(
+                "SELECT monto, total_apuesta, premio, anulado, cobrado, resultado "
+                "FROM tickets WHERE cliente_id=? AND local_id=?",
+                (cliente_id, local_id)).fetchall()
+        else:
+            filas = conn.execute(
+                "SELECT monto, total_apuesta, premio, anulado, cobrado, resultado "
+                "FROM tickets WHERE cliente_id=?", (cliente_id,)).fetchall()
+        conn.close()
+        return [dict(r) for r in filas]
+    except Exception:
+        return []
+
+
+def cuadre_caja(cliente_id, local_id=None):
+    """FORMULA 1 — pagado + en caja = apostado - devuelto.
+
+    Los cuatro numeros salen de resumen_historial, que es de donde tambien salen
+    el cierre impreso y la pantalla. Si esta cuenta falla, el papel y la caja no
+    van a coincidir.
+
+    El punto delicado es `devuelto`: un ticket reembolsado tiene que llevar en
+    `premio` exactamente lo que se le devolvio al jugador. Si alguien reembolsa
+    sin escribir esa cifra, la caja parece tener plata que ya no esta, y es esta
+    comprobacion la que lo canta.
+    """
+    tickets = _tickets_para_cuadre(cliente_id, local_id)
+    r = resumen_historial(filas_resumen(tickets, lambda t: (estado_ticket(t),)))
+    izquierda = r["pagado"] + r["en_caja"]
+    derecha = r["apostado"] - r["devuelto"]
+    return {
+        "apostado": r["apostado"], "pagado": r["pagado"],
+        "devuelto": r["devuelto"], "en_caja": r["en_caja"],
+        "izquierda": izquierda, "derecha": derecha,
+        "diferencia": izquierda - derecha,
+        "cuadra": abs(izquierda - derecha) <= TOLERANCIA_CUADRE,
+    }
+
+
+def cuadre_deuda(cliente_id):
+    """FORMULA 2 — deuda = comision generada - cobros confirmados.
+
+    Se recalcula por el camino largo (comision_generada y la suma cruda de la
+    tabla de pagos) y se compara contra lo que muestran las pantallas. Tambien
+    mira la columna vieja `clientes.deuda`, que solo se decrementa al pagar y no
+    se incrementa nunca: si alguien la leyera creyendo que es la deuda, mostraria
+    cualquier cosa.
+    """
+    generado = comision_generada(cliente_id)
+    cobrado = cobrado_cliente(cliente_id)
+    esperada = max(0.0, generado - cobrado)
+    mostrada = calcular_deuda_cliente(cliente_id)
+    guardada = None
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        fila = conn.execute("SELECT deuda FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        conn.close()
+        guardada = float(fila[0] or 0) if fila else None
+    except Exception:
+        pass
+    return {
+        "generado": generado, "cobrado": cobrado,
+        "esperada": esperada, "mostrada": mostrada,
+        "diferencia": mostrada - esperada,
+        "cuadra": abs(mostrada - esperada) <= TOLERANCIA_CUADRE,
+        "columna_vieja": guardada,
+    }
+
+
+_ultima_auditoria: dict = {}      # cliente_id -> epoch de la ultima revision
+_ultimo_aviso_descuadre: dict = {}   # cliente_id -> epoch del ultimo aviso al grupo
+SEGUNDOS_ENTRE_AUDITORIAS = 60
+
+
+def auditar_dinero(cliente_id, donde="", local_id=None, forzar=False):
+    """Corre las dos cuentas y deja constancia si alguna no cuadra.
+
+    Devuelve la lista de problemas (vacia = todo bien). No interrumpe nada: el
+    cajero no puede quedarse sin poder cobrar porque un numero viejo no cuadre.
+    Lo que hace es que el descuadre no pase inadvertido.
+
+    Las dos cuentas recorren TODOS los tickets del cliente, asi que en los flujos
+    que se repiten mucho (cobrar, reembolsar) se revisa como maximo una vez por
+    minuto. En los que pasan pocas veces al dia y son los que de verdad importan
+    —cerrar la caja y registrar un pago— se revisa siempre, con forzar=True.
+    """
+    if not cliente_id:
+        return []
+    if not forzar:
+        ahora = _time_mod.time()
+        if _ultima_auditoria.get(cliente_id, 0) > ahora - SEGUNDOS_ENTRE_AUDITORIAS:
+            return []
+        _ultima_auditoria[cliente_id] = ahora
+    else:
+        _ultima_auditoria[cliente_id] = _time_mod.time()
+    problemas = []
+    try:
+        c = cuadre_caja(cliente_id, local_id)
+        if not c["cuadra"]:
+            problemas.append(
+                "CAJA no cuadra por %.2f — pagado %.2f + en caja %.2f = %.2f, "
+                "pero apostado %.2f - devuelto %.2f = %.2f"
+                % (c["diferencia"], c["pagado"], c["en_caja"], c["izquierda"],
+                   c["apostado"], c["devuelto"], c["derecha"]))
+        d = cuadre_deuda(cliente_id)
+        if not d["cuadra"]:
+            problemas.append(
+                "DEUDA no cuadra por %.2f — generado %.2f - cobrado %.2f = %.2f, "
+                "pero se muestra %.2f"
+                % (d["diferencia"], d["generado"], d["cobrado"], d["esperada"],
+                   d["mostrada"]))
+    except Exception as e:
+        problemas.append("no se pudo auditar: %r" % (e,))
+    if not problemas:
+        return []
+
+    cabeza = ("cliente=%s%s%s"
+              % (cliente_id,
+                 " local=%s" % local_id if local_id else "",
+                 " (%s)" % donde if donde else ""))
+    for p in problemas:
+        print("[ERROR DINERO] %s :: %s" % (cabeza, p))
+    # El print se pierde: en el .exe no hay consola donde leerlo. Queda tambien en
+    # un archivo, que es lo que se mira cuando alguien dice "no me cuadra la caja".
+    try:
+        ruta = _ruta_datos("descuadres.log")
+        with open(ruta, "a", encoding="utf-8") as f:
+            for p in problemas:
+                f.write("%s  %s :: %s%s"
+                        % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), cabeza, p, chr(10)))
+        _ocultar_ruta(ruta)
+    except Exception:
+        pass
+    # Y al grupo TECNICO, una vez por hora como mucho: si la contabilidad quedo
+    # torcida, el mensaje se repetiria en cada cobro hasta enterrar el grupo.
+    try:
+        ahora = _time_mod.time()
+        if _ultimo_aviso_descuadre.get(cliente_id, 0) < ahora - 3600:
+            _ultimo_aviso_descuadre[cliente_id] = ahora
+            notificar_evento_async(
+                "descuadre_dinero",
+                "⚠ LAS CUENTAS NO CUADRAN en %s" % _nombre_negocio(cliente_id),
+                cliente_id, chr(10).join(problemas))
+    except Exception:
+        pass
+    return problemas
 
 
 def calcular_deuda_cliente(cliente_id):
@@ -8460,6 +8649,10 @@ RUTEO_NOTIFICACIONES = {
     # eliminar un ticket y se quedaba sin saber en que quedo.
     "pago_confirmado":     ("dueno",),
     "solicitud_resuelta":  ("dueno",),
+    # Las cuentas que no cuadran van al grupo TECNICO, no al dueño: es un fallo
+    # del programa, no algo que el pueda arreglar desde su local. Ademas puede
+    # llevar cifras de otro cliente en el mismo renglon.
+    "descuadre_dinero":    ("acciones",),
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
     # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente

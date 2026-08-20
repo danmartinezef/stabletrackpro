@@ -182,6 +182,71 @@ def cuadre():
             pass
 
 
+def auditoria():
+    """Las dos formulas que pidio Danny, con datos DE MENTIRA metidos a proposito.
+
+    No basta con correrlas sobre la base real y ver que dan OK: si la
+    comprobacion estuviera rota, tambien daria OK. Aca se rompe la contabilidad
+    a mano y se exige que la cante.
+    """
+    print("\n4) AUDITORIA — las dos cuentas que siempre deben cuadrar")
+    import sqlite3
+    import StableTrackPro as core
+
+    real = core.DB_PATH
+    if not os.path.exists(real):
+        print("   %saviso%s  no hay base de datos; se salta esta parte." % (AMAR, FIN))
+        return
+    tmp = os.path.join(tempfile.gettempdir(), "stabletrack_auditoria.db")
+    shutil.copy(real, tmp)
+    core.DB_PATH = tmp
+    try:
+        clientes = [c for c in core.listar_clientes()
+                    if core.cuadre_caja(c["id"])["apostado"] > 0]
+        if not clientes:
+            print("   %saviso%s  ningun cliente con tickets; se salta." % (AMAR, FIN))
+            return
+        cid = clientes[0]["id"]
+
+        # a) Sobre los datos de verdad, TODOS tienen que cuadrar.
+        malos = [c["id"] for c in core.listar_clientes()
+                 if not core.cuadre_caja(c["id"])["cuadra"]
+                 or not core.cuadre_deuda(c["id"])["cuadra"]]
+        _ok(not malos, "en los datos reales, caja y deuda cuadran en todos",
+            "no cuadran los clientes %s" % malos)
+
+        # b) Un reembolso al que no se le apunto cuanto se devolvio. La caja
+        #    parece tener plata que ya salio: tiene que saltar.
+        con = sqlite3.connect(tmp)
+        con.execute("INSERT INTO tickets (codigo, pin, fecha, hipodromo, carrera_id, "
+                    "carrera_nombre, tipo, caballos, monto, premio, anulado, cobrado, "
+                    "resultado, total_apuesta, cliente_id) "
+                    "VALUES ('VRF0','0000',datetime('now'),'X',1,'C','GANADOR','[]',"
+                    "77777,0,0,1,'reembolso',77777,?)", (cid,))
+        con.commit()
+        _ok(not core.cuadre_caja(cid)["cuadra"],
+            "caza un reembolso sin el monto devuelto")
+        con.execute("DELETE FROM tickets WHERE codigo='VRF0'"); con.commit()
+        con.close()
+        _ok(core.cuadre_caja(cid)["cuadra"], "y vuelve a cuadrar al quitarlo")
+
+        # c) Una pantalla que saca la deuda por su cuenta y se come los pagos.
+        original = core.calcular_deuda_cliente
+        try:
+            core.calcular_deuda_cliente = lambda c: core.comision_generada(c) + 1
+            _ok(not core.cuadre_deuda(cid)["cuadra"],
+                "caza una deuda calculada por fuera (aunque falle por 1 peso)")
+        finally:
+            core.calcular_deuda_cliente = original
+        _ok(core.cuadre_deuda(cid)["cuadra"], "y vuelve a cuadrar al restaurarla")
+    finally:
+        core.DB_PATH = real
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
 def _ok(cond, texto, extra=""):
     print("   %s  %s%s" % (("%sOK   %s" % (VERDE, FIN)) if cond else ("%sFALLA%s" % (ROJO, FIN)),
                            texto, ("  -> " + extra) if extra and not cond else ""))
@@ -326,6 +391,11 @@ def main():
     except Exception as e:
         print("   %sFALLA%s  la verificación reventó: %r" % (ROJO, FIN, e))
         fallos.append("excepcion")
+    try:
+        auditoria()
+    except Exception as e:
+        print("   %sFALLA%s  la auditoría reventó: %r" % (ROJO, FIN, e))
+        fallos.append("auditoria")
     print("\n" + "=" * 66)
     if fallos:
         print("  %sHAY %d PROBLEMA(S).%s No entregues así: alguna pantalla está"
