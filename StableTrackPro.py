@@ -5091,13 +5091,20 @@ def comision_de_tickets(cliente_id, tickets, pct_cliente=None) -> float:
             pct_cliente = (c or {}).get("porcentaje", 0) or 0
         except Exception:
             pct_cliente = 0
-    cache = {}
-    total = 0.0
+    # Se SUMA POR LOCAL y se multiplica UNA vez, igual que comision_generada.
+    # Multiplicando ticket a ticket el error de coma flotante se acumula: con los
+    # datos del 20 ago 2026 esta funcion daba 61707.47 y comision_generada
+    # 61707.46. Un centimo, pero son la misma deuda vista desde el telefono y
+    # desde la computadora, y tienen que dar el MISMO numero.
+    montos = {}
     for t in (tickets or []):
-        lid = t.get("local_id") if isinstance(t, dict) else None
-        if lid not in cache:
-            cache[lid] = pct_de_local(cliente_id, lid, pct_cliente)
-        total += float((t.get("monto") if isinstance(t, dict) else 0) or 0) * cache[lid] / 100.0
+        if not isinstance(t, dict):
+            continue
+        lid = t.get("local_id")
+        montos[lid] = montos.get(lid, 0.0) + float(t.get("monto") or 0)
+    total = 0.0
+    for lid, monto in montos.items():
+        total += monto * pct_de_local(cliente_id, lid, pct_cliente) / 100.0
     return round(total, 2)
 
 
@@ -18059,6 +18066,27 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                  justify="left", anchor="w").pack(fill="x")
 
+
+        # ── Mis locales ───────────────────────────────────────────────────────
+        # Danny: "TODO MENOS LA PARTE QUE DICE 'MIS LOCALES', ESA PARTE LA PASAMOS
+        # A LA OPCION 'MI CUENTA' DEL PERFIL DE DUEÑO". Estaba en Configuración,
+        # que ahora es la pantalla de UN local — dos cosas distintas.
+        cml = self._card(colR, "🏪 Mis locales", fill="x", pady=(10, 0))
+        try:
+            _n_loc = len(listar_locales(self.cliente_id))
+        except Exception:
+            _n_loc = 0
+        tk.Label(cml, text="Tienes %d local(es). Nombre, encargado, dirección y contacto "
+                 "de cada uno." % _n_loc,
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300, anchor="w").pack(fill="x", pady=(0, 6))
+        RoundedButton(cml, text="🏢  Abrir mis locales", bg=COLOR_AZUL, fg="white",
+                      font=self.f_normal_bold, pady=7, cursor="hand2",
+                      command=self._ventana_locales).pack(fill="x")
+        tk.Label(cml, text="Los ajustes de cada local (límites, días para cobrar, mínimo de "
+                 "caballos y sus avisos) están en Configuración, eligiendo el local arriba.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300, anchor="w").pack(fill="x", pady=(6, 0))
         # ── Tu Telegram: el chat que recibe TODOS tus locales juntos ──────────
         # Va aca, en Mi Cuenta, y no en Configuracion: la de alla es de UN local.
         # Este es el tuyo. El boton de avisos va junto a la conexion a proposito:
@@ -18563,14 +18591,48 @@ class DueñoApp:
     # ── Configuración del negocio (comisiones, límites, pools) ────────────────
     def _vista_negocio(self):
         T = self.T
-        self.lbl_titulo_vista.configure(text="Configuración")
-        self.lbl_sub_vista.configure(text="Incentivo, límites y ajustes del negocio")
+        # ESTA PANTALLA ES DE UN LOCAL, NO DEL NEGOCIO ENTERO. Decia "Ajustes de
+        # este local" pero se entraba con local_seleccionado = None, y entonces
+        # loc_get/loc_set caen al valor del CLIENTE: se editaba el global igual
+        # que antes. Danny: "Configuracion sigue siendo para todo el perfil".
+        # Ahora se entra siempre con un local puesto, y arriba se ve cual es y se
+        # puede cambiar.
+        _locales = listar_locales(self.cliente_id)
+        if not self.local_seleccionado and _locales:
+            self.local_seleccionado = _locales[0]["id"]
+        _nombre_actual = next((l.get("nombre", "") for l in _locales
+                               if l.get("id") == self.local_seleccionado), "")
+        self.lbl_titulo_vista.configure(text="Configuración del local")
+        self.lbl_sub_vista.configure(
+            text=("Ajustes de «%s» — cada local tiene los suyos" % _nombre_actual)
+            if _nombre_actual else "Todavía no tienes locales")
 
         # UN SOLO botón de guardar para toda la página. Antes cada tarjeta tenía el
         # suyo: había que pulsar cinco veces, era fácil perder los cambios de una
         # tarjeta al guardar otra, y al crecer una tarjeta su botón dejaba de caber.
         # Va con side="bottom" para que quede siempre visible por más que crezcan
         # las tarjetas de arriba.
+        # Selector del local que se esta configurando. Con un solo local no se
+        # pinta: seria una barra que no hace nada.
+        if len(_locales) > 1:
+            barra_loc = tk.Frame(self._cont, bg=T["panel"]); barra_loc.pack(fill="x", pady=(0, 8))
+            tk.Label(barra_loc, text="Configurando:", bg=T["panel"], fg=T["texto_sec"],
+                     font=self.f_pequena).pack(side="left", padx=(10, 6), pady=6)
+            for _l in _locales:
+                _es = (_l.get("id") == self.local_seleccionado)
+                RoundedButton(barra_loc, text=_l.get("nombre") or "Local",
+                              bg=(COLOR_AZUL if _es else T["suave"]),
+                              fg=("white" if _es else T["texto"]), app_bg=T["panel"],
+                              font=(self.f_normal_bold if _es else self.f_pequena),
+                              padx=12, pady=4, cursor="hand2",
+                              command=lambda x=_l.get("id"): self._ir_a("negocio", x)
+                              ).pack(side="left", padx=3, pady=5)
+        elif _locales:
+            tk.Label(self._cont, text="Estos ajustes son de «%s». Otros locales tendrian "
+                     "los suyos." % (_nombre_actual or "tu local"),
+                     bg=T["app"], fg="#93C5FD", font=self.f_pequena,
+                     anchor="w").pack(fill="x", pady=(0, 8))
+
         pie = tk.Frame(self._cont, bg=T["app"]); pie.pack(side="bottom", fill="x", pady=(10, 0))
         RoundedButton(pie, text="💾  GUARDAR TODA LA CONFIGURACIÓN", bg=COLOR_VERDE, fg="white",
                       relief="flat", bd=0, font=self.f_normal_bold, pady=10, cursor="hand2",
@@ -18614,16 +18676,8 @@ class DueñoApp:
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
         # (Los topes de pool viven en «Hipódromos», no aquí — se sacaron de Configuración.)
-        # "Mis locales" es una TARJETA como todas las demás: antes era un botón azul
-        # suelto entre tarjetas y rompía la consistencia visual de la página.
-        cloc = self._card(colL, "Mis locales", fill="x")
-        tk.Label(cloc, text="Nombre, encargado, dirección y contacto de cada local. "
-                 "Se abre en una ventana aparte porque cada local tiene su propia ficha.",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=300).pack(anchor="w", pady=(0, 6))
-        RoundedButton(cloc, text="🏢  Abrir mis locales", bg=COLOR_AZUL, fg="white", relief="flat",
-                  bd=0, font=self.f_normal_bold, pady=7, cursor="hand2",
-                  command=self._ventana_locales).pack(fill="x")
+        # "Mis locales" ya NO vive aquí: Danny lo pidió en MI CUENTA. Esta
+        # pantalla configura UN local; la lista de locales es otra cosa.
 
         # ── Ajustes DE ESTE LOCAL ─────────────────────────────────────────────
         _cfgs = _cargar_config()
@@ -18651,56 +18705,10 @@ class DueñoApp:
             tk.Label(cs, text=ayuda, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
                      justify="left", wraplength=300).pack(anchor="w", pady=(0, 2))
 
-        # ── Impresora DE ESTE EQUIPO ──────────────────────────────────────────
-        # Va en su propia tarjeta y no junto al resto a propósito: todo lo demás en
-        # esta pantalla es del NEGOCIO (lo comparten todas las cajas), pero la
-        # impresora es de la MÁQUINA — cada caja tiene la suya enchufada. Se elige
-        # de una lista real en vez de escribir el nombre a mano.
-        # El título va SIN emoji: es el único de esta pantalla que no lo necesita
-        # y un glifo que la máquina no tenga deja el encabezado en blanco.
-        ci_imp = self._card(colL, "Impresora de este equipo", fill="x")
-        try:
-            _impresoras = listar_impresoras_windows()
-        except Exception:
-            _impresoras = []
-        try:
-            _detectada = resolver_impresora()
-        except Exception:
-            _detectada = None
-        self._sys_impresora = tk.StringVar(value=str(_cfgs.get("impresora_nombre", "") or ""))
-
-        # La explicación se muestra SIEMPRE, haya impresoras o no. Antes vivía solo
-        # dentro de la rama "hay impresoras": si la consulta a Windows fallaba, la
-        # tarjeta quedaba sin una sola línea y parecía un recuadro vacío.
-        tk.Label(ci_imp, text="Cada caja imprime con la impresora enchufada a SU computadora, "
-                 "así que esto se configura equipo por equipo (no se comparte con tus locales).",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
-                 justify="left", wraplength=300).pack(anchor="w", pady=(0, 6))
-
-        if _impresoras:
-            fila_i = tk.Frame(ci_imp, bg=T["panel"]); fila_i.pack(fill="x", pady=2)
-            from tkinter import ttk as _ttk
-            _ttk.Combobox(fila_i, textvariable=self._sys_impresora,
-                          values=["(elegir automáticamente)"] + _impresoras,
-                          state="readonly", font=self.f_pequena, width=34
-                          ).pack(side="left", fill="x", expand=True)
-            tk.Label(ci_imp,
-                     text=(f"Ahora se está usando: {_detectada}" if _detectada
-                           else "No se encontró ninguna impresora de tickets. El ticket saldrá en PDF."),
-                     bg=T["panel"], fg=(COLOR_VERDE if _detectada else COLOR_AMBAR),
-                     font=self.f_mini, justify="left", wraplength=300).pack(anchor="w", pady=(6, 0))
-            tk.Label(ci_imp, text="En automático el programa elige sola una impresora de tickets "
-                     "entre las instaladas en esta computadora.",
-                     bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
-                     justify="left", wraplength=300).pack(anchor="w", pady=(2, 0))
-            RoundedButton(ci_imp, text="Imprimir una prueba", bg=T["suave"], fg=T["texto"],
-                          font=self.f_pequena, pady=6, cursor="hand2",
-                          command=self._probar_impresora).pack(fill="x", pady=(8, 0))
-        else:
-            tk.Label(ci_imp, text="Windows no está reportando impresoras instaladas en este equipo. "
-                     "El ticket se intentará por USB directo y, si tampoco, saldrá en PDF.",
-                     bg=T["panel"], fg=COLOR_AMBAR, font=self.f_mini,
-                     justify="left", wraplength=300).pack(anchor="w", pady=(2, 0))
+        # LA IMPRESORA NO SE ELIGE AQUÍ. Es de la MÁQUINA, no del negocio, y
+        # Danny lo dijo claro: no hay forma de garantizar que el dueño abra su
+        # cuenta en la computadora de la caja antes de que el cajero necesite
+        # imprimir. La elige el CAJERO, con el botón de su propia barra.
 
         # ── Límites de apuesta por ticket (mínimo y máximo) ──
         # Estos ajustes son DEL LOCAL SELECCIONADO, no del negocio entero. Sin
@@ -22169,53 +22177,17 @@ class DueñoApp:
             loc_set(self.cliente_id, self.local_seleccionado, "horas_cobro", _horas)
         else:
             cfg["horas_cobro"] = _horas
-        # "(elegir automáticamente)" se guarda como vacío: así resolver_impresora()
-        # vuelve al auto-descubrimiento en vez de buscar una impresora con ese nombre.
-        elegida = (self._sys_impresora.get() or "").strip()
-        cfg["impresora_nombre"] = "" if elegida.startswith("(") else elegida
+        # La impresora ya NO se guarda desde aquí: la elige el cajero en su barra,
+        # porque es de la máquina y no del negocio.
         _guardar_config(cfg)
         self.config_app = cfg
         self._notificar_accion("Ajustes del local actualizados",
-                               f"cobro {_horas / 24:g} día(s) "
-                               f"· impresora '{cfg['impresora_nombre'] or 'automática'}'")
+                               "cobro %g día(s)" % (_horas / 24))
         return None
 
-    def _probar_impresora(self):
-        """Imprime un ticket de prueba con la impresora elegida AHORA (sin tener que
-        guardar antes ni emitir un ticket real para saber si quedó bien)."""
-        from tkinter import messagebox
-        cfg = _cargar_config()
-        previo = cfg.get("impresora_nombre", "")
-        elegida = (self._sys_impresora.get() or "").strip()
-        cfg["impresora_nombre"] = "" if elegida.startswith("(") else elegida
-        _guardar_config(cfg)
-        destino = resolver_impresora()
-        if not destino:
-            _guardar_config({**cfg, "impresora_nombre": previo})
-            messagebox.showwarning("Impresora",
-                "No se encontró una impresora utilizable en este equipo.\n\n"
-                "Revisa que esté encendida y instalada en Windows → Impresoras y escáneres.",
-                parent=self.root)
-            return
-        prueba = ("[SEDE]PRUEBA DE IMPRESION\n"
-                  "[SEP]--------------------------------\n"
-                  f"Equipo: {_nombre_equipo()}\n"
-                  f"Impresora: {destino[:28]}\n"
-                  f"Fecha: {datetime.now():%d/%m/%Y %H:%M}\n"
-                  "[SEP]--------------------------------\n"
-                  "[B]Si lees esto, quedo bien.\n")
-        if imprimir_win32(prueba):
-            messagebox.showinfo("Impresora",
-                f"Se envió una prueba a:\n\n{destino}\n\n"
-                "Si no salió papel, elige otra de la lista y vuelve a probar.",
-                parent=self.root)
-        else:
-            # No se revierte la elección: puede ser que la impresora esté apagada y
-            # el usuario quiera dejarla configurada igual.
-            messagebox.showwarning("Impresora",
-                f"No se pudo imprimir en:\n\n{destino}\n\n"
-                "Revisa que esté encendida y con papel. La elección quedó guardada.",
-                parent=self.root)
+    # _probar_impresora se borro: era el boton "Imprimir una prueba" de la
+    # tarjeta de impresora del Dueño, que se fue al cajero. El cajero tiene su
+    # propia prueba dentro de _elegir_impresora.
 
     def _cerrar_sesion(self):
         from tkinter import messagebox
