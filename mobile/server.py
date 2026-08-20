@@ -198,6 +198,24 @@ def solo_admin(u: dict = Depends(usuario_actual)) -> dict:
     return u
 
 
+def solo_staff(u: dict = Depends(usuario_actual)) -> dict:
+    """Superadmin o Admin. Para lo que los dos pueden hacer igual, como el cierre
+    de carreras de respaldo: no tiene sentido escribir el mismo endpoint dos
+    veces cambiando solo quien entra."""
+    if u.get("rol") not in ("superadmin", "admin"):
+        raise HTTPException(403, "Esta sección es solo para el Superadmin o un Admin.")
+    return u
+
+
+def _verificar_clave_staff(u: dict, password: str) -> bool:
+    """La clave del que esta usando el panel: la del superadmin o la del Admin."""
+    if not password:
+        return False
+    if u.get("rol") == "superadmin":
+        return bool(core._verificar_password_superadmin(password))
+    return bool(core._verificar_password_vendedor_id(u.get("id") or u.get("sub"), password))
+
+
 @app.get("/api/config/dias")
 def config_dias():
     """Los días de la semana, en el mismo orden y con los mismos números que usa la
@@ -919,6 +937,47 @@ class CarreraAccionIn(BaseModel):
     hipodromo_nombre: str = ""
     local_id: Optional[int] = None
     password: str
+
+
+# ── Cierre de RESPALDO: Admin y Superadmin ───────────────────────────────────
+# Danny (20 ago 2026): "en Admin y Superadmin debe existir la opcion tambien de
+# suspender o cerrar una carrera manualmente, esto es solo para tenerlo de
+# respaldo por si alguna razon el programa llegara a fallar".
+#
+# El alcance es GLOBAL, y esa es LA diferencia con el del Dueño: el Dueño cierra
+# para SUS locales porque puede ser una decision comercial suya; aca se cierra
+# porque la carrera realmente no corrio, y eso vale para todo el mundo.
+@app.get("/api/staff/carreras_cerrables")
+def staff_carreras_cerrables(u: dict = Depends(solo_staff)):
+    return core.carreras_cerrables_hoy(sigue_abierta=_carrera_sigue_abierta)
+
+
+class CarreraStaffIn(BaseModel):
+    db_id: int
+    numero: int
+    hipodromo_nombre: str = ""
+    suspender: bool = False
+    password: str
+
+
+@app.post("/api/staff/carrera")
+def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
+    if not _verificar_clave_staff(u, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    carrera = {"db_carrera_id": datos.db_id, "numero": datos.numero}
+    if datos.suspender:
+        core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, None)
+        que, hecho = "SUSPENDIDA", "suspendida"
+    else:
+        core._cerrar_carrera_manual_local(carrera, None)
+        que, hecho = "CERRADA", "cerrada"
+    quien = "un Admin" if u.get("rol") == "admin" else "el Superadmin"
+    core.notificar_evento_async(
+        "carrera_suspendida" if datos.suspender else "accion_dueno",
+        "\U0001F3C1 Carrera %s a mano: %s #%s" % (que, datos.hipodromo_nombre, datos.numero),
+        None, "Lo hizo %s desde el telefono, para todos los clientes." % quien)
+    return {"ok": True, "mensaje": "%s #%s: %s para todos los clientes."
+                                   % (datos.hipodromo_nombre, datos.numero, hecho)}
 
 
 @app.post("/api/dueno/cerrar_carrera")

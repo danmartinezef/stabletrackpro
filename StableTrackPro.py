@@ -5051,11 +5051,27 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
               f"SA_despues={formato_monto(deuda_sa_despues)} | "
               f"TOTAL_antes={formato_monto(deuda_total_antes)} "
               f"TOTAL_despues={formato_monto(deuda_total_despues)}")
+        # En cristiano: quien pago, cuanto, como, y como queda la cuenta. Antes
+        # decia "Pago Grupo Majestic / $10.000 - Efectivo - [reportado por el
+        # dueño]", que no dice lo unico que uno quiere saber al leerlo: si con eso
+        # quedo al dia o le sigue debiendo.
+        _resto = calcular_deuda_cliente(cliente_id)
+        _detalle = "Recibido: %s%s" % (formato_monto(monto),
+                                       (" en %s" % medio_pago) if medio_pago else "")
+        _nom_loc = ""
+        if local_id:
+            _nom_loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
+                             if l.get("id") == local_id), "")
+        if _nom_loc:
+            _detalle += chr(10) + "Local: %s" % _nom_loc
+        _detalle += chr(10) + ("Le queda por pagar: %s" % formato_monto(_resto)
+                               if _resto > 0 else "Queda AL DÍA, sin deuda.")
+        if nota:
+            _detalle += chr(10) + nota
         notificar_evento_async("pago_registrado",
-                               f"💵 Pagó {_nombre_negocio(cliente_id)}", cliente_id,
-                               f"{formato_monto(monto)}"
-                               + (f" · {medio_pago}" if medio_pago else "")
-                               + (f" · {nota}" if nota else ""))
+                               "💵 %s pagó %s" % (_nombre_negocio(cliente_id),
+                                                          formato_monto(monto)),
+                               cliente_id, _detalle)
         auditar_dinero(cliente_id, "cobro al cliente", forzar=True)
         return True
     except Exception:
@@ -5621,18 +5637,27 @@ def auditar_dinero(cliente_id, donde="", local_id=None, forzar=False):
     try:
         c = cuadre_caja(cliente_id, local_id)
         if not c["cuadra"]:
+            # En plata y en cristiano. Antes salia "CAJA no cuadra por 13809.05 —
+            # pagado 54600.00 + en caja...": numeros pelados sin separador ni
+            # moneda, ilegibles en un telefono.
             problemas.append(
-                "CAJA no cuadra por %.2f — pagado %.2f + en caja %.2f = %.2f, "
-                "pero apostado %.2f - devuelto %.2f = %.2f"
-                % (c["diferencia"], c["pagado"], c["en_caja"], c["izquierda"],
-                   c["apostado"], c["devuelto"], c["derecha"]))
+                "La CAJA no cuadra: faltan %s."
+                % formato_monto(abs(c["diferencia"])) + chr(10) +
+                "   Se apostó %s y se devolvió %s, o sea que debería haber %s."
+                % (formato_monto(c["apostado"]), formato_monto(c["devuelto"]),
+                   formato_monto(c["derecha"])) + chr(10) +
+                "   Pero entre lo pagado (%s) y lo que hay en caja (%s) sale %s."
+                % (formato_monto(c["pagado"]), formato_monto(c["en_caja"]),
+                   formato_monto(c["izquierda"])))
         d = cuadre_deuda(cliente_id)
         if not d["cuadra"]:
             problemas.append(
-                "DEUDA no cuadra por %.2f — sumando local por local da %.2f, "
-                "pero se muestra %.2f (generado %.2f, cobrado %.2f)"
-                % (d["diferencia"], d["esperada"], d["mostrada"],
-                   d["generado"], d["cobrado"]))
+                "La DEUDA no cuadra: se diferencia en %s."
+                % formato_monto(abs(d["diferencia"])) + chr(10) +
+                "   Sumando local por local da %s, pero en pantalla sale %s."
+                % (formato_monto(d["esperada"]), formato_monto(d["mostrada"])) + chr(10) +
+                "   (ha generado %s de comisión y ha pagado %s)"
+                % (formato_monto(d["generado"]), formato_monto(d["cobrado"])))
     except Exception as e:
         problemas.append("no se pudo auditar: %r" % (e,))
     if not problemas:
@@ -5663,8 +5688,11 @@ def auditar_dinero(cliente_id, donde="", local_id=None, forzar=False):
             _ultimo_aviso_descuadre[cliente_id] = ahora
             notificar_evento_async(
                 "descuadre_dinero",
-                "⚠ LAS CUENTAS NO CUADRAN en %s" % _nombre_negocio(cliente_id),
-                cliente_id, chr(10).join(problemas))
+                "⚠ Revisar las cuentas de %s" % _nombre_negocio(cliente_id),
+                cliente_id,
+                chr(10).join(problemas) + chr(10) +
+                "Es un fallo del programa, no algo que el cliente pueda arreglar. "
+                "Queda anotado en descuadres.log.")
     except Exception:
         pass
     return problemas
@@ -9168,7 +9196,15 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     RUTEO_NOTIFICACIONES y manda solo a esos destinos."""
     destinos = RUTEO_NOTIFICACIONES.get(evento, ("avisos",))
     cuerpo = texto if not detalle else f"{texto}" + chr(10) + f"{detalle}"
-    etiqueta = (f"{_nombre_negocio(cliente_id)} (cliente {cliente_id})" + chr(10)) if cliente_id else ""
+    # La cabecera dice DE QUIEN es el aviso, y solo si hace falta.
+    #
+    # Antes ponia siempre "Grupo Majestic (cliente 1)" delante de un texto que ya
+    # decia "Pago Grupo Majestic": el nombre salia dos veces y encima con el id
+    # interno, que a una persona no le dice nada. Danny lo vio en su telefono el
+    # 20 ago 2026: "no se entienden mucho, las notificaciones tienen que estar
+    # mejor escritas".
+    _neg = _nombre_negocio(cliente_id) if cliente_id else ""
+    etiqueta = ("%s:%s" % (_neg, chr(10))) if (_neg and _neg.lower() not in cuerpo.lower()) else ""
 
     if "dueno" in destinos and cliente_id:
         # SIN respaldo al chat del equipo: la operación del cliente es del cliente.
@@ -9184,12 +9220,12 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
                 for _l in listar_locales(cliente_id):
                     _cl = chat_local(cliente_id, _l.get("id"))
                     if _cl:
-                        _tg_enviar(_cl, "🔔 " + cuerpo)
+                        _tg_enviar(_cl, cuerpo)
             except Exception:
                 pass
         chat = neg_get(cliente_id, "alertas_tg_chat_id", None)
         if chat:
-            _tg_enviar(chat, "🔔 " + cuerpo)
+            _tg_enviar(chat, cuerpo)
 
     if "encargado" in destinos and cliente_id:
         # Respeta lo que el encargado eligió en su Configuración. Antes solo el
@@ -9206,15 +9242,15 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
         if _tipo_e != "superadmin":
             _sup = _chat_acciones()
             if _sup and _sup != chat_e and not _superadmin_silencio(evento):
-                _tg_enviar(_sup, "👁 " + etiqueta + cuerpo)
+                _tg_enviar(_sup, "👁 Copia (supervisión)" + chr(10) + etiqueta + cuerpo)
         if chat_e:
-            _tg_enviar(chat_e, "🤝 " + etiqueta + cuerpo)
+            _tg_enviar(chat_e, etiqueta + cuerpo)
 
     if "acciones" in destinos:
-        _tg_enviar(_chat_acciones(), "📌 " + etiqueta + cuerpo)
+        _tg_enviar(_chat_acciones(), etiqueta + cuerpo)
 
     if "avisos" in destinos:
-        _tg_enviar(_chat_avisos(), "📡 " + etiqueta + cuerpo)
+        _tg_enviar(_chat_avisos(), etiqueta + cuerpo)
 
     if "admins" in destinos:
         # HOY NINGÚN EVENTO USA ESTE DESTINO. Lo técnico va solo al grupo TÉCNICO,
@@ -9224,7 +9260,7 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
         for _a in listar_admins():
             _ch = vendedor_tg_chat(_a.get("id"))
             if _ch and not _admin_silencio(_a.get("id"), evento):
-                _tg_enviar(_ch, "📡 " + etiqueta + cuerpo)
+                _tg_enviar(_ch, etiqueta + cuerpo)
 
 
 def notificar_evento_async(evento, texto, cliente_id=None, detalle=""):
