@@ -298,6 +298,11 @@ def _cargar_config():
     # Plazo máximo (en HORAS) que tiene el apostador para cobrar un ticket ganador.
     # Por defecto 24 horas desde la emisión. Pasado ese plazo el ticket vence.
     cfg.setdefault("horas_cobro", 24)
+    # La impresora ELEGIDA de este equipo. Nunca None: si vale None el desplegable
+    # del cajero abre en "automatico" y parece que el programa la olvido, cuando en
+    # realidad nunca se guardo ninguna. Vacia = auto-descubrimiento.
+    if cfg.get("impresora_nombre") is None:
+        cfg["impresora_nombre"] = ""
     # Minutos que espera el cierre POR RELOJ cuando NO hay internet (sin fuentes en
     # vivo). Con internet se mantienen los 20 min habituales. Configurable 1–30.
     # Cajeros: dict {login: {nombre, password, activo}}
@@ -10351,6 +10356,122 @@ def _cargar_cierres_locales() -> set:
     return _cierres_locales_cache["claves"]
 
 
+def _abierta_por_reloj_y_archivos(codigo, nombre, numero, db_id, hora_utc_str) -> bool:
+    """¿Esa carrera sigue aceptando apuestas? Sin mirar la memoria viva.
+
+    Se apoya en lo que esta ESCRITO y comparten los procesos: el cierre manual,
+    la suspension (Stake "Abandoned" o a mano) y, como respaldo, el reloj — 25
+    minutos despues de su hora se da por corrida. Es el mismo criterio que usa
+    el servidor movil; aca sirve para que el panel del Superadmin, que no carga
+    HIPODROMOS, pueda listar lo mismo.
+    """
+    try:
+        if ("db:%s" % db_id) in _cargar_cierres_manuales():
+            return False
+        if _carrera_suspendida(codigo, numero):
+            return False
+        if hora_utc_str:
+            from datetime import timezone as _tz
+            hu = datetime.fromisoformat(str(hora_utc_str).replace("Z", "+00:00"))
+            if hu.tzinfo is None:
+                hu = hu.replace(tzinfo=_tz.utc)
+            if datetime.now(_tz.utc) >= hu + timedelta(minutes=25):
+                return False
+    except Exception:
+        pass
+    return True
+
+
+def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
+    """Las carreras de HOY sobre las que todavia tiene sentido actuar a mano.
+
+    PUNTO UNICO. Lo usan el telefono y el escritorio, y los tres perfiles: el
+    Dueño para sus locales, y el Admin y el Superadmin como respaldo global
+    (Danny, 20 ago 2026: "en Admin y Superadmin debe existir la opcion tambien
+    de suspender o cerrar una carrera manualmente... solo para tenerlo de
+    respaldo por si alguna razon el programa llegara a fallar").
+
+    Devuelve una lista de pistas, cada una con sus carreras, y en este orden:
+      · primero las pistas que TIENEN carreras abiertas, por la hora de la
+        proxima; despues las que ya no, tambien por hora.
+      · la hora va en LA HORA DE QUIEN MIRA, no en la del hipodromo: cada pista
+        esta en su huso y mezclarlas hacia que la lista pareciera desordenada.
+      · una carrera que ya corrio solo sale si NO se resolvio y corrio hace menos
+        de `horas_gracia`. Va marcada con ya_corrio=True. Es el caso para el que
+        existe esto: la que suspendieron DESPUES de correr.
+
+    `sigue_abierta(codigo, nombre, numero, db_id, hora_utc)` decide si una
+    carrera acepta apuestas. Se puede pasar desde afuera (el servidor movil tiene
+    el suyo); si no se pasa, se usa el criterio de abajo, que solo mira ARCHIVOS
+    COMPARTIDOS y el reloj — sin depender de HIPODROMOS, la lista viva en memoria
+    que solo existe dentro del proceso del escritorio. El panel del Superadmin la
+    necesita asi: el no tiene esa lista cargada.
+    """
+    if sigue_abierta is None:
+        sigue_abierta = _abierta_por_reloj_y_archivos
+    from datetime import timezone as _tz
+    ahora_utc = datetime.now(_tz.utc)
+    hoy_local = datetime.now().strftime("%Y-%m-%d")
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            "SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc, "
+            "       (SELECT COUNT(*) FROM pagos_carrera pc WHERE pc.id_carrera = c.id) AS resuelta "
+            "FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo "
+            "WHERE c.fecha = ? ORDER BY c.hora_utc, c.numero", (hoy_local,)).fetchall()
+        conn.close()
+    except Exception:
+        return []
+
+    por_hip = {}
+    for f in filas:
+        if permitidos is not None and f["codigo"] not in permitidos:
+            continue
+        abierta = True
+        if sigue_abierta is not None:
+            try:
+                abierta = bool(sigue_abierta(f["codigo"], f["nombre"], f["numero"],
+                                             f["id"], f["hora_utc"]))
+            except Exception:
+                abierta = True
+        if not abierta and f["resuelta"]:
+            continue
+        try:
+            hu = datetime.fromisoformat((f["hora_utc"] or "").replace("Z", "+00:00"))
+            if hu.tzinfo is None:
+                hu = hu.replace(tzinfo=_tz.utc)
+            orden = hu.timestamp()
+        except Exception:
+            hu, orden = None, float("inf")
+        if not abierta:
+            if hu is None or (ahora_utc - hu).total_seconds() > horas_gracia * 3600:
+                continue
+        hora_txt = f["hora"] or ""
+        if hu is not None:
+            try:
+                hora_txt = hu.astimezone().strftime("%I:%M %p").lstrip("0")
+            except Exception:
+                pass
+        d = por_hip.setdefault(f["codigo"], {"codigo": f["codigo"], "nombre": f["nombre"],
+                                             "carreras": []})
+        d["carreras"].append({"db_id": f["id"], "numero": f["numero"], "hora": hora_txt,
+                              "ya_corrio": bool(not abierta), "_orden": orden})
+
+    salida = []
+    for d in por_hip.values():
+        abiertas = [c["_orden"] for c in d["carreras"] if not c["ya_corrio"]]
+        d["_viva"] = bool(abiertas)
+        d["_orden"] = min(abiertas) if abiertas else min(
+            (c["_orden"] for c in d["carreras"]), default=float("inf"))
+        salida.append(d)
+    salida.sort(key=lambda h: (0 if h["_viva"] else 1, h["_orden"], h["nombre"]))
+    for h in salida:
+        h.pop("_orden", None); h.pop("_viva", None)
+        for c in h["carreras"]:
+            c.pop("_orden", None)
+    return salida
+
+
 def _cerrar_carrera_manual_local(carrera, local_id):
     """Cierra una carrera SOLO para un local. Si local_id es falsy, cae al cierre
     GLOBAL (todos los locales)."""
@@ -16672,8 +16793,21 @@ class DataManagerMixin:
         combo = _ttk.Combobox(cuerpo, textvariable=var, state="readonly", width=38,
                               values=["(elegir automáticamente)"] + disponibles)
         combo.pack(fill="x")
-        tk.Label(cuerpo, text=("Detectada ahora: %s" % (_det or "ninguna")),
-                 bg=T["app"], fg=T["texto_sec"], font=self.f_mini).pack(anchor="w", pady=(6, 0))
+        # Se distingue FIJADA de AUTOMATICA. Danny (20 ago 2026): "la escogida debe
+        # quedarse aunque se cierre el programa". Se queda —esta guardada en
+        # config.json y sobrevive al cierre—, pero si nunca se eligio ninguna el
+        # desplegable abre en "automatico" y parece que se olvido. Ahora se dice.
+        _fijada = (cfg.get("impresora_nombre") or "").strip()
+        if _fijada:
+            tk.Label(cuerpo, text="✓ Fijada: %s  — se queda aunque cierres el programa"
+                     % _fijada, bg=T["app"], fg=COLOR_VERDE, font=self.f_mini,
+                     wraplength=340, justify="left").pack(anchor="w", pady=(6, 0))
+        else:
+            tk.Label(cuerpo, text="No hay ninguna fijada: el programa la elige sola en cada "
+                     "arranque. Ahora está usando %s. Si eliges una y guardas, se queda "
+                     "fija para siempre en este equipo." % (_det or "ninguna"),
+                     bg=T["app"], fg=T["texto_sec"], font=self.f_mini,
+                     wraplength=340, justify="left").pack(anchor="w", pady=(6, 0))
         if not disponibles:
             tk.Label(cuerpo, text="Windows no reporta ninguna impresora instalada.",
                      bg=T["app"], fg=COLOR_AMBAR, font=self.f_mini,
@@ -22556,9 +22690,16 @@ class SuperAdminApp:
             self._btn_notif = _tb((f"🔔 Notificaciones ({_nn})" if _nn else "🔔 Notificaciones"),
                                   (COLOR_ROJO if _nn else COLOR_MORADO), self._ventana_notificaciones)
             self._btn_notif.pack(side="right", padx=6)
-            # Acceso DIRECTO al chat de soporte (donde llegan los que piden hablar con una
-            # persona). Aparte de la campana: esto es la conversación, no las notificaciones.
-            _tb("💬 Soporte", "#0EA5E9", lambda: self._ventana_soporte()).pack(side="right", padx=6)
+            # CIERRE DE RESPALDO. Danny (20 ago 2026): "en Admin y Superadmin debe
+            # existir la opcion tambien de suspender o cerrar una carrera
+            # manualmente, esto es solo para tenerlo de respaldo por si alguna
+            # razon el programa llegara a fallar". Cierra para TODOS, no para un
+            # local: si una carrera no corrio, no corrio para nadie.
+            _tb("🏁 Cerrar carrera", "#B45309",
+                self._ventana_cerrar_carrera_global).pack(side="right", padx=6)
+            # El boton de Soporte se fue con el chat: ya no hay conversacion que
+            # abrir. Los clientes tienen "Ayuda" (preguntas frecuentes + a quien
+            # llamar) y lo que necesita tu decision llega a Notificaciones.
             # Qué avisos quiere recibir por Telegram. El Dueño tiene los suyos en
             # su propia Configuración; estos son de otro rol.
             # "Mis avisos" salió de la barra: Configuración ya tiene «Elegir qué
@@ -24309,6 +24450,95 @@ class SuperAdminApp:
                       app_bg="#0F172A", command=win.destroy).pack(side="right")
         win.bind("<Escape>", lambda e: win.destroy())
         return win
+
+    def _ventana_cerrar_carrera_global(self):
+        """Cerrar o suspender una carrera A MANO, para TODOS. Es un RESPALDO.
+
+        Danny (20 ago 2026): "solo para tenerlo de respaldo por si alguna razon
+        el programa llegara a fallar, especialmente cuando pasan cosas como la
+        carrera esa que suspendieron DESPUES de correrla".
+
+        El alcance es GLOBAL a proposito, y es LA diferencia con el cierre del
+        Dueño: el Dueño cierra para sus locales porque puede ser una decision
+        comercial suya; aca se cierra porque la carrera REALMENTE no corrio o la
+        anularon, y eso vale para todo el mundo.
+        """
+        from tkinter import messagebox
+        FONDO, PANEL, TXT, TXT2 = "#0F172A", "#1E293B", "#E2E8F0", "#94A3B8"
+        win = tk.Toplevel(self.root); win.title("Cerrar carrera (respaldo)")
+        win.configure(bg=FONDO); win.geometry("660x700"); win.grab_set()
+        tk.Label(win, text="🏁  CERRAR O SUSPENDER UNA CARRERA", bg="#B45309",
+                 fg="white", font=self.f_tit, pady=10).pack(fill="x")
+        tk.Label(win, text="Respaldo para cuando la fuente automatica no cerro una carrera, o "
+                 "cuando la suspendieron DESPUES de correrla. Vale para TODOS los clientes: "
+                 "si la carrera no corrio, no corrio para nadie.",
+                 bg=FONDO, fg=TXT2, font=self.f_norm, justify="left",
+                 wraplength=610).pack(anchor="w", padx=16, pady=(10, 8))
+
+        cont = tk.Frame(win, bg=FONDO); cont.pack(fill="both", expand=True, padx=10)
+        wrap, cv, cuerpo = _crear_area_chat(cont, FONDO, al_final=False)
+        wrap.pack(fill="both", expand=True)
+
+        def _accion(carrera, hip_nombre, suspender):
+            que = "SUSPENDER" if suspender else "CERRAR"
+            if not messagebox.askyesno(
+                    "%s carrera" % que.capitalize(),
+                    "¿%s %s #%s para TODOS los clientes?%s"
+                    % (que, hip_nombre, carrera["numero"], chr(10) + chr(10) +
+                       ("Suspender reembolsa los tickets de esa carrera."
+                        if suspender else "Cerrar solo deja de aceptar apuestas.")),
+                    parent=win):
+                return
+            if not self._pedir_clave("%s la carrera" % que.lower()):
+                return
+            car = {"db_carrera_id": carrera["db_id"], "numero": carrera["numero"]}
+            if suspender:
+                _suspender_carrera_manual_local(car, hip_nombre, None)
+            else:
+                _cerrar_carrera_manual_local(car, None)
+            notificar_evento_async(
+                "carrera_suspendida" if suspender else "accion_dueno",
+                "🏁 %s a mano: %s #%s" % (que.capitalize(), hip_nombre, carrera["numero"]),
+                None,
+                "Lo hizo %s desde el panel, para todos los clientes."
+                % ("un Admin" if self.es_admin else "el Superadmin"))
+            messagebox.showinfo("Listo", "%s #%s: %s." % (hip_nombre, carrera["numero"],
+                                "suspendida" if suspender else "cerrada"), parent=win)
+            win.destroy(); self._ventana_cerrar_carrera_global()
+
+        pistas = carreras_cerrables_hoy(sigue_abierta=None)
+        if not pistas:
+            tk.Label(cuerpo, text="No hay carreras de hoy sobre las que actuar.",
+                     bg=FONDO, fg=TXT2, font=self.f_norm).pack(pady=20)
+        for h in pistas:
+            caja = tk.Frame(cuerpo, bg=PANEL); caja.pack(fill="x", pady=(0, 8), padx=4)
+            tk.Label(caja, text=h["nombre"], bg=PANEL, fg=TXT, font=self.f_sub,
+                     anchor="w").pack(fill="x", padx=10, pady=(8, 2))
+            for c in h["carreras"]:
+                fila = tk.Frame(caja, bg=PANEL); fila.pack(fill="x", padx=10, pady=2)
+                txt = "Carrera %s%s" % (c["numero"],
+                                        ("  ·  " + c["hora"]) if c["hora"] else "")
+                tk.Label(fila, text=txt, bg=PANEL,
+                         fg=("#FDBA74" if c["ya_corrio"] else TXT),
+                         font=self.f_norm, anchor="w").pack(side="left")
+                if c["ya_corrio"]:
+                    tk.Label(fila, text="YA CORRIÓ", bg=PANEL, fg="#FDBA74",
+                             font=self.f_norm).pack(side="left", padx=(8, 0))
+                RoundedButton(fila, text="Suspender", bg="#B45309", fg="white",
+                              app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
+                              cursor="hand2",
+                              command=lambda cc=c, hn=h["nombre"]: _accion(cc, hn, True)
+                              ).pack(side="right", padx=(6, 0))
+                RoundedButton(fila, text="Cerrar", bg="#334155", fg=TXT,
+                              app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
+                              cursor="hand2",
+                              command=lambda cc=c, hn=h["nombre"]: _accion(cc, hn, False)
+                              ).pack(side="right")
+            tk.Frame(caja, bg=PANEL, height=6).pack(fill="x")
+
+        RoundedButton(win, text="Cerrar ventana", bg="#334155", fg=TXT, app_bg=FONDO,
+                      font=self.f_sub, pady=8, cursor="hand2",
+                      command=win.destroy).pack(fill="x", padx=16, pady=12)
 
     def _config_superadmin(self):
         """Configuración del superadmin: cambiar su propia contraseña de acceso."""

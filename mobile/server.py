@@ -901,110 +901,15 @@ def cartelera(u: dict = Depends(usuario_actual)):
 def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
     """Las carreras que se pueden cerrar o suspender a mano.
 
-    Danny reporto tres cosas el 20 ago 2026 y las tres eran ciertas:
-
-    1) NO SALIAN EN ORDEN CRONOLOGICO. Se ordenaba por nombre de hipodromo, no
-       por hora. Ahora las pistas van por la hora de su PROXIMA carrera, como en
-       el Cajero: primero la que corre antes.
-
-    2) NO SALIAN TODOS LOS HIPODROMOS ACTIVOS. Habia una ventana de "ni hace mas
-       de 1h ni dentro de mas de 8h" que borraba pistas enteras: una jornada
-       normal tiene 56 pistas y las de la tarde-noche simplemente no aparecian.
-       La ventana se quito — se muestra el dia completo.
-
-    3) SALIAN CARRERAS QUE YA PASARON. Ahora una carrera que ya corrio solo sale
-       si NO se ha resuelto todavia, que es justo el caso para el que existe esta
-       pantalla: la que hay que suspender DESPUES de correr. Va marcada como
-       `ya_corrio` para que se vea distinta y no se confunda con una abierta. La
-       que ya tiene resultado guardado no sale: no hay nada que hacerle.
+    La logica vive en core.carreras_cerrables_hoy: es la MISMA que usa el
+    escritorio y la que usan el Admin y el Superadmin para su cierre de
+    respaldo. Aca solo se le dice como saber si una carrera sigue abierta,
+    porque eso el servidor movil lo averigua distinto que el escritorio (no
+    comparte la memoria viva de HIPODROMOS, lee los archivos compartidos).
     """
-    import sqlite3
     permitidos = core._cargar_config().get("hipodromos_permitidos") or None
-    ahora_utc = datetime.now(timezone.utc)
-    # Fecha LOCAL, no la date('now') de SQLite (UTC) — ver nota igual en
-    # dueno_historial_filtros más arriba.
-    hoy_local = datetime.now().strftime("%Y-%m-%d")
-    conn = sqlite3.connect(core.DB_PATH, timeout=15)
-    conn.row_factory = sqlite3.Row
-    filas = conn.execute(
-        "SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc, "
-        "       (SELECT COUNT(*) FROM pagos_carrera pc WHERE pc.id_carrera = c.id) AS resuelta "
-        "FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo "
-        "WHERE c.fecha = ? ORDER BY c.hora_utc, c.numero", (hoy_local,)
-    ).fetchall()
-    conn.close()
-
-    por_hip = {}
-    for f in filas:
-        if permitidos is not None and f["codigo"] not in permitidos:
-            continue
-        abierta = _carrera_sigue_abierta(f["codigo"], f["nombre"], f["numero"],
-                                         f["id"], f["hora_utc"])
-        # Una carrera YA RESUELTA no se toca: no hay nada que cerrar ni suspender.
-        if not abierta and f["resuelta"]:
-            continue
-        # Orden por hora de verdad. Sin hora se manda al final, no al principio:
-        # una carrera sin hora arriba desordena toda la lista.
-        try:
-            hu = datetime.fromisoformat((f["hora_utc"] or "").replace("Z", "+00:00"))
-            if hu.tzinfo is None:
-                hu = hu.replace(tzinfo=timezone.utc)
-            orden = hu.timestamp()
-        except Exception:
-            hu, orden = None, float("inf")
-        # De las que YA CORRIERON solo se muestran las RECIENTES. Una carrera de
-        # las 8 de la mañana que nadie resolvio no se va a suspender a mano a las
-        # 6 de la tarde, y dejarlas todas llenaba la pantalla de 60 carreras
-        # muertas — que es lo que Danny vio. Cuatro horas cubre de sobra el caso
-        # real: la que suspendieron DESPUES de correr, el mismo dia y en caliente.
-        if not abierta:
-            if hu is None or (ahora_utc - hu).total_seconds() > 4 * 3600:
-                continue
-
-        d = por_hip.setdefault(f["codigo"], {"codigo": f["codigo"], "nombre": f["nombre"],
-                                             "carreras": [], "_orden": float("inf"),
-                                             "_viva": False})
-        # LA HORA, EN LA HORA DE QUIEN MIRA. La columna `hora` es la del
-        # HIPODROMO, cada uno en su huso: Scioto marcaba "7:37 PM" y Running Aces
-        # "6:00 PM" cuando en realidad Scioto corria ANTES. Por eso la lista
-        # parecia desordenada aunque el orden fuera correcto. El escritorio ya
-        # convierte a la hora del sistema (_tvg_posttime_local); aca se hace igual.
-        hora_txt = f["hora"] or ""
-        if hu is not None:
-            try:
-                hora_txt = hu.astimezone().strftime("%I:%M %p").lstrip("0")
-            except Exception:
-                pass
-        d["carreras"].append({
-            "db_id": f["id"], "numero": f["numero"], "hora": hora_txt,
-            # `ya_corrio`: paso su hora y nadie la cerro ni la resolvio. Es EL caso
-            # de esta pantalla, asi que sale — pero marcada, para que no parezca
-            # una carrera normal esperando a correr.
-            "ya_corrio": bool(not abierta),
-        })
-        d["carreras"][-1]["_orden"] = orden
-
-    # El orden se decide AL FINAL, con todas las carreras de cada pista ya
-    # recogidas. Hacerlo dentro del bucle salia mal: si la primera carrera que se
-    # leia de una pista ya habia corrido, su hora se quedaba de referencia y la
-    # pista se ordenaba por una carrera muerta.
-    #
-    # Cada pista vale por su PROXIMA CARRERA ABIERTA. Las que ya no tienen
-    # ninguna abierta van al fondo, como en el escritorio: si no, una pista que
-    # termino hace rato sale delante de las que estan corriendo ahora.
-    salida = []
-    for d in por_hip.values():
-        abiertas = [c["_orden"] for c in d["carreras"] if not c["ya_corrio"]]
-        d["_viva"] = bool(abiertas)
-        d["_orden"] = min(abiertas) if abiertas else min(
-            (c["_orden"] for c in d["carreras"]), default=float("inf"))
-        salida.append(d)
-    salida.sort(key=lambda h: (0 if h["_viva"] else 1, h["_orden"], h["nombre"]))
-    for h in salida:
-        h.pop("_orden", None); h.pop("_viva", None)
-        for c in h["carreras"]:
-            c.pop("_orden", None)
-    return salida
+    return core.carreras_cerrables_hoy(permitidos=permitidos,
+                                       sigue_abierta=_carrera_sigue_abierta)
 
 
 class CarreraAccionIn(BaseModel):
