@@ -6647,7 +6647,12 @@ def _mapear_caballos_api(runners):
             num = i
         cab = {"num": num, "nombre": nombre, "odds": odds, "pool": 100}
         if retirado:
+            # Queda anotado POR QUE se marco: el sistema llego a inventar un
+            # retiro que ninguna fuente reporto, y sin el motivo no habia forma
+            # de saber cual de los tres caminos lo puso.
             cab["retirado"] = True
+            print("[RETIRO] caballo #%s %s -> API dijo scratched" % (num, nombre),
+                  flush=True)
         caballos.append(cab)
         print(f"[CABALLO_API] #{num} {nombre}: retirado={retirado} (fuente: API free)")
     return caballos
@@ -7011,6 +7016,10 @@ def _actualizar_odds_tvg(races: list):
         for cab in carrera.get("caballos", []):
             cab_num = cab.get("num")
             if cab_num in scratched:
+                if not cab.get("retirado"):
+                    print("[RETIRO] %s c%s caballo #%s %s -> TVG lo lista como scratched"
+                          % (carrera.get("track_codigo", "?"), carrera.get("numero", "?"),
+                             cab_num, cab.get("nombre", "?")), flush=True)
                 cab["retirado"] = True
             elif cab_num in odds_map:
                 cab["odds"], cab["odds_str"] = odds_map[cab_num]
@@ -7242,6 +7251,14 @@ def _aplicar_posttime_tvg(races: list):
 
         # 4. Reordenar la lista completa por hora cronológica (más temprana primero)
         carreras.sort(key=lambda c: c["cierre"])
+        # Si tras ordenar por HORA los NÚMEROS quedan desordenados, algo raro pasó:
+        # una carrera posterior corre antes que una anterior. Puede ser legítimo
+        # (dos pistas mezcladas) pero es justo el sintoma de "horarios ilogicos",
+        # asi que queda anotado para poder mirarlo con datos de verdad.
+        _nums = [c.get("numero", 0) for c in carreras]
+        if _nums != sorted(_nums):
+            print("[HORARIOS] %s: tras ordenar por hora los numeros quedan %s"
+                  % (codigo, _nums), flush=True)
 
 
 TVG_PROXY_FILE = os.path.join(_DIR, "tvg_proxy.txt")
@@ -7686,6 +7703,9 @@ def _cargar_desde_tvg():
             }
             if rn.get("scratched"):
                 cab["retirado"] = True
+                print("[RETIRO] %s c%s caballo #%s %s -> la tarjeta del dia lo trae scratched"
+                      % (codigo, rc.get("raceNumber", "?"), bn,
+                         rn.get("horseName") or "?"), flush=True)
             caballos.append(cab)
             print(f"[CABALLO_TVG] #{bn} {cab['nombre']}: retirado={bool(cab.get('retirado'))} (fuente: TVG bettingInterests)")
         caballos.sort(key=lambda c: c["num"])
@@ -24267,6 +24287,19 @@ class SuperAdminApp:
 
         filas = {k: _fila(cont) for k in ("tvg", "ts", "stake", "resultados", "vps")}
 
+        _estado_prev = {}
+
+        def _apuntar(fuente, ok):
+            """Deja constancia del momento EXACTO en que una fuente cambia de
+            estado. Sin esto, "el aviso llego tarde" no se puede comprobar: no
+            queda registro de cuando el programa se dio cuenta."""
+            if _estado_prev.get(fuente) is not ok:
+                if fuente in _estado_prev:
+                    print("[SALUD] %s  %s -> %s" % (
+                        _time_mod.strftime("%H:%M:%S"), fuente,
+                        "OK" if ok else "CAIDA"), flush=True)
+                _estado_prev[fuente] = ok
+
         def _actualizar():
             if not win.winfo_exists():
                 return
@@ -24276,6 +24309,7 @@ class SuperAdminApp:
                 caido = bool(_tvg_esta_caido())
             except Exception:
                 caido = True
+            _apuntar("TVG", not caido)
             p, t = filas["tvg"]
             p.configure(fg=(COLOR_ROJO if caido else COLOR_VERDE))
             t.configure(text="TVG (odds, resultados, tarjeta del día)\n" +
@@ -24284,10 +24318,14 @@ class SuperAdminApp:
             p, t = filas["ts"]
             try:
                 edad = ahora - os.path.getmtime(TS_OFF_PATH)
-                ok = edad < 90
+                # 60s, no 90: el criterio del semaforo es "reporto hace menos de
+                # un minuto". Con 90 el circulo seguia rojo medio minuto despues
+                # de que la fuente ya habia vuelto.
+                ok = edad < 60
                 detalle = f"✓ activo (hace {int(edad)}s)" if ok else f"⚠ sin datos hace {int(edad)}s"
             except Exception:
                 ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
+            _apuntar("TwinSpires", ok)
             p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
             t.configure(text=f"TwinSpires (cierre exacto de carreras)\n{detalle}")
             # Stake: se considera "conectado" por el LATIDO (heartbeat periódico
@@ -24366,6 +24404,7 @@ class SuperAdminApp:
                 detalle = f"✓ activo (hace {int(edad)}s)" if ok else f"⚠ sin datos hace {int(edad)}s"
             except Exception:
                 ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
+            _apuntar("Daemon de resultados", ok)
             p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
             t.configure(text=f"Daemon de resultados (pagos_carrera)\n{detalle}")
             # Servidor central (VPS) — todavía no existe.
@@ -26381,6 +26420,19 @@ class SuperAdminApp:
 
         filas = {k: _fila(cont) for k in ("tvg", "ts", "stake", "resultados", "vps")}
 
+        _estado_prev = {}
+
+        def _apuntar(fuente, ok):
+            """Deja constancia del momento EXACTO en que una fuente cambia de
+            estado. Sin esto, "el aviso llego tarde" no se puede comprobar: no
+            queda registro de cuando el programa se dio cuenta."""
+            if _estado_prev.get(fuente) is not ok:
+                if fuente in _estado_prev:
+                    print("[SALUD] %s  %s -> %s" % (
+                        _time_mod.strftime("%H:%M:%S"), fuente,
+                        "OK" if ok else "CAIDA"), flush=True)
+                _estado_prev[fuente] = ok
+
         def _actualizar():
             if not win.winfo_exists():
                 return
@@ -26390,6 +26442,7 @@ class SuperAdminApp:
                 caido = bool(_tvg_esta_caido())
             except Exception:
                 caido = True
+            _apuntar("TVG", not caido)
             p, t = filas["tvg"]
             p.configure(fg=(COLOR_ROJO if caido else COLOR_VERDE))
             t.configure(text="TVG (odds, resultados, tarjeta del día)\n" +
@@ -26398,10 +26451,14 @@ class SuperAdminApp:
             p, t = filas["ts"]
             try:
                 edad = ahora - os.path.getmtime(TS_OFF_PATH)
-                ok = edad < 90
+                # 60s, no 90: el criterio del semaforo es "reporto hace menos de
+                # un minuto". Con 90 el circulo seguia rojo medio minuto despues
+                # de que la fuente ya habia vuelto.
+                ok = edad < 60
                 detalle = f"✓ activo (hace {int(edad)}s)" if ok else f"⚠ sin datos hace {int(edad)}s"
             except Exception:
                 ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
+            _apuntar("TwinSpires", ok)
             p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
             t.configure(text=f"TwinSpires (cierre exacto de carreras)\n{detalle}")
             # Stake: se considera "conectado" por el LATIDO (heartbeat periódico
@@ -26480,6 +26537,7 @@ class SuperAdminApp:
                 detalle = f"✓ activo (hace {int(edad)}s)" if ok else f"⚠ sin datos hace {int(edad)}s"
             except Exception:
                 ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
+            _apuntar("Daemon de resultados", ok)
             p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
             t.configure(text=f"Daemon de resultados (pagos_carrera)\n{detalle}")
             # Servidor central (VPS) — todavía no existe.
