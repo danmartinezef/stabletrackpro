@@ -11094,6 +11094,16 @@ class UIManagerMixin:
             bg="#27408F", fg="white", app_bg=COLOR_AZUL,
             padx=10, pady=4, cursor="hand2", command=self._refrescar_todo
         ).pack(side="right", padx=(0, 2))
+        # LA IMPRESORA LA ELIGE EL CAJERO. Estaba solo en la configuracion del
+        # Dueño, y no hay forma de garantizar que el abra su cuenta en ESTA
+        # maquina antes de que el cajero necesite imprimir. La impresora es de
+        # este equipo, asi que se elige desde su propia barra.
+        _btn_imp = RoundedButton(
+            barra, text="🖨", font=self.f_subtitulo,
+            bg="#27408F", fg="white", app_bg=COLOR_AZUL,
+            padx=10, pady=4, cursor="hand2", command=self._elegir_impresora)
+        _btn_imp.pack(side="right", padx=(0, 2))
+        _ToolTip(_btn_imp, "Elegir la impresora de este equipo")
         RoundedButton(
             barra, text="🖨 Reimprimir", font=self.f_subtitulo,
             bg="#27408F", fg="#93C5FD", app_bg=COLOR_AZUL,
@@ -17348,15 +17358,6 @@ class DueñoApp:
         RoundedButton(head, text="Refrescar", font=self.f_normal_bold, bg=COLOR_AZUL,
                       fg="white", padx=14, pady=6, app_bg=T["app"],
                       command=lambda: self._ir_a(self._vista_actual or "resumen")).pack(side="right", padx=(0, 8))
-        # LA IMPRESORA LA ELIGE EL CAJERO. Antes solo estaba en la configuracion
-        # del Dueño, y no hay forma de garantizar que el abra su cuenta en esta
-        # maquina antes de que el cajero necesite imprimir. La impresora es de
-        # ESTE equipo, asi que se configura desde aca.
-        _btn_imp = tk.Button(head, text="🖨", font=self.f_subtitulo, bg=T["app"],
-                             fg=T["texto"], activebackground=T["suave"], relief="flat",
-                             bd=0, padx=8, cursor="hand2", command=self._elegir_impresora)
-        _btn_imp.pack(side="right", padx=(0, 8))
-        _ToolTip(_btn_imp, "Elegir la impresora de este equipo")
         self._btn_campana = tk.Button(head, text="🔔", font=self.f_subtitulo, bg=T["app"],
                                       fg=T["texto"], activebackground=T["suave"], relief="flat",
                                       bd=0, padx=8, cursor="hand2", command=self._ver_notificaciones)

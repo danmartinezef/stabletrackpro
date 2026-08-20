@@ -187,6 +187,91 @@ def llamadas():
     fallos.append("llamadas")
 
 
+def metodos():
+    """Alguien usa self.X y esa clase NO tiene X?
+
+    El 20 ago 2026 el boton de la impresora quedo en la barra del DUENO, con
+    command=self._elegir_impresora — y ese metodo vive en DataManagerMixin, que
+    el Dueno no lleva. El archivo compilaba, el chequeo de argumentos pasaba, y
+    el programa se cerraba al poner la clave.
+
+    Ojo con dos cosas, que fue lo que costo afinar:
+      · Solo se revisan las clases que ALGUIEN INSTANCIA. Los mixins se llaman
+        metodos entre hermanos todo el tiempo y por separado no cuadran nunca:
+        revisarlos daba 150 avisos falsos.
+      · Se mira el USO, no la llamada. Un callback (command=self._x) no es una
+        llamada y revienta igual, al construir la pantalla.
+    """
+    import ast
+    print("\n3b) METODOS - alguien usa uno que su clase no tiene?")
+    ruta = os.path.join(RAIZ, "StableTrackPro.py")
+    arbol = ast.parse(io.open(ruta, encoding="utf-8").read())
+    clases = {c.name: c for c in ast.walk(arbol) if isinstance(c, ast.ClassDef)}
+    instanciadas = {n.func.id for n in ast.walk(arbol)
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                    and n.func.id in clases}
+    # Si el nombre no es metodo en NINGUNA clase, es un atributo cualquiera y no
+    # se toca: los hay que se crean al vuelo.
+    metodos_archivo = {m.name for c in clases.values() for m in c.body
+                       if isinstance(m, ast.FunctionDef)}
+
+    def propios(c):
+        s = set()
+        for n in ast.walk(c):
+            if isinstance(n, ast.FunctionDef):
+                s.add(n.name)
+            if (isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                    and n.value.id == "self" and isinstance(n.ctx, ast.Store)):
+                s.add(n.attr)
+        return s
+
+    def familia(nombre, visto=None):
+        visto = visto if visto is not None else set()
+        if nombre in visto or nombre not in clases:
+            return set()
+        visto.add(nombre)
+        s = propios(clases[nombre])
+        for b in clases[nombre].bases:
+            if isinstance(b, ast.Name):
+                s |= familia(b.id, visto)
+        return s
+
+    def de_fuera(nombre, visto=None):
+        visto = visto if visto is not None else set()
+        if nombre in visto:
+            return False
+        visto.add(nombre)
+        c = clases.get(nombre)
+        if c is None:
+            return True
+        for b in c.bases:
+            if not isinstance(b, ast.Name) or b.id not in clases:
+                return True      # hereda de tkinter y no se puede saber que trae
+            if de_fuera(b.id, visto):
+                return True
+        return False
+
+    malas = set()
+    for nom in sorted(instanciadas):
+        if de_fuera(nom):
+            continue
+        disp = familia(nom)
+        for n in ast.walk(clases[nom]):
+            if not (isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                    and n.value.id == "self" and isinstance(n.ctx, ast.Load)):
+                continue
+            if n.attr in disp or n.attr not in metodos_archivo:
+                continue
+            malas.add((n.lineno, nom, n.attr))
+    if not malas:
+        print("   %sOK%s  nadie usa un metodo que su clase no tenga." % (VERDE, FIN))
+        return
+    print("   %sFALLA%s  %d uso(s) reventarian al abrir la pantalla:" % (ROJO, FIN, len(malas)))
+    for ln, cl, at in sorted(malas):
+        print("      StableTrackPro.py:%d  %s usa self.%s, que no existe ahi" % (ln, cl, at))
+    fallos.append("metodos")
+
+
 def cuadre():
     print("\n2) CUADRE — ¿todos los caminos dan la misma cifra?")
     import StableTrackPro as core
@@ -271,6 +356,70 @@ def auditoria():
             os.remove(tmp)
         except OSError:
             pass
+
+
+def pantallas():
+    """Abre LAS CUATRO pantallas de verdad, con Tk, sobre una copia de la base.
+
+    Es el unico chequeo que caza de verdad los "se cierra al poner la clave".
+    Ya paso dos veces: una con _pintar_kpis pidiendo un argumento de mas, y otra
+    con el boton de la impresora en la barra del Dueno llamando a un metodo que
+    esa clase no tiene. Las dos veces el archivo compilaba perfecto.
+
+    Tarda unos segundos y vale cada uno: es exactamente lo que hace el usuario
+    al entrar.
+    """
+    print("\n5) PANTALLAS - abren las cuatro sin reventar?")
+    import shutil as _sh
+    try:
+        import tkinter as tk
+    except Exception as e:
+        print("   %saviso%s  no hay Tk en este equipo; se salta. (%r)" % (AMAR, FIN, e))
+        return
+    import StableTrackPro as core
+    real = core.DB_PATH
+    if not os.path.exists(real):
+        print("   %saviso%s  no hay base de datos; se salta." % (AMAR, FIN))
+        return
+    tmp = os.path.join(tempfile.gettempdir(), "stabletrack_pantallas.db")
+    _sh.copy(real, tmp)
+    core.DB_PATH = tmp                       # ninguna pantalla toca la base viva
+    raiz = None
+    try:
+        raiz = tk.Tk(); raiz.withdraw()
+    except Exception as e:
+        print("   %saviso%s  no se pudo abrir una ventana; se salta. (%r)" % (AMAR, FIN, e))
+        core.DB_PATH = real
+        return
+    cli = (core.listar_clientes() or [{}])[0]
+    cid = cli.get("id", 1)
+    perfiles = [
+        ("Cajero", "CajeroApp", {"rol": "cajero", "cliente_id": cid, "usuario": "CAJ001",
+                                 "nombre": "Cajero", "caja_num": 1, "local_id": 1, "id": 1}),
+        ("Dueno", "DueñoApp", {"rol": "dueño", "cliente_id": cid,
+                                    "usuario": "DUEÑO", "id": cid}),
+        ("Superadmin", "SuperAdminApp", {"rol": "superadmin", "usuario": "SUPERADMIN", "id": 0}),
+        ("Admin", "SuperAdminApp", {"rol": "admin", "usuario": "ADM", "id": 1, "es_admin": True}),
+    ]
+    try:
+        for etiqueta, clase, usuario in perfiles:
+            try:
+                ventana = tk.Toplevel(raiz); ventana.withdraw()
+                getattr(core, clase)(ventana, usuario=usuario)
+                print("   %sOK   %s  la pantalla de %s abre." % (VERDE, FIN, etiqueta))
+            except Exception as e:
+                print("   %sFALLA%s  la pantalla de %s revienta al abrir: %r"
+                      % (ROJO, FIN, etiqueta, e))
+                import traceback
+                for linea in traceback.format_exc().strip().splitlines()[-4:]:
+                    print("      %s" % linea)
+                fallos.append("pantalla %s" % etiqueta)
+    finally:
+        core.DB_PATH = real
+        try: raiz.destroy()
+        except Exception: pass
+        try: os.remove(tmp)
+        except OSError: pass
 
 
 def _ok(cond, texto, extra=""):
@@ -413,6 +562,7 @@ def main():
     banderas()
     centinela()
     llamadas()
+    metodos()
     try:
         cuadre()
     except Exception as e:
@@ -423,6 +573,11 @@ def main():
     except Exception as e:
         print("   %sFALLA%s  la auditoría reventó: %r" % (ROJO, FIN, e))
         fallos.append("auditoria")
+    try:
+        pantallas()
+    except Exception as e:
+        print("   %sFALLA%s  las pantallas reventaron: %r" % (ROJO, FIN, e))
+        fallos.append("pantallas")
     print("\n" + "=" * 66)
     if fallos:
         print("  %sHAY %d PROBLEMA(S).%s No entregues así: alguna pantalla está"
