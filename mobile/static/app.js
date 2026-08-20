@@ -1097,7 +1097,7 @@ async function vistaCuenta() {
       <div id="dc-pago-form"></div>
     </div>
     ${formClaveHtml("dc")}
-    ${tarjetaTelegramHtml()}
+    ${tarjetaTelegramHtml(true)}
     <div class="card">
       <div class="card-titulo">Mis locales</div>
       <div class="card-sub" style="margin-bottom:8px">Toque un local para corregir sus datos. Para
@@ -1106,6 +1106,7 @@ async function vistaCuenta() {
     </div>
   `;
   activarTarjetaTelegram();
+  activarAvisosUnificados();
   document.getElementById("dc-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("dc");
     if (!datos) return;
@@ -1566,6 +1567,7 @@ async function vistaConfig() {
 
   // Sin esto la tarjeta se pinta pero el boton de Conectar no hace nada.
   activarTarjetaTelegram();
+  activarAvisosUnificados();
 
   document.getElementById("cf-guardar").addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
@@ -3134,12 +3136,46 @@ function tarjetaLentasHtml(s) {
 // pulsa START y el programa captura el chat. Sirve para Vendedor, Admin y Dueño —
 // antes solo se podía desde el escritorio, así que quien trabaja con el teléfono
 // no tenía forma de recibir sus avisos.
-function tarjetaTelegramHtml() {
+function tarjetaTelegramHtml(conAvisos) {
+  // El boton de "que avisos quiero recibir" va JUNTO a donde se conecta el
+  // Telegram: es el mismo tema. Antes habia que buscarlo en otra pantalla.
   return `<div class="card">
     <div class="card-titulo">📱 Conectar tu Telegram</div>
     <div class="card-sub" id="tg-estado">Comprobando…</div>
     <div id="tg-pasos"></div>
+    ${conAvisos ? `
+    <button class="btn" id="tg-avisos" style="margin-top:8px">🔔 Elegir qué avisos quiero recibir</button>
+    <div class="card-sub" style="margin-top:4px">Este chat recibe lo de TODOS tus
+      locales juntos. Cada local tiene además los suyos, en «Mis locales».</div>
+    <div id="tg-avisos-slot"></div>` : ""}
   </div>`;
+}
+
+
+// Los avisos del chat UNIFICADO del dueño: los de todos sus locales juntos.
+async function activarAvisosUnificados() {
+  const b = document.getElementById("tg-avisos");
+  if (!b) return;
+  b.addEventListener("click", async () => {
+    const slot = document.getElementById("tg-avisos-slot");
+    if (slot.innerHTML.trim()) { slot.innerHTML = ""; return; }
+    slot.innerHTML = '<div class="cargando">Cargando…</div>';
+    let cfg;
+    try { cfg = await api("/api/dueno/config"); }
+    catch (err) { slot.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`; return; }
+    slot.innerHTML = `<div id="tgav-lista" style="margin-top:6px"></div>
+      <button class="btn btn-verde" id="tgav-guardar" style="margin-top:6px">Guardar avisos</button>`;
+    pintarAlertas("tgav-lista", cfg.alertas || []);
+    document.getElementById("tgav-guardar").addEventListener("click", async () => {
+      try {
+        await api("/api/dueno/config", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ alertas: leerAlertas("tgav-lista") }),
+        });
+        alert("Avisos guardados.");
+      } catch (err) { mostrarError(err.message); }
+    });
+  });
 }
 
 async function activarTarjetaTelegram() {
@@ -3291,6 +3327,7 @@ async function vistaAdminCuenta() {
     + rep + tarjetaTelegramHtml() + tarjetaMisAvisosHtml();
   activarMisAvisos();
   activarTarjetaTelegram();
+  activarAvisosUnificados();
   document.getElementById("ac-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("ac");
     if (!datos) return;

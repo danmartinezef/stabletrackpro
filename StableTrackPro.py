@@ -16012,6 +16012,68 @@ class DataManagerMixin:
         L.append("")
         return "\n".join(L)
 
+    def _elegir_impresora(self):
+        """El cajero elige la impresora de ESTE equipo.
+
+        Se guarda en config.json, que es por MAQUINA: cada caja tiene la suya y
+        no se pisan entre locales.
+        """
+        from tkinter import messagebox as _mb
+        T = self.T
+        dlg = tk.Toplevel(self.root); dlg.title("Impresora de este equipo")
+        dlg.configure(bg=T["app"]); dlg.grab_set(); dlg.resizable(False, False)
+        tk.Label(dlg, text="🖨  IMPRESORA DE ESTE EQUIPO", bg=COLOR_AZUL, fg="white",
+                 font=self.f_subtitulo, pady=8).pack(fill="x")
+        cuerpo = tk.Frame(dlg, bg=T["app"], padx=22, pady=14); cuerpo.pack(fill="both", expand=True)
+        try:
+            disponibles = listar_impresoras_windows() or []
+        except Exception:
+            disponibles = []
+        try:
+            _det = resolver_impresora()
+        except Exception:
+            _det = None
+        cfg = _cargar_config()
+        var = tk.StringVar(value=str(cfg.get("impresora_nombre", "") or "(elegir automáticamente)"))
+        tk.Label(cuerpo, text="Se usa para los tickets y los cierres de ESTA caja.",
+                 bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
+                 wraplength=340, justify="left").pack(anchor="w", pady=(0, 8))
+        from tkinter import ttk as _ttk
+        combo = _ttk.Combobox(cuerpo, textvariable=var, state="readonly", width=38,
+                              values=["(elegir automáticamente)"] + disponibles)
+        combo.pack(fill="x")
+        tk.Label(cuerpo, text=("Detectada ahora: %s" % (_det or "ninguna")),
+                 bg=T["app"], fg=T["texto_sec"], font=self.f_mini).pack(anchor="w", pady=(6, 0))
+        if not disponibles:
+            tk.Label(cuerpo, text="Windows no reporta ninguna impresora instalada.",
+                     bg=T["app"], fg=COLOR_AMBAR, font=self.f_mini,
+                     wraplength=340, justify="left").pack(anchor="w", pady=(4, 0))
+
+        def _guardar():
+            elegida = (var.get() or "").strip()
+            c = _cargar_config()
+            c["impresora_nombre"] = "" if elegida.startswith("(") else elegida
+            _guardar_config(c)
+            self.config_app = c
+            dlg.destroy()
+            self._mostrar_aviso("Impresora: %s" % (c["impresora_nombre"] or "automática"))
+
+        def _probar():
+            hay, porque = impresora_disponible()
+            _mb.showinfo("Impresora", ("✓ Lista para imprimir." if hay
+                                       else "✗ No se puede imprimir: %s" % porque),
+                         parent=dlg)
+
+        RoundedButton(cuerpo, text="GUARDAR", bg=COLOR_VERDE, fg="white", app_bg=T["app"],
+                      font=self.f_normal_bold, pady=8, cursor="hand2", command=_guardar
+                      ).pack(fill="x", pady=(12, 4))
+        RoundedButton(cuerpo, text="Probar", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                      font=self.f_normal, pady=7, cursor="hand2", command=_probar
+                      ).pack(fill="x", pady=(0, 4))
+        RoundedButton(cuerpo, text="Cerrar", bg=COLOR_AZUL, fg="white", app_bg=T["app"],
+                      font=self.f_normal, pady=7, cursor="hand2", command=dlg.destroy
+                      ).pack(fill="x")
+
     def _imprimir_consolidado_cajero(self):
         """El consolidado de lo que el cajero tiene FILTRADO en su historial.
 
@@ -17042,6 +17104,15 @@ class DueñoApp:
         RoundedButton(head, text="Refrescar", font=self.f_normal_bold, bg=COLOR_AZUL,
                       fg="white", padx=14, pady=6, app_bg=T["app"],
                       command=lambda: self._ir_a(self._vista_actual or "resumen")).pack(side="right", padx=(0, 8))
+        # LA IMPRESORA LA ELIGE EL CAJERO. Antes solo estaba en la configuracion
+        # del Dueño, y no hay forma de garantizar que el abra su cuenta en esta
+        # maquina antes de que el cajero necesite imprimir. La impresora es de
+        # ESTE equipo, asi que se configura desde aca.
+        _btn_imp = tk.Button(head, text="🖨", font=self.f_subtitulo, bg=T["app"],
+                             fg=T["texto"], activebackground=T["suave"], relief="flat",
+                             bd=0, padx=8, cursor="hand2", command=self._elegir_impresora)
+        _btn_imp.pack(side="right", padx=(0, 8))
+        _ToolTip(_btn_imp, "Elegir la impresora de este equipo")
         self._btn_campana = tk.Button(head, text="🔔", font=self.f_subtitulo, bg=T["app"],
                                       fg=T["texto"], activebackground=T["suave"], relief="flat",
                                       bd=0, padx=8, cursor="hand2", command=self._ver_notificaciones)
