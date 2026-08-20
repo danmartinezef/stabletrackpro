@@ -108,6 +108,59 @@ def centinela():
     fallos.append("centinela")
 
 
+def llamadas():
+    """¿Alguna llamada self.x(...) pasa un numero de argumentos IMPOSIBLE?
+
+    Esto se agrego porque un cambio dejo `_pintar_kpis` pidiendo 7 argumentos y
+    la llamada mandando 6: el programa COMPILABA y se cerraba al poner la clave.
+    Compilar no alcanza — hay que contar los argumentos.
+    """
+    import ast
+    print("\n3) LLAMADAS - alguna manda mal los argumentos?")
+    ruta = os.path.join(RAIZ, "StableTrackPro.py")
+    arbol = ast.parse(io.open(ruta, encoding="utf-8").read())
+    firmas = {}
+    for n in ast.walk(arbol):
+        if not isinstance(n, ast.ClassDef):
+            continue
+        for m in n.body:
+            if not isinstance(m, ast.FunctionDef):
+                continue
+            # los @staticmethod NO reciben self: contarlos igual daba falsos
+            # positivos en cada llamada.
+            est = any(isinstance(d, ast.Name) and d.id == "staticmethod"
+                      for d in m.decorator_list)
+            quita = 0 if est else 1
+            tot = len(m.args.args) - quita
+            req = tot - len(m.args.defaults)
+            firmas.setdefault(m.name, []).append(
+                (req, tot, bool(m.args.vararg or m.args.kwarg)))
+    malas = []
+    for n in ast.walk(arbol):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "self"):
+            continue
+        f = firmas.get(n.func.attr)
+        if not f or len(f) != 1:
+            continue
+        req, tot, flex = f[0]
+        if flex or any(k.arg is None for k in n.keywords) or any(
+                isinstance(a, ast.Starred) for a in n.args):
+            continue
+        dados = len(n.args) + len(n.keywords)
+        if dados < req or dados > tot:
+            malas.append((n.lineno, n.func.attr, dados, req, tot))
+    if not malas:
+        print("   %sOK%s  ninguna llamada manda mal el numero de argumentos."
+              % (VERDE, FIN))
+        return
+    print("   %sFALLA%s  %d llamada(s) reventarian al ejecutarse:" % (ROJO, FIN, len(malas)))
+    for ln, nom, d, req, tot in malas:
+        print("      StableTrackPro.py:%d  self.%s(...) da %d, necesita entre %d y %d"
+              % (ln, nom, d, req, tot))
+    fallos.append("llamadas")
+
+
 def cuadre():
     print("\n2) CUADRE — ¿todos los caminos dan la misma cifra?")
     import StableTrackPro as core
@@ -267,6 +320,7 @@ def main():
     print("  VERIFICACIÓN DEL DINERO — StableTrack Pro")
     print("=" * 66)
     centinela()
+    llamadas()
     try:
         cuadre()
     except Exception as e:

@@ -21975,7 +21975,12 @@ class SuperAdminApp:
             n_pend = len(listar_solicitudes("pendiente"))
         except Exception:
             n_pend = 0
-        self._pintar_kpis(n_cli, n_act, int(total_tk), total_ap, deuda, n_pend)
+        # Las DOS deudas por separado, que es lo que pide la firma. Antes se le
+        # pasaba una sola y reventaba con TypeError apenas entrabas: el programa
+        # se cerraba al poner la clave.
+        self._pintar_kpis(n_cli, n_act, int(total_tk), total_ap,
+                          getattr(self, "_deuda_admins", 0.0),
+                          getattr(self, "_deuda_directos", deuda), n_pend)
         # Construir TODAS las filas UNA sola vez, cada cliente en su propio contenedor.
         # La búsqueda solo oculta/muestra esos contenedores (ver _aplicar_busqueda): así
         # escribir en el buscador NO destruye ni recalcula nada, y no parpadea.
