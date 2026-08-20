@@ -1235,6 +1235,8 @@ class PagoReportarIn(BaseModel):
     medio_pago: str = ""
     fecha: str = ""
     nota: str = ""
+    # De QUE LOCAL es el pago: cada local tiene su propia deuda.
+    local_id: Optional[int] = None
 
 
 @app.post("/api/dueno/pago/reportar")
@@ -1248,7 +1250,8 @@ def dueno_reportar_pago(datos: PagoReportarIn, u: dict = Depends(solo_dueno)):
     sid = core.reportar_pago_stabletrack(
         cid, datos.monto, medio_pago=(datos.medio_pago or "").strip(),
         fecha=(datos.fecha or "").strip() or None,
-        nota=(datos.nota or "").strip(), origen="movil")
+        nota=(datos.nota or "").strip(), origen="movil",
+        local_id=datos.local_id)
     if not sid:
         raise HTTPException(400, "El monto debe ser un número mayor que 0.")
     _log_accion_dueno(cid, "REPORTA PAGO A STABLETRACK", None, datos.monto)
@@ -1339,6 +1342,7 @@ def dueno_local(lid: int, u: dict = Depends(solo_dueno)):
 
     cajeros = [d for d in core.listar_cajeros(cid).values()
                if isinstance(d, dict) and d.get("local_id") == lid]
+    _cuenta = core.cuenta_de_local(cid, lid)
     return {
         "id": lid,
         "nombre": loc.get("nombre") or "",
@@ -1353,6 +1357,10 @@ def dueno_local(lid: int, u: dict = Depends(solo_dueno)):
         "cajeros": len(cajeros),
         "cajeros_activos": sum(1 for d in cajeros if d.get("activo", True)),
         "telegram_conectado": bool(core.chat_local(cid, lid)),
+        # La deuda es DE ESTE LOCAL. La del cliente es la suma de las de todos.
+        "deuda": _cuenta["debe"], "deuda_fmt": _fmt(_cuenta["debe"]),
+        "saldo_favor": _cuenta["saldo_favor"],
+        "saldo_favor_fmt": _fmt(_cuenta["saldo_favor"]),
         "hoy": _numeros([t for t in tickets if (t.get("fecha") or "").startswith(hoy)]),
         "mes": _numeros([t for t in tickets if (t.get("fecha") or "").startswith(mes)]),
     }

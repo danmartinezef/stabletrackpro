@@ -1285,7 +1285,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 # Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
 # (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
-ESQUEMA_VERSION = 4   # 4: tabla cuadres_caja (lo que el cajero conto al cerrar)
+ESQUEMA_VERSION = 5   # 5: los pagos llevan local_id (cada local con su deuda)
 
 
 def init_db():
@@ -1827,6 +1827,30 @@ def init_db():
             )""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_cuadres_cliente "
                      "ON cuadres_caja (cliente_id, fecha)")
+    except Exception:
+        pass
+
+    # ── LOS PAGOS SON DE UN LOCAL ─────────────────────────────────────────────
+    # Danny (20 ago 2026): "cada local con su deuda y su historial... pero en el
+    # resumen del Dueño sale la deuda total por todos los locales".
+    #
+    # La migracion de lo YA PAGADO es exacta, no una estimacion: cuando se hizo,
+    # NINGUN cliente con pagos tenia mas de un local, asi que cada pago viejo va
+    # al unico local de su cliente sin adivinar nada. Si alguno tuviera varios,
+    # su pago se queda sin local (local_id NULL) y se trata como pago a la cuenta
+    # general — repartirlo a ojo seria inventarse numeros de dinero.
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(pagos)")}
+        if "local_id" not in cols:
+            conn.execute("ALTER TABLE pagos ADD COLUMN local_id INTEGER")
+            conn.execute(
+                "UPDATE pagos SET local_id = ("
+                "  SELECT l.id FROM locales l WHERE l.cliente_id = pagos.cliente_id"
+                ") WHERE local_id IS NULL AND ("
+                "  SELECT COUNT(*) FROM locales l WHERE l.cliente_id = pagos.cliente_id"
+                ") = 1")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pagos_local "
+                     "ON pagos (cliente_id, local_id)")
     except Exception:
         pass
 
@@ -4969,10 +4993,19 @@ def eliminar_cajero_db(cliente_id, login) -> bool:
 
 # ── Pagos / Comisiones ────────────────────────────────────────────────────────
 def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
-                    fecha=None, medio_pago=""):
+                    fecha=None, medio_pago="", local_id=None):
     """`fecha`: fecha REAL del pago (YYYY-MM-DD), elegida a mano o del calendario —
     antes quedaba fija en "hoy" sin importar cuándo pagó de verdad el cliente.
-    Si no se da, cae a hoy. `medio_pago`: efectivo, transferencia, etc."""
+    Si no se da, cae a hoy. `medio_pago`: efectivo, transferencia, etc.
+
+    `local_id`: DE QUE LOCAL es el pago. Cada local tiene su propia deuda, asi
+    que un pago sin local no le baja la deuda a ninguno. Si no se dice y el
+    cliente tiene UN SOLO local, se toma ese — no hay ambiguedad posible.
+    """
+    if not local_id:
+        _locs = listar_locales(cliente_id)
+        if len(_locs) == 1:
+            local_id = _locs[0]["id"]
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.row_factory = sqlite3.Row
@@ -4991,10 +5024,10 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute(
-            "INSERT INTO pagos (cliente_id, periodo, monto, fecha_pago, registrado_por, nota, medio_pago) "
-            "VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO pagos (cliente_id, periodo, monto, fecha_pago, registrado_por, "
+            "nota, medio_pago, local_id) VALUES (?,?,?,?,?,?,?,?)",
             (cliente_id, periodo, float(monto), fecha or datetime.now().strftime("%Y-%m-%d"),
-             registrado_por, nota, medio_pago))
+             registrado_por, nota, medio_pago, local_id))
         conn.execute("UPDATE clientes SET deuda = deuda - ? WHERE id=?",
                      (float(monto), cliente_id))
         conn.commit(); conn.close()
@@ -5052,11 +5085,19 @@ def listar_pagos(cliente_id=None):
 # admin, el conteo de no leídas y la bandeja, sin duplicar nada.
 
 def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
-                              nota="", origen="escritorio"):
+                              nota="", origen="escritorio", local_id=None):
     """El dueño reporta un pago que ya hizo. Devuelve el id del reporte, o None.
 
     NO toca la deuda: solo deja el reporte esperando confirmación.
+
+    `local_id`: DE QUE LOCAL es el pago. Viaja con el reporte para que al
+    confirmarlo se le baje la deuda al local correcto — cada uno tiene la suya.
+    Con un solo local se toma ese; no hay ambiguedad.
     """
+    if not local_id:
+        _locs = listar_locales(cliente_id)
+        if len(_locs) == 1:
+            local_id = _locs[0]["id"]
     try:
         monto = round(float(monto), 2)
     except Exception:
@@ -5068,9 +5109,12 @@ def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
     # vuelva a teclear la cifra —volver a teclearla es justo por donde se cuelan
     # los errores de plata—; en `detalle`, lo que el admin lee.
     ref = json.dumps({"monto": monto, "medio": medio_pago, "fecha": fecha,
-                      "nota": nota}, ensure_ascii=False)
+                      "nota": nota, "local": local_id}, ensure_ascii=False)
+    _nom_loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
+                     if l.get("id") == local_id), "")
     detalle = (f"{_nombre_negocio(cliente_id)} (cliente {cliente_id}) reporta un pago de "
                f"{formato_monto(monto)}"
+               + (f" · local {_nom_loc}" if _nom_loc else "")
                + (f" · {medio_pago}" if medio_pago else "")
                + f" · pagado el {fecha}"
                + (f" · {nota}" if nota else "")
@@ -5100,6 +5144,7 @@ def pagos_reportados(cliente_id=None, estado="pendiente"):
         s["medio_pago"]  = d.get("medio") or ""
         s["fecha_pago"]  = d.get("fecha") or ""
         s["nota"]        = d.get("nota") or ""
+        s["local_id"]    = d.get("local") or None
         salida.append(s)
     return salida
 
@@ -5146,7 +5191,8 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_re
     if not registrar_pago(rep["cliente_id"], monto_real, nota=nota,
                           registrado_por=registrado_por,
                           fecha=rep["fecha_pago"] or None,
-                          medio_pago=medio_final):
+                          medio_pago=medio_final,
+                          local_id=rep.get("local_id")):
         return False, "No se pudo registrar el pago. La deuda quedó igual."
     resolver_solicitud(sid, "resuelta")
 
@@ -5327,11 +5373,93 @@ def comision_generada(cliente_id, pct_cliente=None) -> float:
 # periodo— ya esta en su Historial y en Ver cierres.
 
 
+def generado_de_local(cliente_id, local_id) -> float:
+    """La comision que genero ESE local: lo apostado ahi por SU porcentaje.
+
+    Un local puede tener porcentaje propio; el que no lo tenga usa el del
+    cliente. Es el mismo criterio de comision_generada, mirando un solo local.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        _c = conn.execute("SELECT porcentaje FROM clientes WHERE id=?",
+                          (cliente_id,)).fetchone()
+        pct = (_c["porcentaje"] if _c else 0) or 0
+        _l = conn.execute("SELECT porcentaje FROM locales WHERE id=? AND cliente_id=?",
+                          (local_id, cliente_id)).fetchone()
+        if _l and _l["porcentaje"] is not None:
+            pct = float(_l["porcentaje"])
+        fila = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets "
+                            "WHERE cliente_id=? AND local_id=?",
+                            (cliente_id, local_id)).fetchone()
+        conn.close()
+        return round(float(fila[0] or 0) * pct / 100.0, 2)
+    except Exception:
+        return 0.0
+
+
+def cobrado_de_local(cliente_id, local_id) -> float:
+    """Lo que ese local YA PAGO. Los pagos sin local (de antes de que existiera
+    la columna, solo posibles en un cliente con varios locales) no cuentan aca:
+    se restan de la cuenta del cliente, no de un local concreto."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        v = conn.execute("SELECT COALESCE(SUM(monto),0) FROM pagos "
+                         "WHERE cliente_id=? AND local_id=?",
+                         (cliente_id, local_id)).fetchone()[0] or 0
+        conn.close()
+        return float(v)
+    except Exception:
+        return 0.0
+
+
+def cuenta_de_local(cliente_id, local_id) -> dict:
+    """La cuenta de UN local: lo que genero, lo que pago, lo que debe.
+
+    PUNTO UNICO de la deuda de un local. Danny (20 ago 2026): "cada local con su
+    deuda y su historial... en el resumen del Dueño sale la deuda total por todos
+    los locales".
+    """
+    generado = generado_de_local(cliente_id, local_id)
+    cobrado = cobrado_de_local(cliente_id, local_id)
+    return {
+        "local_id": local_id,
+        "generado": generado,
+        "cobrado": cobrado,
+        "debe": max(0.0, round(generado - cobrado, 2)),
+        "saldo_favor": max(0.0, round(cobrado - generado, 2)),
+    }
+
+
+def deuda_de_local(cliente_id, local_id) -> float:
+    """Lo que debe ESE local, hoy. Nunca negativo."""
+    return cuenta_de_local(cliente_id, local_id)["debe"]
+
+
+def _pagos_sin_local(cliente_id) -> float:
+    """Pagos viejos que no se pudieron atribuir a un local. Con los datos del
+    20 ago 2026 esto es SIEMPRE cero: ningun cliente con pagos tenia mas de un
+    local. Se contempla igual para no perder plata de vista si algun dia lo hay."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        v = conn.execute("SELECT COALESCE(SUM(monto),0) FROM pagos "
+                         "WHERE cliente_id=? AND local_id IS NULL",
+                         (cliente_id,)).fetchone()[0] or 0
+        conn.close()
+        return float(v)
+    except Exception:
+        return 0.0
+
+
 def _balance_cliente(cliente_id):
     """Comisión GENERADA (apostado × porcentaje) menos lo PAGADO.
 
-    Positivo = debe. Negativo = pagó de más. Es el número crudo del que salen las
-    dos caras: `calcular_deuda_cliente` y `saldo_a_favor_cliente`.
+    Positivo = debe. Negativo = pagó de más. Es el número crudo del que sale
+    `saldo_a_favor_cliente`.
+
+    OJO con la diferencia: `calcular_deuda_cliente` YA NO usa esto. La deuda del
+    cliente es la SUMA de las de sus locales, y no es lo mismo — si un local pago
+    de mas, ese sobrante ya no tapa lo que debe otro. Es justo lo que pidio
+    Danny: "cada local con su deuda".
     """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
@@ -5417,17 +5545,29 @@ def cuadre_caja(cliente_id, local_id=None):
 
 
 def cuadre_deuda(cliente_id):
-    """FORMULA 2 — deuda = comision generada - cobros confirmados.
+    """FORMULA 2 — deuda = comision generada - cobros confirmados, LOCAL POR LOCAL.
 
-    Se recalcula por el camino largo (comision_generada y la suma cruda de la
-    tabla de pagos) y se compara contra lo que muestran las pantallas. Tambien
-    mira la columna vieja `clientes.deuda`, que solo se decrementa al pagar y no
-    se incrementa nunca: si alguien la leyera creyendo que es la deuda, mostraria
-    cualquier cosa.
+    Se recalcula por el camino largo, desde los tickets y los pagos crudos de
+    cada local, y se compara contra lo que muestran las pantallas.
+
+    Desde el 20 ago 2026 la cuenta es POR LOCAL, y eso cambia el resultado en un
+    caso concreto: si un local pago de mas, ese sobrante YA NO tapa lo que debe
+    otro local del mismo cliente. Es lo que pidio Danny ("cada local con su
+    deuda") y por eso la formula suma max(0, generado - cobrado) de cada uno en
+    vez de restar los totales del cliente. Esta misma comprobacion lo canto en
+    cuanto se hizo el cambio, que para eso esta.
+
+    Tambien mira la columna vieja `clientes.deuda`, que solo se decrementa al
+    pagar y no se incrementa nunca: si alguien la leyera creyendo que es la
+    deuda, mostraria cualquier cosa.
     """
     generado = comision_generada(cliente_id)
     cobrado = cobrado_cliente(cliente_id)
-    esperada = max(0.0, generado - cobrado)
+    esperada = max(0.0, round(
+        sum(max(0.0, generado_de_local(cliente_id, l["id"])
+                     - cobrado_de_local(cliente_id, l["id"]))
+            for l in listar_locales(cliente_id))
+        - _pagos_sin_local(cliente_id), 2))
     mostrada = calcular_deuda_cliente(cliente_id)
     guardada = None
     try:
@@ -5484,10 +5624,10 @@ def auditar_dinero(cliente_id, donde="", local_id=None, forzar=False):
         d = cuadre_deuda(cliente_id)
         if not d["cuadra"]:
             problemas.append(
-                "DEUDA no cuadra por %.2f — generado %.2f - cobrado %.2f = %.2f, "
-                "pero se muestra %.2f"
-                % (d["diferencia"], d["generado"], d["cobrado"], d["esperada"],
-                   d["mostrada"]))
+                "DEUDA no cuadra por %.2f — sumando local por local da %.2f, "
+                "pero se muestra %.2f (generado %.2f, cobrado %.2f)"
+                % (d["diferencia"], d["esperada"], d["mostrada"],
+                   d["generado"], d["cobrado"]))
     except Exception as e:
         problemas.append("no se pudo auditar: %r" % (e,))
     if not problemas:
@@ -5526,13 +5666,22 @@ def auditar_dinero(cliente_id, donde="", local_id=None, forzar=False):
 
 
 def calcular_deuda_cliente(cliente_id):
-    """Lo que el cliente DEBE hoy. Nunca negativo.
+    """Lo que el cliente DEBE hoy: la SUMA de lo que debe cada uno de sus locales.
 
-    Si pagó de más, acá da cero y el excedente sale por `saldo_a_favor_cliente`.
-    Sigue sin devolver negativos porque medio programa muestra este número, y
-    "Debe $-560.000" no significa nada para nadie.
+    Es el numero que sale en el Resumen del Dueño, y por construccion es exacto:
+    las partes suman el total porque el total ES la suma de las partes. Antes se
+    calculaba aparte y por eso podia salir un local debiendo mas que su cliente
+    entero, que fue lo que Danny vio en pantalla.
+
+    Nunca negativo: un local que pago de mas aporta cero, y su sobrante sale por
+    `saldo_a_favor_cliente`.
     """
-    return max(0.0, _balance_cliente(cliente_id))
+    total = sum(deuda_de_local(cliente_id, l["id"])
+                for l in listar_locales(cliente_id))
+    # Pagos viejos sin local (solo posibles si un cliente con varios locales
+    # pago antes de esta version): se descuentan del total del cliente.
+    total -= _pagos_sin_local(cliente_id)
+    return max(0.0, round(total, 2))
 
 
 def deuda_clientes_admin():
@@ -5573,8 +5722,14 @@ def saldo_a_favor_cliente(cliente_id):
     existe en este negocio"— pero Danny lo pidió el 15 ago 2026: si alguien paga
     de más, ese sobrante le tiene que quedar para el cobro siguiente en vez de
     perderse de vista.
+
+    Es POR LOCAL, como la deuda, y por la misma razon: si un local pago de mas,
+    ese sobrante es SUYO y le queda a el para su proximo cobro — no tapa lo que
+    debe otro local. Sumandolo asi se mantiene la cuenta de siempre:
+    deuda - saldo a favor + pagado = generado.
     """
-    return max(0.0, -_balance_cliente(cliente_id))
+    return round(sum(cuenta_de_local(cliente_id, l["id"])["saldo_favor"]
+                     for l in listar_locales(cliente_id)), 2)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -19717,10 +19872,22 @@ class DueñoApp:
         cv.bind("<Leave>", lambda e: cv.unbind_all("<MouseWheel>"))
 
     def _panel_deuda(self, parent):
+        """La deuda. Dentro de un local, la DE ESE LOCAL; en el resumen general,
+        la suma de todos.
+
+        Danny (20 ago 2026): "cada local con su deuda y su historial, pero en el
+        resumen del Dueño sale la deuda total por todos los locales". Y el pago
+        se reporta DESDE EL LOCAL, porque es la deuda de ese local la que baja.
+        """
         T = self.T
-        wrap = self._card(parent, "Deuda de comisión", fill="x")
+        _en_local = bool(self.local_seleccionado)
+        _nom_loc = next((l.get("nombre", "") for l in listar_locales(self.cliente_id)
+                         if l.get("id") == self.local_seleccionado), "") if _en_local else ""
+        wrap = self._card(parent, ("Deuda de «%s»" % _nom_loc) if _nom_loc
+                          else "Deuda de comisión", fill="x")
         f = tk.Frame(wrap, bg=T["panel"]); f.pack(fill="x", pady=2)
-        tk.Label(f, text="Total que le debes a StableTrack", bg=T["panel"],
+        tk.Label(f, text=("Lo que debe este local" if _en_local
+                          else "Total que le debes a StableTrack"), bg=T["panel"],
                  fg=T["texto"], font=self.f_pequena).pack(side="left")
         self._lbl_deuda_general = tk.Label(f, text="$0", bg=T["panel"], fg=COLOR_ROJO,
                                            font=self.f_subtitulo)
@@ -19739,9 +19906,11 @@ class DueñoApp:
         # al historial de cierres". La deuda se le debe a StableTrack UNA vez, por
         # todo junto: partirla por local no significaba nada y encima confundia.
         self._lbl_deuda_local = None
-        tk.Label(wrap, text="Es lo que le debes a StableTrack por todos tus locales. "
-                 "Para ver lo que movio un local en un periodo, entra a su Historial "
-                 "o a Ver cierres.",
+        tk.Label(wrap, text=("Cada local tiene su propia deuda y su propio historial "
+                             "de pagos. El pago que reportes desde aquí baja la de "
+                             "ESTE local." if _en_local else
+                             "Es la suma de lo que deben todos tus locales. Para pagar, "
+                             "entra al local que quieras poner al día."),
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=280).pack(anchor="w", pady=(4, 0))
         # Reportar un pago que YA se hizo. Ojo: esto no baja la deuda — la baja el
@@ -19852,7 +20021,8 @@ class DueñoApp:
                 return
             sid = reportar_pago_stabletrack(
                 self.cliente_id, monto, medio_pago=v_medio.get(),
-                fecha=(v_fecha.get().strip() or None), nota=v_nota.get().strip())
+                fecha=(v_fecha.get().strip() or None), nota=v_nota.get().strip(),
+                local_id=self.local_seleccionado)
             if not sid:
                 messagebox.showerror("No se pudo", "No se pudo enviar el reporte.",
                                      parent=dlg); return
@@ -20294,10 +20464,17 @@ class DueñoApp:
     def _actualizar_deuda(self):
         if not self._lbl_deuda_general:
             return
-        deuda_gen = calcular_deuda_cliente(self.cliente_id)
+        # Dentro de un local, la deuda DE ESE LOCAL; en el resumen general, la
+        # suma de todos. Las dos salen del mismo punto unico, asi que no pueden
+        # contradecirse: el total ES la suma de las partes.
+        if self.local_seleccionado:
+            cuenta = cuenta_de_local(self.cliente_id, self.local_seleccionado)
+            deuda_gen, _favor = cuenta["debe"], cuenta["saldo_favor"]
+        else:
+            deuda_gen = calcular_deuda_cliente(self.cliente_id)
+            _favor = saldo_a_favor_cliente(self.cliente_id)
         self._lbl_deuda_general.configure(text=formato_monto(deuda_gen))
         if getattr(self, "_lbl_saldo_favor", None):
-            _favor = saldo_a_favor_cliente(self.cliente_id)
             self._lbl_saldo_favor_tit.configure(
                 text=("Saldo a favor (se descuenta del próximo cobro)" if _favor else ""))
             self._lbl_saldo_favor.configure(text=(formato_monto(_favor) if _favor else ""))

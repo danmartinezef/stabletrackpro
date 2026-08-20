@@ -46,6 +46,7 @@ except Exception:
 # único: si hace falta la cuenta en otro lado, se la pide a una de estas.
 AUTORIZADAS = {
     "comision_generada",          # lo que genera un cliente (con % por local)
+    "generado_de_local",          # lo que genera UN local: el punto unico de su deuda
     "comision_de_tickets",        # lo mismo sobre una lista ya filtrada
     "pct_de_local",               # qué % le toca a un local
     "desglose_cliente",           # el desglose de un cliente
@@ -350,6 +351,44 @@ def auditoria():
         finally:
             core.calcular_deuda_cliente = original
         _ok(core.cuadre_deuda(cid)["cuadra"], "y vuelve a cuadrar al restaurarla")
+
+        # d) LA DEUDA ES POR LOCAL desde el 20 ago 2026: la del cliente tiene que
+        #    ser EXACTAMENTE la suma de las de sus locales, y pagar en un local no
+        #    puede tocarle la deuda a otro.
+        malos = []
+        for c in core.listar_clientes():
+            locs = core.listar_locales(c["id"])
+            if not locs:
+                continue
+            suma = sum(core.deuda_de_local(c["id"], l["id"]) for l in locs)
+            if abs(suma - core.calcular_deuda_cliente(c["id"])) > 0.02:
+                malos.append(c["id"])
+        _ok(not malos, "la deuda del cliente es la suma de la de sus locales",
+            "no cuadra en %s" % malos)
+
+        # Si el cliente tiene un solo local se le crea otro EN LA COPIA: el
+        # aislamiento entre locales es justo lo que hay que probar, y saltarselo
+        # por falta de datos es no probar nada.
+        locs = core.listar_locales(cid)
+        if len(locs) < 2:
+            con = sqlite3.connect(tmp)
+            con.execute("INSERT INTO locales (id, cliente_id, nombre) "
+                        "VALUES (999777,?,'Local de verificacion')", (cid,))
+            con.execute("INSERT INTO tickets (codigo,pin,fecha,hipodromo,carrera_id,"
+                        "carrera_nombre,tipo,caballos,monto,premio,anulado,cobrado,"
+                        "resultado,total_apuesta,cliente_id,local_id) VALUES "
+                        "('VRF1','0001',datetime('now'),'X',1,'C','GANADOR','[]',"
+                        "500000,0,0,0,'pendiente',500000,?,999777)", (cid,))
+            con.commit(); con.close()
+            locs = core.listar_locales(cid)
+        primero = next(l["id"] for l in locs if l["id"] != 999777)
+        antes = core.deuda_de_local(cid, primero)
+        total_antes = core.calcular_deuda_cliente(cid)
+        core.registrar_pago(cid, 1000, nota="verificacion", local_id=999777)
+        _ok(abs(core.deuda_de_local(cid, primero) - antes) < 0.02,
+            "pagar en un local NO le baja la deuda a otro")
+        _ok(abs(core.calcular_deuda_cliente(cid) - (total_antes - 1000)) < 0.02,
+            "y el total del cliente si baja lo que se pago")
     finally:
         core.DB_PATH = real
         try:

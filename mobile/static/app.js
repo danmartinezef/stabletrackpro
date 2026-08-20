@@ -1024,11 +1024,10 @@ async function vistaCuenta() {
       <div class="card-sub">${pct(c.porcentaje)}% · Deuda actual: ${c.deuda_fmt}</div>
       ${c.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
         Saldo a favor: <b>${esc(c.saldo_favor_fmt)}</b> · se descuenta del próximo cobro</div>` : ""}
-      <button class="btn btn-verde" id="dc-reportar-pago" style="margin-top:8px">💵 Reportar pago a StableTrack</button>
-      <div class="card-sub" style="margin-top:6px">Avise que ya pagó. Su deuda baja
-        cuando su encargado confirme que el dinero llegó.</div>
+      <div class="card-sub" style="margin-top:6px">Es la suma de lo que deben todos
+        sus locales. Para pagar, entre al local que quiera poner al día: cada uno
+        tiene su propia deuda.</div>
       <div id="dc-pagos-pend"></div>
-      <div id="dc-pago-form"></div>
     </div>
     ${formClaveHtml("dc")}
     ${tarjetaTelegramHtml(true)}
@@ -1049,11 +1048,6 @@ async function vistaCuenta() {
   });
   // Mismo flujo que usa el Admin para reportarle un pago al Superadmin: reportar
   // no descuenta nada, solo deja el aviso esperando confirmación.
-  document.getElementById("dc-reportar-pago").addEventListener("click", () => {
-    flujoPagoSuperior(document.getElementById("dc-pago-form"), c.deuda,
-                      "Reportar pago a StableTrack", "/api/dueno/pago/reportar",
-                      vistaCuenta);
-  });
   await cargarPagosReportadosDueno();
 }
 
@@ -1196,6 +1190,18 @@ async function vistaLocal(lid) {
       </div>
 
       <div class="card">
+        <div class="card-titulo">Deuda de este local</div>
+        <div class="card-valor" style="font-size:20px;color:${
+          l.deuda > 0 ? "#F87171" : "#4ADE80"}">${esc(l.deuda_fmt)}</div>
+        ${l.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
+          Saldo a favor: <b>${esc(l.saldo_favor_fmt)}</b> · se descuenta del próximo cobro</div>` : ""}
+        <button class="btn btn-verde" id="lo-pagar" style="margin-top:8px">💵 Reportar pago de este local</button>
+        <div class="card-sub" style="margin-top:6px">Avise que ya pagó. La deuda de
+          ESTE local baja cuando su encargado confirme que el dinero llegó.</div>
+        <div id="lo-pago-form"></div>
+      </div>
+
+      <div class="card">
         <div class="card-titulo">De este local</div>
         <button class="btn" id="lo-historial">📋 Su historial de tickets</button>
         <button class="btn" id="lo-cierres" style="margin-top:6px">💵 Sus cierres de caja</button>
@@ -1205,6 +1211,11 @@ async function vistaLocal(lid) {
       </div>`,
   });
 
+  document.getElementById("lo-pagar").addEventListener("click", () => {
+    flujoPagoSuperior(document.getElementById("lo-pago-form"), l.deuda,
+                      "Reportar pago de " + (l.nombre || "este local"),
+                      "/api/dueno/pago/reportar", () => vistaLocal(lid), lid);
+  });
   document.getElementById("lo-historial").addEventListener("click", () => vistaHistorial(lid));
   document.getElementById("lo-cierres").addEventListener("click", () => vistaCierres(lid));
   document.getElementById("lo-cajeros").addEventListener("click", () => vistaCajeros(lid));
@@ -1565,7 +1576,9 @@ async function flujoPagoCliente(slot, clientes, pagoUrl, onDone) {
 }
 
 // Reportar un pago HACIA ARRIBA (vendedor→StableTrack, admin→superadmin).
-function flujoPagoSuperior(slot, montoSugerido, titulo, declararUrl, onDone) {
+function flujoPagoSuperior(slot, montoSugerido, titulo, declararUrl, onDone, localId) {
+  // `localId`: cada local tiene su propia deuda, asi que el pago tiene que
+  // decir a cual va. Sin el, el encargado no sabria cual poner al dia.
   slot.innerHTML = `<div class="card">
     <div class="card-titulo">💸 ${titulo}</div>
     ${campoHtml("fps-monto", "Monto pagado", montoSugerido || "", "number")}
@@ -1586,7 +1599,8 @@ function flujoPagoSuperior(slot, montoSugerido, titulo, declararUrl, onDone) {
     if (monto <= 0) { mostrarError("Ingrese el monto pagado."); return; }
     try {
       await api(declararUrl, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ monto, medio_pago: v("fps-medio"), nota: v("fps-nota") }) });
+        body: JSON.stringify({ monto, medio_pago: v("fps-medio"), nota: v("fps-nota"),
+                               local_id: localId || null }) });
       alert("Pago reportado. Queda pendiente de confirmación.");
       slot.innerHTML = ""; if (onDone) onDone();
     } catch (err) { mostrarError(err.message); }
