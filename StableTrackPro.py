@@ -382,15 +382,14 @@ def listar_impresoras_windows():
         return []
 
 
-# ⚠ PENDIENTE — VOLVER A PONER EN True ANTES DE ENTREGAR ⚠
+# Sin impresora NO se emite el ticket. Regla de Danny: un ticket que el apostador
+# no se lleva impreso no puede existir.
 #
-# En True, sin impresora NO se emite el ticket (la regla que pidió Danny: un
-# ticket que el apostador no se lleva impreso no puede existir).
-#
-# Está en False A PROPÓSITO y SOLO para poder hacer pruebas en equipos sin
-# impresora conectada. Danny pidió desconectarlo temporalmente el 13 ago 2026 y
-# avisó de acordarse de reactivarlo. NO dejarlo así en producción.
-EXIGIR_IMPRESORA = False
+# Estuvo en False desde el 13 ago 2026, y SOLO para poder probar en equipos sin
+# impresora conectada. Vuelve a True el 20 ago 2026, que es como tiene que
+# entregarse. Si alguna vez hay que probar sin impresora se baja acá y se vuelve
+# a subir, pero nunca se entrega en False.
+EXIGIR_IMPRESORA = True
 
 
 def impresora_disponible():
@@ -409,7 +408,7 @@ def impresora_disponible():
         if not listar_impresoras_windows():
             return False, "No hay ninguna impresora instalada en este equipo."
         return False, ("Ninguna impresora instalada sirve para tickets. "
-                       "Elegí la correcta en Configuración.")
+                       "Elegí la correcta con el botón 🖨 de arriba.")
     try:
         import win32print  # type: ignore
         h = win32print.OpenPrinter(nombre)
@@ -14660,7 +14659,9 @@ class TicketManagerMixin:
                 "No se puede emitir: sin impresora",
                 f"{porque}\n\n"
                 "El ticket NO se emitió. Conectá y encendé la impresora, "
-                "y volvé a intentar.",
+                "y volvé a intentar.\n"
+                "Si la impresora está bien pero es otra, elegila con el botón "
+                "🖨 de la barra de arriba.",
                 parent=self.root)
             return
 

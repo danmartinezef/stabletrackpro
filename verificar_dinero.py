@@ -79,6 +79,32 @@ def _funcion_de(lineas, i):
     return "(nivel de módulo)"
 
 
+def banderas():
+    """Interruptores que NUNCA deben entregarse apagados.
+
+    EXIGIR_IMPRESORA se bajo el 13 ago 2026 para poder probar sin impresora, y
+    despues hubo que acordarse a mano de volver a subirlo. Un recordatorio en un
+    comentario no sirve: esto lo comprueba la maquina antes de cada commit.
+    """
+    print("\n0) BANDERAS — nada entregado en modo de pruebas")
+    ruta = os.path.join(RAIZ, "StableTrackPro.py")
+    if not os.path.exists(ruta):
+        return
+    texto = io.open(ruta, encoding="utf-8").read()
+    exigidas = {
+        "EXIGIR_IMPRESORA": ("sin impresora NO se emite el ticket; en False el "
+                             "cajero puede sacar tickets que nadie se lleva"),
+    }
+    for nombre, porque in exigidas.items():
+        prendida = ("%s = True" % nombre) in texto
+        apagada = ("%s = False" % nombre) in texto
+        if prendida and not apagada:
+            print("   %sOK%s  %s esta en True." % (VERDE, FIN, nombre))
+        else:
+            print("   %sFALLA%s  %s esta en False — %s" % (ROJO, FIN, nombre, porque))
+            fallos.append(nombre)
+
+
 def centinela():
     print("\n1) CENTINELA — ¿alguien calcula dinero por su cuenta?")
     sospechas = []
@@ -384,6 +410,7 @@ def main():
     print("=" * 66)
     print("  VERIFICACIÓN DEL DINERO — StableTrack Pro")
     print("=" * 66)
+    banderas()
     centinela()
     llamadas()
     try:
