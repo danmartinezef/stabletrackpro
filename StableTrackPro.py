@@ -2090,6 +2090,38 @@ def listar_cajeros(cliente_id):
 
 
 # ── Configuración del negocio (comisiones, límites, pools) ───────────────────
+# ── Configuracion POR LOCAL ───────────────────────────────────────────────────
+# Danny: dos locales del mismo dueño no tienen por que tener las mismas
+# condiciones ni querer los mismos avisos. Asi que casi toda la configuracion
+# pasa a ser del LOCAL y no del negocio entero.
+#
+# Se guarda en la misma tabla, con la clave prefijada por el local
+# ("L<id>|limite_apuesta"). Asi no hace falta migrar nada: lo que ya estaba
+# guardado a nivel de cliente sigue sirviendo de valor por defecto para los
+# locales que todavia no tengan el suyo.
+def loc_get(cliente_id, local_id, clave, default=None):
+    """Lee un ajuste de ESE local. Si no lo tiene, cae al del cliente."""
+    if local_id:
+        v = neg_get(cliente_id, "L%d|%s" % (int(local_id), clave), None)
+        if v is not None:
+            return v
+    return neg_get(cliente_id, clave, default)
+
+
+def loc_set(cliente_id, local_id, clave, valor):
+    """Guarda un ajuste para ESE local. Sin local, guarda el del cliente."""
+    if local_id:
+        return neg_set(cliente_id, "L%d|%s" % (int(local_id), clave), valor)
+    return neg_set(cliente_id, clave, valor)
+
+
+def loc_propio(cliente_id, local_id, clave) -> bool:
+    """True si ese local tiene valor PROPIO (no heredado del cliente)."""
+    if not local_id:
+        return False
+    return neg_get(cliente_id, "L%d|%s" % (int(local_id), clave), None) is not None
+
+
 def neg_get(cliente_id, clave, default=None):
     """Lee un valor JSON de negocio_config para un cliente. `default` si falta."""
     try:
@@ -2146,10 +2178,10 @@ def comision_monto(cliente_id, login, apostado):
     return apostado * valor / 100.0
 
 
-def limite_apuesta(cliente_id, hip=None):
+def limite_apuesta(cliente_id, hip=None, local_id=None):
     """Monto máximo de un solo ticket: override por hipódromo (nombre) o el general.
-    Devuelve 0 si no hay límite."""
-    d = neg_get(cliente_id, "limite_apuesta", {}) or {}
+    Devuelve 0 si no hay límite. Es POR LOCAL: cada uno puede tener el suyo."""
+    d = loc_get(cliente_id, local_id, "limite_apuesta", {}) or {}
     if hip:
         h = (d.get("hip") or {}).get(hip)
         if h:
@@ -2157,9 +2189,9 @@ def limite_apuesta(cliente_id, hip=None):
     return float(d.get("default", 0) or 0)
 
 
-def limite_apuesta_min(cliente_id):
-    """Monto mínimo general de un solo ticket. 0 = sin mínimo."""
-    d = neg_get(cliente_id, "limite_apuesta", {}) or {}
+def limite_apuesta_min(cliente_id, local_id=None):
+    """Monto mínimo general de un solo ticket. 0 = sin mínimo. POR LOCAL."""
+    d = loc_get(cliente_id, local_id, "limite_apuesta", {}) or {}
     return float(d.get("min", 0) or 0)
 
 
@@ -3517,9 +3549,13 @@ _ALERTAS_POR_DEFECTO_ON = {"carrera_suspendida", "caballo_retirado",
                            "apertura_cajero"}
 
 
-def alertas_config(cliente_id) -> dict:
-    """{tipo: {'on': bool, 'umbral': float}} para este cliente (con defaults del catálogo)."""
-    guardado = neg_get(cliente_id, "alertas_config", {}) or {}
+def alertas_config(cliente_id, local_id=None) -> dict:
+    """{tipo: {'on': bool, 'umbral': float}} con los valores por defecto del catálogo.
+
+    Es POR LOCAL: dos locales del mismo dueño pueden querer avisos distintos. Sin
+    `local_id` devuelve los del negocio, que es lo que usa el chat unificado.
+    """
+    guardado = loc_get(cliente_id, local_id, "alertas_config", {}) or {}
     out = {}
     for tipo, _lbl, _tu, _ul, umbral_def in ALERTAS_CATALOGO:
         g = guardado.get(tipo, {}) if isinstance(guardado, dict) else {}
@@ -11740,10 +11776,16 @@ class UIManagerMixin:
         f.pack(fill="both", expand=True, padx=6, pady=6)
         tk.Label(f, text="🚫 CARRERA SUSPENDIDA", bg=T["panel"], fg=COLOR_NARANJA,
                  font=("Segoe UI", 18, "bold")).pack(pady=(50, 10))
-        tk.Label(f, text="Esta carrera fue suspendida o cancelada.\n\n"
-                 "Se DEVUELVE el dinero de todos sus tickets (reembolso total).\n"
-                 "Ya no acepta apuestas.",
-                 bg=T["panel"], fg=T["texto"], font=("Segoe UI", 12),
+        # El cartel decia "se devuelve el dinero de TODOS sus tickets", y para
+        # los PICKS eso es falso desde la regla del comodin: con 1 o 2 patas
+        # anuladas el pick sigue vivo y se paga si acerto las demas. Decirle
+        # al cajero que se devuelve todo lo hacia reembolsar de mas.
+        tk.Label(f, text=("Esta carrera fue suspendida o cancelada. Ya no acepta apuestas." + "\n\n"
+                          "Apuestas de ESTA carrera (ganador, exacta, trifecta...): se devuelve el dinero." + "\n"
+                          "Picks (Pick 3, Pick 4...): esta carrera cuenta como ACERTADA." + "\n"
+                          "   El pick sigue vivo y se paga si acerto las demas patas." + "\n"
+                          "   Solo se devuelve entero si se anulan 3 patas o mas."),
+                 bg=T["panel"], fg=T["texto"], font=("Segoe UI", 11),
                  justify="center").pack()
 
     # ═════════════════════════════════════════════════════════════════════════
