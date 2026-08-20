@@ -1552,63 +1552,35 @@ def dueno_guardar_hipodromos(datos: HipodromosIn, u: dict = Depends(solo_dueno))
 # ── Dueño · configuración del negocio ─────────────────────────────────────────
 @app.get("/api/dueno/config")
 def dueno_config(u: dict = Depends(solo_dueno)):
-    """Todo lo de la pantalla «Configuración» del escritorio MENOS el nombre de la
-    impresora: eso depende de la PC donde está la caja, no tiene sentido tocarlo
-    desde el teléfono."""
-    cid = u["cliente_id"]
+    """Lo ÚNICO que sigue siendo general de toda la casa: el incentivo al jugador.
+
+    Todo lo demás —límites por ticket, días para cobrar un premio, mínimo de
+    caballos y avisos— es de CADA LOCAL y se maneja en «Mis locales». La pantalla
+    general de ajustes se quitó: editaba a nivel de cliente valores que el local
+    ya pisaba, así que el dueño cambiaba un número y no pasaba nada.
+    """
     cfg = core._cargar_config()
-    lim = core.neg_get(cid, "limite_apuesta", {}) or {}
-    alertas = core.alertas_config(cid)
     return {
         "incentivo": cfg.get("incentivo", 0) or 0,
         "incentivo_tipo": cfg.get("incentivo_tipo", "fijo"),
-        # En DIAS para la pantalla; por dentro se sigue guardando en horas.
-        "dias_cobro": round((cfg.get("horas_cobro", 24) or 24) / 24, 2),
-        "limite_min": lim.get("min", 0) or 0,
-        "limite_max": lim.get("default", 0) or 0,
-        "min_caballos_suspender": core.neg_get(cid, "min_caballos_suspender", 0) or 0,
-        # Los topes de pool NO se editan desde el teléfono (ver más abajo), pero se
-        # informan para que el dueño sepa que están puestos y no crea que se perdieron.
-        "topes_puestos": len(core.neg_get(cid, "pool_limite", {}) or {})
-                         + len(core.neg_get(cid, "pool_limite_carrera", {}) or {}),
-        "alertas": [{"tipo": t, "etiqueta": etq, "umbral_label": ul,
-                     "on": alertas[t]["on"], "umbral": alertas[t]["umbral"]}
-                    for t, etq, _tu, ul, _ud in core.ALERTAS_CATALOGO],
     }
 
 
 class ConfigIn(BaseModel):
     incentivo: float = 0
     incentivo_tipo: str = "fijo"
-    dias_cobro: float = 1.0
-    limite_min: float = 0
-    limite_max: float = 0
-    min_caballos_suspender: int = 0
-    alertas: list[dict] = []
 
 
 @app.post("/api/dueno/config")
 def dueno_guardar_config(datos: ConfigIn, u: dict = Depends(solo_dueno)):
-    cid = u["cliente_id"]
-    if datos.limite_min and datos.limite_max and datos.limite_min > datos.limite_max:
-        raise HTTPException(400, "El mínimo por ticket no puede ser mayor que el máximo.")
-    if datos.min_caballos_suspender < 0:
-        raise HTTPException(400, "La suspensión automática no puede ser un número negativo.")
-    # Config global de la app (misma que lee el escritorio: son el MISMO programa).
+    if datos.incentivo < 0:
+        raise HTTPException(400, "El incentivo no puede ser negativo.")
+    # Config global de la app (la misma que lee el escritorio: son el MISMO programa).
     cfg = core._cargar_config()
     cfg["incentivo"] = datos.incentivo
     cfg["incentivo_tipo"] = datos.incentivo_tipo if datos.incentivo_tipo in ("fijo", "pct") else "fijo"
-    cfg["horas_cobro"] = max(1, int(round((datos.dias_cobro or 1) * 24)))
-    # El nombre de la impresora NO se toca acá a propósito (ver dueno_config).
     core._guardar_config(cfg)
-    # Config por cliente (en la DB).
-    core.neg_set(cid, "limite_apuesta", {"min": datos.limite_min, "default": datos.limite_max})
-    core.neg_set(cid, "min_caballos_suspender", int(datos.min_caballos_suspender))
-    if datos.alertas:
-        core.neg_set(cid, "alertas_config",
-                     {a["tipo"]: {"on": bool(a.get("on")), "umbral": float(a.get("umbral") or 0)}
-                      for a in datos.alertas if a.get("tipo")})
-    _log_accion_dueno(cid, "CONFIGURACION (móvil)", "guardada desde el teléfono")
+    _log_accion_dueno(u["cliente_id"], "INCENTIVO (móvil)", "cambiado desde el teléfono")
     return {"ok": True}
 
 

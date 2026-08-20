@@ -1096,13 +1096,26 @@ async function vistaCuenta() {
       <div id="dc-pagos-pend"></div>
       <div id="dc-pago-form"></div>
     </div>
+    <div class="card">
+      <div class="card-titulo">🎁 Incentivo al jugador</div>
+      <div class="campo"><label>Tipo</label>
+        <select id="dc-inc-tipo" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
+          <option value="fijo">Cantidad fija por ticket</option>
+          <option value="pct">Porcentaje (%)</option>
+        </select></div>
+      ${campoHtml("dc-inc", "Valor", "", "number")}
+      <div class="card-sub">Se suma al premio de cada ticket ganador. 0 = ninguno.
+        Es igual para toda la casa: lo demás (límites, días para cobrar, mínimo de
+        caballos y avisos) es de cada local, en «Mis locales».</div>
+      <button class="btn btn-verde" id="dc-inc-guardar" style="margin-top:8px">💾 Guardar incentivo</button>
+    </div>
     ${formClaveHtml("dc")}
     ${tarjetaTelegramHtml(true)}
     <div class="card">
-      <div class="card-titulo">Mis locales</div>
-      <div class="card-sub" style="margin-bottom:8px">Toque un local para corregir sus datos. Para
-        tener MÁS locales hay que pedírselos al superadmin.</div>
-      <div id="dc-locales"><div class="cargando">Cargando…</div></div>
+      <div class="card-titulo">🏪 Mis locales</div>
+      <div class="card-sub" style="margin-bottom:8px">Los datos de cada local, su Telegram y su
+        configuración están en «Mis locales». Para tener MÁS locales hay que pedírselos al superadmin.</div>
+      <button class="btn" id="dc-ir-locales">Abrir mis locales</button>
     </div>
   `;
   activarTarjetaTelegram();
@@ -1126,8 +1139,27 @@ async function vistaCuenta() {
                       "Reportar pago a StableTrack", "/api/dueno/pago/reportar",
                       vistaCuenta);
   });
+  document.getElementById("dc-ir-locales").addEventListener("click", () => irA("mislocales"));
+  // El incentivo se carga aparte: si el endpoint falla, la pantalla no se cae y
+  // el resto de "Mi cuenta" sigue sirviendo.
+  try {
+    const g = await api("/api/dueno/config");
+    document.getElementById("dc-inc").value = g.incentivo || "";
+    document.getElementById("dc-inc-tipo").value = g.incentivo_tipo || "fijo";
+  } catch (err) { /* se queda en blanco, no se pierde nada */ }
+  document.getElementById("dc-inc-guardar").addEventListener("click", async () => {
+    try {
+      await api("/api/dueno/config", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          incentivo: Number(document.getElementById("dc-inc").value || 0),
+          incentivo_tipo: document.getElementById("dc-inc-tipo").value,
+        }),
+      });
+      alert("Incentivo guardado.");
+    } catch (err) { mostrarError(err.message); }
+  });
   await cargarPagosReportadosDueno();
-  await cargarLocalesDueno();
 }
 
 /** Lo que el dueño ya reportó y nadie le ha confirmado. Se muestra para que no lo
@@ -1150,30 +1182,6 @@ async function cargarPagosReportadosDueno() {
       </div>`).join("");
 }
 
-async function cargarLocalesDueno() {
-  const slot = document.getElementById("dc-locales");
-  if (!slot) return;
-  const locales = await api("/api/dueno/locales");
-  if (!locales.length) { slot.innerHTML = '<div class="vacio">Sin locales.</div>'; return; }
-  slot.innerHTML = locales.map(l => `
-    <div class="fila" data-lid="${l.id}" style="cursor:pointer">
-      <div class="fila-izq">
-        <div class="fila-nombre">🏢 ${l.nombre}</div>
-        <div class="fila-detalle">${[l.ciudad, l.encargado && "Encargado: " + l.encargado].filter(Boolean).join(" · ") || "Sin datos de contacto"}</div>
-      </div>
-      <span class="chip chip-azul">EDITAR</span>
-    </div>
-`).join("");
-  slot.querySelectorAll(".fila[data-lid]").forEach(f => {
-    const l = locales.find(x => x.id === Number(f.dataset.lid));
-    f.addEventListener("click", () => abrirEditarLocalDueno(l));
-  });
-}
-
-// Grupo de Telegram propio de un local: cierres de caja con la cifra, aperturas
-// de turno y avisos de carreras, solo de ESE local. En un grupo no se puede
-// "pulsar START" como en el chat privado del dueño, así que se identifica
-// escribiendo un código dentro del grupo.
 async function abrirTelegramLocal(l) {
   let info;
   try { info = await api(`/api/dueno/locales/${l.id}/telegram`); }
@@ -1202,7 +1210,7 @@ async function abrirTelegramLocal(l) {
     e.target.disabled = true;
     try {
       const r = await api(`/api/dueno/locales/${l.id}/telegram/capturar`, { method: "POST" });
-      alert(r.mensaje); card.remove(); vistaCuenta();
+      alert(r.mensaje); card.remove(); vistaConfigLocal(l.id);
     } catch (err) { mostrarError(err.message); e.target.disabled = false; }
   });
   const off = document.getElementById("tgl-off");
@@ -1210,7 +1218,7 @@ async function abrirTelegramLocal(l) {
     if (!confirm("¿Dejar de mandar avisos a ese grupo?")) return;
     try {
       const r = await api(`/api/dueno/locales/${l.id}/telegram/desconectar`, { method: "POST" });
-      alert(r.mensaje); card.remove(); vistaCuenta();
+      alert(r.mensaje); card.remove(); vistaConfigLocal(l.id);
     } catch (err) { mostrarError(err.message); }
   });
 }
@@ -1249,7 +1257,7 @@ function abrirEditarLocalDueno(l) {
       });
       alert("Local actualizado.");
       card.remove();
-      await cargarLocalesDueno();
+      await vistaConfigLocal(l.id);
     } catch (err) { mostrarError(err.message); }
   });
 }
@@ -1423,6 +1431,15 @@ async function vistaConfigLocal(lid) {
     titulo: l.nombre || "Local",
     sub: "Ajustes de este local",
     html: `<div class="card">
+      <div class="card-titulo">🏪 Este local</div>
+      <div class="card-sub">${esc(l.encargado || "sin encargado")}${
+        l.telefono ? " · " + esc(l.telefono) : ""}${
+        l.direccion ? "<br>" + esc(l.direccion) : ""}${
+        l.ciudad ? " · " + esc(l.ciudad) : ""}</div>
+      <button class="btn btn-secundario" id="lc-datos" style="margin-top:8px">✏️ Corregir los datos</button>
+      <button class="btn btn-secundario" id="lc-tg" style="margin-top:6px">📱 Grupo de Telegram de este local</button>
+    </div>
+    <div class="card">
       <div class="card-titulo">Límites por ticket</div>
       ${campoHtml("lc-min", "Mínimo por ticket", cfg.limite_min || "", "number")}
       ${campoHtml("lc-max", "Máximo por ticket", cfg.limite_max || "", "number")}
@@ -1447,6 +1464,8 @@ async function vistaConfigLocal(lid) {
     </div>`,
   });
   pintarAlertas("lc-alertas", cfg.alertas || []);
+  document.getElementById("lc-datos")?.addEventListener("click", () => abrirEditarLocalDueno(l));
+  document.getElementById("lc-tg")?.addEventListener("click", () => abrirTelegramLocal(l));
   document.getElementById("lc-guardar")?.addEventListener("click", async () => {
     const v = (id) => document.getElementById(id).value.trim();
     try {
@@ -1499,105 +1518,6 @@ function leerAlertas(idHueco) {
   });
 }
 
-
-async function vistaConfig() {
-  setTitulo("Ajustes del negocio");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const c = await api("/api/dueno/config");
-  cont.innerHTML = `
-    <div class="card">
-      <div class="card-titulo">Incentivo al jugador</div>
-      <div class="campo"><label>Tipo</label>
-        <select id="cf-inc-tipo" style="width:100%;background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:10px;padding:12px;">
-          <option value="fijo" ${c.incentivo_tipo === "fijo" ? "selected" : ""}>Cantidad fija por ticket</option>
-          <option value="pct" ${c.incentivo_tipo === "pct" ? "selected" : ""}>Porcentaje (%)</option>
-        </select></div>
-      ${campoHtml("cf-inc", "Valor", c.incentivo || "", "number")}
-      <div class="card-sub">Se suma al premio de cada ticket ganador. 0 = ninguno.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Límites de apuesta por ticket</div>
-      ${campoHtml("cf-lim-min", "Mínimo por ticket", c.limite_min || "", "number")}
-      ${campoHtml("cf-lim-max", "Máximo por ticket", c.limite_max || "", "number")}
-      <div class="card-sub">0 o vacío = sin límite. El cajero no podrá emitir tickets fuera de ese rango.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">🐎 Suspensión automática por pocos caballos</div>
-      ${campoHtml("cf-mincab", "Suspender si quedan (o menos)", c.min_caballos_suspender || "", "number")}
-      <div class="card-sub">Si una carrera abierta queda con esa cantidad de caballos activos o menos,
-        se suspende sola en TODOS tus locales y se reembolsan sus tickets. 0 = desactivado.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Ajustes del sistema</div>
-      ${campoHtml("cf-horas", "Días para cobrar un premio", c.dias_cobro, "number")}
-      <div class="card-sub">El nombre de la impresora se configura en la computadora de cada caja,
-        no desde aquí.</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">🔔 Alertas que desea recibir</div>
-      ${c.alertas.map((a, i) => `
-        <div style="padding:8px 0; border-bottom:1px solid var(--borde)">
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
-            <input type="checkbox" class="cf-alerta-on" data-i="${i}" ${a.on ? "checked" : ""}
-                   style="width:20px;height:20px;flex-shrink:0">
-            <span style="font-size:13px">${a.etiqueta}</span>
-          </label>
-          ${a.umbral_label ? `
-          <div class="campo" style="margin:6px 0 0">
-            <label>${a.umbral_label}</label>
-            <input type="number" class="cf-alerta-um" data-i="${i}" data-tipo="${a.tipo}" value="${a.umbral}">
-          </div>` : ""}
-          <input type="hidden" class="cf-alerta-tipo" data-i="${i}" value="${a.tipo}">
-        </div>`).join("")}
-      <div class="card-sub" style="margin-top:6px">Las alertas te llegan por Telegram.</div>
-    </div>
-    <!-- CONECTAR Telegram va JUNTO a las alertas, no en otra pantalla.
-         Estaba solo en "Mi cuenta": se podia elegir que alertas recibir sin
-         tener donde recibirlas, y quien venia a configurarlas no encontraba
-         como conectar. Se elige y se conecta en el mismo sitio. -->
-    ${tarjetaTelegramHtml()}
-    ${c.topes_puestos ? `<div class="card">
-      <div class="card-titulo">📊 Topes de pool</div>
-      <div class="card-sub">Tiene <b>${c.topes_puestos}</b> tope(s) puestos y siguen aplicándose.
-        Se configuran desde la computadora: son por hipódromo y por carrera, y aquí quedaban
-        demasiado enredados de usar.</div>
-    </div>` : ""}
-    <button class="btn btn-verde" id="cf-guardar">💾 GUARDAR TODA LA CONFIGURACIÓN</button>`;
-
-  // Sin esto la tarjeta se pinta pero el boton de Conectar no hace nada.
-  activarTarjetaTelegram();
-  activarAvisosUnificados();
-
-  document.getElementById("cf-guardar").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    // Se recorren las CASILLAS, no los campos numericos: hay alertas sin umbral
-    // ("carreras suspendidas", "caballo retirado"...) y antes se perdian al
-    // guardar, porque no tenian campo numerico que recorrer.
-    const alertas = [...document.querySelectorAll(".cf-alerta-on")].map(chk => {
-      const i = chk.dataset.i;
-      const um = document.querySelector(`.cf-alerta-um[data-i="${i}"]`);
-      const tp = document.querySelector(`.cf-alerta-tipo[data-i="${i}"]`);
-      return { tipo: (um || tp).value !== undefined && um ? um.dataset.tipo : tp.value,
-               umbral: Number((um && um.value) || 0), on: chk.checked };
-    });
-    try {
-      await api("/api/dueno/config", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          incentivo: Number(v("cf-inc") || 0),
-          incentivo_tipo: document.getElementById("cf-inc-tipo").value,
-          dias_cobro: Number(v("cf-horas") || 1),
-          limite_min: Number(v("cf-lim-min") || 0),
-          limite_max: Number(v("cf-lim-max") || 0),
-          min_caballos_suspender: Number(v("cf-mincab") || 0),
-          alertas,
-        }),
-      });
-      alert("Configuración guardada.");
-    } catch (err) { mostrarError(err.message); }
-  });
-}
 
 // ── Soporte: chat con el equipo ────────────────────────────────────────────
 const NOMBRE_SOPORTE = { dueno: "Vos", marce: "Marce (asistente)", soporte: "Equipo StableTrack" };
@@ -3481,7 +3401,7 @@ async function vistaHistorialGlobal() {
 const RENDER = {
   resumen: vistaResumen, historial: vistaHistorial, carreras: vistaCarreras, cierres: vistaCierres,
   cajeros: vistaCajeros, cuenta: vistaCuenta, hipodromos: vistaHipodromos,
-  config: vistaConfig, soporte: vistaSoporte, mislocales: vistaMisLocales,
+  soporte: vistaSoporte, mislocales: vistaMisLocales,
   sa_resumen: vistaSAResumen, sa_soporte: vistaSASoporte, sa_cobranza: vistaSACobranza,
   sa_clientes: vistaSAClientes, sa_vendedores: vistaSAVendedores, sa_salud: vistaSASalud,
   sa_notificaciones: vistaSANotificaciones, sa_cuenta: vistaSACuenta, sa_pagos: vistaSAPagos,

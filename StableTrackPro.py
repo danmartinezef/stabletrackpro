@@ -2122,6 +2122,32 @@ def loc_propio(cliente_id, local_id, clave) -> bool:
     return neg_get(cliente_id, "L%d|%s" % (int(local_id), clave), None) is not None
 
 
+def horas_cobro_de(cliente_id, local_id=None) -> int:
+    """Cuántas HORAS tiene el cliente para venir a cobrar un premio, EN ESE LOCAL.
+
+    Es cosa de cada local (Danny: "los días para cobrar un premio son cosa de
+    local a local también"): uno puede dar un día y el de al lado tres. El local
+    que no lo tocó hereda el general de siempre, así que nada cambia para quien
+    ya lo tenía puesto.
+
+    Punto ÚNICO: el cobro en caja, el vencimiento automático y el teléfono leen
+    todos de acá. Antes cada uno miraba el ajuste general por su cuenta, y por
+    eso lo que se guardaba por local no lo aplicaba nadie.
+    """
+    try:
+        base = int((_cargar_config() or {}).get("horas_cobro", 24) or 24)
+    except Exception:
+        base = 24
+    if local_id:
+        try:
+            propio = loc_get(cliente_id, local_id, "horas_cobro", None)
+            if propio not in (None, ""):
+                return max(1, int(float(propio)))
+        except Exception:
+            pass
+    return max(1, base)
+
+
 def neg_get(cliente_id, clave, default=None):
     """Lee un valor JSON de negocio_config para un cliente. `default` si falta."""
     try:
@@ -8801,23 +8827,40 @@ def _cliente_tg_push(cliente_id, texto):
 _alerta_tg_push = _cliente_tg_push
 
 
-_alertas_min_caballos: dict = {}   # (codigo, numero): epoch del último aviso (anti-duplicado, TTL 12h)
+_alertas_min_caballos: dict = {}   # (codigo, numero, local_id): epoch del último aviso (anti-duplicado, TTL 12h)
 
 
 def _chequear_min_caballos(cliente_id):
-    """Suspende automáticamente (alcance GLOBAL: todos los locales del cliente,
-    reembolso total vía el mecanismo de suspensión ya existente) cualquier
-    carrera abierta cuyo número de caballos ACTIVOS (sin contar retirados) sea
-    igual o menor al mínimo que fijó el dueño en Configuración. Se revisa en
-    cada tick: si una carrera arranca con más caballos y va perdiendo
-    corredores por retiro, se suspende apenas cruza el umbral. 0 = desactivado
-    (comportamiento de siempre)."""
-    try:
-        minimo = int(neg_get(cliente_id, "min_caballos_suspender", 0) or 0)
-    except Exception:
-        minimo = 0
-    if minimo <= 0 or not HIPODROMOS:
+    """Suspende sola una carrera abierta que se queda con muy pocos caballos
+    ACTIVOS (sin contar retirados).
+
+    El mínimo es POR LOCAL, y la carrera se suspende SOLO en el local que puso
+    ese número: los tickets de los otros locales del mismo cliente no se tocan.
+    Antes era un único mínimo del cliente y la suspensión era global, así que el
+    local que había pedido 6 caballos le reembolsaba la carrera también al que
+    jugaba con 4. Un local en 0 tiene la opción apagada y no se le suspende nada.
+
+    Se revisa en cada vuelta: si la carrera arranca con caballos de sobra y va
+    perdiendo corredores por retiro, se suspende apenas cruza el umbral de ese
+    local — cada uno en su momento, porque cada uno tiene su número.
+    """
+    if not HIPODROMOS:
         return
+
+    # El mínimo de cada local. loc_get cae al valor del cliente cuando el local
+    # no tiene el suyo, así que el que nunca tocó esto sigue como siempre.
+    minimos = {}
+    for loc in listar_locales(cliente_id):
+        try:
+            m = int(loc_get(cliente_id, loc.get("id"), "min_caballos_suspender", 0) or 0)
+        except Exception:
+            m = 0
+        if m > 0:
+            minimos[int(loc["id"])] = (m, loc.get("nombre") or "local %s" % loc.get("id"))
+    if not minimos:
+        return
+
+    tope = max(m for m, _ in minimos.values())   # ni se mira la carrera por encima de esto
 
     ahora = _time_mod.time()
     vencidas = [k for k, ts in _alertas_min_caballos.items() if ahora - ts > 12 * 3600]
@@ -8852,35 +8895,31 @@ def _chequear_min_caballos(cliente_id):
                     pass
 
             activos = activos_db if activos_db is not None else activos_mem
-
-            print(f"[MIN_CABALLOS] {nombre} #{c.get('numero')}: "
-                  f"lista={len(caballos_lista)}, activos_mem={activos_mem}, "
-                  f"activos_db={activos_db}, activos_final={activos}, "
-                  f"minimo={minimo}")
-
-            if activos <= 0 or activos > minimo:
+            if activos <= 0 or activos > tope:
                 continue
 
             numero = c.get("numero")
-            clave_alerta = (codigo, numero)
+            for lid, (minimo, nombre_local) in minimos.items():
+                if activos > minimo:
+                    continue                      # a ESTE local todavía le sirve
 
-            if _alertas_min_caballos.get(clave_alerta, 0) > ahora - 12 * 3600:
-                print(f"[MIN_CABALLOS] {nombre} #{numero}: ALERTA YA ENVIADA, "
-                      f"se salta (ts={_alertas_min_caballos.get(clave_alerta)})")
-                continue
+                clave_alerta = (codigo, numero, lid)
+                if _alertas_min_caballos.get(clave_alerta, 0) > ahora - 12 * 3600:
+                    continue
+                if _carrera_suspendida_para_ticket(c, codigo, numero, lid):
+                    continue                      # ya estaba suspendida para él
 
-            if _carrera_suspendida(codigo, numero):
-                print(f"[MIN_CABALLOS] {nombre} #{numero}: ya suspendida en archivo, "
-                      f"se salta")
-                continue
-
-            _stake_suspender(nombre, numero)
-            texto = (f"🐎 Carrera suspendida automáticamente: {nombre} #{numero} quedó con "
-                     f"{activos} caballo(s) en pista (tu mínimo configurado es {minimo}). "
-                     f"Se reembolsan los tickets de esa carrera.")
-            print(f"[MIN_CABALLOS] {nombre} #{numero}: ENVIANDO ALERTA - {texto}")
-            threading.Thread(target=_cliente_tg_push, args=(cliente_id, texto), daemon=True).start()
-            _alertas_min_caballos[clave_alerta] = ahora
+                _suspender_carrera_manual_local(c, nombre, lid)
+                texto = ("🐎 Carrera suspendida sola en %s: %s #%s quedó con "
+                         "%d caballo(s) en pista y ahí el mínimo es %d. Se reembolsan "
+                         "los tickets de ESE local; los demás locales siguen igual."
+                         % (nombre_local, nombre, numero, activos, minimo))
+                print("[MIN_CABALLOS] %s #%s local %s: %d activos <= minimo %d -> suspendida"
+                      % (nombre, numero, lid, activos, minimo))
+                for chat in _destinos_del_local(cliente_id, lid):
+                    threading.Thread(target=_tg_enviar, args=(chat, "🔔 " + texto),
+                                     daemon=True).start()
+                _alertas_min_caballos[clave_alerta] = ahora
 
 
 _avisado_retirado = set()      # (codigo, numero, caballo) ya avisados
@@ -8944,15 +8983,25 @@ def _chequear_tickets_vencidos(cliente_id):
     para siempre y liberar su PIN (la consulta de PINs libres ya excluye
     'vencido', igual que 'perdedor'). Se revisa en cada tick."""
     try:
-        horas = int(_cargar_config().get("horas_cobro", 24) or 24)
-    except Exception:
-        horas = 24
-    limite = (datetime.now() - timedelta(hours=horas)).strftime("%Y-%m-%d %H:%M:%S")
-    try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
+        # Local por local: cada uno tiene su propio plazo, asi que un ticket no
+        # vence por el plazo del local de al lado.
+        for loc in listar_locales(cliente_id):
+            lid = loc.get("id")
+            limite = (datetime.now() - timedelta(hours=horas_cobro_de(cliente_id, lid))
+                      ).strftime("%Y-%m-%d %H:%M:%S")
+            conn.execute(
+                "UPDATE tickets SET resultado='vencido' WHERE cliente_id=? AND local_id=? "
+                "AND anulado=0 AND cobrado=0 AND resultado='ganador' AND fecha < ?",
+                (cliente_id, lid, limite))
+        # Los tickets viejos sin local (antes de que existieran los locales) se
+        # rigen por el plazo general; si no, no venceria ninguno.
+        limite = (datetime.now() - timedelta(hours=horas_cobro_de(cliente_id))
+                  ).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute(
-            "UPDATE tickets SET resultado='vencido' WHERE cliente_id=? AND anulado=0 "
-            "AND cobrado=0 AND resultado='ganador' AND fecha < ?", (cliente_id, limite))
+            "UPDATE tickets SET resultado='vencido' WHERE cliente_id=? AND local_id IS NULL "
+            "AND anulado=0 AND cobrado=0 AND resultado='ganador' AND fecha < ?",
+            (cliente_id, limite))
         conn.commit()
         conn.close()
     except Exception:
@@ -14897,7 +14946,8 @@ class DataManagerMixin:
         # Vencimiento: pasado el plazo (24h por defecto) desde la EMISIÓN exacta,
         # el ticket ganador ya no se paga.
         try:
-            horas_cobro = int(self.config_app.get("horas_cobro", 24) or 24)
+            horas_cobro = horas_cobro_de(getattr(self, "cliente_id", None),
+                                         getattr(self, "local_id", None))
             femi = datetime.strptime(ticket.get("fecha", "")[:19], "%Y-%m-%d %H:%M:%S")
             if ((datetime.now() - femi).total_seconds() > horas_cobro * 3600
                     and not ticket.get("cobrado")):
@@ -18292,18 +18342,24 @@ class DueñoApp:
                   bd=0, font=self.f_normal_bold, pady=7, cursor="hand2",
                   command=self._ventana_locales).pack(fill="x")
 
-        # ── Ajustes del sistema (antes era una ventana aparte; sin moneda) ──
+        # ── Ajustes DE ESTE LOCAL ─────────────────────────────────────────────
         _cfgs = _cargar_config()
-        cs = self._card(colL, "Ajustes del sistema", fill="x")
+        cs = self._card(colL, "Ajustes de este local", fill="x")
+        # El plazo para cobrar es de CADA LOCAL (Danny: "los días para cobrar un
+        # premio son cosa de local a local también"). El local que no lo tocó
+        # hereda el general, así que al que ya lo tenía puesto no le cambia nada.
         # La pantalla habla en DÍAS (Danny, 16 ago 2026: "debe ser en formato de
         # días y no de horas"); por dentro se sigue guardando en HORAS, que es lo
         # que usan los cálculos de vencimiento. Así no hay que migrar nada.
+        _horas_loc = horas_cobro_de(self.cliente_id, self.local_seleccionado)
         self._sys_horas = tk.StringVar(
-            value=str(round((int(_cfgs.get("horas_cobro", 24) or 24)) / 24, 2)).rstrip("0").rstrip("."))
+            value=str(round(_horas_loc / 24, 2)).rstrip("0").rstrip("."))
+        _hereda = not loc_propio(self.cliente_id, self.local_seleccionado, "horas_cobro")
         for lbl, var, ayuda in [
             ("Días para cobrar un premio", self._sys_horas,
-             "Pasado ese plazo, un ticket premiado ya no se puede cobrar. "
-             "Se puede poner con decimales: 0.5 son 12 horas.")]:
+             "Pasado ese plazo, un ticket premiado ya no se puede cobrar en ESTE "
+             "local. Se puede poner con decimales: 0.5 son 12 horas."
+             + ("  (ahora mismo hereda el valor general)" if _hereda else ""))]:
             r = tk.Frame(cs, bg=T["panel"]); r.pack(fill="x", pady=4)
             tk.Label(r, text=lbl, bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                      width=24, anchor="w").pack(side="left")
@@ -21797,23 +21853,29 @@ class DueñoApp:
                       command=win.destroy).pack(fill="x", padx=12, pady=(0, 12))
 
     def _aplicar_sistema(self):
-        """Ajustes del sistema (horas para cobrar, minutos de cierre sin internet,
-        impresora). La moneda ya no se cambia aquí: es fija por versión/país."""
+        """Ajustes DE ESTE LOCAL (días para cobrar un premio) más la impresora,
+        que es del equipo. La moneda ya no se cambia aquí: es fija por versión/país."""
         cfg = _cargar_config()
         try:
             # De DÍAS (lo que se escribe) a HORAS (lo que se guarda y se usa).
             _dias = float((self._sys_horas.get() or "1").strip().replace(",", "."))
-            cfg["horas_cobro"] = max(1, int(round(_dias * 24)))
+            _horas = max(1, int(round(_dias * 24)))
         except Exception:
-            return ("Ajustes del sistema", "Los valores deben ser números.")
+            return ("Ajustes de este local", "Los valores deben ser números.")
+        # Se guarda EN EL LOCAL elegido. Si no hay local (cliente antiguo sin
+        # locales), cae al general de siempre para no dejarlo sin poder cambiarlo.
+        if self.local_seleccionado:
+            loc_set(self.cliente_id, self.local_seleccionado, "horas_cobro", _horas)
+        else:
+            cfg["horas_cobro"] = _horas
         # "(elegir automáticamente)" se guarda como vacío: así resolver_impresora()
         # vuelve al auto-descubrimiento en vez de buscar una impresora con ese nombre.
         elegida = (self._sys_impresora.get() or "").strip()
         cfg["impresora_nombre"] = "" if elegida.startswith("(") else elegida
         _guardar_config(cfg)
         self.config_app = cfg
-        self._notificar_accion("Ajustes del sistema actualizados",
-                               f"cobro {cfg['horas_cobro'] / 24:g} día(s) "
+        self._notificar_accion("Ajustes del local actualizados",
+                               f"cobro {_horas / 24:g} día(s) "
                                f"· impresora '{cfg['impresora_nombre'] or 'automática'}'")
         return None
 
