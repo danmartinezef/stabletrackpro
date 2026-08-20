@@ -311,7 +311,6 @@ const TABS = {
     { id: "sa_vendedores", icono: "🛡️", nombre: "Admins" },
     { id: "sa_pagos", icono: "💵", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
-    { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
     { id: "sa_salud", icono: "📡", nombre: "Salud" },
     { id: "sa_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
@@ -324,7 +323,6 @@ const TABS = {
     // aparece el botón.
     { id: "admin_pagos", icono: "💰", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
-    { id: "sa_soporte", icono: "💬", nombre: "Soporte" },
     { id: "sa_salud", icono: "📡", nombre: "Salud" },
     { id: "admin_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
@@ -1098,12 +1096,6 @@ async function vistaCuenta() {
     </div>
     ${formClaveHtml("dc")}
     ${tarjetaTelegramHtml(true)}
-    <div class="card">
-      <div class="card-titulo">🏪 Mis locales</div>
-      <div class="card-sub" style="margin-bottom:8px">Los datos de cada local, su Telegram y su
-        configuración están en «Mis locales». Para tener MÁS locales hay que pedírselos al superadmin.</div>
-      <button class="btn" id="dc-ir-locales">Abrir mis locales</button>
-    </div>
   `;
   activarTarjetaTelegram();
   activarAvisosUnificados();
@@ -1126,7 +1118,6 @@ async function vistaCuenta() {
                       "Reportar pago a StableTrack", "/api/dueno/pago/reportar",
                       vistaCuenta);
   });
-  document.getElementById("dc-ir-locales").addEventListener("click", () => irA("mislocales"));
   await cargarPagosReportadosDueno();
 }
 
@@ -1500,144 +1491,67 @@ function leerAlertas(idHueco) {
 
 
 // ── Soporte: chat con el equipo ────────────────────────────────────────────
-const NOMBRE_SOPORTE = { dueno: "Vos", marce: "Marce (asistente)", soporte: "Equipo StableTrack" };
-
-function htmlChatSoporte(mensajes, deMi) {
-  if (!mensajes.length) return '<div class="vacio">Todavía no hay mensajes. Escriba abajo.</div>';
-  return mensajes.map(m => {
-    const mio = m.de === deMi;
-    // Se muestra quién habla en los mensajes ajenos: en el chat del dueño puede
-    // contestar Marce (automático) o una persona del equipo, y no es lo mismo.
-    const quien = mio ? "" : `<div class="chat-quien">${NOMBRE_SOPORTE[m.de] || m.de}</div>`;
-    return `<div class="chat-burbuja ${mio ? "mia" : "suya"}">
-      ${quien}
-      <div class="chat-texto">${m.texto}</div>
-      <div class="chat-fecha">${m.fecha || ""}</div>
-    </div>`;
-  }).join("");
-}
-
 async function vistaSoporte() {
-  setTitulo("Soporte");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = `
-    <div id="sop-estado"></div>
-    <div id="sop-chat" class="chat-lista"><div class="cargando">Cargando…</div></div>
-    <div class="chat-envio">
-      <input id="sop-texto" placeholder="Escriba su mensaje…" autocomplete="off">
-      <button class="btn btn-verde" id="sop-enviar" style="width:auto;padding:12px 16px">Enviar</button>
-    </div>`;
-  async function cargar() {
-    const r = await api("/api/dueno/soporte");
-    const chat = document.getElementById("sop-chat");
-    if (!chat) return;
-    setTitulo("Soporte", r.escalado ? "Estás con el equipo" : "Te atiende Marce");
-    const estado = document.getElementById("sop-estado");
-    // Igual que en la computadora: primero contesta Marce y solo si el dueño lo
-    // pide, la conversación pasa a una persona del equipo.
-    estado.innerHTML = r.escalado
-      ? '<div class="card"><div class="card-sub">👤 Tu conversación está con el equipo. Te responden por aquí.</div></div>'
-      : '<button class="btn btn-gris" id="sop-escalar" style="margin-bottom:10px">🙋 Hablar con una persona</button>';
-    document.getElementById("sop-escalar")?.addEventListener("click", async () => {
-      try {
-        await api("/api/dueno/soporte/escalar", { method: "POST" });
-        await cargar();
-      } catch (err) { mostrarError(err.message); }
-    });
-    chat.innerHTML = htmlChatSoporte(r.mensajes, "dueno");
-    chat.scrollTop = chat.scrollHeight;
-  }
-  async function enviar() {
-    const inp = document.getElementById("sop-texto");
-    const texto = inp.value.trim();
-    if (!texto) return;
-    try {
-      await api("/api/dueno/soporte", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto }),
-      });
-      inp.value = "";
-      await cargar();
-    } catch (err) { mostrarError(err.message); }
-  }
-  document.getElementById("sop-enviar").addEventListener("click", enviar);
-  document.getElementById("sop-texto").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") enviar();
-  });
-  await cargar();
-}
-
-async function vistaSASoporte() {
-  setTitulo("Soporte", "Mensajes de los dueños");
+  // AYUDA, no chat. Danny (20 ago 2026): "vamos a eliminar por completo el chat
+  // de soporte y lo vas a dejar solo como una seccion de preguntas frecuentes...
+  // y una parte de contacto con el numero de telefono y nombre de quien le
+  // vendio el programa".
+  setTitulo("Ayuda", "Respuestas rapidas y a quien llamar");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const convs = await api(rutaRol("soporte"));
-  if (!convs.length) { cont.innerHTML = '<div class="vacio">Ningún dueño escribió todavía.</div>'; return; }
-  cont.innerHTML = convs.map(c => `
-    <div class="fila" data-cid="${c.cliente_id}" style="cursor:pointer">
-      <div class="fila-izq">
-        <div class="fila-nombre">${c.nombre}</div>
-        <div class="fila-detalle">${c.total} mensaje(s) · último: ${c.ultimo || "—"}</div>
-      </div>
-      ${c.no_leidos ? `<span class="chip chip-rojo">${c.no_leidos} SIN LEER</span>` : '<span class="chip chip-gris">AL DÍA</span>'}
-    </div>`).join("");
-  cont.querySelectorAll(".fila[data-cid]").forEach(f => {
-    const c = convs.find(x => x.cliente_id === Number(f.dataset.cid));
-    f.addEventListener("click", () => abrirChatSA(c));
-  });
-}
+  let d;
+  try { d = await api("/api/dueno/ayuda"); }
+  catch (err) { cont.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`; return; }
 
-async function abrirChatSA(c) {
-  setTitulo(c.nombre, "Soporte");
-  const cont = document.getElementById("contenido");
+  const c = d.contacto || {};
+  const quien = c.tipo === "superadmin"
+    ? "Eres cliente directo: te atiende el equipo de StableTrack."
+    : "Es quien te vendió el programa y quien te atiende.";
+  // El teléfono va como enlace tel:, que en un teléfono es lo natural: se toca y
+  // llama. Sin dato no se deja el hueco vacío: se dice qué falta.
+  const datos = [
+    c.telefono ? `<div class="card-sub">Teléfono: <a href="tel:${esc(c.telefono)}"
+       style="color:var(--azul);font-weight:600">${esc(c.telefono)}</a></div>` : "",
+    c.email ? `<div class="card-sub">Email: ${esc(c.email)}</div>` : "",
+  ].join("");
+  const sinDatos = (!c.telefono && !c.email)
+    ? `<div class="card-sub" style="color:#F59E0B">Todavía no cargaron su teléfono.
+        Pídeselo la próxima vez que hables con él y queda aquí para siempre.</div>` : "";
+
   cont.innerHTML = `
-    <div style="display:flex; gap:8px">
-      <button class="btn btn-gris" id="sac-volver" style="flex:1">← Volver</button>
-      <button class="btn btn-verde" id="sac-cerrar" style="flex:1">✓ Dar por resuelta</button>
+    <div class="card">
+      <div class="card-titulo">📞 Tu contacto</div>
+      <div class="card-valor" style="font-size:16px">${esc(c.nombre || "—")}</div>
+      <div class="card-sub" style="margin-bottom:6px">${quien}</div>
+      ${datos}${sinDatos}
     </div>
-    <div class="card-sub" style="margin-top:6px">Al resolverla, el cliente vuelve a ser atendido
-      por el asistente automático. Si no, todos sus mensajes seguirán llegando aquí.</div>
-    <div id="sac-chat" class="chat-lista" style="margin-top:10px"><div class="cargando">Cargando…</div></div>
-    <div class="chat-envio">
-      <input id="sac-texto" placeholder="Responder…" autocomplete="off">
-      <button class="btn btn-verde" id="sac-enviar" style="width:auto;padding:12px 16px">Enviar</button>
-    </div>`;
-  async function cargar() {
-    const msgs = await api(rutaRol(`soporte/${c.cliente_id}`));
-    const chat = document.getElementById("sac-chat");
-    if (!chat) return;
-    chat.innerHTML = htmlChatSoporte(msgs, "soporte");
-    chat.scrollTop = chat.scrollHeight;
-  }
-  async function enviar() {
-    const inp = document.getElementById("sac-texto");
-    const texto = inp.value.trim();
-    if (!texto) return;
-    try {
-      await api(rutaRol(`soporte/${c.cliente_id}`), {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto }),
-      });
-      inp.value = "";
-      await cargar();
-    } catch (err) { mostrarError(err.message); }
-  }
-  document.getElementById("sac-volver").addEventListener("click", vistaSASoporte);
-  document.getElementById("sac-cerrar").addEventListener("click", async () => {
-    if (!confirm(`¿Dar por resuelta la conversación con ${c.nombre}?\n\nSe limpia el hilo y el cliente vuelve a ser atendido por el asistente automático.`)) return;
-    try {
-      await api(`/api/superadmin/soporte/${c.cliente_id}/cerrar`, { method: "POST" });
-      await vistaSASoporte();
-    } catch (err) { mostrarError(err.message); }
-  });
-  document.getElementById("sac-enviar").addEventListener("click", enviar);
-  document.getElementById("sac-texto").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") enviar();
-  });
-  await cargar();
+    ${(d.categorias || []).map((cat, ci) => `
+      <div class="card">
+        <div class="card-titulo">${esc(cat.nombre)}</div>
+        ${cat.preguntas.map((p, pi) => `
+          <div style="border-bottom:1px solid var(--borde)">
+            <button class="faq-q" data-id="${ci}-${pi}"
+                    style="width:100%;text-align:left;background:none;border:0;
+                           color:var(--texto);font-size:14px;padding:12px 0;cursor:pointer">
+              ${esc(p.q)}
+            </button>
+            <div class="faq-r" id="faq-${ci}-${pi}"
+                 style="display:none;white-space:pre-line;font-size:13px;
+                        color:var(--texto-sec);padding:0 0 12px">${esc(p.r)}</div>
+          </div>`).join("")}
+      </div>`).join("")}`;
+
+  // Una sola respuesta abierta a la vez: con veinte preguntas, todas abiertas
+  // son un muro de texto donde hay que buscar la que abriste.
+  cont.querySelectorAll(".faq-q").forEach(b => b.addEventListener("click", () => {
+    const caja = document.getElementById("faq-" + b.dataset.id);
+    const abierta = caja.style.display === "block";
+    cont.querySelectorAll(".faq-r").forEach(x => { x.style.display = "none"; });
+    caja.style.display = abierta ? "none" : "block";
+  }));
 }
 
-// ── Vistas: SUPERADMIN ───────────────────────────────────────────────────
+
 async function vistaSAResumen() {
   setTitulo("Resumen general", "Superadmin");
   const r = await api(`/api/superadmin/resumen`);
@@ -3382,7 +3296,7 @@ const RENDER = {
   resumen: vistaResumen, historial: vistaHistorial, carreras: vistaCarreras, cierres: vistaCierres,
   cajeros: vistaCajeros, cuenta: vistaCuenta, hipodromos: vistaHipodromos,
   soporte: vistaSoporte, mislocales: vistaMisLocales,
-  sa_resumen: vistaSAResumen, sa_soporte: vistaSASoporte, sa_cobranza: vistaSACobranza,
+  sa_resumen: vistaSAResumen, sa_cobranza: vistaSACobranza,
   sa_clientes: vistaSAClientes, sa_vendedores: vistaSAVendedores, sa_salud: vistaSASalud,
   sa_notificaciones: vistaSANotificaciones, sa_cuenta: vistaSACuenta, sa_pagos: vistaSAPagos,
   admin_resumen: vistaAdminResumen, admin_cartera: vistaAdminCartera,

@@ -1312,6 +1312,52 @@ def _local_del_dueno(cid: int, lid: int):
     return l
 
 
+@app.get("/api/dueno/locales/{lid}")
+def dueno_local(lid: int, u: dict = Depends(solo_dueno)):
+    """TODO lo de un local: sus datos, su encargado y SUS NUMEROS.
+
+    Faltaba. La pantalla del telefono lo pedia y el servidor contestaba
+    "Not Found", asi que tocar un local no mostraba nada (Danny, 20 ago 2026).
+
+    Los numeros son de HOY y del MES, que es lo que se mira desde el telefono;
+    el detalle por periodo esta en el historial y en los cierres de ese local.
+    """
+    cid = u["cliente_id"]
+    loc = _local_del_dueno(cid, lid)
+    tickets = [t for t in core.load_tickets(cid) if t.get("local_id") == lid]
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    mes = datetime.now().strftime("%Y-%m")
+
+    def _numeros(lista):
+        activos = [t for t in lista if not t.get("anulado")]
+        apostado = sum(t.get("monto", 0) or 0 for t in activos)
+        pagado = sum(t.get("premio", 0) or 0 for t in activos if t.get("cobrado"))
+        return {"tickets": len(lista), "anulados": len(lista) - len(activos),
+                "apostado": apostado, "apostado_fmt": _fmt(apostado),
+                "pagado": pagado, "pagado_fmt": _fmt(pagado),
+                "utilidad": apostado - pagado, "utilidad_fmt": _fmt(apostado - pagado)}
+
+    cajeros = [d for d in core.listar_cajeros(cid).values()
+               if isinstance(d, dict) and d.get("local_id") == lid]
+    return {
+        "id": lid,
+        "nombre": loc.get("nombre") or "",
+        "encargado": loc.get("encargado") or "",
+        "direccion": loc.get("direccion") or "",
+        "ciudad": loc.get("ciudad") or "",
+        "pais": loc.get("pais") or "",
+        "telefono": loc.get("telefono") or "",
+        "email": loc.get("email") or "",
+        "activo": bool(loc.get("activo", 1)),
+        "limite_cajeros": loc.get("limite_cajeros") or 0,
+        "cajeros": len(cajeros),
+        "cajeros_activos": sum(1 for d in cajeros if d.get("activo", True)),
+        "telegram_conectado": bool(core.chat_local(cid, lid)),
+        "hoy": _numeros([t for t in tickets if (t.get("fecha") or "").startswith(hoy)]),
+        "mes": _numeros([t for t in tickets if (t.get("fecha") or "").startswith(mes)]),
+    }
+
+
 @app.put("/api/dueno/locales/{lid}")
 def dueno_editar_local(lid: int, datos: LocalEditarIn, u: dict = Depends(solo_dueno)):
     _local_del_dueno(u["cliente_id"], lid)
@@ -1610,97 +1656,21 @@ class MensajeIn(BaseModel):
     texto: str
 
 
-@app.get("/api/dueno/soporte")
-def dueno_soporte(u: dict = Depends(solo_dueno)):
-    cid = u["cliente_id"]
-    return {"escalado": core.soporte_escalado(cid),
-            "mensajes": [{"de": m.get("de", ""), "texto": m.get("texto", ""),
-                          "fecha": m.get("fecha", "")}
-                         for m in core.listar_mensajes_soporte(cid)]}
+@app.get("/api/dueno/ayuda")
+def dueno_ayuda(u: dict = Depends(solo_dueno)):
+    """Preguntas frecuentes + a quien llamar. El chat de soporte se elimino.
 
-
-@app.post("/api/dueno/soporte")
-def dueno_enviar_soporte(datos: MensajeIn, u: dict = Depends(solo_dueno)):
-    """Mismo flujo que el escritorio: si la charla NO está escalada responde Marce
-    (el asistente); si ya está con una persona, se confirma y se avisa por Telegram."""
-    cid = u["cliente_id"]
-    texto = datos.texto.strip()
-    if not texto:
-        raise HTTPException(400, "Escriba un mensaje.")
-    escalado = core.soporte_escalado(cid)
-    core.crear_mensaje_soporte(cid, "dueno", texto)
-    if escalado:
-        core.crear_mensaje_soporte(cid, "soporte",
-            "Su mensaje ya está con nuestro equipo. En breve le responden aquí mismo, "
-            "gracias por su paciencia.")
-        core.notificar_evento_async("soporte_escalado", "💬 Mensaje de soporte (desde el teléfono)",
-                                    cid, texto)
-    else:
-        resp = core._marce_responder(texto, core._marce_tema(texto) or "")
-        core.crear_mensaje_soporte(cid, "marce", resp or
-            "No tengo una respuesta para eso. Toque «Hablar con una persona» para que el "
-            "equipo te ayude directamente.")
-    return {"ok": True}
-
-
-@app.post("/api/dueno/soporte/escalar")
-def dueno_escalar_soporte(u: dict = Depends(solo_dueno)):
-    """El dueño pide hablar con una persona: la conversación pasa al superadmin."""
-    cid = u["cliente_id"]
-    if core.soporte_escalado(cid):
-        return {"ok": True, "ya_estaba": True}
-    core.escalar_soporte(cid)
-    core.crear_mensaje_soporte(cid, "marce",
-        "¡Listo! Te conecté con el equipo 👤. Escríbanos su consulta por aquí y le responden "
-        "lo antes posible.")
-    core.notificar_evento_async("soporte_escalado",
-                                "🙋 El cliente pidió hablar con una PERSONA",
-                                cid, "Revise el chat de soporte.")
-    return {"ok": True}
-
-
-@app.get("/api/superadmin/soporte")
-def sa_soporte_conversaciones(u: dict = Depends(solo_superadmin)):
-    """Lista de dueños con mensajes (los mismos que ve el escritorio)."""
-    try:
-        convs = core.soporte_conversaciones()
-    except Exception:
-        convs = []
-    return [{"cliente_id": c[0], "nombre": c[1], "total": c[2],
-             "no_leidos": c[3], "ultimo": c[4]} for c in convs]
-
-
-@app.get("/api/superadmin/soporte/{cid}")
-def sa_soporte_chat(cid: int, u: dict = Depends(solo_superadmin)):
-    return [{"de": m.get("de", ""), "texto": m.get("texto", ""), "fecha": m.get("fecha", "")}
-            for m in core.listar_mensajes_soporte(cid)]
-
-
-@app.post("/api/superadmin/soporte/{cid}")
-def sa_soporte_responder(cid: int, datos: MensajeIn, u: dict = Depends(solo_superadmin)):
-    texto = datos.texto.strip()
-    if not texto:
-        raise HTTPException(400, "Escriba un mensaje.")
-    core.crear_mensaje_soporte(cid, "soporte", texto)
-    return {"ok": True}
-
-
-@app.post("/api/superadmin/soporte/{cid}/cerrar")
-def sa_soporte_cerrar(cid: int, u: dict = Depends(solo_superadmin)):
-    """Da por resuelta la conversación: vuelve a modo automático (Marce) y limpia
-    el hilo.
-
-    Sin esto, un cliente que alguna vez pidió hablar con una persona quedaba
-    escalado PARA SIEMPRE: Marce no volvía a contestarle nunca y cada mensaje suyo
-    caía directo en el chat del equipo, aunque fuera una pregunta de las que el
-    asistente resuelve solo.
+    Las preguntas salen de core.PREGUNTAS_FRECUENTES, el MISMO catalogo que usa
+    la computadora: escrito dos veces, tarde o temprano una version contesta una
+    cosa y la otra, otra.
     """
-    core.desescalar_soporte(cid)
-    core.borrar_mensajes_soporte(cid)
-    core.crear_mensaje_soporte(cid, "marce",
-        "Damos por resuelta la consulta anterior. Si necesita algo más, escribime "
-        "por aquí y te ayudo.")
-    return {"ok": True}
+    cid = u["cliente_id"]
+    return {
+        "contacto": core.contacto_del_cliente(cid),
+        "categorias": [{"nombre": cat,
+                        "preguntas": [{"q": q, "r": r} for q, r in preguntas]}
+                       for cat, preguntas in core.PREGUNTAS_FRECUENTES],
+    }
 
 
 # ── SUPERADMIN ────────────────────────────────────────────────────────────────
@@ -3103,18 +3073,6 @@ def admin_cobranza(u: dict = Depends(solo_admin)):
     }
 
 
-@app.get("/api/admin/soporte")
-def admin_soporte(u: dict = Depends(solo_admin)):
-    """Los chats de SUS clientes y de nadie más: quien atiende a un cliente es
-    quien lo tiene. Misma forma que /api/superadmin/soporte."""
-    aid = u["admin_id"]
-    ids = {c["id"] for c in _mis_clientes(aid)}
-    try:
-        convs = core.soporte_conversaciones()
-    except Exception:
-        convs = []
-    return [{"cliente_id": c[0], "nombre": c[1], "total": c[2],
-             "no_leidos": c[3], "ultimo": c[4]} for c in convs if c[0] in ids]
 
 
 @app.get("/api/admin/notificaciones")
@@ -3190,31 +3148,10 @@ def admin_cliente_locales(cid: int, u: dict = Depends(solo_admin)):
     return core.listar_locales(cid)
 
 
-@app.get("/api/admin/soporte/{cid}")
-def admin_soporte_chat(cid: int, u: dict = Depends(solo_admin)):
-    if not _es_mio(u["admin_id"], cid):
-        raise HTTPException(403, "Ese cliente no es de su cartera.")
-    return [{"de": m.get("de", ""), "texto": m.get("texto", ""), "fecha": m.get("fecha", "")}
-            for m in core.listar_mensajes_soporte(cid)]
 
 
-@app.post("/api/admin/soporte/{cid}")
-def admin_soporte_responder(cid: int, datos: MensajeIn, u: dict = Depends(solo_admin)):
-    if not _es_mio(u["admin_id"], cid):
-        raise HTTPException(403, "Ese cliente no es de su cartera.")
-    texto = datos.texto.strip()
-    if not texto:
-        raise HTTPException(400, "Escriba un mensaje.")
-    core.crear_mensaje_soporte(cid, "soporte", texto)
-    return {"ok": True}
 
 
-@app.post("/api/admin/soporte/{cid}/cerrar")
-def admin_soporte_cerrar(cid: int, u: dict = Depends(solo_admin)):
-    if not _es_mio(u["admin_id"], cid):
-        raise HTTPException(403, "Ese cliente no es de su cartera.")
-    core.desescalar_soporte(cid)
-    return {"ok": True}
 
 
 class AdminNotifResolverIn(BaseModel):
