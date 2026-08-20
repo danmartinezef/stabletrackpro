@@ -7465,6 +7465,18 @@ def _tvg_poll_loop():
                     # mtp=0 NO cierra: una carrera "O/abierta" o "IC/próxima"
                     # puede tener mtp=0 (falta <1 min) y seguir aceptando apuestas
                     # hasta que arranque (SK). Cerrar por mtp cerraba de más.
+                    # ANULADA en TVG ("NO CONTEST"/"NC"): vale lo mismo que el
+                    # "Abandoned" de Stake. Antes solo se miraba el de Stake, asi
+                    # que una carrera que TVG daba por nula seguia viva.
+                    if es_estado_void(st) or es_estado_void(
+                            (rc.get("status") or {}).get("name", "")):
+                        try:
+                            print("[VOID] TVG dice %r en %s c%s -> se suspende"
+                                  % (st, track, num), flush=True)
+                            _stake_suspender(track, num)
+                        except Exception:
+                            pass
+                        continue
                     if st in ("RO", "SK"):
                         cerradas.setdefault(track, set()).add(int(num))
                     if st == "SK":
@@ -9787,6 +9799,32 @@ def _leer_suspendidas():
     return d
 
 
+# ── Estado interno unico para "esta carrera NO cuenta" ────────────────────────
+# Cada fuente lo dice a su manera y antes solo se reconocia el de Stake:
+#   Stake      -> "Abandoned"
+#   TVG        -> "NO CONTEST" (y el codigo "NC")
+#   TwinSpires -> "Canceled" / "Postponed"
+# Sin unificarlo, una carrera anulada que TVG reportaba seguia viva para el
+# programa, con los tickets colgados.
+STATUS_VOID = "VOID"
+
+_TEXTOS_VOID = {"abandoned", "abandonada", "abandonado", "suspendida",
+                "no contest", "nocontest", "no_contest", "nc",
+                "canceled", "cancelled", "cancelada", "postponed", "pospuesta"}
+
+
+def es_estado_void(texto) -> bool:
+    """True si ese estado, venga de la fuente que venga, significa carrera NULA.
+
+    Comparacion EXACTA sobre el texto normalizado, no "contiene": un estado como
+    "not started" contiene "no" y no es una anulacion.
+    """
+    t = str(texto or "").strip().lower().replace("-", " ")
+    while "  " in t:
+        t = t.replace("  ", " ")
+    return t in _TEXTOS_VOID
+
+
 def _stake_suspender(slug, numero):
     """Marca una carrera como SUSPENDIDA (Stake 'Abandoned', o manual del dueño).
     Escribe al archivo compartido para que el cajero la reembolse."""
@@ -9940,7 +9978,7 @@ def _iniciar_receptor_stake():
                                            d.get("muestra") or [])
                 elif _tipo == "heartbeat":
                     pass
-                elif _tipo in ("suspendida", "abandoned", "abandonada", "abandonado"):
+                elif es_estado_void(_tipo):
                     _stake_suspender(d.get("hipodromo"), d.get("numero"))
                 else:
                     _stake_recibir(d.get("hipodromo"), d.get("numero"))
