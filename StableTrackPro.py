@@ -4214,7 +4214,7 @@ def _destinos_del_local(cliente_id, local_id):
 
 
 def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
-                       esperado, contado, dif, tickets=0):
+                       esperado, contado, dif, tickets=0, tipo="manual"):
     """Aviso del cierre de una caja, CON LA CIFRA. Al dueño y al grupo del local.
 
     Va con el número a propósito: un aviso que solo diga "el cajero cerró" no
@@ -4235,16 +4235,19 @@ def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
         estado = "SOBRA " + formato_monto(dif)
     else:
         estado = "FALTA " + formato_monto(-dif)
+    # Fecha/hora y TIPO de cierre: sin la hora, al mirar el teléfono más tarde no
+    # se sabe si el aviso es de este cierre o de uno anterior. Y el tipo distingue
+    # el cierre de turno de un corte de lectura, que no cierra nada.
     lineas = [
-        "🧾 Cierre de caja",
+        "🧾 Cierre de caja (%s)" % (tipo or "manual"),
+        datetime.now().strftime("%d/%m/%Y %H:%M"),
         "Caja %s · %s%s" % (caja_num or "?", cajero_nombre or "?",
                             (" · " + _loc) if _loc else ""),
         "Esperado: " + formato_monto(esperado),
         "Contado:  " + formato_monto(contado),
-        estado,
+        "Diferencia: " + estado,
     ]
-    if tickets:
-        lineas.append("%d tickets" % tickets)
+    lineas.append("%d tickets" % int(tickets or 0))
     texto = "🔔 " + "\n".join(lineas)
     for chat in _destinos_del_local(cliente_id, local_id):
         try:
@@ -4298,7 +4301,7 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
 
 
 def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
-                     esperado, contado, tickets=0, nota="", texto=""):
+                     esperado, contado, tickets=0, nota="", texto="", tipo="manual"):
     """Guarda el cuadre de una caja. Devuelve (diferencia, dentro_de_tolerancia).
 
     `esperado` es lo que el sistema calculó y NO se toca nunca: si se ajustara
@@ -4329,7 +4332,7 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
     try:
         threading.Thread(target=avisar_cierre_caja,
                          args=(cliente_id, local_id, caja_num, cajero_nombre,
-                               esperado, contado, dif, tickets),
+                               esperado, contado, dif, tickets, tipo),
                          daemon=True).start()
     except Exception:
         pass
@@ -21797,6 +21800,22 @@ class SuperAdminApp:
                     for c in listar_clientes())
         except Exception:
             self._deuda_directos, self._deuda_admins, self._debo_yo = deuda, 0.0, 0.0
+        # El rotulo de la barra decia "TU COMISION TOTAL", que no coincidia con
+        # las deudas reales y confundia. Ahora dice las DEUDAS, que es lo que hay
+        # que ir a cobrar: las de mis clientes, las de los clientes de los Admin,
+        # y el total. Baja solo cuando se confirma un pago.
+        try:
+            if self.es_admin:
+                _txt = "DEUDA DE MIS CLIENTES: %s" % formato_monto(self._deuda_directos)
+            else:
+                _txt = ("DEUDAS  ·  mis clientes %s  ·  clientes de Admins %s  ·  "
+                        "TOTAL %s" % (formato_monto(self._deuda_directos),
+                                      formato_monto(self._deuda_admins),
+                                      formato_monto(self._deuda_directos
+                                                    + self._deuda_admins)))
+            self.lbl_tot.configure(text=_txt)
+        except Exception:
+            pass
         try:
             n_pend = len(listar_solicitudes("pendiente"))
         except Exception:
