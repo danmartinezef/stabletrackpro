@@ -1824,8 +1824,7 @@ def init_db():
                 -- después cambiaría los números y el papel reimpreso no
                 -- coincidiría con el original. Para contabilidad eso no sirve.
                 texto         TEXT,
-                impresiones   INTEGER DEFAULT 0,   -- cuántas veces se sacó en papel
-                automatico    INTEGER DEFAULT 0    -- cerrado solo por inactividad
+                impresiones   INTEGER DEFAULT 0   -- cuántas veces se sacó en papel
             )""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_cuadres_cliente "
                      "ON cuadres_caja (cliente_id, fecha)")
@@ -4215,7 +4214,7 @@ def _destinos_del_local(cliente_id, local_id):
 
 
 def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
-                       esperado, contado, dif, tickets=0, automatico=False):
+                       esperado, contado, dif, tickets=0):
     """Aviso del cierre de una caja, CON LA CIFRA. Al dueño y al grupo del local.
 
     Va con el número a propósito: un aviso que solo diga "el cajero cerró" no
@@ -4237,8 +4236,7 @@ def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
     else:
         estado = "FALTA " + formato_monto(-dif)
     lineas = [
-        ("🧾 Cierre AUTOMÁTICO de caja (2 h sin actividad)" if automatico
-         else "🧾 Cierre de caja"),
+        "🧾 Cierre de caja",
         "Caja %s · %s%s" % (caja_num or "?", cajero_nombre or "?",
                             (" · " + _loc) if _loc else ""),
         "Esperado: " + formato_monto(esperado),
@@ -4300,7 +4298,7 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
 
 
 def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
-                     esperado, contado, tickets=0, nota="", texto="", automatico=False):
+                     esperado, contado, tickets=0, nota="", texto=""):
     """Guarda el cuadre de una caja. Devuelve (diferencia, dentro_de_tolerancia).
 
     `esperado` es lo que el sistema calculó y NO se toca nunca: si se ajustara
@@ -4317,12 +4315,12 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
         conn.execute(
             "INSERT INTO cuadres_caja (cliente_id, local_id, caja_id, caja_num, "
             "cajero_nombre, fecha, esperado, contado, diferencia, tickets, nota, "
-            "texto, automatico) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "texto) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (cliente_id, local_id, caja_id, caja_num, cajero_nombre,
              datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
              esperado, contado, dif, int(tickets or 0), (nota or "")[:300],
-             texto or "", 1 if automatico else 0))
+             texto or ""))
         conn.commit(); conn.close()
     except Exception:
         pass
@@ -4331,7 +4329,7 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
     try:
         threading.Thread(target=avisar_cierre_caja,
                          args=(cliente_id, local_id, caja_num, cajero_nombre,
-                               esperado, contado, dif, tickets, automatico),
+                               esperado, contado, dif, tickets),
                          daemon=True).start()
     except Exception:
         pass
@@ -4389,40 +4387,10 @@ def texto_para_reimprimir(cuadre_id):
         return "", 0
 
 
-def cierre_por_inactividad(cliente_id, horas=2):
-    """Cajas que llevan `horas` sin emitir un ticket y siguen sin cerrar.
-
-    Danny: el cierre se hace solo tras dos horas sin actividad. Así ninguna caja
-    queda abierta para siempre porque el cajero se fue sin cerrar, y el cierre
-    automático queda MARCADO como tal —sin conteo— en vez de mezclarse con el
-    turno de otro.
-    """
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        # Último ticket y último cierre de cada caja.
-        filas = conn.execute(
-            "SELECT caja_id, local_id, MAX(fecha) ult FROM tickets "
-            "WHERE cliente_id=? GROUP BY caja_id, local_id", (cliente_id,)).fetchall()
-        pendientes = []
-        for f in filas:
-            if not f["ult"]:
-                continue
-            ultimo_cierre = conn.execute(
-                "SELECT MAX(fecha) f FROM cuadres_caja WHERE cliente_id=? AND caja_id=?",
-                (cliente_id, f["caja_id"])).fetchone()["f"]
-            if ultimo_cierre and ultimo_cierre >= f["ult"]:
-                continue          # ya se cerró después del último ticket
-            try:
-                t = datetime.strptime(f["ult"][:19], "%Y-%m-%d %H:%M:%S")
-            except Exception:
-                continue
-            if (datetime.now() - t).total_seconds() >= horas * 3600:
-                pendientes.append({"caja_id": f["caja_id"], "local_id": f["local_id"],
-                                   "ultimo_ticket": f["ult"]})
-        conn.close()
-        return pendientes
-    except Exception:
-        return []
+# ── CIERRE AUTOMÁTICO POR INACTIVIDAD: ELIMINADO ───────────────────────────────
+# `cierre_por_inactividad()` fue removida: el cierre de caja es exclusivamente
+# MANUAL. Si el cajero no cierra, la caja queda abierta. No se cierra
+# automáticamente bajo ninguna circunstancia.
 
 
 def desglose_por_cajero(tickets, estado_fn):
@@ -4555,46 +4523,10 @@ def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLID
     return "\n".join(L)
 
 
-def ejecutar_cierres_automaticos(cliente_id, horas=2, estado_fn=None):
-    """Cierra solas las cajas que llevan `horas` sin emitir y siguen abiertas.
-
-    Danny: el cierre se hace solo tras dos horas sin actividad. Así ninguna caja
-    queda abierta para siempre porque el cajero se fue sin cerrar.
-
-    El cuadre queda MARCADO como automático y con `contado = 0`: nadie contó esa
-    gaveta, y poner el esperado como si se hubiera contado sería inventar un
-    cuadre que nadie hizo. Se ve distinto en el historial justamente para que el
-    dueño sepa que esa caja no la contó nadie.
-
-    Devuelve cuántas cerró.
-    """
-    pendientes = cierre_por_inactividad(cliente_id, horas)
-    if not pendientes:
-        return 0
-    if estado_fn is None:
-        # Etiqueta neutra: acá no hay panel, así que se usa la del programa.
-        estado_fn = lambda t: (estado_ticket(t), "")
-
-    todos = load_tickets(cliente_id)
-    hechos = 0
-    for p in pendientes:
-        suyos = [t for t in todos
-                 if t.get("caja_id") == p["caja_id"]
-                 and (t.get("local_id") or None) == (p["local_id"] or None)]
-        if not suyos:
-            continue
-        r = resumen_historial(filas_resumen(suyos, estado_fn))
-        texto = texto_consolidado(suyos, estado_fn, cliente_id,
-                                  titulo="CIERRE AUTOMATICO")
-        nombre = next((t.get("cajero_nombre") for t in suyos
-                       if t.get("cajero_nombre")), "")
-        registrar_cuadre(cliente_id, p["local_id"], p["caja_id"], 0, nombre,
-                         r["en_caja"], 0, tickets=len(suyos),
-                         nota=f"Cerrado solo tras {horas}h sin actividad. "
-                              f"NADIE CONTÓ la caja.",
-                         texto=texto, automatico=True)
-        hechos += 1
-    return hechos
+# ── CIERRE AUTOMÁTICO POR INACTIVIDAD: ELIMINADO ───────────────────────────────
+# `ejecutar_cierres_automaticos()` fue removida: el cierre de caja es exclusivamente
+# MANUAL. Si el cajero no cierra, la caja queda abierta. No se cierra
+# automáticamente bajo ninguna circunstancia.
 
 
 def texto_estado_cuadre(diferencia, dentro) -> str:
@@ -4743,17 +4675,44 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
     Si no se da, cae a hoy. `medio_pago`: efectivo, transferencia, etc."""
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        cli_row = conn.execute("SELECT nombre_negocio, usuario, admin_id FROM clientes WHERE id=?",
+                               (cliente_id,)).fetchone()
+        conn.close()
+        admin_id = cli_row["admin_id"] if cli_row else None
+        admin_nombre = _nombre_vendedor(admin_id) if admin_id else "—"
+        deuda_antes = calcular_deuda_cliente(cliente_id)
+        deuda_admin_antes = deuda_clientes_admin()
+        deuda_sa_antes = deuda_clientes_superadmin()
+        deuda_total_antes = deuda_admin_antes + deuda_sa_antes
+    except Exception:
+        deuda_antes = deuda_admin_antes = deuda_sa_antes = deuda_total_antes = 0.0
+        admin_nombre = "—"
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute(
             "INSERT INTO pagos (cliente_id, periodo, monto, fecha_pago, registrado_por, nota, medio_pago) "
             "VALUES (?,?,?,?,?,?,?)",
             (cliente_id, periodo, float(monto), fecha or datetime.now().strftime("%Y-%m-%d"),
              registrado_por, nota, medio_pago))
-        # Reduce la deuda del cliente (dueño).
         conn.execute("UPDATE clientes SET deuda = deuda - ? WHERE id=?",
                      (float(monto), cliente_id))
         conn.commit(); conn.close()
-        # Evento COMERCIAL: le interesa al vendedor de ese cliente y al superadmin,
-        # no al dueño (él ya sabe que pagó).
+        deuda_despues = calcular_deuda_cliente(cliente_id)
+        deuda_admin_despues = deuda_clientes_admin()
+        deuda_sa_despues = deuda_clientes_superadmin()
+        deuda_total_despues = deuda_admin_despues + deuda_sa_despues
+        print(f"[COBRO] cliente={cli_row['nombre_negocio'] or cli_row['usuario']} "
+              f"(id={cliente_id}, admin={admin_nombre}) "
+              f"monto={formato_monto(monto)} "
+              f"deuda_antes={formato_monto(deuda_antes)} "
+              f"deuda_despues={formato_monto(deuda_despues)} | "
+              f"ADMIN_antes={formato_monto(deuda_admin_antes)} "
+              f"ADMIN_despues={formato_monto(deuda_admin_despues)} | "
+              f"SA_antes={formato_monto(deuda_sa_antes)} "
+              f"SA_despues={formato_monto(deuda_sa_despues)} | "
+              f"TOTAL_antes={formato_monto(deuda_total_antes)} "
+              f"TOTAL_despues={formato_monto(deuda_total_despues)}")
         notificar_evento_async("pago_registrado",
                                f"💵 Pagó {_nombre_negocio(cliente_id)}", cliente_id,
                                f"{formato_monto(monto)}"
@@ -5088,6 +5047,33 @@ def calcular_deuda_cliente(cliente_id):
     "Debe $-560.000" no significa nada para nadie.
     """
     return max(0.0, _balance_cliente(cliente_id))
+
+
+def deuda_clientes_admin():
+    """Suma de la deuda de TODOS los clientes que pertenecen a un administrador
+    (admin_id IS NOT NULL)."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        rows = conn.execute(
+            "SELECT id FROM clientes WHERE admin_id IS NOT NULL AND admin_id != 0"
+        ).fetchall()
+        conn.close()
+        return sum(calcular_deuda_cliente(r[0]) for r in rows)
+    except Exception:
+        return 0.0
+
+
+def deuda_clientes_superadmin():
+    """Suma de la deuda de los clientes DIRECTOS del superadmin (admin_id IS NULL)."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        rows = conn.execute(
+            "SELECT id FROM clientes WHERE admin_id IS NULL OR admin_id = 0"
+        ).fetchall()
+        conn.close()
+        return sum(calcular_deuda_cliente(r[0]) for r in rows)
+    except Exception:
+        return 0.0
 
 
 def saldo_a_favor_cliente(cliente_id):
@@ -6660,6 +6646,7 @@ def _mapear_caballos_api(runners):
         if retirado:
             cab["retirado"] = True
         caballos.append(cab)
+        print(f"[CABALLO_API] #{num} {nombre}: retirado={retirado} (fuente: API free)")
     return caballos
 
 
@@ -6742,6 +6729,7 @@ def _mapear_hipodromos_api(data):
                 "tipos_disponibles": ["Ganador", "Place", "Show", "Exacta",
                                       "Trifecta", "Superfecta", "Daily Double",
                                       "Pick 3", "Pick 4", "Pick 5", "Pick 6"],
+                "_cierre_original": cierre,
             })
 
         hipodromos.append({
@@ -7170,14 +7158,30 @@ def _aplicar_posttime_tvg(races: list):
     Esto corrige de raíz el bug de zona horaria: en vez de confiar en la hora
     guardada en la DB (que venía mal convertida), la hora de salida la fija TVG.
     Marca la carrera con _tvg_hora=True para saber que su hora es autoritativa.
+
+    Ahora también propaga el retraso de forma acumulativa: si una carrera se
+    retrasa, las carreras siguientes (que NO traen postTime en este poll) se
+    ajustan sumando ese retraso (manteniendo el intervalo original entre ellas)
+    y al final reordena la lista completa por hora cronológica.
     """
     if not HIPODROMOS:
         return
+
+    # 1. Agrupar carreras por hipódromo y marcar cuáles se actualizaron en ESTE poll
+    por_hip: dict[str, list] = {}
+    actualizadas: set[tuple] = set()
+
+    for h in HIPODROMOS:
+        codigo = h.get("codigo", "")
+        por_hip[codigo] = h.get("carreras", [])
+
     idx: dict[tuple, dict] = {}
     for h in HIPODROMOS:
         codigo = h.get("codigo", "")
         for c in h.get("carreras", []):
             idx[(codigo, int(c.get("numero", 0)))] = c
+
+    # 2. Aplicar postTime de TVG y calcular retrasos
     for rc in races:
         loc = _tvg_posttime_local(rc.get("postTime"))
         if not loc:
@@ -7190,10 +7194,51 @@ def _aplicar_posttime_tvg(races: list):
         carrera = idx.get((track, int(num)))
         if not carrera:
             continue
+
+        # Hora original y retraso de esta carrera
+        original = carrera.get("_cierre_original") or carrera.get("cierre")
+        delta = max(timedelta(0), loc - original)
+
         carrera["cierre"]    = loc
         carrera["hora"]      = _hora_12(loc)
         carrera["apertura"]  = loc - timedelta(minutes=5)
         carrera["_tvg_hora"] = True
+        actualizadas.add((track, int(num)))
+
+        print(f"[TVG_DEBUG] {track} carrera {num}: "
+              f"original={original.strftime('%H:%M') if original else '?'}, "
+              f"nueva={loc.strftime('%H:%M')}, "
+              f"retraso={delta.total_seconds()/60:.1f}min")
+
+    # 3. Propagar retraso acumulativo a las carreras siguientes
+    for h in HIPODROMOS:
+        codigo = h.get("codigo", "")
+        carreras = por_hip.get(codigo, [])
+        # Ordenar por numero para propagar en orden secuencial
+        carreras.sort(key=lambda c: c["numero"])
+
+        retraso_acum = timedelta(0)
+        for c in carreras:
+            if (codigo, c.get("numero", 0)) in actualizadas:
+                # Esta carrera trajo postTime de TVG: recalcular retraso acumulado
+                original = c.get("_cierre_original") or c.get("cierre")
+                retraso_acum = max(timedelta(0), c["cierre"] - original)
+                print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
+                      f"POSTTIME TVG, retraso_acum={retraso_acum.total_seconds()/60:.1f}min")
+            else:
+                # Esta carrera NO trajo postTime: ajustar por retraso acumulado
+                if retraso_acum > timedelta(0):
+                    original = c.get("_cierre_original") or c.get("cierre")
+                    nueva_hora = original + retraso_acum
+                    c["cierre"]   = nueva_hora
+                    c["hora"]     = _hora_12(nueva_hora)
+                    c["apertura"] = nueva_hora - timedelta(minutes=5)
+                    print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
+                          f"PROPAGADA retraso_acum={retraso_acum.total_seconds()/60:.1f}min, "
+                          f"nueva={nueva_hora.strftime('%H:%M')}")
+
+        # 4. Reordenar la lista completa por hora cronológica (más temprana primero)
+        carreras.sort(key=lambda c: c["cierre"])
 
 
 TVG_PROXY_FILE = os.path.join(_DIR, "tvg_proxy.txt")
@@ -7639,6 +7684,7 @@ def _cargar_desde_tvg():
             if rn.get("scratched"):
                 cab["retirado"] = True
             caballos.append(cab)
+            print(f"[CABALLO_TVG] #{bn} {cab['nombre']}: retirado={bool(cab.get('retirado'))} (fuente: TVG bettingInterests)")
         caballos.sort(key=lambda c: c["num"])
 
         # Tipos de apuesta desde wagerTypes de TVG
@@ -7665,6 +7711,7 @@ def _cargar_desde_tvg():
             "tipos_disponibles": tipos,
             "track_codigo":      codigo,
             "_tvg_hora":         True,   # hora viene de TVG: no cerrar por reloj
+            "_cierre_original":  cierre,  # hora base para calcular/propagar retrasos
         }
         g = grupos.get(codigo)
         if g is None:
@@ -7705,7 +7752,7 @@ def _cargar_desde_tvg():
     hid = 90
     cid = 90000
     for codigo, g in sorted(grupos.items(), key=_clave_horario):
-        g["carreras"].sort(key=lambda c: c["numero"])
+        g["carreras"].sort(key=lambda c: c["cierre"])
         for c in g["carreras"]:
             cid += 1
             c["id"] = cid
@@ -8458,6 +8505,9 @@ def _cliente_tg_push(cliente_id, texto):
 _alerta_tg_push = _cliente_tg_push
 
 
+_alertas_min_caballos: dict = {}   # (codigo, numero): epoch del último aviso (anti-duplicado, TTL 12h)
+
+
 def _chequear_min_caballos(cliente_id):
     """Suspende automáticamente (alcance GLOBAL: todos los locales del cliente,
     reembolso total vía el mecanismo de suspensión ya existente) cualquier
@@ -8472,23 +8522,69 @@ def _chequear_min_caballos(cliente_id):
         minimo = 0
     if minimo <= 0 or not HIPODROMOS:
         return
+
+    ahora = _time_mod.time()
+    vencidas = [k for k, ts in _alertas_min_caballos.items() if ahora - ts > 12 * 3600]
+    for k in vencidas:
+        _alertas_min_caballos.pop(k, None)
+
     for h in HIPODROMOS:
         nombre = h.get("nombre", "")
         codigo = h.get("codigo", "")
         for c in h.get("carreras", []):
             if estado_carrera(c) != "open":
                 continue
-            activos = sum(1 for cab in c.get("caballos", []) if not cab.get("retirado"))
+
+            caballos_lista = c.get("caballos", [])
+            activos_mem = sum(1 for cab in caballos_lista if not cab.get("retirado"))
+
+            activos_db = None
+            db_id = c.get("db_carrera_id")
+            if db_id and caballos_lista:
+                try:
+                    conn = sqlite3.connect(DB_PATH, timeout=10)
+                    rows = conn.execute(
+                        "SELECT numero_caballo, retirado FROM participantes WHERE id_carrera=?",
+                        (db_id,)
+                    ).fetchall()
+                    conn.close()
+                    if rows:
+                        estado_db = {str(r[0]): bool(r[1]) for r in rows}
+                        activos_db = sum(1 for cab in caballos_lista
+                                         if not estado_db.get(str(cab.get("num", "")), False))
+                except Exception:
+                    pass
+
+            activos = activos_db if activos_db is not None else activos_mem
+
+            print(f"[MIN_CABALLOS] {nombre} #{c.get('numero')}: "
+                  f"lista={len(caballos_lista)}, activos_mem={activos_mem}, "
+                  f"activos_db={activos_db}, activos_final={activos}, "
+                  f"minimo={minimo}")
+
             if activos <= 0 or activos > minimo:
                 continue
+
             numero = c.get("numero")
+            clave_alerta = (codigo, numero)
+
+            if _alertas_min_caballos.get(clave_alerta, 0) > ahora - 12 * 3600:
+                print(f"[MIN_CABALLOS] {nombre} #{numero}: ALERTA YA ENVIADA, "
+                      f"se salta (ts={_alertas_min_caballos.get(clave_alerta)})")
+                continue
+
             if _carrera_suspendida(codigo, numero):
-                continue   # ya suspendida (evita reintento/aviso repetido)
+                print(f"[MIN_CABALLOS] {nombre} #{numero}: ya suspendida en archivo, "
+                      f"se salta")
+                continue
+
             _stake_suspender(nombre, numero)
             texto = (f"🐎 Carrera suspendida automáticamente: {nombre} #{numero} quedó con "
                      f"{activos} caballo(s) en pista (tu mínimo configurado es {minimo}). "
                      f"Se reembolsan los tickets de esa carrera.")
+            print(f"[MIN_CABALLOS] {nombre} #{numero}: ENVIANDO ALERTA - {texto}")
             threading.Thread(target=_cliente_tg_push, args=(cliente_id, texto), daemon=True).start()
+            _alertas_min_caballos[clave_alerta] = ahora
 
 
 _avisado_retirado = set()      # (codigo, numero, caballo) ya avisados
@@ -10231,6 +10327,9 @@ class UIManagerMixin:
                         nuevo_retirado = estado_db.get(num_str, False)
                         actual_retirado = bool(cab.get("retirado"))
                         if nuevo_retirado != actual_retirado:
+                            print(f"[SCRATCH_DB] {hip.get('nombre')} #{car.get('numero')} "
+                                  f"caballo #{num_str} {cab.get('nombre')}: "
+                                  f"API={actual_retirado} -> DB={nuevo_retirado}")
                             if nuevo_retirado:
                                 cab["retirado"] = True
                             else:
@@ -14864,11 +14963,13 @@ class DataManagerMixin:
         f_btns.pack(side="bottom", fill="x", padx=12, pady=(0, 10))
 
         # El resumen, SIEMPRE a la vista: se ancla al fondo y no se va con el
-        # scroll. Lo que se desplaza son las filas, no el total.
-        self._lbl_hist_info = tk.Label(vent, text="", bg=T["panel"],
+        # scroll. Lo que se desplazan son las filas, no el total.
+        self._marco_hist_info = tk.Frame(vent, bg=T["panel"])
+        self._marco_hist_info.pack(side="bottom", fill="x", padx=12, pady=(2, 0))
+        self._lbl_hist_info = tk.Label(self._marco_hist_info, text="", bg=T["panel"],
                                        fg=T["texto_sec"], font=self.f_normal_bold,
                                        anchor="w", justify="left")
-        self._lbl_hist_info.pack(side="bottom", fill="x", padx=12, pady=(2, 4))
+        self._lbl_hist_info.pack(fill="x")
 
         # El resumen es largo (los totales y además el conteo de cada estado) y en
         # una sola línea se salía de la ventana: la parte de la derecha quedaba
@@ -14967,6 +15068,16 @@ class DataManagerMixin:
         if not self._ventana_historial or not self._ventana_historial.winfo_exists():
             return
         filtrados = self._tickets_filtrados()
+        # Debug: mostrar fechas y conteo para diagnóstico
+        var_d = getattr(self, "_var_hist_desde", None)
+        var_h = getattr(self, "_var_hist_hasta", None)
+        d_str = var_d.get().strip() if var_d else ""
+        h_str = var_h.get().strip() if var_h else ""
+        # Si hay resultados, imprimir conteo; si no, avisar
+        if filtrados:
+            print(f"[DEBUG_historial] filtrados={len(filtrados)}, desde={d_str!r}, hasta={h_str!r}")
+        else:
+            print(f"[DEBUG_historial] SIN RESULTADOS - desde={d_str!r}, hasta={h_str!r} (tabla estará vacía, resumen será $0)")
         self._indice_listbox = filtrados
 
         # Tabla (Treeview): columnas reales + filas alternas en naranja.
@@ -17851,51 +17962,9 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
-        # ── CUADRE DE CAJA ─────────────────────────────────────────────────
-        # Cuánto descuadre tolera ESTE dueño y si deja cerrar sin cuadrar. No hay
-        # un número correcto que valga para todos: cada uno sabe cómo maneja su
-        # negocio. El programa solo registra y avisa según lo que ponga acá.
-        cq = self._card(colR, "💰 Cuadre de caja", fill="x")
-
-        _tol = tolerancia_cuadre(self.cliente_id)
-        self._tol_cuadre = tk.StringVar(value=(str(int(_tol)) if _tol else ""))
-        r = tk.Frame(cq, bg=T["panel"]); r.pack(fill="x", pady=4)
-        tk.Label(r, text="Diferencia tolerada", bg=T["panel"], fg=T["texto_sec"],
-                 font=self.f_pequena, width=24, anchor="w").pack(side="left")
-        tk.Entry(r, textvariable=self._tol_cuadre, font=self.f_normal, relief="flat",
-                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
-                 width=8).pack(side="left", ipady=3)
-        tk.Label(cq, text="Hasta cuánto puede faltar o sobrar en la gaveta sin que se "
-                 "considere un problema. Un descuadre de $500 en un día de mil "
-                 "apuestas es error de vuelto. 0 o vacío = ninguna tolerancia.",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=300).pack(anchor="w", pady=(4, 6))
-
-        self._cerrar_descuadrado = tk.BooleanVar(
-            value=puede_cerrar_descuadrado(self.cliente_id))
-        tk.Checkbutton(cq, text="Dejar cerrar aunque no cuadre",
-                       variable=self._cerrar_descuadrado, bg=T["panel"],
-                       fg=T["texto"], selectcolor=T["suave"],
-                       activebackground=T["panel"], activeforeground=T["texto"],
-                       font=self.f_pequena, anchor="w").pack(anchor="w")
-        tk.Label(cq, text="Recomendado dejarlo activado: si se bloquea, el cajero queda "
-                 "trabado de madrugada sin poder irse y el descuadre igual no queda "
-                 "registrado. Cerrando, queda anotado y te llega el aviso.",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=300).pack(anchor="w", pady=(4, 6))
-
-        self._avisar_cuadre = tk.StringVar(
-            value=str(neg_get(self.cliente_id, "avisar_cuadre", "descuadre") or "descuadre"))
-        tk.Label(cq, text="Avisarme cuando una caja cierre:", bg=T["panel"],
-                 fg=T["texto_sec"], font=self.f_pequena, anchor="w").pack(anchor="w")
-        for _v, _t in (("siempre", "Siempre, cuadre o no"),
-                       ("descuadre", "Solo si NO cuadra"),
-                       ("fuera", "Solo si se pasa de lo tolerado"),
-                       ("nunca", "Nunca")):
-            tk.Radiobutton(cq, text=_t, value=_v, variable=self._avisar_cuadre,
-                           bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
-                           activebackground=T["panel"], activeforeground=T["texto"],
-                           font=self.f_mini, anchor="w").pack(anchor="w")
+        # ── CUADRE DE CAJA: ELIMINADO ──────────────────────────────────────────
+        # La tolerancia del cierre de caja no se configura desde el panel del Dueño.
+        # Si se requiere, se maneja internamente; aquí no debe aparecer.
 
         # ── Alertas / Notificaciones programables ──
         ca = self._card(colR, "🔔 Alertas que quieres recibir", fill="x")
@@ -18200,15 +18269,12 @@ class DueñoApp:
         self._notificar_accion("Suspensión automática por pocos caballos actualizada",
                                f"{val} caballo(s) o menos" if val > 0 else "desactivada")
 
-        # CUADRE DE CAJA
-        try:
-            _t = "".join(c for c in (self._tol_cuadre.get() or "") if c.isdigit())
-            neg_set(self.cliente_id, "tolerancia_cuadre", int(_t or 0))
-            neg_set(self.cliente_id, "cerrar_descuadrado",
-                    bool(self._cerrar_descuadrado.get()))
-            neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
-        except Exception:
-            return ("Cuadre de caja", "La diferencia tolerada debe ser un número.")
+        # CUADRE DE CAJA: se quito la seccion de la pantalla pero este guardado
+        # se quedo leyendo `self._tol_cuadre`, `_cerrar_descuadrado` y
+        # `_avisar_cuadre`, widgets que ya no existen. Reventaba con AttributeError
+        # y el `except` lo tapaba devolviendo "La diferencia tolerada debe ser un
+        # numero": guardar la configuracion del Dueño FALLABA SIEMPRE, con un
+        # mensaje que no tenia nada que ver.
         return None
 
     # ── Gestión de locales (ver lista + editar nombre/encargado/contacto) ────────
@@ -18453,25 +18519,11 @@ class DueñoApp:
         except Exception:
             return
 
-        # CIERRE AUTOMATICO por inactividad. Se revisa cada 10 minutos, no en cada
-        # pasada: recorre los tickets del cliente y no hay ninguna prisa — una caja
-        # que lleva dos horas quieta puede esperar diez minutos mas.
-        try:
-            _ahora = _time_mod.monotonic()
-            if _ahora - getattr(self, "_ultimo_cierre_auto", 0) > 600:
-                self._ultimo_cierre_auto = _ahora
-                _n = ejecutar_cierres_automaticos(
-                    self.cliente_id, 2, self._estado_ticket_display)
-                if _n:
-                    threading.Thread(
-                        target=_cliente_tg_push,
-                        args=(self.cliente_id,
-                              f"🔒 Se cerraron solas {_n} caja(s) tras 2 horas sin "
-                              f"actividad. NADIE las contó: revisa el cuadre."),
-                        daemon=True).start()
-        except Exception:
-            pass      # que falle esto no puede tumbar el panel del dueño
-
+        # CIERRE AUTOMÁTICO por inactividad: ELIMINADO.
+        # El cierre de caja es exclusivamente MANUAL. Si el cajero no cierra,
+        # la caja queda abierta. No se cierra automáticamente bajo ninguna
+        # circunstancia — ni por 2 h sin actividad ni por ningún otro mecanismo.
+        # (Se conserva el chequeo de desalojo por cuenta abierta en otro equipo.)
         motivo = None
         try:
             motivo = consultar_desalojo(self.cliente_id, _LOGIN_EQUIPO)
@@ -21709,10 +21761,9 @@ class SuperAdminApp:
     def _refrescar(self):
         for w in self.filas.winfo_children():
             w.destroy()
-        total_com = total_ap = 0.0
+        total_ap = 0.0
         total_tk = n_cli = n_act = 0
         clientes = self._clientes_panel()
-        # Clientes con una eliminación de ticket PENDIENTE (para avisar en su fila al encargado).
         try:
             self._elim_pend = {s.get("cliente_id") for s in listar_solicitudes("pendiente")
                                if s.get("tipo") == "eliminar_ticket"}
@@ -21724,35 +21775,22 @@ class SuperAdminApp:
             if cli.get("habilitado", 1) and not cli.get("bloqueado"):
                 n_act += 1
             apostado, ntk = self._apostado_tickets(cli["id"])
-            # Por el punto único: multiplicar por el % del cliente ignoraba a los
-            # locales con trato propio y el total del panel no cuadraba con la deuda.
-            comision = comision_generada(cli["id"], cli.get("porcentaje", 0) or 0)
-            total_com += comision; total_ap += apostado; total_tk += ntk
-            info.append((cli, apostado, ntk, comision))
-        try:
-            self.lbl_tot.configure(text=f"TU COMISIÓN TOTAL: {formato_monto(total_com)}")
-        except Exception:
-            pass
+            total_ap += apostado; total_tk += ntk
+            info.append((cli, apostado, ntk))
         try:
             deuda = sum(calcular_deuda_cliente(c["id"]) for c in clientes)
         except Exception:
             deuda = 0
-        # Separadas: lo de MIS directos y lo que me deben los Admin. Se calculan
-        # acá y se pasan a las tarjetas para no repetir la cuenta en dos sitios.
         try:
             if self.es_admin:
                 _ca = cuenta_de("admin", self.actor_id)
                 self._deuda_directos = _ca["por_cobrar"]
                 self._deuda_admins = 0.0
                 self._debo_yo = _ca["debo"]
-                # El cuadro global (FACTURADO) es SOLO del Superadmin: el Admin no
-                # tiene por qué ver lo que factura el negocio entero.
                 self._facturado_total = 0.0
             else:
-                _ct = cuenta_de("superadmin", self.actor_id)
-                self._deuda_directos = _ct["por_cobrar"]
-                self._deuda_admins = sum(cuenta_de("admin", a["id"])["debo"]
-                                         for a in listar_admins())
+                self._deuda_directos = deuda_clientes_superadmin()
+                self._deuda_admins = deuda_clientes_admin()
                 self._debo_yo = 0.0
                 self._facturado_total = sum(
                     comision_generada(c["id"], c.get("porcentaje") or 0)
@@ -21763,17 +21801,17 @@ class SuperAdminApp:
             n_pend = len(listar_solicitudes("pendiente"))
         except Exception:
             n_pend = 0
-        self._pintar_kpis(n_cli, n_act, int(total_tk), total_ap, total_com, deuda, n_pend)
+        self._pintar_kpis(n_cli, n_act, int(total_tk), total_ap, deuda, n_pend)
         # Construir TODAS las filas UNA sola vez, cada cliente en su propio contenedor.
         # La búsqueda solo oculta/muestra esos contenedores (ver _aplicar_busqueda): así
         # escribir en el buscador NO destruye ni recalcula nada, y no parpadea.
         self._fila_conts = []
         _real = self.filas
-        for idx, (cli, apostado, ntk, comision) in enumerate(info):
+        for idx, (cli, apostado, ntk) in enumerate(info):
             cont = tk.Frame(_real, bg="#0F172A")
             self.filas = cont          # _fila/_filas_locales pintan DENTRO del contenedor
             try:
-                self._fila(cli, apostado, comision, ntk, par=(idx % 2 == 0))
+                self._fila(cli, apostado, ntk, par=(idx % 2 == 0))
                 if cli["id"] in self._exp():
                     self._filas_locales(cli)
                 tk.Frame(cont, bg=COLOR_NARANJA, height=2).pack(fill="x", pady=(3, 1))
@@ -21783,9 +21821,9 @@ class SuperAdminApp:
         self._lbl_sin = tk.Label(_real, text="", bg="#0F172A", fg="#64748B", font=self.f_norm)
         self._aplicar_busqueda()
 
-    def _pintar_kpis(self, n_cli, n_act, n_tk, apostado, comision, deuda, n_pend):
-        _deuda_directos = getattr(self, "_deuda_directos", deuda)
-        _deuda_admins = getattr(self, "_deuda_admins", 0.0)
+    def _pintar_kpis(self, n_cli, n_act, n_tk, apostado, deuda_admin, deuda_superadmin, n_pend):
+        _deuda_directos = getattr(self, "_deuda_directos", deuda_superadmin)
+        _deuda_admins = getattr(self, "_deuda_admins", deuda_admin)
         _debo_yo = getattr(self, "_debo_yo", 0.0)
         _facturado_total = getattr(self, "_facturado_total", 0.0)
         if not hasattr(self, "kpis"):
@@ -21794,17 +21832,10 @@ class SuperAdminApp:
             w.destroy()
         per = {"hoy": "hoy", "ayer": "ayer", "semana": "esta semana",
                "mes": "este mes", "total": "histórico"}.get(self.periodo, "")
-        # Las notificaciones viven SOLO en la campana 🔔 de la barra superior (antes había
-        # también una tarjeta aquí = dos lugares para lo mismo, confuso).
-        # Lo que falta que los vendedores liquiden. Antes acá decía "les debemos",
-        # que era del modelo viejo: hoy la plata va al revés — ellos cobran y
-        # liquidan la comisión de StableTrack.
         _vends_scope = (vendedores_de_admin(self.actor_id) if self.es_admin
                         else listar_vendedores())
         _por_liquidar = sum(cuenta_vendedor(v["id"])["debe_entregar"]
                             for v in _vends_scope)
-        # Pagos que ME reportaron y aún no confirmo → aviso visible en la tarjeta (así el
-        # admin/superadmin sabe que hay algo por confirmar sin abrir el panel).
         try:
             _pend_conf = len([e for e in listar_entregas(estado="declarada")
                               if self._confirmo_entrega_de(e["vendedor_id"])])
@@ -21812,22 +21843,15 @@ class SuperAdminApp:
             _pend_conf = 0
         _sub_liq = (f"⏳ {_pend_conf} pago(s) por confirmar" if _pend_conf
                     else "confirmar · ver pagos")
-        # CUATRO cuadros y nada más. Danny: "solo necesito que salga el total de
-        # clientes, el total de tickets, el total apostado y el total de deuda, y
-        # ya". Las divisiones internas entre Superadmin y Admin se llevan aparte,
-        # fuera del programa, asi que aca no se muestran.
-        #
-        # El Admin ve exactamente lo mismo pero SOLO de sus clientes: ni los de
-        # otro Admin ni los directos del Superadmin.
+        deuda_total = deuda_admin + deuda_superadmin
         cards = [
             ("👥", "CLIENTES", str(n_cli), "%d activos" % n_act, "#3B82F6", None),
             ("🎫", "TICKETS", str(n_tk), "período de facturación", "#8B5CF6", None),
             ("💵", "APOSTADO", formato_monto(apostado),
              "período de facturación", "#F59E0B", None),
-            # La deuda baja sola cuando se reporta un pago, así que este número
-            # dice siempre cuánto falta cobrar AHORA.
-            ("⚠", "DEUDA", formato_monto(deuda), "falta cobrar · ver pagos",
-             ("#EF4444" if deuda > 0 else "#10B981"), self._ventana_pagos),
+            ("⚠", "DEUDA", formato_monto(deuda_total),
+             "falta cobrar · ver pagos",
+             ("#EF4444" if deuda_total > 0 else "#10B981"), self._ventana_pagos),
         ]
         for i, (ic, titulo, valor, sub, color, cmd) in enumerate(cards):
             self.kpis.grid_columnconfigure(i, weight=1, uniform="kpi")
@@ -21843,7 +21867,6 @@ class SuperAdminApp:
                      anchor="w"); lb3.pack(anchor="w")
             if cmd:
                 for _w in (card, inner, lb1, lb2, lb3):
-                    _w.configure(cursor="hand2")
                     _w.bind("<Button-1>", lambda e, c=cmd: c())
 
     def _ventana_mis_avisos(self):
@@ -22494,7 +22517,7 @@ class SuperAdminApp:
         h = min(body.winfo_reqheight() + 110, int(win.winfo_screenheight() * 0.85))
         win.geometry(f"470x{int(h)}")
 
-    def _fila(self, cli, apostado, comision, ntk, par=True):
+    def _fila(self, cli, apostado, ntk, par=True):
         cid = cli["id"]
         hab = bool(cli.get("habilitado", 1))
         # Filas alternas para diferenciar un cliente de otro de un vistazo (pedido
@@ -22553,7 +22576,6 @@ class SuperAdminApp:
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
         cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono)
         cel(self.COL["APOSTADO"], formato_monto(apostado), "#FBBF24", self.f_mono)
-        cel(self.COL["TU COMISIÓN"], formato_monto(comision), "#4ADE80", self.f_mono)
         estado = "HABILITADO" if hab else "INHABILITADO"
         cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171")
         # padx=10, el mismo que las demás celdas: con padx=4 los botones arrancaban
@@ -24609,7 +24631,7 @@ class SuperAdminApp:
         h = min(body.winfo_reqheight() + 110, int(win.winfo_screenheight() * 0.85))
         win.geometry(f"470x{int(h)}")
 
-    def _fila(self, cli, apostado, comision, ntk, par=True):
+    def _fila(self, cli, apostado, ntk, par=True):
         cid = cli["id"]
         hab = bool(cli.get("habilitado", 1))
         # Filas alternas para diferenciar un cliente de otro de un vistazo (pedido
@@ -24668,7 +24690,6 @@ class SuperAdminApp:
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
         cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono)
         cel(self.COL["APOSTADO"], formato_monto(apostado), "#FBBF24", self.f_mono)
-        cel(self.COL["TU COMISIÓN"], formato_monto(comision), "#4ADE80", self.f_mono)
         estado = "HABILITADO" if hab else "INHABILITADO"
         cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171")
         # padx=10, el mismo que las demás celdas: con padx=4 los botones arrancaban
