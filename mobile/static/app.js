@@ -3072,18 +3072,10 @@ async function vistaAdminResumen() {
       <div class="card-valor" style="color:${r.deuda_cartera > 0 ? '#FBBF24' : '#4ADE80'}">${dato(r.deuda_cartera_fmt)}</div>
       <div class="card-sub">Suma de lo que deben todos tus clientes, en vivo.</div>
     </div>
-    <div class="card">
-      <div class="card-titulo">Deuda de clientes de administradores</div>
-      <div class="card-valor" style="color:${r.deuda_admins > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_admins_fmt}</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Deuda de clientes de superadmin</div>
-      <div class="card-valor" style="color:${r.deuda_superadmin > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_superadmin_fmt}</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Deuda total</div>
-      <div class="card-valor" style="color:${r.deuda_total_fmt && parseFloat(r.deuda_total_fmt) > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_total_fmt}</div>
-    </div>
+    <!-- Un Admin ve SOLO lo suyo. Aca salian tres tarjetas que no le
+         corresponden: "deuda de clientes de administradores" (carteras ajenas),
+         "de superadmin" y la "deuda total" del sistema entero. Encima salian
+         VACIAS, porque el servidor ni siquiera manda esos campos al Admin. -->
     <div class="card">
       <div class="card-titulo">Yo debo al Superadmin</div>
       <div class="card-valor" style="color:${cta.debo_superadmin > 0 ? '#FBBF24' : '#4ADE80'}">${dato(cta.debo_superadmin_fmt)}</div>

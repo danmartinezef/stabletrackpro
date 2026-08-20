@@ -2797,9 +2797,10 @@ def admin_resumen(u: dict = Depends(solo_admin)):
         "apostado": apostado, "apostado_fmt": _fmt(apostado),
         "deuda_cartera": deuda,
         "deuda_cartera_fmt": _fmt(deuda),
-        "deuda_admin_fmt": _fmt(core.deuda_clientes_admin()),
-        "deuda_superadmin_fmt": _fmt(core.deuda_clientes_superadmin()),
-        "deuda_total_fmt": _fmt(deuda + core.deuda_clientes_admin() + core.deuda_clientes_superadmin()),
+        # Un Admin ve SOLO lo suyo. Antes se le mandaban tambien la deuda de los
+        # clientes de OTROS admins, la de los directos del Superadmin y el total
+        # del sistema entero. La pantalla las pintaba en tres tarjetas que no le
+        # corresponden, y encima salian vacias porque los nombres no coincidian.
         "debo_superadmin_fmt": _fmt(cta["debo"]),
     }
 
