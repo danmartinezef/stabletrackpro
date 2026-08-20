@@ -8492,15 +8492,33 @@ def _cargar_desde_tvg():
         # hora, cuando lo que pasaba era que el VPN estaba apagado.
         return ([], "sin_datos") if contesto else (None, "red")
 
-    # Mapa (codigo_nuestro, numero) -> db_carrera_id para enlazar cobros
+    # Mapa (codigo_nuestro, numero) -> db_carrera_id para enlazar cobros.
+    #
+    # Y ADEMAS por NOMBRE. El 20 ago 2026 tres tickets de "Horseshoe
+    # Indianapolis" quedaron sin resolver toda la tarde: la pista se llama asi
+    # ahora, pero en la base seguia guardada con su nombre viejo, "Indiana
+    # Grand", y su codigo no estaba en el mapa de arriba. Sin enlace, el ticket
+    # no encuentra su resultado NUNCA — aunque el resultado este guardado, que
+    # es lo que pasaba: la carrera estaba resuelta y los tickets seguian
+    # abiertos. Uno de ellos habia ganado.
+    #
+    # Por eso hay un segundo camino: si el codigo no casa, se busca por nombre
+    # normalizado. Asi el proximo cambio de nombre no vuelve a costar dinero sin
+    # que nadie tenga que acordarse de anotar el alias a mano.
     db_ids: dict[tuple, int] = {}
+    db_ids_nombre: dict[tuple, int] = {}
     try:
         _c = sqlite3.connect(DB_PATH, timeout=15)
         for row in _c.execute(
-            """SELECT h.codigo, c.numero, c.id
+            """SELECT h.codigo, h.nombre, c.numero, c.id
                  FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo
                 WHERE c.fecha = date('now')"""):
-            db_ids[(row[0], int(row[1]))] = row[2]
+            db_ids[(row[0], int(row[2]))] = row[3]
+            _nn = _norm_pista(row[1] or "")
+            if _nn:
+                db_ids_nombre[(_nn, int(row[2]))] = row[3]
+                for _ali in _ALIAS_PISTA.get(_nn, ()):
+                    db_ids_nombre[(_ali, int(row[2]))] = row[3]
         _c.close()
     except Exception:
         pass
@@ -8562,7 +8580,11 @@ def _cargar_desde_tvg():
         nombre_carrera = f"Carrera {numero}" + (f" · {superficie}" if superficie else "")
 
         car = {
-            "db_carrera_id":     db_ids.get((codigo, numero)),
+            # Por CODIGO primero; si no casa, POR NOMBRE. Sin este segundo
+            # camino, una pista renombrada deja sus tickets sin resolver para
+            # siempre — paso el 20 ago 2026 con Horseshoe Indianapolis.
+            "db_carrera_id":     (db_ids.get((codigo, numero))
+                                  or db_ids_nombre.get((_norm_pista(nombre), numero))),
             "numero":            numero,
             "nombre":            nombre_carrera,
             "distancia":         rc.get("distance") or "–",
@@ -9646,6 +9668,17 @@ _MULTI_A_NUESTRO: dict[str, str] = {
     "ballysdouglas": "BD",
     "fairassociationnevada": "FAN",
     "nevada": "FAN",
+}
+
+
+# Pistas que CAMBIARON DE NOMBRE. La clave es como esta guardada en la base; los
+# valores, los otros nombres con que puede llegar de las fuentes (ya
+# normalizados). Sirve de atajo: aunque no estuviera, el enlace por nombre
+# normalizado ya recupera la mayoria de los casos. Se deja porque un rebranding
+# suele cambiar el nombre ENTERO, y ahi la normalizacion sola no alcanza.
+_ALIAS_PISTA = {
+    "indianagrand": ("horseshoeindianapolis", "horseshoeindy"),
+    "horseshoeindianapolis": ("indianagrand",),
 }
 
 
