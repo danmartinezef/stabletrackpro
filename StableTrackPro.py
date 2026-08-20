@@ -7292,8 +7292,17 @@ def _aplicar_resultados_tvg(races: list):
             carrera["_posiciones"] = pos
             detalle.sort(key=lambda x: x["pos"])
             carrera["_resultado"] = detalle
-        elif (rc.get("status") or {}).get("code", "") == "RO":
-            # TVG dice RESULTADOS OFICIALES pero NO trae ni un puesto.
+        elif ((rc.get("status") or {}).get("code", "") == "RO"
+              and (rc.get("results") or {}).get("runners")):
+            # TVG PUBLICO un bloque de resultados con corredores, pero NINGUNO
+            # trae puesto de llegada.
+            #
+            # La condicion incluye `results.runners` a proposito. Sin eso, la
+            # regla se disparaba con los hipodromos que TVG NO cubre —los
+            # australianos, por ejemplo— donde simplemente no hay bloque de
+            # resultados: el 19 ago suspendio las OCHO carreras de Swan Hill de
+            # golpe y habria mandado a reembolsar todos sus tickets. Que TVG no
+            # publique resultados NO es lo mismo que publicarlos vacios.
             #
             # Regla de Danny: los resultados no salen hasta que son oficiales y
             # confirmados en TVG. Si salen y vienen EN BLANCO, es porque la
