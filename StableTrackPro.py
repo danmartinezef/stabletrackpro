@@ -2623,6 +2623,38 @@ def _leer_premio_real(ticket: dict) -> int | None:
     return None
 
 
+# Cuantos caballos tienen que CORRER para que cada apuesta tenga sentido.
+# Una trifecta con dos caballos en pista no se puede acertar ni perder: no es
+# una apuesta, asi que se devuelve la plata.
+MINIMO_CABALLOS = {"EXACTA": 2, "QUINELLA": 2, "TRIFECTA": 3, "SUPERFECTA": 4,
+                   "SUPER HIGH FIVE": 5}
+
+
+def caballos_en_carrera(carrera) -> int:
+    """Cuantos caballos quedan ACTIVOS (sin contar los retirados)."""
+    return sum(1 for c in (carrera or {}).get("caballos", [])
+               if not c.get("retirado"))
+
+
+def apuesta_sin_caballos(tipo, carrera) -> bool:
+    """True si a esa apuesta ya no le quedan caballos suficientes para correrse.
+
+    Antes esto no se miraba: `_gana_exotica` devolvia False porque el orden de
+    llegada tenia menos puestos que los pedidos, y el ticket se resolvia como
+    PERDEDOR. El local se quedaba con una plata que nunca tuvo forma de perder.
+    """
+    req = MINIMO_CABALLOS.get(str(tipo or "").upper())
+    if not req or not carrera:
+        return False
+    vivos = caballos_en_carrera(carrera)
+    if vivos < req:
+        print("[REEMBOLSO] %s c%s: %s necesita %d caballos y quedan %d -> a reembolsar"
+              % (carrera.get("track_codigo", "?"), carrera.get("numero", "?"),
+                 tipo, req, vivos), flush=True)
+        return True
+    return False
+
+
 def _gana_exotica(ticket, orden_ganador, req):
     """True si el ticket (exacta/trifecta/superfecta) cubre el orden de llegada
     ganador. Usa caballos_por_puesto: 'box' = subconjunto; posiciones fijas =
@@ -2869,22 +2901,33 @@ def _resultado_pick(ticket):
     legs = ticket.get("pick_legs") or []
     if not legs:
         return None, False
+    # REGLA DEL COMODÍN (Danny, 19 ago 2026). Sustituye a la de antes, que
+    # devolvia el ticket entero apenas UNA pata se suspendia:
+    #   · 1 o 2 patas anuladas -> esas se dan por ACERTADAS y el pick sigue vivo.
+    #   · 3 o mas             -> ya no queda apuesta: REEMBOLSO TOTAL.
+    # Ojo: esto le CUESTA al local frente a la regla anterior, porque paga picks
+    # que antes devolvia. Es una decision de negocio, no un arreglo.
+    _anuladas = set()
+    for _i, _leg in enumerate(legs):
+        _c = _carrera_viva({"db_carrera_id": _leg.get("db_carrera_id"),
+                            "carrera_id": _leg.get("carrera_id")})
+        if _c and _carrera_suspendida(_c.get("track_codigo", ""), _c.get("numero")):
+            _anuladas.add(_i)
+    if len(_anuladas) >= 3:
+        print("[PICK] %s: %d patas anuladas de %d -> REEMBOLSO TOTAL"
+              % (ticket.get("codigo", "?"), len(_anuladas), len(legs)), flush=True)
+        return -1, True
+    if _anuladas:
+        print("[PICK] %s: %d pata(s) anulada(s) de %d -> se dan por acertadas (comodin)"
+              % (ticket.get("codigo", "?"), len(_anuladas), len(legs)), flush=True)
+
     gano_todas = True
-    for leg in legs:
+    for _idx, leg in enumerate(legs):
+        # Pata anulada: comodin, cuenta como acertada y no se mira nada mas.
+        if _idx in _anuladas:
+            continue
         car = _carrera_viva({"db_carrera_id": leg.get("db_carrera_id"),
                              "carrera_id": leg.get("carrera_id")})
-        # CARRERA SUSPENDIDA en una pata: se DEVUELVE lo apostado.
-        #
-        # Decisión de Danny (16 ago 2026). No hay favorito que poner porque no hay
-        # carrera, y resolver el pick con las patas que sí corrieron obligaría a
-        # inventar un dividendo para una apuesta incompleta. Devolver es lo único
-        # que se explica solo en el mostrador y no le cuesta nada al local: el
-        # dinero nunca fue suyo.
-        #
-        # Va ANTES de mirar el resultado: una carrera suspendida no lo tiene, y sin
-        # esto el ticket quedaba colgado como "pendiente" para siempre.
-        if car and _carrera_suspendida(car.get("track_codigo", ""), car.get("numero")):
-            return -1, True
         # CAMBIO DE SUPERFICIE después de cerrar: esa pata se da por buena para
         # todos. Es la regla de Nueva York ("all win") y es la que conviene acá:
         # el que apostó no pudo saber que iban a mover la carrera de césped a
@@ -2959,6 +3002,12 @@ def _resultado_ticket(ticket):
     TVG (sin depender del daemon): W/P/S por runner, exóticas y picks por payoffs.
     Si TVG aún no publicó el payoff exótico, cae a pagos_carrera (daemon)."""
     tipo = (ticket.get("tipo") or "").upper()
+    # ANTES QUE NADA: si a la carrera no le quedan caballos suficientes para esta
+    # apuesta (una trifecta con 2 en pista, por ejemplo), no hay nada que
+    # resolver. Se devuelve -1, que es la señal de REEMBOLSO — y el reembolso lo
+    # entrega el cajero con su PIN, nunca automaticamente.
+    if apuesta_sin_caballos(tipo, _carrera_viva(ticket)):
+        return -1, True
     if tipo in ("GANADOR", "WIN", "PLACE", "SHOW"):
         premio, hay = _premio_wps_poll(ticket, _carrera_viva(ticket))
         if hay:
