@@ -16,7 +16,36 @@ Escribe los estados a `twinspires_off.json` en la carpeta de la app, que StableT
 lee para decidir el cierre. Formato:
     {"ts": <epoch>, "pistas": {"<nombre_normalizado>": {"<num>": "Off"|"Closed"|"Open", ...}}}
 """
-import os, sys, time, json, re, subprocess, tempfile, traceback
+import os, sys, time, json, re, subprocess, tempfile, traceback, logging
+from logging.handlers import RotatingFileHandler
+
+# ── Logging permanente ────────────────────────────────────────────────────────
+# Antes todo salía por print() y, como el daemon corre en una ventana oculta
+# (pythonw), los errores se perdían. Ahora TODO va a twinspires_daemon.log (en la
+# misma carpeta del script) con rotación, para ver exactamente dónde se congela
+# sin necesidad de correrlo en primer plano.
+LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "twinspires_daemon.log")
+
+
+def _setup_log() -> logging.Logger:
+    _log = logging.getLogger("twinspires_daemon")
+    _log.setLevel(logging.DEBUG)
+    _fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s",
+                             datefmt="%Y-%m-%d %H:%M:%S")
+    fh = RotatingFileHandler(LOG_PATH, maxBytes=5 * 1024 * 1024, backupCount=3,
+                             encoding="utf-8")
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(_fmt)
+    _log.addHandler(fh)
+    sh = logging.StreamHandler(sys.stdout)
+    sh.setLevel(logging.INFO)
+    sh.setFormatter(_fmt)
+    _log.addHandler(sh)
+    return _log
+
+
+log = _setup_log()
 
 # La app (StableTrackPro) vive aquí y lee el archivo desde su propia carpeta.
 APP_DIR   = r"C:\Users\ASUS\Desktop\stabletrack"
@@ -95,7 +124,7 @@ def _matar_chrome_previo():
         except Exception:
             pass
     if pids:
-        print(f"Limpiados {len(pids)} chrome huérfanos del daemon.")
+        log.info("Limpiados %d chrome huérfanos del daemon.", len(pids))
 
 
 def _ocultar_chrome():
@@ -196,12 +225,41 @@ def _leer_proxy():
 
 
 def _crear_driver():
+    """Crea el Chrome dedicado (undetected-chromedriver) para pasar Kasada/Akamai.
+
+    Envuelto en try/except para que un TimeoutException, un WebDriverException o
+    un error inesperado QUEDE REGISTRADO en twinspires_daemon.log sin matar el
+    proceso: el bucle principal captura la excepción, duerme y reintenta con un
+    Chrome nuevo (comportamiento de siempre, pero ahora con visibilidad).
+    """
     import undetected_chromedriver as uc
+    try:
+        from selenium.common.exceptions import TimeoutException, WebDriverException
+    except Exception:
+        TimeoutException = Exception    # pragma: no cover (si selenium fallara)
+        WebDriverException = Exception
+    try:
+        return _crear_driver_impl(uc)
+    except TimeoutException as e:
+        log.error("[_crear_driver] TimeoutException creando Chrome: %s", e)
+        _matar_chrome_previo()
+        raise
+    except WebDriverException as e:
+        log.error("[_crear_driver] WebDriverException creando Chrome: %s", e)
+        _matar_chrome_previo()
+        raise
+    except Exception:
+        log.exception("[_crear_driver] Error general creando Chrome:")
+        _matar_chrome_previo()
+        raise
+
+
+def _crear_driver_impl(uc):
     opts = uc.ChromeOptions()
     _proxy = _leer_proxy()
     if _proxy:
         opts.add_argument(f"--proxy-server={_proxy}")
-        print(f"Usando proxy dedicado: {_proxy.split('@')[-1]}")
+        log.info("Usando proxy dedicado: %s", _proxy.split('@')[-1])
     opts.add_argument("--no-sandbox")
     opts.add_argument("--disable-gpu")
     opts.add_argument("--mute-audio")
@@ -235,7 +293,10 @@ def _crear_driver():
         drv.set_window_position(-3200, -3200)
     except Exception:
         pass
-    drv.set_script_timeout(30)
+    # 120s y no 30s: Kasada/Akamai a veces tardan en validar y el fetch del feed
+    # (async script) se queda esperando; con 30s timeouteaba y el daemon entraba
+    # en el loop de "fetch falló" que lo dejaba pareciendo muerto.
+    drv.set_script_timeout(120)
     # Ocultar la ventana en cuanto existe (SW_HIDE) para que el usuario no la vea.
     for _ in range(5):
         time.sleep(0.6)
@@ -301,36 +362,68 @@ fetch(arguments[0], {headers:{accept:'application/json'}})
 # siempre. Así el ahorro se cobra cuando funciona y nunca se rompe nada cuando
 # no: mientras no esté probado con el sitio accesible, Chrome es la red de
 # seguridad.
-_SIN_CHROME_OK = 0        # cuántas veces seguidas funcionó
-_SIN_CHROME_FALLOS = 0    # cuántas seguidas falló (a los 3, se deja de intentar)
+_SESION_HTTP = None       # sesión de curl_cffi, ya validada contra Akamai
 
 
-def _cookies_del_navegador(drv):
-    """Las cookies que dejó Kasada tras validar. Son la llave del camino liviano."""
+def _sesion_http():
+    """Sesión que TwinSpires acepta sin navegador.
+
+    Dos cosas hacían falta y las dos estaban mal entendidas:
+
+    1. NO es Kasada, es Akamai Bot Manager (cookie `ak_bmsc`, token `bm-verify`).
+    2. Lo que bloqueaba no era el user-agent sino la HUELLA TLS. Una petición de
+       `urllib` no se rechaza con un 403: se descarta en silencio y el programa
+       se queda esperando hasta el timeout. Por eso parecía que el sitio estaba
+       caído cuando en el navegador abría perfecto. `curl_cffi` imita el saludo
+       TLS de Chrome y pasa.
+
+    La validación se hace UNA vez: la primera respuesta es una página con un
+    `bm-verify`; se sigue esa URL y de ahí en adelante el feed llega como JSON.
+    """
+    global _SESION_HTTP
+    if _SESION_HTTP is not None:
+        return _SESION_HTTP
     try:
-        return "; ".join("%s=%s" % (c["name"], c["value"]) for c in drv.get_cookies())
-    except Exception:
-        return ""
-
-
-def _leer_estados_http(cookies, ua):
-    """Baja el feed con una petición normal. None si no se pudo."""
-    import urllib.request
-    cab = {"accept": "application/json", "user-agent": ua or "Mozilla/5.0"}
-    if cookies:
-        cab["cookie"] = cookies
+        from curl_cffi import requests as creq
+    except ImportError:
+        return None
+    import re as _re, html as _html
+    ses = creq.Session(impersonate="chrome124")
+    cab = {"accept": "application/json",
+           "referer": "https://www.twinspires.com/bet/todays-races"}
     try:
-        req = urllib.request.Request("https://www.twinspires.com" + API, headers=cab)
-        with urllib.request.urlopen(req, timeout=20) as r:
-            if r.status != 200:
-                return None
-            crudo = json.loads(r.read().decode("utf-8", "replace"))
+        r = ses.get("https://www.twinspires.com" + API, headers=cab, timeout=20)
+        if "bm-verify" in (r.text or ""):
+            m = _re.search(r"URL='([^']+)'", r.text)
+            if m:
+                ses.get("https://www.twinspires.com" + _html.unescape(m.group(1)),
+                        headers=cab, timeout=20)
     except Exception:
+        return None
+    _SESION_HTTP = ses
+    return ses
+
+
+def _leer_estados_http():
+    """Baja el feed sin navegador y lo resume. None si no se pudo."""
+    ses = _sesion_http()
+    if ses is None:
+        return None
+    try:
+        r = ses.get("https://www.twinspires.com" + API, timeout=20,
+                    headers={"accept": "application/json",
+                             "referer": "https://www.twinspires.com/bet/todays-races"})
+        if r.status_code != 200:
+            return None
+        crudo = r.json()
+    except Exception:
+        # La validación caduca: se tira la sesión para rehacerla en el próximo ciclo.
+        globals()["_SESION_HTTP"] = None
         return None
     if not isinstance(crudo, list) or not crudo:
         return None
-    # El mismo resumen que hace el JS dentro de la página: se queda con pista,
-    # número y estado, y tira el resto (488 KB -> 12 KB).
+    # El mismo resumen que hacía el JS dentro de la página: pista, número y
+    # estado, y se tira el resto (646 KB -> unos 12 KB).
     pistas = {}
     for t in crudo:
         key = _norm((t or {}).get("name") or "")
@@ -346,30 +439,23 @@ def _leer_estados_http(cookies, ua):
 
 
 def _leer_estados(drv):
-    # Primero sin navegador. Si va bien, ni se toca Chrome en este ciclo.
-    global _SIN_CHROME_OK, _SIN_CHROME_FALLOS
-    if _SIN_CHROME_FALLOS < 3:
-        try:
-            _ua = drv.execute_script("return navigator.userAgent")
-        except Exception:
-            _ua = ""
-        _r = _leer_estados_http(_cookies_del_navegador(drv), _ua)
-        if _r:
-            _SIN_CHROME_OK += 1
-            _SIN_CHROME_FALLOS = 0
-            if _SIN_CHROME_OK in (1, 10, 100):
-                print("[sin Chrome] %d sondeos seguidos OK" % _SIN_CHROME_OK,
-                      flush=True)
-            return _r
-        _SIN_CHROME_FALLOS += 1
-        _SIN_CHROME_OK = 0
-        if _SIN_CHROME_FALLOS == 3:
-            print("[sin Chrome] no funciona (3 fallos) - se sigue por Chrome",
-                  flush=True)
-
+    """Lee los estados POR CHROME. Es el respaldo: el camino normal es
+    `_leer_estados_http()`, que el bucle prueba antes de tocar el navegador."""
     quiere_muestra = not globals().get("_ya_volcado")
-    raw = drv.execute_async_script(_FETCH_JS, API, quiere_muestra)
-    if not raw or raw.startswith("ERR:"):
+    try:
+        raw = drv.execute_async_script(_FETCH_JS, API, quiere_muestra)
+    except Exception as e:
+        # Pestaña muerta / chromedriver trabado / sesión inválida. Se registra
+        # para no repetir el ciclo a ciegas.
+        log.error("[fetch] execute_async_script lanzó: %r", e)
+        return None
+    if not raw:
+        log.error("[fetch] devolvió vacío/None (script timeout o pestaña muerta)")
+        return None
+    if raw.startswith("ERR:"):
+        # El error REAL del fetch dentro de la página (antes se perdía y solo
+        # decía "fetch falló").
+        log.error("[fetch] error dentro de la página: %s", raw[4:200])
         return None
     data = json.loads(raw)
 
@@ -430,7 +516,7 @@ def _anotar_desconocido(pista, num, estado):
                     f"carrera {num}\testado={e!r}\n")
     except Exception:
         pass
-    print(f"[ESTADO NUEVO] twinspires {pista} c{num}: {e!r}", flush=True)
+    log.info("[ESTADO NUEVO] twinspires %s c%s: %r", pista, num, e)
 
 
 # Cuántas lecturas SEGUIDAS tiene que dar "cancelada" antes de creerle. A un
@@ -469,7 +555,7 @@ def _guardar_suspendidas(nuevas, abiertas=()):
         if _susp_seguidas[idk] == CONFIRMACIONES_SUSP:
             confirmadas.append(idk)
         elif _susp_seguidas[idk] < CONFIRMACIONES_SUSP:
-            print(f"[susp?] {idk} ({_susp_seguidas[idk]}/{CONFIRMACIONES_SUSP})", flush=True)
+            log.info("[susp?] %s (%d/%d)", idk, _susp_seguidas[idk], CONFIRMACIONES_SUSP)
 
     try:
         d = {}
@@ -485,7 +571,7 @@ def _guardar_suspendidas(nuevas, abiertas=()):
         for idk in confirmadas:
             if idk not in d:
                 d[idk] = ahora
-                print(f"[SUSPENDIDA] {idk}", flush=True)
+                log.info("[SUSPENDIDA] %s", idk)
 
         # Si la fuente la volvió a poner ABIERTA, la marca se retira: una carrera
         # cancelada de verdad no vuelve a abrir. Solo se retiran las que puso ESTE
@@ -493,8 +579,7 @@ def _guardar_suspendidas(nuevas, abiertas=()):
         for idk in abiertas:
             if idk in d:
                 d.pop(idk, None)
-                print(f"[SE RETIRA la suspension] {idk} — la fuente la ve abierta otra vez",
-                      flush=True)
+                log.info("[SE RETIRA la suspension] %s — la fuente la ve abierta otra vez", idk)
 
         if d != antes:
             tmp = SUSP_PATH + ".tmp"
@@ -536,9 +621,9 @@ def _escribir(pistas):
 
 
 def main():
-    print("== Daemon TwinSpires (cierre exacto) ==")
+    log.info("== Daemon TwinSpires (cierre exacto) ==")
     if not _adquirir_instancia_unica():
-        print("Ya hay un daemon TwinSpires corriendo (mutex). Saliendo.")
+        log.warning("Ya hay un daemon TwinSpires corriendo (mutex). Saliendo.")
         return
     # Registrar PID en el lockfile: solo una pista para el watchdog de la app; el
     # mutex de Windows es la garantía real de instancia única.
@@ -550,13 +635,74 @@ def main():
     _matar_chrome_previo()   # limpiar huérfanos de una corrida anterior
     drv = None
     fallos = 0
+    fallos_http = 0
     RECICLAR_SEG = 1800      # refrescar Chrome cada 30 min (evita fugas/creep)
     nacido = 0.0
+    _ultima_iter = time.time()
     while True:
+        # ── Despertar de suspensión ────────────────────────────────────────────
+        # Si el equipo se suspendió, el reloj salta hacia adelante de golpe y el
+        # Chrome queda con sesión muerta (el siguiente fetch tira timeout).
+        # Detectamos el salto y recreamos el driver antes de usarlo.
+        _ahora = time.time()
+        _dormido = (_ahora - _ultima_iter) > 120
+        if _dormido:
+            log.warning("Detección de wake (el reloj saltó %ds): el equipo estuvo "
+                        "dormido y NO se estaba mirando nada.", int(_ahora - _ultima_iter))
+            # La sesión HTTP también se muere mientras el equipo duerme: las
+            # cookies de Akamai son de hace horas. Si no se tira acá, la primera
+            # lectura falla, luego la segunda y la tercera, y el daemon se cae al
+            # respaldo por Chrome — 53 segundos de arranque para nada, porque el
+            # HTTP vuelve solo en cuanto se rehace la sesión. Pasó hoy a las
+            # 12:57: Chrome arrancó y tres segundos después ya sobraba.
+            globals()["_SESION_HTTP"] = None
+            fallos_http = 0
+            if drv is not None:
+                try: drv.quit()
+                except Exception: pass
+                _matar_chrome_previo()
+                drv = None; nacido = 0.0
+        _ultima_iter = _ahora
         try:
+            # ── Camino NORMAL: sin navegador ──────────────────────────────────
+            # Chrome estaba acá solo para pasar el guardián del sitio. Con la
+            # huella TLS de `curl_cffi` y la validación de Akamai hecha una vez,
+            # el feed llega como JSON y el navegador sobra: se pasa de ~838 MB y
+            # 10 procesos a uno solo de unos 5 MB. Chrome queda de RESPALDO, para
+            # que un cambio del sitio no deje al daemon sin datos.
+            pistas = _leer_estados_http()
+            if pistas:
+                if drv is not None:
+                    log.info("HTTP volvió a funcionar: se cierra Chrome.")
+                    try: drv.quit()
+                    except Exception: pass
+                    _matar_chrome_previo()
+                    drv = None; nacido = 0.0
+                fallos_http = 0
+                _escribir(pistas)
+                _n_off = sum(1 for x in pistas.values() for st in x.values() if st == "Off")
+                log.info("[%s] %d pistas · %d en Off · sin Chrome",
+                         time.strftime("%H:%M:%S"), len(pistas), _n_off)
+                time.sleep(INTERVALO)
+                continue
+
+            fallos_http += 1
+            if fallos_http < 3 and drv is None:
+                # Espera CRECIENTE, no el intervalo normal. Si el sitio empezó a
+                # rechazarnos, insistir cada segundo es la forma más rápida de que
+                # nos bloqueen la salida — ya pasó una vez.
+                _espera = min(5 * (2 ** (fallos_http - 1)), 60)
+                log.warning("HTTP falló (%d/3); se reintenta en %ds.",
+                            fallos_http, _espera)
+                time.sleep(_espera)
+                continue
+            if fallos_http == 3 and drv is None:
+                log.warning("HTTP falló 3 veces: se cae al respaldo por Chrome.")
+
+            # ── RESPALDO: el camino de siempre, con navegador ─────────────────
             if drv is None:
                 _matar_chrome_previo()
-                print("Lanzando Chrome (undetected)...")
+                log.info("Lanzando Chrome (undetected)...")
                 drv = _crear_driver()
                 drv.get(URL)
                 _ocultar_chrome()               # ocultar tras navegar
@@ -578,14 +724,14 @@ def main():
                     drv.get(URL_LIVIANA)
                     _ocultar_chrome()
                 except Exception:
-                    print("No se pudo soltar la app; se sigue con la pagina completa.")
+                    log.warning("No se pudo soltar la app; se sigue con la pagina completa.")
                 nacido = time.time()
-                print("Chrome listo, validado por Kasada.")
+                log.info("Chrome listo, validado por Kasada.")
 
             # Reciclaje periódico: cierra y reabre Chrome cada 30 min para que los
             # procesos/memoria no crezcan en corridas largas de días.
             if nacido and time.time() - nacido > RECICLAR_SEG:
-                print("Reciclando Chrome (mantenimiento).")
+                log.info("Reciclando Chrome (mantenimiento).")
                 try: drv.quit()
                 except Exception: pass
                 _matar_chrome_previo()
@@ -595,15 +741,24 @@ def main():
             pistas = _leer_estados(drv)
             if pistas is None:
                 fallos += 1
-                print(f"fetch falló ({fallos}). Recargando página...")
+                log.warning("fetch falló (%d). Recargando página...", fallos)
                 try:
-                    drv.get(URL); time.sleep(10); _ocultar_chrome()
+                    # Kasada a veces deja la página "validada" pero con el fetch
+                    # trabado; un refresh() re-dispara la validación sin recrear
+                    # todo el Chrome (más rápido y menos procesos).
+                    drv.refresh()
+                    time.sleep(10)
+                    _ocultar_chrome()
                 except Exception:
-                    pass
+                    try:
+                        drv.get(URL); time.sleep(10); _ocultar_chrome()
+                    except Exception:
+                        pass
                 if fallos >= 3:
-                    print("Demasiados fallos: reiniciando Chrome.")
+                    log.warning("Demasiados fallos: reiniciando Chrome.")
                     try: drv.quit()
                     except Exception: pass
+                    _matar_chrome_previo()
                     drv = None
                     fallos = 0
                 continue
@@ -611,13 +766,14 @@ def main():
             fallos = 0
             _escribir(pistas)
             n_off = sum(1 for p in pistas.values() for s in p.values() if s == "Off")
-            print(f"[{time.strftime('%H:%M:%S')}] {len(pistas)} pistas · {n_off} en Off", flush=True)
+            log.info("[%s] %d pistas · %d en Off",
+                     time.strftime("%H:%M:%S"), len(pistas), n_off)
             time.sleep(INTERVALO)
 
         except KeyboardInterrupt:
             break
         except Exception:
-            traceback.print_exc()
+            log.exception("Error en el bucle principal del daemon:")
             try:
                 if drv: drv.quit()
             except Exception:
