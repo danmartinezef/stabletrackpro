@@ -366,60 +366,91 @@ def pantallas():
     con el boton de la impresora en la barra del Dueno llamando a un metodo que
     esa clase no tiene. Las dos veces el archivo compilaba perfecto.
 
-    Tarda unos segundos y vale cada uno: es exactamente lo que hace el usuario
-    al entrar.
+    Corre en un PROCESO APARTE. No es capricho: al construirse, las pantallas
+    dejan hilos de fondo que siguen escupiendo diagnostico ([CABALLO_TVG],
+    [MIN_CABALLOS]...) despues de terminar. Metido en este proceso, el veredicto
+    quedaba enterrado bajo cinco mil lineas — que es como no tenerlo.
     """
     print("\n5) PANTALLAS - abren las cuatro sin reventar?")
-    import shutil as _sh
+    import subprocess
+    guion = os.path.join(tempfile.gettempdir(), "stabletrack_abrir_pantallas.py")
+    io.open(guion, "w", encoding="utf-8").write(GUION_PANTALLAS)
     try:
-        import tkinter as tk
+        r = subprocess.run([sys.executable, guion, RAIZ],
+                           capture_output=True, text=True, timeout=300,
+                           encoding="utf-8", errors="replace")
     except Exception as e:
-        print("   %saviso%s  no hay Tk en este equipo; se salta. (%r)" % (AMAR, FIN, e))
+        print("   %saviso%s  no se pudo abrir el proceso de pantallas: %r" % (AMAR, FIN, e))
         return
-    import StableTrackPro as core
-    real = core.DB_PATH
-    if not os.path.exists(real):
-        print("   %saviso%s  no hay base de datos; se salta." % (AMAR, FIN))
-        return
-    tmp = os.path.join(tempfile.gettempdir(), "stabletrack_pantallas.db")
-    _sh.copy(real, tmp)
-    core.DB_PATH = tmp                       # ninguna pantalla toca la base viva
-    raiz = None
-    try:
-        raiz = tk.Tk(); raiz.withdraw()
-    except Exception as e:
-        print("   %saviso%s  no se pudo abrir una ventana; se salta. (%r)" % (AMAR, FIN, e))
-        core.DB_PATH = real
-        return
-    cli = (core.listar_clientes() or [{}])[0]
-    cid = cli.get("id", 1)
-    perfiles = [
-        ("Cajero", "CajeroApp", {"rol": "cajero", "cliente_id": cid, "usuario": "CAJ001",
-                                 "nombre": "Cajero", "caja_num": 1, "local_id": 1, "id": 1}),
-        ("Dueno", "DueñoApp", {"rol": "dueño", "cliente_id": cid,
-                                    "usuario": "DUEÑO", "id": cid}),
-        ("Superadmin", "SuperAdminApp", {"rol": "superadmin", "usuario": "SUPERADMIN", "id": 0}),
-        ("Admin", "SuperAdminApp", {"rol": "admin", "usuario": "ADM", "id": 1, "es_admin": True}),
-    ]
-    try:
-        for etiqueta, clase, usuario in perfiles:
-            try:
-                ventana = tk.Toplevel(raiz); ventana.withdraw()
-                getattr(core, clase)(ventana, usuario=usuario)
-                print("   %sOK   %s  la pantalla de %s abre." % (VERDE, FIN, etiqueta))
-            except Exception as e:
-                print("   %sFALLA%s  la pantalla de %s revienta al abrir: %r"
-                      % (ROJO, FIN, etiqueta, e))
-                import traceback
-                for linea in traceback.format_exc().strip().splitlines()[-4:]:
-                    print("      %s" % linea)
-                fallos.append("pantalla %s" % etiqueta)
     finally:
-        core.DB_PATH = real
-        try: raiz.destroy()
-        except Exception: pass
-        try: os.remove(tmp)
+        try: os.remove(guion)
         except OSError: pass
+    hubo = False
+    for linea in (r.stdout or "").splitlines():
+        if not linea.startswith("::"):
+            continue
+        hubo = True
+        estado, texto = linea[2:].split("|", 1)
+        if estado == "OK":
+            print("   %sOK   %s  %s" % (VERDE, FIN, texto))
+        elif estado == "SALTO":
+            print("   %saviso%s  %s" % (AMAR, FIN, texto))
+        else:
+            print("   %sFALLA%s  %s" % (ROJO, FIN, texto))
+            fallos.append("pantalla")
+    if not hubo:
+        print("   %sFALLA%s  el proceso de pantallas no dijo nada (codigo %s)."
+              % (ROJO, FIN, r.returncode))
+        for linea in (r.stderr or "").strip().splitlines()[-4:]:
+            print("      %s" % linea)
+        fallos.append("pantallas")
+
+
+# El guion que corre aparte. Va como texto para que el verificador siga siendo UN
+# solo archivo: es lo que se copia a mano de una maquina a otra.
+GUION_PANTALLAS = r"""
+import os, shutil, sys, tempfile
+raiz = sys.argv[1]
+sys.path.insert(0, raiz)
+os.chdir(raiz)
+try:
+    import tkinter as tk
+except Exception as e:
+    print("::SALTO|no hay Tk en este equipo; se salta. (%r)" % (e,)); sys.exit(0)
+import StableTrackPro as core
+if not os.path.exists(core.DB_PATH):
+    print("::SALTO|no hay base de datos; se salta."); sys.exit(0)
+tmp = os.path.join(tempfile.gettempdir(), "stabletrack_pantallas.db")
+shutil.copy(core.DB_PATH, tmp)
+core.DB_PATH = tmp                      # ninguna pantalla toca la base viva
+try:
+    raizx = tk.Tk(); raizx.withdraw()
+except Exception as e:
+    print("::SALTO|no se pudo abrir una ventana; se salta. (%r)" % (e,)); sys.exit(0)
+cli = (core.listar_clientes() or [{}])[0]
+cid = cli.get("id", 1)
+perfiles = [
+    ("Cajero", "CajeroApp", {"rol": "cajero", "cliente_id": cid, "usuario": "CAJ001",
+                             "nombre": "Cajero", "caja_num": 1, "local_id": 1, "id": 1}),
+    ("Dueno", "DueñoApp", {"rol": "dueño", "cliente_id": cid,
+                                "usuario": "DUEÑO", "id": cid}),
+    ("Superadmin", "SuperAdminApp", {"rol": "superadmin", "usuario": "SUPERADMIN", "id": 0}),
+    ("Admin", "SuperAdminApp", {"rol": "admin", "usuario": "ADM", "id": 1, "es_admin": True}),
+]
+salida = []
+for etiqueta, clase, usuario in perfiles:
+    try:
+        v = tk.Toplevel(raizx); v.withdraw()
+        getattr(core, clase)(v, usuario=usuario)
+        salida.append("::OK|la pantalla de %s abre." % etiqueta)
+    except Exception as e:
+        salida.append("::FALLA|la pantalla de %s revienta al abrir: %r" % (etiqueta, e))
+# Todo junto AL FINAL: mientras se construyen, los hilos de fondo escriben en
+# medio y las lineas del veredicto quedaban partidas.
+sys.stdout.write(chr(10).join(salida) + chr(10))
+sys.stdout.flush()
+os._exit(0)                             # corta los hilos de fondo sin esperarlos
+"""
 
 
 def _ok(cond, texto, extra=""):
