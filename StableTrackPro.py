@@ -1290,7 +1290,8 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 # Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
 # (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
-ESQUEMA_VERSION = 5   # 5: los pagos llevan local_id (cada local con su deuda)
+ESQUEMA_VERSION = 6   # 6: el pais sale del nombre de la pista y queda como dato
+                      #    interno (5: los pagos llevan local_id)
 
 
 def init_db():
@@ -1856,6 +1857,29 @@ def init_db():
                 ") = 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pagos_local "
                      "ON pagos (cliente_id, local_id)")
+    except Exception:
+        pass
+
+    # v6 — EL PAIS SALE DEL NOMBRE Y QUEDA COMO DATO INTERNO.
+    #
+    # Habia 155 pistas llamadas "XX - Nombre", con el prefijo de pais pegado al
+    # nombre y encima con la columna `pais` en blanco en muchas. El cajero leia
+    # "NZH - Addington" cuando la pista se conoce como "Addington", y el programa
+    # no podia filtrar por pais porque el dato no estaba donde debia.
+    #
+    # Se separa: el pais a su columna, el nombre limpio al nombre. Si dos filas
+    # quedaran con el mismo nombre no pasa nada — los repetidos ya se fundieron y
+    # el verificador vigila que no vuelvan.
+    try:
+        for _id, _nom, _pais in conn.execute(
+                "SELECT id, nombre, pais FROM hipodromos").fetchall():
+            _p, _limpio = separar_pais_y_nombre(_nom or "")
+            _nuevo_pais = _pais
+            if (not _pais or _pais in ("Sin país", "Sin pais")) and _p:
+                _nuevo_pais = _p
+            if _limpio != (_nom or "") or _nuevo_pais != _pais:
+                conn.execute("UPDATE hipodromos SET nombre=?, pais=? WHERE id=?",
+                             (_limpio, _nuevo_pais, _id))
     except Exception:
         pass
 
@@ -10001,6 +10025,49 @@ _ALIAS_PISTA = {
     "indianagrand": ("horseshoeindianapolis", "horseshoeindy"),
     "horseshoeindianapolis": ("indianagrand",),
 }
+
+
+# EL PAIS ES UN DATO INTERNO, NO PARTE DEL NOMBRE.
+#
+# Danny (21 ago 2026): "los prefijos que contienen las carreras internacionales
+# que determinan el pais donde estan creo que deberian funcionar de manera
+# INTERNA para que el programa sepa cuales son las internacionales, cuales de usa
+# y cuales de canada, para mas nada. Otra cosa es que los nombres de los
+# hipodromos no tienen que ser los nombres completos necesariamente sino el
+# nombre por el que son conocidos".
+#
+# Antes el prefijo vivia pegado al nombre ("NZH - Addington") y se le mostraba al
+# cajero, que no necesita saberlo. Ahora se guarda aparte: el programa lo usa para
+# filtrar por pais y el cajero lee "Addington", que es como se conoce la pista.
+#
+# Las variantes con numero (AU1, AU2) o de disciplina (NZH = trote de Nueva
+# Zelanda) son el mismo pais: se les quita lo de atras.
+_PREFIJO_A_PAIS = {
+    "AR": "AR", "AU": "AU", "CL": "CL", "DK": "DK", "FR": "FR", "GB": "GB",
+    "IE": "IE", "JM": "JM", "JP": "JP", "MY": "MY", "NO": "NO", "NZ": "NZ",
+    "NZH": "NZ", "SE": "SE", "ZA": "ZA", "CA": "CA", "USA": "USA", "US": "USA",
+}
+
+
+def pais_de_prefijo(pref: str) -> str:
+    """El pais de un prefijo de pista. '' si no se reconoce."""
+    p = str(pref or "").strip().upper()
+    if not p:
+        return ""
+    if p in _PREFIJO_A_PAIS:
+        return _PREFIJO_A_PAIS[p]
+    # AU1, AU2, NZ3... son el mismo pais con otra letra al final.
+    base = p.rstrip("0123456789")
+    return _PREFIJO_A_PAIS.get(base, "")
+
+
+def separar_pais_y_nombre(nombre: str):
+    """De "NZH - Addington" saca ("NZ", "Addington"). Sin prefijo, ("", nombre)."""
+    limpio = _sin_prefijo_pais(nombre)
+    if limpio == str(nombre or "").strip():
+        return "", limpio
+    pref = str(nombre).split(" - ", 1)[0].strip()
+    return pais_de_prefijo(pref), limpio
 
 
 def _sin_prefijo_pais(nombre: str) -> str:
