@@ -420,6 +420,21 @@ def auditoria():
         _ok(not malos, "la deuda del cliente es la suma de la de sus locales",
             "no cuadra en %s" % malos)
 
+        # NINGUNA PISTA REPETIDA. Dos filas para el mismo hipodromo hacen que los
+        # resultados caigan en una y los tickets se enlacen con la otra: el
+        # ticket no encuentra su resultado nunca y queda abierto para siempre.
+        # El 21 ago 2026 habia 6 pares (Century Mile, Fort Erie, Meadowlands,
+        # Batavia Downs, Mildura y Oamaru), cada uno con dos codigos distintos.
+        from collections import defaultdict as _dd
+        _por = _dd(list)
+        _c2 = sqlite3.connect(tmp)
+        for _id, _cod, _nom in _c2.execute("SELECT id, codigo, nombre FROM hipodromos"):
+            _por[core._norm_pista(core._sin_prefijo_pais(_nom or ""))].append(_cod)
+        _c2.close()
+        _rep = {k: v for k, v in _por.items() if k and len(v) > 1}
+        _ok(not _rep, "ninguna pista esta cargada dos veces",
+            "repetidas: %s" % dict(list(_rep.items())[:5]))
+
         # Si el cliente tiene un solo local se le crea otro EN LA COPIA: el
         # aislamiento entre locales es justo lo que hay que probar, y saltarselo
         # por falta de datos es no probar nada.
