@@ -590,6 +590,35 @@ def _guardar_suspendidas(nuevas, abiertas=()):
         pass
 
 
+SALUD_PATH = os.path.join(os.path.dirname(OUT_PATH), "twinspires_salud.json")
+
+
+def _latido(ok, motivo=""):
+    """Deja constancia de si esta vuelta trajo datos O NO.
+
+    El archivo de datos solo se escribe cuando hay pistas, asi que "esta fresco"
+    solo prueba que el proceso vive. Con el VPN caido el daemon sigue corriendo,
+    reintentando, y nadie se entera de que hace rato no ve NADA. Este latido se
+    escribe SIEMPRE, salga bien o mal, y lleva desde cuando viene fallando: es lo
+    unico que distingue "vivo y leyendo" de "vivo y ciego".
+    """
+    global _ciego_desde
+    ahora = time.time()
+    if ok:
+        _ciego_desde = 0.0
+    elif not _ciego_desde:
+        _ciego_desde = ahora
+    try:
+        tmp = SALUD_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ts": ahora, "ok": bool(ok), "motivo": motivo,
+                       "ciego_desde": _ciego_desde}, f)
+        os.replace(tmp, SALUD_PATH)
+    except Exception:
+        pass
+
+
+_ciego_desde = 0.0
 def _escribir(pistas):
     ahora = time.time()
     vivos = set()
@@ -680,6 +709,7 @@ def main():
                     drv = None; nacido = 0.0
                 fallos_http = 0
                 _escribir(pistas)
+                _latido(True)
                 _n_off = sum(1 for x in pistas.values() for st in x.values() if st == "Off")
                 log.info("[%s] %d pistas · %d en Off · sin Chrome",
                          time.strftime("%H:%M:%S"), len(pistas), _n_off)
@@ -687,6 +717,7 @@ def main():
                 continue
 
             fallos_http += 1
+            _latido(False, "HTTP no trajo pistas (%d fallos)" % fallos_http)
             if fallos_http < 3 and drv is None:
                 # Espera CRECIENTE, no el intervalo normal. Si el sitio empezó a
                 # rechazarnos, insistir cada segundo es la forma más rápida de que
@@ -741,6 +772,7 @@ def main():
             pistas = _leer_estados(drv)
             if pistas is None:
                 fallos += 1
+                _latido(False, "Chrome tampoco trajo pistas (%d fallos)" % (fallos + 1))
                 log.warning("fetch falló (%d). Recargando página...", fallos)
                 try:
                     # Kasada a veces deja la página "validada" pero con el fetch
@@ -765,6 +797,7 @@ def main():
 
             fallos = 0
             _escribir(pistas)
+            _latido(True)
             n_off = sum(1 for p in pistas.values() for s in p.values() if s == "Off")
             log.info("[%s] %d pistas · %d en Off",
                      time.strftime("%H:%M:%S"), len(pistas), n_off)
