@@ -11908,8 +11908,10 @@ def _avisar_suspendida(codigo, numero, key):
         if _corridas:
             _det += ("%s%d de ellas YA HABÍAN CORRIDO." % (chr(10), _corridas))
         if _cobrados:
-            _det += ("%s⚠ OJO: %d ticket(s) de esta jornada YA SE HABÍAN COBRADO. "
-                     "Ese dinero ya salió y hay que resolverlo a mano."
+            # ESTO NO DEBERIA PODER PASAR: la suspension ES el resultado, y el
+            # cobro la comprueba antes de pagar. Si igual aparece, es una anomalia.
+            _det += ("%s⚠ ANOMALÍA: %d ticket(s) de esta jornada figuran como "
+                     "COBRADOS. Eso no debería poder pasar — revísalo."
                      % (chr(10), _cobrados))
         notificar_evento_async(
             "hipodromo_suspendido",
@@ -11926,10 +11928,13 @@ def _avisar_suspendida(codigo, numero, key):
         _det = ("La carrera ya había corrido%s y la anularon. Sus tickets quedan "
                 "POR REEMBOLSAR." % (" y tenía resultados" if _con_res else ""))
         if _cob:
-            # Plata que YA SALIO de la gaveta contra un resultado que dejo de
-            # valer. Es lo unico de todo esto que no se arregla solo.
-            _det += ("%s⚠ OJO: %d ticket(s) de esa carrera YA SE HABÍAN COBRADO. "
-                     "Ese dinero ya salió y hay que resolverlo a mano."
+            # ESTO NO DEBERIA PODER PASAR. Danny: las carreras se suspenden AL DAR
+            # LOS RESULTADOS, o sea que la suspension ES el resultado y nunca llega
+            # despues de uno bueno. Y desde el 21 ago 2026 el cobro comprueba la
+            # suspension antes de pagar. Si aun asi aparece un ticket cobrado, es
+            # una anomalia de verdad y hay que mirarla, no un caso normal.
+            _det += ("%s⚠ ANOMALÍA: %d ticket(s) de esa carrera figuran como "
+                     "COBRADOS. Eso no debería poder pasar — revísalo."
                      % (chr(10), _cob))
     else:
         _cab = "⛔ Carrera SUSPENDIDA: %s · carrera %s" % (nombre, numero)
@@ -16734,6 +16739,43 @@ class DataManagerMixin:
                              f"Ticket {codigo}: REEMBOLSAR {monto_str} al apostador.")
         elif ticket.get("resultado") != "ganador":
             _mb.showinfo("Cobro", f"Ticket {codigo} aún sin resultado.\nEspere el cierre de la carrera.")
+        elif _carrera_suspendida_para_ticket(
+                _carrera_viva(ticket) or {},
+                (_carrera_viva(ticket) or {}).get("track_codigo", ""),
+                (_carrera_viva(ticket) or {}).get("numero"),
+                ticket.get("local_id")):
+            # LA SUSPENSION MANDA SOBRE CUALQUIER RESULTADO ANTERIOR.
+            #
+            # Danny (21 ago 2026): "nunca se puede cobrar un ticket de una carrera
+            # que suspenden despues ya que las carreras las suspenden AL DAR LOS
+            # RESULTADOS... el resultado oficial YA ES la suspension".
+            #
+            # El ticket puede haber quedado marcado "ganador" con un dividendo
+            # provisional y llegar la suspension un momento despues. Sin esta
+            # comprobacion el cajero pagaba el premio de una carrera anulada: plata
+            # que sale de la gaveta contra un resultado que ya no vale. Se devuelve
+            # lo apostado, que es lo que corresponde.
+            _reemb = (ticket.get("reembolso_monto") or ticket.get("total_apuesta")
+                      or ticket.get("monto", 0))
+            ticket["resultado"] = "suspendida"
+            ticket["premio"] = _reemb
+            ticket["reembolso_monto"] = _reemb
+            ticket["cobrado"] = True
+            try:
+                update_ticket_resultado(ticket["id"], "suspendida")
+                update_ticket_reembolso(ticket["id"], _reemb)
+                update_ticket_premio(ticket["id"], _reemb)
+                update_ticket_status(ticket["id"], cobrado=True)
+            except Exception:
+                pass
+            self._actualizar_contadores()
+            self._refrescar_ventana_historial()
+            _mb.showinfo(
+                "Carrera suspendida",
+                "Ticket %s: esa carrera quedó SUSPENDIDA.%s"
+                "NO se paga premio — se DEVUELVE lo apostado: %s"
+                % (codigo, chr(10) * 2, formato_monto(_reemb)))
+
         else:
             # PAGO CON EL DIVIDENDO OFICIAL YA GUARDADO.
             #
