@@ -325,6 +325,7 @@ const TABS = {
     { id: "sa_vendedores", icono: "🛡️", nombre: "Admins" },
     { id: "sa_pagos", icono: "💵", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
+    { id: "staff_carreras", icono: "🏁", nombre: "Cerrar carrera" },
     { id: "sa_salud", icono: "📡", nombre: "Salud" },
     { id: "sa_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
@@ -337,6 +338,7 @@ const TABS = {
     // aparece el botón.
     { id: "admin_pagos", icono: "💰", nombre: "Pagos" },
     { id: "sa_notificaciones", icono: "🔔", nombre: "Avisos" },
+    { id: "staff_carreras", icono: "🏁", nombre: "Cerrar carrera" },
     { id: "sa_salud", icono: "📡", nombre: "Salud" },
     { id: "admin_cuenta", icono: "👤", nombre: "Mi cuenta" },
   ],
@@ -1098,6 +1100,104 @@ async function accionarCarrera(ds, localSel, alTerminar) {
   } catch (err) {
     mostrarError(err.message);
   }
+}
+
+// \u2500\u2500 Cerrar carrera: Admin y Superadmin \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// Danny (20 ago 2026): "en Admin y Superadmin debe existir la opcion tambien de
+// suspender o cerrar una carrera manualmente, esto es solo para tenerlo de
+// respaldo por si alguna razon el programa llegara a fallar".
+//
+// El alcance es GLOBAL, y esa es LA diferencia con el del Dueno: el Dueno cierra
+// para SUS locales porque puede ser una decision comercial suya; aca se cierra
+// porque la carrera realmente no corrio, y eso vale para todo el mundo.
+async function vistaStaffCarreras() {
+  setTitulo("Cerrar carrera", "Respaldo \u00b7 vale para TODOS los clientes");
+  const cont = document.getElementById("contenido");
+  cont.innerHTML = `
+    <div class="card-sub" style="margin-bottom:8px">Solo para cuando la fuente
+      autom\u00e1tica no cerr\u00f3 una carrera, o la suspendieron <b>despu\u00e9s</b> de correrla.
+      Lo que hagas ac\u00e1 vale para <b>todos los clientes</b>: si la carrera no corri\u00f3, no
+      corri\u00f3 para nadie.</div>
+    <div class="buscador"><input type="text" id="sc-buscar" placeholder="Buscar hip\u00f3dromo o n\u00famero de carrera\u2026"></div>
+    <div id="sc-lista"><div class="cargando">Cargando\u2026</div></div>`;
+
+  let hips = [];
+
+  function pintar() {
+    const q = document.getElementById("sc-buscar").value.trim().toLowerCase();
+    const lista = document.getElementById("sc-lista");
+    let vistas = hips;
+    if (q) {
+      vistas = hips.map(h => ({
+        ...h,
+        carreras: h.nombre.toLowerCase().includes(q)
+          ? h.carreras
+          : h.carreras.filter(c => String(c.numero).includes(q)),
+      })).filter(h => h.carreras.length);
+    }
+    if (!vistas.length) {
+      lista.innerHTML = q
+        ? '<div class="vacio">Sin carreras que coincidan con la b\u00fasqueda.</div>'
+        : '<div class="vacio">\u2713 No hay carreras abiertas en este momento.</div>';
+      return;
+    }
+    lista.innerHTML = vistas.map(h => `
+      <div class="hip-card">
+        <div class="hip-card-head"><div class="hip-card-nombre">${esc(h.nombre)}</div></div>
+        ${h.carreras.map(c => `
+          <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
+            <div class="carrera-fila-info">Carrera ${c.numero}${
+              c.hora_utc ? " \u00b7 " + horaLocal(c.hora_utc) : ""}${
+              c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRI\u00d3</span>' : ""}</div>
+            <div class="carrera-fila-botones">
+              <button class="btn-mini ambar" data-accion="suspender" data-nombre="${esc(h.nombre)}"
+                      data-hip="${esc(h.codigo || "")}"
+                      data-num="${c.numero}" data-dbid="${c.db_id}">Suspender</button>
+              <button class="btn-mini rojo" data-accion="cerrar" data-nombre="${esc(h.nombre)}"
+                      data-hip="${esc(h.codigo || "")}"
+                      data-num="${c.numero}" data-dbid="${c.db_id}">Cerrar</button>
+            </div>
+          </div>`).join("")}
+      </div>`).join("");
+    lista.querySelectorAll("button[data-accion]").forEach(btn =>
+      btn.addEventListener("click", () => accionarCarreraStaff(btn.dataset, cargar)));
+  }
+
+  async function cargar() {
+    document.getElementById("sc-lista").innerHTML = '<div class="cargando">Cargando\u2026</div>';
+    try { hips = await api("/api/staff/carreras_cerrables"); }
+    catch (err) { mostrarError(err.message); hips = []; }
+    pintar();
+  }
+  document.getElementById("sc-buscar").addEventListener("input", pintar);
+  await cargar();
+}
+
+async function accionarCarreraStaff(ds, alTerminar) {
+  const esCierre = ds.accion === "cerrar";
+  const r = await mostrarModal({
+    titulo: esCierre ? "Cerrar carrera" : "Suspender carrera",
+    texto: esCierre
+      ? `\u00bfCerrar la carrera #${ds.num} de ${ds.nombre}?\nDejar\u00e1 de aceptar apuestas para TODOS los clientes.`
+      : `\u00bfMarcar SUSPENDIDA la carrera #${ds.num} de ${ds.nombre}?\nSe DEVUELVE el dinero de sus tickets, para TODOS los clientes.`,
+    pedirClave: true,
+    textoOk: esCierre ? "Cerrar" : "Suspender",
+    claseOk: esCierre ? "btn-rojo" : "btn-ambar",
+    etiquetaClave: "Tu contrase\u00f1a",
+  });
+  if (!r.ok) return;
+  try {
+    const resp = await api("/api/staff/carrera", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        db_id: Number(ds.dbid), numero: Number(ds.num),
+        hipodromo_nombre: ds.nombre, track_codigo: ds.hip || "",
+        suspender: !esCierre, password: r.clave,
+      }),
+    });
+    alert(resp.mensaje || "Listo.");
+    alTerminar();
+  } catch (err) { mostrarError(err.message); }
 }
 
 async function vistaCajeros(lidFijo) {
@@ -3191,6 +3291,7 @@ const RENDER = {
   sa_notificaciones: vistaSANotificaciones, sa_cuenta: vistaSACuenta, sa_pagos: vistaSAPagos,
   admin_resumen: vistaAdminResumen, admin_cartera: vistaAdminCartera,
   admin_pagos: vistaAdminPagos, admin_cuenta: vistaAdminCuenta,
+  staff_carreras: vistaStaffCarreras,
 };
 
 // ── Arranque ──────────────────────────────────────────────────────────────

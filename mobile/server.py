@@ -970,6 +970,12 @@ class CarreraStaffIn(BaseModel):
     db_id: int
     numero: int
     hipodromo_nombre: str = ""
+    # El CODIGO de la pista. Sin el, la suspension no surte efecto: la marca se
+    # guarda solo con el nombre, y quien despues pregunta "esta suspendida?"
+    # pregunta por codigo y tiene que traducirlo con la lista de hipodromos en
+    # vivo — que en el proceso del servidor esta vacia. Con el codigo se guarda
+    # ademas una marca exacta que no necesita traduccion.
+    track_codigo: str = ""
     suspender: bool = False
     password: str
 
@@ -980,7 +986,8 @@ def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
         raise HTTPException(400, "Contraseña incorrecta.")
     carrera = {"db_carrera_id": datos.db_id, "numero": datos.numero}
     if datos.suspender:
-        core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, None)
+        core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, None,
+                                             datos.track_codigo or None)
         que, hecho = "SUSPENDIDA", "suspendida"
     else:
         core._cerrar_carrera_manual_local(carrera, None)
