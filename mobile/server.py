@@ -1135,14 +1135,57 @@ def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
             d["apostado"] += t.get("monto", 0)
             if t.get("cobrado"):
                 d["pagado"] += t.get("premio", 0)
+    # LO QUE EL CAJERO CONTO DE VERDAD, no solo la cuenta del sistema. Danny (13
+    # ago 2026): "el cierre consolidado del Dueño usa los montos confirmados por
+    # los cajeros, no los teoricos". Ya estaba en la computadora; faltaba aca.
+    _cuadres = {}
+    try:
+        for _c in core.listar_cuadres(cid, local_id, limite=2000):
+            _cuadres[(_c.get("caja_id") or "", str(_c.get("fecha") or "")[:10])] = _c
+    except Exception:
+        pass
+
     filas = list(out.values())
     for f in filas:
         f["utilidad"] = f["apostado"] - f["pagado"]
         f["apostado_fmt"] = _fmt(f["apostado"]); f["pagado_fmt"] = _fmt(f["pagado"])
         f["utilidad_fmt"] = _fmt(f["utilidad"])
+        # Se busca el cuadre mas reciente de esa caja dentro del periodo pedido.
+        _mio = [c for (cj, _d), c in _cuadres.items() if cj == f["login"]]
+        _mio.sort(key=lambda c: str(c.get("fecha") or ""), reverse=True)
+        if _mio:
+            _c = _mio[0]
+            _dif = float(_c.get("diferencia") or 0)
+            f["cerro"] = True
+            f["contado"] = float(_c.get("contado") or 0)
+            f["contado_fmt"] = _fmt(f["contado"])
+            f["diferencia"] = _dif
+            f["diferencia_fmt"] = ("cuadró" if abs(_dif) < 0.005
+                                   else ("+" if _dif > 0 else "") + _fmt(_dif))
+        else:
+            # Caja SIN cerrar: no se inventa un cero. Un cero diria que conto y le
+            # falto todo, que es lo contrario de "todavia no conto".
+            f["cerro"] = False
+            f["contado"] = None
+            f["contado_fmt"] = "—"
+            f["diferencia"] = None
+            f["diferencia_fmt"] = "—"
         # Solo los estados con algún ticket, para no saturar la tarjeta de la app.
         f["estados_resumen"] = [{"estado": e, "n": n} for e, n in f["estados"].items() if n]
     return sorted(filas, key=lambda x: x["apostado"], reverse=True)
+
+
+@app.get("/api/dueno/cierres/patron")
+def dueno_patron_descuadres(local_id: Optional[int] = None, dias: int = 30,
+                            u: dict = Depends(solo_dueno)):
+    """Como cierra cada cajero en los ultimos dias. Lo que importa es el PATRON:
+    un descuadre suelto le pasa a cualquiera, el mismo error repetido para el
+    mismo lado no."""
+    filas = core.patron_descuadres(u["cliente_id"], local_id, dias=dias)
+    for f in filas:
+        f["total_fmt"] = _fmt(f["total"])
+        f["peor_fmt"] = _fmt(f["peor"])
+    return filas
 
 
 @app.get("/api/dueno/cierres/notas")

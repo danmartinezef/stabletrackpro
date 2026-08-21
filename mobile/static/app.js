@@ -923,6 +923,7 @@ async function vistaCierres(lidFijo) {
       ${PERIODOS_CIERRE.map(p => `<div class="periodo-chip" data-id="${p.id}">${p.nombre}</div>`).join("")}
     </div>
     <div id="cierre-lista"><div class="cargando">Cargando…</div></div>
+    <div id="cierre-patron"></div>
     <div id="cierre-notas"></div>
     <button class="btn btn-secundario" id="cierre-pdf" style="margin-top:10px;">📥 Descargar cierre (PDF)</button>
   `;
@@ -954,9 +955,51 @@ async function vistaCierres(lidFijo) {
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
             ${f.estados_resumen.map(e => `${chipEstado(e.estado)}<span style="color:var(--texto-sec);font-size:11px;margin-right:8px;">×${e.n}</span>`).join("")}
           </div>
+          <!-- LO QUE EL CAJERO CONTO. Lo de arriba es la cuenta del sistema;
+               esto es la realidad de la gaveta, y verlas juntas es todo el
+               punto. Una caja sin cerrar dice "sin cerrar" y no un cero: un
+               cero diria que conto y le falto todo. -->
+          <div class="fila-detalle" style="border-top:1px solid var(--borde);padding-top:5px">
+            ${f.cerro
+              ? `contó <b>${esc(f.contado_fmt)}</b> · <span style="color:${
+                  f.diferencia === 0 ? "#4ADE80" : (f.diferencia < 0 ? "#FCA5A5" : "#FBBF24")
+                }">${esc(f.diferencia_fmt)}</span>`
+              : `<span style="color:var(--texto-sec)">todavía no cierra su caja</span>`}
+          </div>
         </div>
       `).join("");
     }
+    // EL PATRON DE CADA CAJERO. Danny: "lo que importa no es una diferencia
+    // suelta sino el patron (el mismo cajero descuadrando siempre para el mismo
+    // lado)". Igual que en la computadora.
+    const patEl = document.getElementById("cierre-patron");
+    if (patEl) {
+      let pat = [];
+      try { pat = await api("/api/dueno/cierres/patron" + (localSel ? `?local_id=${localSel}` : "")); }
+      catch (e) { pat = []; }
+      const colorSesgo = { "siempre falta": "#FCA5A5", "siempre sobra": "#FBBF24",
+                           "mezclado": "var(--texto)", "cuadra": "#4ADE80" };
+      patEl.innerHTML = pat.length ? `
+        <div class="card" style="margin-top:10px">
+          <div class="card-titulo">📊 Cómo cierra cada cajero (30 días)</div>
+          ${pat.map(d => `
+            <div class="fila">
+              <div class="fila-izq">
+                <div class="fila-nombre">${esc(d.cajero || d.caja_id)}</div>
+                <div class="fila-detalle">${d.cierres} cierre(s) · cuadró ${d.cuadrados} ·
+                  faltó ${d.faltantes} · sobró ${d.sobrantes}</div>
+              </div>
+              <div style="text-align:right">
+                <div class="fila-monto" style="color:${colorSesgo[d.sesgo] || "var(--texto)"}">${esc(d.total_fmt)}</div>
+                <div class="fila-detalle" style="color:${colorSesgo[d.sesgo] || "var(--texto-sec)"}">${esc(d.sesgo)}</div>
+              </div>
+            </div>`).join("")}
+          <div class="card-sub" style="margin-top:6px">«Siempre falta» o «siempre sobra»
+            es lo que hay que mirar: un descuadre suelto le pasa a cualquiera, el mismo
+            error repetido para el mismo lado no.</div>
+        </div>` : "";
+    }
+
     const notasEl = document.getElementById("cierre-notas");
     notasEl.innerHTML = notas.length ? `
       <div class="card" style="margin-top:10px;">
