@@ -362,6 +362,21 @@ function marcarTabActiva(vista) {
 // locales) o DESDE UN LOCAL (solo el suyo). En el segundo caso no pasan por irA,
 // asi que la barra de abajo no las marca y no habria forma de volver al local:
 // este boton es ese camino de vuelta.
+// Una hora UTC en la hora DEL TELEFONO de quien mira.
+//
+// Las horas llegan del servidor en UTC y se convierten aqui, nunca alla. Danny
+// (20 ago 2026): "el servidor central va a estar en un huso horario que no
+// necesariamente tiene nada que ver con la hora del sistema de cada cliente, que
+// es como las horas deben aparecer en cada cajero, dueño, admin y superadmin".
+// Formateado en el servidor, un cliente en Bogota veria la hora del VPS.
+function horaLocal(isoUtc) {
+  if (!isoUtc) return "";
+  try {
+    return new Date(isoUtc).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch (e) { return ""; }
+}
+
+
 function htmlVolverAlLocal(lid) {
   return lid ? '<button class="btn btn-secundario" id="volver-local"'
              + ' style="margin-bottom:10px">\u2190 Volver al local</button>' : "";
@@ -880,7 +895,8 @@ async function vistaCarreras() {
         <div class="hip-card-head"><div class="hip-card-nombre">${h.nombre}</div></div>
         ${h.carreras.map(c => `
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
-            <div class="carrera-fila-info">Carrera ${c.numero}${c.hora ? " · " + c.hora : ""}${
+            <div class="carrera-fila-info">Carrera ${c.numero}${
+              c.hora_utc ? " · " + horaLocal(c.hora_utc) : ""}${
               c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRIÓ</span>' : ""}</div>
             <div class="carrera-fila-botones">
               <button class="btn-mini ambar" data-accion="suspender" data-hip="${h.codigo}" data-nombre="${h.nombre}"

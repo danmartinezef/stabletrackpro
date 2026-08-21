@@ -9056,11 +9056,11 @@ def _equipo_tg_push(texto):
 # Avisos que, además del dueño, van a los grupos de SUS LOCALES. Son los de la
 # pista: al encargado le toca atender al cliente que pregunta por su ticket.
 #
-# "carrera_demorada" NO esta: Danny (20 ago 2026) lo quiere SOLO para el Dueño.
-# Tiene sentido — un retraso no cambia nada para el que atiende el mostrador (las
-# apuestas siguen abiertas), asi que al grupo del local solo le seria ruido.
+# "carrera_demorada" SI va tambien al local (Danny, 20 ago 2026): al encargado le
+# sirve saber que una carrera va tarde. Lo que fallaba no era el alcance sino que
+# al DUEÑO no le llegaba nunca — ver _avisar_demorada.
 EVENTOS_TAMBIEN_AL_LOCAL = {"carrera_suspendida", "hipodromo_suspendido",
-                            "caballo_retirado"}
+                            "carrera_demorada", "caballo_retirado"}
 
 RUTEO_NOTIFICACIONES = {
     # ── De UN cliente: solo a quien le toca, nunca al grupo ──────────────────
@@ -10460,6 +10460,25 @@ def _abierta_por_reloj_y_archivos(codigo, nombre, numero, db_id, hora_utc_str) -
     return True
 
 
+def _hora_local(iso_utc: str) -> str:
+    """Una hora UTC en la hora de ESTE equipo, en formato 12h.
+
+    Las horas viajan en UTC y se convierten al MOSTRARLAS, nunca antes: quien
+    mira puede estar en otro huso que el servidor. Ver la nota en
+    carreras_cerrables_hoy.
+    """
+    if not iso_utc:
+        return ""
+    try:
+        from datetime import timezone as _tz
+        dt = datetime.fromisoformat(str(iso_utc).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=_tz.utc)
+        return dt.astimezone().strftime("%I:%M %p").lstrip("0")
+    except Exception:
+        return ""
+
+
 def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
     """Las carreras de HOY sobre las que todavia tiene sentido actuar a mano.
 
@@ -10524,15 +10543,21 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
         if not abierta:
             if hu is None or (ahora_utc - hu).total_seconds() > horas_gracia * 3600:
                 continue
-        hora_txt = f["hora"] or ""
-        if hu is not None:
-            try:
-                hora_txt = hu.astimezone().strftime("%I:%M %p").lstrip("0")
-            except Exception:
-                pass
+        # LA HORA VIAJA EN UTC, sin formatear. Cada perfil la convierte a la hora
+        # de SU equipo al mostrarla.
+        #
+        # Antes se formateaba aqui con .astimezone(), que usa el huso de la
+        # maquina donde corre ESTA funcion. En el equipo de Danny da igual porque
+        # el servidor movil corre ahi mismo — pero en el VPS daria la hora del
+        # SERVIDOR a todos sus clientes, esten donde esten. Danny lo dijo el 20
+        # ago 2026: "el servidor central va a estar en un huso horario que no
+        # necesariamente tiene nada que ver con la hora del sistema de cada
+        # cliente, que es como las horas deben aparecer en cada cajero, dueño,
+        # admin y superadmin".
         d = por_hip.setdefault(f["codigo"], {"codigo": f["codigo"], "nombre": f["nombre"],
                                              "carreras": []})
-        d["carreras"].append({"db_id": f["id"], "numero": f["numero"], "hora": hora_txt,
+        d["carreras"].append({"db_id": f["id"], "numero": f["numero"],
+                              "hora_utc": (hu.isoformat() if hu is not None else ""),
                               "ya_corrio": bool(not abierta), "_orden": orden})
 
     salida = []
@@ -20153,17 +20178,18 @@ class DueñoApp:
                      bg=T["panel"], fg=COLOR_AMBAR, font=self.f_mini, justify="left",
                      wraplength=280).pack(anchor="w", pady=(2, 0))
 
-        cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {})
-        vid = cli.get("vendedor_id")
-        vend = next((x for x in listar_vendedores() if x["id"] == vid), None) if vid else None
-        if vend:
-            _nom = vend.get("nombre") or vend.get("usuario") or "—"
-            _cont = vend.get("telefono") or vend.get("email") or "—"
-            _vtxt = f"Tu vendedor: {_nom}  ·  {_cont}"
-        else:
-            _vtxt = "Sin vendedor asignado (el 100% es de StableTrack)."
-        tk.Label(wrap, text=_vtxt, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
-                 justify="left", wraplength=280).pack(anchor="w", pady=(6, 0))
+        # A QUIEN LLAMAR, y nada mas. Aqui salia "Sin vendedor asignado (el 100%
+        # es de StableTrack)": reparto INTERNO nuestro, que al cliente no le
+        # incumbe. Danny (20 ago 2026): "el dueño no es parte del negocio y no
+        # tiene nada que hacer sabiendo eso". Lo que si le sirve es el telefono
+        # de quien le vende, y eso se muestra solo cuando existe.
+        _c = contacto_del_cliente(self.cliente_id)
+        if _c.get("telefono") or _c.get("email"):
+            tk.Label(wrap, text="Tu contacto: %s  ·  %s"
+                     % (_c.get("nombre") or "—",
+                        _c.get("telefono") or _c.get("email")),
+                     bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                     justify="left", wraplength=280).pack(anchor="w", pady=(6, 0))
 
     def _ventana_reportar_pago(self):
         """El dueño avisa que ya le pagó a StableTrack.
@@ -24602,8 +24628,10 @@ class SuperAdminApp:
                      anchor="w").pack(fill="x", padx=10, pady=(8, 2))
             for c in h["carreras"]:
                 fila = tk.Frame(caja, bg=PANEL); fila.pack(fill="x", padx=10, pady=2)
-                txt = "Carrera %s%s" % (c["numero"],
-                                        ("  ·  " + c["hora"]) if c["hora"] else "")
+                # Aca si se convierte a la hora local: esta ventana corre en el
+                # equipo de quien la mira, no en el servidor.
+                txt = "Carrera %s%s" % (c["numero"], "  ·  " + _hora_local(c["hora_utc"])
+                                        if c.get("hora_utc") else "")
                 tk.Label(fila, text=txt, bg=PANEL,
                          fg=("#FDBA74" if c["ya_corrio"] else TXT),
                          font=self.f_norm, anchor="w").pack(side="left")
