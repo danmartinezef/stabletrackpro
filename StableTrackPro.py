@@ -11126,7 +11126,7 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None):
         # CON EL CODIGO: la clave por codigo se compara exacta y no depende de la
         # lista viva de hipodromos, que en el panel del Superadmin esta vacia.
         _stake_suspender(hip_nombre, carrera.get("numero"),
-                         codigo or carrera.get("track_codigo"))
+                         codigo or carrera.get("track_codigo"), manual=True)
         return
     clave = f"{_clave_carrera(carrera)}|{int(local_id)}"
     data = {}
@@ -11388,7 +11388,7 @@ def es_estado_void(texto) -> bool:
     return t in _TEXTOS_VOID
 
 
-def _stake_suspender(slug, numero, codigo=None):
+def _stake_suspender(slug, numero, codigo=None, manual=False):
     """Marca una carrera como SUSPENDIDA (Stake 'Abandoned', o manual del dueño).
     Escribe al archivo compartido para que el cajero la reembolse.
 
@@ -11415,10 +11415,14 @@ def _stake_suspender(slug, numero, codigo=None):
                         d = json.load(f) or {}
             except Exception:
                 d = {}
+            # `manual` = lo decidio una PERSONA (dueño, admin o superadmin). Va
+            # con su propio prefijo porque vale mas que lo que diga la fuente en
+            # vivo: ver la nota en _carrera_suspendida.
+            _pre = "man:" if manual else ""
             if codigo:
-                d["cod:%s|%d" % (str(codigo).upper(), int(numero))] = _time_mod.time()
+                d["%scod:%s|%d" % (_pre, str(codigo).upper(), int(numero))] = _time_mod.time()
             if sn:
-                d[f"{sn}|{int(numero)}"] = _time_mod.time()
+                d["%s%s|%d" % (_pre, sn, int(numero))] = _time_mod.time()
             with open(_SUSP_ARCHIVO, "w", encoding="utf-8") as f:
                 json.dump(d, f)
         global _susp_cache_ts
@@ -11448,15 +11452,22 @@ def _carrera_suspendida(codigo, numero):
         return False
     ahora_s = _time_mod.time()
     marcada = False
+    a_mano = False
     for (sn, num), ts in _leer_suspendidas().items():
         if num != numero or (ahora_s - ts) >= _STAKE_TTL:
             continue
-        if sn.startswith("cod:"):
-            if sn[4:].upper() == cod:
-                marcada = True
-                break
-        elif nn and (nn in sn or sn in nn):
-            marcada = True
+        _manual = sn.startswith("man:")
+        _sn = sn[4:] if _manual else sn
+        if _sn.startswith("cod:"):
+            if _sn[4:].upper() != cod:
+                continue
+        elif not (nn and (nn in _sn or _sn in nn)):
+            continue
+        marcada = True
+        if _manual:
+            # Una marca hecha a mano se queda: ya no hace falta seguir buscando
+            # una automatica que diga lo mismo.
+            a_mano = True
             break
     if not marcada:
         return False
@@ -11469,6 +11480,17 @@ def _carrera_suspendida(codigo, numero):
     # Stake estaban abiertas y segundos después TwinSpires también las daba
     # "Open", pero la marca ya estaba escrita. Una marca vieja no puede pesar más
     # que lo que la fuente está diciendo ahora mismo.
+    #
+    # PERO SOLO PARA LAS AUTOMATICAS. Si la suspendio una PERSONA, manda la
+    # persona. Danny (21 ago 2026): "busque suspender otra carrera que tenia
+    # tickets desde Dueño de escritorio y confirmo que la suspendia, envio el
+    # mensaje a telegram pero en el programa realmente no paso absolutamente
+    # nada". Eso era esto: la carrera estaba abierta de verdad —por eso la
+    # suspendia a mano— y este guard, pensado para las lecturas malas de las
+    # fuentes, le borraba la decision en silencio. El boton confirmaba, avisaba
+    # por Telegram y no hacia nada.
+    if a_mano:
+        return True
     if str(_ts_estado(codigo, numero) or "").strip().lower() == "open":
         return False
     return True
