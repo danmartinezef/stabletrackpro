@@ -7228,14 +7228,12 @@ def _fuente_para_medir(font):
       · Si viene una tupla o un nombre, se crea UNA vez y se guarda.
     """
     import tkinter.font as _tkf
-    if isinstance(font, _tkf.Font):
-        return font
-    clave = repr(font)
-    f = _fuentes_medida.get(clave)
-    if f is None:
-        f = _tkf.Font(font=font)
-        _fuentes_medida[clave] = f
-    return f
+    # DESACTIVADA el 20 ago 2026. Compartir un mismo objeto Font entre todos los
+    # botones ahorraba ~20 ms por boton, pero Danny reporto el Cajero pegandose y
+    # dibujando mal justo despues de meterla. Sin diagnostico firme, se vuelve al
+    # comportamiento de siempre: cada boton con su fuente. La velocidad importa
+    # menos que un cajero que no puede vender.
+    return _tkf.Font(font=font) if not isinstance(font, _tkf.Font) else font
 
 
 class RoundedButton(tk.Canvas):
@@ -9766,7 +9764,7 @@ def _ts_cargar():
     
     # Combinar multi-fuente en _ts_estados (sin pisar TwinSpires): manda
     # la PRIMERA fuente que haya dicho algo de esa carrera.
-    for _origen in (multi_pistas, fd_pistas):
+    for _origen in (multi_pistas,):
         if not _origen:
             continue
         for nombre_norm, carreras in _origen.items():
@@ -11915,9 +11913,12 @@ class UIManagerMixin:
             if not btn:
                 continue
             palabras = h["nombre"].lower().split()
-            # La BÚSQUEDA solo encuentra hipódromos ABIERTOS (con carreras abiertas),
-            # para filtrar rápido los que sirven para apostar. Los terminados NO
-            # aparecen al buscar: se ven bajando con el scroll (van al fondo).
+            # La BÚSQUEDA encuentra las pistas que NO han terminado su jornada.
+            # "Terminada" = todas sus carreras corrieron Y tienen resultados; una
+            # con la ultima corriendo TODAVIA APARECE. Es la misma pregunta que
+            # decide el orden y el color (pista_terminada), a proposito: cuando
+            # eran dos preguntas distintas, una pista salia gris y sin aparecer
+            # en el buscador mientras su ultima carrera aun no pagaba.
             abierto = (h["id"] in abiertos) if abiertos is not None else True
             if not txt:
                 btn.pack(fill="x", padx=10, pady=3)                 # sin búsqueda: todos
@@ -12100,16 +12101,22 @@ class UIManagerMixin:
                      bg=T["suave"], fg=T["texto_sec"], font=self.f_mini
                      ).pack(side="left", padx=8, pady=6)
             return
-        # Hasta 6 botones caben cómodos sin scroll. Con más de 6, se activa el
-        # scroll horizontal y los botones se hacen ligeramente más pequeños.
+        # EL SCROLL SE DECIDE POR LO QUE CABE, NO POR UN NUMERO FIJO.
+        #
+        # Antes era "hasta 6 botones caben comodos". No es cierto: Penn National
+        # tiene 7 carreras, con una seleccionada quedan 6, y esos 6 NO caben —
+        # se salian por la derecha y sin barra para llegar a ellos, porque 6 no
+        # pasaba el umbral. Danny lo reporto el 20 ago 2026.
+        #
+        # Ahora los botones se dibujan SIEMPRE dentro del canvas y la barra
+        # aparece sola cuando el contenido es mas ancho que el hueco. Asi vale
+        # para cualquier ventana y cualquier cantidad de carreras, sin adivinar.
         if n <= 6:
             btn_font = ("Segoe UI", 9, "bold")
             btn_padx, btn_pady, lbl_size = 9, 3, 7
-            usar_scroll = False
         else:
             btn_font = ("Segoe UI", 8, "bold")
             btn_padx, btn_pady, lbl_size = 6, 2, 6
-            usar_scroll = True
 
         # Fila superior: "Carreras:" + botones EN LA MISMA LÍNEA (alineados).
         # La barra de scroll horizontal va DEBAJO (no empuja los botones).
@@ -12118,26 +12125,34 @@ class UIManagerMixin:
         tk.Label(fila, text=" Carreras:", bg=T["suave"], fg=T["texto_sec"],
                  font=self.f_mini).pack(side="left", padx=(6, 2))
 
-        if usar_scroll:
-            canvas = tk.Canvas(fila, bg=T["suave"], height=30, bd=0,
-                               highlightthickness=0)
-            hsb = tk.Scrollbar(self.frame_carreras_rapidas, orient="horizontal",
-                               command=canvas.xview)
-            canvas.configure(xscrollcommand=hsb.set)
-            canvas.pack(side="left", fill="x", expand=True)
-            hsb.pack(side="top", fill="x")
-            contenedor = tk.Frame(canvas, bg=T["suave"])
-            win_id = canvas.create_window((0, 0), window=contenedor, anchor="w")
-            def _cfg_scroll(e):
+        canvas = tk.Canvas(fila, bg=T["suave"], height=30, bd=0,
+                           highlightthickness=0)
+        hsb = tk.Scrollbar(self.frame_carreras_rapidas, orient="horizontal",
+                           command=canvas.xview)
+        canvas.configure(xscrollcommand=hsb.set)
+        canvas.pack(side="left", fill="x", expand=True)
+        contenedor = tk.Frame(canvas, bg=T["suave"])
+        win_id = canvas.create_window((0, 0), window=contenedor, anchor="w")
+
+        def _ajustar(_e=None):
+            """Recalcula el area y muestra la barra SOLO si algo se sale."""
+            try:
                 canvas.configure(scrollregion=canvas.bbox("all"))
-                canvas.coords(win_id, 0, e.height // 2)
-            canvas.bind("<Configure>", _cfg_scroll)
-            contenedor.bind("<Configure>",
-                            lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-            canvas.bind("<MouseWheel>",
-                        lambda e: canvas.xview_scroll(int(-1*(e.delta/120)), "units"))
-        else:
-            contenedor = fila
+                canvas.coords(win_id, 0, max(1, canvas.winfo_height()) // 2)
+                ancho_hueco = canvas.winfo_width()
+                ancho_todo = contenedor.winfo_reqwidth()
+                if ancho_todo > ancho_hueco + 2:
+                    if not hsb.winfo_ismapped():
+                        hsb.pack(side="top", fill="x")
+                elif hsb.winfo_ismapped():
+                    hsb.pack_forget()
+            except tk.TclError:
+                pass
+
+        canvas.bind("<Configure>", _ajustar)
+        contenedor.bind("<Configure>", _ajustar)
+        canvas.bind("<MouseWheel>",
+                    lambda e: canvas.xview_scroll(int(-1*(e.delta/120)), "units"))
 
         # El COLOR del botón indica el estado (verde=abierta, naranja=suspendida,
         # rojo=en proceso, gris=con resultados). Cada botón se guarda en _crr_btns
@@ -13656,14 +13671,21 @@ class UIManagerMixin:
             primera = (min(cs) if cs else datetime.max).replace(second=0, microsecond=0)
             carreras = h.get("carreras", [])
             estados = [estado_carrera(c) for c in carreras]
-            if any(e == "open" for e in estados):
-                abiertos.add(h["id"])
             # "Terminada" exige RESULTADOS, no solo que haya largado. `finished`
             # es cierto desde que la carrera arranca, así que con la condición
             # vieja la pista caía al fondo con su última carrera corriendo y sin
             # pagar todavía — y quedaba gris y fuera del buscador justo cuando el
             # cajero más la necesita.
             todas_term = 1 if pista_terminada(h) else 0
+            # EL BUSCADOR USA LA MISMA PREGUNTA QUE EL ORDEN. Antes guardaba
+            # "las que tienen alguna carrera ABIERTA", y eso deja fuera a la
+            # pista cuya ultima carrera esta CORRIENDO y todavia no paga: el
+            # cajero la escribia en el buscador y no aparecia, justo cuando mas
+            # la necesita. Danny: "solo deben desaparecer de la barra de busqueda
+            # cuando ya tiene resultados confirmados de la ultima carrera, no
+            # cuando la ultima carrera se esta corriendo".
+            if not todas_term:
+                abiertos.add(h["id"])
             return (todas_term, primera, (h.get("nombre") or "").lower())
         nuevo = sorted(HIPODROMOS, key=_clave)
         self._abiertos = abiertos      # lo lee el buscador, ya calculado
@@ -20224,11 +20246,10 @@ class DueñoApp:
         # navegacion —diez botones por local, con sus medidas— y era la mitad del
         # tiempo de abrir cualquier pantalla (Danny: "esta super lento todo para
         # abrir"). Lo unico que cambia al navegar es cual local esta resaltado.
-        _firma = (self.local_seleccionado,
-                  tuple((l["id"], l["nombre"], bool(l["activo"])) for l in locales))
-        if getattr(self, "_firma_sidebar", None) == _firma:
-            return
-        self._firma_sidebar = _firma
+        # DESACTIVADA el 20 ago 2026, misma razon que la cache de fuentes: se
+        # rehace siempre, como antes. Si la barra se queda vieja, el dueño ve
+        # datos que no son — y eso es peor que redibujar de mas.
+        _firma = None
         for w in self._frame_lista_locales.winfo_children():
             w.destroy()
         # UN valor de UN cliente. Antes pedia SELECT * de TODOS los clientes con
@@ -24823,7 +24844,7 @@ class SuperAdminApp:
             if not messagebox.askyesno(
                     "Confirmar pago",
                     f"¿Confirmar que recibiste {formato_monto(monto_real)} de {_nom} "
-                    f"por {_medio}?{_aviso}\n\nSe le descuenta de la deuda. Confírmalo "
+                    f"por {rep['medio_pago'] or 'el medio acordado'}?{_aviso}\n\nSe le descuenta de la deuda. Confírmalo "
                     f"solo si el dinero ya llegó.", parent=win):
                 return
             # Se pide la clave del que está logueado (admin O superadmin), no la de

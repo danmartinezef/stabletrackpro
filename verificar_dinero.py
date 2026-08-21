@@ -106,6 +106,40 @@ def banderas():
             fallos.append(nombre)
 
 
+def nombres():
+    """Nombres usados que NO existen. Es un NameError esperando a que lo pisen.
+
+    El 20 ago 2026 quitar FanDuel dejo `fd_pistas` usada dos lineas mas abajo, y
+    el cajero no podia EMITIR TICKETS: el error saltaba al validar la apuesta.
+    El archivo compilaba, las pantallas abrian, y los otros chequeos no lo veian
+    — miran metodos de clases, no variables sueltas dentro de una funcion.
+    Buscando eso salio ademas `_medio`, otro que llevaba tiempo esperando.
+
+    Usa pyflakes, que ya esta instalado. Si faltara, se avisa y se sigue: mejor
+    perder este chequeo que bloquear el commit por una libreria.
+    """
+    print("\n1b) NOMBRES - se usa algo que no existe?")
+    import subprocess
+    archivos = [os.path.join(RAIZ, "StableTrackPro.py"),
+                os.path.join(RAIZ, "mobile", "server.py")]
+    archivos = [a for a in archivos if os.path.exists(a)]
+    try:
+        r = subprocess.run([sys.executable, "-m", "pyflakes"] + archivos,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=180)
+    except Exception as e:
+        print("   %saviso%s  no se pudo correr pyflakes: %r" % (AMAR, FIN, e))
+        return
+    malas = [l for l in (r.stdout or "").splitlines() if "undefined name" in l.lower()]
+    if not malas:
+        print("   %sOK%s  no se usa ningun nombre que no exista." % (VERDE, FIN))
+        return
+    print("   %sFALLA%s  %d nombre(s) que reventarian al ejecutarse:" % (ROJO, FIN, len(malas)))
+    for l in malas[:10]:
+        print("      %s" % l.strip())
+    fallos.append("nombres")
+
+
 def centinela():
     print("\n1) CENTINELA — ¿alguien calcula dinero por su cuenta?")
     sospechas = []
@@ -651,6 +685,7 @@ def main():
     print("=" * 66)
     banderas()
     centinela()
+    nombres()
     llamadas()
     metodos()
     try:
