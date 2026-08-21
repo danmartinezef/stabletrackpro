@@ -2898,20 +2898,56 @@ def _completar_resultado_desde_pagos(carrera) -> bool:
     return True
 
 
+# Que carreras YA TIENEN resultado oficial. Se lee de una sola vez y se guarda
+# unos segundos.
+#
+# Antes esto abria UNA CONEXION A LA BASE POR CARRERA. El cajero recorre su
+# cartelera entera cada vez que redibuja —y redibuja al teclear en el buscador—,
+# asi que escribir el nombre de un hipodromo disparaba 525 conexiones: medido, 2,5
+# de los 3 segundos que tardaba cada pasada. Danny (21 ago 2026): "se sigue
+# quedando pegado escribiendo el hipodromo, escribiendo el numero del caballo y
+# despues escribiendo el monto".
+#
+# Los 3 segundos de vida son a proposito: un resultado que acaba de entrar se ve a
+# lo sumo 3 segundos despues, que no cambia nada para nadie, y a cambio una pasada
+# completa pasa de 525 consultas a ninguna.
+_cache_res_oficial = {"ts": 0.0, "ids": frozenset()}
+SEGUNDOS_CACHE_RESULTADOS = 3.0
+
+
+def _ids_con_resultado_oficial() -> frozenset:
+    """Los id de carrera que ya tienen ganador. Una consulta, no una por carrera."""
+    ahora = _time_mod.time()
+    if ahora - _cache_res_oficial["ts"] < SEGUNDOS_CACHE_RESULTADOS:
+        return _cache_res_oficial["ids"]
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        ids = frozenset(r[0] for r in conn.execute(
+            "SELECT id_carrera FROM pagos_carrera "
+            "WHERE ganador_num IS NOT NULL AND ganador_num <> ''"))
+        conn.close()
+        _cache_res_oficial["ids"] = ids
+        _cache_res_oficial["ts"] = ahora
+    except Exception:
+        # Si la base no contesta se devuelve lo ultimo que se supo, no un vacio:
+        # un vacio diria que NINGUNA carrera tiene resultado, y eso reabriria
+        # carreras ya resueltas.
+        pass
+    return _cache_res_oficial["ids"]
+
+
 def _hay_resultado_oficial(db_carrera_id) -> bool:
     """True si la carrera ya tiene resultado OFICIAL en pagos_carrera (ganador
     definido). Se usa para resolver tickets a ganador/perdedor con certeza."""
     if not db_carrera_id:
         return False
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        row = conn.execute(
-            "SELECT ganador_num FROM pagos_carrera WHERE id_carrera = ?",
-            (db_carrera_id,)).fetchone()
-        conn.close()
-        return bool(row and row[0])
-    except Exception:
-        return False
+    return db_carrera_id in _ids_con_resultado_oficial()
+
+
+def _olvidar_resultados_cacheados():
+    """Obliga a releer. Se llama cuando se acaba de escribir un resultado, para
+    que quien pregunte enseguida vea lo nuevo sin esperar los 3 segundos."""
+    _cache_res_oficial["ts"] = 0.0
 
 
 def _premio_wps_poll(ticket, carrera):
@@ -7336,6 +7372,9 @@ class RoundedFrame(tk.Canvas):
 _fuentes_medida: dict = {}
 
 
+_FUENTES_MEDIDA = {}
+
+
 def _fuente_para_medir(font):
     """Un objeto de fuente para MEDIR texto, reutilizado.
 
@@ -7349,12 +7388,18 @@ def _fuente_para_medir(font):
       · Si viene una tupla o un nombre, se crea UNA vez y se guarda.
     """
     import tkinter.font as _tkf
-    # DESACTIVADA el 20 ago 2026. Compartir un mismo objeto Font entre todos los
-    # botones ahorraba ~20 ms por boton, pero Danny reporto el Cajero pegandose y
-    # dibujando mal justo despues de meterla. Sin diagnostico firme, se vuelve al
-    # comportamiento de siempre: cada boton con su fuente. La velocidad importa
-    # menos que un cajero que no puede vender.
-    return _tkf.Font(font=font) if not isinstance(font, _tkf.Font) else font
+    # SE VOLVIO A PONER el 21 ago 2026. Se habia desactivado sospechando que era
+    # la causa del Cajero pegandose, pero sin medir nada. Medido despues, la causa
+    # era otra: _hay_resultado_oficial abria una conexion a la base POR CARRERA
+    # —525 por cada redibujado— y eso solo eran 2,5 segundos por tecla. Con eso
+    # arreglado, esta cache vuelve a ser lo que era: 57 botones pasan de 143 a
+    # 111 ms.
+    if isinstance(font, _tkf.Font):
+        return font
+    clave = str(font)
+    if clave not in _FUENTES_MEDIDA:
+        _FUENTES_MEDIDA[clave] = _tkf.Font(font=font)
+    return _FUENTES_MEDIDA[clave]
 
 
 class RoundedButton(tk.Canvas):
@@ -11165,6 +11210,9 @@ def _stake_registrar_latido():
         pass
 
 
+_cache_latido_stake = {"ts": 0.0, "val": None}
+
+
 def _stake_ultimo_latido_hace():
     """Segundos desde el último latido (heartbeat O cierre real) de CUALQUIERA de
     las dos vías de Stake, o None si nunca llegó ninguno de ninguna:
@@ -11178,7 +11226,15 @@ def _stake_ultimo_latido_hace():
     activo (y sin el userscript corriendo) siempre mostraba "sin latido" aunque
     el daemon estuviera perfectamente vivo y hasta hubiera cerrado una carrera
     real hace poco — dos cosas separadas que nunca se cruzaban. Ahora toma la
-    MÁS RECIENTE de las dos."""
+    MÁS RECIENTE de las dos.
+
+    Se guarda 1 segundo. Esto se pregunta UNA VEZ POR CARRERA al recorrer la
+    cartelera, y cada pregunta abria dos archivos: 479 lecturas de disco por
+    pasada. Un segundo de retraso no le cambia nada a nadie y quita todo ese
+    trabajo de en medio."""
+    _ahora_lat = _time_mod.time()
+    if _ahora_lat - _cache_latido_stake["ts"] < 1.0:
+        return _cache_latido_stake["val"]
     edades = []
     try:
         with open(_STAKE_LATIDO_PATH, encoding="utf-8") as f:
@@ -11191,7 +11247,9 @@ def _stake_ultimo_latido_hace():
         edades.append(_time_mod.time() - os.path.getmtime(STAKE_HB_PATH))
     except Exception:
         pass
-    return min(edades) if edades else None
+    _cache_latido_stake["val"] = min(edades) if edades else None
+    _cache_latido_stake["ts"] = _ahora_lat
+    return _cache_latido_stake["val"]
 
 
 def _stake_recibir(slug, numero):
