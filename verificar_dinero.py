@@ -443,6 +443,38 @@ def auditoria():
             "pagar en un local NO le baja la deuda a otro")
         _ok(abs(core.calcular_deuda_cliente(cid) - (total_antes - 1000)) < 0.02,
             "y el total del cliente si baja lo que se pago")
+
+        # UN PAGO QUE CUBRE VARIOS LOCALES. Es un solo reporte con el reparto
+        # adentro: una confirmacion tiene que bajar la deuda de CADA local, y la
+        # suma de las partes tiene que ser EXACTAMENTE lo que llego.
+        deudas = {l["id"]: core.deuda_de_local(cid, l["id"]) for l in locs}
+        reps = [{"local": lid, "monto": d, "medio": "Efectivo", "nombre": str(lid)}
+                for lid, d in deudas.items() if d > 0]
+        if len(reps) >= 2:
+            sid = core.reportar_pago_stabletrack(cid, 0, nota="verificacion",
+                                                 repartos=reps)
+            _ok(len(core.pagos_reportados(cid, "pendiente")) == 1,
+                "el pago por todos los locales es UN SOLO reporte, no uno por local")
+            core.confirmar_pago_reportado(sid)
+            quedan = {lid: core.deuda_de_local(cid, lid) for lid in deudas}
+            _ok(all(v < 0.02 for v in quedan.values()),
+                "una sola confirmacion baja la deuda de TODOS los locales",
+                "quedaron debiendo %s" % {k: v for k, v in quedan.items() if v >= 0.02})
+
+            # Y si llega MENOS de lo reportado, el reparto se escala sin perder
+            # ni un centavo: la suma de las partes es lo que llego, ni mas ni
+            # menos. Un centavo perdido por local descuadra el negocio entero.
+            malos = []
+            for llego, partes in ((100000, [60000.0, 40000.0]),
+                                  (99999, [33333.33, 33333.33, 33333.34]),
+                                  (0.03, [0.01, 0.01, 0.01]),
+                                  (7, [1.0, 2.0, 4.0])):
+                r = core._repartir_entre_locales(
+                    llego, [{"local": i, "monto": m} for i, m in enumerate(partes)])
+                if abs(sum(x["monto"] for x in r) - llego) > 0.001:
+                    malos.append(llego)
+            _ok(not malos, "el reparto suma EXACTAMENTE lo que llego",
+                "descuadra en %s" % malos)
     finally:
         core.DB_PATH = real
         try:

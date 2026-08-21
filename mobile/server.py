@@ -22,7 +22,7 @@ import sys
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
@@ -473,7 +473,21 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
 
 @app.get("/api/dueno/locales")
 def dueno_locales(u: dict = Depends(solo_dueno)):
-    return core.listar_locales(u["cliente_id"])
+    """Los locales del dueño, cada uno CON SU DEUDA.
+
+    La deuda viaja acá para que la pantalla de reportar un pago pueda proponer
+    lo que debe cada local sin pedir un detalle por local: son N consultas menos
+    en un teléfono, y evita que el dueño tenga que teclear cifras — teclear
+    cifras es por donde entran los errores de plata.
+    """
+    salida = []
+    for l in core.listar_locales(u["cliente_id"]):
+        d = core.deuda_de_local(u["cliente_id"], l["id"])
+        l = dict(l)
+        l["deuda"] = d
+        l["deuda_fmt"] = _fmt(d)
+        salida.append(l)
+    return salida
 
 
 @app.get("/api/dueno/cajeros")
@@ -1272,6 +1286,11 @@ class PagoReportarIn(BaseModel):
     nota: str = ""
     # De QUE LOCAL es el pago: cada local tiene su propia deuda.
     local_id: Optional[int] = None
+    # O el pago que cubre VARIOS locales de una vez, cada uno con SU forma de
+    # pago. Danny (21 ago 2026): "permitirte poner la forma de pago POR LOCAL
+    # porque puede ser que sean distintas". Va como UN SOLO reporte para que una
+    # confirmacion baje todas las deudas.
+    repartos: Optional[List[dict]] = None
 
 
 @app.post("/api/dueno/pago/reportar")
@@ -1286,12 +1305,17 @@ def dueno_reportar_pago(datos: PagoReportarIn, u: dict = Depends(solo_dueno)):
         cid, datos.monto, medio_pago=(datos.medio_pago or "").strip(),
         fecha=(datos.fecha or "").strip() or None,
         nota=(datos.nota or "").strip(), origen="movil",
-        local_id=datos.local_id)
+        local_id=datos.local_id, repartos=datos.repartos)
     if not sid:
         raise HTTPException(400, "El monto debe ser un número mayor que 0.")
-    _log_accion_dueno(cid, "REPORTA PAGO A STABLETRACK", None, datos.monto)
+    # Lo que se reporta en un pago repartido es la SUMA de las partes, no el
+    # `monto` que vino en el cuerpo (que en ese caso llega en 0).
+    _total = datos.monto
+    if datos.repartos:
+        _total = round(sum(float(r.get("monto") or 0) for r in datos.repartos), 2)
+    _log_accion_dueno(cid, "REPORTA PAGO A STABLETRACK", None, _total)
     return {"ok": True,
-            "mensaje": f"Le avisamos a tu encargado que pagaste {_fmt(datos.monto)}. "
+            "mensaje": f"Le avisamos a tu encargado que pagaste {_fmt(_total)}. "
                        f"Tu deuda baja cuando él lo confirme."}
 
 

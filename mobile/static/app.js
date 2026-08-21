@@ -187,6 +187,14 @@ function esc(s) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+// Plata, escrita igual que en el resto del programa: punto para los miles y sin
+// decimales. Se usa solo para los totales que se calculan en el telefono; lo que
+// viene del servidor ya llega formateado.
+function fmtMonto(n) {
+  const v = Math.round(Number(n) || 0);
+  return "$" + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 // ── Ficha completa de un ticket ──────────────────────────────────────────────
 // Se abre al TOCAR el ticket en la lista de un cliente. Muestra todo, PIN
 // incluido (lo ven Superadmin y Admin; el cajero nunca), y desde acá el
@@ -518,6 +526,9 @@ function renderResumen(r, locales, localSel) {
         <div class="card-valor" style="color:#FBBF24">${r.deuda_fmt}</div>
       </div>
     </div>
+    ${r.deuda > 0 ? `<button class="btn btn-verde" id="res-pagar"
+        style="margin-bottom:10px">\u{1F4B5} Reportar pago a StableTrack</button>
+      <div id="res-pago-form"></div>` : ""}
     <div class="card">
       <div class="card-titulo">Tickets hoy</div>
       <div class="card-sub">${r.emitidos_hoy} emitidos · ${r.anulados_hoy} anulados
@@ -525,6 +536,143 @@ function renderResumen(r, locales, localSel) {
       ${r.reembolso_hoy ? `<div class="card-sub">Monto reembolsado: ${r.reembolso_hoy_fmt}</div>` : ""}
     </div>
   `;
+  const bpag = document.getElementById("res-pagar");
+  if (bpag) bpag.addEventListener("click", () => flujoPagoDueno(
+    document.getElementById("res-pago-form"), () => vistaResumen()));
+}
+
+// Reportar un pago a StableTrack desde el RESUMEN. Lo primero que pregunta, si
+// hay mas de un local, es si paga la deuda completa de todos o la de uno solo.
+// Danny (21 ago 2026): "lo primero que te debe preguntar es si deseas cancelar
+// la deuda completa por todos los locales o uno en especifico y permitirte
+// poner la forma de pago POR LOCAL porque puede ser que sean distintas".
+//
+// Pagando todos va UN SOLO reporte con el reparto adentro: el encargado
+// confirma una vez y bajan todas las deudas por local.
+async function flujoPagoDueno(slot, onDone) {
+  slot.innerHTML = `<div class="cargando">Cargando tus locales\u2026</div>`;
+  let locales;
+  try { locales = await api("/api/dueno/locales"); } catch (err) { mostrarError(err.message); return; }
+  // Con un solo local no hay nada que preguntar: es el formulario de siempre.
+  if (locales.length <= 1) {
+    const l = locales[0] || {};
+    flujoPagoSuperior(slot, l.deuda || 0, "Reportar pago a StableTrack",
+                      "/api/dueno/pago/reportar", onDone, l.id || null);
+    return;
+  }
+  const total = locales.reduce((a, l) => a + (l.deuda || 0), 0);
+  const filaLocal = (l) => `
+    <div class="fila-pago" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+      <div style="flex:1;min-width:0">
+        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.nombre || "Local")}</div>
+        <div class="card-sub">debe ${esc(l.deuda_fmt || "")}</div>
+      </div>
+      <input type="number" class="pg-monto" data-local="${l.id}" value="${l.deuda || ""}"
+             placeholder="0" style="width:96px" inputmode="decimal">
+      <input type="text" class="pg-medio" list="medios-pago-sugeridos" value="Efectivo"
+             placeholder="Forma de pago" style="width:110px" autocomplete="off">
+    </div>`;
+  slot.innerHTML = `<div class="card">
+    <div class="card-titulo">\u{1F4B8} Reportar pago a StableTrack</div>
+    <div class="card-sub" style="margin-bottom:8px">\u00bfQu\u00e9 est\u00e1s pagando?</div>
+    <label style="display:block;margin-bottom:4px"><input type="radio" name="pg-alcance"
+      value="todos" checked> La deuda completa, de todos mis locales (${esc(fmtMonto(total))})</label>
+    <label style="display:block;margin-bottom:8px"><input type="radio" name="pg-alcance"
+      value="uno"> Solo la de un local</label>
+
+    <div id="pg-todos">
+      <div class="card-sub" style="margin-bottom:6px">Puedes pagar cada local por una v\u00eda distinta.</div>
+      ${locales.map(filaLocal).join("")}
+      <datalist id="medios-pago-sugeridos">${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}</datalist>
+      <div style="text-align:right;font-weight:600;margin-top:4px" id="pg-total"></div>
+    </div>
+
+    <div id="pg-uno" style="display:none">
+      <div class="campo"><label>Local</label>
+        <select id="pg-local">${locales.map(l =>
+          `<option value="${l.id}" data-deuda="${l.deuda || 0}">${esc(l.nombre || "Local")} \u00b7 debe ${esc(l.deuda_fmt || "")}</option>`).join("")}</select>
+      </div>
+      ${campoHtml("pg-monto1", "Monto pagado", "", "number")}
+      <div class="campo"><label>Forma de pago</label>
+        <input type="text" id="pg-medio1" list="medios-pago-sugeridos" value="Efectivo" autocomplete="off">
+      </div>
+    </div>
+
+    ${campoHtml("pg-nota", "Nota (opcional)")}
+    <button class="btn btn-verde" id="pg-enviar" style="margin-top:6px">Reportar pago</button>
+    <button class="btn btn-secundario" id="pg-cancel" style="margin-top:6px">Cancelar</button>
+    <div class="card-sub" style="margin-top:6px">Queda pendiente hasta que tu encargado confirme
+      que el dinero lleg\u00f3. Ah\u00ed baja la deuda.</div>
+  </div>`;
+  slot.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const montos = () => Array.from(slot.querySelectorAll(".pg-monto"));
+  const recalc = () => {
+    const t = montos().reduce((a, i) => a + (Number(i.value) || 0), 0);
+    document.getElementById("pg-total").textContent =
+      "Total que reportas: " + fmtMonto(t) + "  \u00b7  tu deuda: " + fmtMonto(total);
+  };
+  montos().forEach(i => i.addEventListener("input", recalc));
+  recalc();
+
+  const sel = document.getElementById("pg-local");
+  const ponerSugerido = () => {
+    const o = sel.options[sel.selectedIndex];
+    document.getElementById("pg-monto1").value = Number(o.dataset.deuda) || "";
+  };
+  sel.addEventListener("change", ponerSugerido);
+  ponerSugerido();
+
+  slot.querySelectorAll('input[name="pg-alcance"]').forEach(r =>
+    r.addEventListener("change", () => {
+      const todos = r.value === "todos" && r.checked;
+      document.getElementById("pg-todos").style.display = todos ? "" : "none";
+      document.getElementById("pg-uno").style.display = todos ? "none" : "";
+    }));
+
+  document.getElementById("pg-cancel").addEventListener("click", () => { slot.innerHTML = ""; });
+  document.getElementById("pg-enviar").addEventListener("click", async () => {
+    const alcance = slot.querySelector('input[name="pg-alcance"]:checked').value;
+    const nota = document.getElementById("pg-nota").value.trim();
+    let cuerpo, montoTotal;
+    if (alcance === "todos") {
+      const reps = [];
+      slot.querySelectorAll(".fila-pago").forEach(f => {
+        const im = f.querySelector(".pg-monto"), ip = f.querySelector(".pg-medio");
+        const m = Number(im.value) || 0;
+        if (m > 0) reps.push({ local: Number(im.dataset.local), monto: m,
+                               medio: ip.value.trim(),
+                               nombre: f.querySelector("div div").textContent.trim() });
+      });
+      if (!reps.length) { mostrarError("No pusiste monto en ning\u00fan local."); return; }
+      montoTotal = reps.reduce((a, r) => a + r.monto, 0);
+      if (montoTotal > total &&
+          !confirm("Est\u00e1s reportando " + fmtMonto(montoTotal) + " y tu deuda total es "
+                   + fmtMonto(total) + ". \u00bfLo reportas igual?")) return;
+      if (!confirm("Vas a reportar " + fmtMonto(montoTotal) + " repartido en " + reps.length
+                   + " locales:\n\n" + reps.map(r => "  \u00b7 " + r.nombre + ": "
+                   + fmtMonto(r.monto) + " por " + (r.medio || "\u2014")).join("\n")
+                   + "\n\nCuando tu encargado lo confirme, baja la deuda de cada uno.")) return;
+      cuerpo = { monto: 0, nota, repartos: reps };
+    } else {
+      montoTotal = Number(document.getElementById("pg-monto1").value) || 0;
+      if (montoTotal <= 0) { mostrarError("Ingrese el monto pagado."); return; }
+      const o = sel.options[sel.selectedIndex];
+      const debe = Number(o.dataset.deuda) || 0;
+      if (montoTotal > debe &&
+          !confirm("Est\u00e1s reportando " + fmtMonto(montoTotal) + " y ese local debe "
+                   + fmtMonto(debe) + ". \u00bfLo reportas igual?")) return;
+      cuerpo = { monto: montoTotal, nota, local_id: Number(sel.value),
+                 medio_pago: document.getElementById("pg-medio1").value.trim() };
+    }
+    try {
+      const r = await api("/api/dueno/pago/reportar", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cuerpo) });
+      alert(r.mensaje || "Pago reportado. Queda pendiente de confirmaci\u00f3n.");
+      slot.innerHTML = ""; if (onDone) onDone();
+    } catch (err) { mostrarError(err.message); }
+  });
 }
 
 async function vistaHistorial(lidFijo) {

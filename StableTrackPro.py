@@ -5105,8 +5105,36 @@ def listar_pagos(cliente_id=None):
 # Se apoya en la tabla `solicitudes`, que ya existe: así hereda la campana del
 # admin, el conteo de no leídas y la bandeja, sin duplicar nada.
 
+def _repartir_entre_locales(monto_real, repartos):
+    """Ajusta el reparto reportado a lo que REALMENTE llego.
+
+    Si llego lo mismo que se reporto (el caso normal), cada local recibe
+    exactamente su parte. Si llego distinto, se escala a proporcion y el ULTIMO
+    absorbe el redondeo, de modo que la suma de las partes sea EXACTAMENTE el
+    monto recibido. Sin eso, tres locales y un centavo perdido descuadran la
+    deuda del negocio, que es en lo que se basa todo.
+    """
+    limpios = [r for r in (repartos or []) if float(r.get("monto") or 0) > 0]
+    if not limpios:
+        return []
+    total = round(sum(float(r["monto"]) for r in limpios), 2)
+    monto_real = round(float(monto_real), 2)
+    if total <= 0:
+        return []
+    salida, dado = [], 0.0
+    for i, r in enumerate(limpios):
+        ultimo = (i == len(limpios) - 1)
+        parte = (round(monto_real - dado, 2) if ultimo
+                 else round(monto_real * float(r["monto"]) / total, 2))
+        dado = round(dado + parte, 2)
+        salida.append({"local": r.get("local"), "monto": parte,
+                       "medio": r.get("medio") or "", "nombre": r.get("nombre") or ""})
+    return salida
+
+
 def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
-                              nota="", origen="escritorio", local_id=None):
+                              nota="", origen="escritorio", local_id=None,
+                              repartos=None):
     """El dueño reporta un pago que ya hizo. Devuelve el id del reporte, o None.
 
     NO toca la deuda: solo deja el reporte esperando confirmación.
@@ -5115,7 +5143,21 @@ def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
     confirmarlo se le baje la deuda al local correcto — cada uno tiene la suya.
     Con un solo local se toma ese; no hay ambiguedad.
     """
-    if not local_id:
+    # `repartos` es el pago que cubre VARIOS locales de una vez. Danny (21 ago
+    # 2026): "si el elige todos los locales, paga y yo confirmo que el pago que
+    # completo cubre la deuda consolidada, todas las deudas por local deben
+    # resolverse tambien". Por eso es UN SOLO reporte y no uno por local: asi se
+    # confirma una vez y bajan todas. Cada trozo lleva su propia forma de pago,
+    # "porque puede ser que sean distintas".
+    #
+    # Va antes que nada porque el monto total de un pago repartido SALE de la
+    # suma de las partes: si se validara primero, un pago repartido llegaria con
+    # monto 0 y se rechazaria sin mirar el reparto.
+    repartos = [r for r in (repartos or []) if float(r.get("monto") or 0) > 0]
+    if repartos:
+        monto = round(sum(float(r["monto"]) for r in repartos), 2)
+        local_id = None
+    if not local_id and not repartos:
         _locs = listar_locales(cliente_id)
         if len(_locs) == 1:
             local_id = _locs[0]["id"]
@@ -5130,12 +5172,19 @@ def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
     # vuelva a teclear la cifra —volver a teclearla es justo por donde se cuelan
     # los errores de plata—; en `detalle`, lo que el admin lee.
     ref = json.dumps({"monto": monto, "medio": medio_pago, "fecha": fecha,
-                      "nota": nota, "local": local_id}, ensure_ascii=False)
+                      "nota": nota, "local": local_id, "repartos": repartos},
+                     ensure_ascii=False)
     _nom_loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
                      if l.get("id") == local_id), "")
     detalle = (f"{_nombre_negocio(cliente_id)} (cliente {cliente_id}) reporta un pago de "
                f"{formato_monto(monto)}"
                + (f" · local {_nom_loc}" if _nom_loc else "")
+               + ((" · reparte entre %d locales (%s)"
+                   % (len(repartos),
+                      ", ".join("%s %s%s" % (r.get("nombre") or "local",
+                                             formato_monto(r["monto"]),
+                                             (" " + r["medio"]) if r.get("medio") else "")
+                                for r in repartos))) if repartos else "")
                + (f" · {medio_pago}" if medio_pago else "")
                + f" · pagado el {fecha}"
                + (f" · {nota}" if nota else "")
@@ -5166,6 +5215,7 @@ def pagos_reportados(cliente_id=None, estado="pendiente"):
         s["fecha_pago"]  = d.get("fecha") or ""
         s["nota"]        = d.get("nota") or ""
         s["local_id"]    = d.get("local") or None
+        s["repartos"]    = d.get("repartos") or []
         salida.append(s)
     return salida
 
@@ -5209,11 +5259,38 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_re
     if rep["medio_pago"] and medio_final != rep["medio_pago"]:
         nota += f" [reportó {rep['medio_pago']}; llegó por {medio_final}]"
 
-    if not registrar_pago(rep["cliente_id"], monto_real, nota=nota,
-                          registrado_por=registrado_por,
-                          fecha=rep["fecha_pago"] or None,
-                          medio_pago=medio_final,
-                          local_id=rep.get("local_id")):
+    # PAGO QUE CUBRE VARIOS LOCALES: se asienta un pago en CADA UNO, con la forma
+    # de pago que el dueño puso para ese local. Es una sola confirmación y bajan
+    # todas las deudas, que es lo que pidió Danny. Si lo que llegó no fue lo
+    # reportado, el reparto se escala para que la suma sea EXACTA.
+    _reps = rep.get("repartos") or []
+    if _reps:
+        _partes = _repartir_entre_locales(monto_real, _reps)
+        _hechos = []
+        for _pt in _partes:
+            if _pt["monto"] <= 0:
+                continue
+            # El medio de cada local es el suyo; solo lo pisa quien confirma si
+            # dijo expresamente otro (medio_real), porque manda quien recibió.
+            _m = (str(medio_real).strip() if medio_real else "") or _pt["medio"] or medio_final
+            _n = ("%s [parte de un pago de %s por %d locales]"
+                  % (nota, formato_monto(monto_real), len(_partes))).strip()
+            if not registrar_pago(rep["cliente_id"], _pt["monto"], nota=_n,
+                                  registrado_por=registrado_por,
+                                  fecha=rep["fecha_pago"] or None,
+                                  medio_pago=_m, local_id=_pt.get("local")):
+                # Se cayó a mitad de camino: se deja constancia de lo que SÍ
+                # entró y el reporte queda pendiente, para que nadie crea que se
+                # asentó completo.
+                return False, ("Solo se pudieron asentar %d de %d locales. "
+                               "Revisa el historial antes de volver a intentar."
+                               % (len(_hechos), len(_partes)))
+            _hechos.append(_pt)
+    elif not registrar_pago(rep["cliente_id"], monto_real, nota=nota,
+                            registrado_por=registrado_por,
+                            fecha=rep["fecha_pago"] or None,
+                            medio_pago=medio_final,
+                            local_id=rep.get("local_id")):
         return False, "No se pudo registrar el pago. La deuda quedó igual."
     resolver_solicitud(sid, "resuelta")
 
@@ -5227,6 +5304,8 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_re
         cabeza = f"Recibido {formato_monto(monto_real)}, igual a lo reportado."
     if medio_final:
         cabeza += f" ({medio_final})"
+    if rep.get("repartos"):
+        cabeza += " Se repartió entre %d locales." % len(rep["repartos"])
 
     deuda = calcular_deuda_cliente(rep["cliente_id"])
     favor = saldo_a_favor_cliente(rep["cliente_id"])
@@ -20241,98 +20320,268 @@ class DueñoApp:
                      justify="left", wraplength=280).pack(anchor="w", pady=(6, 0))
 
     def _ventana_reportar_pago(self):
-        """El dueño avisa que ya le pagó a StableTrack.
+        """El dueno avisa que ya le pago a StableTrack.
 
         Esto NO le baja la deuda. Solo deja el aviso para que su encargado lo
-        confirme con su clave, y ahí sí baja. Si bajara con solo reportarlo,
-        cualquiera se borraría la deuda diciendo que pagó.
+        confirme con su clave, y ahi si baja. Si bajara con solo reportarlo,
+        cualquiera se borraria la deuda diciendo que pago.
+
+        LO PRIMERO que pregunta, si tiene mas de un local, es si paga la deuda
+        completa de todos o la de uno solo. Danny (21 ago 2026): "lo primero que
+        te debe preguntar es si deseas cancelar la deuda completa por todos los
+        locales o uno en especifico y permitirte poner la forma de pago POR
+        LOCAL porque puede ser que sean distintas".
+
+        Pagando todos va UN SOLO reporte con el reparto adentro: el encargado
+        confirma una vez y bajan todas las deudas por local. Pagando uno, solo
+        baja la de ese.
         """
         from tkinter import messagebox, ttk
         T = self.T
+        locales = listar_locales(self.cliente_id)
         deuda = calcular_deuda_cliente(self.cliente_id)
+        # La deuda de cada local, calculada UNA vez: es la que se propone pagar y
+        # la que se compara al final. Recalcularla en cada paso es por donde se
+        # cuelan las diferencias.
+        deudas = {l["id"]: deuda_de_local(self.cliente_id, l["id"]) for l in locales}
+
         dlg = tk.Toplevel(self.root); dlg.title("Reportar pago a StableTrack")
         dlg.configure(bg=T["app"]); dlg.grab_set(); dlg.resizable(False, False)
         tk.Label(dlg, text="REPORTAR PAGO A STABLETRACK", bg=COLOR_VERDE, fg="white",
                  font=self.f_subtitulo, pady=8).pack(fill="x")
-        tk.Label(dlg, text=f"Tu deuda actual: {formato_monto(deuda)}", bg=T["app"],
+        tk.Label(dlg, text="Tu deuda total: %s" % formato_monto(deuda), bg=T["app"],
                  fg=COLOR_AMBAR, font=self.f_subtitulo).pack(padx=20, pady=(12, 2))
-        tk.Label(dlg, text="Avísale a tu encargado que ya pagaste. La deuda se te\n"
-                          "descuenta cuando él confirme que el dinero llegó.",
+        tk.Label(dlg, text="Avisale a tu encargado que ya pagaste. La deuda se te"
+                          + chr(10) + "descuenta cuando el confirme que el dinero llego.",
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
                  justify="center").pack(padx=20, pady=(0, 8))
-        frm = tk.Frame(dlg, bg=T["app"], padx=24, pady=6); frm.pack()
-        v_monto = tk.StringVar(); v_nota = tk.StringVar()
+
         v_fecha = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
-        v_medio = tk.StringVar(value="Efectivo")
+        v_nota = tk.StringVar()
+        v_alcance = tk.StringVar(value="todos" if len(locales) > 1 else "uno")
+
+        # --- LO PRIMERO: todos los locales o uno ---------------------------
+        if len(locales) > 1:
+            sel = tk.Frame(dlg, bg=T["panel"], padx=16, pady=10)
+            sel.pack(fill="x", padx=20, pady=(0, 10))
+            tk.Label(sel, text="\u00bfQU\u00c9 EST\u00c1S PAGANDO?", bg=T["panel"],
+                     fg=T["texto_sec"], font=self.f_mini).pack(anchor="w", pady=(0, 6))
+            tk.Radiobutton(sel, text="La deuda completa, de todos mis locales (%s)"
+                                     % formato_monto(deuda),
+                           variable=v_alcance, value="todos", bg=T["panel"], fg=T["texto"],
+                           selectcolor=T["app"], activebackground=T["panel"],
+                           activeforeground=T["texto"], font=self.f_pequena,
+                           anchor="w").pack(fill="x")
+            tk.Radiobutton(sel, text="Solo la de un local", variable=v_alcance, value="uno",
+                           bg=T["panel"], fg=T["texto"], selectcolor=T["app"],
+                           activebackground=T["panel"], activeforeground=T["texto"],
+                           font=self.f_pequena, anchor="w").pack(fill="x")
+
+        cuerpo = tk.Frame(dlg, bg=T["app"]); cuerpo.pack(fill="x", padx=20)
+
+        # --- Modo TODOS: una fila por local, con SU forma de pago ----------
+        filas = []
+        pan_todos = tk.Frame(cuerpo, bg=T["app"])
+        tk.Label(pan_todos, text="Puedes pagar cada local por una via distinta.",
+                 bg=T["app"], fg=T["texto_sec"], font=self.f_mini).pack(anchor="w", pady=(0, 6))
+        enc = tk.Frame(pan_todos, bg=T["app"]); enc.pack(fill="x")
+        for _t, _w in (("LOCAL", 20), ("DEBE", 12), ("PAGAS", 13), ("FORMA DE PAGO", 16)):
+            tk.Label(enc, text=_t, bg=T["app"], fg=T["texto_sec"], font=self.f_mini,
+                     width=_w, anchor="w").pack(side="left")
+        v_total = tk.StringVar(value="")
+
+        def _recalcular_total(*_):
+            _s = 0.0
+            for _lid, _nom, _vm, _vp in filas:
+                try:
+                    _s += float((_vm.get() or "0").replace(".", "").replace(",", ""))
+                except Exception:
+                    pass
+            v_total.set("Total que reportas: %s   \u00b7   tu deuda: %s"
+                        % (formato_monto(_s), formato_monto(deuda)))
+
+        for l in locales:
+            _d = deudas.get(l["id"], 0.0)
+            fila = tk.Frame(pan_todos, bg=T["app"]); fila.pack(fill="x", pady=2)
+            tk.Label(fila, text=(l.get("nombre") or "Local")[:20], bg=T["app"], fg=T["texto"],
+                     font=self.f_pequena, width=20, anchor="w").pack(side="left")
+            tk.Label(fila, text=formato_monto(_d), bg=T["app"],
+                     fg=(COLOR_AMBAR if _d > 0 else T["texto_sec"]),
+                     font=self.f_pequena, width=12, anchor="w").pack(side="left")
+            _vm = tk.StringVar()
+            _e = tk.Entry(fila, textvariable=_vm, font=self.f_pequena, width=11,
+                          bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
+                          relief="flat")
+            _e.pack(side="left", ipady=3, padx=(0, 8))
+            _wire_miles_vivo(_vm, _e)
+            # Viene propuesto lo que debe: el caso normal es cancelar completo, y
+            # asi no hay que teclear cifras -- teclear cifras es por donde entran
+            # los errores de plata.
+            if _d > 0:
+                _vm.set(formato_monto(_d).replace("$", "").strip())
+            _vp = tk.StringVar(value="Efectivo")
+            ttk.Combobox(fila, textvariable=_vp, values=_MEDIOS_PAGO_SUGERIDOS,
+                         width=14, font=self.f_pequena).pack(side="left")
+            filas.append((l["id"], l.get("nombre") or "Local", _vm, _vp))
+            _vm.trace_add("write", _recalcular_total)
+        tk.Label(pan_todos, textvariable=v_total, bg=T["app"], fg=T["texto"],
+                 font=self.f_normal_bold).pack(anchor="e", pady=(8, 0))
+        _recalcular_total()
+
+        # --- Modo UNO: el local, el monto y su forma de pago ---------------
+        pan_uno = tk.Frame(cuerpo, bg=T["app"])
+        v_monto = tk.StringVar(); v_medio = tk.StringVar(value="Efectivo")
+        _pre = self.local_seleccionado or (locales[0]["id"] if locales else None)
+        v_local = tk.StringVar(value=next((l.get("nombre") or "Local" for l in locales
+                                           if l["id"] == _pre), ""))
+        frm = tk.Frame(pan_uno, bg=T["app"]); frm.pack()
 
         def _campo(fila, texto):
-            tk.Label(frm, text=texto, bg=T["app"], fg=T["texto"], font=self.f_pequena,
-                     anchor="e", width=16).grid(row=fila, column=0, sticky="e",
-                                                pady=4, padx=(0, 8))
+            tk.Label(frm, text=texto, bg=T["app"], fg=T["texto"],
+                     font=self.f_pequena, anchor="e", width=16
+                     ).grid(row=fila, column=0, sticky="e", pady=4, padx=(0, 8))
 
-        def _entrada(var, ancho=20):
-            return tk.Entry(frm, textvariable=var, font=self.f_pequena, width=ancho,
+        _fl = 0
+        if len(locales) > 1:
+            _campo(0, "Local:")
+            ttk.Combobox(frm, textvariable=v_local, state="readonly",
+                         values=[l.get("nombre") or "Local" for l in locales],
+                         width=18, font=self.f_pequena).grid(row=0, column=1,
+                                                             sticky="w", pady=4)
+            _lbl_debe = tk.Label(frm, text="", bg=T["app"], fg=COLOR_AMBAR, font=self.f_mini)
+            _lbl_debe.grid(row=0, column=2, sticky="w", padx=(8, 0))
+
+            def _local_actual():
+                return next((l["id"] for l in locales
+                             if (l.get("nombre") or "Local") == v_local.get()), _pre)
+
+            def _al_cambiar_local(*_):
+                _d = deudas.get(_local_actual(), 0.0)
+                _lbl_debe.config(text="debe %s" % formato_monto(_d))
+                v_monto.set(formato_monto(_d).replace("$", "").strip() if _d > 0 else "")
+            v_local.trace_add("write", _al_cambiar_local)
+            _fl = 1
+        else:
+            def _local_actual():
+                return _pre
+
+        _campo(_fl, "Monto pagado:")
+        _e_monto = tk.Entry(frm, textvariable=v_monto, font=self.f_pequena, width=20,
                             bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
                             relief="flat")
-
-        _campo(0, "Monto pagado:")
-        _e_monto = _entrada(v_monto)
-        _e_monto.grid(row=0, column=1, sticky="w", pady=4, ipady=3)
+        _e_monto.grid(row=_fl, column=1, sticky="w", pady=4, ipady=3)
         # Formato de miles en vivo: sin esto, "150.000" y "150000" se escriben
-        # distinto según quién teclee, y el punto es justo lo que puede volver
+        # distinto segun quien teclee, y el punto es justo lo que puede volver
         # 150.000 en 150 al leerlo.
         _wire_miles_vivo(v_monto, _e_monto)
 
-        _campo(1, "Fecha del pago:")
-        ffrm = tk.Frame(frm, bg=T["app"]); ffrm.grid(row=1, column=1, sticky="w", pady=4)
+        _campo(_fl + 1, "Medio de pago:")
+        ttk.Combobox(frm, textvariable=v_medio, values=_MEDIOS_PAGO_SUGERIDOS,
+                     width=18, font=self.f_pequena).grid(row=_fl + 1, column=1,
+                                                         sticky="w", pady=4)
+        if len(locales) > 1:
+            _al_cambiar_local()
+
+        # --- Lo que vale para los dos modos: fecha y nota ------------------
+        comun = tk.Frame(dlg, bg=T["app"], padx=24, pady=6); comun.pack()
+        tk.Label(comun, text="Fecha del pago:", bg=T["app"], fg=T["texto"],
+                 font=self.f_pequena, anchor="e", width=16).grid(row=0, column=0,
+                                                                 sticky="e", pady=4, padx=(0, 8))
+        ffrm = tk.Frame(comun, bg=T["app"]); ffrm.grid(row=0, column=1, sticky="w", pady=4)
         tk.Entry(ffrm, textvariable=v_fecha, font=self.f_pequena, width=13, bg=T["panel"],
                  fg=T["texto"], insertbackground=T["texto"], relief="flat").pack(side="left", ipady=3)
-        RoundedButton(ffrm, text="📅", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+        RoundedButton(ffrm, text="\U0001F4C5", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
                       padx=8, pady=3, cursor="hand2",
                       command=lambda: _popup_calendario(dlg, v_fecha, "Fecha del pago")
                       ).pack(side="left", padx=(4, 0))
+        tk.Label(comun, text="Referencia/nota:", bg=T["app"], fg=T["texto"],
+                 font=self.f_pequena, anchor="e", width=16).grid(row=1, column=0,
+                                                                 sticky="e", pady=4, padx=(0, 8))
+        tk.Entry(comun, textvariable=v_nota, font=self.f_pequena, width=20, bg=T["panel"],
+                 fg=T["texto"], insertbackground=T["texto"], relief="flat"
+                 ).grid(row=1, column=1, sticky="w", pady=4, ipady=3)
 
-        _campo(2, "Medio de pago:")
-        ttk.Combobox(frm, textvariable=v_medio, values=_MEDIOS_PAGO_SUGERIDOS,
-                     width=18, font=self.f_pequena).grid(row=2, column=1, sticky="w", pady=4)
+        def _mostrar_modo(*_):
+            pan_todos.pack_forget(); pan_uno.pack_forget()
+            (pan_todos if v_alcance.get() == "todos" else pan_uno).pack(fill="x")
+        v_alcance.trace_add("write", _mostrar_modo)
+        _mostrar_modo()
 
-        _campo(3, "Referencia/nota:")
-        _entrada(v_nota).grid(row=3, column=1, sticky="w", pady=4, ipady=3)
+        def _num(txt):
+            # Se quitan los puntos de miles ANTES de leer el numero: "150.000" es
+            # ciento cincuenta mil, no ciento cincuenta.
+            try:
+                return round(float((txt or "").strip().replace(".", "").replace(",", "")), 2)
+            except Exception:
+                return None
 
         def _enviar():
-            # Se quitan los puntos de miles ANTES de leer el número: "150.000" es
-            # ciento cincuenta mil, no ciento cincuenta.
-            s = (v_monto.get() or "").strip().replace(".", "").replace(",", "")
-            try:
-                monto = float(s)
-            except Exception:
-                messagebox.showerror("Pago", "El monto debe ser un número.", parent=dlg); return
-            if monto <= 0:
-                messagebox.showerror("Pago", "El monto debe ser mayor que 0.", parent=dlg); return
-            if monto > deuda and not messagebox.askyesno(
-                    "Más que la deuda",
-                    f"Estás reportando {formato_monto(monto)} y tu deuda es "
-                    f"{formato_monto(deuda)}.\n\n¿Lo reportas igual?", parent=dlg):
-                return
-            sid = reportar_pago_stabletrack(
-                self.cliente_id, monto, medio_pago=v_medio.get(),
-                fecha=(v_fecha.get().strip() or None), nota=v_nota.get().strip(),
-                local_id=self.local_seleccionado)
+            if v_alcance.get() == "todos":
+                reps, total = [], 0.0
+                for lid, nom, vm, vp in filas:
+                    m = _num(vm.get())
+                    if m is None:
+                        messagebox.showerror("Pago", "El monto de %s no es un numero." % nom,
+                                             parent=dlg); return
+                    if m <= 0:
+                        continue
+                    reps.append({"local": lid, "monto": m, "medio": vp.get(), "nombre": nom})
+                    total = round(total + m, 2)
+                if not reps:
+                    messagebox.showerror("Pago", "No pusiste monto en ningun local.",
+                                         parent=dlg); return
+                if total > deuda and not messagebox.askyesno(
+                        "Mas que la deuda",
+                        "Estas reportando %s y tu deuda total es %s.%s\u00bfLo reportas igual?"
+                        % (formato_monto(total), formato_monto(deuda), chr(10) * 2),
+                        parent=dlg):
+                    return
+                if not messagebox.askyesno(
+                        "Confirmar",
+                        "Vas a reportar %s repartido en %d locales:%s%s%sCuando tu encargado "
+                        "lo confirme, baja la deuda de cada uno."
+                        % (formato_monto(total), len(reps), chr(10) * 2,
+                           chr(10).join("   \u00b7 %s: %s por %s"
+                                        % (r["nombre"], formato_monto(r["monto"]), r["medio"])
+                                        for r in reps),
+                           chr(10) * 2), parent=dlg):
+                    return
+                sid = reportar_pago_stabletrack(
+                    self.cliente_id, 0, fecha=(v_fecha.get().strip() or None),
+                    nota=v_nota.get().strip(), repartos=reps)
+                monto = total
+            else:
+                monto = _num(v_monto.get())
+                if monto is None:
+                    messagebox.showerror("Pago", "El monto debe ser un numero.", parent=dlg); return
+                if monto <= 0:
+                    messagebox.showerror("Pago", "El monto debe ser mayor que 0.", parent=dlg); return
+                _lid = _local_actual()
+                _dl = deudas.get(_lid, deuda)
+                if monto > _dl and not messagebox.askyesno(
+                        "Mas que la deuda",
+                        "Estas reportando %s y ese local debe %s.%s\u00bfLo reportas igual?"
+                        % (formato_monto(monto), formato_monto(_dl), chr(10) * 2), parent=dlg):
+                    return
+                sid = reportar_pago_stabletrack(
+                    self.cliente_id, monto, medio_pago=v_medio.get(),
+                    fecha=(v_fecha.get().strip() or None), nota=v_nota.get().strip(),
+                    local_id=_lid)
             if not sid:
                 messagebox.showerror("No se pudo", "No se pudo enviar el reporte.",
                                      parent=dlg); return
             dlg.destroy()
             messagebox.showinfo(
                 "Reporte enviado",
-                f"Le avisamos a tu encargado que pagaste {formato_monto(monto)}.\n\n"
-                f"Tu deuda baja cuando él lo confirme.", parent=self.root)
+                "Le avisamos a tu encargado que pagaste %s.%sTu deuda baja cuando el lo confirme."
+                % (formato_monto(monto), chr(10) * 2), parent=self.root)
             self._ir_a("resumen")
 
         bf = tk.Frame(dlg, bg=T["app"]); bf.pack(fill="x", padx=24, pady=(10, 16))
         RoundedButton(bf, text="Cancelar", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
                       font=self.f_pequena, padx=14, pady=7, cursor="hand2",
                       command=dlg.destroy).pack(side="right")
-        RoundedButton(bf, text="💵  Enviar reporte", bg=COLOR_VERDE, fg="white",
+        RoundedButton(bf, text="\U0001F4B5  Enviar reporte", bg=COLOR_VERDE, fg="white",
                       app_bg=T["app"], font=self.f_pequena, padx=14, pady=7, cursor="hand2",
                       command=_enviar).pack(side="right", padx=(0, 8))
         _e_monto.focus_set()
