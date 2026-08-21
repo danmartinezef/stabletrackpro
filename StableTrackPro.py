@@ -195,20 +195,6 @@ def hoy_se_puede_cambiar_pct(cliente) -> bool:
     return f is None or f == _date.today()
 
 
-def motivo_pct_bloqueado(cliente) -> str:
-    """Explica por qué hoy no se puede, y CUÁNDO sí. Un 'no se puede' a secas
-    manda a adivinar."""
-    f = dia_cambio_pct(cliente)
-    if f is None:
-        return ""
-    nombre = nombre_dia_cobro(cliente.get("dia_cobro", -1))
-    return (f"El porcentaje solo se cambia el día del ÚLTIMO cobro del mes, para que "
-            f"el mes no quede partido en dos precios.\n\n"
-            f"Para este cliente es el {f.strftime('%d/%m/%Y')} ({nombre}).\n"
-            f"Cambiándolo ese día, el primer cobro del mes siguiente ya sale con el "
-            f"porcentaje nuevo.")
-
-
 def motivo_deuda_pct(cliente):
     """Si ese cliente tiene deuda abierta, devuelve el texto que explica por qué no
     se le puede tocar el porcentaje. Cadena vacía = está en cero y se puede pactar.
@@ -4003,22 +3989,6 @@ def soporte_escalado(cliente_id):
     return bool(neg_get(cliente_id, "soporte_escalado", False))
 
 
-def escalar_soporte(cliente_id):
-    """Marca la conversación del cliente como escalada a humano (persistente,
-    sin depender de que ya existan mensajes) y, además, marca escalado=1 en los
-    mensajes ya guardados para que el superadmin vea el contexto completo."""
-    neg_set(cliente_id, "soporte_escalado", True)
-    _init_mensajes_soporte()
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE mensajes_soporte SET escalado=1, leido_sa="
-                     "CASE WHEN de='dueno' THEN 0 ELSE leido_sa END WHERE cliente_id=?",
-                     (cliente_id,))
-        conn.commit(); conn.close()
-    except Exception:
-        pass
-
-
 def desescalar_soporte(cliente_id):
     """Vuelve la conversación a modo automático (Marce). Se usa al empezar una
     conversación nueva (borrar_mensajes_soporte) para que la próxima vez que el
@@ -4243,14 +4213,6 @@ def contacto_del_cliente(cliente_id, cli=None) -> dict:
     return datos
 
 
-# ── Marce: asistente AUTOMÁTICO de soporte (resuelve lo común; si no, escala) ──
-def _norm_texto(s):
-    s = (s or "").lower()
-    for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n"), ("ü", "u")):
-        s = s.replace(a, b)
-    return " " + re.sub(r"[^a-z0-9 ]", " ", s) + " "
-
-
 MARCE_BIENVENIDA = ("¡Hola! Soy Marce 🤖, tu asistente de StableTrack. Cuéntame qué necesitas y te doy "
     "la solución al instante. Si no logro resolverlo, te conecto con una persona del equipo.")
 
@@ -4345,28 +4307,6 @@ _MARCE_TEMAS = {
     "dispositivo": ["dispositivo", "equipo", "maquina"],
     "resultado": ["resultado", "dividendo", "ganador"],
 }
-
-
-def _marce_tema(texto):
-    """Devuelve el tema del mensaje (ticket/cajero/…) o '' si no nombra ninguno."""
-    t = _norm_texto(texto)
-    for tema, kws in _MARCE_TEMAS.items():
-        if any(k in t for k in kws):
-            return tema
-    return ""
-
-
-def _marce_responder(texto, contexto=""):
-    """Mejor respuesta de Marce, o None. Cuenta stems del intent presentes; gana el que
-    más tiene. 'contexto' = tema anterior (se añade al texto para que un mensaje sin tema
-    explícito, como «y cómo lo elimino», se resuelva sobre el mismo tema)."""
-    t = _norm_texto((texto or "") + " " + (contexto or ""))
-    mejor = None; mejor_hits = 0
-    for kws, resp in _MARCE_FAQ:
-        hits = sum(1 for k in kws if k in t)
-        if hits > mejor_hits:
-            mejor_hits = hits; mejor = resp
-    return mejor if mejor_hits > 0 else None
 
 
 # ── Códigos de activación (vendedor → dueño) ──────────────────────────────────
@@ -5810,37 +5750,6 @@ def _pagos_sin_local(cliente_id) -> float:
         return 0.0
 
 
-def _balance_cliente(cliente_id):
-    """Comisión GENERADA (apostado × porcentaje) menos lo PAGADO.
-
-    Positivo = debe. Negativo = pagó de más. Es el número crudo del que sale
-    `saldo_a_favor_cliente`.
-
-    OJO con la diferencia: `calcular_deuda_cliente` YA NO usa esto. La deuda del
-    cliente es la SUMA de las de sus locales, y no es lo mismo — si un local pago
-    de mas, ese sobrante ya no tapa lo que debe otro. Es justo lo que pidio
-    Danny: "cada local con su deuda".
-    """
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        cli = conn.execute("SELECT porcentaje FROM clientes WHERE id=?",
-                           (cliente_id,)).fetchone()
-        pct = (cli["porcentaje"] if cli else 5.0) or 0
-        # COMISIÓN POR LOCAL. Un mismo cliente puede tener locales con porcentajes
-        # distintos, así que no se puede aplicar uno solo a todo lo apostado: se
-        # suma local por local con el suyo, y los que no tienen porcentaje propio
-        # (NULL) usan el del cliente. Los tickets sin local_id —los de antes de que
-        # existiera esa columna— también van con el del cliente.
-        generado = comision_generada(cliente_id, pct)
-        pagado = conn.execute(
-            "SELECT COALESCE(SUM(monto),0) FROM pagos WHERE cliente_id=?",
-            (cliente_id,)).fetchone()[0]
-        conn.close()
-        return round(generado - pagado, 2)
-    except Exception:
-        return 0.0
-
-
 # ══════════════════════════════════════════════════════════════════════════════
 # AUDITORIA DEL DINERO: las dos cuentas que TIENEN que cuadrar siempre
 # ══════════════════════════════════════════════════════════════════════════════
@@ -6367,49 +6276,6 @@ def fijar_reparto_admin(admin_id, tope=None, excedente=None, limite=None):
         neg_set(0, _clave_reparto(clave, admin_id), str(v))
 
 
-def reparto_de_admin(admin_id):
-    """Los tres números de ESE Admin, más si son propios o heredados. Lo usan las
-    dos versiones para pintar la misma pantalla."""
-    def _propio(clave):
-        crudo = neg_get(0, _clave_reparto(clave, admin_id), None)
-        return crudo is not None and str(crudo).strip() != ""
-    return {
-        "admin_id": admin_id,
-        "tope": reparto_tope(admin_id),
-        "excedente": reparto_excedente(admin_id),
-        "limite": limite_clientes_directos(admin_id),
-        "tope_propio": _propio("reparto_tope"),
-        "excedente_propio": _propio("reparto_excedente"),
-        "limite_propio": _propio("limite_clientes"),
-        "tope_general": reparto_tope(None),
-        "excedente_general": reparto_excedente(None),
-        "limite_general": limite_clientes_directos(None),
-    }
-
-
-def reparto_superadmin(origen, posicion, admin_id=None):
-    """Qué porcentaje DEL cobro le corresponde al superadmin para ese cliente.
-
-    Un solo reparto: por defecto 66,66% para el superadmin y el resto para el
-    Admin. Pasado el tope de clientes, la parte del superadmin baja al 15%
-    (derechos del programa).
-
-    Los tres números salen de la configuración, no de las constantes: el
-    superadmin puede cambiarlos. Las constantes quedan como valor de arranque.
-
-    `origen` se conserva en la firma porque muchas pantallas ya lo pasan, pero
-    desde que no hay vendedores no cambia el resultado: todos los clientes de un
-    Admin se reparten igual.
-    """
-    # SIN REPARTO INTERNO. Danny: "retira de todo el programa lo del 66,66% y el
-    # 33,33%... solo lo que corresponde a relacion entre cliente y admin o cliente
-    # y superadmin. Ya de las divisiones internas nos encargamos nosotros".
-    #
-    # Devuelve 100 SIEMPRE: lo que un cliente genera es de quien lo lleva, entero.
-    # Si lo lleva un Admin, es del Admin; si es directo, del Superadmin. Como se
-    # repartan despues entre ellos es cosa suya, fuera del programa.
-    return 100.0
-
 def listar_admins():
     """Los Admin viven en la tabla `vendedores` con tipo='admin'."""
     return [v for v in listar_vendedores() if (v.get("tipo") or "") == "admin"]
@@ -6495,31 +6361,6 @@ def _admin_de_vendedor(vendedor_id):
     return v.get("admin_id") or None
 
 
-def _alinear_admin_de_cliente(cliente_id):
-    """Un cliente con vendedor SIEMPRE cuenta para el Admin de ese vendedor.
-
-    Si no se fuerza, se puede llegar a un cliente cuyo vendedor depende del Admin A
-    pero que suma en la lista del Admin B: los dos cobrarían por él y los topes de
-    10/25 quedarían mal contados. Devuelve (admin_viejo, admin_nuevo)."""
-    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
-    if not cli:
-        return (None, None)
-    vid = cli.get("vendedor_id") or None
-    if not vid:
-        return (cli.get("admin_id"), cli.get("admin_id"))
-    correcto = _admin_de_vendedor(vid)
-    actual = cli.get("admin_id") or None
-    if correcto == actual:
-        return (actual, actual)
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE clientes SET admin_id=? WHERE id=?", (correcto, cliente_id))
-        conn.commit(); conn.close()
-    except Exception:
-        return (actual, actual)
-    return (actual, correcto)
-
-
 def condiciones_de_cliente(cliente_id):
     """Cómo queda un cliente AHORA: quién lo cobra, en qué posición está dentro de
     su Admin y qué reparto le aplica. Sirve para mostrar el antes y el después de
@@ -6570,122 +6411,6 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
         f"{antes['nombre']}: {antes['admin']} → {despues['admin']} · "
         f"posición {despues['posicion']} · le corresponde al superadmin "
         f"{despues['pct_superadmin']:.2f}% de la comisión (antes {antes['pct_superadmin']:.2f}%)")
-    return True, ""
-
-
-def transferir_cliente_a_vendedor(cliente_id, vendedor_destino, rol="superadmin"):
-    """Pasa un cliente de un vendedor a otro (vendedor_destino=None lo deja sin
-    vendedor). SOLO el superadmin.
-
-    Se readapta solo a las condiciones del destino: el cliente pasa a contar para
-    el Admin del vendedor que lo recibe, se renumera en las dos listas y cambia el
-    grupo del tope (los directos y los traídos por vendedor cuentan por separado).
-
-    Lo que el cliente PAGA no se toca: su precio es un acuerdo con él y no cambia
-    porque adentro cambie quién lo atiende. El vendedor que lo recibe ajusta su
-    margen si quiere.
-    """
-    _exigir_superadmin(rol)
-    cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
-    if not cli:
-        return False, "No se encontró el cliente."
-    if (cli.get("vendedor_id") or None) == (vendedor_destino or None):
-        return False, "El cliente ya está con ese vendedor."
-    if vendedor_destino:
-        v = next((x for x in listar_vendedores() if x["id"] == vendedor_destino), None)
-        if not v:
-            return False, "No se encontró el vendedor de destino."
-        if not v.get("habilitado", 1):
-            return False, "Ese vendedor está inhabilitado."
-    antes = condiciones_de_cliente(cliente_id)
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE clientes SET vendedor_id=? WHERE id=?",
-                     (vendedor_destino or 0, cliente_id))
-        conn.commit(); conn.close()
-    except Exception:
-        return False, "No se pudo transferir."
-    viejo_admin, nuevo_admin = _alinear_admin_de_cliente(cliente_id)
-    for a in {antes.get("admin_id"), viejo_admin, nuevo_admin}:
-        if a:
-            renumerar_clientes_admin(a)
-    despues = condiciones_de_cliente(cliente_id)
-    notificar_evento_async(
-        "cliente_transferido", "🔄 Cliente reasignado", cliente_id,
-        f"{antes['nombre']}: {antes['encargado']} → {despues['encargado']} · "
-        f"cuenta como {despues['origen']} en {despues['admin']} "
-        f"(posición {despues['posicion']}) · paga {despues['pct_total']:.2f}% igual que antes")
-    return True, ""
-
-
-def transferir_vendedor(vendedor_id, admin_destino, rol="superadmin"):
-    """Mueve un vendedor de un Admin a otro (o lo deja colgando del superadmin con
-    admin_destino=None). SOLO el superadmin.
-
-    Se lleva a TODOS sus clientes: dejarlos atrás partiría la cartera y los topes
-    de los dos Admins quedarían mal contados. Las dos listas se renumeran, así que
-    el reparto de cada cliente se recalcula solo según su nueva posición.
-    """
-    _exigir_superadmin(rol)
-    v = next((x for x in listar_vendedores() if x["id"] == vendedor_id), None)
-    if not v:
-        return False, "No se encontró el vendedor."
-    if v.get("tipo") == "admin":
-        return False, "Eso es un Admin, no un vendedor. Los Admins dependen del superadmin."
-    origen = v.get("admin_id") or None
-    if origen == (admin_destino or None):
-        return False, "El vendedor ya depende de ahí."
-    if admin_destino:
-        a = next((x for x in listar_vendedores() if x["id"] == admin_destino), None)
-        if not a or a.get("tipo") != "admin":
-            return False, "El destino no es un Admin válido."
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE vendedores SET admin_id=? WHERE id=?", (admin_destino, vendedor_id))
-        conn.execute("UPDATE clientes SET admin_id=? WHERE vendedor_id=?",
-                     (admin_destino, vendedor_id))
-        conn.commit(); conn.close()
-    except Exception:
-        return False, "No se pudo mover el vendedor."
-    for a in (origen, admin_destino):
-        if a:
-            renumerar_clientes_admin(a)
-    n = len(clientes_de_vendedor(vendedor_id))
-    notificar_evento_async(
-        "vendedor_reasignado", "🔄 Vendedor reasignado", None,
-        f"{v.get('nombre') or vendedor_id}: "
-        f"{_nombre_vendedor(origen) if origen else 'directo del superadmin'} → "
-        f"{_nombre_vendedor(admin_destino) if admin_destino else 'directo del superadmin'} "
-        f"· se llevó {n} cliente(s)")
-    return True, ""
-
-
-def convertir_a_admin(vendedor_id, rol="superadmin"):
-    """Convierte un VENDEDOR en ADMIN. SOLO el superadmin. El ex-vendedor pasa a colgar
-    del superadmin (admin_id NULL) y su cartera (sus clientes) queda bajo su propio
-    mando (admin_id = él). Si venía de otro Admin, ese Admin pierde esos clientes. Se
-    renumeran las carteras afectadas para recalcular los topes del reparto."""
-    _exigir_superadmin(rol)
-    v = next((x for x in listar_vendedores() if x["id"] == vendedor_id), None)
-    if not v:
-        return False, "No se encontró el vendedor."
-    if v.get("tipo") == "admin":
-        return False, "Ya es un Admin."
-    origen = v.get("admin_id") or None
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE vendedores SET tipo='admin', admin_id=NULL WHERE id=?", (vendedor_id,))
-        # Sus clientes quedan en SU propia cartera (él es ahora el Admin de ellos).
-        conn.execute("UPDATE clientes SET admin_id=? WHERE vendedor_id=?",
-                     (vendedor_id, vendedor_id))
-        conn.commit(); conn.close()
-    except Exception:
-        return False, "No se pudo convertir."
-    for a in (origen, vendedor_id):
-        if a:
-            renumerar_clientes_admin(a)
-    notificar_evento_async("vendedor_a_admin", "🔼 Vendedor ascendido a Admin", None,
-                           f"{v.get('nombre') or vendedor_id} ahora es Admin.")
     return True, ""
 
 
@@ -6746,20 +6471,6 @@ def cuenta_admin(admin_id):
         "debe_entregar": max(0.0, para_sa - confirmado),
         "detalle": filas,
     }
-
-
-def pct_total_desde_margen(margen=0):
-    """Lo que paga el cliente. SIEMPRE es la comisión fija.
-
-    Antes el vendedor cargaba un margen por encima y el total era la suma. Al
-    eliminarse el rol Vendedor no hay margen: se cobra el fijo y punto. Se deja
-    la función (y su parámetro, ignorado) porque varias pantallas la llaman.
-    """
-    return pct_stabletrack()
-
-def margen_desde_pct_total(pct_total=0):
-    """Ya no existe el margen: siempre 0. Se conserva por las pantallas que la llaman."""
-    return 0.0
 
 
 DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
@@ -8082,129 +7793,6 @@ def _mapear_caballos_api(runners):
         caballos.append(cab)
         print(f"[CABALLO_API] #{num} {nombre}: retirado={retirado} (fuente: API free)")
     return caballos
-
-
-def _mapear_hipodromos_api(data):
-    """
-    Convierte la respuesta de /v1/racecards/free al formato de HIPODROMOS.
-    Agrupa las carreras por hipódromo (course).
-    """
-    _TIPOS_POR_CARRERA = [
-        ["Ganador", "Place", "Show"],
-        ["Ganador", "Place", "Show", "Exacta", "Trifecta", "Superfecta"],
-        ["Ganador", "Place", "Show", "Daily Double"],
-        ["Ganador", "Place", "Show", "Pick 3"],
-        ["Ganador", "Place", "Show", "Pick 4"],
-        ["Ganador", "Place", "Show", "Pick 5"],
-        ["Ganador", "Place", "Show", "Pick 6"],
-        ["Ganador", "Place", "Show", "Daily Double", "Pick 3", "Pick 4"],
-    ]
-
-    # La API free devuelve {"racecards": [...], "total": N}
-    if isinstance(data, dict):
-        races = data.get("racecards") or data.get("races") or []
-    else:
-        races = data if isinstance(data, list) else []
-    if not races:
-        return None
-
-    # Agrupar por hipódromo
-    grupos = {}
-    for race in races:
-        curso  = race.get("course") or race.get("course_name") or "Desconocido"
-        region = race.get("region") or race.get("country") or ""
-        key    = curso
-        if key not in grupos:
-            grupos[key] = {"nombre": curso, "ciudad": f"{curso}, {region}".strip(", "), "carreras_raw": []}
-        grupos[key]["carreras_raw"].append(race)
-
-    if not grupos:
-        return None
-
-    hipodromos = []
-    hip_id     = 1
-    carrera_id = 10000
-
-    for hip_key, hip_data in grupos.items():
-        carreras = []
-        for idx, race in enumerate(hip_data["carreras_raw"]):
-            # Parsear hora de la carrera
-            off_raw = race.get("off_time") or race.get("off_dt") or race.get("date")
-            try:
-                if off_raw and "T" in str(off_raw):
-                    cierre = datetime.fromisoformat(str(off_raw).replace("Z", ""))
-                elif off_raw:
-                    parts = str(off_raw).split(":")
-                    ahora = datetime.now()
-                    cierre = ahora.replace(hour=int(parts[0]), minute=int(parts[1]), second=0, microsecond=0)
-                else:
-                    cierre = datetime.now() + timedelta(minutes=30 + idx * 30)
-            except Exception:
-                cierre = datetime.now() + timedelta(minutes=30 + idx * 30)
-
-            apertura = cierre - timedelta(minutes=5)
-            runners  = race.get("runners", [])
-            dist_raw = race.get("distance_f") or race.get("distance") or race.get("dist")
-            nombre_c = race.get("race_name") or race.get("name") or f"Carrera {idx+1}"
-
-            carrera_id += 1
-            _tc_api = race.get("course_id") or race.get("track_code") or ""
-            carreras.append({
-                "id":               carrera_id,
-                "numero":           idx + 1,
-                "nombre":           nombre_c,
-                "distancia":        _distancia_str(dist_raw),
-                "cierre":           cierre,
-                "apertura":         apertura,
-                "hora":             _hora_12(cierre),
-                "caballos":         _mapear_caballos_api(runners),
-                "track_codigo":     _tc_api,
-                # API free no informa tipos → el operador habilita todos
-                "tipos_disponibles": ["Ganador", "Place", "Show", "Exacta",
-                                      "Trifecta", "Superfecta", "Daily Double",
-                                      "Pick 3", "Pick 4", "Pick 5", "Pick 6"],
-                "_cierre_original": cierre,
-            })
-
-        hipodromos.append({
-            "id":       hip_id,
-            "nombre":   hip_data["nombre"],
-            "ciudad":   hip_data["ciudad"],
-            "carreras": carreras,
-        })
-        hip_id += 1
-
-    return hipodromos if hipodromos else None
-
-
-def _cargar_desde_api():
-    """
-    Intenta cargar hipódromos desde The Racing API.
-    Devuelve (hipodromos, estado) donde estado es 'green'|'yellow'|'red'.
-    """
-    if not _REQUESTS_OK:
-        return None, "red"
-    try:
-        resp = _requests.get(
-            f"{_API_BASE}/racecards/free",
-            auth=(_API_USER, _API_PASS),
-            timeout=_API_TIMEOUT,
-        )
-        if resp.status_code == 200:
-            data  = resp.json()
-            hips  = _mapear_hipodromos_api(data)
-            if hips and len(hips) > 0:
-                # Verificar si todos tienen caballos
-                total_c = sum(len(h["carreras"]) for h in hips)
-                con_cab = sum(
-                    1 for h in hips for c in h["carreras"] if c["caballos"]
-                )
-                estado = "green" if con_cab == total_c else "yellow"
-                return hips, estado
-            return None, "yellow"
-        return None, "red"
-    except Exception:
-        return None, "red"
 
 
 HIPODROMOS          = []   # se llena SOLO desde TVG (sin datos demo)
@@ -9821,11 +9409,6 @@ RUTEO_NOTIFICACIONES = {
     # reusaba "cliente_transferido", que va al encargado — y como se manda sin
     # cliente, no le llegaba a nadie.
     "vendedor_reasignado": ("acciones",),
-    # Un ascenso es un cambio de la ESTRUCTURA del equipo, no la operacion de un
-    # cliente: va al grupo del EQUIPO. Estaba fuera de esta tabla, y todo lo que
-    # falta aca cae EN SILENCIO al grupo TECNICO — la misma trampa por la que ya
-    # se fueron al tecnico pago_reportado, pago_rechazado y caballo_retirado.
-    "vendedor_a_admin":    ("acciones",),
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
     # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente
@@ -11035,22 +10618,6 @@ def carreras_futuras(fecha=None):
             for pista, nums in (bloque.get("carreras") or {}).items():
                 salida.setdefault(pista, []).extend(nums or [])
     return {k: sorted(set(v)) for k, v in salida.items()}
-
-
-def horas_futuras(fecha=None):
-    """Hora de largada de cada carrera ese día: {"pista|num": "HH:MM"}."""
-    if not fecha:
-        fecha = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
-    try:
-        with open(STAKE_FUTURAS_PATH, encoding="utf-8") as f:
-            datos = json.load(f) or {}
-    except Exception:
-        return {}
-    salida = {}
-    for bloque in (datos.get(str(fecha)) or {}).values():
-        if isinstance(bloque, dict):
-            salida.update(bloque.get("horas") or {})
-    return salida
 
 
 def cartelera_publicable(ahora=None):
@@ -20349,38 +19916,6 @@ class DueñoApp:
 
 
 
-    def _config_soporte_tg(self):
-        from tkinter import Toplevel, StringVar, messagebox
-        T = self.T
-        cfg = _cargar_config()
-        win = Toplevel(self.root); win.title("Configurar soporte (Telegram)")
-        win.configure(bg=T["panel"]); win.grab_set(); win.resizable(False, False)
-        tk.Label(win, text="Bot de soporte — Telegram", bg=COLOR_AZUL, fg="white",
-                 font=self.f_subtitulo, pady=8).pack(fill="x")
-        tk.Label(win, text=("Pega el TOKEN del bot y el ID del grupo donde el equipo\n"
-                            "recibe y responde los mensajes. Se guarda solo en este equipo."),
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena, justify="left").pack(anchor="w", padx=14, pady=8)
-        v_tok = StringVar(value=cfg.get("soporte_tg_token", ""))
-        v_chat = StringVar(value=cfg.get("soporte_tg_chat_id", ""))
-        for lbl, var in [("Token del bot", v_tok), ("ID del grupo/chat", v_chat)]:
-            row = tk.Frame(win, bg=T["panel"]); row.pack(fill="x", padx=14, pady=4)
-            tk.Label(row, text=lbl, bg=T["panel"], fg=T["texto"], font=self.f_pequena,
-                     width=16, anchor="w").pack(side="left")
-            tk.Entry(row, textvariable=var, font=self.f_normal, relief="flat", width=34,
-                     bg=T["suave"], fg=T["texto"], insertbackground=T["texto"]).pack(side="left", fill="x", expand=True, ipady=4)
-
-        def _guardar():
-            c = _cargar_config()
-            c["soporte_tg_token"] = v_tok.get().strip()
-            c["soporte_tg_chat_id"] = v_chat.get().strip()
-            _guardar_config(c)
-            win.destroy()
-            self._ir_a("soporte")
-        RoundedButton(win, text="💾  Guardar", bg=COLOR_VERDE, fg="white",
-                  font=self.f_normal_bold, pady=8, cursor="hand2", command=_guardar).pack(fill="x", padx=14, pady=(10, 6))
-        RoundedButton(win, text="Cerrar", bg=T["suave"], fg=T["texto"],
-                  font=self.f_normal, pady=6, cursor="hand2", command=win.destroy).pack(fill="x", padx=14, pady=(0, 12))
-
     # ── Configuración del negocio (comisiones, límites, pools) ────────────────
     def _vista_negocio(self):
         T = self.T
@@ -20868,20 +20403,6 @@ class DueñoApp:
                   font=self.f_pequena, pady=6, cursor="hand2",
                   command=lambda: (win.destroy(), self._ir_a("negocio"))).pack(fill="x", padx=16, pady=(0, 12))
 
-    def _guardar_limite_apuesta(self):
-        from tkinter import messagebox
-        s = (self._lim_apuesta.get() or "").strip().replace(".", "").replace(",", "")
-        try:
-            val = float(s) if s else 0
-        except Exception:
-            messagebox.showerror("Límite", "El valor debe ser un número.", parent=self.root); return
-        d = loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {}
-        d["default"] = val
-        loc_set(self.cliente_id, self.local_seleccionado, "limite_apuesta", d)
-        self._notificar_accion("Límite de apuesta actualizado", formato_monto(val))
-        messagebox.showinfo("Guardado", "Límite de apuesta actualizado.", parent=self.root)
-        self._ir_a("negocio")
-
     def _aplicar_limites(self):
         d = neg_get(self.cliente_id, "limite_apuesta", {}) or {}
         for key, var in [("min", self._lim_min), ("default", self._lim_apuesta)]:
@@ -21221,24 +20742,6 @@ class DueñoApp:
             _guardar_config(cfg); self.config_app = cfg
             self._notificar_accion("Incentivo actualizado", "%s: %g" % (tipo, val))
         return None
-
-    def _guardar_comision_cajeros(self):
-        from tkinter import messagebox
-        cod = {"Def": "", "%": "pct", "x1000": "mil"}
-        nuevo = {}
-        for login, (v_tipo, v_val) in self._com_caj_vars.items():
-            tipo = cod.get(v_tipo.get(), "")
-            if not tipo:
-                continue  # usa el default
-            try:
-                valor = float((v_val.get() or "0").replace(",", "."))
-            except Exception:
-                messagebox.showerror("Comisión", f"Valor inválido para {login}.", parent=self.root); return
-            nuevo[login] = {"tipo": tipo, "valor": valor}
-        neg_set(self.cliente_id, "comision_cajeros", nuevo)
-        self._notificar_accion("Comisión por cajero actualizada", f"{len(nuevo)} cajero(s) con ajuste propio")
-        messagebox.showinfo("Guardado", "Ajustes por cajero actualizados.", parent=self.root)
-        self._ir_a("cajeros", self.local_seleccionado)
 
     # ── Monitor de exposición y topes de pool por hipódromo ───────────────────
     def _exposicion_hipodromos(self):
@@ -21949,12 +21452,6 @@ class DueñoApp:
         # widgets tras agregar/quitar los sub-items del local, y se sentía "pegado".
         self._frame_lista_locales.update_idletasks()
 
-    def _seleccionar_local(self, lid):
-        if self.local_seleccionado != lid:
-            self.local_seleccionado = lid
-            self._refrescar_sidebar_locales()
-            self._refrescar_datos(forzar=True)
-
     def _ver_codigo_local(self, lid):
         """Muestra el código de activación de UN local (distinto por local), con
         opción de copiarlo o regenerarlo. Sirve para activar dispositivos de cajero
@@ -22099,10 +21596,6 @@ class DueñoApp:
         except Exception:
             return str(len(tickets))
 
-    def _mostrar_estado(self, texto):
-        if self.lbl_estado:
-            self.lbl_estado.configure(text=texto)
-
     # ── Notificaciones (campana) ──────────────────────────────────────────────
     def _calcular_notificaciones(self):
         """Avisos anclados a datos reales: topes de pool que definió el dueño y
@@ -22224,9 +21717,6 @@ class DueñoApp:
     # _imprimir_consolidado se borro: era el boton verde de "Ver cierres" del
     # Dueño, y en el Dueño no se imprime. El cajero tiene el suyo
     # (_imprimir_consolidado_cajero), que es quien esta frente a la impresora.
-
-    def _periodo_texto(self):
-        return self._NOMBRE_PERIODO.get(getattr(self, "_periodo", "hoy"), "")
 
     def _tickets_periodo(self):
         """Tickets del cliente según el período (Hoy/Semana/Mes/Todo/Personalizado) y
@@ -25096,51 +24586,6 @@ class SuperAdminApp:
         confirmar_entrega(entrega_id, False)
         recargar()
 
-    def _declarar_pago_superadmin(self, monto_sugerido, on_done=None):
-        """El Admin DECLARA que le pagó al Superadmin su parte. Queda pendiente hasta que
-        el Superadmin la confirme (mismo mecanismo de dos pasos que el vendedor). El monto
-        viene sugerido (lo que debe), pero puede entregar de a poco."""
-        from tkinter import messagebox
-        dlg = tk.Toplevel(self.root); dlg.title("Declarar pago al Superadmin")
-        dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
-        tk.Label(dlg, text="DECLARAR PAGO AL SUPERADMIN", bg=COLOR_VERDE, fg="white",
-                 font=self.f_sub, pady=8).pack(fill="x")
-        frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=14); frm.pack()
-        vs = {}
-        _pre = ("%.2f" % monto_sugerido) if monto_sugerido and monto_sugerido > 0 else ""
-        for i, (lbl, key, dflt) in enumerate([("Monto:", "monto", _pre),
-                                              ("Medio de pago:", "medio", ""),
-                                              ("Nota (opcional):", "nota", "")]):
-            tk.Label(frm, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm, anchor="e",
-                     width=16).grid(row=i, column=0, sticky="e", pady=5, padx=(0, 8))
-            v = tk.StringVar(value=dflt); vs[key] = v
-            tk.Entry(frm, textvariable=v, font=self.f_norm, width=22, bg="#1E293B", fg="white",
-                     insertbackground="white", relief="flat").grid(row=i, column=1, sticky="w",
-                     pady=5, ipady=3)
-        lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm); lbl_e.pack()
-        def _confirmar():
-            try:
-                monto = float((vs["monto"].get() or "").replace(",", "."))
-            except ValueError:
-                lbl_e.configure(text="Monto inválido"); return
-            if monto <= 0:
-                lbl_e.configure(text="El monto debe ser mayor que cero"); return
-            if declarar_entrega(self.actor_id, monto, vs["medio"].get().strip(),
-                                vs["nota"].get().strip()):
-                dlg.destroy()
-                messagebox.showinfo("Declarado",
-                    "Pago declarado. Queda pendiente hasta que el Superadmin lo confirme.",
-                    parent=self.root)
-                if on_done:
-                    try: on_done()
-                    except Exception: pass
-            else:
-                lbl_e.configure(text="No se pudo declarar el pago")
-        RoundedButton(dlg, text="Declarar", bg=COLOR_VERDE, fg="white", font=self.f_sub, pady=8,
-                  cursor="hand2", command=_confirmar).pack(fill="x", padx=24, pady=(6, 6))
-        RoundedButton(dlg, text="Cancelar", bg="#334155", fg="white", font=self.f_norm, pady=6,
-                  cursor="hand2", command=dlg.destroy).pack(fill="x", padx=24, pady=(0, 14))
-
     # El historial de pagos de clientes y los pagos de vendedores/admins viven
     # ahora JUNTOS en un solo panel: _ventana_pagos (reemplazó a _ventana_historial_pagos
     # y a _ventana_deuda_vendedores). La plata va: el cliente le paga a su vendedor/admin,
@@ -27718,38 +27163,6 @@ def _pintar_burbujas(inner, cv, mensajes, mio, bg, estilos):
 PERIODOS_PANEL = ["hoy", "ayer", "semana", "mes", "total"]
 
 
-def rango_periodo(periodo):
-    """(desde, hasta) del período del panel, en fechas AAAA-MM-DD locales.
-
-    Misma regla que `_filtro_fecha` del escritorio, pero en fechas en vez de SQL,
-    para que el servidor del teléfono corte EXACTAMENTE por donde corta la
-    computadora. "mes" son 30 días corridos, no el mes del calendario: el día 1
-    el panel aparecía en cero aunque hubiera movimiento reciente.
-    """
-    hoy = datetime.now()
-    fin = hoy.strftime("%Y-%m-%d")
-    if periodo == "hoy":
-        return fin, fin
-    if periodo == "ayer":
-        ayer = (hoy - timedelta(days=1)).strftime("%Y-%m-%d")
-        return ayer, ayer
-    if periodo == "semana":
-        return (hoy - timedelta(days=6)).strftime("%Y-%m-%d"), fin
-    if periodo == "mes":
-        return (hoy - timedelta(days=29)).strftime("%Y-%m-%d"), fin
-    return "", ""          # total: sin recorte
-
-
-def tickets_en_periodo(cliente_id, periodo="total"):
-    """Tickets NO anulados del cliente dentro del período."""
-    desde, hasta = rango_periodo(periodo)
-    tk = [t for t in load_tickets(cliente_id) if not t.get("anulado")]
-    if not desde:
-        return tk
-    return [t for t in tk if desde <= str(t.get("fecha", ""))[:10] <= hasta]
-
-
-
 # ── TOKEN DE CONEXIÓN: ALEATORIO Y DE UN SOLO USO ───────────────────────────
 # Antes la marca era el propio identificador: "alert1", "alert2", "vend3"… O sea
 # CORRELATIVA Y ADIVINABLE. El agujero era real: si alguien le escribía
@@ -27948,20 +27361,6 @@ def limpiar_respaldos_viejos(dias=None):
     except FileNotFoundError:
         pass
     return n
-
-
-def listar_respaldos():
-    """Los respaldos que hay, del más nuevo al más viejo: (fecha, ruta, MB)."""
-    salida = []
-    try:
-        for nombre in sorted(os.listdir(RESPALDO_DIR), reverse=True):
-            if nombre.startswith("stabletrack_") and nombre.endswith(".db.gz"):
-                ruta = os.path.join(RESPALDO_DIR, nombre)
-                salida.append((nombre[len("stabletrack_"):-len(".db.gz")], ruta,
-                               os.path.getsize(ruta) / 1024 / 1024))
-    except FileNotFoundError:
-        pass
-    return salida
 
 
 def _iniciar_respaldo_automatico():
@@ -28610,30 +28009,6 @@ def lineas_resumen(filas):
     if pend:
         abajo = pend + abajo
     return ["      ".join(arriba), "      ".join(abajo)]
-
-
-def _recortar_a_ancho(texto, fuente, ancho_px):
-    """Acorta hasta que QUEPA en `ancho_px`, midiendo el texto de verdad.
-
-    `_acortar` corta por número de letras, y eso no sirve cuando el ancho está en
-    píxeles: "HABILITADO" y "$1.234.567" ocupan distinto aunque tengan las mismas
-    letras. Sin medir, el texto quedaba tajado a la mitad por el marco de ancho
-    fijo ("HABILITADC") en vez de acortado con puntos suspensivos.
-    """
-    t = str(texto or "")
-    if not t or ancho_px <= 0:
-        return t
-    try:
-        f = tkfont.Font(font=fuente)
-        if f.measure(t) <= ancho_px:
-            return t
-        puntos = f.measure("…")
-        corte = t
-        while corte and f.measure(corte) + puntos > ancho_px:
-            corte = corte[:-1]
-        return corte.rstrip() + "…" if corte else "…"
-    except Exception:
-        return t
 
 
 def _configurar_scrollbars(root, canal="#1E293B", thumb="#64748B",
