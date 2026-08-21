@@ -5715,14 +5715,28 @@ def deuda_de_local(cliente_id, local_id) -> float:
 
 
 def _pagos_sin_local(cliente_id) -> float:
-    """Pagos viejos que no se pudieron atribuir a un local. Con los datos del
-    20 ago 2026 esto es SIEMPRE cero: ningun cliente con pagos tenia mas de un
-    local. Se contempla igual para no perder plata de vista si algun dia lo hay."""
+    """Pagos que no caen en ningun local VIVO de este cliente.
+
+    Son dos casos y los dos son plata de verdad:
+      · `local_id` en NULL — pagos viejos, de antes de que los pagos llevaran
+        local.
+      · `local_id` que apunta a un local QUE YA NO EXISTE — el local se borro, o
+        el pago se registro con un id equivocado.
+
+    El segundo caso faltaba, y hacia DESAPARECER el pago. La deuda del cliente es
+    la suma de las deudas de sus locales menos esto; un pago atribuido a un local
+    inexistente no entra en la deuda de ningun local NI entraba aca, asi que el
+    cliente pagaba y su deuda no bajaba ni un peso. Se encontro el 21 ago 2026 al
+    crearle un segundo local a Grupo Majestic: hasta ese dia todos tenian uno
+    solo y el agujero no se podia ver.
+    """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        v = conn.execute("SELECT COALESCE(SUM(monto),0) FROM pagos "
-                         "WHERE cliente_id=? AND local_id IS NULL",
-                         (cliente_id,)).fetchone()[0] or 0
+        v = conn.execute(
+            "SELECT COALESCE(SUM(monto),0) FROM pagos "
+            "WHERE cliente_id=? AND (local_id IS NULL OR local_id NOT IN "
+            "  (SELECT id FROM locales WHERE cliente_id=?))",
+            (cliente_id, cliente_id)).fetchone()[0] or 0
         conn.close()
         return float(v)
     except Exception:
@@ -9541,6 +9555,11 @@ RUTEO_NOTIFICACIONES = {
     # reusaba "cliente_transferido", que va al encargado — y como se manda sin
     # cliente, no le llegaba a nadie.
     "vendedor_reasignado": ("acciones",),
+    # Un ascenso es un cambio de la ESTRUCTURA del equipo, no la operacion de un
+    # cliente: va al grupo del EQUIPO. Estaba fuera de esta tabla, y todo lo que
+    # falta aca cae EN SILENCIO al grupo TECNICO — la misma trampa por la que ya
+    # se fueron al tecnico pago_reportado, pago_rechazado y caballo_retirado.
+    "vendedor_a_admin":    ("acciones",),
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
     # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente

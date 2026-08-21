@@ -439,6 +439,22 @@ def auditoria():
             _por[_clave].append(_cod)
         _c2.close()
         _rep = {("%s (%s)" % k): v for k, v in _por.items() if k[0] and len(v) > 1}
+        # NINGUN AVISO SE VA AL GRUPO EQUIVOCADO.
+        #
+        # Un evento que no este en RUTEO_NOTIFICACIONES cae EN SILENCIO al grupo
+        # TECNICO. Ya paso cuatro veces: pago_reportado, pago_rechazado,
+        # caballo_retirado y vendedor_a_admin. Son datos de UN cliente en un canal
+        # donde no corresponden, y encima tapan los avisos que si requieren accion
+        # del equipo. Que lo cace la maquina y no la memoria de nadie.
+        import re as _re
+        _src = (io.open("StableTrackPro.py", encoding="utf-8").read()
+                + io.open("mobile/server.py", encoding="utf-8").read())
+        _emitidos = set(_re.findall(
+            r"notificar_evento(?:_async)?\(\s*[\"']([a-z_]+)[\"']", _src))
+        _sin_ruteo = sorted(e for e in _emitidos if e not in core.RUTEO_NOTIFICACIONES)
+        _ok(not _sin_ruteo, "todos los avisos saben a que grupo van",
+            "caerian al grupo TECNICO: %s" % _sin_ruteo)
+
         _ok(not _rep, "ninguna pista esta cargada dos veces",
             "repetidas: %s" % dict(list(_rep.items())[:5]))
 
