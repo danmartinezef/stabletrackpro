@@ -22383,6 +22383,8 @@ class DueñoApp:
 
     # ── Cerrar carrera MANUAL (rediseñada según la foto de Danny) ─────────────
     def _ventana_cerrar_carrera(self):
+        NL_DOBLE = chr(10) * 2
+        NL = chr(10)
         """Cierra una carrera (o un hipódromo entero) manualmente aunque la fuente aún
         no la haya cerrado. Requiere contraseña. Lo respetan también los cajeros."""
         from tkinter import messagebox
@@ -22440,7 +22442,23 @@ class DueñoApp:
                 self._cc_ph = True; ent.configure(fg=T["texto_sec"]); self._cc_buscar.set(_PH)
         ent.bind("<FocusIn>", _clr_ph)
         ent.bind("<FocusOut>", _set_ph)
-        self._cc_buscar.trace_add("write", lambda *a: _pintar())
+        # SE ESPERA A QUE TERMINES DE ESCRIBIR.
+        #
+        # Antes repintaba con CADA tecla, y repintar es destruir y volver a crear
+        # la tarjeta de cada hipodromo con todas sus carreras y sus botones.
+        # Escribir "woodbine" son ocho repintados completos, de los cuales siete
+        # no le sirven a nadie. Danny (21 ago 2026): "el buscador de hipodromos
+        # para cerrar en la version de escritorio funciona excesivamente lento".
+        #
+        # 300 ms: por debajo de eso vuelve a repintar entre letra y letra al
+        # escribir normal, y por encima se siente que el buscador va atrasado.
+        def _buscar_cambio(*_a):
+            _j = getattr(self, "_cc_busq_job", None)
+            if _j:
+                try: win.after_cancel(_j)
+                except Exception: pass
+            self._cc_busq_job = win.after(300, _pintar)
+        self._cc_buscar.trace_add("write", _buscar_cambio)
 
         def _q():
             return "" if getattr(self, "_cc_ph", False) else self._cc_buscar.get().strip().lower()
@@ -22495,6 +22513,38 @@ class DueñoApp:
             except Exception: pass
             _pintar()
 
+        def _suspender_hipodromo(h):
+            """Suspender TODAS las carreras abiertas de una pista, de una vez.
+
+            Danny (21 ago 2026): "existe un boton que dice cerrar todas para un
+            hipodromo pero no existe el que diga suspender todas". Hace falta
+            justo cuando mas apura: si a una pista le cancelan la jornada entera,
+            suspenderla carrera por carrera son diez confirmaciones y diez veces
+            la clave.
+            """
+            donde = _donde()
+            abiertas = [c for c in h.get("carreras", []) if estado_carrera(c) == "open"]
+            if not abiertas:
+                return
+            _nom = h.get("nombre", "")
+            if not self._pedir_clave_dueno(win, "SUSPENDER TODO " + _nom):
+                return
+            if not messagebox.askyesno(
+                    "Suspender hipodromo completo",
+                    "Marcar SUSPENDIDAS las %d carreras abiertas de %s?%s"
+                    "Se DEVUELVE el dinero (reembolso) de sus tickets en: %s.%s"
+                    "Usalo cuando se cancela la jornada entera."
+                    % (len(abiertas), _nom, NL_DOBLE, donde, NL),
+                    parent=win):
+                return
+            for c in abiertas:
+                _suspender_carrera_manual_local(c, _nom, self._cc_local, h.get("codigo"))
+            self._log_accion_dueno("SUSPENSION HIPODROMO",
+                                   {"codigo": "%s [%s]" % (_nom, donde), "id": ""}, 0)
+            try: self._refrescar_datos(forzar=True)
+            except Exception: pass
+            _pintar()
+
         def _suspender(car, hip_nombre):
             donde = _donde()
             if not self._pedir_clave_dueno(win, f"SUSPENDER la carrera #{car.get('numero','?')}"):
@@ -22505,7 +22555,10 @@ class DueñoApp:
                     "Deja de aceptar apuestas ahí. Úsalo cuando la carrera se "
                     "cancela/abandona.", parent=win):
                 return
-            _suspender_carrera_manual_local(car, hip_nombre, self._cc_local)
+            # CON EL CODIGO: la marca por codigo se compara exacta y no depende
+            # de que los nombres casen entre fuentes.
+            _suspender_carrera_manual_local(car, hip_nombre, self._cc_local,
+                                            car.get("track_codigo"))
             self._log_accion_dueno("SUSPENSION CARRERA",
                                    {"codigo": f"{hip_nombre} #{car.get('numero','?')} [{donde}]", "id": ""}, 0)
             try: self._refrescar_datos(forzar=True)
@@ -22528,6 +22581,11 @@ class DueñoApp:
                      font=self.f_subtitulo, anchor="w").pack(side="left")
             _btn_rojo(head, "Cerrar todo",
                       lambda hh=h: _cerrar_hipodromo(hh)).pack(side="right")
+            RoundedButton(head, text="Suspender todo", bg=COLOR_AMBAR, fg="white",
+                          font=self.f_pequena, padx=14, pady=5, cursor="hand2",
+                          app_bg=T["panel"],
+                          command=lambda hh=h: _suspender_hipodromo(hh)
+                          ).pack(side="right", padx=(0, 8))
             tk.Frame(card.inner, bg=T["app"], height=8).pack(fill="x")
             for c in sorted(abiertas, key=lambda x: x.get("numero", 0)):
                 fila = tk.Frame(card.inner, bg=T["suave"]); fila.pack(fill="x", pady=4, ipady=6)
