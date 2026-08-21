@@ -8704,13 +8704,28 @@ def _cargar_desde_tvg():
     db_ids_nombre: dict[tuple, int] = {}
     try:
         _c = sqlite3.connect(DB_PATH, timeout=15)
+        # LA FECHA ES LA DE COLOMBIA, NO date('now').
+        #
+        # date('now') de SQLite es UTC. Desde las 7 de la noche de Colombia, UTC
+        # ya esta en el dia siguiente, asi que esta consulta devolvia CERO
+        # carreras toda la noche — y ahi es cuando mas se vende. Sin filas, ningun
+        # ticket emitido en esa franja quedaba enlazado con su carrera
+        # (db_carrera_id en blanco), y un ticket sin enlace no encuentra su
+        # resultado nunca: queda abierto para siempre aunque la carrera se haya
+        # resuelto. Es lo mismo que paso con Horseshoe Indianapolis, por otra via.
         for row in _c.execute(
             """SELECT h.codigo, h.nombre, c.numero, c.id
                  FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo
-                WHERE c.fecha = date('now')"""):
+                WHERE c.fecha = ?""", (ahora_colombia().strftime("%Y-%m-%d"),)):
             db_ids[(row[0], int(row[2]))] = row[3]
-            _nn = _norm_pista(row[1] or "")
-            if _nn:
+            # Se indexa el nombre TAL CUAL y ADEMAS sin su prefijo de pais: en
+            # la base dice "AU2 - Mildura" y TVG manda "Mildura". Sin la segunda
+            # forma, el enlace por nombre no rescata ninguna pista
+            # internacional, que es justo donde mas cambian los codigos.
+            for _crudo in {row[1] or "", _sin_prefijo_pais(row[1] or "")}:
+                _nn = _norm_pista(_crudo)
+                if not _nn:
+                    continue
                 db_ids_nombre[(_nn, int(row[2]))] = row[3]
                 for _ali in _ALIAS_PISTA.get(_nn, ()):
                     db_ids_nombre[(_ali, int(row[2]))] = row[3]
@@ -9986,6 +10001,29 @@ _ALIAS_PISTA = {
     "indianagrand": ("horseshoeindianapolis", "horseshoeindy"),
     "horseshoeindianapolis": ("indianagrand",),
 }
+
+
+def _sin_prefijo_pais(nombre: str) -> str:
+    """Le quita el prefijo de pais al nombre de una pista: "AU2 - Mildura" -> "Mildura".
+
+    En la base las pistas internacionales se guardan con un prefijo corto
+    delante ("NZH - Oamaru", "CL - Hipodromo Chile", "GB - York"); TVG las manda
+    sin el. Sin quitarlo, el enlace por nombre —el que salva a un ticket cuando
+    el codigo no casa— NO SIRVE PARA NINGUNA PISTA INTERNACIONAL: "au2mildura"
+    nunca va a ser igual a "mildura". Se probo con 7 nombres reales y 5 no
+    enlazaban.
+
+    Solo se corta si lo de la izquierda es corto y no tiene espacios, para no
+    partir nombres que llevan un guion de verdad en el medio.
+    """
+    n = str(nombre or "").strip()
+    if " - " not in n:
+        return n
+    izq, der = n.split(" - ", 1)
+    izq = izq.strip()
+    if izq and len(izq) <= 4 and " " not in izq and der.strip():
+        return der.strip()
+    return n
 
 
 def _norm_pista(nombre: str) -> str:
