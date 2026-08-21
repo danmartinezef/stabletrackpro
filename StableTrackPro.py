@@ -2318,6 +2318,24 @@ def _pais_hipodromo(nombre, pais_db=None):
     """Devuelve el país agrupado: 'Estados Unidos', 'Canadá' o 'Resto del mundo'.
     Los que no son de EE.UU./Canadá (prefijo internacional en el nombre, p. ej.
     'GB - Newmarket', 'AU - Doomben') van a 'Resto del mundo', como en Stake."""
+    # MANDA LA COLUMNA `pais`, que es donde vive el dato desde la v6 del esquema.
+    # Danny (21 ago 2026): "los prefijos ... deberian funcionar de manera INTERNA
+    # para que el programa sepa cuales son las internacionales, cuales de usa y
+    # cuales de canada".
+    #
+    # Antes esto leia el prefijo del NOMBRE ("GB - Newmarket"). Al sacar los
+    # prefijos del nombre, esa lectura se queda sin señal y TODAS las de afuera
+    # caerian en "Estados Unidos" — o sea, el dueño aceptando apuestas de pistas
+    # que no quiere. Por eso el pais se pregunta primero y el nombre queda solo
+    # como respaldo para las filas viejas que todavia no tengan el dato.
+    _p = str(pais_db or "").strip().upper()
+    if _p and _p not in ("SIN PAÍS", "SIN PAIS"):
+        if _p in ("USA", "US"):
+            return "Estados Unidos"
+        if _p == "CA":
+            return "Canadá"
+        return "Resto del mundo"
+
     n = (nombre or "").strip()
     mtch = re.match(r"^([A-Z]{2,4})\d*\s*-\s", n)
     # CUALQUIER prefijo de pais cuenta, no solo los de una lista escrita a mano.
@@ -23023,8 +23041,35 @@ class DueñoApp:
                 if not items:
                     continue
                 total_vis += len(items)
-                tk.Label(lista, text=f"{pais}   ({len(items)})", bg=COLOR_AZUL, fg="white",
-                         font=self.f_normal_bold, anchor="w", padx=10, pady=4).pack(fill="x", pady=(10, 4))
+                # CABECERA DEL PAIS, CON SU PROPIO ACTIVAR/APAGAR.
+                # Danny: "escoger todos ignora el filtro de pais". El boton
+                # general prende TODA la lista; con 286 pistas, dejar solo las de
+                # Estados Unidos significaba apagar 157 a mano una por una. Ahora
+                # cada pais se prende o se apaga entero desde su propia linea, y
+                # se respeta ademas lo que el buscador tenga puesto: se toca lo
+                # que se esta VIENDO, ni una mas.
+                _cab = tk.Frame(lista, bg=COLOR_AZUL)
+                _cab.pack(fill="x", pady=(10, 4))
+                tk.Label(_cab, text=f"{pais}   ({len(items)})", bg=COLOR_AZUL, fg="white",
+                         font=self.f_normal_bold, anchor="w", padx=10, pady=4).pack(side="left")
+
+                def _todos_del_pais(estado, _items=items):
+                    for _c, _n in _items:
+                        _v = self._hip_vars.get(_c)
+                        if _v is not None:
+                            _v.set(estado)
+                    _pintar()
+
+                RoundedButton(_cab, text="Apagar todos", bg=T["suave"], fg=T["texto"],
+                              app_bg=COLOR_AZUL, font=self.f_mini, padx=10, pady=2,
+                              cursor="hand2",
+                              command=lambda i=items: _todos_del_pais("ninguno", i)
+                              ).pack(side="right", padx=(4, 8))
+                RoundedButton(_cab, text="Activar todos", bg=COLOR_VERDE, fg="white",
+                              app_bg=COLOR_AZUL, font=self.f_mini, padx=10, pady=2,
+                              cursor="hand2",
+                              command=lambda i=items: _todos_del_pais("todos", i)
+                              ).pack(side="right")
                 grid = tk.Frame(lista, bg=T["app"]); grid.pack(fill="x")
                 for c in range(NCOL):
                     grid.columnconfigure(c, weight=1, uniform="hip")
