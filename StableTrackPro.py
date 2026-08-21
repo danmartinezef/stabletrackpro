@@ -5616,8 +5616,14 @@ def pct_de_local(cliente_id, local_id, pct_cliente=None) -> float:
     return float(pct_cliente or 0)
 
 
-def comision_generada(cliente_id, pct_cliente=None) -> float:
+def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None) -> float:
     """Lo que este cliente DEBE por todo lo que ha apostado.
+
+    `desde`/`hasta` (YYYY-MM-DD HH:MM:SS) acotan a un periodo. Se agregaron aca y
+    no en una funcion aparte a proposito: cuando escribi el calculo de la semana
+    por mi cuenta, el centinela del verificador lo caz\u00f3 al instante — "1 sitio
+    hace la cuenta por su lado". Tenia razon: dos formulas para la misma comision
+    es exactamente como empiezan las cifras que no cuadran entre pantallas.
 
     PUNTO ÚNICO del cálculo. Antes cada pantalla lo hacía por su cuenta
     (`calcular_deuda_cliente` por un lado, `desglose_cliente` por otro), y en
@@ -5642,10 +5648,17 @@ def comision_generada(cliente_id, pct_cliente=None) -> float:
         except Exception:
             por_local = {}
         total = 0.0
-        for r in conn.execute(
-                "SELECT local_id, COALESCE(SUM(monto),0) AS m FROM tickets "
-                "WHERE cliente_id=? GROUP BY local_id",   # anulados SÍ pagan comisión
-                (cliente_id,)):
+        _sql = ("SELECT local_id, COALESCE(SUM(monto),0) AS m FROM tickets "
+                "WHERE cliente_id=?")            # anulados SÍ pagan comisión
+        _args = [cliente_id]
+        if desde:
+            _sql += " AND fecha >= ?"
+            _args.append(desde)
+        if hasta:
+            _sql += " AND fecha <= ?"
+            _args.append(hasta)
+        _sql += " GROUP BY local_id"
+        for r in conn.execute(_sql, tuple(_args)):
             total += float(r["m"] or 0) * por_local.get(r["local_id"], pct_cliente) / 100.0
         conn.close()
         return round(total, 2)
@@ -6363,6 +6376,45 @@ class PermisoDenegado(Exception):
 # 500 usos es mucho riesgo a cambio de nada que el usuario vea: los textos que SI
 # se leen en pantalla ya dicen "Admin".
 # ═══════════════════════════════════════════════════════════════════════════
+
+
+def semana_actual():
+    """(lunes 00:00, domingo 23:59:59) de la semana en curso, hora de COLOMBIA.
+
+    Danny (21 ago 2026): "comenzando el lunes a las 00:00 am hasta el domingo a
+    las 11:59 pm de cada semana". La semana arranca el LUNES, no el domingo como
+    hacen algunos calendarios: si se tomara el domingo, el lunes por la mañana el
+    numero ya vendria arrastrando el fin de semana anterior.
+    """
+    ahora = ahora_colombia()
+    lunes = (ahora - timedelta(days=ahora.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    domingo = lunes + timedelta(days=6, hours=23, minutes=59, seconds=59)
+    return lunes, domingo
+
+
+def ganancia_semana(rol="superadmin", actor_id=None):
+    """Lo que se lleva ganado ESTA SEMANA quien mira, por su cartera.
+
+    NO ES LA DEUDA, y esa es toda la gracia. Danny (21 ago 2026): "el cuanto vas
+    ganando es diferente a la deuda porque aunque reporten un pago, el cuanto vas
+    ganando no baja porque representa solo la semana actual".
+
+    O sea: cuenta lo que GENERARON sus clientes de lunes a domingo, y no le resta
+    los pagos. Un cliente puede ponerse al dia el miercoles y el numero de la
+    semana sigue igual — porque mide cuanto se produjo, no cuanto falta por
+    cobrar. Son dos preguntas distintas y antes solo se contestaba una.
+
+    Usa `comision_generada` acotada a la semana: la MISMA formula que el resto del
+    programa, no una copia.
+    """
+    desde, hasta = semana_actual()
+    d0 = desde.strftime("%Y-%m-%d %H:%M:%S")
+    h0 = hasta.strftime("%Y-%m-%d %H:%M:%S")
+    total = 0.0
+    for c in clientes_visibles(rol, actor_id):
+        total += comision_generada(c["id"], c.get("porcentaje"), desde=d0, hasta=h0)
+    return round(total, 2)
 
 
 def _exigir_superadmin(rol):
@@ -24268,11 +24320,25 @@ class SuperAdminApp:
         _sub_liq = (f"⏳ {_pend_conf} pago(s) por confirmar" if _pend_conf
                     else "confirmar · ver pagos")
         deuda_total = deuda_admin + deuda_superadmin
+        # CUANTO VA GANANDO ESTA SEMANA. Danny (21 ago 2026): es OTRA pregunta que
+        # la deuda — "aunque reporten un pago, el cuanto vas ganando no baja porque
+        # representa solo la semana actual". Lunes 00:00 a domingo 23:59, y va
+        # ANTES de la deuda porque es lo primero que uno quiere ver al abrir.
+        try:
+            _gano = ganancia_semana("admin" if self.es_admin else "superadmin",
+                                    self.actor_id if self.es_admin else None)
+            _l, _d = semana_actual()
+            _sub_gano = "lunes %s a domingo %s" % (_l.strftime("%d/%m"),
+                                                   _d.strftime("%d/%m"))
+        except Exception:
+            _gano, _sub_gano = 0.0, "esta semana"
         cards = [
             ("👥", "CLIENTES", str(n_cli), "%d activos" % n_act, "#3B82F6", None),
             ("🎫", "TICKETS", str(n_tk), "período de facturación", "#8B5CF6", None),
             ("💵", "APOSTADO", formato_monto(apostado),
              "período de facturación", "#F59E0B", None),
+            ("💚", "VAS GANANDO", formato_monto(_gano), _sub_gano,
+             "#10B981", None),
             ("⚠", "DEUDA", formato_monto(deuda_total),
              "falta cobrar · ver pagos",
              ("#EF4444" if deuda_total > 0 else "#10B981"), self._ventana_pagos),
@@ -27496,7 +27562,40 @@ def generar_pdf_cierre(tickets, dia, ruta=None, titulo="CIERRE DE CAJA", resumen
 
 
 
-def historial_global_cobros(rol="superadmin", actor_id=None):
+PERIODOS_HISTORIAL = [
+    ("hoy",    "Hoy"),
+    ("ayer",   "Ayer"),
+    ("semana", "Esta semana"),
+    ("mes",    "Este mes"),
+    ("anio",   "Este año"),
+    ("todo",   "Todo"),
+]
+
+
+def rango_de_periodo(periodo):
+    """(desde, hasta) en YYYY-MM-DD para uno de los periodos. ("", "") = todo.
+
+    Las semanas empiezan el LUNES, igual que la ganancia semanal: si aca
+    empezaran el domingo, el mismo dia daria dos cifras distintas segun la
+    pantalla, que es justo lo que no puede pasar con dinero.
+    """
+    hoy = ahora_colombia().date()
+    if periodo == "hoy":
+        return hoy.isoformat(), hoy.isoformat()
+    if periodo == "ayer":
+        ayer = hoy - timedelta(days=1)
+        return ayer.isoformat(), ayer.isoformat()
+    if periodo == "semana":
+        lunes = hoy - timedelta(days=hoy.weekday())
+        return lunes.isoformat(), (lunes + timedelta(days=6)).isoformat()
+    if periodo == "mes":
+        return hoy.replace(day=1).isoformat(), hoy.isoformat()
+    if periodo == "anio":
+        return hoy.replace(month=1, day=1).isoformat(), hoy.isoformat()
+    return "", ""
+
+
+def historial_global_cobros(rol="superadmin", actor_id=None, periodo="todo"):
     """Cuánto ha PAGADO cada cliente en total. Para control, no para contabilidad.
 
     Danny lo pidió así: NO va pago por pago, sino el acumulado de cada cliente con
@@ -27512,9 +27611,21 @@ def historial_global_cobros(rol="superadmin", actor_id=None):
       · por_cobrar   → lo generado que todavía nadie pagó.
     """
     filas = []
+    # EL PERIODO SE APLICA A LOS PAGOS. Danny (21 ago 2026): "ese historial global
+    # si debe poder filtrarse por los filtros de tiempo hoy, ayer, esta semana,
+    # este mes, este año, todo y el pdf que puedes descargar tiene que ser de
+    # acuerdo a lo marcado con esos filtros".
+    _d0, _h0 = rango_de_periodo(periodo)
+
+    def _en_periodo(pg):
+        if not _d0:
+            return True
+        f = (pg.get("fecha_pago") or "")[:10]
+        return bool(f) and _d0 <= f <= _h0
+
     for c in clientes_visibles(rol, actor_id):
         cid = c["id"]
-        pagos = listar_pagos(cid)
+        pagos = [p for p in listar_pagos(cid) if _en_periodo(p)]
         fechas = sorted(p.get("fecha_pago") or "" for p in pagos if p.get("fecha_pago"))
         # Los porcentajes con los que se calculó ese dinero. Danny los pidió en el
         # historial: sin ellos una cifra no se puede auditar, porque no se sabe con
@@ -27558,6 +27669,12 @@ def historial_global_cobros(rol="superadmin", actor_id=None):
         "por_cobrar": round(sum(f["debe"] for f in filas), 2),
         "saldo_favor": round(sum(f["saldo_favor"] for f in filas), 2),
         "mi_parte": round(mi_parte, 2),
+        # QUE PERIODO se esta mirando. Va en los datos y no solo en la pantalla
+        # para que el PDF diga lo mismo: un papel que no dice de que fechas es no
+        # sirve para nada dentro de una semana.
+        "periodo": periodo,
+        "periodo_txt": dict(PERIODOS_HISTORIAL).get(periodo, "Todo"),
+        "desde": _d0, "hasta": _h0,
     }
 
 
@@ -27579,6 +27696,12 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
     # de todo lo generado que tambien se refiere a un reparto que NO EXISTE ya".
     # Lo que un cliente genera es entero de quien lo lleva, asi que esa cifra no
     # significaba nada y encima confundia con "total cobrado".
+    if datos.get("periodo_txt"):
+        _rango = ("%s a %s" % (datos.get("desde"), datos.get("hasta"))
+                  if datos.get("desde") else "todo el historico")
+        p.row("Periodo: %s  (%s)" % (datos["periodo_txt"], _rango),
+              size=10, bold=True, rgb=AZL)
+        p.gap(4)
     for etiqueta, valor, color in (
             ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), VRD),
             ("Todavia por cobrar",           formato_monto(datos["por_cobrar"]), NEG),

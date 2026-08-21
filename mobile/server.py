@@ -1729,13 +1729,23 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
     n_pend = len(core.listar_solicitudes("pendiente"))
     deuda_directos = core.deuda_clientes_superadmin()
     deuda_admins = core.deuda_clientes_admin()
+    # CUANTO VA GANANDO ESTA SEMANA. Danny (21 ago 2026): es OTRA pregunta que la
+    # deuda — "aunque reporten un pago, el cuanto vas ganando no baja porque
+    # representa solo la semana actual". Lunes 00:00 a domingo 23:59.
+    _gano = core.ganancia_semana("superadmin")
+    _l, _d = core.semana_actual()
+    #
+    # SIN "por cobrar a los admins": el reparto interno salio del programa, asi
+    # que el Superadmin NO le cobra nada a un Admin. Danny: "lo de reportar pago
+    # y confirmar pago es solo entre admin/superadmin y cliente".
     return {
         "clientes": n_cli, "clientes_activos": n_act, "tickets": int(total_tk),
         "apostado_fmt": _fmt(total_ap),
+        "gano_semana": _gano, "gano_semana_fmt": _fmt(_gano),
+        "semana_desde": _l.strftime("%d/%m"), "semana_hasta": _d.strftime("%d/%m"),
         "deuda_directos": deuda_directos, "deuda_directos_fmt": _fmt(deuda_directos),
         "deuda_admins": deuda_admins, "deuda_admins_fmt": _fmt(deuda_admins),
         "deuda_total": deuda_total, "deuda_total_fmt": _fmt(deuda_total),
-        "deuda_vendedores": deuda_vendedores, "deuda_vendedores_fmt": _fmt(deuda_vendedores),
         "notificaciones_pendientes": n_pend,
     }
 
@@ -2805,10 +2815,16 @@ def admin_resumen(u: dict = Depends(solo_admin)):
         ap_c = sum(t.get("monto", 0) for t in tk)
         apostado += ap_c
     cta = core.cuenta_de("admin", aid)
+    # Lo mismo que ve el Superadmin, pero de SU cartera: lo que va ganando esta
+    # semana, que no es la deuda y no baja porque le paguen.
+    _gano = core.ganancia_semana("admin", aid)
+    _l, _d = core.semana_actual()
     return {
         "n_clientes": len(clientes),
         "n_tickets": n_tk,
         "apostado": apostado, "apostado_fmt": _fmt(apostado),
+        "gano_semana": _gano, "gano_semana_fmt": _fmt(_gano),
+        "semana_desde": _l.strftime("%d/%m"), "semana_hasta": _d.strftime("%d/%m"),
         "deuda_cartera": deuda,
         "deuda_cartera_fmt": _fmt(deuda),
         # Un Admin ve SOLO lo suyo. Antes se le mandaban tambien la deuda de los
@@ -3302,17 +3318,17 @@ def admin_cierre_pdf(cid: int, dia: str = "", u: dict = Depends(solo_admin)):
 # Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó, más un
 # total global. Es control: NO va pago por pago —para eso está /api/*/pagos—.
 
-def _historial_de(rol: str, actor_id=None) -> tuple:
+def _historial_de(rol: str, actor_id=None, periodo: str = "todo") -> tuple:
     """El historial acotado al que mira, y con qué nombre firmarlo.
 
     El rol lo pone cada endpoint, que ya sabe a quién dejó entrar: leerlo del dict
     de sesión sería fiarse de un campo que no todas las dependencias ponen.
     """
     if rol == "admin":
-        datos = core.historial_global_cobros("admin", actor_id)
+        datos = core.historial_global_cobros("admin", actor_id, periodo=periodo)
         quien = f"Admin: {core._nombre_vendedor(actor_id)}"
     else:
-        datos = core.historial_global_cobros("superadmin", None)
+        datos = core.historial_global_cobros("superadmin", None, periodo=periodo)
         quien = "Superadmin"
     # Las cifras se formatean ACÁ y no en el teléfono, para que el escritorio y el
     # móvil muestren el dinero exactamente igual: `formato_monto` es el único que
@@ -3326,34 +3342,42 @@ def _historial_de(rol: str, actor_id=None) -> tuple:
     return datos, quien
 
 
-def _historial_pdf(rol: str, actor_id=None) -> Response:
-    datos, quien = _historial_de(rol, actor_id)
+def _historial_pdf(rol: str, actor_id=None, periodo: str = "todo") -> Response:
+    # EL PDF SALE CON EL MISMO FILTRO QUE SE ESTA MIRANDO. Danny (21 ago 2026):
+    # "el pdf que puedes descargar tiene que ser de acuerdo a lo marcado con esos
+    # filtros". Un papel que trae otras cifras que la pantalla de al lado es peor
+    # que no tener papel.
+    datos, quien = _historial_de(rol, actor_id, periodo)
     contenido = core.generar_pdf_historial_cobros(datos, quien=quien)
     if not contenido:
         raise HTTPException(500, "No se pudo generar el PDF.")
-    nombre = f"historial_cobros_{datetime.now():%Y-%m-%d}.pdf"
+    nombre = f"historial_cobros_{periodo}_{datetime.now():%Y-%m-%d}.pdf"
     return Response(content=contenido, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
 
 @app.get("/api/superadmin/historial_cobros")
-def sa_historial_cobros(u: dict = Depends(solo_superadmin)):
-    return _historial_de("superadmin")[0]
+def sa_historial_cobros(periodo: str = "todo",
+                        u: dict = Depends(solo_superadmin)):
+    return _historial_de("superadmin", None, periodo)[0]
 
 
 @app.get("/api/superadmin/historial_cobros.pdf")
-def sa_historial_cobros_pdf(u: dict = Depends(solo_superadmin)):
-    return _historial_pdf("superadmin")
+def sa_historial_cobros_pdf(periodo: str = "todo",
+                            u: dict = Depends(solo_superadmin)):
+    return _historial_pdf("superadmin", None, periodo)
 
 
 @app.get("/api/admin/historial_cobros")
-def admin_historial_cobros(u: dict = Depends(solo_admin)):
-    return _historial_de("admin", u["admin_id"])[0]
+def admin_historial_cobros(periodo: str = "todo",
+                           u: dict = Depends(solo_admin)):
+    return _historial_de("admin", u["admin_id"], periodo)[0]
 
 
 @app.get("/api/admin/historial_cobros.pdf")
-def admin_historial_cobros_pdf(u: dict = Depends(solo_admin)):
-    return _historial_pdf("admin", u["admin_id"])
+def admin_historial_cobros_pdf(periodo: str = "todo",
+                               u: dict = Depends(solo_admin)):
+    return _historial_pdf("admin", u["admin_id"], periodo)
 
 
 # ── Conectar Telegram ─────────────────────────────────────────────────────────

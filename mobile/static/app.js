@@ -1646,6 +1646,15 @@ async function vistaSAResumen() {
       <div class="card"><div class="card-titulo">Tickets</div><div class="card-valor">${r.tickets}</div></div>
       <div class="card"><div class="card-titulo">Apostado</div><div class="card-valor" style="font-size:16px">${dato(r.apostado_fmt)}</div></div>
     </div>
+    <!-- LO QUE VAS GANANDO ESTA SEMANA. Va PRIMERO, antes que las deudas: es la
+         pregunta que uno se hace al abrir. Y NO es la deuda — no baja porque un
+         cliente pague, porque mide lo que se produjo de lunes a domingo. -->
+    <div class="card" style="border-left:3px solid #4ADE80">
+      <div class="card-titulo">💚 Vas ganando esta semana</div>
+      <div class="card-valor" style="color:#4ADE80;font-size:26px">${esc(r.gano_semana_fmt || "$0")}</div>
+      <div class="card-sub">Del lunes ${esc(r.semana_desde || "")} al domingo ${esc(r.semana_hasta || "")}
+        · no baja cuando te pagan, es lo que se generó</div>
+    </div>
     <div class="card">
       <div class="card-titulo">Deuda de clientes de administradores</div>
       <div class="card-valor" style="color:${r.deuda_admins > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_admins_fmt}</div>
@@ -1658,10 +1667,10 @@ async function vistaSAResumen() {
       <div class="card-titulo">Deuda total</div>
       <div class="card-valor" style="color:${r.deuda_total > 0 ? '#FCA5A5' : 'var(--texto-sec)'}">${r.deuda_total_fmt}</div>
     </div>
-    <div class="card">
-      <div class="card-titulo">💸 Por cobrar a los Admins</div>
-      <div class="card-valor" style="color:${r.deuda_vendedores > 0 ? '#FBBF24' : 'var(--texto-sec)'}">${r.deuda_vendedores_fmt}</div>
-    </div>
+    <!-- Sin "Por cobrar a los Admins": el reparto interno salio del programa, asi
+         que el Superadmin NO le cobra nada a un Admin. Danny (21 ago 2026): "lo
+         de reportar pago y confirmar pago es solo entre admin/superadmin y
+         cliente". -->
     ${r.notificaciones_pendientes ? `<div class="card">
       <div class="card-titulo">🔔 Notificaciones</div>
       <div class="card-sub">${r.notificaciones_pendientes} pendiente(s) sin resolver</div>
@@ -2792,69 +2801,15 @@ async function vistaSANotificaciones() {
 }
 
 async function vistaSAPagos() {
-  setTitulo("Historial de pagos", "Todos los clientes");
-  const cont = document.getElementById("contenido");
-  // Un historial sin filtros es una lista larga donde no se encuentra nada. La
-  // búsqueda mira el cliente, su VENDEDOR y su ADMIN: se escribe el nombre de
-  // cualquiera de los tres y salen sus pagos.
-  cont.innerHTML = `
-    <div class="filtros-grid">
-      <input type="date" id="pg-desde" title="Desde">
-      <input type="date" id="pg-hasta" title="Hasta">
-    </div>
-    <div class="buscador">
-      <input type="text" id="pg-buscar" placeholder="Cliente, vendedor o admin…">
-    </div>
-    <button class="btn" id="pg-global" style="margin-bottom:10px">📊 Historial global (por cliente)</button>
-    <div id="pg-lista"><div class="cargando">Cargando…</div></div>`;
-  document.getElementById("pg-global").addEventListener("click", vistaHistorialGlobal);
-
-  async function cargar() {
-    const q = new URLSearchParams();
-    const v = (id) => document.getElementById(id).value.trim();
-    if (v("pg-desde")) q.set("desde", v("pg-desde"));
-    if (v("pg-hasta")) q.set("hasta", v("pg-hasta"));
-    if (v("pg-buscar")) q.set("buscar", v("pg-buscar"));
-    const lista = document.getElementById("pg-lista");
-    lista.innerHTML = '<div class="cargando">Cargando…</div>';
-    let pagos;
-    try {
-      pagos = await api("/api/superadmin/pagos?" + q.toString());
-    } catch (err) { lista.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`; return; }
-    if (!pagos.length) {
-      lista.innerHTML = '<div class="vacio">Ningún pago con esos filtros.</div>';
-      return;
-    }
-    const total = pagos.length;
-    lista.innerHTML = `<div class="card-sub" style="margin-bottom:6px">${total} pago(s)</div>`
-      + pagos.map(p => `
-      <div class="fila" style="flex-direction:column; align-items:stretch; gap:2px;">
-        <div style="display:flex; justify-content:space-between;">
-          <div class="fila-nombre">${p.cliente}</div>
-          <div class="fila-monto" style="color:#4ADE80">${p.monto_fmt}</div>
-        </div>
-        <div class="fila-detalle">${p.fecha} · ${p.medio_pago}${p.nota ? " · " + p.nota : ""}</div>
-        <div class="fila-detalle" style="opacity:.75">🛡️ ${dato(p.admin)}</div>
-      </div>`).join("");
-  }
-
-  let timer;
-  document.getElementById("pg-buscar").addEventListener("input", () => {
-    clearTimeout(timer); timer = setTimeout(cargar, 300);
-  });
-  document.getElementById("pg-desde").addEventListener("change", cargar);
-  document.getElementById("pg-hasta").addEventListener("change", cargar);
-  await cargar();
-}
-
-// Qué avisos quiere recibir por Telegram el que está logueado (Admin o
-// Superadmin). El Dueño tiene los suyos aparte: son avisos de otro rol.
-function tarjetaMisAvisosHtml() {
-  return `<div class="card">
-      <div class="card-titulo">🔔 Mis avisos de Telegram</div>
-      <div class="card-sub">Marque lo que quiere que le llegue al teléfono.</div>
-      <div id="ma-lista"><div class="cargando">Cargando…</div></div>
-    </div>`;
+  // "Pagos" ES el historial por cliente, igual que en el Admin. Danny (21 ago
+  // 2026): "el historial global debe ser global literal (adaptado a los filtros
+  // de tiempo tambien) diciendote cuanto haz cobrado en total entre todos esos
+  // pagos".
+  //
+  // Lo que habia antes era una lista de pagos sueltos con sus propios filtros y
+  // su propio boton al historial. Eran dos pantallas contando lo mismo de dos
+  // maneras.
+  await vistaHistorialGlobal("Pagos");
 }
 
 async function activarMisAvisos() {
@@ -3133,6 +3088,13 @@ async function vistaAdminResumen() {
       <div class="card"><div class="card-titulo">Apostado</div>
         <div class="card-valor" style="color:#FBBF24">${dato(r.apostado_fmt)}</div></div>
     </div>
+    <!-- Igual que el Superadmin, pero de SU cartera. -->
+    <div class="card" style="border-left:3px solid #4ADE80">
+      <div class="card-titulo">💚 Vas ganando esta semana</div>
+      <div class="card-valor" style="color:#4ADE80;font-size:26px">${esc(r.gano_semana_fmt || "$0")}</div>
+      <div class="card-sub">Del lunes ${esc(r.semana_desde || "")} al domingo ${esc(r.semana_hasta || "")}
+        · no baja cuando te pagan, es lo que se generó</div>
+    </div>
     <div class="card">
       <div class="card-titulo">Deuda de tu cartera</div>
       <div class="card-valor" style="color:${r.deuda_cartera > 0 ? '#FBBF24' : '#4ADE80'}">${dato(r.deuda_cartera_fmt)}</div>
@@ -3279,12 +3241,23 @@ function porcentajesFila(f) {
   return t;
 }
 
+const PERIODOS_COBROS = [
+  { id: "hoy", txt: "Hoy" }, { id: "ayer", txt: "Ayer" },
+  { id: "semana", txt: "Esta semana" }, { id: "mes", txt: "Este mes" },
+  { id: "anio", txt: "Este año" }, { id: "todo", txt: "Todo" },
+];
+let periodoHist = "mes";
+
 async function vistaHistorialGlobal(titulo) {
+  // ESTO ES "PAGOS". Danny (21 ago 2026): "lo que esta actualmente en el boton
+  // Pagos de primero es incorrecto, lo correcto es lo que esta dentro de
+  // historial global". Y con filtros de tiempo, con el total de todo lo cobrado
+  // en ese periodo, y con el PDF saliendo de acuerdo al filtro marcado.
   setTitulo(titulo || "Historial global", "Lo que lleva pagado cada cliente");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   let h;
-  try { h = await api(rutaRol("historial_cobros")); }
+  try { h = await api(rutaRol("historial_cobros") + "?periodo=" + periodoHist); }
   catch (err) { mostrarError(err.message); return; }
 
   // Las tres cifras NO son la misma y por eso van con su nombre completo: una es
@@ -3308,15 +3281,22 @@ async function vistaHistorialGlobal(titulo) {
   }).join("") || '<div class="vacio">Todavía no hay cobros registrados.</div>';
 
   cont.innerHTML = `
+    <div class="filtros" id="cobros-periodos" style="margin-bottom:8px">
+      ${PERIODOS_COBROS.map(p => `<button class="periodo-chip${
+        p.id === periodoHist ? " activo" : ""}" data-id="${p.id}">${p.txt}</button>`).join("")}
+    </div>
     <div class="kpi-grid">
-      <div class="card"><div class="card-titulo">Total cobrado a los clientes</div>
-        <div class="card-valor" style="color:#4ADE80">${esc(h.total_pagado_fmt)}</div></div>
+      <div class="card" style="border-left:3px solid #4ADE80">
+        <div class="card-titulo">💰 Cobrado en total (${esc(h.periodo_txt || "Todo")})</div>
+        <div class="card-valor" style="color:#4ADE80;font-size:24px">${esc(h.total_pagado_fmt)}</div>
+        <div class="card-sub">${h.n_pagos} pago(s) de ${h.n_clientes} cliente(s)${
+          h.desde ? " · " + esc(h.desde) + " a " + esc(h.hasta) : ""}</div>
+      </div>
       <!-- Se quito "Tu parte de todo lo generado": era la tajada que dejaba el
            reparto interno, que ya no existe. Lo que un cliente genera es entero
            de quien lo lleva, asi que esa cifra ya no significaba nada. -->
     </div>
     <div class="card">
-      <div class="card-sub">${h.n_clientes} cliente(s) · ${h.n_pagos} pago(s) recibido(s)</div>
       <div class="card-sub">Todavía por cobrar: <b>${esc(h.por_cobrar_fmt)}</b></div>
       ${h.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
         Saldos a favor de clientes: <b>${esc(h.saldo_favor_fmt)}</b></div>` : ""}
@@ -3324,10 +3304,19 @@ async function vistaHistorialGlobal(titulo) {
     <button class="btn btn-secundario" id="hg-pdf" style="margin:4px 0 10px">📥 Descargar en PDF</button>
     <div class="card"><div class="card-titulo">Por cliente</div>${filas}</div>`;
 
+  document.querySelectorAll("#cobros-periodos .periodo-chip").forEach(chip =>
+    chip.addEventListener("click", () => {
+      periodoHist = chip.dataset.id;
+      vistaHistorialGlobal(titulo);
+    }));
+
   document.getElementById("hg-pdf").addEventListener("click", async (e) => {
     e.target.disabled = true;
-    try { await descargarArchivo(rutaRol("historial_cobros.pdf"), "historial_cobros.pdf"); }
-    catch (err) { mostrarError(err.message); }
+    // El PDF sale con el MISMO periodo que se esta viendo.
+    try {
+      await descargarArchivo(rutaRol("historial_cobros.pdf") + "?periodo=" + periodoHist,
+                             `historial_cobros_${periodoHist}.pdf`);
+    } catch (err) { mostrarError(err.message); }
     e.target.disabled = false;
   });
 }
