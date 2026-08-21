@@ -26270,14 +26270,10 @@ class SuperAdminApp:
                                        _fmt_pct(l["porcentaje"]))
                           for l in listar_locales(cliente_id)
                           if l.get("porcentaje") is not None) or "—"),
+            # Solo lo que GENERA. Las dos lineas del reparto (cuanto iba al
+            # Superadmin y cuanto al Admin) se quitaron: ese reparto salio del
+            # programa, lo que un cliente genera es entero de quien lo lleva.
             ("Genera", formato_monto(_rep_info["base_reparto"])),
-            ("  → Superadmin", "%s%% de eso  (%s)"
-             % (_fmt_pct(_rep_info["pct_superadmin"]),
-                formato_monto(_rep_info["para_superadmin"]))),
-            ("  → Admin", ("%s%% de eso  (%s)"
-                           % (_fmt_pct(100 - _rep_info["pct_superadmin"]),
-                              formato_monto(_rep_info["para_admin"])))
-             if _rep_info["admin_id"] else "— (cliente directo del Superadmin)"),
             ("Registrado", cli.get("fecha_registro")),
             ("Estado", "HABILITADO" if cli.get("habilitado") else "DESHABILITADO"),
         ]
@@ -26929,9 +26925,13 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
     p.row(f"Generado el {datetime.now():%Y-%m-%d %H:%M}", size=10, rgb=GRS)
     p.gap(4); p.hline(); p.gap(6)
 
+    # Sin "Tu parte de todo lo generado": era la tajada que dejaba el reparto
+    # interno, que ya no existe. Danny (21 ago 2026): "hay algo que dice tu parte
+    # de todo lo generado que tambien se refiere a un reparto que NO EXISTE ya".
+    # Lo que un cliente genera es entero de quien lo lleva, asi que esa cifra no
+    # significaba nada y encima confundia con "total cobrado".
     for etiqueta, valor, color in (
             ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), VRD),
-            ("Tu parte de todo lo generado", formato_monto(datos["mi_parte"]), NEG),
             ("Todavia por cobrar",           formato_monto(datos["por_cobrar"]), NEG),
             ("Clientes",                     str(datos["n_clientes"]), NEG),
             ("Pagos recibidos",              str(datos["n_pagos"]), NEG)):
@@ -26963,11 +26963,9 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
         if f.get("pct_locales"):
             _p += " (" + ", ".join("%s %s%%" % (_acortar(n, 12), _fmt_pct(v))
                                    for n, v in f["pct_locales"]) + ")"
-        if f.get("tiene_admin"):
-            _p += "  ·  reparto SA %s%% / Admin %s%%" % (
-                _fmt_pct(f.get("pct_superadmin", 0)), _fmt_pct(f.get("pct_admin", 0)))
-        else:
-            _p += "  ·  directo del Superadmin (100%)"
+        # Sin el reparto SA/Admin: salio del programa. Queda solo el porcentaje
+        # con el que se le cobra al cliente, que es lo que permite auditar la
+        # cifra de al lado.
         _pie.append(_p)
         # Los locales se repiten abajo SOLO si no cupieron arriba; si no, salían
         # dos veces en el mismo renglón.

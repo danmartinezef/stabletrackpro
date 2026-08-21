@@ -3220,13 +3220,14 @@ function fmtPct(v) {
 }
 
 function porcentajesFila(f) {
+  // Solo el porcentaje con el que se le cobra al cliente. Danny (21 ago 2026):
+  // "sigue apareciendo lo del reparto y no se que, el reparto ya no existe".
+  // Antes esta linea terminaba en "reparto SA X% / Admin Y%": ese reparto salio
+  // del programa, lo que un cliente genera es entero de quien lo lleva.
   let t = `cobra ${fmtPct(f.pct_cliente)}%`;
   if (f.pct_locales && f.pct_locales.length) {
     t += " (" + f.pct_locales.map(([n, v]) => `${esc(n)} ${fmtPct(v)}%`).join(", ") + ")";
   }
-  t += f.tiene_admin
-    ? ` · reparto SA ${fmtPct(f.pct_superadmin)}% / Admin ${fmtPct(f.pct_admin)}%`
-    : " · directo del Superadmin (100%)";
   return t;
 }
 
@@ -3262,8 +3263,9 @@ async function vistaHistorialGlobal(titulo) {
     <div class="kpi-grid">
       <div class="card"><div class="card-titulo">Total cobrado a los clientes</div>
         <div class="card-valor" style="color:#4ADE80">${esc(h.total_pagado_fmt)}</div></div>
-      <div class="card"><div class="card-titulo">Tu parte de todo lo generado</div>
-        <div class="card-valor">${esc(h.mi_parte_fmt)}</div></div>
+      <!-- Se quito "Tu parte de todo lo generado": era la tajada que dejaba el
+           reparto interno, que ya no existe. Lo que un cliente genera es entero
+           de quien lo lleva, asi que esa cifra ya no significaba nada. -->
     </div>
     <div class="card">
       <div class="card-sub">${h.n_clientes} cliente(s) · ${h.n_pagos} pago(s) recibido(s)</div>
