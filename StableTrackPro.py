@@ -1321,6 +1321,45 @@ ESQUEMA_VERSION = 6   # 6: el pais sale del nombre de la pista y queda como dato
                       #    interno (5: los pagos llevan local_id)
 
 
+def _cifrar_claves_sueltas(conn):
+    """Cifra cualquier contraseña que haya quedado en texto plano.
+
+    Ya existia la migracion "al iniciar sesion": la primera vez que alguien entra,
+    su clave se vuelve a guardar cifrada. El problema es lo que pasa MIENTRAS
+    TANTO — un cajero que no entra desde hace meses deja su clave legible para
+    cualquiera que abra el archivo de la base.
+
+    Con la base en el servidor central eso pesa mucho mas: no es un archivo en el
+    mostrador de un local, es la base de TODOS los clientes.
+
+    Corre en cada arranque y no en una version concreta del esquema, porque la
+    fila que hay que arreglar puede aparecer despues — una clave puesta a mano en
+    la base, por ejemplo.
+    """
+    cambiadas = 0
+    try:
+        for tabla, idcol in (("clientes", "id"), ("cajeros", "rowid"),
+                             ("vendedores", "id")):
+            try:
+                filas = conn.execute("SELECT %s, password FROM %s "
+                                     "WHERE password IS NOT NULL"
+                                     % (idcol, tabla)).fetchall()
+            except Exception:
+                continue          # esa tabla no existe en esta base
+            for fid, pw in filas:
+                if pw and _password_necesita_migrar(pw):
+                    conn.execute("UPDATE %s SET password=? WHERE %s=?"
+                                 % (tabla, idcol), (_hash_password(pw), fid))
+                    cambiadas += 1
+        if cambiadas:
+            conn.commit()
+            print("[SEGURIDAD] %d contraseña(s) estaban en texto plano y se cifraron."
+                  % cambiadas, flush=True)
+    except Exception:
+        pass
+    return cambiadas
+
+
 def init_db():
     """Prepara la base. Si ya está al día NO escribe absolutamente nada.
 
@@ -1342,6 +1381,11 @@ def init_db():
         conn.execute("PRAGMA synchronous=NORMAL")
     except Exception:
         pass
+
+    # NINGUNA CONTRASEÑA EN TEXTO PLANO, NUNCA. Va ANTES de la salida temprana:
+    # si fuera despues, no correria jamas en una base que ya esta al dia — que es
+    # justo el caso de todas las que estan en uso.
+    _cifrar_claves_sueltas(conn)
 
     # ¿Ya está al día? Entonces no hay nada que migrar y se sale SIN escribir.
     try:
@@ -5197,6 +5241,18 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
     que un pago sin local no le baja la deuda a ninguno. Si no se dice y el
     cliente tiene UN SOLO local, se toma ese — no hay ambiguedad posible.
     """
+    # UN PAGO ES PLATA QUE ENTRA. Cero o negativo no es un pago.
+    #
+    # Encontrado en la auditoria del 21 ago 2026: `registrar_pago(cliente, -50000)`
+    # se aceptaba y la deuda SUBIA de $72.758 a $122.758. O sea que por ahi se
+    # podia FABRICAR DEUDA que el cliente no tiene, y quedaba asentada como si
+    # fuera un pago normal. Nadie lo usaba a proposito —no existe reversion de
+    # pagos por esta via— asi que se cierra.
+    try:
+        if float(monto) <= 0:
+            return False
+    except (TypeError, ValueError):
+        return False
     if not local_id:
         _locs = listar_locales(cliente_id)
         if len(_locs) == 1:
@@ -14868,18 +14924,30 @@ class UIManagerMixin:
 
         # 2. Hipodromos y carreras EN VIVO desde TVG
         def _recargar_bg():
-            hips, estado = _cargar_cartelera()
-            if hips:
-                def _aplicar():
-                    self._aplicar_hipodromos(hips, datos_reales=True)
-                    self._actualizar_led("green")
-                self.root.after(0, _aplicar)
+            # UN HILO QUE REVIENTA MUERE EN SILENCIO. Y con el, su tarea: si esto
+            # falla —TVG no contesta, la red se corta— la cartelera no se recarga
+            # nunca mas y nadie se entera. Se atrapa y se deja constancia.
+            try:
+                hips, estado = _cargar_cartelera()
+                if hips:
+                    def _aplicar():
+                        try:
+                            self._aplicar_hipodromos(hips, datos_reales=True)
+                            self._actualizar_led("green")
+                        except Exception:
+                            pass
+                    self.root.after(0, _aplicar)
+            except Exception as e:
+                print("[RECARGA] fallo al recargar la cartelera: %r" % (e,), flush=True)
 
         threading.Thread(target=_recargar_bg, daemon=True).start()
 
         # 3. Reiniciar daemon para que tome cualquier cambio de código
         def _reiniciar_daemon():
-            _iniciar_daemon_resultados(forzar_reinicio=True)
+            try:
+                _iniciar_daemon_resultados(forzar_reinicio=True)
+            except Exception as e:
+                print("[DAEMON] no se pudo reiniciar: %r" % (e,), flush=True)
 
         threading.Thread(target=_reiniciar_daemon, daemon=True).start()
 
