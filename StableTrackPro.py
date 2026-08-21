@@ -14785,7 +14785,16 @@ class UIManagerMixin:
             if focused in (self.entry_num_caballo, self.entry_monto,
                            self.entry_pin_cobrar, self.entry_pin_anular):
                 return
-            self._kb_digito(int(c))
+            # SI EL DIGITO SE VA AL CABALLO, NO SE QUEDA EN EL BUSCADOR.
+            #
+            # Danny (21 ago 2026): "hice un ticket con el caballo numero 6...
+            # despues de imprimirlo ese mismo 6 que yo puse se pone solo en el
+            # buscador el hipodromo". Al terminar un ticket el foco vuelve al
+            # buscador; el siguiente numero que se teclea se enruta al campo N°
+            # Caballo, pero el buscador —que ahora acepta numeros— tambien se lo
+            # quedaba. El "6" aparecia ahi y la lista de hipodromos salia vacia.
+            if self._kb_digito(int(c)):
+                return "break"
 
 
     # --- _kb_nav_hip ---
@@ -14859,21 +14868,27 @@ class UIManagerMixin:
 
     # --- _kb_digito ---
     def _kb_digito(self, n):
-        """En modo simple: inserta el dígito en el campo N° caballo si está disponible."""
+        """Mete el dígito en el campo N° caballo. Devuelve True si se lo quedó.
+
+        Lo de devolver True es lo que permite que quien enruta la tecla la
+        SWALLOW: si el dígito ya se puso en N° caballo, no puede quedarse ademas
+        en el buscador de hipodromos.
+        """
         if not self.carrera_actual:
-            return
+            return False
         tipo = self.tipo_apuesta.get()
         if tipo in TIPOS_COMBINADOS:
-            return
+            return False
         if not self.entry_num_caballo:
-            return
+            return False
         try:
             if not self.entry_num_caballo.winfo_ismapped():
-                return
+                return False
             self.entry_num_caballo.focus_set()
             self.entry_num_caballo.insert(tk.END, str(n))
+            return True
         except tk.TclError:
-            pass
+            return False
 
 
     # --- _kb_focus_monto ---
@@ -15942,9 +15957,34 @@ class TicketManagerMixin:
 
     # --- _confirmar_ticket ---
     def _confirmar_ticket(self, modal):
+        """Cierra el modal Y RECIEN DESPUES emite.
+
+        Danny (21 ago 2026): "la ventana de confirmar la impresion del ticket se
+        sigue quedando pegada a veces despues de ya haber confirmado... no pasa
+        siempre, pero es un problema grave que pase aunque sea a veces".
+
+        El `destroy()` ya estaba antes de emitir, pero destruir no es lo mismo que
+        BORRAR DE LA PANTALLA: Tk solo la quita cuando le toca procesar eventos, y
+        lo siguiente que hacia era ponerse a armar el ticket, guardarlo y mandarlo
+        a imprimir. Mientras tanto la ventana seguia dibujada — un fantasma que se
+        iba solo cuando el trabajo terminaba. De ahi el "a veces": se notaba
+        cuando ese trabajo tardaba mas.
+
+        Ahora se hace en orden: soltar el agarre (para que un aviso posterior no
+        quede detras), esconderla, destruirla, obligar al repintado, y solo
+        entonces emitir.
+        """
         if not modal.winfo_exists():
             return
-        modal.destroy()
+        for _paso in (modal.grab_release, modal.withdraw, modal.destroy):
+            try:
+                _paso()
+            except Exception:
+                pass
+        try:
+            self.root.update_idletasks()   # que desaparezca AHORA, no despues
+        except Exception:
+            pass
         self._procesar_emision()
 
 
