@@ -1306,6 +1306,17 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
 # Versión del esquema. Se sube UNA sola vez cuando se agrega una migración nueva
 # (una columna, una tabla). Sirve para que init_db() sepa si tiene algo que hacer.
+# LA VERSION DEL PROGRAMA. Es lo que compara el actualizador contra lo que
+# publica el servidor central para saber si hay algo nuevo que bajar.
+#
+# Se sube A MANO al entregar una version nueva, y SIEMPRE antes de subir el
+# paquete al servidor: si el paquete es nuevo y el numero no cambio, los equipos
+# no se enteran de que hay actualizacion.
+#
+# Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
+# 1.0.9, que comparando texto no lo seria).
+VERSION_APP = "1.0.0"
+
 ESQUEMA_VERSION = 6   # 6: el pais sale del nombre de la pista y queda como dato
                       #    interno (5: los pagos llevan local_id)
 
@@ -7717,6 +7728,205 @@ def _reparar_fechas_cartelera(carreras):
         act["hora"] = _hora_12(act["cierre"])
         act["_cierre_original"] = act["cierre"]
         act["_fecha_reparada"] = True
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ACTUALIZACION AUTOMATICA
+#
+# Danny (21 ago 2026): "los cambios futuros que yo haga se le van a actualizar a
+# los clientes directamente o tienen que instalar un parche o algo? lo ideal es
+# que no tengan que hacer ellos mas nada".
+#
+# Como funciona, en corto:
+#   1. Al abrir, en segundo plano, se le pregunta al servidor central que version
+#      hay publicada.
+#   2. Si es mas alta que la de este equipo, se baja el paquete a una carpeta
+#      aparte. Todo esto sin molestar a nadie: el cajero sigue vendiendo.
+#   3. La instalacion se hace AL CERRAR el programa, no en caliente: no se puede
+#      reemplazar un .exe que se esta ejecutando, y menos con una venta a medias.
+#      Un .bat espera a que el proceso muera, cambia la carpeta y vuelve a abrir.
+#
+# Lo que NUNCA se toca al actualizar: la base de datos, la configuracion y los
+# archivos de estado. Viven junto al .exe y el instalador los deja donde estan.
+# ═══════════════════════════════════════════════════════════════════════════
+
+CARPETA_ACTUALIZACION = "_actualizacion"
+
+
+def _version_tupla(v):
+    """'1.0.10' -> (1, 0, 10). Se comparan NUMEROS, no texto: como texto,
+    '1.0.9' saldria mayor que '1.0.10' y el equipo no se actualizaria nunca."""
+    try:
+        return tuple(int(x) for x in str(v or "").strip().split("."))
+    except Exception:
+        return ()
+
+
+def _url_servidor_central():
+    """La direccion del servidor central, o '' si este equipo no tiene."""
+    try:
+        return (_cargar_config().get("servidor_central") or "").strip().rstrip("/")
+    except Exception:
+        return ""
+
+
+def buscar_actualizacion(timeout=8):
+    """(hay, version, url) — si el servidor publica algo mas nuevo que esto.
+
+    Falla en silencio a proposito: un equipo sin internet, o con el servidor
+    apagado, tiene que seguir vendiendo como si nada. No poder actualizarse no es
+    un error del cajero.
+    """
+    base = _url_servidor_central()
+    if not base:
+        return False, "", ""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(base + "/api/version", timeout=timeout) as r:
+            d = json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return False, "", ""
+    ver = d.get("version") or ""
+    if not ver or _version_tupla(ver) <= _version_tupla(VERSION_APP):
+        return False, "", ""
+    return True, ver, base + (d.get("url") or "")
+
+
+def descargar_actualizacion(url, version, al_avanzar=None):
+    """Baja el paquete a `_actualizacion/`. Devuelve la ruta, o '' si fallo.
+
+    Se baja a un archivo .parcial y solo al final se le pone el nombre bueno: si
+    se corta la luz a mitad, no queda un zip roto que despues se intente instalar.
+    """
+    if not url:
+        return ""
+    destino_dir = os.path.join(_DIR, CARPETA_ACTUALIZACION)
+    try:
+        os.makedirs(destino_dir, exist_ok=True)
+        final = os.path.join(destino_dir, "StableTrackPro-%s.zip" % version)
+        if os.path.exists(final):
+            return final                      # ya estaba bajado
+        parcial = final + ".parcial"
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=60) as r, open(parcial, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            leido = 0
+            while True:
+                trozo = r.read(65536)
+                if not trozo:
+                    break
+                f.write(trozo)
+                leido += len(trozo)
+                if al_avanzar and total:
+                    try:
+                        al_avanzar(leido, total)
+                    except Exception:
+                        pass
+        # Que sea un zip de verdad antes de darlo por bueno.
+        import zipfile
+        if not zipfile.is_zipfile(parcial):
+            os.remove(parcial)
+            return ""
+        os.replace(parcial, final)
+        return final
+    except Exception:
+        return ""
+
+
+def dejar_listo_el_instalador(ruta_zip, version):
+    """Escribe el .bat que instala al cerrar. Devuelve su ruta, o ''.
+
+    Se hace con un .bat y no desde Python porque el que instala tiene que seguir
+    vivo DESPUES de que el programa muera — y el programa no puede reemplazarse a
+    si mismo mientras corre.
+    """
+    if not ruta_zip or not os.path.isfile(ruta_zip):
+        return ""
+    try:
+        carpeta = os.path.join(_DIR, CARPETA_ACTUALIZACION)
+        bat = os.path.join(carpeta, "instalar.bat")
+        exe = os.path.join(_DIR, "StableTrackPro.exe")
+        contenido = chr(10).join([
+            "@echo off",
+            "REM Instalador de StableTrack Pro %s. Lo escribe el propio programa." % version,
+            "REM Espera a que el programa cierre, cambia los archivos y lo vuelve a abrir.",
+            "REM NO toca la base de datos ni la configuracion: solo sobrescribe lo que trae el paquete.",
+            "cd /d \"%~dp0\"",
+            ":esperar",
+            "tasklist /FI \"IMAGENAME eq StableTrackPro.exe\" | find /I \"StableTrackPro.exe\" >nul",
+            "if not errorlevel 1 (",
+            "  timeout /t 2 /nobreak >nul",
+            "  goto esperar",
+            ")",
+            "powershell -NoProfile -Command \"Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force\""
+            % (ruta_zip, _DIR),
+            "start \"\" \"%s\"" % exe,
+            "del \"%s\"" % ruta_zip,
+            "(goto) 2>nul & del \"%~f0\"",
+            "",
+        ])
+        with open(bat, "w", encoding="utf-8") as f:
+            f.write(contenido)
+        return bat
+    except Exception:
+        return ""
+
+
+def lanzar_instalador_al_salir(bat):
+    """Arranca el .bat que espera a que este proceso muera. Se llama al cerrar."""
+    if not bat or not os.path.isfile(bat):
+        return False
+    try:
+        import subprocess
+        subprocess.Popen(["cmd", "/c", bat],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return True
+    except Exception:
+        return False
+
+
+# El instalador que quedo listo, si es que se bajo algo. Lo lee el gancho de
+# salida: instalar es lo ULTIMO que pasa, cuando ya no hay nada que interrumpir.
+_INSTALADOR_LISTO = [""]
+
+
+def _revisar_actualizacion_en_segundo_plano():
+    """Mira si hay version nueva y la baja, sin molestar a nadie.
+
+    Corre en un hilo aparte y a proposito no dice nada por pantalla: el cajero
+    esta vendiendo y una ventana encima es lo ultimo que necesita. Si algo falla
+    —sin internet, servidor apagado, paquete roto— no pasa nada y se reintenta la
+    proxima vez que se abra el programa.
+    """
+    try:
+        hay, ver, url = buscar_actualizacion()
+        if not hay:
+            return
+        print("[ACTUALIZACION] hay version %s (esta es la %s); bajando..."
+              % (ver, VERSION_APP), flush=True)
+        ruta = descargar_actualizacion(url, ver)
+        if not ruta:
+            print("[ACTUALIZACION] no se pudo bajar; se reintenta al abrir de nuevo.",
+                  flush=True)
+            return
+        bat = dejar_listo_el_instalador(ruta, ver)
+        if bat:
+            _INSTALADOR_LISTO[0] = bat
+            print("[ACTUALIZACION] version %s lista; se instala al cerrar." % ver,
+                  flush=True)
+    except Exception:
+        pass
+
+
+def _instalar_actualizacion_al_salir():
+    """Si quedo una actualizacion bajada, se instala AHORA que el programa cierra.
+
+    Nunca en caliente: no se puede reemplazar un .exe que se esta ejecutando, y
+    hacerlo con una venta a medias seria peor. El .bat espera a que el proceso
+    muera, cambia los archivos y vuelve a abrir el programa solo.
+    """
+    if _INSTALADOR_LISTO[0]:
+        lanzar_instalador_al_salir(_INSTALADOR_LISTO[0])
 
 
 def _hora_12(dt: datetime) -> str:
@@ -28919,6 +29129,18 @@ if __name__ == "__main__":
     try:
         import atexit as _atexit
         _atexit.register(avisar_programa_cerrando)
+        # LA ACTUALIZACION SE INSTALA AL CERRAR, y va REGISTRADA DESPUES del
+        # aviso: atexit ejecuta al reves de como se registra, asi que este corre
+        # primero y el aviso de "se cerro" sale despues. Da igual el orden entre
+        # ellos, pero importa que los dos corran.
+        _atexit.register(_instalar_actualizacion_al_salir)
+    except Exception:
+        pass
+    # Revisar si hay version nueva, en segundo plano. El cajero no se entera:
+    # abre y vende, y la actualizacion se instala sola cuando cierre.
+    try:
+        threading.Thread(target=_revisar_actualizacion_en_segundo_plano,
+                         daemon=True).start()
     except Exception:
         pass
     _iniciar_receptor_stake()          # recibe los "Closed" de Stake (POST del userscript)

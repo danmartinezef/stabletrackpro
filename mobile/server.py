@@ -216,6 +216,76 @@ def _verificar_clave_staff(u: dict, password: str) -> bool:
     return bool(core._verificar_password_vendedor_id(u.get("id") or u.get("sub"), password))
 
 
+# ── ACTUALIZACION DE LOS EQUIPOS ─────────────────────────────────────────────
+# Danny (21 ago 2026): "los cambios futuros que yo haga se le van a actualizar a
+# los clientes directamente o tienen que instalar un parche o algo? lo ideal es
+# que no tengan que hacer ellos mas nada".
+#
+# Esta es esa mitad: el programa de escritorio le pregunta al servidor central si
+# hay version nueva y, si la hay, se baja el paquete solo. La otra mitad —el
+# servidor movil y los daemons— se actualiza sola al actualizar el VPS, porque
+# corre ahi.
+#
+# SIN AUTENTICACION a proposito: saber que version hay no es un dato sensible, y
+# un equipo que todavia no se activo tiene que poder actualizarse igual.
+_DIR_ACTUALIZACIONES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    "actualizaciones")
+
+
+def _version_publicada():
+    """(version, nombre_del_archivo, tamaño) de lo que hay para bajar, o None.
+
+    Se lee de la carpeta `actualizaciones/`, que contiene los paquetes con el
+    nombre `StableTrackPro-<version>.zip`. Se elige el de version MAS ALTA, no el
+    mas reciente por fecha: copiar un archivo viejo no puede hacer retroceder a
+    todos los equipos.
+    """
+    try:
+        mejor = None
+        for nom in os.listdir(_DIR_ACTUALIZACIONES):
+            if not (nom.startswith("StableTrackPro-") and nom.endswith(".zip")):
+                continue
+            ver = nom[len("StableTrackPro-"):-len(".zip")]
+            try:
+                clave = tuple(int(x) for x in ver.split("."))
+            except ValueError:
+                continue
+            if mejor is None or clave > mejor[0]:
+                mejor = (clave, ver, nom)
+        if not mejor:
+            return None
+        ruta = os.path.join(_DIR_ACTUALIZACIONES, mejor[2])
+        return mejor[1], mejor[2], os.path.getsize(ruta)
+    except Exception:
+        return None
+
+
+@app.get("/api/version")
+def version_disponible():
+    """Que version hay publicada para los equipos de escritorio."""
+    pub = _version_publicada()
+    if not pub:
+        return {"version": None, "archivo": None, "bytes": 0,
+                "mensaje": "No hay ninguna version publicada."}
+    ver, nom, tam = pub
+    return {"version": ver, "archivo": nom, "bytes": tam,
+            "url": "/api/descargar/%s" % nom}
+
+
+@app.get("/api/descargar/{nombre}")
+def descargar_actualizacion(nombre: str):
+    """Entrega el paquete. Solo de la carpeta de actualizaciones y solo .zip."""
+    # El nombre se limpia a proposito: sin esto, un "../../algo" bajaria
+    # cualquier archivo del servidor.
+    seguro = os.path.basename(nombre or "")
+    if not (seguro.startswith("StableTrackPro-") and seguro.endswith(".zip")):
+        raise HTTPException(404, "No existe.")
+    ruta = os.path.join(_DIR_ACTUALIZACIONES, seguro)
+    if not os.path.isfile(ruta):
+        raise HTTPException(404, "No existe.")
+    return FileResponse(ruta, media_type="application/zip", filename=seguro)
+
+
 @app.get("/api/config/dias")
 def config_dias():
     """Los días de la semana, en el mismo orden y con los mismos números que usa la

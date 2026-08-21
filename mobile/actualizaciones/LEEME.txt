@@ -1,0 +1,7 @@
+Aqui van los paquetes de actualizacion, con el nombre:
+
+    StableTrackPro-<version>.zip     (ej. StableTrackPro-1.0.1.zip)
+
+Los genera publicar_actualizacion.bat. El servidor publica SIEMPRE el de
+version mas alta, no el mas reciente por fecha: copiar aqui un archivo viejo
+no puede hacer retroceder a todos los equipos.
