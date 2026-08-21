@@ -10577,12 +10577,15 @@ def _cargar_suspendidas_locales() -> set:
     return _susp_locales_cache["claves"]
 
 
-def _suspender_carrera_manual_local(carrera, hip_nombre, local_id):
+def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None):
     """Suspende (reembolso total) una carrera SOLO para un local: los tickets de
     OTROS locales del mismo cliente NO se tocan. Si local_id es falsy, cae a la
     suspensión GLOBAL de siempre (_stake_suspender), que reembolsa a todos."""
     if not local_id:
-        _stake_suspender(hip_nombre, carrera.get("numero"))
+        # CON EL CODIGO: la clave por codigo se compara exacta y no depende de la
+        # lista viva de hipodromos, que en el panel del Superadmin esta vacia.
+        _stake_suspender(hip_nombre, carrera.get("numero"),
+                         codigo or carrera.get("track_codigo"))
         return
     clave = f"{_clave_carrera(carrera)}|{int(local_id)}"
     data = {}
@@ -10831,12 +10834,24 @@ def es_estado_void(texto) -> bool:
     return t in _TEXTOS_VOID
 
 
-def _stake_suspender(slug, numero):
+def _stake_suspender(slug, numero, codigo=None):
     """Marca una carrera como SUSPENDIDA (Stake 'Abandoned', o manual del dueño).
-    Escribe al archivo compartido para que el cajero la reembolse."""
+    Escribe al archivo compartido para que el cajero la reembolse.
+
+    `codigo`: si se sabe, se escribe ADEMAS la clave "cod:XXX|num". Esa se
+    compara EXACTA y no depende de la lista viva de hipodromos ni de que los
+    nombres coincidan entre fuentes.
+
+    Hace falta por dos casos reales (20 ago 2026):
+      · El panel del Superadmin no carga esa lista viva, asi que suspendia una
+        carrera y su propia pantalla la seguia viendo abierta — Danny la
+        suspendio y le dejaba suspenderla otra vez.
+      · Una pista renombrada (Indiana Grand / Horseshoe Indianapolis) tampoco
+        casaba por nombre, asi que la suspension no llegaba al cajero.
+    """
     try:
         sn = _norm_pista(str(slug or ""))
-        if not sn or numero is None:
+        if numero is None or (not sn and not codigo):
             return
         with _stake_lock:
             d = {}
@@ -10846,7 +10861,10 @@ def _stake_suspender(slug, numero):
                         d = json.load(f) or {}
             except Exception:
                 d = {}
-            d[f"{sn}|{int(numero)}"] = _time_mod.time()
+            if codigo:
+                d["cod:%s|%d" % (str(codigo).upper(), int(numero))] = _time_mod.time()
+            if sn:
+                d[f"{sn}|{int(numero)}"] = _time_mod.time()
             with open(_SUSP_ARCHIVO, "w", encoding="utf-8") as f:
                 json.dump(d, f)
         global _susp_cache_ts
@@ -24524,7 +24542,7 @@ class SuperAdminApp:
         wrap, cv, cuerpo = _crear_area_chat(cont, FONDO, al_final=False)
         wrap.pack(fill="both", expand=True)
 
-        def _accion(carrera, hip_nombre, suspender):
+        def _accion(carrera, hip_nombre, suspender, codigo_pista=""):
             que = "SUSPENDER" if suspender else "CERRAR"
             if not messagebox.askyesno(
                     "%s carrera" % que.capitalize(),
@@ -24536,9 +24554,10 @@ class SuperAdminApp:
                 return
             if not self._pedir_clave("%s la carrera" % que.lower()):
                 return
-            car = {"db_carrera_id": carrera["db_id"], "numero": carrera["numero"]}
+            car = {"db_carrera_id": carrera["db_id"], "numero": carrera["numero"],
+                   "track_codigo": codigo_pista}
             if suspender:
-                _suspender_carrera_manual_local(car, hip_nombre, None)
+                _suspender_carrera_manual_local(car, hip_nombre, None, codigo_pista)
             else:
                 _cerrar_carrera_manual_local(car, None)
             notificar_evento_async(
@@ -24574,12 +24593,12 @@ class SuperAdminApp:
                 RoundedButton(fila, text="Suspender", bg="#B45309", fg="white",
                               app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
                               cursor="hand2",
-                              command=lambda cc=c, hn=h["nombre"]: _accion(cc, hn, True)
+                              command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, True, cp)
                               ).pack(side="right", padx=(6, 0))
                 RoundedButton(fila, text="Cerrar", bg="#334155", fg=TXT,
                               app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
                               cursor="hand2",
-                              command=lambda cc=c, hn=h["nombre"]: _accion(cc, hn, False)
+                              command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, False, cp)
                               ).pack(side="right")
             tk.Frame(caja, bg=PANEL, height=6).pack(fill="x")
 
