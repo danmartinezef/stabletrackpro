@@ -18407,7 +18407,16 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self.monto                  = 0
 
         # Identidad de caja (login del cajero = caja_id) y cliente (dueño) dueño
-        self.caja_id       = self.usuario_actual.get("login", "CAJ")
+        # LA CAJA SE IDENTIFICA POR SU LOGIN, Y SI NO VIENE, POR EL USUARIO.
+        #
+        # Antes caia a la constante "CAJ" cuando la sesion llegaba sin `login`.
+        # Eso es peor que un nombre feo: DOS cajas distintas quedaban con la misma
+        # identidad, compartiendo la marca de "ya avise que abrio hoy" —asi que a
+        # una de las dos no le llegaba el aviso— y guardando sus tickets bajo el
+        # mismo id de caja. Se prueban las dos claves antes de rendirse.
+        self.caja_id = (str(self.usuario_actual.get("login") or "").strip()
+                        or str(self.usuario_actual.get("usuario") or "").strip()
+                        or "CAJ")
         self.cliente_id    = self.usuario_actual.get("cliente_id", 1)
         # Para los avisos que nacen fuera de la pantalla (una carrera
         # suspendida la detecta el motor de estados, no una vista).
