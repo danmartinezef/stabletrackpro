@@ -4684,15 +4684,37 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
         _time_mod.sleep(0.4)
     else:
         return
+    # EL NUMERO DE CAJA, DE DONDE SE PUEDA SACAR.
+    #
+    # Danny (21 ago 2026): "manda la caja es con el id de la caja y no como Caja
+    # 001 - Valentina - W Play". Pasaba porque `caja_num` viene en None para los
+    # cajeros creados por el camino viejo, y ahi el mensaje decia "Caja ?". El
+    # numero igual esta a la vista: el login ES CAJ001. Se saca de ahi.
+    _num = ""
+    try:
+        if caja_num:
+            _num = "%03d" % int(caja_num)
+    except Exception:
+        _num = ""
+    if not _num:
+        _digitos = "".join(ch for ch in str(caja_id or "") if ch.isdigit())
+        _num = ("%03d" % int(_digitos)) if _digitos else str(caja_id or "?")
+
+    # EL LOCAL. Si la caja no tiene local apuntado y el cliente tiene UNO SOLO,
+    # es ese: no hay ambiguedad posible, y el dueño quiere leer el nombre de su
+    # local y no un renglon a medias.
     _loc = ""
     try:
-        _loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
+        _locales = listar_locales(cliente_id)
+        _loc = next((l.get("nombre", "") for l in _locales
                      if l.get("id") == local_id), "")
+        if not _loc and not local_id and len(_locales) == 1:
+            _loc = _locales[0].get("nombre", "")
     except Exception:
         pass
-    texto = ("🔔 🔓 Abrió su turno" + chr(10) +
-             "Caja %s · %s%s" % (caja_num or "?", cajero_nombre or "?",
-                                 (" · " + _loc) if _loc else "") + chr(10) +
+    texto = ("\U0001F514 \U0001F513 Abri\u00f3 su turno" + chr(10) +
+             "Caja %s \u00b7 %s%s" % (_num, cajero_nombre or "?",
+                                  (" \u00b7 " + _loc) if _loc else "") + chr(10) +
              datetime.now().strftime("%d/%m/%Y a las %H:%M"))
     for chat in _destinos_del_local(cliente_id, local_id):
         try:
