@@ -422,6 +422,19 @@ def impresora_disponible():
         finally:
             win32print.ClosePrinter(h)
         estado = info.get("Status", 0)
+        # "TRABAJAR SIN CONEXION" NO VIENE EN Status, VIENE EN Attributes.
+        #
+        # Windows marca asi a una impresora apagada o desenchufada, y en Status no
+        # aparece nada: el 21 ago 2026 la Xprinter estaba con WorkOffline=True y
+        # esta funcion contestaba "hay impresora, todo bien". El ticket se emitia
+        # creyendo que iba a salir en papel y Windows lo mandaba a la impresora por
+        # DEFECTO, que era "Microsoft Print to PDF": veinticinco tickets guardados
+        # como documentos en la carpeta Documentos, ninguno en la mano del
+        # apostador. Justo lo que la regla de Danny prohibe.
+        _off = getattr(win32print, "PRINTER_ATTRIBUTE_WORK_OFFLINE", 0x00000400)
+        if _off and (info.get("Attributes", 0) & _off):
+            return False, ("La impresora «%s» está puesta en «trabajar sin "
+                           "conexión» (apagada o desenchufada)." % nombre)
         # Los estados que significan "no va a salir el ticket ahora".
         problemas = {
             getattr(win32print, "PRINTER_STATUS_OFFLINE", 0x00000080): "está desconectada",
@@ -12417,7 +12430,21 @@ class UIManagerMixin:
         f_busq = tk.Frame(self.panel_izq, bg=T["suave"],
                           highlightbackground=T["borde"], highlightthickness=1)
         f_busq.pack(fill="x", padx=10, pady=(0, 8))
-        _vcmd_hip = (self.root.register(lambda s: s.isalpha()), "%S")
+        # SE PUEDE ESCRIBIR MAS DE UNA PALABRA.
+        #
+        # Antes el filtro era `s.isalpha()`, o sea SOLO LETRAS: el espacio no es
+        # una letra, asi que la tecla se rechazaba y no habia forma de escribir
+        # "del mar". Danny (21 ago 2026): "el buscador solo deja poner una palabra
+        # y no permite hacer espacio para poner una segunda... por ejemplo en
+        # hipodromos como del mar para buscarlo pones del y te salen otros dos que
+        # incluyen del en el nombre".
+        #
+        # Se aceptan tambien numeros y los signos que llevan los nombres reales:
+        # apostrofo ("Les Sables D'Olonne"), guion y punto. Lo demas se sigue
+        # rechazando para que un pegado raro no ensucie la busqueda.
+        def _tecla_busq(txt):
+            return all(ch.isalnum() or ch in " '-." for ch in (txt or ""))
+        _vcmd_hip = (self.root.register(_tecla_busq), "%S")
         self.entry_busq_hip = tk.Entry(
             f_busq, font=self.f_normal, bg=T["suave"], fg=T["texto_sec"],
             insertbackground=T["texto"], relief="flat", highlightthickness=0,
