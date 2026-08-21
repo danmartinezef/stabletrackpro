@@ -12442,11 +12442,12 @@ class UIManagerMixin:
         # hipodromos como del mar para buscarlo pones del y te salen otros dos que
         # incluyen del en el nombre".
         #
-        # Se aceptan tambien numeros y los signos que llevan los nombres reales:
-        # apostrofo ("Les Sables D'Olonne"), guion y punto. Lo demas se sigue
-        # rechazando para que un pegado raro no ensucie la busqueda.
+        # NUMEROS NO. Regla de Danny, del dia uno: las LETRAS van al buscador de
+        # hipodromos y los NUMEROS van al numero del caballo. Se le agrego el
+        # espacio (para "del mar") y los signos que llevan los nombres reales
+        # —apostrofo de "Les Sables D'Olonne", guion y punto—, nada mas.
         def _tecla_busq(txt):
-            return all(ch.isalnum() or ch in " '-." for ch in (txt or ""))
+            return all(ch.isalpha() or ch in " '-." for ch in (txt or ""))
         _vcmd_hip = (self.root.register(_tecla_busq), "%S")
         self.entry_busq_hip = tk.Entry(
             f_busq, font=self.f_normal, bg=T["suave"], fg=T["texto_sec"],
@@ -14218,6 +14219,20 @@ class UIManagerMixin:
             return
         T       = self.T
         tipo    = self.tipo_apuesta.get()
+        # EL PIE Y ESTE PANEL DICEN LO MISMO, SIEMPRE.
+        #
+        # Danny (21 ago 2026) mando una foto de un Pick 5 con el pie en
+        # "Jugadas: 1 · Total: $0" y este panel, al lado, en "Combinaciones: 1 ·
+        # TOTAL: $1.000". No pude reproducirlo probando los dos ordenes (marcar y
+        # despues el monto, y al reves): en los dos el pie sale bien. Asi que en
+        # vez de dejarlo abierto, se cierra la puerta — cualquier camino que
+        # refresque este panel refresca tambien el pie, y los dos salen del mismo
+        # calculo. Ya no PUEDEN discrepar, se llegue por donde se llegue.
+        if tipo in TIPOS_PICK:
+            try:
+                self._pick_actualizar_pie()
+            except Exception:
+                pass
         try:
             jugadas = self._calcular_jugadas()
             self.lbl_premio.configure(text=formato_monto(self._calcular_premio()))
@@ -14785,16 +14800,7 @@ class UIManagerMixin:
             if focused in (self.entry_num_caballo, self.entry_monto,
                            self.entry_pin_cobrar, self.entry_pin_anular):
                 return
-            # SI EL DIGITO SE VA AL CABALLO, NO SE QUEDA EN EL BUSCADOR.
-            #
-            # Danny (21 ago 2026): "hice un ticket con el caballo numero 6...
-            # despues de imprimirlo ese mismo 6 que yo puse se pone solo en el
-            # buscador el hipodromo". Al terminar un ticket el foco vuelve al
-            # buscador; el siguiente numero que se teclea se enruta al campo N°
-            # Caballo, pero el buscador —que ahora acepta numeros— tambien se lo
-            # quedaba. El "6" aparecia ahi y la lista de hipodromos salia vacia.
-            if self._kb_digito(int(c)):
-                return "break"
+            self._kb_digito(int(c))
 
 
     # --- _kb_nav_hip ---
@@ -14868,27 +14874,21 @@ class UIManagerMixin:
 
     # --- _kb_digito ---
     def _kb_digito(self, n):
-        """Mete el dígito en el campo N° caballo. Devuelve True si se lo quedó.
-
-        Lo de devolver True es lo que permite que quien enruta la tecla la
-        SWALLOW: si el dígito ya se puso en N° caballo, no puede quedarse ademas
-        en el buscador de hipodromos.
-        """
+        """En modo simple: inserta el dígito en el campo N° caballo si está disponible."""
         if not self.carrera_actual:
-            return False
+            return
         tipo = self.tipo_apuesta.get()
         if tipo in TIPOS_COMBINADOS:
-            return False
+            return
         if not self.entry_num_caballo:
-            return False
+            return
         try:
             if not self.entry_num_caballo.winfo_ismapped():
-                return False
+                return
             self.entry_num_caballo.focus_set()
             self.entry_num_caballo.insert(tk.END, str(n))
-            return True
         except tk.TclError:
-            return False
+            pass
 
 
     # --- _kb_focus_monto ---
