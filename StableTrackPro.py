@@ -390,11 +390,14 @@ def listar_impresoras_windows():
 # Sin impresora NO se emite el ticket. Regla de Danny: un ticket que el apostador
 # no se lleva impreso no puede existir.
 #
-# Estuvo en False desde el 13 ago 2026, y SOLO para poder probar en equipos sin
-# impresora conectada. Vuelve a True el 20 ago 2026, que es como tiene que
-# entregarse. Si alguna vez hay que probar sin impresora se baja acá y se vuelve
-# a subir, pero nunca se entrega en False.
-EXIGIR_IMPRESORA = True
+# EN False DESDE EL 21 ago 2026, A PEDIDO DE DANNY Y SOLO PARA PROBAR:
+# "esa regla dijimos que no la ibamos a poner todavia porque sino como carajo
+# haciamos pruebas sin impresora". Con la impresora apagada el bloqueo no deja
+# emitir ni un ticket, y sin tickets no se puede probar nada de lo demas.
+#
+# TIENE QUE VOLVER A True ANTES DE ENTREGAR. El verificador lo grita en cada
+# commit para que no se escape.
+EXIGIR_IMPRESORA = False
 
 
 def impresora_disponible():
@@ -12593,6 +12596,23 @@ class UIManagerMixin:
 
     # --- _filtrar_hipodromos ---
     def _filtrar_hipodromos(self):
+        def _casa_busqueda(txt, palabras, nombre):
+            """Casa lo escrito con el nombre de la pista, PALABRA POR PALABRA.
+
+            Antes se comparaba lo escrito ENTERO contra cada palabra del nombre:
+            con "del m", ni "del" ni "mar" empiezan por "del m", asi que Del Mar
+            no aparecia. Danny (21 ago 2026): "estoy escribiendo del mar y no la
+            detecta". Ahora cada palabra que se escribe tiene que ser el comienzo
+            de ALGUNA palabra del nombre: "del"->"del", "m"->"mar". Asi tambien
+            valen atajos como "wood moh" para Woodbine Mohawk Park.
+            """
+            if nombre.startswith(txt):
+                return True
+            terminos = txt.split()
+            if not terminos:
+                return False
+            return all(any(p.startswith(t) for p in palabras) for t in terminos)
+
         """Filtra los botones de hipódromos según lo que hay en el entry. Sin autocompletado."""
         if getattr(self, "_skip_filtro", False):
             return
@@ -12626,7 +12646,7 @@ class UIManagerMixin:
             abierto = (h["id"] in abiertos) if abiertos is not None else True
             if not txt:
                 btn.pack(fill="x", padx=10, pady=3)                 # sin búsqueda: todos
-            elif abierto and any(p.startswith(txt) for p in palabras):
+            elif abierto and _casa_busqueda(txt, palabras, h["nombre"].lower()):
                 btn.pack(fill="x", padx=10, pady=3)                 # buscando: solo abiertos
             else:
                 btn.pack_forget()

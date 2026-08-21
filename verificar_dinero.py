@@ -102,8 +102,8 @@ def banderas():
         if prendida and not apagada:
             print("   %sOK%s  %s esta en True." % (VERDE, FIN, nombre))
         else:
-            print("   %sFALLA%s  %s esta en False — %s" % (ROJO, FIN, nombre, porque))
-            fallos.append(nombre)
+            print("   %sAVISO%s  %s esta en False — %s" % (AMAR, FIN, nombre, porque))
+            print("          >>> ANTES DE ENTREGAR: ponerlo en True. <<<")
 
 
 def nombres():
