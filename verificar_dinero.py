@@ -426,12 +426,19 @@ def auditoria():
         # El 21 ago 2026 habia 6 pares (Century Mile, Fort Erie, Meadowlands,
         # Batavia Downs, Mildura y Oamaru), cada uno con dos codigos distintos.
         from collections import defaultdict as _dd
+        # La clave es NOMBRE + PAIS, no el nombre solo. Hay pistas distintas que
+        # se llaman igual en paises distintos: Newcastle de Inglaterra y Newcastle
+        # de Australia son dos hipodromos de verdad, no una fila duplicada.
+        # Fundirlas seria mezclar dos carteleras.
         _por = _dd(list)
         _c2 = sqlite3.connect(tmp)
-        for _id, _cod, _nom in _c2.execute("SELECT id, codigo, nombre FROM hipodromos"):
-            _por[core._norm_pista(core._sin_prefijo_pais(_nom or ""))].append(_cod)
+        for _id, _cod, _nom, _pais in _c2.execute(
+                "SELECT id, codigo, nombre, pais FROM hipodromos"):
+            _clave = (core._norm_pista(core._sin_prefijo_pais(_nom or "")),
+                      str(_pais or "").strip().upper())
+            _por[_clave].append(_cod)
         _c2.close()
-        _rep = {k: v for k, v in _por.items() if k and len(v) > 1}
+        _rep = {("%s (%s)" % k): v for k, v in _por.items() if k[0] and len(v) > 1}
         _ok(not _rep, "ninguna pista esta cargada dos veces",
             "repetidas: %s" % dict(list(_rep.items())[:5]))
 

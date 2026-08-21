@@ -8744,6 +8744,10 @@ def _cargar_desde_tvg():
     # que nadie tenga que acordarse de anotar el alias a mano.
     db_ids: dict[tuple, int] = {}
     db_ids_nombre: dict[tuple, int] = {}
+    # El pais de cada pista, por codigo. TVG no lo manda; la base si lo tiene
+    # desde la v6 del esquema. Sin esto la lista viva no sabe que pistas son de
+    # afuera y el filtro por pais se queda sin dato.
+    pais_por_codigo: dict[str, str] = {}
     try:
         _c = sqlite3.connect(DB_PATH, timeout=15)
         # LA FECHA ES LA DE COLOMBIA, NO date('now').
@@ -8756,10 +8760,12 @@ def _cargar_desde_tvg():
         # resultado nunca: queda abierto para siempre aunque la carrera se haya
         # resuelto. Es lo mismo que paso con Horseshoe Indianapolis, por otra via.
         for row in _c.execute(
-            """SELECT h.codigo, h.nombre, c.numero, c.id
+            """SELECT h.codigo, h.nombre, c.numero, c.id, h.pais
                  FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo
                 WHERE c.fecha = ?""", (ahora_colombia().strftime("%Y-%m-%d"),)):
             db_ids[(row[0], int(row[2]))] = row[3]
+            if row[4]:
+                pais_por_codigo[row[0]] = row[4]
             # Se indexa el nombre TAL CUAL y ADEMAS sin su prefijo de pais: en
             # la base dice "AU2 - Mildura" y TVG manda "Mildura". Sin la segunda
             # forma, el enlace por nombre no rescata ninguna pista
@@ -8780,7 +8786,13 @@ def _cargar_desde_tvg():
     for rc in races:
         tvg_code = rc.get("trackCode") or ""
         codigo   = _TVG_A_NUESTRO.get(tvg_code, tvg_code)
-        nombre   = rc.get("trackName") or codigo
+        # TVG manda el pais pegado al nombre ("AU2 - Mildura", "GB - FFos Las").
+        # Se separa aca: el cajero lee "Mildura", que es como se conoce la pista,
+        # y el pais queda como dato interno para filtrar. Danny (21 ago 2026):
+        # "los nombres de los hipodromos no tienen que ser los nombres completos
+        # necesariamente sino el nombre por el que son conocidos".
+        _nombre_crudo = rc.get("trackName") or codigo
+        _pais_tvg, nombre = separar_pais_y_nombre(_nombre_crudo)
         num_raw  = rc.get("number")
         if not codigo or num_raw is None:
             continue
@@ -8836,7 +8848,14 @@ def _cargar_desde_tvg():
             # camino, una pista renombrada deja sus tickets sin resolver para
             # siempre — paso el 20 ago 2026 con Horseshoe Indianapolis.
             "db_carrera_id":     (db_ids.get((codigo, numero))
-                                  or db_ids_nombre.get((_norm_pista(nombre), numero))),
+                                  # Se busca con el nombre YA SIN PREFIJO: en la
+                                  # base se guarda limpio ("Mildura") y TVG lo
+                                  # manda con pais ("AU2 - Mildura"). Se prueban
+                                  # los dos por si alguna fila vieja todavia lo
+                                  # trae pegado.
+                                  or db_ids_nombre.get((_norm_pista(nombre), numero))
+                                  or db_ids_nombre.get(
+                                      (_norm_pista(_sin_prefijo_pais(_nombre_crudo)), numero))),
             "numero":            numero,
             "nombre":            nombre_carrera,
             "distancia":         rc.get("distance") or "–",
@@ -8851,7 +8870,11 @@ def _cargar_desde_tvg():
         }
         g = grupos.get(codigo)
         if g is None:
-            g = {"codigo": codigo, "nombre": nombre, "carreras": [], "_no_ro": 0}
+            # El pais viaja con la pista, no pegado a su nombre: asi se puede
+            # filtrar por pais sin volver a mirar el texto.
+            g = {"codigo": codigo, "nombre": nombre,
+                 "pais": _pais_tvg or pais_por_codigo.get(codigo, ""),
+                 "carreras": [], "_no_ro": 0}
             grupos[codigo] = g
         g["carreras"].append(car)
         # Contar carreras que aún NO tienen resultado (status != RO) para el orden
@@ -8884,6 +8907,21 @@ def _cargar_desde_tvg():
 
     _quitar_apuestas_cruzadas(grupos)
 
+    # DOS PISTAS DISTINTAS PUEDEN LLAMARSE IGUAL. Newcastle de Inglaterra y
+    # Newcastle de Australia son dos hipodromos de verdad, y al mostrar el nombre
+    # "conocido" (sin el pais pegado) el cajero veria dos renglones identicos y
+    # podria vender en el que no era. Cuando eso pasa —y SOLO cuando pasa— se le
+    # agrega el pais al nombre. Si el nombre ya es unico, se deja limpio, que es
+    # lo que se pidio.
+    _cuenta_nombres = {}
+    for _g in grupos.values():
+        _n = (_g.get("nombre") or "").strip().lower()
+        _cuenta_nombres[_n] = _cuenta_nombres.get(_n, 0) + 1
+    for _g in grupos.values():
+        _n = (_g.get("nombre") or "").strip()
+        if _cuenta_nombres.get(_n.lower(), 0) > 1 and _g.get("pais"):
+            _g["nombre"] = "%s (%s)" % (_n, _g["pais"])
+
     hipodromos = []
     hid = 90
     cid = 90000
@@ -8902,6 +8940,10 @@ def _cargar_desde_tvg():
             "codigo":   codigo,
             "nombre":   g["nombre"],
             "ciudad":   g["nombre"],
+            # El pais viaja con la pista para poder filtrar por pais sin volver a
+            # leer el texto del nombre. Se quedaba afuera al armar este diccionario
+            # y por eso la lista viva salia sin pais.
+            "pais":     g.get("pais") or "",
             "carreras": g["carreras"],
         })
     return hipodromos, "green"
