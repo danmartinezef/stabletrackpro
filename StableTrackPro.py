@@ -4802,6 +4802,57 @@ def listar_cuadres(cliente_id, local_id=None, limite=200):
         return []
 
 
+def patron_descuadres(cliente_id, local_id=None, dias=30):
+    """El PATRON de cada cajero al cerrar caja, no un descuadre suelto.
+
+    Danny (13 ago 2026): "lo que importa no es una diferencia suelta sino el
+    patron (el mismo cajero descuadrando siempre para el mismo lado)". Un cajero
+    al que un dia le falta y otro le sobra esta contando mal; uno al que SIEMPRE
+    le falta es otra cosa. Esa diferencia no se ve mirando cierres de a uno.
+
+    Devuelve una lista, del mas preocupante al menos, con por cada cajero:
+      cierres, cuadrados, faltantes, sobrantes, total (suma con signo),
+      peor (la diferencia mas grande en valor absoluto) y `sesgo`:
+        · "siempre falta" / "siempre sobra"  -> todos sus descuadres al mismo lado
+        · "mezclado"                          -> a veces falta y a veces sobra
+        · "cuadra"                            -> ni un descuadre
+    """
+    desde = (datetime.now() - timedelta(days=int(dias or 30))).strftime("%Y-%m-%d")
+    por = {}
+    for c in listar_cuadres(cliente_id, local_id, limite=2000):
+        if (c.get("fecha") or "") < desde:
+            continue
+        clave = (c.get("caja_id") or "", c.get("cajero_nombre") or "")
+        d = por.setdefault(clave, {"caja_id": clave[0], "cajero": clave[1],
+                                   "cierres": 0, "cuadrados": 0, "faltantes": 0,
+                                   "sobrantes": 0, "total": 0.0, "peor": 0.0})
+        dif = float(c.get("diferencia") or 0)
+        d["cierres"] += 1
+        d["total"] = round(d["total"] + dif, 2)
+        if abs(dif) > abs(d["peor"]):
+            d["peor"] = dif
+        if abs(dif) < 0.005:
+            d["cuadrados"] += 1
+        elif dif < 0:
+            d["faltantes"] += 1
+        else:
+            d["sobrantes"] += 1
+    salida = []
+    for d in por.values():
+        if d["faltantes"] and not d["sobrantes"]:
+            d["sesgo"] = "siempre falta"
+        elif d["sobrantes"] and not d["faltantes"]:
+            d["sesgo"] = "siempre sobra"
+        elif d["faltantes"] or d["sobrantes"]:
+            d["sesgo"] = "mezclado"
+        else:
+            d["sesgo"] = "cuadra"
+        salida.append(d)
+    # Primero el que mas plata mueve en descuadres: es por donde hay que mirar.
+    salida.sort(key=lambda d: (-abs(d["total"]), -abs(d["peor"])))
+    return salida
+
+
 def texto_para_reimprimir(cuadre_id):
     """El texto EXACTO de un cierre ya hecho, listo para volver a sacarlo en papel.
 
@@ -17855,6 +17906,11 @@ class DataManagerMixin:
             # papel reimpreso mañana diga exactamente lo mismo que el de hoy.
             final = texto.replace("Contado", f"Contado {formato_monto(contado)}", 1)
             registrar_cuadre(self.cliente_id, getattr(self, "local_id", None),
+                             # La MISMA identidad de caja que usan los tickets. Antes
+                             # leia `login` suelto, que a veces llega vacio: el cuadre
+                             # quedaba sin caja y el patron por cajero no podia
+                             # agruparlo con los demas cierres de esa misma caja.
+                             getattr(self, "caja_id", "") or
                              self.usuario_actual.get("login", ""),
                              getattr(self, "caja_num", 0),
                              self.usuario_actual.get("nombre", ""),
@@ -19222,6 +19278,48 @@ class DueñoApp:
         else:
             _sub = f"{nom} · ninguna caja ha cerrado todavía — esto es el corte parcial"
         self.lbl_sub_vista.configure(text=_sub)
+        # ── EL PATRON DE CADA CAJERO ───────────────────────────────────────
+        # Danny (13 ago 2026): "lo que importa no es una diferencia suelta sino
+        # el patron (el mismo cajero descuadrando siempre para el mismo lado)".
+        # Un cajero al que un dia le falta y otro le sobra esta contando mal; uno
+        # al que SIEMPRE le falta es otra cosa. Mirando los cierres de a uno esa
+        # diferencia no se ve, y es justo la que importa.
+        try:
+            _pat = patron_descuadres(self.cliente_id, self.local_seleccionado, dias=30)
+        except Exception:
+            _pat = []
+        if _pat:
+            _card_patron = self._card(self._cont, "\U0001F4CA Cómo cierra cada cajero "
+                                      "(últimos 30 días)", fill="x")
+            _enc = tk.Frame(_card_patron, bg=T["panel"]); _enc.pack(fill="x")
+            for _t, _w in (("CAJERO", 18), ("CIERRES", 8), ("CUADRÓ", 8),
+                           ("FALTÓ", 7), ("SOBRÓ", 7), ("EN TOTAL", 14), ("", 16)):
+                tk.Label(_enc, text=_t, bg=T["panel"], fg=T["texto_sec"],
+                         font=self.f_mini, width=_w, anchor="w").pack(side="left")
+            for _d in _pat:
+                _f = tk.Frame(_card_patron, bg=T["panel"]); _f.pack(fill="x", pady=1)
+                # El color lo pone el SESGO, no el monto: "siempre falta" con poca
+                # plata merece mas atencion que un descuadre grande y aislado.
+                _col = {"siempre falta": COLOR_ROJO, "siempre sobra": COLOR_AMBAR,
+                        "mezclado": T["texto"], "cuadra": COLOR_VERDE}.get(_d["sesgo"],
+                                                                           T["texto"])
+                for _txt, _w, _fg in (
+                        ((_d["cajero"] or _d["caja_id"])[:18], 18, T["texto"]),
+                        (str(_d["cierres"]), 8, T["texto_sec"]),
+                        (str(_d["cuadrados"]), 8, COLOR_VERDE),
+                        (str(_d["faltantes"]), 7, COLOR_ROJO if _d["faltantes"] else T["texto_sec"]),
+                        (str(_d["sobrantes"]), 7, COLOR_AMBAR if _d["sobrantes"] else T["texto_sec"]),
+                        (formato_monto(_d["total"]), 14, _col),
+                        (_d["sesgo"], 16, _col)):
+                    tk.Label(_f, text=_txt, bg=T["panel"], fg=_fg,
+                             font=self.f_pequena, width=_w, anchor="w").pack(side="left")
+            tk.Label(_card_patron,
+                     text="«Siempre falta» o «siempre sobra» es lo que hay que mirar: "
+                          "un descuadre suelto le pasa a cualquiera, el mismo error "
+                          "repetido para el mismo lado no.",
+                     bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                     justify="left", wraplength=560).pack(anchor="w", pady=(6, 0))
+
         # Período
         per_bar = tk.Frame(self._cont, bg=T["app"]); per_bar.pack(fill="x", pady=(0, 8))
         tk.Label(per_bar, text="Período:", bg=T["app"], fg=T["texto_sec"],
@@ -19272,9 +19370,15 @@ class DueñoApp:
         multi_dia = actual not in ("hoy", "ayer")
         th = self._tickets_periodo()
         cols = (("fecha", "Fecha", 95, "w"),) if multi_dia else ()
+        # CONTADO y DIF. salen de lo que el CAJERO conto al cerrar, no de la
+        # cuenta teorica. Danny (13 ago 2026): "el cierre consolidado del Dueño
+        # —de un local o de todos— usa los montos confirmados por los cajeros, no
+        # los teoricos". Lo demas de la fila es la cuenta del sistema; estas dos
+        # son la realidad de la gaveta, y verlas al lado es todo el punto.
         cols = cols + (("caja", "Caja", 220, "w"), ("tickets", "Tickets", 70, "center"),
                        ("apostado", "Apostado", 120, "e"), ("pagado", "Pagado", 120, "e"),
-                       ("utilidad", "Utilidad", 120, "e"), ("comision", "Comisión", 120, "e"))
+                       ("utilidad", "Utilidad", 120, "e"), ("comision", "Comisión", 120, "e"),
+                       ("contado", "Contado", 120, "e"), ("dif", "Dif.", 110, "e"))
         tf = tk.Frame(card, bg=T["panel"]); tf.pack(fill="both", expand=True)
         tree_c = ttk.Treeview(tf, columns=[c[0] for c in cols], show="headings", height=12)
         for cid, txt, w, anc in cols:
@@ -19304,7 +19408,36 @@ class DueñoApp:
             com = comision_monto(self.cliente_id, login, ap)
             return len(tc), ap, pg, com
 
-        tot = {"n": 0, "ap": 0.0, "pg": 0.0, "com": 0.0}
+        # Lo que cada caja conto, indexado por (caja, dia). Se lee UNA vez: al
+        # pedirlo por fila serian tantas consultas como cajas por dias.
+        _contados = {}
+        try:
+            for _c in listar_cuadres(self.cliente_id, self.local_seleccionado,
+                                     limite=2000):
+                _contados[(_c.get("caja_id") or "", str(_c.get("fecha") or "")[:10])] = _c
+        except Exception:
+            pass
+
+        def _cols_cuadre(login, dia):
+            """(contado, diferencia) como texto. '—' si esa caja aun no cerro.
+
+            De paso suma al TOTAL, que asi cuenta SOLO las cajas que ya cerraron:
+            sumar una caja abierta como si hubiera contado cero daria un faltante
+            que no existe.
+            """
+            _c = _contados.get((login, dia))
+            if not _c:
+                return "—", "—"
+            tot["contado"] += float(_c.get("contado") or 0)
+            tot["dif"] += float(_c.get("diferencia") or 0)
+            tot["cerradas"] += 1
+            _d = float(_c.get("diferencia") or 0)
+            _sig = "" if abs(_d) < 0.005 else ("+" if _d > 0 else "")
+            return (formato_monto(float(_c.get("contado") or 0)),
+                    ("cuadró" if abs(_d) < 0.005 else _sig + formato_monto(_d)))
+
+        tot = {"n": 0, "ap": 0.0, "pg": 0.0, "com": 0.0,
+               "contado": 0.0, "dif": 0.0, "cerradas": 0}
         idx = 0
         if multi_dia:
             dias = {}
@@ -19322,9 +19455,11 @@ class DueñoApp:
                     n, ap, pg, com = r
                     tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["com"] += com
                     idx += 1
+                    _cnt, _dif = _cols_cuadre(login, d.strftime("%Y-%m-%d"))
                     tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
                         d.strftime("%Y-%m-%d"), f"{_nombre_de(login)} [{login}]", n,
-                        formato_monto(ap), formato_monto(pg), formato_monto(ap - pg), formato_monto(com)))
+                        formato_monto(ap), formato_monto(pg), formato_monto(ap - pg),
+                        formato_monto(com), _cnt, _dif))
         else:
             for login, dd in cajeros_map.items():
                 r = _fila_caja(th, login, _nombre_de(login))
@@ -19333,9 +19468,24 @@ class DueñoApp:
                 n, ap, pg, com = r
                 tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["com"] += com
                 idx += 1
+                _hoy_txt = (datetime.now().strftime("%Y-%m-%d") if actual == "hoy"
+                            else (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d"))
+                _cnt, _dif = _cols_cuadre(login, _hoy_txt)
                 tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
                     f"{_nombre_de(login)} [{login}]", n,
-                    formato_monto(ap), formato_monto(pg), formato_monto(ap - pg), formato_monto(com)))
+                    formato_monto(ap), formato_monto(pg), formato_monto(ap - pg),
+                    formato_monto(com), _cnt, _dif))
+
+        def _total_contado():
+            return formato_monto(tot["contado"]) if tot["cerradas"] else "—"
+
+        def _total_dif():
+            if not tot["cerradas"]:
+                return "—"
+            _d = round(tot["dif"], 2)
+            if abs(_d) < 0.005:
+                return "cuadró"
+            return ("+" if _d > 0 else "") + formato_monto(_d)
 
         if idx == 0:
             tk.Label(card, text="No hay cierres en este período.", bg=T["panel"],
@@ -19347,11 +19497,13 @@ class DueñoApp:
             if multi_dia:
                 fila_total = ("TOTAL", f"{tot['n']} ticket(s)", "",
                               formato_monto(tot["ap"]), formato_monto(tot["pg"]),
-                              formato_monto(tot["ap"] - tot["pg"]), formato_monto(tot["com"]))
+                              formato_monto(tot["ap"] - tot["pg"]), formato_monto(tot["com"]),
+                              _total_contado(), _total_dif())
             else:
                 fila_total = ("TOTAL", tot["n"],
                               formato_monto(tot["ap"]), formato_monto(tot["pg"]),
-                              formato_monto(tot["ap"] - tot["pg"]), formato_monto(tot["com"]))
+                              formato_monto(tot["ap"] - tot["pg"]), formato_monto(tot["com"]),
+                              _total_contado(), _total_dif())
             tree_c.insert("", "end", tags=("total",), values=fila_total)
         # Exportar a PDF (opcional)
         exp = tk.Frame(self._cont, bg=T["app"]); exp.pack(fill="x", pady=(10, 0))
@@ -19957,9 +20109,59 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
-        # ── CUADRE DE CAJA: ELIMINADO ──────────────────────────────────────────
-        # La tolerancia del cierre de caja no se configura desde el panel del Dueño.
-        # Si se requiere, se maneja internamente; aquí no debe aparecer.
+        # ── CUADRE DE CAJA ─────────────────────────────────────────────────────
+        # Estas tres decisiones son DEL DUEÑO, no del programa. Danny (13 ago
+        # 2026): "el margen de tolerancia y si un cajero puede cerrar sin cuadrar
+        # NO son decisiones globales, cada dueño sabe como maneja eso en su
+        # negocio. El programa solo debe permitir configurarlo y avisar".
+        #
+        # La seccion estuvo puesta, se quito, y el guardado se quedo leyendo los
+        # widgets que ya no existian: guardar la configuracion FALLABA SIEMPRE con
+        # un mensaje que no tenia nada que ver. Ahora vuelve, y el guardado de
+        # abajo la lee de verdad.
+        cc = self._card(colL, "\U0001F4B0 Cierre de caja", fill="x")
+
+        _tol = tolerancia_cuadre(self.cliente_id)
+        self._tol_cuadre = tk.StringVar(value=(formato_monto(_tol).replace("$", "")
+                                               if _tol else ""))
+        r = tk.Frame(cc, bg=T["panel"]); r.pack(fill="x", pady=4)
+        tk.Label(r, text="Diferencia que toleras", bg=T["panel"], fg=T["texto_sec"],
+                 font=self.f_pequena, width=24, anchor="w").pack(side="left")
+        _e_tol = tk.Entry(r, textvariable=self._tol_cuadre, font=self.f_normal,
+                          relief="flat", bg=T["suave"], fg=T["texto"],
+                          insertbackground=T["texto"], width=10)
+        _e_tol.pack(side="left", ipady=3)
+        _wire_miles_vivo(self._tol_cuadre, _e_tol)
+        tk.Label(cc, text="Hasta cuanto de mas o de menos das por bueno al cerrar. "
+                 "0 o vacio = tiene que cuadrar exacto. El sistema NUNCA cambia su "
+                 "propio numero: guarda lo que calculo y lo que el cajero conto.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300).pack(anchor="w", pady=(4, 8))
+
+        self._cerrar_descuadrado = tk.BooleanVar(
+            value=puede_cerrar_descuadrado(self.cliente_id))
+        tk.Checkbutton(cc, text="Dejar cerrar aunque no cuadre",
+                       variable=self._cerrar_descuadrado, bg=T["panel"], fg=T["texto"],
+                       selectcolor=T["suave"], activebackground=T["panel"],
+                       font=self.f_pequena, anchor="w").pack(fill="x")
+        tk.Label(cc, text="Si lo apagas, el cajero no puede cerrar hasta que cuadre. "
+                 "Ojo: eso lo deja trabado de madrugada y el descuadre queda igual "
+                 "sin registrar; suele ser mejor dejarlo cerrar y que quede anotado.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300).pack(anchor="w", pady=(2, 8))
+
+        self._avisar_cuadre = tk.StringVar(
+            value=str(neg_get(self.cliente_id, "avisar_cuadre", "descuadre")
+                      or "descuadre"))
+        tk.Label(cc, text="Avisarme del cierre", bg=T["panel"], fg=T["texto_sec"],
+                 font=self.f_pequena, anchor="w").pack(fill="x")
+        for _v, _etq in (("siempre", "Siempre que se cierre una caja"),
+                         ("descuadre", "Solo cuando NO cuadra"),
+                         ("nunca", "Nunca")):
+            tk.Radiobutton(cc, text=_etq, variable=self._avisar_cuadre, value=_v,
+                           bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                           activebackground=T["panel"], activeforeground=T["texto"],
+                           font=self.f_pequena, anchor="w").pack(fill="x")
 
         # ── Alertas / Notificaciones programables ──
         ca = self._card(colR, "🔔 Alertas que quieres recibir", fill="x")
@@ -20283,12 +20485,20 @@ class DueñoApp:
         self._notificar_accion("Suspensión automática por pocos caballos actualizada",
                                f"{val} caballo(s) o menos" if val > 0 else "desactivada")
 
-        # CUADRE DE CAJA: se quito la seccion de la pantalla pero este guardado
-        # se quedo leyendo `self._tol_cuadre`, `_cerrar_descuadrado` y
-        # `_avisar_cuadre`, widgets que ya no existen. Reventaba con AttributeError
-        # y el `except` lo tapaba devolviendo "La diferencia tolerada debe ser un
-        # numero": guardar la configuracion del Dueño FALLABA SIEMPRE, con un
-        # mensaje que no tenia nada que ver.
+        # CUADRE DE CAJA. Se guarda lo que el dueño puso arriba.
+        #
+        # Si los widgets no estan (por lo que sea), NO se toca nada: antes esto
+        # reventaba con AttributeError, el `except` lo tapaba devolviendo "La
+        # diferencia tolerada debe ser un numero", y guardar la configuracion
+        # FALLABA SIEMPRE con un mensaje que no tenia nada que ver.
+        if getattr(self, "_tol_cuadre", None) is not None:
+            _t = (self._tol_cuadre.get() or "").strip().replace(".", "").replace(",", "")
+            if _t and not _t.isdigit():
+                return ("Cierre de caja", "La diferencia tolerada debe ser un numero.")
+            neg_set(self.cliente_id, "tolerancia_cuadre", float(_t or 0))
+            neg_set(self.cliente_id, "cerrar_descuadrado",
+                    bool(self._cerrar_descuadrado.get()))
+            neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
         return None
 
     # ── Gestión de locales (ver lista + editar nombre/encargado/contacto) ────────
