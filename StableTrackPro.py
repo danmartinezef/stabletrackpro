@@ -11223,7 +11223,18 @@ def estado_carrera(carrera):
             if demorada:
                 carrera["_demorada"] = True     # para poder avisarlo en pantalla
                 _atraso = int((ahora - pautada).total_seconds() // 60)
-                if _atraso >= MIN_ATRASO_AVISO:
+                # SOLO SE AVISA SI LA HORA ES DE FIAR. `_tvg_hora` marca las
+                # carreras cuya hora viene del postTime de TVG, que es la real.
+                # Sin esa marca, la hora puede venir de la base — y ahi hay
+                # pistas desfasadas una o dos horas, lo que convertia un retraso
+                # inventado en un aviso de "mas de 100 minutos". Danny recibio dos
+                # asi el 20 ago 2026 (Woodbine 7 y Colonial 2) y los dos eran
+                # mentira.
+                #
+                # Y se pone un tope: por encima de 3 horas no es un retraso, es un
+                # dato malo. Una carrera de verdad no espera tanto en la puerta.
+                _fiable = bool(carrera.get("_tvg_hora"))
+                if _fiable and MIN_ATRASO_AVISO <= _atraso <= 180:
                     try:
                         _avisar_demorada(codigo, numero, (codigo, numero), _atraso)
                     except Exception:
