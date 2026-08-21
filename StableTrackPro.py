@@ -4666,12 +4666,24 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
         return
     _APERTURAS_AVISADAS.add(clave)
     marca = "apertura_avisada_%s" % caja_id
-    try:
-        if neg_get(cliente_id, marca, "") == hoy:
-            return
-        neg_set(cliente_id, marca, hoy)
-    except Exception:
-        pass
+    # SI LA MARCA NO SE PUEDE GUARDAR, NO SE AVISA.
+    #
+    # Antes el fallo se tragaba y se mandaba igual: como la marca no quedaba, el
+    # siguiente arranque volvia a mandar, y el siguiente, y el siguiente. Un aviso
+    # de mas no cuesta nada; uno repetido veinte veces vuelve el grupo inservible.
+    # Se reintenta un par de veces por si la base estaba ocupada un instante.
+    for _intento in range(3):
+        try:
+            if neg_get(cliente_id, marca, "") == hoy:
+                return
+            neg_set(cliente_id, marca, hoy)
+            if neg_get(cliente_id, marca, "") == hoy:
+                break
+        except Exception:
+            pass
+        _time_mod.sleep(0.4)
+    else:
+        return
     _loc = ""
     try:
         _loc = next((l.get("nombre", "") for l in listar_locales(cliente_id)
@@ -9706,6 +9718,9 @@ def _ts_esta_caido():
         return True
 
 
+_ESTADO_ARRANQUE_ENVIADO = [False]
+
+
 def _chequear_caidas_fuentes():
     """Revisa TVG/TwinSpires/Stake y avisa al grupo del EQUIPO si alguna se cae,
     una sola vez por caída. Se llama desde el watchdog de Dueño y Cajero."""
@@ -9714,6 +9729,23 @@ def _chequear_caidas_fuentes():
     if _caidas_check_inicio == 0.0:
         _caidas_check_inicio = ahora
     en_gracia = (ahora - _caidas_check_inicio) < 180   # 3 min tras abrir esta ventana
+
+    # AL ARRANCAR, UN ESTADO. Una sola vez por corrida, cuando pasa la gracia.
+    #
+    # Danny (21 ago 2026): "inicie el programa y nunca llego el mensaje del estado
+    # de las fuentes... Solo esta llegando cada vez que se cierra". Y tiene razon
+    # en esperarlo: los avisos de fuentes salen solo CUANDO ALGO CAMBIA, asi que
+    # con todo sano no salia nada — y quedaba la duda de si el vigilante estaba
+    # funcionando o no. Este mensaje hace pareja con el de "StableTrack se cerro":
+    # uno dice que empezo a mirar, el otro que dejo de mirar.
+    if not en_gracia and not _ESTADO_ARRANQUE_ENVIADO[0]:
+        _ESTADO_ARRANQUE_ENVIADO[0] = True
+        try:
+            _tg_enviar(_chat_avisos(),
+                       "🔌 StableTrack esta vigilando las fuentes."
+                       + chr(10) + chr(10) + texto_salud_fuentes())
+        except Exception:
+            pass
 
     fuentes = {}
     try:
@@ -18254,9 +18286,21 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self.cajero_nombre = _nombre_cajero(self.usuario_actual, self.config_app)
         # Local al que pertenece esta caja (para respetar cierres manuales POR LOCAL).
         self.local_id      = self.usuario_actual.get("local_id") or None
+        # Base de datos
+        init_db()
+
         # Aviso de que abrió su turno. Una vez al día por caja: el dueño quiere
         # saber que su gente llegó y a qué hora, no recibir un mensaje cada vez
         # que alguien reabre el programa.
+        #
+        # VA DESPUES DE init_db(), y eso es el arreglo. Antes salia ANTES, en un
+        # hilo, y ese hilo escribia la marca de "ya avise hoy" MIENTRAS init_db
+        # corria sus migraciones. Si la base quedaba trabada un instante, la marca
+        # no se guardaba —el error se traga en silencio— y al siguiente arranque
+        # volvia a avisar. Danny (21 ago 2026): "el mensaje de caja abierta ha
+        # llegado al otro chat un monton de veces repetidas". Empezo a pasar
+        # ahora porque la migracion nueva hace init_db mas lento y la carrera se
+        # perdia casi siempre.
         try:
             threading.Thread(target=avisar_apertura_cajero,
                              args=(self.cliente_id, self.local_id, self.caja_num,
@@ -18264,9 +18308,6 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
                              daemon=True).start()
         except Exception:
             pass
-
-        # Base de datos
-        init_db()
         # id global (tabla compartida) pero el cajero SOLO ve/opera tickets de SU
         # cliente (aislamiento multi-tenant). El id sigue siendo el máximo GLOBAL
         # (no del cliente): dos clientes no pueden repetir id.
