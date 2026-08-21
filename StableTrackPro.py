@@ -6313,7 +6313,7 @@ def transferir_vendedor(vendedor_id, admin_destino, rol="superadmin"):
             renumerar_clientes_admin(a)
     n = len(clientes_de_vendedor(vendedor_id))
     notificar_evento_async(
-        "cliente_transferido", "🔄 Vendedor reasignado", None,
+        "vendedor_reasignado", "🔄 Vendedor reasignado", None,
         f"{v.get('nombre') or vendedor_id}: "
         f"{_nombre_vendedor(origen) if origen else 'directo del superadmin'} → "
         f"{_nombre_vendedor(admin_destino) if admin_destino else 'directo del superadmin'} "
@@ -9055,8 +9055,12 @@ def _equipo_tg_push(texto):
 #   avisos    → grupo del equipo, informativo general
 # Avisos que, además del dueño, van a los grupos de SUS LOCALES. Son los de la
 # pista: al encargado le toca atender al cliente que pregunta por su ticket.
+#
+# "carrera_demorada" NO esta: Danny (20 ago 2026) lo quiere SOLO para el Dueño.
+# Tiene sentido — un retraso no cambia nada para el que atiende el mostrador (las
+# apuestas siguen abiertas), asi que al grupo del local solo le seria ruido.
 EVENTOS_TAMBIEN_AL_LOCAL = {"carrera_suspendida", "hipodromo_suspendido",
-                            "carrera_demorada", "caballo_retirado"}
+                            "caballo_retirado"}
 
 RUTEO_NOTIFICACIONES = {
     # ── De UN cliente: solo a quien le toca, nunca al grupo ──────────────────
@@ -9081,6 +9085,11 @@ RUTEO_NOTIFICACIONES = {
     # del programa, no algo que el pueda arreglar desde su local. Ademas puede
     # llevar cifras de otro cliente en el mismo renglon.
     "descuadre_dinero":    ("acciones",),
+    # Mover un VENDEDOR de un Admin a otro no es de un cliente concreto: es una
+    # decision del Superadmin sobre su equipo, y va al grupo del equipo. Antes
+    # reusaba "cliente_transferido", que va al encargado — y como se manda sin
+    # cliente, no le llegaba a nadie.
+    "vendedor_reasignado": ("acciones",),
     "cliente_deuda_alta":  ("encargado",),
     "cliente_estado":      ("encargado",),
     # Antes estos dos iban TAMBIÉN al grupo del equipo. Son de un cliente
@@ -11167,10 +11176,18 @@ def _avisar_demorada(codigo, numero, key, minutos):
     _avisado_demorada.add(key)
     nombre = next((h.get("nombre", "") for h in HIPODROMOS
                    if h.get("codigo") == codigo), codigo)
+    # CON EL CLIENTE. Aqui iba `None`, y ese None era todo el fallo: el aviso se
+    # generaba pero no llegaba a nadie, porque notificar_evento solo manda al
+    # dueño si sabe DE QUE CLIENTE es ("dueno" in destinos AND cliente_id).
+    # Danny lo reporto el 20 ago 2026: activaba el aviso de carreras retrasadas y
+    # no le llegaba nunca — y penso, con razon, que las casillas no servian. Las
+    # casillas funcionan; era este aviso el que se mandaba sin destinatario. Es
+    # el UNICO de los avisos de pista que no usaba _cliente_avisable.
     notificar_evento_async(
         "carrera_demorada",
         f"⏱ Carrera RETRASADA: {nombre} · carrera {numero} ({minutos} min)",
-        None, "Las apuestas siguen abiertas mientras la fuente la vea abierta.")
+        _cliente_avisable(codigo),
+        "Las apuestas siguen abiertas mientras la fuente la vea abierta.")
 
 
 def estado_carrera(carrera):
