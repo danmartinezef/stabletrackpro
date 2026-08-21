@@ -9357,6 +9357,48 @@ def avisar_programa_cerrando(motivo="el programa se cerro"):
         pass
 
 
+TS_SALUD_PATH = os.path.join(os.path.dirname(TS_OFF_PATH), "twinspires_salud.json")
+
+# Cuanto puede llevar TwinSpires SIN TRAER DATOS antes de darlo por caido. Son
+# 4 minutos: el daemon reintenta con espera creciente (5, 10, 20, 40, 60 s) y
+# recien despues se cae al respaldo por Chrome, que tarda ~53 s en arrancar. Con
+# menos margen, cada tropiezo normal mandaria un aviso falso al grupo.
+SEGUNDOS_TS_CIEGO = 240
+
+
+def _ts_esta_caido():
+    """TwinSpires caido = o el daemon murio, o esta VIVO PERO CIEGO.
+
+    Antes esto era solo "el archivo de datos tiene mas de 90 segundos". Eso
+    prueba que el proceso respira, no que este viendo algo: con el VPN caido el
+    daemon sigue dando vueltas, reintentando, y el aviso no llegaba NUNCA — que
+    es justo lo que paso el 20 de agosto. Es el mismo error que tenia TVG.
+
+    Ahora manda el latido que el daemon escribe en CADA vuelta, salga bien o
+    mal. Si no hay latido (daemon viejo o recien arrancado), se cae a la regla
+    de antes, que al menos caza el proceso muerto.
+    """
+    ahora = _time_mod.time()
+    try:
+        with open(TS_SALUD_PATH, encoding="utf-8") as f:
+            sal = json.load(f)
+        # Latido viejo = el daemon ya ni escribe. Muerto.
+        if ahora - float(sal.get("ts") or 0) > 90:
+            return True
+        if sal.get("ok"):
+            return False
+        # Vivo pero sin traer datos. Se le da margen para que reintente y para
+        # que arranque su respaldo por Chrome antes de alarmar a nadie.
+        desde = float(sal.get("ciego_desde") or 0)
+        return bool(desde) and (ahora - desde) > SEGUNDOS_TS_CIEGO
+    except Exception:
+        pass
+    try:
+        return (ahora - os.path.getmtime(TS_OFF_PATH)) > 90
+    except Exception:
+        return True
+
+
 def _chequear_caidas_fuentes():
     """Revisa TVG/TwinSpires/Stake y avisa al grupo del EQUIPO si alguna se cae,
     una sola vez por caída. Se llama desde el watchdog de Dueño y Cajero."""
@@ -9372,10 +9414,7 @@ def _chequear_caidas_fuentes():
     except Exception:
         fuentes["tvg"] = False
     if not en_gracia:
-        try:
-            fuentes["twinspires"] = (ahora - os.path.getmtime(TS_OFF_PATH)) > 90
-        except Exception:
-            fuentes["twinspires"] = True
+        fuentes["twinspires"] = _ts_esta_caido()
         # Stake SÍ avisa ahora. Antes no lo hacía a propósito, porque su señal
         # dependía de que alguien tuviera Stake.com abierto con el userscript, y
         # "sin señal hace rato" era lo normal. Con el daemon autónomo eso cambió:
@@ -9461,8 +9500,24 @@ def texto_salud_fuentes():
         lineas.append(("🟢" if not _tvg_esta_caido() else "🔴") + " TVG")
     except Exception:
         lineas.append("🔴 TVG")
-    for etq, ruta, tope in (("TwinSpires", TS_OFF_PATH, 90),
-                            ("Daemon de resultados", RESULTADOS_HB_PATH, 180)):
+    # TwinSpires se juzga por si TRAE DATOS, no por la fecha de su archivo: el
+    # archivo solo se escribe cuando hay pistas, asi que estar fresco probaba que
+    # el proceso vivia, no que estuviera viendo algo.
+    try:
+        _caido_ts = _ts_esta_caido()
+        _det_ts = "leyendo"
+        if _caido_ts:
+            try:
+                with open(TS_SALUD_PATH, encoding="utf-8") as _f:
+                    _sal = json.load(_f)
+                _det_ts = (_sal.get("motivo") or "sin datos") if _sal.get("ts") else "sin latido"
+            except Exception:
+                _det_ts = "sin responder"
+        lineas.append(("🔴 " if _caido_ts else "🟢 ")
+                      + "TwinSpires · " + _det_ts)
+    except Exception:
+        lineas.append("🔴 TwinSpires")
+    for etq, ruta, tope in (("Daemon de resultados", RESULTADOS_HB_PATH, 180),):
         ic, det = _edad(ruta, tope)
         lineas.append("%s %s · %s" % (ic, etq, det))
     try:
@@ -25753,15 +25808,40 @@ class SuperAdminApp:
                              ("⚠ sin respuesta reciente" if caido else "✓ conectado"))
             # TwinSpires
             p, t = filas["ts"]
+            # El semaforo pregunta si TRAE DATOS, no si el archivo es reciente.
+            # Danny (20 ago 2026): "sale todo como ok y conectado aun cuando el
+            # vpn esta desactivado por lo que tvg y twinspires es imposible que
+            # este funcionando". Y tenia razon: el archivo de datos solo se
+            # escribe cuando hay pistas, asi que su fecha decia que el proceso
+            # vivia, no que estuviera viendo algo.
             try:
-                edad = ahora - os.path.getmtime(TS_OFF_PATH)
-                # 60s, no 90: el criterio del semaforo es "reporto hace menos de
-                # un minuto". Con 90 el circulo seguia rojo medio minuto despues
-                # de que la fuente ya habia vuelto.
-                ok = edad < 60
-                detalle = f"✓ activo (hace {int(edad)}s)" if ok else f"⚠ sin datos hace {int(edad)}s"
+                with open(TS_SALUD_PATH, encoding="utf-8") as _f:
+                    _sal = json.load(_f)
+                _edad_lat = ahora - float(_sal.get("ts") or 0)
+                if _edad_lat > 90:
+                    ok, detalle = False, ("⚠ el daemon no responde hace %d s"
+                                          % int(_edad_lat))
+                elif _sal.get("ok"):
+                    try:
+                        _e = int(ahora - os.path.getmtime(TS_OFF_PATH))
+                    except OSError:
+                        _e = 0
+                    ok, detalle = True, "✓ leyendo (hace %d s)" % _e
+                else:
+                    _ciego = int(ahora - float(_sal.get("ciego_desde") or ahora))
+                    ok = False
+                    detalle = ("⚠ corriendo pero SIN VER NADA hace %d s · %s"
+                               % (_ciego, _sal.get("motivo") or "revisa el VPN"))
             except Exception:
-                ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
+                # Sin latido: daemon viejo o recien arrancado. Se cae a la regla
+                # de antes, que al menos caza el proceso muerto.
+                try:
+                    edad = ahora - os.path.getmtime(TS_OFF_PATH)
+                    ok = edad < 60
+                    detalle = (f"✓ activo (hace {int(edad)}s)" if ok
+                               else f"⚠ sin datos hace {int(edad)}s")
+                except Exception:
+                    ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
             _apuntar("TwinSpires", ok)
             p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
             t.configure(text=f"TwinSpires (cierre exacto de carreras)\n{detalle}")
