@@ -12524,6 +12524,16 @@ class UIManagerMixin:
                 bg, fg = COLOR_VERDE, "white"
             else:
                 bg, fg = "#9CA3AF", "white"
+            # NO SE TOCA LO QUE NO CAMBIO. Danny (21 ago 2026): "no tiene mucho
+            # sentido que se desdibuje y dibuje de nuevo un hipodromo cuyo estado
+            # no ha cambiado en nada". Y es cierto: de 57 botones, en una vuelta
+            # normal cambia el color de uno o de ninguno. Se guarda el ultimo
+            # color de cada boton y solo se le habla al que de verdad cambio.
+            if getattr(self, "_color_hip", None) is None:
+                self._color_hip = {}
+            if self._color_hip.get(h["id"]) == (bg, fg):
+                continue
+            self._color_hip[h["id"]] = (bg, fg)
             btn.configure(bg=bg, fg=fg)
 
 
@@ -14444,6 +14454,10 @@ class UIManagerMixin:
         for w in self.frame_hip.winfo_children():
             w.destroy()
         self.botones_hipodromo.clear()
+        # Los botones se vuelven a crear: la memoria de colores ya no vale. Sin
+        # esto, el repintado creeria que un boton nuevo ya tiene su color y lo
+        # dejaria como nacio — una pista terminada saldria verde.
+        self._color_hip = {}
         T = self.T
         for h in HIPODROMOS:
             primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
