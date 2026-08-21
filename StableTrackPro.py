@@ -8888,53 +8888,8 @@ def _iniciar_daemon_twinspires():
         pass
 
 
-_fd_relaunch_ts = 0.0
-FD_LOCK_PATH = os.path.join(_DIR, "fanduel_daemon.lock")
 
 
-def _iniciar_daemon_fanduel():
-    """Arranca daemon_fanduel.py, la CUARTA fuente. Mismo patrón que TwinSpires:
-    instancia única por lock/PID, y si vive pero dejó de escribir su archivo, se
-    reinicia (con gracia de arranque, que en FanDuel es más larga porque Chrome
-    tiene que pasar PerimeterX).
-
-    OJO: FanDuel solo responde desde Estados Unidos. Sin el VPN puesto, el daemon
-    arranca igual pero no lee nada — y eso NO rompe nada: el archivo queda viejo,
-    la app lo descarta por antigüedad y el cierre sigue con las otras tres.
-    """
-    import subprocess
-    script = os.path.normpath(os.path.join(
-        os.path.dirname(__file__), "..", "STScrap", "daemon_fanduel.py"))
-    py = os.path.normpath(os.path.join(
-        os.path.dirname(__file__), ".venv", "Scripts", "pythonw.exe"))
-    if not os.path.exists(script):
-        return
-    if not os.path.exists(py):
-        py = "pythonw"
-    import time as _t
-    _STALE = 90
-    _GRACIA = 180     # Chrome + PerimeterX tardan más que Kasada
-    try:
-        with open(FD_LOCK_PATH, encoding="utf-8") as f:
-            pid = f.read().strip()
-        if _proceso_vive_y_es(pid, "daemon_fanduel"):
-            try:
-                fresco = (_t.time() - os.path.getmtime(FANDUEL_OFF_PATH)) < _STALE
-            except Exception:
-                fresco = False
-            arrancando = (_t.time() - _fd_relaunch_ts) < _GRACIA
-            if fresco or arrancando:
-                return
-            if _matar_si_es(pid, "daemon_fanduel"):
-                _t.sleep(1.0)
-    except Exception:
-        pass
-    try:
-        subprocess.Popen([py, script],
-                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        globals()["_fd_relaunch_ts"] = _t.time()
-    except Exception:
-        pass
 
 
 def _iniciar_daemon_stake():
@@ -9791,36 +9746,15 @@ def _ts_cargar():
             return False
         return d.get("pistas", {}) or {}
 
-    def _leer_fanduel():
-        """FanDuel, la cuarta fuente. Escribe en el MISMO formato que TwinSpires
-        ({"ts":…, "pistas":{pista:{num:estado}}}) para que entre por el mismo
-        camino: si es la primera en decir Off, cierra ella; si llega después, la
-        carrera ya estaba cerrada y no cambia nada. "El que la cierre antes",
-        sin lógica aparte.
 
-        Si el archivo no existe (FanDuel todavía sin conectar) simplemente no
-        aporta nada — el resto sigue igual."""
-        global _fd_file_mt
-        try:
-            mt = os.path.getmtime(FANDUEL_OFF_PATH)
-        except OSError:
-            return False
-        if mt == _fd_file_mt:
-            return False
-        _fd_file_mt = mt
-        try:
-            with open(FANDUEL_OFF_PATH, encoding="utf-8") as f:
-                d = json.load(f)
-        except Exception:
-            return False
-        if _time_mod.time() - float(d.get("ts", 0)) > 30:
-            return False        # dato viejo: no se usa
-        return d.get("pistas", {}) or {}
-
+    # FanDuel SE QUITO como fuente. Danny (20 ago 2026): "FanDuel NO ES UNA
+    # FUENTE porque es lo mismo que TVG". Y su regla de cierre es clara: Stake
+    # manda en las pistas que salen ahi, TwinSpires en las que no. FanDuel era
+    # una cuarta fuente que repetia datos de TVG y para eso abria un Chrome
+    # entero: 1,7 GB de memoria entre el suyo y el de Stake.
     ts_cambiado = _leer_twinspires()
     multi_pistas = _leer_multi_fuente()
-    fd_pistas = _leer_fanduel()
-    multi_cambiado = bool(multi_pistas) or bool(fd_pistas)
+    multi_cambiado = bool(multi_pistas)
 
     if not ts_cambiado and not multi_cambiado:
         # Sin cambios en ningún archivo: solo verificar frescura
@@ -9830,7 +9764,7 @@ def _ts_cargar():
     
     _ts_hips_sig = hips_sig
     
-    # Combinar multi-fuente y FanDuel en _ts_estados (sin pisar TwinSpires): manda
+    # Combinar multi-fuente en _ts_estados (sin pisar TwinSpires): manda
     # la PRIMERA fuente que haya dicho algo de esa carrera.
     for _origen in (multi_pistas, fd_pistas):
         if not _origen:
@@ -9936,9 +9870,6 @@ TOPE_SIN_STAKE_MIN    = 2      # cierra a los 2 min de la hora pautada
 # quizá sí arrancó). El total desde la hora pautada sigue siendo 7 minutos.
 REABRIR_SIN_STAKE_MIN = TOPE_SIN_STAKE_MIN + 5
 STAKE_PISTAS_PATH = os.path.join(_DIR, "stake_pistas.json")   # pistas que ve Stake
-# FanDuel: cuarta fuente. Mismo formato que TwinSpires, mismo camino de cierre.
-FANDUEL_OFF_PATH = os.path.join(_DIR, "fanduel_off.json")
-_fd_file_mt = 0.0
 _STAKE_PISTAS_TTL = 900        # 15 min: pasado eso el dato ya no es de fiar
 
 _sin_stake_cache = {"ts": 0.0, "manual": frozenset(), "stake": None}
@@ -14448,10 +14379,6 @@ class CarreraManagerMixin:
         """Re-asegura daemons vivos. Corre en hilo aparte. Nunca lanza."""
         try:
             _iniciar_daemon_twinspires()
-        except Exception:
-            pass
-        try:
-            _iniciar_daemon_fanduel()
         except Exception:
             pass
         try:
@@ -21184,8 +21111,6 @@ class DueñoApp:
         if self._wd_tick % 4 == 0:
             def _wd():
                 try: _iniciar_daemon_twinspires()
-                except Exception: pass
-                try: _iniciar_daemon_fanduel()
                 except Exception: pass
                 try: _iniciar_daemon_stake()
                 except Exception: pass
