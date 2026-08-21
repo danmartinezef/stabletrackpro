@@ -8873,6 +8873,86 @@ def _matar_daemon_resultados():
                 break
 
 
+_movil_relaunch_ts = 0.0
+
+
+def _iniciar_servidor_movil():
+    """Levanta el servidor del telefono si no esta corriendo.
+
+    Danny (21 ago 2026): "El servidor de movil OTRA VEZ esta caido". Nadie lo
+    relanzaba: se abria a mano y si el proceso moria, el telefono quedaba sin
+    servicio hasta que alguien se diera cuenta. Ahora entra al mismo watchdog
+    que los demas daemons.
+
+    Se juzga por si RESPONDE, no por si el proceso existe: uvicorn puede quedar
+    vivo con el puerto trabado, y ahi el telefono tampoco funciona. Si el puerto
+    contesta, no se toca nada.
+    """
+    import subprocess
+    import socket
+    import time as _t
+
+    PUERTO_MOVIL = 8100     # el mismo que abre mobile/server.py
+
+    script = os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "mobile", "server.py"))
+    if not os.path.exists(script):
+        return
+
+    # Gracia de arranque: uvicorn tarda unos segundos en abrir el puerto. Sin
+    # esto se lanzarian varios encima, y el segundo muere por el puerto tomado.
+    if (_t.time() - _movil_relaunch_ts) < 60:
+        return
+    try:
+        with socket.create_connection(("127.0.0.1", PUERTO_MOVIL), timeout=1.5):
+            return          # contesta: esta sano
+    except Exception:
+        pass
+
+    # No contesta. Si quedo un proceso zombi con el puerto, se mata antes de
+    # relanzar: si no, el nuevo no puede abrirlo y esto se repite para siempre.
+    try:
+        _matar_servidor_movil()
+    except Exception:
+        pass
+    try:
+        _py = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           ".venv", "Scripts", "pythonw.exe")
+        if not os.path.exists(_py):
+            _py = "pythonw.exe"
+        _dir = os.path.dirname(script)
+        subprocess.Popen(
+            [_py, script], cwd=_dir,
+            stdout=open(os.path.join(_dir, "_srv_out.txt"), "a", encoding="utf-8"),
+            stderr=open(os.path.join(_dir, "_srv_err.txt"), "a", encoding="utf-8"),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        globals()["_movil_relaunch_ts"] = _t.time()
+    except Exception:
+        pass
+
+
+def _matar_servidor_movil():
+    """Mata al DUENO DEL PUERTO 8100, si quedo alguno colgado.
+
+    Se busca por el puerto y no por la linea de comando: el servidor se lanza
+    como `pythonw.exe server.py` desde su propia carpeta, asi que la palabra
+    "mobile" no aparece por ningun lado y buscarla no encontraba nada. El puerto
+    es lo unico que identifica sin equivocarse a QUIEN hay que sacar del medio.
+    """
+    import subprocess
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-NetTCPConnection -LocalPort 8100 -State Listen "
+             "-ErrorAction SilentlyContinue | Select-Object -Expand OwningProcess "
+             "-Unique | ForEach-Object { Stop-Process -Id $_ -Force "
+             "-ErrorAction SilentlyContinue }"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            timeout=20)
+    except Exception:
+        pass
+
+
 def _iniciar_daemon_resultados(forzar_reinicio: bool = False):
     """Arranca run_daemon.bat. Si forzar_reinicio=True, mata el proceso previo primero."""
     import subprocess
@@ -14643,6 +14723,10 @@ class CarreraManagerMixin:
             pass
         try:
             _iniciar_daemon_resultados()
+        except Exception:
+            pass
+        try:
+            _iniciar_servidor_movil()
         except Exception:
             pass
         try:
@@ -21540,6 +21624,8 @@ class DueñoApp:
                 try: _iniciar_daemon_stake()
                 except Exception: pass
                 try: _iniciar_daemon_resultados()
+                except Exception: pass
+                try: _iniciar_servidor_movil()
                 except Exception: pass
                 try: _chequear_caidas_fuentes()
                 except Exception: pass
