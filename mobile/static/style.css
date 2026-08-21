@@ -114,6 +114,27 @@ html, body {
 .chip-negro { background: rgba(255,255,255,0.08); color: #E5E7EB; border: 1px solid var(--borde); }
 .chip-naranja { background: rgba(234,88,12,0.2); color: #FDBA74; }
 
+/* LOS CHIPS DENTRO DE UN TICKET VAN EN OSCURO.
+   Danny (21 ago 2026): "los estados no tienen suficiente contraste en el color y
+   por ejemplo los tickets abiertos no se ven las letras porque son del mismo
+   color del fondo".
+   Y era literal: los colores de arriba estan pensados para las tarjetas OSCURAS,
+   pero las filas de tickets son crema (#FFF2E0 / #FCD9A8). El de ABIERTO era
+   #E5E7EB —casi blanco— sobre crema: no se leia nada.
+   Se cambia SOLO dentro de .ticket-row. Los mismos chips salen tambien sobre
+   tarjetas oscuras (la ficha del ticket, los pagos, el "YA CORRIO" de las
+   carreras) y ahi la letra clara es la correcta.
+   Los colores se mantienen: verde, rojo, azul y naranja siguen significando lo
+   mismo que en la computadora — solo se bajan hasta que se lean. */
+.ticket-row .chip-verde   { background: rgba(6,95,70,0.16);   color: #065F46; }
+.ticket-row .chip-rojo    { background: rgba(153,27,27,0.14);  color: #991B1B; }
+.ticket-row .chip-ambar   { background: rgba(146,64,14,0.16);  color: #92400E; }
+.ticket-row .chip-azul    { background: rgba(30,58,138,0.14);  color: #1E3A8A; }
+.ticket-row .chip-naranja { background: rgba(154,52,18,0.16);  color: #9A3412; }
+.ticket-row .chip-gris    { background: rgba(51,65,85,0.14);   color: #334155; }
+.ticket-row .chip-negro   { background: rgba(15,23,42,0.10);   color: #0F172A;
+                            border: 1px solid rgba(15,23,42,0.25); }
+
 /* Ticket rows con el mismo naranja alterno de los historiales de escritorio */
 .ticket-row { padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; color: #3A2410; }
 .ticket-row.par { background: var(--fila-par); }
