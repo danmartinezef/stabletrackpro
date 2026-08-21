@@ -7441,6 +7441,82 @@ _api_estado    = "grey"
 _hipodromos_api = None   # None = no cargado aún
 
 
+# LA HORA ES SIEMPRE LA DE COLOMBIA. Danny (21 ago 2026): "las horas deben
+# convertirse a la hora de COLOMBIA. No del sistema porque este programa es solo
+# para Colombia".
+#
+# Antes se usaba el huso del equipo. Eso funcionaba de casualidad mientras el
+# equipo estuviera en Colombia, pero rompe de dos maneras: el servidor central va
+# a estar en otro huso, y un equipo con la zona mal puesta muestra a TODO el local
+# una hora corrida sin que nadie lo note.
+#
+# Colombia no tiene horario de verano: es UTC-5 todo el ano, todos los anos. Por
+# eso va como desplazamiento fijo y no se depende de que el equipo tenga
+# instalada la base de zonas horarias.
+from datetime import timezone as _dt_timezone
+ZONA_COLOMBIA = _dt_timezone(timedelta(hours=-5))
+
+
+def ahora_colombia():
+    """La hora de Colombia, ahora mismo, sin zona pegada (naive)."""
+    return datetime.now(ZONA_COLOMBIA).replace(tzinfo=None)
+
+
+def _reparar_fechas_cartelera(carreras):
+    """Corrige la FECHA de una carrera que llega mal, sin tocarle la hora.
+
+    Danny (21 ago 2026): "mira aqui que la carrera 6 sale de primera y con una
+    hora diferente al resto". Y tenia razon en que algo estaba mal, aunque no era
+    la conversion: era el dato de TVG. Mildura del 21 ago 2026 llego asi —
+
+        #5  2026-08-21T06:20Z     #6  2026-08-20T07:02Z     #7  2026-08-21T07:30Z
+
+    La #6 con un dia de menos. La hora (07:02) encaja perfecto entre sus vecinas;
+    lo unico mal es el dia. Como la lista se ordena por hora de cierre, esa
+    carrera se iba al principio de la cartelera, y ahi el cajero la ve fuera de
+    lugar y con una hora que no pega con ninguna.
+
+    UNA CARTELERA CORRE EN ORDEN: la carrera 6 va despues de la 5 y antes de la
+    7, siempre. Eso es lo que se usa para arreglarlo — se recorren por numero y,
+    si una queda antes que la anterior, se le suman dias enteros hasta que
+    encaje. La hora del dia no se toca nunca, porque esa es la que esta bien.
+
+    Solo se mueve hasta 2 dias. Mas que eso ya no es una fecha equivocada sino
+    otra cosa, y adivinar con el dinero de por medio es peor que dejarlo como
+    llego.
+    """
+    if not carreras or len(carreras) < 2:
+        return
+    ordenadas = sorted((c for c in carreras if c.get("cierre")),
+                       key=lambda c: int(c.get("numero") or 0))
+    for i in range(1, len(ordenadas)):
+        prev, act = ordenadas[i - 1], ordenadas[i]
+        atraso = (prev["cierre"] - act["cierre"]).total_seconds()
+        if atraso <= 0:
+            continue
+        # SOLO se toca si lo que sobra es un numero REDONDO DE DIAS. Ese es el
+        # unico caso que es de verdad una fecha equivocada.
+        #
+        # Sin esta condicion se rompe algo peor de lo que se arregla: Illinois
+        # State Fair publica sus 18 carreras a LA MISMA HORA, y con la regla
+        # ingenua ("si no es mayor que la anterior, sumale un dia") cada una se
+        # habria ido un dia mas adelante que la de antes — la 18 a diecisiete
+        # dias vista. Ahi no hay fecha mala: hay una pista que no publica horas
+        # por carrera, y eso se deja como llega.
+        dias = int(round(atraso / 86400.0))
+        if dias < 1 or dias > 2:
+            continue
+        nuevo = act["cierre"] + timedelta(days=dias)
+        if nuevo <= prev["cierre"]:
+            continue          # el ajuste no lo arregla: no se inventa nada
+        act["cierre"] = nuevo
+        # Todo lo que se derivo de esa hora se rehace con la corregida.
+        act["apertura"] = act["cierre"] - timedelta(minutes=5)
+        act["hora"] = _hora_12(act["cierre"])
+        act["_cierre_original"] = act["cierre"]
+        act["_fecha_reparada"] = True
+
+
 def _hora_12(dt: datetime) -> str:
     """Formato 12h sin cero inicial: '1:30 PM', '10:45 AM'"""
     return dt.strftime("%I:%M %p").lstrip("0")
@@ -8086,15 +8162,18 @@ def _aplicar_resultados_tvg(races: list):
 
 
 def _tvg_posttime_local(pt: str):
-    """Convierte el postTime UTC de TVG ('2026-07-09T02:55:01Z') a datetime
-    naive en la hora local del sistema. TVG es la fuente autoritativa de la
-    hora real de salida de cada carrera."""
+    """El postTime UTC de TVG ('2026-07-09T02:55:01Z') a hora de COLOMBIA.
+
+    TVG es la fuente autoritativa de la hora real de salida de cada carrera.
+    Antes se pasaba al huso del EQUIPO; ahora a Colombia, que es donde se usa el
+    programa. Ver ZONA_COLOMBIA.
+    """
     if not pt:
         return None
     from datetime import timezone as _tz
     try:
         dt = datetime.strptime(pt, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_tz.utc)
-        return dt.astimezone().replace(tzinfo=None)
+        return dt.astimezone(ZONA_COLOMBIA).replace(tzinfo=None)
     except Exception:
         return None
 
@@ -8752,6 +8831,10 @@ def _cargar_desde_tvg():
     hid = 90
     cid = 90000
     for codigo, g in sorted(grupos.items(), key=_clave_horario):
+        # Primero se arreglan las fechas que vinieron mal y despues se
+        # ordena: al reves, la carrera con el dia equivocado ya habria
+        # quedado fuera de sitio.
+        _reparar_fechas_cartelera(g["carreras"])
         g["carreras"].sort(key=lambda c: c["cierre"])
         for c in g["carreras"]:
             cid += 1
@@ -10630,11 +10713,13 @@ def _abierta_por_reloj_y_archivos(codigo, nombre, numero, db_id, hora_utc_str) -
 
 
 def _hora_local(iso_utc: str) -> str:
-    """Una hora UTC en la hora de ESTE equipo, en formato 12h.
+    """Una hora UTC en la hora de COLOMBIA, en formato 12h.
 
-    Las horas viajan en UTC y se convierten al MOSTRARLAS, nunca antes: quien
-    mira puede estar en otro huso que el servidor. Ver la nota en
-    carreras_cerrables_hoy.
+    Las horas viajan en UTC y se convierten al MOSTRARLAS, nunca antes. Y se
+    convierten a Colombia, no al huso del equipo: el programa es solo para
+    Colombia, el servidor central va a estar en otro huso, y un equipo con la
+    zona mal puesta le mostraria a todo el local una hora corrida. Ver
+    ZONA_COLOMBIA.
     """
     if not iso_utc:
         return ""
@@ -10643,7 +10728,7 @@ def _hora_local(iso_utc: str) -> str:
         dt = datetime.fromisoformat(str(iso_utc).replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=_tz.utc)
-        return dt.astimezone().strftime("%I:%M %p").lstrip("0")
+        return dt.astimezone(ZONA_COLOMBIA).strftime("%I:%M %p").lstrip("0")
     except Exception:
         return ""
 

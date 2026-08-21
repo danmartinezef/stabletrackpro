@@ -380,9 +380,14 @@ function marcarTabActiva(vista) {
 // es como las horas deben aparecer en cada cajero, dueño, admin y superadmin".
 // Formateado en el servidor, un cliente en Bogota veria la hora del VPS.
 function horaLocal(isoUtc) {
+  // SIEMPRE la hora de Colombia, no la del telefono. Danny (21 ago 2026): "las
+  // horas deben convertirse a la hora de COLOMBIA. No del sistema porque este
+  // programa es solo para Colombia". Un telefono con la zona mal puesta —o de
+  // alguien de viaje— mostraba horas corridas sin que nada lo delatara.
   if (!isoUtc) return "";
   try {
-    return new Date(isoUtc).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return new Date(isoUtc).toLocaleTimeString("es-CO", {
+      hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" });
   } catch (e) { return ""; }
 }
 
