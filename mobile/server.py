@@ -3087,7 +3087,7 @@ def _es_mio(admin_id, cliente_id) -> bool:
 
 @app.get("/api/admin/cobranza")
 def admin_cobranza(u: dict = Depends(solo_admin)):
-    """Lo que le deben SUS clientes (los suyos directos y los de sus vendedores)."""
+    """Lo que le deben SUS clientes."""
     aid = u["admin_id"]
     mios = {c["id"]: c for c in _mis_clientes(aid)}
     filas = []

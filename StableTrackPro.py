@@ -6345,6 +6345,26 @@ class PermisoDenegado(Exception):
     """Se intentó una operación reservada al superadmin desde otro rol."""
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# OJO CON EL NOMBRE "VENDEDOR"
+#
+# La tabla se llama `vendedores`, pero LO QUE GUARDA SON LOS ADMIN. Todos sus
+# registros tienen tipo='admin'; el rol Vendedor ya no existe (Danny, 21 ago
+# 2026: "los vendedores ya no existen").
+#
+# O sea que `listar_vendedores`, `crear_vendedor`, `vendedor_tg_chat`,
+# `_verificar_password_vendedor_id`, `cuenta_vendedor` y compania son la
+# INFRAESTRUCTURA DEL ADMIN. No son codigo muerto y no se pueden borrar por
+# llamarse asi.
+#
+# Se deja escrito aca porque el 21 ago 2026, auditando codigo muerto, estuve a
+# punto de arrancar las 621 menciones de "vendedor" — que habria borrado el
+# perfil Admin entero. El nombre no se cambia porque renombrar la tabla y sus
+# 500 usos es mucho riesgo a cambio de nada que el usuario vea: los textos que SI
+# se leen en pantalla ya dicen "Admin".
+# ═══════════════════════════════════════════════════════════════════════════
+
+
 def _exigir_superadmin(rol):
     """Candado único de las migraciones. Mover un cliente o un vendedor cambia a
     quién le entra la plata, así que NADIE más que el superadmin puede hacerlo:
@@ -6353,7 +6373,7 @@ def _exigir_superadmin(rol):
     (ni el servidor del teléfono) pueda saltárselo por olvido."""
     if rol != "superadmin":
         raise PermisoDenegado(
-            "Solo el superadmin puede mover clientes o vendedores de un responsable a otro.")
+            "Solo el superadmin puede mover un cliente de un Admin a otro.")
 
 
 def _admin_de_vendedor(vendedor_id):
@@ -6382,8 +6402,15 @@ def condiciones_de_cliente(cliente_id):
 
 
 def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
-    """Mueve un cliente de un Admin a otro (o lo deja directo del superadmin con
-    admin_destino=None). SOLO el superadmin.
+    """Mueve un cliente entre Admins, o lo deja directo del Superadmin.
+
+    Las tres direcciones que pidio Danny (21 ago 2026) y estan probadas:
+      · Superadmin -> Admin      (admin_destino = id del Admin)
+      · Admin      -> otro Admin (admin_destino = id del otro)
+      · Admin      -> Superadmin (admin_destino = None)
+
+    Lo decide SOLO el superadmin: mover un cliente de cartera es cambiar de quien
+    cobra, y eso no lo puede hacer una de las dos partes por su cuenta.
 
     El histórico NO se toca: los pagos ya confirmados guardan el porcentaje
     que se aplicó en su momento. Lo que cambia es de acá en adelante — el cliente
@@ -6396,21 +6423,21 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
         return False, "No se encontró el cliente."
     if (cli.get("admin_id") or None) == (admin_destino or None):
         return False, "El cliente ya está ahí."
-    # Un cliente con vendedor va donde vaya su vendedor: para moverlo de Admin hay
-    # que mover al vendedor, o quitarle el vendedor primero. Si no, quedarían el
-    # vendedor y el cliente contando para Admins distintos.
-    if cli.get("vendedor_id"):
-        return False, ("Este cliente lo trajo un vendedor. Mueve al vendedor de Admin, "
-                       "o cámbiale el vendedor al cliente.")
     antes = condiciones_de_cliente(cliente_id)
     if not asignar_cliente_a_admin(cliente_id, admin_destino):
         return False, "No se pudo transferir."
     despues = condiciones_de_cliente(cliente_id)
+    # Sin el reparto: eso salio del programa. Lo que importa del aviso es QUIEN lo
+    # lleva ahora, que es lo unico que cambia.
+    # "—" no se entiende: cuando no hay Admin, el cliente es DEL SUPERADMIN, y
+    # asi hay que decirlo. Se leia "Luis Vega → —" y no quedaba claro si se le
+    # habia quitado a alguien o si se habia roto algo.
+    def _quien(nom):
+        return nom if nom and nom.strip() not in ("—", "-", "") else "el Superadmin"
     notificar_evento_async(
         "cliente_transferido", "🔄 Cliente transferido", cliente_id,
-        f"{antes['nombre']}: {antes['admin']} → {despues['admin']} · "
-        f"posición {despues['posicion']} · le corresponde al superadmin "
-        f"{despues['pct_superadmin']:.2f}% de la comisión (antes {antes['pct_superadmin']:.2f}%)")
+        "%s: %s → %s" % (antes["nombre"], _quien(antes["admin"]),
+                          _quien(despues["admin"])))
     return True, ""
 
 
@@ -24442,7 +24469,7 @@ class SuperAdminApp:
             por_cobrar = sum(calcular_deuda_cliente(c["id"]) for c in self._clientes_panel())
             me_deben = sum(cuenta_vendedor(v["id"])["debe_entregar"] for v in _mis_vends)
             txt = (f"Por cobrar a clientes: {formato_monto(por_cobrar)}      "
-                   f"Me deben mis vendedores: {formato_monto(me_deben)}")
+                   f"Me deben mis Admins: {formato_monto(me_deben)}")
             # "Yo debo al Superadmin" se quito. Danny (20 ago 2026): no debe existir.
             # Es reparto interno entre nosotros; lo que el Admin tiene que ver es lo
             # que le deben sus clientes, que es su trabajo.
@@ -26504,7 +26531,7 @@ class SuperAdminApp:
         tk.Label(win, text=f"CLIENTES DE {nom}", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=9).pack(fill="x")
         tk.Label(win, text=f"{len(clientes)} cliente(s)"
-                 + ("  ·  cartera completa (sus clientes + los de sus vendedores)" if es_adm else ""),
+                 + ("  ·  su cartera completa" if es_adm else ""),
                  bg="#0F172A", fg="#64748B", font=("Segoe UI", 9)).pack(fill="x", padx=12, pady=(6, 2))
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white", font=self.f_sub, pady=8,
                   cursor="hand2", command=win.destroy).pack(side="bottom", fill="x", padx=12, pady=(0, 12))
