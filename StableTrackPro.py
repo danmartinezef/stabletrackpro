@@ -9755,8 +9755,23 @@ def _ts_cargar():
     multi_cambiado = bool(multi_pistas)
 
     if not ts_cambiado and not multi_cambiado:
-        # Sin cambios en ningún archivo: solo verificar frescura
-        if _time_mod.time() - _ts_file_ts > 30:
+        # Sin cambios en ningun archivo: solo verificar frescura.
+        #
+        # LA FRESCURA SE MIDE POR EL ARCHIVO, no por el `ts` que lleva dentro.
+        # `_ts_file_ts` solo se actualiza cuando el archivo CAMBIA; si TwinSpires
+        # no tiene nada nuevo que decir durante 30 segundos, ese valor envejece y
+        # se borraban todos los estados — y la lista se pintaba TODA VERDE hasta
+        # que llegara el siguiente cambio. Danny lo vio el 20 ago 2026: "cada vez
+        # que dejo de ver la ventana del cajero, la lista se muestra toda verde y
+        # vuelve a mostrarse la realidad despues de un rato".
+        #
+        # No es nuevo: lo tapaba FanDuel, que escribia sin parar y hacia que
+        # nunca se llegara a este punto. Al quitarlo salio a la luz.
+        try:
+            _edad = _time_mod.time() - os.path.getmtime(TS_OFF_PATH)
+        except OSError:
+            _edad = 999
+        if _edad > 120:
             _ts_estados = {}
         return
     
