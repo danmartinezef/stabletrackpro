@@ -24961,36 +24961,79 @@ class SuperAdminApp:
             win.destroy(); self._ventana_cerrar_carrera_global()
 
         pistas = carreras_cerrables_hoy(sigue_abierta=None)
-        if not pistas:
-            tk.Label(cuerpo, text="No hay carreras de hoy sobre las que actuar.",
-                     bg=FONDO, fg=TXT2, font=self.f_norm).pack(pady=20)
-        for h in pistas:
-            caja = tk.Frame(cuerpo, bg=PANEL); caja.pack(fill="x", pady=(0, 8), padx=4)
-            tk.Label(caja, text=h["nombre"], bg=PANEL, fg=TXT, font=self.f_sub,
-                     anchor="w").pack(fill="x", padx=10, pady=(8, 2))
-            for c in h["carreras"]:
-                fila = tk.Frame(caja, bg=PANEL); fila.pack(fill="x", padx=10, pady=2)
-                # Aca si se convierte a la hora local: esta ventana corre en el
-                # equipo de quien la mira, no en el servidor.
-                txt = "Carrera %s%s" % (c["numero"], "  ·  " + _hora_local(c["hora_utc"])
-                                        if c.get("hora_utc") else "")
-                tk.Label(fila, text=txt, bg=PANEL,
-                         fg=("#FDBA74" if c["ya_corrio"] else TXT),
-                         font=self.f_norm, anchor="w").pack(side="left")
-                if c["ya_corrio"]:
-                    tk.Label(fila, text="YA CORRIÓ", bg=PANEL, fg="#FDBA74",
-                             font=self.f_norm).pack(side="left", padx=(8, 0))
-                RoundedButton(fila, text="Suspender", bg="#B45309", fg="white",
-                              app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
-                              cursor="hand2",
-                              command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, True, cp)
-                              ).pack(side="right", padx=(6, 0))
-                RoundedButton(fila, text="Cerrar", bg="#334155", fg=TXT,
-                              app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
-                              cursor="hand2",
-                              command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, False, cp)
-                              ).pack(side="right")
-            tk.Frame(caja, bg=PANEL, height=6).pack(fill="x")
+
+        # BUSCADOR. Danny (20 ago 2026): "Aqui debe tener un buscador". Con 70 y
+        # pico de pistas, encontrar una a mano es imposible: esta ventana se usa
+        # justo cuando algo va mal y hay que actuar rapido.
+        v_busq = tk.StringVar()
+        _bfrm = tk.Frame(win, bg=FONDO); _bfrm.pack(fill="x", padx=16, pady=(0, 8))
+        _ent = tk.Entry(_bfrm, textvariable=v_busq, font=self.f_norm, bg=PANEL, fg=TXT,
+                        insertbackground=TXT, relief="flat")
+        _ent.pack(fill="x", ipady=5)
+        _ph = "Buscar hipodromo..."
+
+        def _placeholder_on(*_):
+            if not v_busq.get():
+                _ent.configure(fg=TXT2)
+                v_busq.set(_ph)
+
+        def _placeholder_off(*_):
+            if v_busq.get() == _ph:
+                v_busq.set("")
+            _ent.configure(fg=TXT)
+        _ent.bind("<FocusIn>", _placeholder_off)
+        _ent.bind("<FocusOut>", _placeholder_on)
+        _placeholder_on()
+
+        def _pintar(*_):
+            for w in cuerpo.winfo_children():
+                w.destroy()
+            term = (v_busq.get() or "").strip().lower()
+            if term == _ph.lower():
+                term = ""
+            vistas = [h for h in pistas
+                      if not term
+                      or term in (h.get("nombre") or "").lower()
+                      or term in str(h.get("codigo") or "").lower()]
+            if not vistas:
+                tk.Label(cuerpo,
+                         text=("No hay carreras de hoy sobre las que actuar."
+                               if not pistas else
+                               "Ningun hipodromo con \u00ab%s\u00bb." % term),
+                         bg=FONDO, fg=TXT2, font=self.f_norm).pack(pady=20)
+            _dibujar(vistas)
+        v_busq.trace_add("write", _pintar)
+
+        def _dibujar(lista):
+            for h in lista:
+                caja = tk.Frame(cuerpo, bg=PANEL); caja.pack(fill="x", pady=(0, 8), padx=4)
+                tk.Label(caja, text=h["nombre"], bg=PANEL, fg=TXT, font=self.f_sub,
+                         anchor="w").pack(fill="x", padx=10, pady=(8, 2))
+                for c in h["carreras"]:
+                    fila = tk.Frame(caja, bg=PANEL); fila.pack(fill="x", padx=10, pady=2)
+                    # Aca si se convierte a la hora local: esta ventana corre en el
+                    # equipo de quien la mira, no en el servidor.
+                    txt = "Carrera %s%s" % (c["numero"], "  ·  " + _hora_local(c["hora_utc"])
+                                            if c.get("hora_utc") else "")
+                    tk.Label(fila, text=txt, bg=PANEL,
+                             fg=("#FDBA74" if c["ya_corrio"] else TXT),
+                             font=self.f_norm, anchor="w").pack(side="left")
+                    if c["ya_corrio"]:
+                        tk.Label(fila, text="YA CORRIÓ", bg=PANEL, fg="#FDBA74",
+                                 font=self.f_norm).pack(side="left", padx=(8, 0))
+                    RoundedButton(fila, text="Suspender", bg="#B45309", fg="white",
+                                  app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
+                                  cursor="hand2",
+                                  command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, True, cp)
+                                  ).pack(side="right", padx=(6, 0))
+                    RoundedButton(fila, text="Cerrar", bg="#334155", fg=TXT,
+                                  app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
+                                  cursor="hand2",
+                                  command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, False, cp)
+                                  ).pack(side="right")
+                    tk.Frame(caja, bg=PANEL, height=6).pack(fill="x")
+
+        _pintar()
 
         RoundedButton(win, text="Cerrar ventana", bg="#334155", fg=TXT, app_bg=FONDO,
                       font=self.f_sub, pady=8, cursor="hand2",

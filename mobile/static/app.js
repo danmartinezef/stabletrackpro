@@ -3097,66 +3097,16 @@ async function vistaAdminCuenta() {
 }
 
 async function vistaAdminPagos() {
-  setTitulo("Pagos", "Admin");
-  const cont = document.getElementById("contenido");
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const cta = await api("/api/admin/cuenta");
-  cont.innerHTML = `
-    <div class="kpi-grid">
-      <div class="card"><div class="card-titulo">Por cobrar a clientes</div>
-        <div class="card-valor">${cta.por_cobrar_fmt}</div></div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">Historial de mis pagos</div>
-      <div id="ap-form"></div>
-      <div class="card-sub" style="margin-top:6px">Con el reparto fuera del programa, ya no hay pagos al Superadmin por esta via.</div>
-    </div>
-    <button class="btn" id="ap-global" style="margin:4px 0 10px">📊 Historial global (por cliente)</button>
-    <div class="card">
-      <div class="card-titulo">Historial de mis pagos al Superadmin</div>
-      <div id="ap-mispagos"><div class="cargando">Cargando…</div></div>
-    </div>`;
-
-  document.getElementById("ap-form").innerHTML = `
-    ${campoHtml("ap-monto", "Monto", cta.debo_superadmin || "", "number")}
-    <div class="campo"><label>Medio de pago</label>
-      <input type="text" id="ap-medio" list="medios-pago-sugeridos" placeholder="Efectivo, transferencia…" autocomplete="off">
-      <datalist id="medios-pago-sugeridos">${MEDIOS_PAGO_SUGERIDOS.map(m => `<option value="${m}"></option>`).join("")}</datalist>
-    </div>
-    ${campoHtml("ap-nota", "Nota (opcional)")}`;
-
-  document.getElementById("ap-global").addEventListener("click", vistaHistorialGlobal);
-  document.getElementById("ap-declarar")?.addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    const monto = Number(v("ap-monto") || 0);
-    if (monto <= 0) { mostrarError("Ingrese el monto."); return; }
-    try {
-      await api("/api/admin/entregas_declarar", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ monto, medio_pago: v("ap-medio"), nota: v("ap-nota") }),
-      });
-      alert("Pago reportado. Queda pendiente hasta que el Superadmin lo confirme.");
-      await vistaAdminPagos();
-    } catch (err) { mostrarError(err.message); }
-  });
-
-  // Acá se confirmaban los pagos que le reportaban SUS vendedores. El Admin ya no
-  // tiene a nadie debajo: solo cobra a sus clientes y le reporta al Superadmin.
-  const e = await api("/api/admin/entregas");
-  const mslot = document.getElementById("ap-mispagos");
-  const chip = { declarada: '<span class="chip chip-ambar">PENDIENTE</span>',
-                 confirmada: '<span class="chip chip-verde">CONFIRMADA</span>',
-                 rechazada: '<span class="chip chip-rojo">RECHAZADA</span>' };
-  if (!e.mis_pagos.length) {
-    mslot.innerHTML = '<div class="card-sub">Sin pagos registrados.</div>';
-  } else {
-    mslot.innerHTML = e.mis_pagos.map(x => `
-      <div class="fila">
-        <div class="fila-izq"><div class="fila-nombre">${x.monto_fmt}</div>
-          <div class="fila-detalle">${x.fecha}${x.medio_pago ? " · " + x.medio_pago : ""}</div></div>
-        ${chip[x.estado] || ""}
-      </div>`).join("");
-  }
+  // "Pagos" ES el historial por cliente. Danny (21 ago 2026): "al entrar en pagos
+  // deberia es salir lo que hoy sale dentro del boton Historial global (por
+  // cliente), no tiene nada de sentido lo que actualmente es Pagos".
+  //
+  // Lo que habia antes era un formulario para pagarle al Superadmin y el historial
+  // de esos pagos. Eso ya no existe: el reparto interno salio del programa y lo
+  // que un cliente genera es entero de quien lo lleva. Un Admin no le paga a
+  // nadie; cobra a sus clientes. Por eso esta pantalla ahora muestra cuanto lleva
+  // pagado cada uno.
+  await vistaHistorialGlobal("Pagos");
 }
 
 // ── Historial global de cobros (Admin y Superadmin) ─────────────────────────
@@ -3180,8 +3130,8 @@ function porcentajesFila(f) {
   return t;
 }
 
-async function vistaHistorialGlobal() {
-  setTitulo("Historial global", "Lo que lleva pagado cada cliente");
+async function vistaHistorialGlobal(titulo) {
+  setTitulo(titulo || "Historial global", "Lo que lleva pagado cada cliente");
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   let h;
