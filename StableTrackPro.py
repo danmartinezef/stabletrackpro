@@ -11804,6 +11804,62 @@ def _cliente_avisable(codigo):
     return None
 
 
+def _suspension_despues_de_correr(codigo, numero):
+    """(ya_corrio, con_resultado, tickets_ya_cobrados) de una carrera suspendida.
+
+    Danny pidio que el aviso distinga las dos situaciones, porque NO son la misma
+    cosa ni de lejos:
+
+      · ANTES de correr — la carrera no largo. Se devuelve el dinero y ya. Es lo
+        normal: mal tiempo, pocos caballos, la pista la cancela.
+
+      · DESPUES de correr — la carrera CORRIO y despues la anularon. Ahi puede
+        haber tickets YA COBRADOS, o sea plata que salio de la gaveta contra un
+        resultado que despues dejo de valer. Eso no se arregla solo y el dueño
+        tiene que enterarse en el mismo mensaje, no descubrirlo al cuadrar.
+
+    Se mira, en orden: si ya tiene resultado oficial (prueba directa de que
+    corrio), y si no, si su hora pautada ya paso.
+    """
+    car = None
+    for h in HIPODROMOS:
+        if h.get("codigo") != codigo:
+            continue
+        for c in h.get("carreras", []):
+            if c.get("numero") == numero:
+                car = c
+                break
+        break
+    if not car:
+        return False, False, 0
+
+    con_resultado = False
+    cobrados = 0
+    dbid = car.get("db_carrera_id")
+    if dbid:
+        try:
+            con_resultado = _hay_resultado_oficial(dbid)
+        except Exception:
+            con_resultado = False
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            cobrados = conn.execute(
+                "SELECT COUNT(*) FROM tickets WHERE db_carrera_id=? AND cobrado=1",
+                (dbid,)).fetchone()[0] or 0
+            conn.close()
+        except Exception:
+            cobrados = 0
+
+    ya_corrio = con_resultado
+    if not ya_corrio:
+        try:
+            _pautada = car.get("_cierre_original") or car.get("cierre")
+            ya_corrio = bool(_pautada and datetime.now() > _pautada)
+        except Exception:
+            ya_corrio = False
+    return ya_corrio, con_resultado, int(cobrados)
+
+
 def _avisar_suspendida(codigo, numero, key):
     """Aviso GENERAL al grupo del equipo cuando se suspende una carrera.
 
@@ -11837,18 +11893,48 @@ def _avisar_suspendida(codigo, numero, key):
         # Quedan todas dadas por avisadas: ninguna manda su propio mensaje después.
         for n in carreras_pista:
             _avisado_suspendida.add((codigo, n))
+        # Cuantas de esa jornada YA HABIAN CORRIDO. Una jornada anulada antes de
+        # empezar es un mal dia; una anulada con carreras ya corridas y cobradas
+        # es plata que salio contra resultados que dejaron de valer, y el dueño
+        # tiene que verlo en el mismo mensaje.
+        _corridas = _cobrados = 0
+        for _n in carreras_pista:
+            _c1, _c2, _c3 = _suspension_despues_de_correr(codigo, _n)
+            if _c1:
+                _corridas += 1
+            _cobrados += _c3
+        _det = ("Se suspendieron las %d carreras de la jornada. Todos sus tickets "
+                "quedan POR REEMBOLSAR." % len(carreras_pista))
+        if _corridas:
+            _det += ("%s%d de ellas YA HABÍAN CORRIDO." % (chr(10), _corridas))
+        if _cobrados:
+            _det += ("%s⚠ OJO: %d ticket(s) de esta jornada YA SE HABÍAN COBRADO. "
+                     "Ese dinero ya salió y hay que resolverlo a mano."
+                     % (chr(10), _cobrados))
         notificar_evento_async(
-            "hipodromo_suspendido", f"⛔ HIPÓDROMO suspendido: {nombre}",
-            _cliente_avisable(codigo),
-            f"Se suspendieron las {len(carreras_pista)} carreras de la jornada. "
-            "Todos sus tickets quedan POR REEMBOLSAR.")
+            "hipodromo_suspendido",
+            ("⛔ HIPÓDROMO suspendido DESPUÉS DE CORRER: %s" % nombre) if _corridas
+            else ("⛔ HIPÓDROMO suspendido: %s" % nombre),
+            _cliente_avisable(codigo), _det)
         return
 
     _avisado_suspendida.add(key)
-    notificar_evento_async(
-        "carrera_suspendida", f"⛔ Carrera SUSPENDIDA: {nombre} · carrera {numero}",
-        _cliente_avisable(codigo),
-        "Los tickets de esa carrera quedan POR REEMBOLSAR.")
+    # ANTES o DESPUES de correr: no es lo mismo y el mensaje tiene que decirlo.
+    _corrio, _con_res, _cob = _suspension_despues_de_correr(codigo, numero)
+    if _corrio:
+        _cab = "⛔ Carrera suspendida DESPUÉS DE CORRER: %s · carrera %s" % (nombre, numero)
+        _det = ("La carrera ya había corrido%s y la anularon. Sus tickets quedan "
+                "POR REEMBOLSAR." % (" y tenía resultados" if _con_res else ""))
+        if _cob:
+            # Plata que YA SALIO de la gaveta contra un resultado que dejo de
+            # valer. Es lo unico de todo esto que no se arregla solo.
+            _det += ("%s⚠ OJO: %d ticket(s) de esa carrera YA SE HABÍAN COBRADO. "
+                     "Ese dinero ya salió y hay que resolverlo a mano."
+                     % (chr(10), _cob))
+    else:
+        _cab = "⛔ Carrera SUSPENDIDA: %s · carrera %s" % (nombre, numero)
+        _det = "Se suspendió antes de correr. Los tickets quedan POR REEMBOLSAR."
+    notificar_evento_async("carrera_suspendida", _cab, _cliente_avisable(codigo), _det)
 
 
 def _avisar_demorada(codigo, numero, key, minutos):
