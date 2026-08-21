@@ -23155,106 +23155,9 @@ class SuperAdminApp:
                   font=self.f_sub, padx=16, pady=8, cursor="hand2",
                   command=_guardar).pack(side="left", expand=True, fill="x", padx=(6, 0))
 
-    def _ventana_historial_global(self):
-        """Cuánto lleva pagado CADA cliente, con sus locales y cuántas veces pagó.
+    # _ventana_historial_global se borro: era el boton "Historial global" del
+    # Admin, que salio porque eso ya se ve en la pantalla principal.
 
-        Es control, no contabilidad: NO va pago por pago (para eso está la lista de
-        movimientos de «Pagos»), sino el acumulado por cliente y un total global.
-        Se puede bajar en PDF. Acotado a la cartera del que mira.
-        """
-        from tkinter import ttk, filedialog, messagebox
-        rol = "admin" if self.es_admin else "superadmin"
-        datos = historial_global_cobros(rol, self.actor_id)
-        quien = (f"Admin: {_nombre_vendedor(self.actor_id)}" if self.es_admin
-                 else "Superadmin")
-
-        win = tk.Toplevel(self.root); win.title("Historial global de cobros")
-        win.configure(bg="#0F172A"); win.geometry("900x620"); win.grab_set()
-        _maximizar_ventana(win)
-        tk.Label(win, text="📊 Historial global de cobros", bg="#7C3AED", fg="white",
-                 font=self.f_tit, pady=10).pack(fill="x")
-        tk.Label(win, text=quien, bg="#0F172A", fg="#94A3B8",
-                 font=self.f_norm).pack(fill="x", padx=16, pady=(8, 0))
-
-        # Las tres cifras NO son lo mismo y se dicen por separado a propósito: una
-        # es lo que ya entró, otra lo que le toca a uno de todo lo generado (haya
-        # entrado o no), y otra lo que falta por cobrar.
-        kpis = tk.Frame(win, bg="#0F172A"); kpis.pack(fill="x", padx=16, pady=(6, 4))
-        for _tit, _val, _col in (
-                ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), "#4ADE80"),
-                # "Tu parte de todo lo generado" salia del reparto interno, que
-                # ya no existe en el programa: se quito.
-                ("Todavía por cobrar", formato_monto(datos["por_cobrar"]), "#FBBF24")):
-            _c = tk.Frame(kpis, bg="#1E293B"); _c.pack(side="left", expand=True, fill="x", padx=4)
-            tk.Label(_c, text=_tit, bg="#1E293B", fg="#94A3B8",
-                     font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=(8, 0))
-            tk.Label(_c, text=_val, bg="#1E293B", fg=_col,
-                     font=self.f_sub).pack(anchor="w", padx=10, pady=(0, 8))
-        tk.Label(win, text=f"{datos['n_clientes']} cliente(s)  ·  {datos['n_pagos']} pago(s) recibido(s)"
-                          + (f"  ·  {formato_monto(datos['saldo_favor'])} en saldos a favor"
-                             if datos["saldo_favor"] else ""),
-                 bg="#0F172A", fg="#CBD5E1", font=self.f_norm).pack(fill="x", padx=16, pady=(2, 6))
-
-        cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=14, pady=(0, 6))
-        # La columna de porcentajes no es decorativa: sin ella una cifra de este
-        # historial no se puede auditar, porque no se sabe con qué vara se midió.
-        cols = ("cliente", "locales", "pct", "pagos", "total", "estado")
-        tree = ttk.Treeview(cont, columns=cols, show="headings")
-        for _c, _h, _a in (("cliente", "CLIENTE", "w"), ("locales", "LOCALES", "w"),
-                           ("pct", "% AL CLIENTE", "center"),
-                           # Sin columna de REPARTO: el 66,66/33,34 salio del
-                           # programa. Lo que importa es lo que el CLIENTE paga
-                           # y a quien se le cobra, no como se divide despues.
-                           ("pagos", "PAGOS", "center"), ("total", "TOTAL PAGADO", "center"),
-                           ("estado", "ESTADO", "w")):
-            tree.heading(_c, text=_h, anchor=_a)
-            tree.column(_c, anchor=_a)
-        sb = tk.Scrollbar(cont, orient="vertical", command=tree.yview)
-        tree.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
-        tree.pack(side="left", fill="both", expand=True)
-        tree.tag_configure("favor", background="#DCFCE7", foreground="#064E3B")
-        tree.tag_configure("debe", background="#FEF3C7", foreground="#78350F")
-        for f in datos["filas"]:
-            if f["saldo_favor"]:
-                estado, tag = f"a favor {formato_monto(f['saldo_favor'])}", "favor"
-            elif f["debe"]:
-                estado, tag = f"debe {formato_monto(f['debe'])}", "debe"
-            else:
-                estado, tag = "al día", ""
-            _pct = _fmt_pct(f.get("pct_cliente", 0)) + "%"
-            if f.get("pct_locales"):
-                _pct += " (" + ", ".join("%s %s%%" % (n, _fmt_pct(v))
-                                         for n, v in f["pct_locales"]) + ")"
-            tree.insert("", "end", values=(
-                f["nombre"], ", ".join(f["locales"]) or "sin locales",
-                _pct,
-                f["n_pagos"], formato_monto(f["total_pagado"]), estado), tags=(tag,))
-        # Regla de Danny: ningún historial lleva barra horizontal.
-        repartir_columnas(tree, {"cliente": 3, "locales": 3, "pct": 2,
-                                 "pagos": 1, "total": 2, "estado": 2},
-                          minimos={"pagos": 60, "total": 110, "pct": 90})
-
-        def _pdf():
-            ruta = filedialog.asksaveasfilename(
-                defaultextension=".pdf",
-                filetypes=[("PDF", "*.pdf"), ("Todos los archivos", "*.*")],
-                initialfile=f"historial_cobros_{datetime.now():%Y-%m-%d}.pdf",
-                title="Guardar historial global (PDF)", parent=win)
-            if not ruta:
-                return
-            try:
-                generar_pdf_historial_cobros(datos, quien=quien, ruta=ruta)
-            except Exception as e:
-                messagebox.showerror("PDF", f"No se pudo generar: {e}", parent=win); return
-            messagebox.showinfo("PDF", f"Guardado en:\n\n{ruta}", parent=win)
-
-        pie = tk.Frame(win, bg="#0F172A"); pie.pack(fill="x", padx=12, pady=(0, 12))
-        RoundedButton(pie, text="Cerrar", bg=COLOR_AZUL, fg="white", app_bg="#0F172A",
-                  font=self.f_sub, padx=16, pady=8, cursor="hand2",
-                  command=win.destroy).pack(side="left", expand=True, fill="x", padx=(0, 6))
-        RoundedButton(pie, text="📄 Descargar en PDF", bg="#7C3AED", fg="white",
-                  app_bg="#0F172A", font=self.f_sub, padx=16, pady=8, cursor="hand2",
-                  command=_pdf).pack(side="left", expand=True, fill="x", padx=(6, 0))
 
     def _ventana_pagos(self):
         """TODO el dinero en UN panel: reportar cobros de clientes (entrante), CONFIRMAR
@@ -23288,8 +23191,10 @@ class SuperAdminApp:
                 _b.configure(bg=(COLOR_VERDE if _c == cod else COLOR_AZUL))
             _recargar()
 
-        for _txt, _cod in (("HOY", "hoy"), ("AYER", "ayer"), ("SEMANA", "semana"),
-                           ("MES", "mes"), ("AÑO", "anio"), ("TODO", "todo")):
+        # Sin HOY ni AYER. Danny: "en ese historial de pago solo vale esta semana,
+        # este mes y todo; no tiene sentido lo de hoy y ayer". Y es cierto — los
+        # cobros van por periodo de facturacion, no por dia suelto.
+        for _txt, _cod in (("SEMANA", "semana"), ("MES", "mes"), ("TODO", "todo")):
             _btns_per[_cod] = RoundedButton(
                 barra_per, text=_txt, bg=(COLOR_VERDE if _cod == "todo" else COLOR_AZUL),
                 fg="white", app_bg="#0F172A", padx=11, pady=4, cursor="hand2",
@@ -23326,9 +23231,8 @@ class SuperAdminApp:
         # Admin no le debe nada al Superadmin por esta via.
         # La mirada de arriba: cada cliente con lo que lleva pagado, sin ir pago por
         # pago. La lista de acá abajo es el movimiento; esto es el acumulado.
-        RoundedButton(btns, text="📊 Historial global", bg="#7C3AED", fg="white",
-                  app_bg="#0F172A", padx=14, pady=7, cursor="hand2", font=("Segoe UI", 9, "bold"),
-                  command=self._ventana_historial_global).pack(side="right")
+        # El boton "Historial global" se quito: eso ya se ve en la pantalla
+        # principal, y dos caminos a lo mismo solo confunden (Danny, 20 ago 2026).
 
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
@@ -23362,8 +23266,9 @@ class SuperAdminApp:
             me_deben = sum(cuenta_vendedor(v["id"])["debe_entregar"] for v in _mis_vends)
             txt = (f"Por cobrar a clientes: {formato_monto(por_cobrar)}      "
                    f"Me deben mis vendedores: {formato_monto(me_deben)}")
-            if self.es_admin:
-                txt += f"      Yo debo al Superadmin: {formato_monto(cuenta_de('admin', self.actor_id)['debo'])}"
+            # "Yo debo al Superadmin" se quito. Danny (20 ago 2026): no debe existir.
+            # Es reparto interno entre nosotros; lo que el Admin tiene que ver es lo
+            # que le deben sus clientes, que es su trabajo.
             lbl_res.configure(text=txt)
 
             # ── POR CONFIRMAR: pagos que me reportaron y aún no confirmo ──
