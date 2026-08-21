@@ -7792,7 +7792,10 @@ def _tvg_esta_caido() -> bool:
     # Nunca conectó — se considera caído después de 30s desde el inicio del loop
     if _tvg_inicio > 0:
         return (ahora - _tvg_inicio) > 30
-    return False
+    # Ni siquiera arranco el sondeo: NO hay dato. Antes se contestaba False, o
+    # sea "esta bien" — y "no se nada" no es "todo en orden". En la pantalla de
+    # salud eso es un verde mentiroso, que es peor que un rojo.
+    return True
 
 
 def _actualizar_odds_tvg(races: list):
@@ -8229,6 +8232,17 @@ def _tvg_poll_loop():
     # quedaban en amarillo sumando minutos de atraso indefinidamente, porque el
     # amarillo significa justo eso: "pasó la hora y ninguna fuente la marca
     # corriendo".
+    # LA HORA DE INICIO SE MARCA YA, no cuando se consigue sesion.
+    #
+    # Estaba mas abajo, DESPUES del bucle de espera. Con el VPN apagado nunca se
+    # consigue sesion, el bucle no sale nunca, y `_tvg_inicio` se quedaba en 0 —
+    # con lo cual `_tvg_esta_caido()` contestaba False y la salud mostraba TVG en
+    # VERDE para siempre. Danny lo vio el 20 ago 2026: "sale todo como ok y
+    # conectado aun cuando el vpn esta desactivado, por lo que tvg y twinspires
+    # es imposible que este funcionando".
+    global _tvg_inicio
+    _tvg_inicio = _time.monotonic()
+
     session, es_curl = None, False
     _espera = 15
     while session is None:
@@ -8237,9 +8251,6 @@ def _tvg_poll_loop():
             _time.sleep(_espera)
             _espera = min(_espera * 2, 300)   # hasta 5 min entre intentos
     _tvg_warmup(session, es_curl)
-
-    global _tvg_inicio
-    _tvg_inicio = _time.monotonic()
 
     _fallos = 0            # bloqueos consecutivos → backoff + re-warmup
     _INTERVALO = 12        # base de sondeo (s); el navegador real va más lento que 8s
@@ -11160,6 +11171,41 @@ def _avisar_demorada(codigo, numero, key, minutos):
 
 
 def estado_carrera(carrera):
+    """Estado de la carrera, y de paso el aviso de RETRASO.
+
+    Es una envoltura fina sobre el calculo de siempre, que no se toca. Lo unico
+    que agrega es la regla de Danny (20 ago 2026), dicha con sus palabras:
+
+        "si pasaron ya 15 minutos y una carrera no ha comenzado, es porque esta
+        retrasada y debe enviar el mensaje, no tiene por que esperar a ver ningun
+        estado; si nunca salio el estado de Closed en Stake o Race Off en TVG, es
+        porque no ha arrancado y esta retrasada y ya".
+
+    Va aca y no dentro del calculo porque ese tiene cuatro salidas distintas y el
+    aviso vivia en UNA sola — la de las pistas sin Stake, y encima pidiendo que
+    TwinSpires dijera "Open". Envolviendolo no se puede escapar ninguna.
+
+    Sigue exigiendo que la hora sea la de TVG (`_tvg_hora`): en la base hay 51
+    pistas con la hora mal, y sin ese filtro salian avisos de "mas de 100
+    minutos" que eran mentira.
+    """
+    _est = _estado_carrera_calculo(carrera)
+    if _est == "open":
+        try:
+            _pautada = carrera.get("cierre")
+            if _pautada and carrera.get("_tvg_hora"):
+                _mins = int((datetime.now() - _pautada).total_seconds() // 60)
+                # Tope de 3 horas: por encima no es retraso, es un dato malo.
+                if MIN_ATRASO_AVISO <= _mins <= 180:
+                    _avisar_demorada(carrera.get("track_codigo", ""),
+                                     carrera.get("numero", 0),
+                                     _clave_carrera(carrera), _mins)
+        except Exception:
+            pass
+    return _est
+
+
+def _estado_carrera_calculo(carrera):
     import time as _time
     ahora = datetime.now()
     codigo = carrera.get("track_codigo", "")
@@ -11237,23 +11283,12 @@ def estado_carrera(carrera):
                         and _ts_estado(codigo, numero) == "Open")
             if demorada:
                 carrera["_demorada"] = True     # para poder avisarlo en pantalla
-                _atraso = int((ahora - pautada).total_seconds() // 60)
-                # SOLO SE AVISA SI LA HORA ES DE FIAR. `_tvg_hora` marca las
-                # carreras cuya hora viene del postTime de TVG, que es la real.
-                # Sin esa marca, la hora puede venir de la base — y ahi hay
-                # pistas desfasadas una o dos horas, lo que convertia un retraso
-                # inventado en un aviso de "mas de 100 minutos". Danny recibio dos
-                # asi el 20 ago 2026 (Woodbine 7 y Colonial 2) y los dos eran
-                # mentira.
-                #
-                # Y se pone un tope: por encima de 3 horas no es un retraso, es un
-                # dato malo. Una carrera de verdad no espera tanto en la puerta.
-                _fiable = bool(carrera.get("_tvg_hora"))
-                if _fiable and MIN_ATRASO_AVISO <= _atraso <= 180:
-                    try:
-                        _avisar_demorada(codigo, numero, (codigo, numero), _atraso)
-                    except Exception:
-                        pass
+                # El AVISO ya no se manda desde aca. Vivia enterrado en esta rama,
+                # que solo cubre las pistas SIN Stake, y ademas exigia que
+                # TwinSpires dijera "Open". Danny lo dijo mas simple y tiene razon:
+                # "si pasaron ya 15 minutos y una carrera no ha comenzado, es
+                # porque esta retrasada y ya". Ahora se decide en UN solo sitio,
+                # al final de estado_carrera, para todas las pistas.
                 return "open"
             carrera["_demorada"] = False
             carrera["_cerrada_por_tope"] = True
@@ -14319,6 +14354,27 @@ class CarreraManagerMixin:
             self._actualizar_countdown(ahora)
             self._refrescar_scratches_vivo()   # retiros reflejados al instante
             # Verificar scratches de la DB cada 30 segundos
+            # REORDENAR CADA MINUTO, ADEMAS DE CUANDO CAMBIA ALGO CERCA.
+            #
+            # El orden solo se recalculaba si cambiaba una carrera de la ventana
+            # horaria vigilada. Un hipodromo que termino por la mañana se pone
+            # GRIS al instante (el color se calcula en cada dibujo) pero su sitio
+            # en la lista no se tocaba nunca mas, porque sus carreras ya estaban
+            # fuera de esa ventana. Resultado: pistas grises ARRIBA DEL TODO,
+            # encima de las que estan corriendo. Danny lo vio el 20 ago 2026.
+            #
+            # Se hace cada 60 s y no en cada vuelta porque cuesta ~360 ms: hay que
+            # preguntar el estado de las ~450 carreras del dia. Una pista pasa al
+            # fondo cuando termina su ultima carrera, o sea que un minuto de
+            # margen no lo nota nadie.
+            self._reorden_tick = getattr(self, "_reorden_tick", 0) + 1
+            if self._reorden_tick >= 60:
+                self._reorden_tick = 0
+                try:
+                    self._reordenar_hipodromos()
+                except Exception:
+                    pass
+
             self._scratch_tick += 1
             if self._scratch_tick >= 30:
                 self._scratch_tick = 0
