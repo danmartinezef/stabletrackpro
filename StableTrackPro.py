@@ -5536,9 +5536,18 @@ def eliminar_cliente_db(cliente_id) -> bool:
     generó, en vez de borrarse."""
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
+        # CADA TABLA EN SU PROPIO try. Si una no existe —"mensajes_soporte" se
+        # quedo de cuando habia chat de soporte— el DELETE revienta, el except de
+        # afuera se lo traga, y el borrado queda A MEDIAS: el cliente sigue ahi
+        # pero sin sus tickets, o al reves. Un borrado a medias es peor que uno
+        # que falla, porque nadie se entera.
         for tabla in ("tickets", "cajeros", "locales", "pagos", "solicitudes",
-                      "alertas", "mensajes_soporte", "negocio_config"):
-            conn.execute(f"DELETE FROM {tabla} WHERE cliente_id=?", (cliente_id,))
+                      "alertas", "mensajes_soporte", "negocio_config",
+                      "cuadres_caja"):
+            try:
+                conn.execute(f"DELETE FROM {tabla} WHERE cliente_id=?", (cliente_id,))
+            except Exception:
+                pass          # esa tabla no existe en esta base: se sigue
         conn.execute("UPDATE codigos_activacion SET cliente_id=NULL WHERE cliente_id=?", (cliente_id,))
         conn.execute("DELETE FROM clientes WHERE id=?", (cliente_id,))
         conn.commit(); conn.close()
