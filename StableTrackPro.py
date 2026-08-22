@@ -16486,7 +16486,40 @@ class TicketManagerMixin:
         n_slots = PICK_CARRERAS.get(tipo, 0)
         alto    = 500 + (n_slots * 22 if tipo in TIPOS_PICK else 0)
 
+        # UNA SOLA VENTANA DE CONFIRMAR, NUNCA DOS.
+        #
+        # Danny (22 ago 2026): "esta ventana de confirmacion de impresion en
+        # Cajero se sigue quedando aun cuando ya se imprimio el ticket".
+        #
+        # Y NO era que no se cerrara: en su foto la ventana que queda muestra
+        # Emerald Downs por $20.000 mientras el panel de atras ya esta limpio, o
+        # sea que son DOS ventanas y la que sobra tiene datos viejos. Se cerraba
+        # una y quedaba la otra.
+        #
+        # Hay SEIS caminos que abren esta ventana (Enter en el monto, Enter en
+        # combinadas, Enter en el panel, dos botones y el Enter general). Si una
+        # misma tecla dispara dos, se abren dos. En vez de perseguir cual de los
+        # seis, se cierra por aca: si ya hay una viva, se trae al frente y no se
+        # crea otra.
+        #
+        # Tampoco es por no tener impresora: en esa misma foto Windows avisa que
+        # el ticket se guardo. Se imprimio; la ventana de mas era otra cosa.
+        _viva = getattr(self, "_ventana_confirmar", None)
+        if _viva is not None:
+            try:
+                if _viva.winfo_exists():
+                    _viva.lift()
+                    _viva.focus_force()
+                    return
+            except Exception:
+                pass
+            self._ventana_confirmar = None
+
         modal = tk.Toplevel(self.root)
+        self._ventana_confirmar = modal
+        # Si se cierra por la X o con Escape, tambien se suelta la marca.
+        modal.bind("<Destroy>", lambda e, m=modal: (
+            setattr(self, "_ventana_confirmar", None) if e.widget is m else None), add="+")
         modal.title("Confirmar ticket")
         modal.configure(bg=T["panel"])
         modal.resizable(False, False)
@@ -16584,7 +16617,9 @@ class TicketManagerMixin:
             command=lambda: self._confirmar_ticket(modal))
         btn_confirmar.pack(side="left", expand=True, fill="x", padx=(6, 0))
 
-        modal.bind("<Return>", lambda e: self._confirmar_ticket(modal))
+        # "break": el Enter MUERE aca. Sin eso seguia viajando a los otros
+        # atajos y podia volver a disparar la emision.
+        modal.bind("<Return>", lambda e: (self._confirmar_ticket(modal), "break")[1])
         btn_confirmar.focus_set()
 
 
@@ -16609,6 +16644,7 @@ class TicketManagerMixin:
         """
         if not modal.winfo_exists():
             return
+        self._ventana_confirmar = None
         for _paso in (modal.grab_release, modal.withdraw, modal.destroy):
             try:
                 _paso()
@@ -25183,16 +25219,49 @@ class SuperAdminApp:
 
     def _pedir_clave(self, motivo="esta acción") -> bool:
         """Pide y verifica la clave del que está logueado (superadmin o admin). Se usa
-        antes de acciones sensibles: inhabilitar, confirmar pagos."""
+        antes de acciones sensibles: inhabilitar, confirmar pagos, cerrar carreras.
+
+        EL CUADRO SE CUELGA DE LA VENTANA QUE TIENE EL FOCO, no de la principal.
+
+        Danny (22 ago 2026): "en el admin de luis al buscar suspender una carrera,
+        me pide la clave y meto la clave y dice que clave incorrecta cuando si es
+        la clave real".
+
+        Y la clave estaba bien: comprobado que con la suya de verdad esto acepta.
+        Lo que fallaba es de dónde colgaba el cuadro. Las ventanas de cerrar
+        carreras, inhabilitar y confirmar pagos se abren con `grab_set()` —se
+        quedan con TODO el teclado, que es lo correcto para que nadie toque el
+        programa por detrás—. Pero este cuadro se colgaba de `self.root`, que
+        está por debajo de esa ventana: aparecía, se escribía en él, y las teclas
+        se las seguía quedando la ventana de atrás. Al aceptar llegaba vacío, y
+        vacío no es la clave de nadie: "clave incorrecta".
+
+        `grab_current()` devuelve justamente la ventana que tiene el teclado
+        agarrado, sea cual sea. Colgándose de esa, el cuadro sí lo recibe.
+        """
         from tkinter import simpledialog, messagebox
+        padre = self.root
+        try:
+            _arriba = self.root.grab_current()
+            if _arriba is not None:
+                padre = _arriba
+        except Exception:
+            pass
         pw = simpledialog.askstring("Confirmar identidad",
-                f"Escribe tu clave para {motivo}:", show="*", parent=self.root)
+                f"Escribe tu clave para {motivo}:", show="*", parent=padre)
         if pw is None:
+            return False
+        # VACÍO NO ES "INCORRECTA". Decirle "clave incorrecta" a quien no llegó a
+        # escribir nada lo manda a dudar de su clave, que es exactamente donde
+        # perdimos el rato con esto.
+        if not pw:
+            messagebox.showwarning("Clave", "No se escribió ninguna clave. No se hizo nada.",
+                                   parent=padre)
             return False
         ok = (_verificar_password_vendedor_id(self.actor_id, pw) if self.es_admin
               else _verificar_password_superadmin(pw))
         if not ok:
-            messagebox.showerror("Clave", "Clave incorrecta. No se hizo nada.", parent=self.root)
+            messagebox.showerror("Clave", "Clave incorrecta. No se hizo nada.", parent=padre)
             return False
         return True
 
