@@ -6825,6 +6825,16 @@ def avisar_cobros_manana():
             continue
         if not _eid_pref and _superadmin_silencio("cobro_manana"):
             continue
+        # SI YA PAGO, NO SE COBRA. Danny (22 ago 2026): "las notificaciones de
+        # por ejemplo manana toca cobrarle o «no ha pagado» deben entender cuando
+        # se registre un pago que ya esa persona pago no?".
+        #
+        # Tenia razon: esto mandaba "Manana toca cobrarle a Fulano. Te debe $0" a
+        # un cliente que ya habia pagado todo. El aviso gemelo que le llega AL
+        # CLIENTE (avisar_deuda_al_dueno) si tenia el corte puesto; este no. Uno
+        # de los dos se quedo sin el.
+        if d["debe"] <= 0.005:
+            continue
         dia = nombre_dia_cobro(c.get("dia_cobro"))
         propio = " (cliente directo tuyo)" if tipo == "superadmin" else ""
         cuerpo = [f"📅 Mañana ({dia}) toca cobrarle a {d['nombre']}{propio}.",
@@ -9977,18 +9987,38 @@ def texto_salud_fuentes():
     # TwinSpires se juzga por si TRAE DATOS, no por la fecha de su archivo: el
     # archivo solo se escribe cuando hay pistas, asi que estar fresco probaba que
     # el proceso vivia, no que estuviera viendo algo.
+    # TRES ESTADOS, NO DOS. Danny (22 ago 2026): "twinspires [sigue en verde]
+    # aunque el vpn esta apagado".
+    #
+    # Y era cierto: el archivo decia literalmente ok=false, motivo "Chrome
+    # tampoco trajo pistas", y este renglon escribia "🟢 TwinSpires · leyendo".
+    # El enredo es que _ts_esta_caido() no responde "¿esta leyendo?" sino "¿ya
+    # toca alarmar?", y le da 4 minutos de margen para que reintente antes de
+    # despertar a nadie. Ese margen esta bien PARA LA ALARMA. Pero aqui la
+    # pregunta es otra —que esta pasando ahora— y colapsar las dos en verde/rojo
+    # obligaba a mentir durante esos 4 minutos.
+    #
+    # Ahora: verde = leyendo · amarillo = vivo pero sin ver nada (todavia dentro
+    # del margen) · rojo = caido. El margen de la alarma no se toca.
     try:
         _caido_ts = _ts_esta_caido()
-        _det_ts = "leyendo"
+        _sal = {}
+        try:
+            with open(TS_SALUD_PATH, encoding="utf-8") as _f:
+                _sal = json.load(_f) or {}
+        except Exception:
+            pass
         if _caido_ts:
-            try:
-                with open(TS_SALUD_PATH, encoding="utf-8") as _f:
-                    _sal = json.load(_f)
-                _det_ts = (_sal.get("motivo") or "sin datos") if _sal.get("ts") else "sin latido"
-            except Exception:
-                _det_ts = "sin responder"
-        lineas.append(("🔴 " if _caido_ts else "🟢 ")
-                      + "TwinSpires · " + _det_ts)
+            _ic = "🔴 "
+            _det_ts = (_sal.get("motivo") or "sin datos") if _sal.get("ts") else "sin latido"
+        elif _sal.get("ts") and not _sal.get("ok"):
+            _ic = "🟡 "
+            _ciego = int(_time_mod.time() - float(_sal.get("ciego_desde") or 0))
+            _det_ts = "corriendo pero SIN VER NADA hace %ds · %s" % (
+                _ciego, _sal.get("motivo") or "revisa el VPN")
+        else:
+            _ic, _det_ts = "🟢 ", "leyendo"
+        lineas.append(_ic + "TwinSpires · " + _det_ts)
     except Exception:
         lineas.append("🔴 TwinSpires")
     for etq, ruta, tope in (("Daemon de resultados", RESULTADOS_HB_PATH, 180),):
@@ -11395,14 +11425,6 @@ def _stake_salud():
     daemon, y ahi si es la pregunta correcta.
     """
     _ahora = _time_mod.time()
-    try:
-        if os.path.exists(STAKE_ESPERA_PATH):
-            _e = _ahora - os.path.getmtime(STAKE_ESPERA_PATH)
-            # Fresco = lo esta pidiendo ahora. Viejo = el daemon murio sin borrarlo.
-            if _e < 600:
-                return False, "te esta pidiendo que inicies sesion"
-    except Exception:
-        pass
     edades = []
     try:
         with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
@@ -11418,11 +11440,22 @@ def _stake_salud():
             edades.append(_ahora - float(_ts))
     except Exception:
         pass
-    if not edades:
-        return False, "nunca ha leido nada"
-    _edad = min(edades)
-    if _edad < 300:
+    # LEER DE VERDAD LE GANA AL RESTO. `stake_pistas.json` solo se escribe cuando
+    # se vieron pistas —el daemon corta antes si la lista vino vacia—, asi que es
+    # prueba directa. El archivo de "pido login" en cambio puede quedar tirado: el
+    # daemon lo borra al pasar, pero si muere antes se queda ahi mintiendo. Ahora
+    # mismo hay uno de 76 minutos con el daemon leyendo cinco pistas.
+    _edad = min(edades) if edades else None
+    if _edad is not None and _edad < 300:
         return True, "leyendo"
+    try:
+        if os.path.exists(STAKE_ESPERA_PATH):
+            if _ahora - os.path.getmtime(STAKE_ESPERA_PATH) < 600:
+                return False, "te esta pidiendo que inicies sesion"
+    except Exception:
+        pass
+    if _edad is None:
+        return False, "nunca ha leido nada"
     if _edad < 5400:
         return False, "no lee nada desde hace %d min" % int(_edad / 60)
     return False, "no lee nada desde hace %.1f h" % (_edad / 3600.0)

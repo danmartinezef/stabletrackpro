@@ -318,6 +318,20 @@ def amordazar(core):
     Se tapan los caminos de salida: los avisos por evento, el envio directo a
     Telegram y las alertas del cliente. Se llama ANTES de tocar nada.
     """
+    # SE GUARDAN LOS DE VERDAD ANTES DE TAPARLOS.
+    #
+    # Este silencio era para siempre: se reemplazaban y nadie los devolvia. El
+    # bloque 4c, que necesita DISPARAR avisos de verdad para ver a quien llegan,
+    # los encontraba ya convertidos en un vacio y no le llegaba ni uno — parecia
+    # que los 15 interruptores estaban rotos, y no lo estaban.
+    if not hasattr(core, "_ORIGINALES_AVISO"):
+        core._ORIGINALES_AVISO = {
+            "notificar_evento": core.notificar_evento,
+            "notificar_evento_async": core.notificar_evento_async,
+            "_tg_enviar": core._tg_enviar,
+            "_cliente_tg_push": core._cliente_tg_push,
+            "_alerta_tg_push": core._alerta_tg_push,
+        }
     core.notificar_evento_async = lambda *a, **k: None
     core.notificar_evento = lambda *a, **k: None
     core._tg_enviar = lambda *a, **k: None
@@ -567,6 +581,159 @@ def pantallas():
         for linea in (r.stderr or "").strip().splitlines()[-4:]:
             print("      %s" % linea)
         fallos.append("pantallas")
+
+
+def bloque_avisos():
+    """Los AVISOS: ¿el interruptor apaga lo que dice, y solo para quien lo apaga?
+    ¿Y entienden que alguien ya pago?
+
+    Esto existe por un reclamo de Danny (22 ago 2026): "hay cosas mal y tu
+    habias dicho que no habia errores... indica que puede haber otros errores de
+    funcionamiento que diste como buenos solo por no revisar bien". Tenia razon:
+    hasta hoy este verificador solo miraba cuentas de dinero, y yo daba por
+    buenos los avisos leyendo el codigo en vez de dispararlos.
+
+    Aca no se lee codigo: se apaga el interruptor de verdad, se dispara el aviso
+    de verdad, y se cuenta a quien le llego.
+    """
+    import json, shutil, sqlite3, tempfile
+    from datetime import timedelta
+    import StableTrackPro as core
+    print()
+    print("4c) AVISOS - los interruptores apagan de verdad?")
+    fallos = []
+    tmp = os.path.join(tempfile.mkdtemp(), "av.db")
+    shutil.copy(core.DB_PATH, tmp)
+    _db_real, _av_real = core.DB_PATH, core._AVISO_COBRO_PATH
+    core.DB_PATH = tmp
+    core._AVISO_COBRO_PATH = os.path.join(os.path.dirname(tmp), "avisos.json")
+    # LA CACHE SE VACIA AL CAMBIAR DE BASE.
+    #
+    # neg_get/loc_get guardan por (cliente_id, clave) durante 3 s, sin mirar de
+    # que base salio el dato. Los bloques anteriores de este verificador corren
+    # sobre OTRA copia y crean clientes con los mismos ids, asi que sus valores
+    # quedaban cacheados y esta prueba leia la configuracion de un cliente de
+    # otro bloque. Se veia como "el interruptor no apaga" y no era cierto:
+    # suelta, la misma prueba pasaba.
+    core._cache_neg.clear()
+    # Se recupera el notificar_evento DE VERDAD (un bloque anterior lo tapo).
+    for _n, _f in getattr(core, "_ORIGINALES_AVISO", {}).items():
+        setattr(core, _n, _f)
+    buzon = []
+    _tg_real = core._tg_enviar
+    core._tg_enviar = lambda ch, tx, **k: buzon.append((str(ch), tx)) or True
+    _ne_real = core.notificar_evento_async
+    core.notificar_evento_async = lambda ev, t, cid, det="": core.notificar_evento(ev, t, cid, det)
+    try:
+        adm = {v["usuario"]: v["id"] for v in core.listar_vendedores()}
+        ids = list(adm.values())
+        if len(ids) < 2:
+            print("   %sAVISO%s  hacen falta 2 Admins para probar el aislamiento." % (AMARILLO, FIN))
+            return fallos
+        uno, dos = ids[0], ids[1]
+        core.set_vendedor_tg_chat(uno, "CH_UNO"); core.set_vendedor_tg_chat(dos, "CH_DOS")
+        cli = {}
+        for etq, vid in (("a", uno), ("b", dos)):
+            c = core.crear_cliente("vf_%s" % etq, "1234", "Verif %s" % etq,
+                                   nombre="X", contacto="+57")
+            core.crear_local(c, "Local", encargado="E", telefono="+57", porcentaje=0.45)
+            core.asignar_cliente_a_admin(c, vid)
+            core.neg_set(c, "alertas_tg_chat_id", "CH_DUENO_%s" % etq)
+            cli[etq] = c
+
+        def disparar(evento):
+            buzon.clear()
+            for c in cli.values():
+                core.notificar_evento(evento, "T", c, "d")
+            return [ch for ch, _ in buzon]
+
+        # ── el interruptor del DUEÑO ──────────────────────────────────────
+        n_ok = 0
+        for evento, *_ in core.ALERTAS_CATALOGO:
+            if "dueno" not in core.RUTEO_NOTIFICACIONES.get(evento, ()):
+                continue
+            for e, c in cli.items():
+                core.loc_set(c, None, "alertas_config", {evento: {"on": True}})
+            antes = disparar(evento)
+            core.loc_set(cli["a"], None, "alertas_config", {evento: {"on": False}})
+            desp = disparar(evento)
+            bien = ("CH_DUENO_a" in antes and "CH_DUENO_b" in antes
+                    and "CH_DUENO_a" not in desp and "CH_DUENO_b" in desp)
+            if bien:
+                n_ok += 1
+            else:
+                print("   %sFALLA%s  el dueño apaga «%s» y no se apaga (o apaga al otro)"
+                      % (ROJO, FIN, evento))
+                fallos.append("interruptor dueño %s" % evento)
+        print("   %sOK%s     los %d interruptores del dueño apagan solo lo suyo"
+              % (VERDE, FIN, n_ok))
+
+        # ── el interruptor del ADMIN ──────────────────────────────────────
+        n_ok = 0
+        for evento, _lbl in core.AVISOS_EQUIPO_CATALOGO:
+            if "encargado" not in core.RUTEO_NOTIFICACIONES.get(evento, ()):
+                continue
+            for v in (uno, dos):
+                core.neg_set(0, "avisos_off_vend_%s" % v, [])
+            antes = disparar(evento)
+            core.neg_set(0, "avisos_off_vend_%s" % uno, [evento])
+            desp = disparar(evento)
+            bien = ("CH_UNO" in antes and "CH_DOS" in antes
+                    and "CH_UNO" not in desp and "CH_DOS" in desp)
+            if bien:
+                n_ok += 1
+            else:
+                print("   %sFALLA%s  un Admin apaga «%s» y no se apaga (o apaga al otro)"
+                      % (ROJO, FIN, evento))
+                fallos.append("interruptor admin %s" % evento)
+        print("   %sOK%s     los %d interruptores del Admin apagan solo lo suyo"
+              % (VERDE, FIN, n_ok))
+
+        # ── ¿entienden que ya pago? ───────────────────────────────────────
+        manana = (core.ahora_colombia() + timedelta(days=1)).weekday()
+        c = cli["a"]
+        core.actualizar_cliente(c, dia_cobro=manana)
+        lid = core.listar_locales(c)[0]["id"]
+        con = sqlite3.connect(core.DB_PATH)
+        con.execute("INSERT INTO tickets (cliente_id,local_id,codigo,fecha,monto,"
+                    "anulado,cobrado) VALUES (?,?,?,?,?,0,0)",
+                    (c, lid, "VF-1", core.ahora_colombia().strftime("%Y-%m-%d %H:%M:%S"),
+                     2000000))
+        con.commit(); con.close()
+        core.neg_set(0, "avisos_off_vend_%s" % uno, [])
+
+        def avisa():
+            json.dump([], open(core._AVISO_COBRO_PATH, "w"))
+            buzon.clear()
+            core.avisar_cobros_manana()
+            return [t for _, t in buzon if "toca cobrarle a Verif a" in t]
+
+        for etq, cond, arreglo in (
+                ("con deuda SI se avisa que manana toca cobrar", len(avisa()) == 1, None),
+                (None, None, None)):
+            if etq is None:
+                break
+            if cond:
+                print("   %sOK%s     %s" % (VERDE, FIN, etq))
+            else:
+                print("   %sFALLA%s  %s" % (ROJO, FIN, etq)); fallos.append(etq)
+        core.registrar_pago(c, core.calcular_deuda_cliente(c),
+                            medio_pago="Transferencia", local_id=lid)
+        if not avisa():
+            print("   %sOK%s     ya pagado, NO se le sigue diciendo que hay que cobrarle"
+                  % (VERDE, FIN))
+        else:
+            print("   %sFALLA%s  ya pago y sigue saliendo en «manana toca cobrar»" % (ROJO, FIN))
+            fallos.append("cobro tras pagar")
+    except Exception as e:
+        print("   %sFALLA%s  la prueba de avisos reventó: %r" % (ROJO, FIN, e))
+        fallos.append("avisos")
+    finally:
+        core._tg_enviar = _tg_real
+        core.notificar_evento_async = _ne_real
+        core.DB_PATH = _db_real
+        core._AVISO_COBRO_PATH = _av_real
+    return fallos
 
 
 def bloque_salud():
@@ -841,6 +1008,7 @@ def main():
         fallos.append("auditoria")
     try:
         fallos.extend(bloque_salud())
+        fallos.extend(bloque_avisos())
         pantallas()
     except Exception as e:
         print("   %sFALLA%s  las pantallas reventaron: %r" % (ROJO, FIN, e))
