@@ -6364,7 +6364,62 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
     if anterior and anterior[0] and anterior[0] != admin_id:
         renumerar_clientes_admin(anterior[0])
     renumerar_clientes_admin(admin_id)
+
+    # AL ADMIN SE LE AVISA QUE LE ENTRO UN CLIENTE.
+    #
+    # El interruptor "🏇 Cliente nuevo en tu cartera" existia en su Configuracion
+    # desde siempre, y el ruteo tambien — pero el aviso no se emitia en ningun
+    # sitio. O sea: un interruptor para apagar algo que nunca sonaba. Le asignabas
+    # un cliente a alguien y se enteraba cuando lo veia aparecer en su lista.
+    #
+    # Solo cuando CAMBIA de manos. Reasignarle el mismo cliente al mismo Admin
+    # —cosa que pasa al renumerar o al guardar una ficha sin tocar nada— no es
+    # noticia de nada.
+    if admin_id and (not anterior or anterior[0] != admin_id):
+        try:
+            _c = next((x for x in listar_clientes() if x["id"] == cliente_id), None)
+            _nom = (_c or {}).get("nombre_negocio") or "un cliente"
+            _det = "%s pasa a tu cartera." % _nom
+            try:
+                _d = calcular_deuda_cliente(cliente_id)
+                if _d > 0.005:
+                    _det += " Viene con %s de deuda." % formato_monto(_d)
+            except Exception:
+                pass
+            notificar_evento_async("cliente_nuevo", "🏇 Cliente nuevo en tu cartera",
+                                   cliente_id, _det)
+        except Exception:
+            pass
     return True
+
+
+def perfiles_sin_telegram() -> list:
+    """Quien NO puede recibir un solo aviso porque no tiene chat puesto.
+
+    Danny (22 ago 2026) pidio comprobar "que cada Admin tenga su chat de Telegram
+    configurado", y al mirarlo NINGUNO de los dos lo tenia. Eso vuelve inutil todo
+    lo demas: se pueden repasar los quince interruptores uno por uno, pero si no
+    hay a donde mandar el mensaje, no llega nada y nadie se entera de que no llega.
+
+    Es una falla MUDA, que son las peores: no revienta, no sale en rojo, y el
+    programa se comporta como si hubiera avisado.
+    """
+    faltan = []
+    try:
+        for v in listar_vendedores():
+            if not vendedor_tg_chat(v.get("id")):
+                faltan.append(("Admin", "%s (%s)" % (
+                    ("%s %s" % (v.get("nombre") or "", v.get("apellido") or "")).strip()
+                    or v.get("usuario"), v.get("usuario"))))
+    except Exception:
+        pass
+    try:
+        for c in listar_clientes():
+            if not neg_get(c["id"], "alertas_tg_chat_id", None):
+                faltan.append(("Cliente", c.get("nombre_negocio") or str(c["id"])))
+    except Exception:
+        pass
+    return faltan
 
 
 class DatosIncompletos(Exception):
@@ -10030,6 +10085,17 @@ def texto_salud_fuentes():
         lineas.append(("🟢 " if _ok_stk else "🔴 ") + "Stake · " + _det_stk)
     except Exception:
         lineas.append("🔴 Stake")
+    # QUIEN NO PUEDE RECIBIR NADA. Un perfil sin chat es una falla muda: no
+    # revienta, no sale en rojo, y el programa se comporta como si hubiera avisado.
+    try:
+        _sin = perfiles_sin_telegram()
+        if _sin:
+            lineas.append("🔴 %d perfil(es) SIN chat de Telegram — no les llega nada:"
+                          % len(_sin))
+            for _rol, _nom in _sin[:6]:
+                lineas.append("     · %s %s" % (_rol, _nom))
+    except Exception:
+        pass
     # El VPS todavía no existe: se dice, en vez de callarlo y que parezca sano.
     lineas.append("○ Servidor central (VPS) · sin montar todavía")
     try:

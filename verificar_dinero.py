@@ -628,7 +628,7 @@ def bloque_avisos():
         adm = {v["usuario"]: v["id"] for v in core.listar_vendedores()}
         ids = list(adm.values())
         if len(ids) < 2:
-            print("   %sAVISO%s  hacen falta 2 Admins para probar el aislamiento." % (AMARILLO, FIN))
+            print("   %sAVISO%s  hacen falta 2 Admins para probar el aislamiento." % (AMAR, FIN))
             return fallos
         uno, dos = ids[0], ids[1]
         core.set_vendedor_tg_chat(uno, "CH_UNO"); core.set_vendedor_tg_chat(dos, "CH_DOS")
@@ -799,7 +799,35 @@ def bloque_avisos():
                 print("   %sOK%s     los %d del Admin tambien apagan DESDE EL TELEFONO"
                       % (VERDE, FIN, _n))
         except Exception as _e:
-            print("   %sAVISO%s  no se pudo probar el telefono: %r" % (AMARILLO, FIN, _e))
+            print("   %sAVISO%s  no se pudo probar el telefono: %r" % (AMAR, FIN, _e))
+
+        # ── PERFILES MUDOS: quien no puede recibir nada ───────────────────
+        #
+        # Es una falla MUDA: no revienta, no sale en rojo, y el programa se
+        # comporta como si hubiera avisado. Va como AVISO y no como FALLA porque
+        # depende de los datos de cada instalacion, no del codigo — pero tiene
+        # que verse antes de entregar.
+        try:
+            core.DB_PATH = _db_real
+            core._cache_neg.clear()
+            _mudos = core.perfiles_sin_telegram()
+            if _mudos:
+                print("   %sAVISO%s  %d perfil(es) sin chat de Telegram: no les llega NADA"
+                      % (AMAR, FIN, len(_mudos)))
+                for _rol, _nom in _mudos[:8]:
+                    print("          · %s %s" % (_rol, _nom))
+            else:
+                print("   %sOK%s     todos los perfiles tienen a donde recibir sus avisos"
+                      % (VERDE, FIN))
+        except Exception as _e:
+            # NO se traga el error. Este mismo bloque uso una vez un nombre de
+            # color que no existia, el except lo escondio, y la comprobacion
+            # simplemente no salia — parecia que no habia nada que decir.
+            print("   %sFALLA%s  no se pudo revisar quien tiene chat: %r" % (ROJO, FIN, _e))
+            fallos.append("perfiles sin telegram")
+        finally:
+            core.DB_PATH = tmp
+            core._cache_neg.clear()
 
         core.registrar_pago(c, core.calcular_deuda_cliente(c),
                             medio_pago="Transferencia", local_id=lid)
