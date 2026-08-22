@@ -569,6 +569,64 @@ def pantallas():
         fallos.append("pantallas")
 
 
+def bloque_salud():
+    """El semaforo, ¿dice la verdad o dice verde porque el proceso respira?
+
+    Esto existe por un reclamo de Danny (22 ago 2026), y es justo: la pantalla
+    decia "Stake conectado, latido hace 1s" mientras Stake llevaba 16 horas sin
+    leer una sola carrera. Y las auditorias anteriores habian dicho "todo bien"
+    porque ninguna preguntaba esto: miraban el dinero, el aislamiento y a que
+    chat va cada aviso, nunca si el semaforo decia la verdad.
+
+    Un semaforo siempre en verde es peor que no tener semaforo, porque uno se
+    confia. Asi que ahora se comprueba en cada commit.
+    """
+    import json, tempfile, time as _t
+    import StableTrackPro as core
+    fallos = []
+    print("")
+    print("4b) SALUD - el semaforo dice la verdad?")
+    guardados = (core.STAKE_ESPERA_PATH, core.STAKE_PISTAS_PATH, core._STAKE_LATIDO_PATH)
+    tmp = tempfile.mkdtemp()
+
+    def poner(ruta, hace):
+        if hace is None:
+            if os.path.exists(ruta):
+                os.remove(ruta)
+            return
+        ts = _t.time() - hace
+        json.dump({"ts": ts}, io.open(ruta, "w", encoding="utf-8"))
+        os.utime(ruta, (ts, ts))
+
+    casos = [
+        ("con el lector pidiendo login, NO puede decir que va bien", 5, 60000, 60000, False),
+        ("sin leer nada hace horas, NO puede decir que va bien",  None, 60000, 60000, False),
+        ("sin haber leido nunca, NO puede decir que va bien",     None,  None,  None, False),
+        ("leyendo de verdad, SI dice que va bien",                None,    30,    30, True),
+        ("un aviso de login viejo no lo deja en rojo para siempre", 9000,  30,   30, True),
+    ]
+    try:
+        core.STAKE_ESPERA_PATH = os.path.join(tmp, "espera.json")
+        core.STAKE_PISTAS_PATH = os.path.join(tmp, "pistas.json")
+        core._STAKE_LATIDO_PATH = os.path.join(tmp, "latido.json")
+        for texto, esp, pis, lat, quiero in casos:
+            poner(core.STAKE_ESPERA_PATH, esp)
+            poner(core.STAKE_PISTAS_PATH, pis)
+            poner(core._STAKE_LATIDO_PATH, lat)
+            ok, motivo = core._stake_salud()
+            if ok is quiero:
+                print("   %sOK   %s  %s" % (VERDE, FIN, texto))
+            else:
+                print("   %sFALLA%s  %s  -> dijo %s (%s)"
+                      % (ROJO, FIN, texto, "bien" if ok else "mal", motivo))
+                fallos.append("salud")
+    finally:
+        (core.STAKE_ESPERA_PATH, core.STAKE_PISTAS_PATH,
+         core._STAKE_LATIDO_PATH) = guardados
+    return fallos
+
+
+
 # El guion que corre aparte. Va como texto para que el verificador siga siendo UN
 # solo archivo: es lo que se copia a mano de una maquina a otra.
 GUION_PANTALLAS = r"""
@@ -581,6 +639,19 @@ try:
 except Exception as e:
     print("::SALTO|no hay Tk en este equipo; se salta. (%r)" % (e,)); sys.exit(0)
 import StableTrackPro as core
+# UNA PRUEBA NO LE ESCRIBE A NADIE.
+#
+# Esto abre las cuatro pantallas para ver que no revientan, y abrir la de Cajero
+# dispara el aviso de "abrio su turno" — REAL, al grupo del dueño, con un usuario
+# inventado ("Cajero", caja 1). Danny (22 ago 2026): "ha llegado TRES VECES el
+# mensaje de Abrio su turno... Valentina no ha abierto su perfil". Eran las tres
+# veces que corri el verificador hoy, una por commit.
+#
+# La base ya se copiaba; faltaba tapar la boca. Los otros bloques si lo hacian:
+# este corre en otro proceso y se quedo sin la mordaza.
+core._tg_enviar = lambda *a, **k: None
+core.notificar_evento = lambda *a, **k: None
+core.notificar_evento_async = lambda *a, **k: None
 if not os.path.exists(core.DB_PATH):
     print("::SALTO|no hay base de datos; se salta."); sys.exit(0)
 tmp = os.path.join(tempfile.gettempdir(), "stabletrack_pantallas.db")
@@ -769,6 +840,7 @@ def main():
         print("   %sFALLA%s  la auditoría reventó: %r" % (ROJO, FIN, e))
         fallos.append("auditoria")
     try:
+        fallos.extend(bloque_salud())
         pantallas()
     except Exception as e:
         print("   %sFALLA%s  las pantallas reventaron: %r" % (ROJO, FIN, e))

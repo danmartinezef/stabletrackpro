@@ -4740,9 +4740,9 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
     except Exception:
         pass
     texto = ("\U0001F514 \U0001F513 Abri\u00f3 su turno" + chr(10) +
-             "Caja %s \u00b7 %s%s" % (_num, cajero_nombre or "?",
+             "%s \u00b7 %s%s" % (_num, cajero_nombre or "?",
                                   (" \u00b7 " + _loc) if _loc else "") + chr(10) +
-             datetime.now().strftime("%d/%m/%Y a las %H:%M"))
+             ahora_colombia().strftime("%d/%m/%Y a las %H:%M"))
     for chat in _destinos_del_local(cliente_id, local_id):
         try:
             _tg_enviar(chat, texto)
@@ -27020,27 +27020,32 @@ class SuperAdminApp:
                         _dm = f"\n✓ el lector automático de Stake está leyendo (hace {int(_e)}s)"
             except Exception:
                 pass
-            if not receptor_ok:
-                p.configure(fg=COLOR_ROJO)
-                t.configure(text="Stake (userscript → receptor local)\n"
-                                 "✗ el receptor local no responde — reinicia la app" + _dm)
-            elif edad_latido is None:
-                p.configure(fg="#F59E0B")
-                t.configure(text="Stake (userscript → receptor local)\n"
-                                 "⚠ receptor activo, pero nunca llegó ni un latido — "
-                                 "¿el userscript está instalado y activo en la pestaña de Stake? "
-                                 "(si tu userscript es viejo y todavía no manda el latido periódico, "
-                                 "actualízalo)" + _dm)
-            elif edad_latido < 60:
-                p.configure(fg=COLOR_VERDE)
-                t.configure(text=f"Stake (userscript → receptor local)\n"
-                                 f"✓ conectado y observando (latido hace {int(edad_latido)}s)"
-                                 f"{_ult_cierre}{_dm}")
+            # EL PUNTO SE PINTA POR SI LEE, NO POR SI RESPIRA.
+            #
+            # Danny (22 ago 2026): "sigue apareciendo Stake en verde a pesar de
+            # que no esta dando nada. La salud no es solo para si la fuente esta
+            # conectada como tal sino si esta recibiendo informacion tambien".
+            #
+            # El punto salia verde con `edad_latido < 60`, y ese latido lo escribe
+            # el daemon A PROPOSITO mientras espera el login —si no lo hiciera, el
+            # vigilante lo mataria justo cuando hay que iniciar sesion—. O sea que
+            # significa "sigo vivo", nunca significo "estoy leyendo".
+            #
+            # Y lo peor: el aviso de "te esta esperando" SI se calculaba, pero se
+            # pegaba abajo en el texto. Punto verde arriba, la mala noticia
+            # escondida cuatro renglones mas abajo. Nadie lee eso.
+            _ok_stk, _det_stk = _stake_salud()
+            _apuntar("Stake", _ok_stk)
+            p.configure(fg=(COLOR_VERDE if _ok_stk else COLOR_ROJO))
+            if _ok_stk:
+                _cab = "✓ leyendo y observando" + _ult_cierre
+            elif not receptor_ok:
+                _cab = ("✗ NO esta leyendo: " + _det_stk
+                        + " · y el receptor local tampoco responde")
             else:
-                p.configure(fg="#F59E0B")
-                t.configure(text=f"Stake (userscript → receptor local)\n"
-                                 f"⚠ sin latido hace {edad_latido/60:.0f} min — la pestaña de Stake "
-                                 f"probablemente se cerró o el userscript se detuvo{_ult_cierre}{_dm}")
+                _cab = "✗ NO esta leyendo: " + _det_stk + _ult_cierre
+            t.configure(text="Stake (cierre mas rapido)" + chr(10) + _cab + _dm)
+
             # Daemon de resultados
             p, t = filas["resultados"]
             try:
