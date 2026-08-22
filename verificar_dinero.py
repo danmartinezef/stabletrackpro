@@ -717,6 +717,90 @@ def bloque_avisos():
                 print("   %sOK%s     %s" % (VERDE, FIN, etq))
             else:
                 print("   %sFALLA%s  %s" % (ROJO, FIN, etq)); fallos.append(etq)
+        # ── LOS MISMOS INTERRUPTORES, PERO DESDE EL TELEFONO ──────────────
+        #
+        # Danny (22 ago 2026): "no es solo que salgan las mismas sino que
+        # FUNCIONEN". Que el escritorio guarde bien no prueba que el telefono
+        # guarde en el MISMO sitio: son dos pantallas distintas escribiendo la
+        # misma configuracion, y si una escribe donde la otra no lee, el
+        # interruptor se ve movido y no apaga nada.
+        try:
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mobile"))
+            import server as _srv
+            _srv.core = core
+            from fastapi.testclient import TestClient
+            _api = TestClient(_srv.app)
+
+            def _tok(usuario):
+                _r = _api.post("/api/auth/login",
+                               json={"usuario": usuario, "password": "1234"})
+                _j = _r.json()
+                return {"Authorization": "Bearer %s" % (_j.get("token")
+                                                        or _j.get("access_token"))}
+
+            _h = _tok("vf_a")
+            _cat = [t for t, *_ in core.ALERTAS_CATALOGO]
+            _vistos = [x.get("tipo") for x in
+                       ((_api.get("/api/dueno/avisos", headers=_h).json() or {})
+                        .get("alertas") or [])]
+            if sorted(_vistos) != sorted(_cat):
+                print("   %sFALLA%s  el telefono del dueño no muestra los mismos interruptores"
+                      % (ROJO, FIN))
+                fallos.append("catalogo movil dueño")
+            else:
+                _n = 0
+                for _ev in _cat:
+                    if "dueno" not in core.RUTEO_NOTIFICACIONES.get(_ev, ()):
+                        continue
+                    _api.post("/api/dueno/avisos", headers=_h, json={"alertas": [
+                        {"tipo": t, "on": True, "umbral": 0} for t in _cat]})
+                    core.loc_set(cli["b"], None, "alertas_config", {_ev: {"on": True}})
+                    _antes = disparar(_ev)
+                    _api.post("/api/dueno/avisos", headers=_h, json={"alertas": [
+                        {"tipo": t, "on": (t != _ev), "umbral": 0} for t in _cat]})
+                    _desp = disparar(_ev)
+                    if ("CH_DUENO_a" in _antes and "CH_DUENO_b" in _antes
+                            and "CH_DUENO_a" not in _desp and "CH_DUENO_b" in _desp):
+                        _n += 1
+                    else:
+                        print("   %sFALLA%s  apagar «%s» desde el telefono no apaga nada"
+                              % (ROJO, FIN, _ev))
+                        fallos.append("movil dueño %s" % _ev)
+                print("   %sOK%s     los %d del dueño tambien apagan DESDE EL TELEFONO"
+                      % (VERDE, FIN, _n))
+
+            _ha = _tok([v["usuario"] for v in core.listar_vendedores()
+                        if v["id"] == uno][0])
+            _cq = [t for t, _ in core.AVISOS_EQUIPO_CATALOGO]
+            _vq = [x.get("tipo") for x in
+                   ((_api.get("/api/equipo/mis_avisos", headers=_ha).json() or {})
+                    .get("avisos") or [])]
+            if sorted(_vq) != sorted(_cq):
+                print("   %sFALLA%s  el telefono del Admin no muestra los mismos interruptores"
+                      % (ROJO, FIN))
+                fallos.append("catalogo movil admin")
+            else:
+                _n = 0
+                for _ev in _cq:
+                    if "encargado" not in core.RUTEO_NOTIFICACIONES.get(_ev, ()):
+                        continue
+                    _api.post("/api/equipo/mis_avisos", headers=_ha, json={"apagados": []})
+                    core.fijar_avisos_admin(dos, [])
+                    _antes = disparar(_ev)
+                    _api.post("/api/equipo/mis_avisos", headers=_ha, json={"apagados": [_ev]})
+                    _desp = disparar(_ev)
+                    if ("CH_UNO" in _antes and "CH_DOS" in _antes
+                            and "CH_UNO" not in _desp and "CH_DOS" in _desp):
+                        _n += 1
+                    else:
+                        print("   %sFALLA%s  el Admin apaga «%s» en el telefono y sigue llegando"
+                              % (ROJO, FIN, _ev))
+                        fallos.append("movil admin %s" % _ev)
+                print("   %sOK%s     los %d del Admin tambien apagan DESDE EL TELEFONO"
+                      % (VERDE, FIN, _n))
+        except Exception as _e:
+            print("   %sAVISO%s  no se pudo probar el telefono: %r" % (AMARILLO, FIN, _e))
+
         core.registrar_pago(c, core.calcular_deuda_cliente(c),
                             medio_pago="Transferencia", local_id=lid)
         if not avisa():

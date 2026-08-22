@@ -18746,9 +18746,18 @@ class NetworkManagerMixin:
                         self._actualizar_led("yellow" if _sin_datos else "red")
                         try:
                             self._lbl_led_txt.configure(
+                                # EL CLIENTE NO VE NUESTRAS FUENTES. Danny
+                                # (22 ago 2026): "los clientes NUNCA deben poder
+                                # ver las fuentes de donde sacamos la
+                                # informacion". Para el cajero esto es
+                                # StableTrack y punto: de donde salen los datos
+                                # es asunto nuestro, y ademas es lo que nos
+                                # diferencia. Este era el UNICO sitio del Cajero
+                                # que lo decia — el semaforo ya hablaba de
+                                # "Datos en linea" sin nombrar a nadie.
                                 text=("Conectado — la jornada aún no está publicada"
                                       if _sin_datos else
-                                      "Sin conexión con TVG — reintentando…"))
+                                      "Sin conexión con StableTrack — reintentando…"))
                         except Exception:
                             pass
                         self.root.after(15_000, lambda: threading.Thread(
@@ -27048,8 +27057,24 @@ class SuperAdminApp:
                         _e = ahora - os.path.getmtime(STAKE_HB_PATH)
                     except Exception:
                         _e = None
+                    # EL AVISO DE LOGIN CADUCA. El daemon lo borra al pasar la
+                    # verificacion, pero si muere antes se queda tirado y este
+                    # panel seguia gritando "te esta esperando" con el lector
+                    # leyendo tan tranquilo. Danny (22 ago 2026): "Stake esta
+                    # funcionando o no? Es confuso". Habia uno de 109 minutos
+                    # mientras Stake leia cuatro pistas cada segundo.
+                    #
+                    # Se cree solo si es RECIENTE y ademas Stake no esta leyendo:
+                    # leer es prueba directa y le gana a un archivo viejo.
                     _espera = os.path.join(_DIR, "stake_esperando_login.json")
-                    if os.path.exists(_espera):
+                    _pide_login = False
+                    try:
+                        _pide_login = (os.path.exists(_espera)
+                                       and (ahora - os.path.getmtime(_espera)) < 600
+                                       and not _stake_salud()[0])
+                    except Exception:
+                        _pide_login = False
+                    if _pide_login:
                         # El daemon lo pide EXPLÍCITAMENTE: hay una ventana de Chrome
                         # abierta esperando que alguien pase Cloudflare o inicie
                         # sesión. Antes solo lo decía por consola, y corre sin
