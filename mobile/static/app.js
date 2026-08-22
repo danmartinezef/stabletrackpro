@@ -1736,7 +1736,8 @@ async function vistaSAClientes() {
       f.addEventListener("click", () => abrirDetalleCliente(Number(f.dataset.cid), cargar));
     });
   }
-  document.getElementById("sa-btn-nuevo-cliente")?.addEventListener("click", () => abrirFormNuevoClienteSA(cargar));
+  // Sin alta de clientes: se crean en la computadora. Ver el comentario
+  // SOLO_DESDE_LA_COMPUTADORA en el servidor.
   await cargar();
 }
 
@@ -1963,58 +1964,6 @@ function limpiarClaveForm(prefix) {
   });
 }
 
-function abrirFormNuevoClienteSA(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Nuevo cliente</div>
-    ${campoHtml("nc-usuario", "Usuario (login)")}
-    ${campoHtml("nc-password", "Contraseña")}
-    ${campoHtml("nc-nombre_negocio", "Nombre del local")}
-    ${campoHtml("nc-nombre", "Nombre")}
-    ${campoHtml("nc-apellido", "Apellido")}
-    ${campoHtml("nc-pais", "País")}
-    ${campoDiaHtml("nc-dia_cobro", -1)}
-    ${campoHtml("nc-email", "Email")}
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nc-crear">Crear cliente</button>
-      <button class="btn btn-secundario" id="nc-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("nc-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("nc-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    try {
-      const resp = await api("/api/superadmin/clientes", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          usuario: v("nc-usuario"), password: v("nc-password"),
-          nombre_negocio: v("nc-nombre_negocio"), nombre: v("nc-nombre"), apellido: v("nc-apellido"),
-          pais: v("nc-pais"), dia_cobro: Number(v("nc-dia_cobro")),
-          num_cajas: 3,   // cajeros por local
-          email: v("nc-email"),
-        }),
-      });
-      alert(`Cliente creado. Código de activación:\n\n${resp.codigo}`);
-      card.remove();
-      if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
-
-// ── Ficha de un cliente (Superadmin y Admin) ───────────────────────────────
-// UNA sola función para los dos roles. Antes había dos casi idénticas
-// (abrirDetalleClienteSA y abrirDetalleClienteAdmin) que solo se diferenciaban
-// en el prefijo del endpoint; cada arreglo había que hacerlo dos veces y una
-// siempre se quedaba atrás. Ahora `rutaRol` elige la rama del servidor y el rol
-// decide qué botones se pintan.
-//
-// Lo que el Admin NO puede hacer, y por eso ni ve el botón: eliminar de forma
-// permanente. Todo lo demás (editar, cobrar, habilitar, ver tickets y códigos)
-// lo hace igual que el superadmin, sobre los clientes suyos y los de sus
-// vendedores. El servidor lo verifica de nuevo, no se confía en la pantalla.
 async function abrirDetalleCliente(cid, alTerminar) {
   const esSuper = SESION.rol === "superadmin";
   const c = await api(rutaRol(`clientes/${cid}`));
@@ -2512,7 +2461,8 @@ async function vistaSACobranza() {
 async function vistaSAVendedores() {
   setTitulo("Admins");
   const cont = document.getElementById("contenido");
-  cont.innerHTML = `<button class="btn btn-verde" id="sa-btn-nuevo-vend">➕ Agregar Admin</button>
+  // Sin "Agregar Admin": los Admin se crean en la computadora.
+  cont.innerHTML = `
     <div id="sa-equipo" style="margin-top:10px"><div class="cargando">Cargando…</div></div>`;
 
   async function cargar() {
@@ -2534,55 +2484,10 @@ async function vistaSAVendedores() {
     box.querySelectorAll(".fila[data-adm]").forEach(f =>
       f.addEventListener("click", () => abrirDetalleVendedor(Number(f.dataset.adm), cargar)));
   }
-  document.getElementById("sa-btn-nuevo-vend")?.addEventListener("click", () => abrirFormNuevoVendedorSA(cargar));
+
   await cargar();
 }
 
-function abrirFormNuevoVendedorSA(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <div class="card-titulo">Nuevo Admin</div>
-    <div class="card-sub" style="margin-bottom:10px">Gestiona su propia cartera: los
-      clientes que le asignes. No puede crear otros Admin ni eliminar clientes.</div>
-    ${campoHtml("nv-usuario", "Usuario")}
-    ${campoHtml("nv-nombre", "Nombre")}
-    ${campoHtml("nv-apellido", "Apellido")}
-    ${campoHtml("nv-pais", "País")}
-    ${campoHtml("nv-email", "Email")}
-    ${campoHtml("nv-telefono", "Teléfono")}
-    <div class="campo">
-      <label>Clave de acceso</label>
-      <input type="password" id="nv-password">
-    </div>
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nv-crear">Crear Admin</button>
-      <button class="btn btn-secundario" id="nv-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("nv-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("nv-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    try {
-      await api(rutaRol("vendedores"), {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tipo: "admin", usuario: v("nv-usuario"), nombre: v("nv-nombre"),
-          apellido: v("nv-apellido"), pais: v("nv-pais"), email: v("nv-email"),
-          telefono: v("nv-telefono"), porcentaje: PCT_STABLETRACK,
-          password: v("nv-password"),
-        }),
-      });
-      alert("Admin creado.");
-      card.remove(); if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
-
-// Editar los datos de un vendedor o admin. El superadmin puede con todos; el
-// Admin, solo con los de su propio equipo (el servidor lo verifica igual).
 function abrirEditarVendedor(vid, v, alTerminar) {
   const slot = document.getElementById("vd-form-slot");
   if (!slot) return;
@@ -3133,55 +3038,15 @@ async function vistaAdminCartera() {
       : `<span style="color:${c.deuda > 0 ? '#FCA5A5' : '#4ADE80'}">debe ${c.deuda_fmt} ›</span></div>`)
   ).join("") || `<div class="vacio">Tu cartera está vacía por ahora.</div>`;
   cont.innerHTML = `
-    <button class="btn btn-verde" id="adm-agregar" style="margin-bottom:10px">➕ Agregar cliente</button>
     <div class="card"><div class="card-titulo">Clientes de mi cartera</div>${clis}</div>`;
-  document.getElementById("adm-agregar").addEventListener("click", () => abrirFormNuevoClienteAdmin(vistaAdminCartera));
+  // SIN BOTON DE CREAR. Danny (16 y 22 ago 2026): "para crear un nuevo
+  // cliente u otra cosa todo tiene que ser por la version de escritorio...
+  // lo que no se puede es crear nada, en el superadmin tampoco". El
+  // servidor ya lo rechaza (ver SOLO_DESDE_LA_COMPUTADORA); esto quita el
+  // boton para no ofrecer lo que no se va a poder hacer.
   cont.querySelectorAll(".fila[data-cid]").forEach(el =>
     el.addEventListener("click", () => abrirDetalleCliente(Number(el.dataset.cid), vistaAdminCartera)));
 }
-
-function abrirFormNuevoClienteAdmin(alTerminar) {
-  const cont = document.getElementById("contenido");
-  const card = document.createElement("div");
-  card.className = "card";
-  card.innerHTML = `
-    <!-- Sin "(directo mío)": ya no hay otra forma. Todo cliente queda colgado de
-         quien lo crea, y nadie puede crearle un cliente a otro. -->
-    <div class="card-titulo">Nuevo cliente</div>
-    ${campoHtml("nca-usuario", "Usuario (login)")}
-    ${campoHtml("nca-password", "Contraseña")}
-    ${campoHtml("nca-nombre_negocio", "Nombre del local")}
-    ${campoHtml("nca-nombre", "Nombre")}
-    ${campoHtml("nca-apellido", "Apellido")}
-    ${campoHtml("nca-pais", "País")}
-    ${campoDiaHtml("nca-dia_cobro", -1)}
-    ${campoHtml("nca-email", "Email")}
-    <div class="acciones-ticket">
-      <button class="btn btn-verde" id="nca-crear">Crear cliente</button>
-      <button class="btn btn-secundario" id="nca-cancelar">Cancelar</button>
-    </div>`;
-  cont.prepend(card);
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.getElementById("nca-cancelar").addEventListener("click", () => card.remove());
-  document.getElementById("nca-crear").addEventListener("click", async () => {
-    const v = (id) => document.getElementById(id).value.trim();
-    try {
-      await api("/api/admin/clientes", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          usuario: v("nca-usuario"), password: v("nca-password"),
-          nombre_negocio: v("nca-nombre_negocio"), nombre: v("nca-nombre"), apellido: v("nca-apellido"),
-          pais: v("nca-pais"), dia_cobro: Number(v("nca-dia_cobro")),
-          num_cajas: 3, email: v("nca-email"),
-        }),
-      });
-      alert("Cliente creado.\nEntrégale su código desde «Códigos por local» en el detalle del cliente.");
-      card.remove();
-      if (alTerminar) alTerminar();
-    } catch (err) { mostrarError(err.message); }
-  });
-}
-
 
 async function vistaAdminCuenta() {
   setTitulo("Mi cuenta", "Admin");

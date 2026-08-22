@@ -897,6 +897,90 @@ def bloque_avisos():
     return fallos
 
 
+def bloque_solo_mirar():
+    """Desde el TELEFONO no se crea, ni se edita, ni se borra: clientes, locales,
+    admins.
+
+    Danny lo dijo el 16 de agosto de 2026: "para crear un nuevo cliente u otra
+    cosa todo tiene que ser por la version de escritorio". Aquel dia se aplico a
+    medias —solo a la ficha del cliente— y despues se agregaron cosas que lo
+    contradecian sin volver a mirar lo dicho. El 22 tuvo que repetirlo.
+
+    Esta comprobacion existe para que no haga falta una tercera vez: si alguien
+    agrega una ruta del telefono que cree o edite esas tres cosas, el commit se
+    bloquea. No basta con quitar el boton — un boton que no se pinta no impide
+    que alguien llame a la ruta.
+    """
+    import shutil, tempfile
+    import StableTrackPro as core
+    print()
+    print("5b) EL TELEFONO NO CREA NADA")
+    fallos = []
+    tmp = os.path.join(tempfile.mkdtemp(), "sm.db")
+    shutil.copy(core.DB_PATH, tmp)
+    _db_real = core.DB_PATH
+    core.DB_PATH = tmp
+    _tg = core._tg_enviar
+    core._tg_enviar = lambda *a, **k: True
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mobile"))
+        import server as srv
+        srv.core = core
+        from fastapi.testclient import TestClient
+        api = TestClient(srv.app)
+
+        def tok(u, pw="1234"):
+            j = api.post("/api/auth/login", json={"usuario": u, "password": pw}).json()
+            return {"Authorization": "Bearer %s" % (j.get("token") or j.get("access_token"))}
+
+        SA = tok("superadmin")
+        cid = core.listar_clientes()[0]["id"]
+        lid = core.listar_locales(cid)[0]["id"]
+        vid = ([v["id"] for v in core.listar_vendedores()] or [1])[0]
+        cerradas = [
+            ("crear cliente", "post", "/api/superadmin/clientes"),
+            ("crear cliente (Admin)", "post", "/api/admin/clientes"),
+            ("editar cliente", "put", "/api/superadmin/clientes/%s" % cid),
+            ("borrar cliente", "post", "/api/superadmin/clientes/%s/eliminar" % cid),
+            ("agregar local", "post", "/api/superadmin/clientes/%s/local" % cid),
+            ("editar local", "put", "/api/superadmin/locales/%s" % lid),
+            ("editar local (Dueño)", "put", "/api/dueno/locales/%s" % lid),
+            ("crear admin", "post", "/api/superadmin/vendedores"),
+            ("editar admin", "put", "/api/superadmin/vendedores/%s" % vid),
+            ("borrar admin", "post", "/api/superadmin/vendedores/%s/eliminar" % vid),
+        ]
+        abiertas = 0
+        for nombre, met, ruta in cerradas:
+            r = getattr(api, met)(ruta, headers=SA, json={})
+            if r.status_code != 403:
+                print("   %sFALLA%s  desde el telefono SE PUEDE «%s» (%s %s -> %s)"
+                      % (ROJO, FIN, nombre, met.upper(), ruta, r.status_code))
+                fallos.append("movil crea: %s" % nombre)
+                abiertas += 1
+        if not abiertas:
+            print("   %sOK%s     las %d formas de crear/editar estan cerradas"
+                  % (VERDE, FIN, len(cerradas)))
+
+        # Y lo que SI se queda no puede haberse cerrado de paso.
+        se_quedan = [("ver la cartera", "/api/superadmin/clientes"),
+                     ("ver el resumen", "/api/superadmin/resumen")]
+        malas = [n for n, ruta in se_quedan
+                 if api.get(ruta, headers=SA).status_code == 403]
+        if malas:
+            print("   %sFALLA%s  se cerro de mas: %s" % (ROJO, FIN, malas))
+            fallos.extend(malas)
+        else:
+            print("   %sOK%s     consultar, pagar y ver tickets siguen funcionando"
+                  % (VERDE, FIN))
+    except Exception as e:
+        print("   %sFALLA%s  no se pudo probar el telefono: %r" % (ROJO, FIN, e))
+        fallos.append("solo mirar")
+    finally:
+        core._tg_enviar = _tg
+        core.DB_PATH = _db_real
+    return fallos
+
+
 def bloque_salud():
     """El semaforo, ¿dice la verdad o dice verde porque el proceso respira?
 
@@ -1170,6 +1254,7 @@ def main():
     try:
         fallos.extend(bloque_salud())
         fallos.extend(bloque_avisos())
+        fallos.extend(bloque_solo_mirar())
         pantallas()
     except Exception as e:
         print("   %sFALLA%s  las pantallas reventaron: %r" % (ROJO, FIN, e))

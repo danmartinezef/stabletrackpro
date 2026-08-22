@@ -30,7 +30,7 @@ import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negoci
 from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from jose import jwt, JWTError
 
@@ -117,6 +117,54 @@ if ORIGENES_PERMITIDOS:
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# DESDE EL TELEFONO NO SE CREA NADA
+# ══════════════════════════════════════════════════════════════════════════════
+# Danny lo dijo el 16 de agosto de 2026, con estas palabras: "el resto de cosas
+# eliminalas, lo hacen muy complicado y al final nunca pudimos hacerlo funcionar
+# bien. PARA CREAR UN NUEVO CLIENTE U OTRA COSA TODO TIENE QUE SER POR LA VERSION
+# DE ESCRITORIO". Y lo repitio el 22: "lo que no se puede es crear nada, en el
+# superadmin tampoco".
+#
+# Aquel dia se aplico a MEDIAS —solo a la ficha del cliente— y despues yo mismo
+# agregue cosas que lo contradicen (editar locales, editar el % del cliente) sin
+# volver a mirar lo que ya estaba dicho. Por eso seguia el boton de "agregar
+# cliente" en Mi Cartera.
+#
+# Se cierra ACA, en el servidor, y no quitando botones: un boton que no se pinta
+# no impide que alguien llame a la ruta. Si la ruta existe, la puerta esta
+# abierta.
+#
+# LO QUE SI SE QUEDA, porque se necesita estando FUERA del computador y Danny lo
+# confirmo: registrar y confirmar pagos, ver y eliminar tickets, cerrar carreras,
+# los codigos de activacion, habilitar/inhabilitar, y la configuracion de avisos.
+# Nada de eso CREA un cliente, un local ni un admin.
+SOLO_DESDE_LA_COMPUTADORA = [
+    # (metodo, patron de la ruta)
+    ("POST",   r"^/api/(superadmin|admin)/clientes$"),
+    ("PUT",    r"^/api/(superadmin|admin)/clientes/[^/]+$"),
+    ("POST",   r"^/api/(superadmin|admin)/clientes/[^/]+/eliminar$"),
+    ("POST",   r"^/api/(superadmin|admin)/clientes/[^/]+/local$"),
+    ("PUT",    r"^/api/(superadmin|admin|dueno)/locales/[^/]+$"),
+    ("POST",   r"^/api/superadmin/vendedores$"),
+    ("PUT",    r"^/api/superadmin/vendedores/[^/]+$"),
+    ("POST",   r"^/api/superadmin/vendedores/[^/]+/eliminar$"),
+]
+_CERRADAS = [(m, re.compile(rx)) for m, rx in SOLO_DESDE_LA_COMPUTADORA]
+
+
+@app.middleware("http")
+async def _solo_mirar(request: Request, call_next):
+    ruta = request.url.path.rstrip("/") or "/"
+    for metodo, patron in _CERRADAS:
+        if request.method == metodo and patron.match(ruta):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Eso se hace desde la computadora. Aquí solo "
+                                   "se consulta."})
+    return await call_next(request)
 
 
 TRAS_PROXY = os.environ.get("STABLETRACK_TRAS_PROXY", "").strip().lower() in ("1", "si", "sí", "true")
@@ -3636,6 +3684,27 @@ def _anunciar_mdns(ip_local: str):
         print(f"  (aviso: no se pudo anunciar {_MDNS_NOMBRE}.local — {e}. Usá la IP de arriba.)")
 
 
+def _hay_servidor_sano(puerto=8100) -> bool:
+    """¿Hay YA un servidor nuestro atendiendo en ese puerto?
+
+    Se le pregunta de verdad —una llamada HTTP—, no solo si el puerto esta
+    tomado: un puerto ocupado por un proceso colgado NO es un servidor sano, y
+    en ese caso el nuevo si tiene que insistir.
+    """
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/salud_publica" % puerto,
+                                    timeout=2):
+            return True
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/" % puerto, timeout=2) as r:
+            return 200 <= r.status < 500
+    except Exception:
+        return False
+
+
 def _liberar_puerto(puerto: int) -> bool:
     """Cierra el servidor anterior si quedó tomando el puerto.
 
@@ -3814,6 +3883,30 @@ if __name__ == "__main__":
                         reload_dirs=[_DIR], log_config=_log_config)
             _log_movil.info("Servidor móvil detenido (apagado ordenado).")
             break
+
+        except OSError as exc:
+            # UN SOLO SERVIDOR, NUNCA DOS.
+            #
+            # Si el puerto ya lo tiene OTRO servidor sano, este sobra: se va y ya.
+            # Antes se quedaba en el bucle reintentando PARA SIEMPRE —vivo,
+            # ocupando memoria y sin servir a nadie—, y cada arranque dejaba otro
+            # igual. Se encontraron dos servidores y dos de cada daemon corriendo
+            # a la vez el 22 ago 2026, contra la regla de Danny de una sola
+            # instancia por proceso. (Y con Stake eso hace daño de verdad: uno
+            # atascado en el login deja tirado el aviso de "pide login" mientras
+            # el otro lee bien, y el semaforo no sabe a cual creerle.)
+            #
+            # Solo cuando el puerto esta ocupado Y quien lo tiene CONTESTA. Si
+            # esta ocupado por algo muerto, se sigue reintentando como siempre.
+            _ocupado = getattr(exc, "errno", None) in (48, 98, 10048)
+            if _ocupado and _hay_servidor_sano(8100):
+                _log_movil.info("Ya hay un servidor móvil sano en el 8100. "
+                                "Este sobra y se cierra (uno solo, nunca dos).")
+                break
+            _espera = _esperar()
+            _log_movil.error("Servidor caído (%s), reconectando en %d segundos...",
+                             exc, _espera)
+            time.sleep(_espera)
 
         except KeyboardInterrupt:
             # Única salida "a propósito": cerrar a mano. Todo lo demás se
