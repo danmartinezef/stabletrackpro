@@ -3793,18 +3793,27 @@ def alertas_config(cliente_id, local_id=None) -> dict:
 
 # Lo que un Admin o el Superadmin pueden recibir, y por tanto elegir. Es aparte
 # del catálogo del Dueño (ALERTAS_CATALOGO): son avisos distintos, de otro rol.
+# Los que van SOLO a un grupo compartido. Un interruptor personal no puede callar
+# un grupo donde estan todos, asi que estos se le ofrecen unicamente al Superadmin
+# —los grupos son suyos— y ahi si obedecen. A un Admin no se le muestran: verlos y
+# que no hicieran nada es peor que no verlos.
+AVISOS_SOLO_DEL_GRUPO = {"fuente_caida", "entrega_declarada"}
+
+# SE QUITARON TRES, el 22 ago 2026, porque eran interruptores para apagar cosas
+# que nunca sonaban. Danny: "no es solo que salgan las mismas sino que FUNCIONEN".
+#   · "sistema"           — no se emite en ningun sitio del programa
+#   · "soporte_escalado"  — la conversacion de soporte se elimino del movil
+#   · "cliente_deuda_alta"— ese mensaje nunca se escribio
+# Si alguno hace falta, primero se escribe el aviso y despues vuelve su interruptor.
 AVISOS_EQUIPO_CATALOGO = [
     ("fuente_caida",        "🚨 Una fuente de datos se cayó"),
-    ("sistema",             "⚙ Avisos del sistema"),
     ("pago_reportado",      "💵 Un cliente tuyo reportó un pago"),
     ("pago_registrado",     "💵 Se registró el pago de un cliente tuyo"),
     ("entrega_confirmada",  "✅ Confirmaron (o rechazaron) tu entrega"),
     ("entrega_declarada",   "💸 Alguien declaró una entrega"),
     ("solicitud_eliminar",  "🗑 Piden eliminar un ticket"),
     ("solicitud_reset",     "🔑 Olvido de contraseña"),
-    ("soporte_escalado",    "💬 Mensaje de soporte"),
     ("cobro_manana",        "📅 Mañana toca cobrarle a un cliente"),
-    ("cliente_deuda_alta",  "⚠ Un cliente tuyo debe mucho"),
     ("cliente_nuevo",       "🏇 Cliente nuevo en tu cartera"),
     ("cliente_transferido", "🔀 Te transfirieron un cliente"),
     ("cliente_estado",      "🚫 Habilitaron o inhabilitaron un cliente"),
@@ -3812,8 +3821,19 @@ AVISOS_EQUIPO_CATALOGO = [
 
 
 def _superadmin_silencio(evento) -> bool:
-    """Si el superadmin apagó ESE aviso en su Configuración."""
+    """Si el superadmin apagó ESE aviso en su Configuración.
+
+    SOLO manda sobre lo que TIENE interruptor. Lo que no esta en el catalogo no
+    es opcional y sale siempre — igual que hace `_dueno_quiere`.
+
+    Hace falta desde que las salidas a los grupos obedecen este silencio: sin el
+    filtro, una lista guardada a mano (o de una version vieja del catalogo) con
+    "descuadre_dinero" dentro apagaba el aviso de que las cuentas no cuadran. Eso
+    NO se puede apagar: es plata. Lo cazo la prueba de los interruptores.
+    """
     try:
+        if evento not in {t for t, _ in AVISOS_EQUIPO_CATALOGO}:
+            return False
         return evento in (neg_get(0, "avisos_off_superadmin", []) or [])
     except Exception:
         return False
@@ -6393,6 +6413,95 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
     return True
 
 
+def _avisar_local_bg(*a, **k):
+    """Lo mismo pero sin trabar la pantalla: un aviso nunca hace esperar a nadie."""
+    try:
+        threading.Thread(target=avisar_cierre_a_locales, args=a, kwargs=k,
+                         daemon=True).start()
+    except Exception:
+        pass
+
+
+def avisar_cierre_a_locales(cliente_id, local_id, hip_nombre, cuantas,
+                            suspender, quien, numero=None):
+    """El grupo del local se entera de lo que le cerraron o suspendieron.
+
+    Danny (22 ago 2026): "los locales tambien deben recibir alertas de los
+    cierres o suspensiones manuales incluyendo los que haga el propio Dueño. Si
+    el Dueño cerro una carrera o suspendio una carrera en un local, al grupo de
+    ese local le debe llegar la notificacion, no a TODOS, solo al que el se la
+    cerro o suspendio".
+
+    Es exactamente el alcance de la accion: el Dueño cierra POR LOCAL, asi que
+    el aviso va por local. Con `local_id` puesto va solo a ese; sin el, la accion
+    fue para todos sus locales y va a todos. Al que atiende el mostrador hay que
+    decirle que dejo de recibir apuestas de esa carrera ANTES de que llegue un
+    cliente a preguntar.
+    """
+    _tit = ("⛔ SUSPENDIDA" if suspender else "🔒 CERRADA")
+    if numero is not None:
+        _que = "%s · carrera %s" % (hip_nombre, numero)
+    else:
+        _que = "%s · %s carrera(s)" % (hip_nombre, cuantas)
+    _lin = ["%s a mano: %s" % (_tit, _que)]
+    _lin.append("Se DEVUELVE el dinero de esos tickets." if suspender
+                else "Deja de aceptar apuestas. Los tickets siguen su curso.")
+    _lin.append("Lo hizo %s." % quien)
+    _txt = chr(10).join(_lin)
+    _n = 0
+    try:
+        _locales = ([{"id": local_id}] if local_id
+                    else listar_locales(cliente_id))
+        for _l in _locales:
+            _ch = chat_local(cliente_id, _l.get("id"))
+            if _ch:
+                _tg_enviar(_ch, _txt)
+                _n += 1
+    except Exception:
+        pass
+    return _n
+
+
+def avisar_cierre_manual(hip_nombre, numero, suspender, quien, codigo=""):
+    """Un cierre a mano vale para TODOS, asi que se entera TODO el mundo.
+
+    Danny (22 ago 2026): "cuando suspendo o cierro una carrera desde superadmin o
+    admin manualmente, al Dueño no le llega nada y eso es un error... deberia
+    avisarles a todos por telegram".
+
+    Y no le llegaba a NADIE, ni al equipo. El aviso salia con cliente_id=None, y
+    tanto "carrera_suspendida" como "accion_dueno" van al DUEÑO — sin cliente no
+    hay dueño a quien mandarselo, asi que el mensaje se armaba y se tiraba a la
+    basura en silencio.
+
+    Se manda cliente por cliente, no de un golpe: asi cada uno lo recibe en SU
+    chat, respetando lo que eligio en su Configuracion, y le llega tambien al
+    grupo de cada uno de sus locales — que es donde esta el encargado que va a
+    tener que responderle a la gente en el mostrador.
+    """
+    _tit = ("⛔ Carrera SUSPENDIDA a mano" if suspender
+            else "🏁 Carrera CERRADA a mano")
+    _lin = ["%s · carrera %s" % (hip_nombre, numero)]
+    _lin.append("Los tickets de esa carrera se REEMBOLSAN." if suspender
+                else "Deja de aceptar apuestas. Los tickets siguen su curso normal.")
+    _lin.append("Lo hizo %s, y vale para todos los clientes." % quien)
+    _det = chr(10).join(_lin)
+    _n = 0
+    for _c in listar_clientes():
+        try:
+            notificar_evento("carrera_suspendida" if suspender else "accion_dueno",
+                             _tit, _c["id"], _det)
+            _n += 1
+        except Exception:
+            pass
+    # Y al grupo del equipo, que es quien lo hizo y tiene que quedar constancia.
+    try:
+        _tg_enviar(_chat_acciones(), _tit + chr(10) + _det)
+    except Exception:
+        pass
+    return _n
+
+
 def perfiles_sin_telegram() -> list:
     """Quien NO puede recibir un solo aviso porque no tiene chat puesto.
 
@@ -7536,6 +7645,49 @@ def _fuente_para_medir(font):
     if clave not in _FUENTES_MEDIDA:
         _FUENTES_MEDIDA[clave] = _tkf.Font(font=font)
     return _FUENTES_MEDIDA[clave]
+
+
+_ESPERAS_TECLADO = {}
+
+
+def al_dejar_de_escribir(widget, clave, funcion, ms=250):
+    """Devuelve un manejador que corre `funcion` cuando PARAS de escribir.
+
+    Regla de Danny (22 ago 2026): "nunca nada debe dibujarse con cada letra que
+    yo escriba sino con acciones concretas, el programa no puede tener lags ni
+    problemas solo por escribir".
+
+    Tenia razon y era general, no de una ventana: un `trace_add("write", ...)`
+    que reconstruye una lista corre UNA VEZ POR TECLA. Buscar "woodbine" son
+    ocho reconstrucciones completas, y con listas de cientos de filas eso es la
+    ventana congelada mientras escribes.
+
+    Cada tecla cancela la cita anterior y pide una nueva, asi que solo sobrevive
+    la ultima: se dibuja UNA vez, un cuarto de segundo despues de la ultima
+    letra. Para el que escribe es instantaneo; para el programa es una sola
+    pasada en vez de ocho.
+
+    `clave` separa un buscador de otro para que no se pisen entre ventanas.
+    """
+    def _pedir(*_):
+        _job = _ESPERAS_TECLADO.pop(clave, None)
+        if _job:
+            try:
+                widget.after_cancel(_job)
+            except Exception:
+                pass
+
+        def _correr():
+            _ESPERAS_TECLADO.pop(clave, None)
+            try:
+                funcion()
+            except Exception:
+                pass
+        try:
+            _ESPERAS_TECLADO[clave] = widget.after(ms, _correr)
+        except Exception:
+            _correr()          # sin ventana viva, se hace y ya
+    return _pedir
 
 
 class RoundedButton(tk.Canvas):
@@ -9817,10 +9969,19 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
         if chat_e:
             _tg_enviar(chat_e, etiqueta + cuerpo)
 
-    if "acciones" in destinos:
+    # LOS GRUPOS SON DEL SUPERADMIN, asi que su interruptor manda aca.
+    #
+    # Antes estas dos salidas no consultaban a nadie: el Superadmin apagaba
+    # "🚨 Una fuente de datos se cayo" en su Configuracion y le seguia llegando
+    # al grupo igual. Un interruptor que no apagaba nada.
+    #
+    # Solo afecta a lo que TIENE interruptor: _superadmin_silencio devuelve False
+    # para todo lo que no este apagado a proposito, asi que un descuadre de dinero
+    # o una reasignacion siguen saliendo siempre.
+    if "acciones" in destinos and not _superadmin_silencio(evento):
         _tg_enviar(_chat_acciones(), etiqueta + cuerpo)
 
-    if "avisos" in destinos:
+    if "avisos" in destinos and not _superadmin_silencio(evento):
         _tg_enviar(_chat_avisos(), etiqueta + cuerpo)
 
     if "admins" in destinos:
@@ -11272,10 +11433,22 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
 
     salida = []
     for d in por_hip.values():
+        # EL ORDEN ES EL DE LA PRIMERA CARRERA DEL DIA, Y NO SE MUEVE MAS.
+        #
+        # Danny (22 ago 2026): "los hipodromos se redibujan a cada rato cuando
+        # deben estar en orden de la hora de la primera carrera y mantenerse asi
+        # todo el dia... no deben cambiar de orden mientras sigan abiertos".
+        #
+        # Estaba ordenando por la primera carrera ABIERTA, y esa cambia cada vez
+        # que una corre: la pista se movia de sitio sola varias veces por hora, y
+        # justo cuando la buscabas para cerrar algo a mano ya no estaba donde la
+        # habias visto. Ahora manda la PRIMERA del dia, que no cambia nunca.
+        #
+        # Lo unico que mueve una pista es terminar la jornada: ahi se va al fondo
+        # (_viva), que es lo que si tiene sentido.
         abiertas = [c["_orden"] for c in d["carreras"] if not c["ya_corrio"]]
         d["_viva"] = bool(abiertas)
-        d["_orden"] = min(abiertas) if abiertas else min(
-            (c["_orden"] for c in d["carreras"]), default=float("inf"))
+        d["_orden"] = min((c["_orden"] for c in d["carreras"]), default=float("inf"))
         salida.append(d)
     salida.sort(key=lambda h: (0 if h["_viva"] else 1, h["_orden"], h["nombre"]))
     for h in salida:
@@ -14760,7 +14933,17 @@ class UIManagerMixin:
         abiertos = set()
 
         def _clave(h):
-            cs = [c["cierre"] for c in h.get("carreras", []) if c.get("cierre")]
+            # LA HORA PAUTADA, NO LA REAL. Mismo problema que en la ventana de
+            # cerrar carreras: `cierre` se SOBRESCRIBE con la hora de verdad
+            # cuando la carrera cierra, asi que el minimo de la pista cambiaba a
+            # lo largo del dia y la lista se reordenaba sola. Danny (22 ago 2026):
+            # "no deben cambiar de orden mientras sigan abiertos".
+            #
+            # `_cierre_original` es la hora pautada y no la toca nadie. Solo si
+            # falta se usa `cierre`.
+            cs = [(c.get("_cierre_original") or c.get("cierre"))
+                  for c in h.get("carreras", [])
+                  if (c.get("_cierre_original") or c.get("cierre"))]
             primera = (min(cs) if cs else datetime.max).replace(second=0, microsecond=0)
             carreras = h.get("carreras", [])
             estados = [estado_carrera(c) for c in carreras]
@@ -17267,7 +17450,9 @@ class DataManagerMixin:
         tk.Label(f_busq, text="Buscar:", bg=T["suave"], fg=T["texto_sec"],
                  font=self.f_normal).pack(side="left")
         self._var_buscar_hist = tk.StringVar()
-        self._var_buscar_hist.trace_add("write", lambda *a: self._refrescar_ventana_historial())
+        # Se repinta al PARAR de escribir: esta lista puede tener miles de tickets.
+        self._var_buscar_hist.trace_add("write", al_dejar_de_escribir(
+            self.root, "hist_buscar", self._refrescar_ventana_historial))
         tk.Entry(f_busq, font=self.f_normal, textvariable=self._var_buscar_hist,
                  bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
                  highlightthickness=1, highlightbackground=T["borde"], relief="flat"
@@ -21376,7 +21561,8 @@ class DueñoApp:
                     self._exp_render_job = self.root.after(1, _lote)
             _lote()
 
-        v_busq.trace_add("write", _pintar)
+        v_busq.trace_add("write", al_dejar_de_escribir(
+            self.root, "busq_%d" % id(v_busq), _pintar))
         _pintar()
 
     def _guardar_topes(self):
@@ -23154,7 +23340,8 @@ class DueñoApp:
                 try: win.after_cancel(_j)
                 except Exception: pass
             self._cc_busq_job = win.after(300, _pintar)
-        self._cc_buscar.trace_add("write", _buscar_cambio)
+        self._cc_buscar.trace_add("write", al_dejar_de_escribir(
+            self.root, "cc_buscar", _buscar_cambio))
 
         def _q():
             return "" if getattr(self, "_cc_ph", False) else self._cc_buscar.get().strip().lower()
@@ -23183,6 +23370,8 @@ class DueñoApp:
                     f"Dejará de aceptar apuestas en: {donde}.", parent=win):
                 return
             _cerrar_carrera_manual_local(car, self._cc_local)
+            _avisar_local_bg(self.cliente_id, self._cc_local, hip_nombre, 1, False,
+                             "el Dueño", car.get("numero"))
             self._log_accion_dueno("CIERRE CARRERA",
                                    {"codigo": f"{hip_nombre} #{car.get('numero','?')} [{donde}]",
                                     "id": car.get("db_carrera_id") or car.get("id")}, 0)
@@ -23203,6 +23392,8 @@ class DueñoApp:
                 return
             for c in abiertas:
                 _cerrar_carrera_manual_local(c, self._cc_local)
+            _avisar_local_bg(self.cliente_id, self._cc_local, h.get("nombre", ""),
+                             len(abiertas), False, "el Dueño")
             self._log_accion_dueno("CIERRE HIPODROMO",
                                    {"codigo": f"{h.get('nombre', '')} [{donde}]", "id": ""}, 0)
             try: self._refrescar_datos(forzar=True)
@@ -23235,6 +23426,8 @@ class DueñoApp:
                 return
             for c in abiertas:
                 _suspender_carrera_manual_local(c, _nom, self._cc_local, h.get("codigo"))
+            _avisar_local_bg(self.cliente_id, self._cc_local, _nom,
+                             len(abiertas), True, "el Dueño")
             self._log_accion_dueno("SUSPENSION HIPODROMO",
                                    {"codigo": "%s [%s]" % (_nom, donde), "id": ""}, 0)
             try: self._refrescar_datos(forzar=True)
@@ -23255,6 +23448,8 @@ class DueñoApp:
             # de que los nombres casen entre fuentes.
             _suspender_carrera_manual_local(car, hip_nombre, self._cc_local,
                                             car.get("track_codigo"))
+            _avisar_local_bg(self.cliente_id, self._cc_local, hip_nombre, 1, True,
+                             "el Dueño", car.get("numero"))
             self._log_accion_dueno("SUSPENSION CARRERA",
                                    {"codigo": f"{hip_nombre} #{car.get('numero','?')} [{donde}]", "id": ""}, 0)
             try: self._refrescar_datos(forzar=True)
@@ -23756,7 +23951,8 @@ class DueñoApp:
 
         # Filtros EN VIVO: cualquier cambio repinta al instante (sin botón "Aplicar").
         for _v in (periodo_var, estado_var, tipo_var, var_hip, var_caja, busqueda_var):
-            _v.trace_add("write", lambda *a: _aplicar_filtros())
+            _v.trace_add("write", al_dejar_de_escribir(
+                self.root, "filtros_tk", _aplicar_filtros))
 
         # Escribir (o elegir con el 📅) una fecha en "Desde"/"Hasta" ya filtra por
         # sí sola — no existe un modo "Personalizado" aparte que haya que activar.
@@ -23996,7 +24192,8 @@ class DueñoApp:
             if not total_vis:
                 tk.Label(lista, text="Sin resultados.", bg=T["app"], fg=T["texto_sec"],
                          font=self.f_normal).pack(anchor="w", padx=10, pady=10)
-        v_busq.trace_add("write", _pintar)
+        v_busq.trace_add("write", al_dejar_de_escribir(
+            self.root, "busq_%d" % id(v_busq), _pintar))
         _pintar()
 
         def _visibles():
@@ -24108,7 +24305,9 @@ class DueñoApp:
                     _pill2(grid, nom, cod).grid(row=i // 3, column=i % 3, sticky="ew", padx=3, pady=3)
                     i += 1
 
-            v_caj.trace_add("write", _cargar_estado)
+            # Este consulta la BASE por cada letra. Ahora solo al terminar.
+            v_caj.trace_add("write", al_dejar_de_escribir(
+                self.root, "caj_estado", _cargar_estado))
             v_busq.trace_add("write", _pintar2)
             _cargar_estado()
 
@@ -24757,6 +24956,9 @@ class SuperAdminApp:
             # "entrega_confirmada" es del que ENTREGA: el superadmin no le entrega
             # a nadie, así que no tiene sentido ofrecérselo.
             if tipo == "entrega_confirmada" and not self.es_admin:
+                continue
+            # Los que van solo al grupo: apagarlos es cosa del Superadmin.
+            if tipo in AVISOS_SOLO_DEL_GRUPO and self.es_admin:
                 continue
             v = tk.BooleanVar(value=(tipo not in apagados))
             vars_[tipo] = v
@@ -26039,6 +26241,12 @@ class SuperAdminApp:
         """
         from tkinter import messagebox
         FONDO, PANEL, TXT, TXT2 = "#0F172A", "#1E293B", "#E2E8F0", "#94A3B8"
+        # Danny (22 ago 2026): "cada carrera y cada hipodromo deben estar
+        # separados con lineas. Cada carrera con lineas de un color y cada
+        # hipodromo con una linea mas gruesa y lineas de otro color".
+        # La de la pista es la naranja del titulo, para que se lea como el corte
+        # grande; la de la carrera es gris y fina, que solo tiene que separar.
+        LINEA_CARRERA, BORDE_HIP = "#3E4C61", "#F97316"
         win = tk.Toplevel(self.root); win.title("Cerrar carrera (respaldo)")
         win.configure(bg=FONDO); win.geometry("660x700"); win.grab_set()
         tk.Label(win, text="🏁  CERRAR O SUSPENDER UNA CARRERA", bg="#B45309",
@@ -26071,14 +26279,65 @@ class SuperAdminApp:
                 _suspender_carrera_manual_local(car, hip_nombre, None, codigo_pista)
             else:
                 _cerrar_carrera_manual_local(car, None)
-            notificar_evento_async(
-                "carrera_suspendida" if suspender else "accion_dueno",
-                "🏁 %s a mano: %s #%s" % (que.capitalize(), hip_nombre, carrera["numero"]),
-                None,
-                "Lo hizo %s desde el panel, para todos los clientes."
-                % ("un Admin" if self.es_admin else "el Superadmin"))
+            threading.Thread(
+                target=avisar_cierre_manual,
+                args=(hip_nombre, carrera["numero"], suspender,
+                      "un Admin" if self.es_admin else "el Superadmin", codigo_pista),
+                daemon=True).start()
             messagebox.showinfo("Listo", "%s #%s: %s." % (hip_nombre, carrera["numero"],
                                 "suspendida" if suspender else "cerrada"), parent=win)
+            win.destroy(); self._ventana_cerrar_carrera_global()
+
+        def _accion_pista(h, suspender):
+            """CERRAR o SUSPENDER TODA la pista de un golpe.
+
+            Danny (22 ago 2026): "en la version movil no estan los botones de
+            suspender todas o cerrar todas en cada uno de los hipodromos por
+            separado, supongo que en la version de escritorio tampoco... yo te
+            pedi que lo pusieras y lo que hiciste fue borrar ambos".
+
+            Tenia razon a medias y la parte que faltaba es esta: el DUEÑO si los
+            tiene desde el 21 de agosto, pero esta ventana —la del Superadmin y
+            el Admin— nacio sin ellos. Y es donde mas hacen falta, porque aca se
+            cierra para TODOS: si a una pista le cancelan la jornada, hacerlo
+            carrera por carrera son diez confirmaciones y diez veces la clave,
+            justo cuando hay prisa.
+            """
+            que = "SUSPENDER" if suspender else "CERRAR"
+            pend = [c for c in h["carreras"] if not c["ya_corrio"]]
+            if not pend:
+                messagebox.showinfo("Nada que hacer",
+                                    "%s ya no tiene carreras por cerrar." % h["nombre"],
+                                    parent=win)
+                return
+            if not messagebox.askyesno(
+                    "%s toda la pista" % que.capitalize(),
+                    "¿%s las %d carreras que le quedan a %s, para TODOS los "
+                    "clientes?%s%s" % (que, len(pend), h["nombre"], chr(10) + chr(10),
+                        "Suspender REEMBOLSA los tickets de todas ellas."
+                        if suspender else "Cerrar solo deja de aceptar apuestas."),
+                    parent=win):
+                return
+            # UNA sola clave para toda la pista: pedirla diez veces no protege
+            # mas, solo hace que la gente deje de leer lo que confirma.
+            if not self._pedir_clave("%s toda %s" % (que.lower(), h["nombre"])):
+                return
+            for c in pend:
+                car = {"db_carrera_id": c["db_id"], "numero": c["numero"],
+                       "track_codigo": h["codigo"]}
+                if suspender:
+                    _suspender_carrera_manual_local(car, h["nombre"], None, h["codigo"])
+                else:
+                    _cerrar_carrera_manual_local(car, None)
+            threading.Thread(
+                target=avisar_cierre_manual,
+                args=(h["nombre"], "%d carreras" % len(pend), suspender,
+                      "un Admin" if self.es_admin else "el Superadmin", h["codigo"]),
+                daemon=True).start()
+            messagebox.showinfo("Listo", "%s: %d carrera(s) %s."
+                                % (h["nombre"], len(pend),
+                                   "suspendidas" if suspender else "cerradas"),
+                                parent=win)
             win.destroy(); self._ventana_cerrar_carrera_global()
 
         pistas = carreras_cerrables_hoy(sigue_abierta=None)
@@ -26086,11 +26345,25 @@ class SuperAdminApp:
         # BUSCADOR. Danny (20 ago 2026): "Aqui debe tener un buscador". Con 70 y
         # pico de pistas, encontrar una a mano es imposible: esta ventana se usa
         # justo cuando algo va mal y hay que actuar rapido.
+        # VA ARRIBA, Y SE VE QUE ES EL BUSCADOR.
+        #
+        # Danny (22 ago 2026): "esa barra de busqueda debe salir arriba y debe
+        # estar bien diferenciada con otro color". Salia ABAJO del todo —debajo
+        # de las setenta pistas— porque se creaba despues de la lista, asi que
+        # habia que bajar hasta el final para encontrarla. Justo al reves de lo
+        # que hace falta en una ventana que se abre cuando algo va mal.
+        #
+        # `before=cont` la sube sin mover el codigo de sitio, que sigue teniendo
+        # que ir despues (necesita `cuerpo` para poder repintar).
         v_busq = tk.StringVar()
-        _bfrm = tk.Frame(win, bg=FONDO); _bfrm.pack(fill="x", padx=16, pady=(0, 8))
-        _ent = tk.Entry(_bfrm, textvariable=v_busq, font=self.f_norm, bg=PANEL, fg=TXT,
-                        insertbackground=TXT, relief="flat")
-        _ent.pack(fill="x", ipady=5)
+        _bfrm = tk.Frame(win, bg="#243244", highlightbackground=BORDE_HIP,
+                         highlightthickness=2)
+        _bfrm.pack(fill="x", padx=16, pady=(0, 10), before=cont)
+        tk.Label(_bfrm, text="🔍", bg="#243244", fg=BORDE_HIP,
+                 font=self.f_sub).pack(side="left", padx=(10, 4), pady=6)
+        _ent = tk.Entry(_bfrm, textvariable=v_busq, font=self.f_sub, bg="#243244", fg=TXT,
+                        insertbackground=TXT, relief="flat", highlightthickness=0)
+        _ent.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 10))
         _ph = "Buscar hipodromo..."
 
         def _placeholder_on(*_):
@@ -26106,7 +26379,41 @@ class SuperAdminApp:
         _ent.bind("<FocusOut>", _placeholder_on)
         _placeholder_on()
 
+        # SE DIBUJA POR TANDAS, Y NO EN CADA LETRA.
+        #
+        # Danny (22 ago 2026): "ese cuadro de la parte de cerrar carreras sigue
+        # teniendo problemas para dibujarse, se queda pegado, tarda un monton".
+        # Medido: 76 pistas con 517 carreras son 1.034 botones redondeados, y
+        # cada uno es un lienzo que se dibuja solo. Son 2,7 SEGUNDOS de ventana
+        # congelada... y se rehacia ENTERA con cada tecla del buscador. Escribir
+        # "woodbine" eran ocho reconstrucciones completas, una por letra.
+        #
+        # Dos arreglos:
+        #   · se espera a que pares de escribir (250 ms) antes de repintar;
+        #   · se pintan 3 pistas por vuelta y se le devuelve el control a la
+        #     ventana, asi aparece de inmediato y se va llenando sola en vez de
+        #     quedarse dura hasta tenerlo todo.
+        _tanda = {"job": None, "espera": None}
+
+        def _cancelar():
+            for _k in ("job", "espera"):
+                if _tanda[_k]:
+                    try:
+                        win.after_cancel(_tanda[_k])
+                    except Exception:
+                        pass
+                    _tanda[_k] = None
+
+        def _seguir(lista, i):
+            _tanda["job"] = None
+            if not win.winfo_exists():
+                return
+            _dibujar(lista[i:i + 3])
+            if i + 3 < len(lista):
+                _tanda["job"] = win.after(1, lambda: _seguir(lista, i + 3))
+
         def _pintar(*_):
+            _cancelar()
             for w in cuerpo.winfo_children():
                 w.destroy()
             term = (v_busq.get() or "").strip().lower()
@@ -26120,17 +26427,56 @@ class SuperAdminApp:
                 tk.Label(cuerpo,
                          text=("No hay carreras de hoy sobre las que actuar."
                                if not pistas else
-                               "Ningun hipodromo con \u00ab%s\u00bb." % term),
+                               "Ningun hipodromo con «%s»." % term),
                          bg=FONDO, fg=TXT2, font=self.f_norm).pack(pady=20)
-            _dibujar(vistas)
-        v_busq.trace_add("write", _pintar)
+                return
+            _seguir(vistas, 0)
+
+        def _al_escribir(*_):
+            """Repinta cuando PARAS de escribir, no en cada letra."""
+            if _tanda["espera"]:
+                try:
+                    win.after_cancel(_tanda["espera"])
+                except Exception:
+                    pass
+            _tanda["espera"] = win.after(250, _pintar)
+
+        v_busq.trace_add("write", _al_escribir)
+        # Si la ventana se cierra a media tanda, no queda un `after` dibujando
+        # sobre widgets muertos.
+        win.bind("<Destroy>", lambda e: _cancelar() if e.widget is win else None)
 
         def _dibujar(lista):
             for h in lista:
-                caja = tk.Frame(cuerpo, bg=PANEL); caja.pack(fill="x", pady=(0, 8), padx=4)
-                tk.Label(caja, text=h["nombre"], bg=PANEL, fg=TXT, font=self.f_sub,
-                         anchor="w").pack(fill="x", padx=10, pady=(8, 2))
-                for c in h["carreras"]:
+                # CADA HIPODROMO, SU LINEA GRUESA. Va arriba del bloque y ademas
+                # le bordea la caja, para que de un vistazo se vea donde empieza
+                # uno y termina el otro.
+                tk.Frame(cuerpo, bg=BORDE_HIP, height=4).pack(fill="x", padx=4,
+                                                              pady=(10, 0))
+                caja = tk.Frame(cuerpo, bg=PANEL, highlightbackground=BORDE_HIP,
+                                highlightthickness=1)
+                caja.pack(fill="x", pady=(0, 6), padx=4)
+                _cab = tk.Frame(caja, bg=PANEL); _cab.pack(fill="x", padx=10, pady=(8, 4))
+                tk.Label(_cab, text=h["nombre"], bg=PANEL, fg=BORDE_HIP, font=self.f_sub,
+                         anchor="w").pack(side="left")
+                # TODA LA PISTA DE UN GOLPE. Van arriba, junto al nombre, para que
+                # se lea "esto es de la pista entera" y no se confundan con los de
+                # cada carrera.
+                RoundedButton(_cab, text="Suspender todas", bg="#7F1D1D", fg="white",
+                              app_bg=PANEL, font=self.f_norm, padx=10, pady=2,
+                              cursor="hand2",
+                              command=lambda hh=h: _accion_pista(hh, True)
+                              ).pack(side="right", padx=(6, 0))
+                RoundedButton(_cab, text="Cerrar todas", bg="#1E3A8A", fg="white",
+                              app_bg=PANEL, font=self.f_norm, padx=10, pady=2,
+                              cursor="hand2",
+                              command=lambda hh=h: _accion_pista(hh, False)
+                              ).pack(side="right")
+                for _i_c, c in enumerate(h["carreras"]):
+                    # CADA CARRERA, SU LINEA FINA. Entre una y otra, no debajo de
+                    # la ultima: ahi ya esta la de la pista siguiente.
+                    if _i_c:
+                        tk.Frame(caja, bg=LINEA_CARRERA, height=1).pack(fill="x", padx=8)
                     fila = tk.Frame(caja, bg=PANEL); fila.pack(fill="x", padx=10, pady=2)
                     # Aca si se convierte a la hora local: esta ventana corre en el
                     # equipo de quien la mira, no en el servidor.
@@ -26152,7 +26498,7 @@ class SuperAdminApp:
                                   cursor="hand2",
                                   command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _accion(cc, hn, False, cp)
                                   ).pack(side="right")
-                    tk.Frame(caja, bg=PANEL, height=6).pack(fill="x")
+                    tk.Frame(caja, bg=PANEL, height=4).pack(fill="x")
 
         _pintar()
 
@@ -26222,8 +26568,12 @@ class SuperAdminApp:
         for i, (lbl, key) in enumerate([("Token del bot:", "soporte_tg_token"),
                                         ("Grupo SUPERADMINISTRADOR:", "acciones_tg_chat_id"),
                                         ("Grupo TÉCNICO:", "avisos_tg_chat_id")], start=2):
+            # SIN ANCHO FIJO. Danny (22 ago 2026): "la palabra superadministrador
+            # no cabe completa". Estaba en width=18 y "Grupo SUPERADMINISTRADOR:"
+            # son 25 caracteres, asi que se comia el principio y se leia
+            # "PERADMINISTRADOR:". La columna se acomoda sola al mas largo.
             tk.Label(frm2, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
-                     anchor="e", width=18).grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
+                     anchor="e").grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
             v = tk.StringVar(value=str(neg_get(0, key, "") or ""))
             vtg[key] = v
             tk.Entry(frm2, textvariable=v, font=self.f_norm, width=30, relief="solid", bd=1,

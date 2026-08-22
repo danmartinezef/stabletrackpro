@@ -3463,6 +3463,10 @@ def _mis_avisos(u: dict) -> dict:
         # nadie, así que no se le ofrece.
         if tipo == "entrega_confirmada" and not es_admin:
             continue
+        # Los que van solo al grupo compartido: apagarlos es cosa del Superadmin.
+        # A un Admin no se le muestran porque no podrian hacer nada.
+        if tipo in core.AVISOS_SOLO_DEL_GRUPO and es_admin:
+            continue
         items.append({"tipo": tipo, "etiqueta": etiqueta, "on": tipo not in apagados})
     return {"telegram_conectado": tiene_chat, "avisos": items}
 

@@ -754,10 +754,15 @@ def bloque_avisos():
                         continue
                     _api.post("/api/dueno/avisos", headers=_h, json={"alertas": [
                         {"tipo": t, "on": True, "umbral": 0} for t in _cat]})
+                    core._cache_neg.clear()
                     core.loc_set(cli["b"], None, "alertas_config", {_ev: {"on": True}})
                     _antes = disparar(_ev)
                     _api.post("/api/dueno/avisos", headers=_h, json={"alertas": [
                         {"tipo": t, "on": (t != _ev), "umbral": 0} for t in _cat]})
+                    # La configuracion se guarda con 3 s de cache. Sin vaciarla, a
+                    # veces se leia la de antes y esta prueba fallaba AL AZAR — un
+                    # verificador que falla al azar no sirve para nada.
+                    core._cache_neg.clear()
                     _desp = disparar(_ev)
                     if ("CH_DUENO_a" in _antes and "CH_DUENO_b" in _antes
                             and "CH_DUENO_a" not in _desp and "CH_DUENO_b" in _desp):
@@ -771,7 +776,12 @@ def bloque_avisos():
 
             _ha = _tok([v["usuario"] for v in core.listar_vendedores()
                         if v["id"] == uno][0])
-            _cq = [t for t, _ in core.AVISOS_EQUIPO_CATALOGO]
+            # Al Admin NO se le muestran los que van a un grupo compartido: ahi
+            # no podria apagar nada. Se espera la lista filtrada, no el catalogo
+            # entero — esta comprobacion se quedo vieja cuando se hizo el filtro
+            # y bloqueo el commit, que es exactamente para lo que esta.
+            _cq = [t for t, _ in core.AVISOS_EQUIPO_CATALOGO
+                   if t not in core.AVISOS_SOLO_DEL_GRUPO]
             _vq = [x.get("tipo") for x in
                    ((_api.get("/api/equipo/mis_avisos", headers=_ha).json() or {})
                     .get("avisos") or [])]
