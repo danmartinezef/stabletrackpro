@@ -6495,10 +6495,67 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
     # habia quitado a alguien o si se habia roto algo.
     def _quien(nom):
         return nom if nom and nom.strip() not in ("—", "-", "") else "el Superadmin"
-    notificar_evento_async(
-        "cliente_transferido", "🔄 Cliente transferido", cliente_id,
-        "%s: %s → %s" % (antes["nombre"], _quien(antes["admin"]),
-                          _quien(despues["admin"])))
+    _de, _a = _quien(antes["admin"]), _quien(despues["admin"])
+    _cuerpo = "%s: %s → %s" % (antes["nombre"], _de, _a)
+    notificar_evento_async("cliente_transferido", "🔄 Cliente transferido",
+                           cliente_id, _cuerpo)
+
+    # AVISO A LOS DOS ENCARGADOS, el que lo pierde y el que lo recibe.
+    #
+    # Danny (21 ago 2026): "le tiene que llegar a ambos un mensaje confirmando
+    # que el encargado cambio". El ruteo normal solo alcanza al encargado NUEVO
+    # —es el que pasa a serlo—, asi que el anterior se enteraba de que le
+    # quitaron un cliente cuando lo echaba de menos en su lista. Y a cada uno hay
+    # que decirle una cosa distinta: a uno que lo pierde y a otro que lo recibe,
+    # con la deuda que va con el, que es lo que de verdad cambia de bolsillo.
+    try:
+        _deuda = calcular_deuda_cliente(cliente_id)
+        for _aid, _titulo, _detalle in (
+                (antes.get("admin_id"),
+                 "🔄 Ya no llevas a %s" % antes["nombre"],
+                 "Pasa a %s. Su deuda de %s sale de tu cartera."
+                 % (_a, formato_monto(_deuda))),
+                (despues.get("admin_id"),
+                 "🔄 Ahora llevas a %s" % antes["nombre"],
+                 "Venia de %s. Su deuda de %s entra en tu cartera."
+                 % (_de, formato_monto(_deuda)))):
+            if not _aid:
+                continue          # ese lado es el Superadmin: ya le llega por su grupo
+            _chat = vendedor_tg_chat(_aid)
+            if _chat:
+                _tg_enviar(_chat, _titulo + chr(10) + _detalle)
+    except Exception:
+        pass
+
+    # Y AL CLIENTE, que es quien tiene que saber a quien llamar de ahora en mas.
+    try:
+        _cl = neg_get(cliente_id, "alertas_tg_chat_id", None)
+        if _cl:
+            _nom = _tel = _mail = ""
+            try:
+                _c = contacto_del_cliente(cliente_id)
+                _nom = _c.get("nombre", "")
+                _tel = _c.get("telefono", "")
+                _mail = _c.get("email", "")
+            except Exception:
+                pass
+            # CON SUS DATOS, no solo el nombre. Danny (21 ago 2026): "darle la
+            # informacion del nuevo encargado de una vez... es como para tener un
+            # registro". Un mensaje que diga "cambio tu contacto" y no diga a
+            # quien llamar obliga a preguntar, que es justo lo que evita.
+            _lineas = ["🔄 Cambió tu contacto en StableTrack",
+                       "Ahora te atiende: %s" % (_nom or _a)]
+            if _tel:
+                _lineas.append("Teléfono: %s" % _tel)
+            if _mail:
+                _lineas.append("Email: %s" % _mail)
+            _lineas.append("")
+            # Sin "a el": el encargado puede ser hombre o mujer, y el mensaje sale
+            # automatico sin que nadie lo revise antes de mandarlo.
+            _lineas.append("Para cualquier cosa del programa, escribe a ese contacto.")
+            _tg_enviar(_cl, chr(10).join(_lineas))
+    except Exception:
+        pass
     return True, ""
 
 
