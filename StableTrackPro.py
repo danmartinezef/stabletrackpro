@@ -9980,11 +9980,10 @@ def texto_salud_fuentes():
     for etq, ruta, tope in (("Daemon de resultados", RESULTADOS_HB_PATH, 180),):
         ic, det = _edad(ruta, tope)
         lineas.append("%s %s · %s" % (ic, etq, det))
+    # Igual que TwinSpires: se juzga por si TRAE DATOS. Ver _stake_salud.
     try:
-        _lat = _stake_ultimo_latido_hace()
-        lineas.append(("🟢" if (_lat is not None and _lat < 60) else "🔴")
-                      + " Stake · " + ("latido hace %ds" % int(_lat) if _lat is not None
-                                       else "sin latido"))
+        _ok_stk, _det_stk = _stake_salud()
+        lineas.append(("🟢 " if _ok_stk else "🔴 ") + "Stake · " + _det_stk)
     except Exception:
         lineas.append("🔴 Stake")
     # El VPS todavía no existe: se dice, en vez de callarlo y que parezca sano.
@@ -11348,6 +11347,71 @@ def _stake_registrar_latido():
 
 
 _cache_latido_stake = {"ts": 0.0, "val": None}
+
+
+STAKE_ESPERA_PATH = os.path.join(_DIR, "stake_esperando_login.json")
+
+
+def _stake_salud():
+    """(esta_bien, motivo) — ¿Stake esta LEYENDO? No: ¿el proceso respira?
+
+    Son dos preguntas distintas y estaban mezcladas. Danny (22 ago 2026): "si
+    Stake no esta leyendo nada por que en la salud lo marca como activo y bien?
+    Entonces ese estado de salud no es confiable". Tenia razon: se comprobo y la
+    pantalla decia "Stake · latido hace 1s" mientras Stake llevaba 16 horas sin
+    leer una sola carrera y su daemon estaba parado pidiendo login.
+
+    El enredo: el daemon escribe su latido A PROPOSITO mientras espera el login
+    —si no lo hiciera, el vigilante lo mataria justo cuando hay que iniciar
+    sesion y no se saldria nunca de ahi—. O sea que ese latido significa "sigo
+    vivo", nunca significo "estoy leyendo". La salud lo tomaba como lo segundo.
+
+    Es exactamente la leccion que ya se habia aprendido con TwinSpires, escrita
+    en su propio comentario mas abajo: se juzga por si TRAE DATOS, no por la
+    fecha de un archivo. A Stake nunca se le aplico.
+
+    Se pregunta en este orden:
+      1. ¿el daemon pide login? El lo dice el mismo, borrando el archivo cuando
+         ya paso. Si lo pide, no lee: da igual lo demas.
+      2. ¿hubo lectura de verdad hace poco? `stake_pistas.json` solo se escribe
+         cuando se vio la lista de carreras; el userscript, cuando reporto.
+      3. si no, no lee, y se dice hace cuanto.
+
+    NO se toca el latido: el vigilante lo sigue usando para saber si reiniciar el
+    daemon, y ahi si es la pregunta correcta.
+    """
+    _ahora = _time_mod.time()
+    try:
+        if os.path.exists(STAKE_ESPERA_PATH):
+            _e = _ahora - os.path.getmtime(STAKE_ESPERA_PATH)
+            # Fresco = lo esta pidiendo ahora. Viejo = el daemon murio sin borrarlo.
+            if _e < 600:
+                return False, "te esta pidiendo que inicies sesion"
+    except Exception:
+        pass
+    edades = []
+    try:
+        with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
+            _ts = (json.load(f) or {}).get("ts")
+        if _ts is not None:
+            edades.append(_ahora - float(_ts))
+    except Exception:
+        pass
+    try:
+        with open(_STAKE_LATIDO_PATH, encoding="utf-8") as f:
+            _ts = (json.load(f) or {}).get("ts")
+        if _ts is not None:
+            edades.append(_ahora - float(_ts))
+    except Exception:
+        pass
+    if not edades:
+        return False, "nunca ha leido nada"
+    _edad = min(edades)
+    if _edad < 300:
+        return True, "leyendo"
+    if _edad < 5400:
+        return False, "no lee nada desde hace %d min" % int(_edad / 60)
+    return False, "no lee nada desde hace %.1f h" % (_edad / 3600.0)
 
 
 def _stake_ultimo_latido_hace():

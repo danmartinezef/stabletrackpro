@@ -1925,7 +1925,10 @@ def _salud_sistema():
         res_ok = False; res_edad = None
     receptor_ok = core._stake_receptor_vivo()
     latido = core._stake_ultimo_latido_hace()
-    stake_ok = latido is not None and latido < 60
+    # LEER, no respirar. El latido sigue vivo mientras el daemon espera el login,
+    # asi que preguntarselo a el daba "Stake bien" con Stake parado. Ver
+    # core._stake_salud.
+    stake_ok, stake_motivo = core._stake_salud()
     # Cartelera de MAÑANA: llega con anticipación y se guarda, pero no se publica
     # hasta las 7 am del día que corre. Acá se muestra lo precargado —sin ese
     # filtro— porque es justamente el diagnóstico: saber si ya llegó o no.
@@ -1945,7 +1948,8 @@ def _salud_sistema():
         "tvg": {"ok": tvg_ok},
         "twinspires": {"ok": ts_ok, "hace_seg": ts_edad},
         "resultados": {"ok": res_ok, "hace_seg": res_edad},
-        "stake": {"receptor_vivo": receptor_ok, "latido_hace_seg": latido, "ok": stake_ok},
+        "stake": {"receptor_vivo": receptor_ok, "latido_hace_seg": latido,
+                  "ok": stake_ok, "motivo": stake_motivo},
         "manana": {
             "fecha": _man,
             "pistas": _pistas_man,

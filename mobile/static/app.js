@@ -2928,7 +2928,9 @@ async function vistaSASalud() {
     fila("TVG", s.tvg.ok, "Odds, resultados, tarjeta del día") +
     fila("TwinSpires", s.twinspires.ok, s.twinspires.hace_seg != null ? `hace ${Math.round(s.twinspires.hace_seg)}s` : "nunca reportó") +
     fila("Daemon de resultados", s.resultados.ok, s.resultados.hace_seg != null ? `hace ${Math.round(s.resultados.hace_seg)}s` : "nunca reportó") +
-    fila("Stake", s.stake.ok, s.stake.latido_hace_seg != null ? `latido hace ${Math.round(s.stake.latido_hace_seg)}s` : "sin latido nunca") +
+    // Dice si LEE, no si respira. El motivo viene del servidor (core._stake_salud):
+    // decir "latido hace 1s" en rojo no le aclaraba nada a nadie.
+    fila("Stake", s.stake.ok, s.stake.motivo || (s.stake.ok ? "leyendo" : "sin leer")) +
     tarjetaMananaHtml(s) + tarjetaLentasHtml(s);
 }
 
