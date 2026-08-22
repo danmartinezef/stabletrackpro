@@ -24721,6 +24721,7 @@ class SuperAdminApp:
         cv.configure(yscrollcommand=sb.set); sb.pack(side="right", fill="y")
         cv.pack(side="left", fill="both", expand=True)
         self.filas = tk.Frame(cv, bg="#0F172A")
+        self._cv_filas = cv        # lo necesita _refrescar para no dejar huecos
         _win = cv.create_window((0, 0), window=self.filas, anchor="nw")
         self.filas.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
         cv.bind("<Configure>", lambda e: cv.itemconfig(_win, width=e.width))
@@ -24891,6 +24892,36 @@ class SuperAdminApp:
             self._fila_conts.append((self._texto_busqueda(cli), cont))
         self._lbl_sin = tk.Label(_real, text="", bg="#0F172A", fg="#64748B", font=self.f_norm)
         self._aplicar_busqueda()
+
+        # QUE NO QUEDE UN HUECO ARRIBA AL REPINTAR.
+        #
+        # Danny (22 ago 2026), despues de borrar varios tickets: "mira ahora lo
+        # que hizo... eso no se debe mover asi hacia abajo". En su foto la lista
+        # aparece empujada al fondo, con media pantalla en blanco encima.
+        #
+        # El lienzo que scrollea NO se entera de que el contenido cambio de alto:
+        # se queda mirando la misma altura de antes. Si la lista se acorta —y
+        # borrar tickets la acorta— esa posicion cae DESPUES del final, y lo que
+        # se ve es el vacio de abajo. La lista estaba bien; lo que estaba mal era
+        # por donde se la estaba mirando.
+        #
+        # Se recalcula el alto de verdad y, si la mirada quedo fuera, se vuelve a
+        # donde hay algo. Si sigue dentro, no se toca: al que estaba leyendo el
+        # cliente numero cuarenta no se le salta la pantalla por refrescar.
+        try:
+            _cv = getattr(self, "_cv_filas", None)
+            if _cv is not None:
+                _cv.update_idletasks()
+                _caja = _cv.bbox("all")
+                if _caja:
+                    _cv.configure(scrollregion=_caja)
+                    _alto = max(1, _caja[3] - _caja[1])
+                    _visible = max(1, _cv.winfo_height())
+                    _tope = max(0.0, 1.0 - (_visible / float(_alto)))
+                    if _cv.yview()[0] > _tope:
+                        _cv.yview_moveto(_tope)
+        except Exception:
+            pass
 
     def _pintar_kpis(self, n_cli, n_act, n_tk, apostado, deuda_admin, deuda_superadmin, n_pend):
         _deuda_directos = getattr(self, "_deuda_directos", deuda_superadmin)
