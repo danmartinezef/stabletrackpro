@@ -4181,6 +4181,21 @@ PREGUNTAS_FRECUENTES = [
 ]
 
 
+def _primer_nombre(nombre) -> str:
+    """Solo el primer nombre: "Valentina Ochoa" -> "Valentina".
+
+    Danny (21 ago 2026): "en las notificaciones y en la informacion de contacto
+    que sale en el perfil de dueño pon solo el primer nombre del encargado, sin
+    apellido". Es como se le habla a la gente: el dueño le escribe a Valentina,
+    no a la señora Ochoa.
+
+    Solo para lo que VE EL CLIENTE. En las pantallas del Superadmin y del Admin
+    el nombre completo se queda, que ahi si hace falta distinguir entre dos
+    personas que se llamen igual.
+    """
+    return (str(nombre or "").strip().split() or [""])[0]
+
+
 def contacto_del_cliente(cliente_id, cli=None) -> dict:
     """Quién le vendió el programa a este cliente, para que sepa a quién llamar.
 
@@ -4198,8 +4213,9 @@ def contacto_del_cliente(cliente_id, cli=None) -> dict:
                              "WHERE id=?", (eid,)).fetchone()
             conn.close()
             if r:
-                completo = ("%s %s" % (r["nombre"] or "", r["apellido"] or "")).strip()
-                datos["nombre"] = completo or datos["nombre"]
+                # SOLO EL PRIMER NOMBRE. Esto es lo que el dueño ve como "a
+                # quien llamar", y ahi el apellido no aporta nada.
+                datos["nombre"] = _primer_nombre(r["nombre"]) or datos["nombre"]
                 datos["telefono"] = r["telefono"] or ""
                 datos["email"] = r["email"] or ""
         except Exception:
@@ -6495,7 +6511,10 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
     # habia quitado a alguien o si se habia roto algo.
     def _quien(nom):
         return nom if nom and nom.strip() not in ("—", "-", "") else "el Superadmin"
-    _de, _a = _quien(antes["admin"]), _quien(despues["admin"])
+    _de, _a = _primer_nombre(_quien(antes["admin"])), _primer_nombre(_quien(despues["admin"]))
+    # `_quien` puede devolver "el Superadmin", que al cortarlo quedaria en "el".
+    _de = _de if _de.lower() != "el" else "el Superadmin"
+    _a = _a if _a.lower() != "el" else "el Superadmin"
     _cuerpo = "%s: %s → %s" % (antes["nombre"], _de, _a)
     notificar_evento_async("cliente_transferido", "🔄 Cliente transferido",
                            cliente_id, _cuerpo)
@@ -6544,7 +6563,7 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
             # registro". Un mensaje que diga "cambio tu contacto" y no diga a
             # quien llamar obliga a preguntar, que es justo lo que evita.
             _lineas = ["🔄 Cambió tu contacto en StableTrack",
-                       "Ahora te atiende: %s" % (_nom or _a)]
+                       "Ahora te atiende: %s" % (_primer_nombre(_nom) or _a)]
             if _tel:
                 _lineas.append("Teléfono: %s" % _tel)
             if _mail:
