@@ -6811,6 +6811,20 @@ def avisar_cobros_manana():
         if not chat:
             continue
         tipo, _eid, _quien = encargado_de_cliente(cid, c)
+        _eid_pref = _eid
+        # RESPETA EL INTERRUPTOR DE QUIEN LO VA A RECIBIR.
+        #
+        # Este aviso NO pasa por notificar_evento —se manda directo— asi que
+        # se saltaba la Configuracion: el Admin apagaba «Mañana toca cobrarle a un cliente»
+        # y le seguia llegando igual. Danny (22 ago 2026): «que lo de elegir
+        # las notificaciones que quieres recibir funcione correctamente».
+        #
+        # El Superadmin no tiene _eid (es None): para el se mira su propio
+        # silencio, que es otro sitio.
+        if _eid_pref and _admin_silencio(_eid_pref, "cobro_manana"):
+            continue
+        if not _eid_pref and _superadmin_silencio("cobro_manana"):
+            continue
         dia = nombre_dia_cobro(c.get("dia_cobro"))
         propio = " (cliente directo tuyo)" if tipo == "superadmin" else ""
         cuerpo = [f"📅 Mañana ({dia}) toca cobrarle a {d['nombre']}{propio}.",
