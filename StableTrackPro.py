@@ -26278,7 +26278,27 @@ class SuperAdminApp:
                     err.configure(text="Contraseña incorrecta."); return
                 if eliminar_ticket_db(codigo, cliente_id):
                     dlg.destroy(); win.destroy()
-                    _mb.showinfo("Eliminado", f"Ticket {codigo} eliminado.", parent=padre)
+                    # LA DEUDA CAMBIA, ASI QUE LA PANTALLA TIENE QUE VOLVER A
+                    # HACER LA CUENTA.
+                    #
+                    # Danny (22 ago 2026): "borre un ticket de W Play y la deuda
+                    # sigue igual... es decir no borro el porcentaje de ese ticket
+                    # que se elimino".
+                    #
+                    # La cuenta SI estaba bien —comprobado: borrar un ticket de
+                    # $1.000.000 al 0,55% le quita sus $5.500 a la deuda—. Lo que
+                    # pasaba es que lo unico que se refrescaba era la TABLA de
+                    # tickets de esa ventana; la cifra de la deuda, que vive en la
+                    # pantalla de atras, se quedaba con el numero de antes. O sea
+                    # que el dinero estaba bien y lo que mentia era la pantalla,
+                    # que para el que la mira es exactamente lo mismo.
+                    try:
+                        self._refrescar()
+                    except Exception:
+                        pass
+                    _mb.showinfo("Eliminado",
+                                 "Ticket %s eliminado.%sSu comisión sale de la deuda."
+                                 % (codigo, chr(10)), parent=padre)
                     if al_terminar:
                         al_terminar()
                 else:

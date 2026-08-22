@@ -811,6 +811,45 @@ def bloque_avisos():
         except Exception as _e:
             print("   %sAVISO%s  no se pudo probar el telefono: %r" % (AMAR, FIN, _e))
 
+        # ── BORRAR UN TICKET LE QUITA SU COMISION A LA DEUDA ──────────────
+        #
+        # Danny (22 ago 2026): "cuando un ticket se elimina es porque la comision
+        # no se va a cobrar, solo se cobra comision por el resto de los tickets".
+        # La cuenta ya lo hacia bien; lo que fallaba era que la pantalla no volvia
+        # a hacerla. Se deja clavado igual: es dinero, y que hoy este bien no
+        # impide que mañana alguien lo rompa sin darse cuenta.
+        #
+        # OJO con la diferencia: ANULADO no es ELIMINADO. Un ticket anulado SIGUE
+        # pagando comision (regla de Danny); uno eliminado no existe.
+        try:
+            _loc = core.listar_locales(c)[0]
+            _pct = float(_loc.get("porcentaje") or 0)
+            _con = sqlite3.connect(core.DB_PATH)
+            _con.execute("INSERT INTO tickets (cliente_id,local_id,codigo,fecha,monto,"
+                         "total_apuesta,anulado,cobrado) VALUES (?,?,?,?,?,?,0,0)",
+                         (c, _loc["id"], "VERIF-DEL",
+                          core.ahora_colombia().strftime("%Y-%m-%d %H:%M:%S"),
+                          1000000, 1000000))
+            _con.commit(); _con.close()
+            core._cache_neg.clear()
+            _antes = core.calcular_deuda_cliente(c)
+            core.eliminar_ticket_db("VERIF-DEL", c)
+            core._cache_neg.clear()
+            _despues = core.calcular_deuda_cliente(c)
+            _debia = 1000000 * _pct / 100.0
+            if abs((_antes - _despues) - _debia) < 1:
+                print("   %sOK%s     borrar un ticket le quita su comision a la deuda (%s)"
+                      % (VERDE, FIN, core.formato_monto(_debia)))
+            else:
+                print("   %sFALLA%s  borrar un ticket bajo %s y debia bajar %s"
+                      % (ROJO, FIN, core.formato_monto(_antes - _despues),
+                         core.formato_monto(_debia)))
+                fallos.append("borrar ticket no baja la deuda")
+        except Exception as _e:
+            print("   %sFALLA%s  no se pudo probar el borrado de un ticket: %r"
+                  % (ROJO, FIN, _e))
+            fallos.append("borrar ticket")
+
         # ── PERFILES MUDOS: quien no puede recibir nada ───────────────────
         #
         # Es una falla MUDA: no revienta, no sale en rojo, y el programa se
