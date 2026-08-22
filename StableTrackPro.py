@@ -14559,13 +14559,22 @@ class UIManagerMixin:
         # pista pasa al fondo cuando termina su última carrera—, así que revisarlo
         # cada tanto alcanza y sobra.
         #
-        # Estaba en 10 s y seguia sintiendose: son ~395 ms de tiron, y cada 10
-        # segundos eso molesta justo cuando el cajero esta escribiendo el monto. Una
-        # pista pasa al fondo cuando termina su ultima carrera del dia, o sea que
-        # revisarlo cada minuto es de sobra. El arreglo de fondo es que preguntar el
-        # estado de una carrera sea barato; esto es mientras tanto.
+        # ESE FRENO YA NO HACE FALTA: ahora cuesta 16 ms, no 395.
+        #
+        # Los 395 ms eran otra cosa — preguntar si una carrera tenia resultados
+        # abria una conexion a la base POR CARRERA, 526 por vuelta. Eso se
+        # arreglo (mismo arreglo que destrabo el teclado del Cajero) y la vuelta
+        # entera bajo a 16 ms, medido con la cartelera de verdad. Pero el freno
+        # de un minuto se quedo puesto, cuidando un gasto que ya no existe, y con
+        # el puesto una pista que terminaba seguia arriba del todo hasta un
+        # minuto entero. Danny (22 ago 2026): "al abrir los hipodromos tardan un
+        # monton no solo en cargar sino en reordenarse por los activos y los que
+        # ya no estan".
+        #
+        # Queda un freno corto, de 2 s, solo para que varias cosas que pasan
+        # juntas (varias carreras cerrando a la vez) no lo repitan de golpe.
         _ahora = _time_mod.monotonic()
-        if _ahora - getattr(self, "_reorden_ultimo", 0) < 60:
+        if _ahora - getattr(self, "_reorden_ultimo", 0) < 2:
             return
         self._reorden_ultimo = _ahora
         # Acá ya se le pregunta el estado a todas las carreras para ordenar, así que
@@ -14604,11 +14613,92 @@ class UIManagerMixin:
                 pass
 
 
+    # --- _mover_lo_justo ---
+    def _mover_lo_justo(self):
+        """Pone los botones en el orden de HIPODROMOS moviendo SOLO los que se
+        movieron de sitio. Devuelve False si no se pudo (falta algun boton).
+
+        Cuando una pista termina su jornada baja al fondo y las demas se quedan
+        donde estaban. Rehacer los 57 botones para eso cuesta 164 ms y ademas
+        parpadea; mover ese uno cuesta 54 ms y no se nota. En una jornada eso
+        pasa unas 20 veces.
+
+        El truco esta en no mover los que ya estan bien: se busca la tanda mas
+        larga que YA viene en el orden correcto entre si y se deja quieta; lo
+        que sobra se mete en su hueco. Bajar una pista al fondo = 1 solo
+        movimiento.
+
+        NO TOCA LOS ESCONDIDOS. Si el cajero esta buscando algo, los botones que
+        el filtro escondio siguen escondidos: reordenar no le puede borrar la
+        busqueda a media palabra.
+        """
+        import bisect
+        visibles = self.frame_hip.pack_slaves()
+        if not visibles:
+            return False
+        donde = {w: i for i, w in enumerate(visibles)}
+        # Solo los que se ven ahora, en el orden nuevo.
+        orden = []
+        for h in HIPODROMOS:
+            btn = self.botones_hipodromo.get(h["id"])
+            if btn is None:
+                return False          # la lista cambio de verdad: que la rehagan
+            if btn in donde:
+                orden.append(btn)
+        if len(orden) != len(visibles):
+            return False
+        if orden == list(visibles):
+            return True               # ya estaba bien: ni un widget se toca
+
+        # La tanda mas larga que ya viene en orden creciente: esos no se mueven.
+        pos = [donde[w] for w in orden]
+        padres, colas = [None] * len(pos), []
+        for i, valor in enumerate(pos):
+            j = bisect.bisect_left([pos[k] for k in colas], valor)
+            padres[i] = colas[j - 1] if j else None
+            if j == len(colas):
+                colas.append(i)
+            else:
+                colas[j] = i
+        quietos, k = set(), (colas[-1] if colas else None)
+        while k is not None:
+            quietos.add(k)
+            k = padres[k]
+
+        # De atras hacia adelante: cada uno se mete justo antes del siguiente,
+        # que para entonces ya esta en su sitio definitivo.
+        for i in range(len(orden) - 1, -1, -1):
+            if i in quietos:
+                continue
+            btn = orden[i]
+            if i + 1 < len(orden):
+                btn.pack_configure(before=orden[i + 1])
+            else:
+                btn.pack_forget()
+                btn.pack(fill="x", padx=10, pady=3)
+        return True
+
+
     # --- _rebuild_panel_hipodromos ---
     def _rebuild_panel_hipodromos(self):
-        """Destruye y reconstruye los botones del panel izquierdo con los nuevos HIPODROMOS."""
+        """Pone el panel izquierdo al dia con HIPODROMOS.
+
+        Si son las MISMAS pistas y solo cambio el orden, se mueven los botones y
+        listo. Solo se rehace de cero cuando la lista de pistas cambio de verdad
+        (otra jornada, otra cartelera).
+        """
         if not self.frame_hip:
             return
+        if len(self.botones_hipodromo) == len(HIPODROMOS):
+            try:
+                if self._mover_lo_justo():
+                    try:
+                        self._refrescar_botones_hipodromo()
+                    except Exception:
+                        pass
+                    return
+            except Exception:
+                pass              # si algo se tuerce, se rehace como siempre
         for w in self.frame_hip.winfo_children():
             w.destroy()
         self.botones_hipodromo.clear()
@@ -15225,12 +15315,11 @@ class CarreraManagerMixin:
             # fuera de esa ventana. Resultado: pistas grises ARRIBA DEL TODO,
             # encima de las que estan corriendo. Danny lo vio el 20 ago 2026.
             #
-            # Se hace cada 60 s y no en cada vuelta porque cuesta ~360 ms: hay que
-            # preguntar el estado de las ~450 carreras del dia. Una pista pasa al
-            # fondo cuando termina su ultima carrera, o sea que un minuto de
-            # margen no lo nota nadie.
+            # Cada 5 s. Estaba en 60 porque la vuelta costaba ~360 ms; hoy cuesta
+            # 16 ms (ver la nota en _reordenar_hipodromos), asi que ese margen ya
+            # solo servia para dejar pistas terminadas arriba del todo un minuto.
             self._reorden_tick = getattr(self, "_reorden_tick", 0) + 1
-            if self._reorden_tick >= 60:
+            if self._reorden_tick >= 5:
                 self._reorden_tick = 0
                 try:
                     self._reordenar_hipodromos()
