@@ -13073,9 +13073,10 @@ class UIManagerMixin:
         T = self.T
         self.root.configure(bg=T["app"])
 
-        barra = tk.Frame(self.root, bg=COLOR_AZUL, height=50)
+        # Sin altura clavada: la barra mide lo que midan su titulo y sus botones.
+        # Con 50 px fijos, al crecer la letra el contenido se recortaba por abajo.
+        barra = tk.Frame(self.root, bg=COLOR_AZUL)
         barra.pack(fill="x")
-        barra.pack_propagate(False)
         tk.Label(barra, text="🏇 StableTrack Pro",
                  bg=COLOR_AZUL, fg="white", font=self.f_titulo).pack(side="left", padx=(15, 4))
         sede_txt   = self.config_app.get("sede", "Sede Principal")
@@ -13546,9 +13547,13 @@ class UIManagerMixin:
             self.botones_tipo[tipo] = btn
 
         # Línea de ayuda / aviso
-        f_info = tk.Frame(self.panel_centro, bg=T["panel"], height=16)
+        # SIN ALTURA FIJA. Iba con height=16 y pack_propagate(False), o sea texto
+        # metido a la fuerza en 16 px. Con la letra a escala de pantalla el renglon
+        # mide ~19 px: se cortaba por abajo. Danny (29 ago 2026): "nunca puede
+        # pasar que algo sea de tamano fijo". Ahora la franja mide lo que mida su
+        # texto, en cualquier pantalla.
+        f_info = tk.Frame(self.panel_centro, bg=T["panel"])
         f_info.pack(fill="x", padx=10)
-        f_info.pack_propagate(False)
         self.lbl_ayuda_tipo = tk.Label(f_info, text="",
                                        bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena)
         self.lbl_ayuda_tipo.pack(side="left", anchor="w")
