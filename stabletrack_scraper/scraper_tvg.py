@@ -31,7 +31,10 @@ import sys
 
 log = logging.getLogger(__name__)
 
-APP_DIR = r"C:\Users\ASUS\Desktop\stabletrack"
+# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y stabletrack\
+# son hermanas, así que esto vale en cualquier computador.
+APP_DIR = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "stabletrack"))
 _core = None
 _cache: dict = {"fecha": None, "hips": None}
 

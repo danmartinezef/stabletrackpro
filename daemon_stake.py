@@ -20,7 +20,10 @@ guardan y en los siguientes arranques ya entra directo (oculto).
 import os, sys, time, json, re, subprocess, tempfile, traceback
 
 # La app (StableTrackPro) vive aquí y lee los archivos desde su propia carpeta.
-APP_DIR    = r"C:\Users\ASUS\Desktop\stabletrack"
+# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y stabletrack\
+# son hermanas, así que esto vale en cualquier computador.
+APP_DIR    = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "stabletrack"))
 OFF_PATH   = os.path.join(APP_DIR, "stake_cerradas.json")        # Closed  → cerrar
 SUSP_PATH  = os.path.join(APP_DIR, "carreras_suspendidas.json")  # Abandoned → reembolsar
 LOCK_PATH  = os.path.join(APP_DIR, "stake_daemon.lock")          # PID para el watchdog
@@ -468,6 +471,22 @@ def main():
                 continue
 
             fallos = 0
+            # RE-OCULTAR EN CADA VUELTA, no solo al arrancar.
+            #
+            # `_leer_estados` recorre las pestañas con switch_to.window(), y eso
+            # las vuelve a MOSTRAR: Windows saca la ventana al frente aunque la
+            # hubiéramos escondido con SW_HIDE. Como el ciclo va a 1 segundo, el
+            # Chrome del daemon se pasaba el día apareciendo y robando el foco
+            # encima de lo que uno estuviera haciendo. Danny, 28 ago 2026: "el
+            # chrome de stake se recarga cada segundo y se pone a estorbar".
+            #
+            # Ocultar cuesta un EnumWindows, despreciable al lado de leer el DOM
+            # de todas las pestañas, que ya se hace en esta misma vuelta.
+            if listo:
+                try:
+                    _ocultar_chrome()
+                except Exception:
+                    pass
             n_off, n_susp = _escribir(estados)
             # Heartbeat SIEMPRE (aunque no haya carreras cerradas ahora): así el
             # watchdog de la app sabe que el daemon está sano y no lo reinicia en vano.

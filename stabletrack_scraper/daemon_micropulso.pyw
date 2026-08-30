@@ -24,7 +24,10 @@ log = logging.getLogger("daemon")
 # candado: dos copias lanzarían el orquestador dos veces el mismo día, cada una
 # escribiendo sobre la otra. Va ANTES de importar micro_pulso, que es lo que pesa.
 try:
-    _APP_ST = r"C:\Users\ASUS\Desktop\stabletrack"
+    # Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y
+    # stabletrack\ son hermanas, así que esto vale en cualquier computador.
+    _APP_ST = os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "..", "stabletrack"))
     if _APP_ST not in sys.path:
         sys.path.insert(0, _APP_ST)
     from instancia_unica import solo_una_copia

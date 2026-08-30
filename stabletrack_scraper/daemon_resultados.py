@@ -29,13 +29,30 @@ import scraper_oddschecker
 import time as _time
 from pathlib import Path
 
-MULTI_FUENTE_PATH = r"C:\Users\ASUS\Desktop\stabletrack\multi_fuente_off.json"
+# Carpeta de la app. Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...):
+# STScrap\ y stabletrack\ son hermanas, así que esto vale en cualquier computador.
+_APP_DIR = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "stabletrack"))
+
+MULTI_FUENTE_PATH = os.path.join(_APP_DIR, "multi_fuente_off.json")
 
 # Heartbeat de salud: la app (StableTrackPro) revisa este archivo. Si queda RANCIO
 # (el hilo de status TVG dejó de latir), asume que el daemon se colgó y lo REINICIA
 # — no basta con que el proceso exista, un hilo trabado en una llamada de red sigue
 # "vivo". Debe apuntar a la MISMA carpeta que lee la app.
-HB_PATH = r"C:\Users\ASUS\Desktop\stabletrack\resultados_daemon.hb"
+HB_PATH = os.path.join(_APP_DIR, "resultados_daemon.hb")
+
+# Latido COMPARTIDO de TVG, para StableTrackPro.
+#
+# Este daemon corre SIEMPRE; los perfiles no. Solo Cajero y Dueño sondean TVG, así
+# que con el Superadmin abierto solo —que es como se trabaja— nadie sabía si TVG
+# vivía y la pantalla lo daba por caído con TVG perfecto.
+#
+# OJO con la diferencia: HB_PATH de arriba se escribe al EMPEZAR cada vuelta, viva
+# o no TVG; sirve para saber si el hilo se colgó. Este otro se escribe SOLO tras un
+# HTTP 200 de verdad, así que un latido fresco significa "TVG contestó". Nunca
+# puede producir un verde mentiroso, que es el error que importa evitar.
+TVG_POLL_HB = os.path.join(_APP_DIR, "tvg_poll.hb")
 
 
 def _latido():
@@ -108,7 +125,10 @@ from micro_pulso import (
 # ── Logging ───────────────────────────────────────────────────────────────────
 
 def _setup_log():
-    log_path = Path(LOG_MICROPULSO).parent / "daemon_resultados.log"
+    # Log permanente a resultados_daemon.log (rotativo), en la carpeta logs/.
+    # Requisito: el daemon corre oculto (pythonw / .bat sin consola), así que los
+    # errores solo son visibles si van a un archivo.
+    log_path = Path(LOG_MICROPULSO).parent / "resultados_daemon.log"
     fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
     logger = logging.getLogger("daemon")
     logger.setLevel(logging.DEBUG)
@@ -597,7 +617,7 @@ def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
         log.warning("[TVG-inline] %s C%s: %s", track, race.get("number"), exc)
 
 
-APP_DIR_ST   = r"C:\Users\ASUS\Desktop\stabletrack"
+APP_DIR_ST   = _APP_DIR   # la misma carpeta de la app, resuelta arriba
 PROXY_FILE   = os.path.join(APP_DIR_ST, "tvg_proxy.txt")
 
 
@@ -717,6 +737,12 @@ def _hilo_tvg_status():
             if r.status_code == 200:
                 global _tvg_ultimo_ok
                 _tvg_ultimo_ok = time.monotonic()
+                # TVG contestó de verdad: dejarlo por escrito para que lo vean los
+                # perfiles que no sondean. Va aquí, y solo aquí.
+                try:
+                    Path(TVG_POLL_HB).write_text(str(time.time()), encoding="utf-8")
+                except Exception:
+                    pass
                 races = (r.json().get("data") or {}).get("races") or []
                 nuevo_ro: dict[str, set] = {}
                 nuevo_sk: dict[str, set] = {}

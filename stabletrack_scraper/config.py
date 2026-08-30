@@ -271,7 +271,10 @@ USER_AGENT = (
 )
 
 # ── Base de datos — apunta a StableTrack Pro (producción) ────────────────────
-DB_PATH_STABLETRACK = r"C:\Users\ASUS\Desktop\stabletrack\stabletrack.db"
+# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y stabletrack\
+# son hermanas, así que esto vale en cualquier computador.
+DB_PATH_STABLETRACK = os.path.normpath(os.path.join(
+    BASE_DIR, "..", "..", "stabletrack", "stabletrack.db"))
 DB_PATH_LOCAL       = os.path.join(BASE_DIR, "stabletrack.db")
 DB_NAME             = DB_PATH_STABLETRACK
 
