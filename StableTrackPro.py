@@ -22099,10 +22099,25 @@ class DueñoApp:
             # tarjetas con sticky="ew", así que el ancho real lo reparte la grilla
             # y crece con la ventana. Lo único que hacía falta era dejar de exigir
             # un ancho que nadie pidió.
+            # SIN ALTURA CLAVADA: la tarjeta mide lo que mide su contenido.
+            #
+            # Iba con height=74 y grid_propagate(False), o sea que se quedaba en 74
+            # px pasara lo que pasara. Ese numero se calculo con la letra de
+            # entonces; al crecer la letra con la pantalla, la cifra crecio pero la
+            # caja no, y las tarjetas quedaron apretadas y visiblemente pequenas
+            # para la pantalla. Danny (29 ago 2026): "los cuadros donde se ven las
+            # cifras del resumen son muy pequenos en esta pantalla".
+            #
+            # RoundedFrame ya sabe crecer solo cuando NO se le da altura (ver
+            # _on_inner): pide el alto de su contenido mas el padding. Asi la
+            # tarjeta acompana al tamano de la letra en cualquier pantalla, sin
+            # numeros que haya que recalcular a mano.
+            #
+            # El ancho (150) se queda como MINIMO: las columnas van con weight=1 y
+            # sticky="ew", asi que el ancho real lo reparte la grilla.
             card = RoundedFrame(grid, radius=10, bg=bg, bordecolor=T["borde"],
-                                app_bg=T["app"], padx=14, pady=9, height=74, width=150)
-            card.grid(row=0, column=i, padx=(0 if i == 0 else 5, 0), sticky="ew")
-            card.grid_propagate(False)
+                                app_bg=T["app"], padx=14, pady=12, width=150)
+            card.grid(row=0, column=i, padx=(0 if i == 0 else 5, 0), sticky="nsew")
             tk.Label(card.inner, text=lbl, bg=bg, fg="#6B7280",
                      font=self.f_pequena).pack(anchor="w")
             lv = tk.Label(card.inner, text=val, bg=bg, fg=color, font=self.f_kpi)
