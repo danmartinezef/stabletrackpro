@@ -22110,10 +22110,23 @@ class DueñoApp:
             self._kpi_labels[key] = lv
 
     def _panel_grafico(self, parent):
-        wrap = self._card(parent, "Últimos 7 días — apostado, pagado y utilidad", fill="x", pady=(10, 0))
+        # EL GRAFICO SE QUEDA CON EL ALTO QUE SOBRE.
+        #
+        # Iba con fill="x" y el lienzo con height=170 fijo: ni la tarjeta ni el
+        # dibujo crecian nunca. En el resumen general eso significaba tarjetas
+        # chicas arriba y media pantalla vacia debajo, porque no habia NADA que se
+        # estirara. Danny (29 ago 2026): "los cuadros donde se ven el resumen
+        # general o por local son muy pequenos en esta pantalla y queda mucho
+        # espacio vacio abajo".
+        #
+        # Los 170 se quedan como MINIMO (con poco alto el grafico sigue siendo
+        # legible); con expand, se lleva lo que sobre. Se redibuja solo al cambiar
+        # de tamano, que ya estaba atado mas abajo.
+        wrap = self._card(parent, "Últimos 7 días — apostado, pagado y utilidad",
+                          fill="both", expand=True, pady=(10, 0))
         self._canvas_grafico = tk.Canvas(wrap, bg=self.T["panel"], height=170,
                                          highlightthickness=0)
-        self._canvas_grafico.pack(fill="x")
+        self._canvas_grafico.pack(fill="both", expand=True)
         self._canvas_grafico.bind("<Configure>", lambda e: self._dibujar_grafico())
 
     def _panel_cajeros(self, parent):
