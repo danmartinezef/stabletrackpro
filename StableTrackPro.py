@@ -25304,17 +25304,37 @@ class SuperAdminApp:
         # NEGOCIO se lleva el espacio que sobraba en ACCIONES (los botones piden 256
         # px y tenían 340): con la columna más ancha, un nombre largo ocupa dos
         # líneas en vez de tres y la fila queda más baja.
+        # ESTADO SE MIDE POR SU VALOR, NO POR SU TITULO.
+        #
+        # _ancho_min solo miraba el encabezado, y "ESTADO" es corto: la columna
+        # quedaba en 110 px mientras el valor "INHABILITADO" pide bastante mas. El
+        # resultado era la palabra partida a media silaba — "HABILITAD" / "O" en
+        # dos renglones. Danny (29 ago 2026): "el estado no sale la palabra
+        # completa, y si debe poder caber".
+        #
+        # Se mide la palabra mas larga que puede aparecer ahi, con la fuente con la
+        # que se dibuja, y esa es la columna.
+        _w_estado = max(_ancho_min("ESTADO"),
+                        max(self.f_norm.measure(t) for t in
+                            ("HABILITADO", "INHABILITADO", "BLOQUEADO")) + 26)
         self.COLS = [(n, max(w, _ancho_min(n))) for n, w in
                      ([("NEGOCIO", 240), ("USUARIO", 110)]
                       + ([] if self.es_admin else [("ADMIN", 140)])
                       + [("TICKETS", 60), ("APOSTADO", 105),
-                         ("TU COMISIÓN", 105), ("ESTADO", 110), ("ACCIONES", 300)])]
+                         ("TU COMISIÓN", 105), ("ESTADO", _w_estado),
+                         ("ACCIONES", 300)])]
         # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
         # renumerar a mano todas las celdas (que es como se desalineó antes).
         self.COL = {n: i for i, (n, _w) in enumerate(self.COLS)}
         cab = tk.Frame(self.root, bg="#0B1220"); cab.pack(fill="x")
         for i, (txt, w) in enumerate(self.COLS):
-            cab.grid_columnconfigure(i, minsize=w)
+            # ACCIONES (la ultima) se queda con lo que sobre a lo ancho, en vez de
+            # tener 300 px clavados. Con siete botones dentro, esos 300 los dejaban
+            # amontonados en dos filas apretadas mientras sobraba pantalla a la
+            # derecha. Danny (29 ago 2026): "todos los botones de acciones estan
+            # amontonados en cada cliente y local".
+            _ultima = (i == len(self.COLS) - 1)
+            cab.grid_columnconfigure(i, minsize=w, weight=1 if _ultima else 0)
             # El encabezado también va en cajas de ancho FIJO. Con etiquetas sueltas,
             # un título más ancho que su columna (le pasaba a "TU COMISIÓN") la
             # ensanchaba y corría los títulos siguientes respecto a los datos.
