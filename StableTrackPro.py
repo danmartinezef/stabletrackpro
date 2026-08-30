@@ -9819,24 +9819,43 @@ def _iniciar_daemon_resultados(forzar_reinicio: bool = False):
         # el .bat (proceso cmd PERSISTENTE del loop) además del python — el python
         # cicla cada 5s por el 'goto loop', así que detectar el .bat es lo fiable
         # y evita apilar múltiples loops que saturan la máquina.
+        # EL LATIDO MANDA, Y SE MIRA ANTES QUE LA LISTA DE PROCESOS.
+        #
+        # Antes era al reves: primero se preguntaba a _listar_procesos_cmdline()
+        # —que levanta PowerShell y trae una lista cacheada 15 s— y SOLO si decia
+        # que habia algo vivo se miraba el latido. El problema es el `except`: si
+        # esa consulta fallaba o iba lenta, `vivo` quedaba en False y se caia
+        # directo a lanzar OTRO daemon, aunque el que ya estaba corriendo
+        # estuviera produciendo perfectamente.
+        #
+        # Cada arranque del programa sumaba uno. Medido el 30 ago 2026 tras un dia
+        # de reinicios: 31 bucles de run_daemon.bat y 25 procesos de
+        # daemon_resultados a la vez, con la maquina al 100% de CPU y sin memoria.
+        # En casa de un cliente pasa igual, solo que mas despacio: apagar y
+        # encender el programa cada dia.
+        #
+        # El latido es un ARCHIVO: mirarlo no puede fallar por lentitud ni por
+        # cache. Si esta fresco, hay alguien produciendo y no se lanza nada. La
+        # lista de procesos se usa solo para lo que sirve: encontrar un proceso
+        # COLGADO al que matar.
+        try:
+            fresco = (_t.time() - os.path.getmtime(RESULTADOS_HB_PATH)) < _STALE
+        except Exception:
+            fresco = False
+        arrancando = (_t.time() - _resultados_relaunch_ts) < _GRACIA
+        if fresco or arrancando:
+            return   # hay uno produciendo (o recien lanzado): NO se lanza otro
+
+        # Sin latido fresco: puede haber un proceso trabado. Se busca para matarlo
+        # antes de relanzar, y asi no queda uno zombi ocupando memoria.
         try:
             procs = _listar_procesos_cmdline()
             vivo = ("run_daemon.bat" in procs or "daemon_resultados.py" in procs)
         except Exception:
             vivo = False
         if vivo:
-            # El proceso existe, pero ¿está PRODUCIENDO? Un hilo trabado en red sigue
-            # "vivo". Si el heartbeat está rancio (y no estamos en la gracia de
-            # arranque), está COLGADO → matar y relanzar limpio.
-            try:
-                fresco = (_t.time() - os.path.getmtime(RESULTADOS_HB_PATH)) < _STALE
-            except Exception:
-                fresco = False
-            arrancando = (_t.time() - _resultados_relaunch_ts) < _GRACIA
-            if fresco or arrancando:
-                return  # sano o recién arrancado
             _matar_daemon_resultados()
-            _t.sleep(1.5)   # colgado → reiniciar
+            _t.sleep(1.5)   # colgado → reiniciar limpio
 
     try:
         subprocess.Popen(
@@ -21412,22 +21431,26 @@ class DueñoApp:
         # en la misma columna era lo que desbordaba.
         cc = self._card(colM, "\U0001F4B0 Cierre de caja", fill="x")
 
-        _tol = tolerancia_cuadre(self.cliente_id)
-        self._tol_cuadre = tk.StringVar(value=(formato_monto(_tol).replace("$", "")
-                                               if _tol else ""))
-        r = tk.Frame(cc, bg=T["panel"]); r.pack(fill="x", pady=4)
-        tk.Label(r, text="Diferencia que toleras", bg=T["panel"], fg=T["texto_sec"],
-                 font=self.f_pequena, width=24, anchor="w").pack(side="left")
-        _e_tol = tk.Entry(r, textvariable=self._tol_cuadre, font=self.f_normal,
-                          relief="flat", bg=T["suave"], fg=T["texto"],
-                          insertbackground=T["texto"], width=10)
-        _e_tol.pack(side="left", ipady=3)
-        _wire_miles_vivo(self._tol_cuadre, _e_tol)
-        tk.Label(cc, text="Hasta cuanto de mas o de menos das por bueno al cerrar. "
-                 "0 o vacio = tiene que cuadrar exacto. El sistema NUNCA cambia su "
-                 "propio numero: guarda lo que calculo y lo que el cajero conto.",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=300).pack(anchor="w", pady=(4, 8))
+        # LA TOLERANCIA DE CUADRE SE QUITO DE AQUI (30 ago 2026).
+        #
+        # Danny: "de configuracion habia que quitar eso de y que cuanto toleras del
+        # cierre, eso a mi sistema no le importa porque eso ya es algo interno de
+        # cada local y no tiene nada que ver con el programa".
+        #
+        # OJO, ES UN CAMBIO DE CRITERIO: el 13 ago 2026 la instruccion fue la
+        # contraria —"el programa solo debe permitir configurarlo y avisar"— y por
+        # eso la seccion existia. Manda lo ultimo que se dijo.
+        #
+        # NO SE BORRA EL DATO NI LA LOGICA. `tolerancia_cuadre()` sigue existiendo
+        # y sigue leyendo lo que hubiera guardado: los locales que ya tenian una
+        # tolerancia puesta la conservan, y el cuadre sigue comportandose igual.
+        # Lo unico que desaparece es la PERILLA. Si algun dia hay que volver a
+        # ofrecerla, el dato esta intacto.
+        #
+        # Y se quita TAMBIEN su lectura en _guardar_configuracion. La vez anterior
+        # que se quito esta seccion, el guardado siguio leyendo el widget borrado y
+        # GUARDAR FALLABA SIEMPRE con un mensaje que no tenia que ver. Ese es el
+        # error que no se puede repetir.
 
         self._cerrar_descuadrado = tk.BooleanVar(
             value=puede_cerrar_descuadrado(self.cliente_id))
@@ -21772,13 +21795,18 @@ class DueñoApp:
         # reventaba con AttributeError, el `except` lo tapaba devolviendo "La
         # diferencia tolerada debe ser un numero", y guardar la configuracion
         # FALLABA SIEMPRE con un mensaje que no tenia nada que ver.
-        if getattr(self, "_tol_cuadre", None) is not None:
-            _t = (self._tol_cuadre.get() or "").strip().replace(".", "").replace(",", "")
-            if _t and not _t.isdigit():
-                return ("Cierre de caja", "La diferencia tolerada debe ser un numero.")
-            neg_set(self.cliente_id, "tolerancia_cuadre", float(_t or 0))
+        # La tolerancia ya no se pide en pantalla (ver la tarjeta de Cierre de
+        # caja): lo guardado se conserva y se sigue usando, pero aqui no hay nada
+        # que leer.
+        #
+        # OJO CON EL GUARD: antes las tres cosas colgaban de `if _tol_cuadre is not
+        # None`. Al quitar ese campo, ese `if` da False y las OTRAS DOS dejarian de
+        # guardarse en silencio — el mismo tipo de fallo que ya paso una vez al
+        # quitar esta seccion. Ahora cada una cuelga de SU propio widget.
+        if getattr(self, "_cerrar_descuadrado", None) is not None:
             neg_set(self.cliente_id, "cerrar_descuadrado",
                     bool(self._cerrar_descuadrado.get()))
+        if getattr(self, "_avisar_cuadre", None) is not None:
             neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
         return None
 
