@@ -25515,8 +25515,31 @@ class SuperAdminApp:
         _w_estado = max(_ancho_min("ESTADO"),
                         max(self.f_norm.measure(t) for t in
                             ("HABILITADO", "INHABILITADO", "BLOQUEADO")) + 26)
+
+        # NEGOCIO tiene que caber TAMBIEN la fila del local, que es mas larga que
+        # la del cliente: va sangrada y con su estado pegado al nombre
+        # ("        ↳ W Play Norte  ○ (desactivado)"). Medido el 30 ago 2026: pedia
+        # 319 px en una columna de 240, asi que a un local desactivado se le cortaba
+        # justo la palabra que dice que esta desactivado.
+        #
+        # Se mide el nombre de local mas largo que haya, con su sufijo mas largo.
+        # Con tope: esta columna no puede comerse la fila entera.
+        _w_negocio = 240
+        try:
+            _sufijo = self.f_sub.measure("        ↳   ○ (desactivado)")
+            _largo_loc = 0
+            for _c in (listar_clientes() or []):
+                for _l in (listar_locales(_c.get("id")) or []):
+                    _largo_loc = max(_largo_loc,
+                                     self.f_sub.measure(_l.get("nombre", "")))
+            if _largo_loc:
+                # +26 como _ancho_min: son los 10 px de padx a cada lado del Label
+                # mas holgura. Con +20 quedaba a UN pixel de cortar.
+                _w_negocio = max(_w_negocio, min(420, _largo_loc + _sufijo + 26))
+        except Exception:
+            pass
         self.COLS = [(n, max(w, _ancho_min(n))) for n, w in
-                     ([("NEGOCIO", 240), ("USUARIO", 110)]
+                     ([("NEGOCIO", _w_negocio), ("USUARIO", 110)]
                       + ([] if self.es_admin else [("ADMIN", 140)])
                       + [("TICKETS", 60), ("APOSTADO", 105),
                          ("TU COMISIÓN", 105), ("ESTADO", _w_estado),
