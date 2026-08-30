@@ -669,9 +669,49 @@ def aplicar_escala_pantalla(root) -> float:
     pantalla que hay", limitado a 1.25.
     """
     try:
-        alto_util = root.winfo_screenheight() - 40      # barra de tareas
         base = float(root.tk.call("tk", "scaling"))
-        factor = min(1.25, max(1.00, alto_util / 716.0))
+        alto_util = root.winfo_screenheight() - 40      # barra de tareas
+
+        # 1) LO QUE PIDE EL TAMANO FISICO.
+        #
+        # Lo que hace que un texto se vea grande o chico no son los pixeles, son
+        # los PUNTOS POR PULGADA. El equipo original era de 1920x1080 en 14,5" —
+        # unos 152 PPP, casi el doble de un monitor normal— y por eso llevaba
+        # Windows al 125%. Este es de 1600x900 en 14": 132 PPP.
+        #
+        # Escalar por el alto en pixeles (como se hacia antes) confunde las dos
+        # cosas: un monitor de 27" tiene MUCHOS pixeles y POCOS PPP, asi que
+        # pedia letra grande cuando lo que necesita es la normal. Con los PPP, el
+        # texto sale del mismo tamano FISICO en cualquier pantalla, que es lo que
+        # de verdad se lee.
+        #
+        # El divisor (110) esta calibrado para que esta pantalla de 132 PPP de
+        # 1.20, que es el tamano que quedo bien al ojo.
+        ppi = 0.0
+        try:
+            import ctypes
+            _u, _g = ctypes.windll.user32, ctypes.windll.gdi32
+            _hdc = _u.GetDC(0)
+            _px = _g.GetDeviceCaps(_hdc, 8)     # HORZRES
+            _mm = _g.GetDeviceCaps(_hdc, 4)     # HORZSIZE, en milimetros
+            _u.ReleaseDC(0, _hdc)
+            if _mm > 0:
+                ppi = _px / (_mm / 25.4)
+        except Exception:
+            ppi = 0.0
+        por_ppi = (ppi / 110.0) if ppi > 40 else 1.20   # sin dato: lo de siempre
+
+        # 2) LO QUE CABE.
+        #
+        # Por muy alta que sea la densidad, la letra no puede crecer tanto que el
+        # contenido no entre. Medido construyendo el Cajero: a escala 1.35 pedia
+        # 857 px de alto y en 1600x900 solo hay 860. El divisor (716) es lo que
+        # pide a escala 1.
+        cabe = alto_util / 716.0
+
+        # Manda el menor de los dos, y nunca por debajo de 1: el diseno original
+        # es el piso, no el techo.
+        factor = max(1.00, min(por_ppi, cabe, 1.45))
         root.tk.call("tk", "scaling", base * factor)
         return factor
     except Exception:
