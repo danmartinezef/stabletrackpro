@@ -756,6 +756,18 @@ def bloque_avisos():
                         {"tipo": t, "on": True, "umbral": 0} for t in _cat]})
                     core._cache_neg.clear()
                     core.loc_set(cli["b"], None, "alertas_config", {_ev: {"on": True}})
+                    # Y OTRA VEZ, JUSTO ANTES DE LEER.
+                    #
+                    # Quedaba una ventana: se vaciaba la cache ANTES de loc_set,
+                    # pero entre ese write y esta lectura la cache se podia volver
+                    # a llenar con el valor viejo (tiene 3 s de vida). La prueba
+                    # fallaba al azar — visto el 30 ago 2026: fallo una vez y paso
+                    # a la siguiente, sin tocar nada.
+                    #
+                    # El de abajo ya estaba; faltaba este. Un verificador que a
+                    # veces miente es peor que no tenerlo: se deja de creer tambien
+                    # cuando dice la verdad.
+                    core._cache_neg.clear()
                     _antes = disparar(_ev)
                     _api.post("/api/dueno/avisos", headers=_h, json={"alertas": [
                         {"tipo": t, "on": (t != _ev), "umbral": 0} for t in _cat]})
@@ -794,10 +806,15 @@ def bloque_avisos():
                 for _ev in _cq:
                     if "encargado" not in core.RUTEO_NOTIFICACIONES.get(_ev, ()):
                         continue
+                    # La cache se vacia antes de CADA lectura, igual que arriba.
+                    # Aqui no se hacia en ningun momento: la misma fragilidad,
+                    # todavia sin manifestarse. Mejor cerrarla antes de que muerda.
                     _api.post("/api/equipo/mis_avisos", headers=_ha, json={"apagados": []})
                     core.fijar_avisos_admin(dos, [])
+                    core._cache_neg.clear()
                     _antes = disparar(_ev)
                     _api.post("/api/equipo/mis_avisos", headers=_ha, json={"apagados": [_ev]})
+                    core._cache_neg.clear()
                     _desp = disparar(_ev)
                     if ("CH_UNO" in _antes and "CH_DOS" in _antes
                             and "CH_UNO" not in _desp and "CH_DOS" in _desp):

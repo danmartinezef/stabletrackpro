@@ -56,6 +56,18 @@ RESOLUCIONES = [
     (2560, 1440, "monitor de 27\""),
 ]
 
+# MODO RAPIDO:  python verificar_pantalla.py --rapido
+#
+# Construir 4 perfiles en 4 resoluciones son 16 pantallas completas: 5 minutos
+# medidos. Eso esta bien antes de guardar, pero es una eternidad para comprobar un
+# retoque, y acaba desanimando a correrlo.
+#
+# El modo rapido prueba solo los DOS EXTREMOS —la pantalla mas chica y la mas
+# grande—, que es donde se rompen las cosas: en medio casi nunca aparece un fallo
+# que no salga en un extremo. Baja a la mitad. El commit sigue corriendo las cuatro,
+# asi que nada se cuela por usar el atajo.
+RESOLUCIONES_RAPIDO = [RESOLUCIONES[0], RESOLUCIONES[-1]]
+
 # Un texto por debajo de esto no se lee comodo a un brazo de distancia. 15 px es el
 # alto de linea de 9pt sin escalar: el piso, no el objetivo.
 ALTO_MINIMO_TEXTO = 15
@@ -246,10 +258,15 @@ def main():
     print("  minimo de letra: %d px   ·   aprovechamiento minimo: %.0f%%"
           % (ALTO_MINIMO_TEXTO, APROVECHAMIENTO_MINIMO * 100))
 
+    rapido = "--rapido" in sys.argv
+    _lista = RESOLUCIONES_RAPIDO if rapido else RESOLUCIONES
+    if rapido:
+        print("  MODO RAPIDO: solo los dos extremos. Antes de guardar, correlo entero.")
+
     guion = os.path.join(tempfile.gettempdir(), "stabletrack_verificar_pantalla.py")
     io.open(guion, "w", encoding="utf-8").write(GUION)
     try:
-        for ancho, alto, comentario in RESOLUCIONES:
+        for ancho, alto, comentario in _lista:
             print("")
             print("%dx%d — %s" % (ancho, alto, comentario))
             try:
@@ -286,7 +303,8 @@ def main():
     print("")
     print("=" * 70)
     if not fallos:
-        print("  LAS DIMENSIONES ESTAN BIEN EN LAS %d RESOLUCIONES." % len(RESOLUCIONES))
+        print("  LAS DIMENSIONES ESTAN BIEN EN LAS %d RESOLUCIONES%s."
+              % (len(_lista), " PROBADAS (modo rapido)" if rapido else ""))
         if PROBLEMAS_ACEPTADOS:
             print("")
             print("  Y AHORA BAJA PROBLEMAS_ACEPTADOS A 0 en verificar_pantalla.py,")
