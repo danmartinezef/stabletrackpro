@@ -20116,6 +20116,15 @@ class DueñoApp:
         self.f_grande = tkfont.Font(family="Segoe UI", size=22, weight="bold")
         self.f_lista = tkfont.Font(family="Consolas", size=9)
         self.f_kpi = tkfont.Font(family="Segoe UI", size=20, weight="bold")
+        # LA DEUDA ES EL NUMERO MAS IMPORTANTE DE LA PANTALLA, y estaba escrita con
+        # f_subtitulo (11pt): el mismo tamano que un encabezado cualquiera, en una
+        # tarjeta con espacio de sobra alrededor. Danny (30 ago 2026): "los numeros
+        # del monto de la deuda estan muy pequenos, hay muchisimo espacio sobrando,
+        # haz esos numeros mas grandes".
+        #
+        # 26pt: mas que los KPI (20) porque es LA cifra por la que se entra a esta
+        # pantalla. Sigue la escala del monitor y el zoom como todo lo demas.
+        self.f_deuda = tkfont.Font(family="Segoe UI", size=26, weight="bold")
 
     # Colores de la barra lateral (siempre oscura, en tema claro y oscuro).
     _SB_BG = "#0F172A"      # slate-900
@@ -22489,16 +22498,22 @@ class DueñoApp:
                           else "Total que le debes a StableTrack"), bg=T["panel"],
                  fg=T["texto"], font=self.f_pequena).pack(side="left")
         self._lbl_deuda_general = tk.Label(f, text="$0", bg=T["panel"], fg=COLOR_ROJO,
-                                           font=self.f_subtitulo)
+                                           font=self.f_deuda)
         self._lbl_deuda_general.pack(side="right")
         # Saldo a favor: solo aparece cuando de verdad hay. Se consume solo contra
         # la comisión que se vaya generando, no hay que aplicarlo a mano.
-        fsf = tk.Frame(wrap, bg=T["panel"]); fsf.pack(fill="x", pady=2)
+        # Se guarda para poder ESCONDER la fila cuando no hay saldo: una etiqueta
+        # vacia con letra grande reserva su alto igual, y eso es parte del hueco
+        # que se veia debajo de la deuda.
+        fsf = self._fila_saldo = tk.Frame(wrap, bg=T["panel"])
+        fsf.pack(fill="x", pady=2)
         self._lbl_saldo_favor_tit = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
                                              font=self.f_pequena)
         self._lbl_saldo_favor_tit.pack(side="left")
+        # El saldo a favor va del mismo tamano que la deuda: son la misma cifra con
+        # el signo cambiado, y verlas distintas confunde sobre cual manda.
         self._lbl_saldo_favor = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
-                                         font=self.f_subtitulo)
+                                         font=self.f_deuda)
         self._lbl_saldo_favor.pack(side="right")
         # "Parte de este local" se quito. Danny: "eso de parte no tiene sentido; si
         # el cliente quiere ver cuanto ha hecho en un tiempo, entra al historial o
@@ -23235,6 +23250,17 @@ class DueñoApp:
             self._lbl_saldo_favor_tit.configure(
                 text=("Saldo a favor (se descuenta del próximo cobro)" if _favor else ""))
             self._lbl_saldo_favor.configure(text=(formato_monto(_favor) if _favor else ""))
+            # Sin saldo a favor, la fila entera se esconde en vez de quedar vacia
+            # ocupando su alto.
+            try:
+                _fs = getattr(self, "_fila_saldo", None)
+                if _fs is not None:
+                    if _favor and not _fs.winfo_ismapped():
+                        _fs.pack(fill="x", pady=2)
+                    elif not _favor and _fs.winfo_ismapped():
+                        _fs.pack_forget()
+            except Exception:
+                pass
 
 
     def _actualizar_cajeros(self):
