@@ -13211,12 +13211,28 @@ class UIManagerMixin:
 
         main = tk.Frame(self.root, bg=T["app"])
         main.pack(fill="both", expand=True, padx=14, pady=14)
-        # Los laterales se miden según la pantalla; el centro se queda con el resto
-        # (weight=1), así que no puede quedar hueco muerto. Ver paneles_laterales().
+        # EL PANEL DE HIPODROMOS SE MIDE POR SU NOMBRE MAS LARGO.
+        #
+        # Antes eran 235 px fijos y los nombres se cortaban. Danny (29 ago 2026):
+        # "tiene que poder ver el nombre completo de los hipodromos y su hora
+        # siempre". Un nombre cortado no es un detalle feo: el cajero elige la
+        # pista por ese texto.
+        #
+        # Se mide el mas largo con la fuente real y se le da ese ancho, con tope
+        # para que no se coma el centro. Los que AUN asi no quepan llevan su propia
+        # letra mas chica — solo ellos, ver _fuente_hipodromo().
         try:
             _w_izq, _w_der = paneles_laterales(self.root.winfo_screenwidth())
+            _f_hip = tkfont.Font(family="Segoe UI", size=self.PT_HIPODROMO)
+            _largo = max((_f_hip.measure(h.get("nombre", "")) for h in HIPODROMOS),
+                         default=0)
+            # + margen del RoundedFrame, el padding del boton y la barra de scroll
+            _w_izq = max(_w_izq, min(360, _largo + 46))
         except Exception:
             _w_izq, _w_der = 235, 430
+        # Se guarda porque la lista de hipódromos se arma en otro método, y ahí se
+        # necesita para decidir la letra de cada nombre.
+        self._w_panel_hip = _w_izq
         main.grid_columnconfigure(0, weight=0, minsize=_w_izq)
         main.grid_columnconfigure(1, weight=1)
         main.grid_columnconfigure(2, weight=0, minsize=_w_der)
@@ -13333,12 +13349,79 @@ class UIManagerMixin:
             primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
             btn = RoundedButton(
                 self.frame_hip, text=f"{h['nombre']}\n{primera}",  # hora en su línea: nunca se corta
-                font=("Segoe UI", 9), bg=T["suave"], fg=T["texto"],
+                # La letra la decide el NOMBRE: si no cabe entero, baja solo para
+                # este hipodromo. Los demas se quedan grandes.
+                font=self._fuente_hipodromo(h.get("nombre", ""),
+                                            getattr(self, "_w_panel_hip", 235)),
+                bg=T["suave"], fg=T["texto"],
                 anchor="w", padx=6, pady=4, cursor="hand2",
                 command=lambda x=h: self._seleccionar_hipodromo(x))
             btn.pack(fill="x", padx=4, pady=1)
             btn.bind("<MouseWheel>", _scroll_hip)
             self.botones_hipodromo[h["id"]] = btn
+
+
+    # --- _fuentes_caballos ---
+    def _fuentes_caballos(self, n_caballos):
+        """Las fuentes de la tabla de caballos, segun CUANTOS hay.
+
+        Danny (29 ago 2026): "las letras de la lista de caballos debe ser mas
+        grande. Entre menos caballos haya, mas grandes deben ser las letras".
+
+        Tiene sentido y no es solo estetica: con 6 caballos sobra alto y la letra
+        chica desperdicia la pantalla; con 20 hay que apretar para que quepan sin
+        obligar a scrollear todo el tiempo. Antes era un tamaño unico para los dos
+        casos, asi que estaba mal en los dos.
+
+        Devuelve (fuente_nombre, fuente_tachada, fuente_numero).
+        """
+        try:
+            n = max(1, int(n_caballos))
+        except Exception:
+            n = 10
+        if n <= 6:
+            pt = 14
+        elif n <= 9:
+            pt = 13
+        elif n <= 12:
+            pt = 12
+        elif n <= 16:
+            pt = 11
+        else:
+            pt = 10                      # el piso: 10pt sigue leyendose comodo
+        return (tkfont.Font(family="Segoe UI", size=pt),
+                tkfont.Font(family="Segoe UI", size=pt, overstrike=True),
+                tkfont.Font(family="Segoe UI", size=pt, weight="bold"))
+
+
+    # Tamaño de partida de la lista de hipódromos. Danny (29 ago 2026): "las letras
+    # de la lista de caballos y de la lista de hipodromos debe ser mas grande".
+    # Estaba en 8 y luego en 9; 11 es lo que se lee de un vistazo sin acercarse.
+    PT_HIPODROMO = 11
+    # Por debajo de esto no se baja aunque el nombre sea larguisimo: un nombre que
+    # no se lee es tan inutil como uno cortado. Si ni asi cabe, se corta — pero
+    # eso ya solo le pasa a nombres absurdos, no a los reales.
+    PT_HIPODROMO_MIN = 8
+
+    # --- _fuente_hipodromo ---
+    def _fuente_hipodromo(self, nombre, ancho_panel):
+        """La fuente de UN hipódromo: la grande, o más chica si su nombre no cabe.
+
+        Danny (29 ago 2026): "si el nombre resultara ser muy largo, deberia ponerse
+        mas pequeña la letra SOLO DE ESE HIPODROMO". Antes todos compartían un
+        tamaño fijo y los largos se cortaban, que es perder el dato justo por el
+        que el cajero elige la pista.
+
+        Se prueba de grande a chico y se queda con el primero que entre.
+        """
+        try:
+            util = max(60, int(ancho_panel) - 46)   # padding del botón + scroll
+            for pt in range(self.PT_HIPODROMO, self.PT_HIPODROMO_MIN - 1, -1):
+                if tkfont.Font(family="Segoe UI", size=pt).measure(nombre) <= util:
+                    return ("Segoe UI", pt)
+            return ("Segoe UI", self.PT_HIPODROMO_MIN)
+        except Exception:
+            return ("Segoe UI", self.PT_HIPODROMO)
 
 
     # --- _refrescar_botones_hipodromo ---
@@ -14435,6 +14518,8 @@ class UIManagerMixin:
         # minsize manda y aparece la barra de scroll. Ya no depende de contar
         # caballos: ver _ajustar_scroll, que le da a la tabla el alto del canvas
         # cuando sobra sitio.
+        # La letra crece cuando hay pocos caballos y se ajusta cuando hay muchos.
+        _f_cab, _f_cab_tach, _f_cab_num = self._fuentes_caballos(len(cabs))
         self._lbl_odds_tabla: dict[int, tk.Label] = {}
         for row_i, cab in enumerate(cabs, start=1):
             f_tabla.grid_rowconfigure(row_i, weight=1, minsize=24)
@@ -14444,17 +14529,17 @@ class UIManagerMixin:
 
             tk.Label(f_tabla, text=f"#{cab['num']:>2}", bg=bg_row,
                      fg=T["texto_sec"] if retirado else T["titulo"],
-                     font=self.f_tabla_hdr, pady=1, anchor="center"
+                     font=_f_cab_num, pady=1, anchor="center"
                      ).grid(row=row_i, column=0, sticky="nsew", padx=(0, 1))
 
             tk.Label(f_tabla, text=cab["nombre"], bg=bg_row, fg=col_txt,
-                     font=self.f_tabla_tachado if retirado else self.f_tabla,
+                     font=_f_cab_tach if retirado else _f_cab,
                      pady=1, anchor="w", padx=6
                      ).grid(row=row_i, column=1, sticky="nsew", padx=(0, 1))
 
             lbl_odds = tk.Label(f_tabla, text=_fmt_odds(cab), bg=bg_row,
                      fg=T["texto_sec"] if retirado else T["odds"],
-                     font=self.f_tabla_hdr, pady=1, anchor="center"
+                     font=_f_cab_num, pady=1, anchor="center"
                      )
             lbl_odds.grid(row=row_i, column=2, sticky="nsew", padx=(0, 1))
             if not retirado:
