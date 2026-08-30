@@ -28,7 +28,9 @@ _DIR = os.path.dirname(os.path.abspath(__file__))
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
 
-SCRAP = r"C:\Users\ASUS\Desktop\STScrap"
+# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): stabletrack\ y STScrap\
+# son hermanas, así que esto vale en cualquier computador.
+SCRAP = os.path.normpath(os.path.join(_DIR, "..", "STScrap"))
 PY = os.path.join(_DIR, ".venv", "Scripts", "pythonw.exe")
 LOG = os.path.join(_DIR, "vigilante_fuentes.log")
 

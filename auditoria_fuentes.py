@@ -70,7 +70,11 @@ def probar_hrn():
     r = _vacio("Horse Racing Nation")
     t0 = time.perf_counter()
     try:
-        sys.path.insert(0, r"C:\Users\ASUS\Desktop\STScrap\stabletrack_scraper")
+        # Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): las carpetas
+        # stabletrack\ y STScrap\ son hermanas.
+        sys.path.insert(0, os.path.normpath(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "..", "STScrap", "stabletrack_scraper")))
         import scraper_hrn as hrn
         tracks = hrn.get_tracks()
     except Exception as e:
