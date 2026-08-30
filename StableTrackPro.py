@@ -14063,8 +14063,21 @@ class UIManagerMixin:
         self.lbl_resumen = tk.Label(
             content, text="", bg=T["suave"], fg=T["texto_sec"],
             font=self.f_pequena, justify="left", anchor="nw", padx=10, pady=3,
-            wraplength=370, height=4)
-        self.lbl_resumen.pack(fill="x", pady=(3, 2))
+            wraplength=370)
+        # EL CUADRO DEL TICKET SE LLEVA EL ALTO QUE SOBRE.
+        #
+        # Iba con height=4 (cuatro renglones fijos) y fill="x": ni crecia ni cedia.
+        # Como en este panel NO se estiraba nada, todo quedaba apilado arriba y el
+        # sobrante se acumulaba ABAJO, debajo de cobrar/anular. Danny (30 ago
+        # 2026): "hay un espacio vacio que no tiene sentido... la solucion seria
+        # bajar todo desde premio estimado y hacer el cuadro de ticket en curso mas
+        # largo hacia abajo para que quepa todo alli aunque la jugada sea de
+        # combinaciones largas".
+        #
+        # Con expand, ese hueco pasa a ser sitio util: una jugada de muchas
+        # combinaciones se ve entera sin empujar nada, y premio/emitir/gestion
+        # bajan al fondo en vez de dejar un vacio detras.
+        self.lbl_resumen.pack(fill="both", expand=True, pady=(3, 2))
 
         fila_premio = tk.Frame(content, bg=T["panel"])
         fila_premio.pack(fill="x")
