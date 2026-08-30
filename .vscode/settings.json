@@ -1,0 +1,54 @@
+{
+  // ── Por qué existe este archivo ──────────────────────────────────────────
+  // La carpeta tiene 81.472 archivos, pero solo ~3.000 son código nuestro. El
+  // resto son librerías instaladas (.venv, node_modules). Sin estas exclusiones
+  // VS Code los vigila y los indexa TODOS: 1,4 GB de RAM en una máquina de 8 GB,
+  // con el programa peleando por la misma memoria. Anotado el 28 ago 2026.
+
+  // No vigilar cambios (lo que más memoria consume).
+  "files.watcherExclude": {
+    "**/.venv/**": true,
+    "**/.venv-roto-julio/**": true,
+    "**/.venv-1/**": true,
+    "**/.venv-2/**": true,
+    "**/node_modules/**": true,
+    "**/__pycache__/**": true,
+    "**/build/**": true,
+    "**/dist/**": true,
+    "**/respaldos/**": true,
+    "**/Tickets/**": true,
+    "**/graphify-out/**": true,
+    "**/.git/objects/**": true
+  },
+
+  // No buscar dentro (Ctrl+Shift+F deja de traer basura de librerías).
+  "search.exclude": {
+    "**/.venv": true,
+    "**/.venv-roto-julio": true,
+    "**/.venv-1": true,
+    "**/.venv-2": true,
+    "**/node_modules": true,
+    "**/__pycache__": true,
+    "**/build": true,
+    "**/dist": true,
+    "**/respaldos": true,
+    "**/Tickets": true,
+    "**/graphify-out": true
+  },
+
+  // No analizar con Pylance (sigue autocompletando: usa el intérprete, no el índice).
+  "python.analysis.exclude": [
+    "**/.venv/**",
+    "**/.venv-roto-julio/**",
+    "**/node_modules/**",
+    "**/__pycache__/**",
+    "**/build/**"
+  ],
+
+  // EL INTÉRPRETE. Que el botón Run use el .venv y no el Python del sistema.
+  "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+
+  // StableTrackPro.py son ~29.600 líneas: el minimapa y la vista previa de
+  // errores en el scroll cuestan memoria en un archivo así.
+  "editor.minimap.enabled": false
+}
