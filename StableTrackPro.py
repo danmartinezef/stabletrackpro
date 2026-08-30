@@ -1131,20 +1131,65 @@ def _popup_calendario(parent_root, var, titulo="Elegir fecha"):
     win.wait_window()
 
 
+# SEGUNDA COPIA, JUNTO AL PROGRAMA. No es un capricho: es lo que evita que el
+# superadmin se quede fuera de su propio sistema.
+#
+# La copia buena vive en %APPDATA%. El problema es que %APPDATA% NO SIEMPRE ES LA
+# MISMA CARPETA: si el programa se abre con el python de la Microsoft Store (el
+# alias WindowsApps, que es lo que usa el doble clic sobre el .py), Windows le da
+# al proceso una carpeta VIRTUALIZADA. La ruta que se imprime es identica, pero el
+# archivo es otro — 169 bytes el real, 140 el del contenedor.
+#
+# Y ahi el programa no encontraba clave, sorteaba una nueva, y la de siempre dejaba
+# de entrar. Danny lo sufrio dos dias seguidos (29-30 ago 2026): "ese problema
+# jamas lo habia tenido y ahora a cada rato, es grave e importante".
+#
+# La carpeta del programa NO se virtualiza (ahi mismo vive stabletrack.db, que se
+# lee bien con cualquiera de los dos python). Asi que se guarda tambien aqui y se
+# lee de las dos: manda la que TENGA clave. El programa funciona abras como abras,
+# que es lo unico aceptable para esto.
+_SUPERADMIN_FLAGS_ESPEJO = os.path.join(_DIR, ".superadmin_flags.json")
+
+
 def _leer_flags():
-    try:
-        with open(_SUPERADMIN_FLAGS, encoding="utf-8") as f:
-            d = json.load(f)
-            return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    """Las banderas del superadmin (incluida su clave). Mira las DOS copias.
+
+    Se queda con la primera que traiga clave guardada. Si solo una la tiene —el
+    caso de la carpeta virtualizada— gana esa, y el superadmin entra igual.
+    """
+    # LA DEL PROGRAMA VA PRIMERO, a proposito.
+    #
+    # Es la unica que NO se virtualiza, asi que es la misma para todos los modos de
+    # abrir el programa. La de %APPDATA% puede ser una copia de contenedor con una
+    # clave sorteada que nadie conoce — y si esa ganara, seguiriamos igual: probado
+    # el 30 ago 2026, poner %APPDATA% primero dejaba el fallo intacto.
+    _mejor = {}
+    for _ruta in (_SUPERADMIN_FLAGS_ESPEJO, _SUPERADMIN_FLAGS):
+        try:
+            with open(_ruta, encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                if d.get("password"):
+                    return d          # con clave: esta es la buena
+                if not _mejor:
+                    _mejor = d        # sin clave: se guarda por si no hay otra
+        except Exception:
+            continue
+    return _mejor
 
 
 def _guardar_flags(data: dict):
-    _desocultar_ruta(_SUPERADMIN_FLAGS)
-    with open(_SUPERADMIN_FLAGS, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    _ocultar_ruta(_SUPERADMIN_FLAGS)
+    # Se escriben las DOS. Si una falla (permisos, carpeta de solo lectura), la
+    # otra queda igual: perder la clave del superadmin por un fallo de escritura
+    # no es un riesgo aceptable.
+    for _ruta in (_SUPERADMIN_FLAGS, _SUPERADMIN_FLAGS_ESPEJO):
+        try:
+            _desocultar_ruta(_ruta)
+            with open(_ruta, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            _ocultar_ruta(_ruta)
+        except Exception:
+            continue
 
 
 # ── Contraseñas: hash, nunca texto plano (PBKDF2-HMAC-SHA256 + sal, sin
