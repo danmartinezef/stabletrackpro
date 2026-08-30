@@ -118,6 +118,13 @@ MULTI_FUENTE_OFF_PATH = os.path.join(_DIR, "multi_fuente_off.json")
 # si queda rancio, el proceso vive pero su hilo de resultados se colgó → reiniciar.
 RESULTADOS_HB_PATH  = os.path.join(_DIR, "resultados_daemon.hb")
 _resultados_relaunch_ts = 0.0
+# TVG: latido en disco. Stake, TwinSpires y el daemon de resultados se juzgan por
+# un ARCHIVO, así que cualquier perfil ve la verdad. TVG era el único que se leía
+# de MEMORIA, y solo Cajero y Dueño arrancan su sondeo. Con el Superadmin abierto
+# solo —que es como trabaja Danny— nadie llenaba esa memoria y el aviso de Telegram
+# decía "🔴 TVG" con TVG perfecto. Un rojo falso hace desconfiar de TODOS los
+# avisos, así que es peor que no avisar. Visto el 28 ago 2026.
+TVG_HB_PATH = os.path.join(_DIR, "tvg_poll.hb")
 
 # ── Usuario dueño (hardcodeado — los cajeros se gestionan en config.json) ─────
 USUARIO_DUEÑO = {"rol": "dueño", "nombre": "Propietario"}
@@ -524,10 +531,10 @@ _INTERNET_TTL = 12   # s: cachea el resultado para no bloquear la UI en cada con
 
 
 def _hay_internet(ttl: float = _INTERNET_TTL) -> bool:
-    """True si hay conexión (prueba 8.8.8.8:53, timeout 3s). Devuelve SIEMPRE al
+    """True si hay conexión (prueba el puerto 443, timeout 3s). Devuelve SIEMPRE al
     instante el último estado conocido y refresca en segundo plano: esta función se
-    llama en caliente (estado_carrera, tick) y un socket de 3s bloqueando la UI la
-    congelaría. El modo prueba del superadmin fuerza False."""
+    llama en caliente (tick) y un socket de 3s bloqueando la UI la congelaría. El
+    modo prueba del superadmin fuerza False."""
     if _MODO_PRUEBA_OFFLINE:
         return False
     import time as _t
@@ -537,12 +544,26 @@ def _hay_internet(ttl: float = _INTERNET_TTL) -> bool:
 
         def _chk():
             import socket
-            try:
-                s = socket.create_connection(("8.8.8.8", 53), timeout=3)
-                s.close()
-                ok = True
-            except Exception:
-                ok = False
+            # PUERTO 443, NO EL 53. Antes se probaba 8.8.8.8:53 (el DNS de
+            # Google). Ese puerto lo bloquean los VPN que imponen su propio DNS
+            # —NordVPN lo hace—, varios antivirus con filtro DNS y no pocos
+            # routers. Resultado: el indicador decia "Sin conexion" con el
+            # internet perfecto, las fuentes cargando y los hipodromos en
+            # pantalla. Visto el 28 ago 2026 al montar el programa en el
+            # computador nuevo.
+            #
+            # El 443 es por donde va TODO el trafico web: si eso no pasa, de
+            # verdad no hay internet. Se prueban tres destinos y basta con que
+            # uno conteste, para no depender de que un solo sitio este arriba.
+            ok = False
+            for _host in ("8.8.8.8", "1.1.1.1", "www.google.com"):
+                try:
+                    s = socket.create_connection((_host, 443), timeout=3)
+                    s.close()
+                    ok = True
+                    break
+                except Exception:
+                    continue
             _internet_estado["ok"] = ok
             _internet_estado["ts"] = _t.monotonic()
             _internet_estado["checking"] = False
@@ -591,6 +612,99 @@ def _hay_fuente_viva() -> bool:
 _SUPERADMIN_FLAGS = os.path.join(_APP_DATA, ".superadmin_flags.json")
 _CIERRES_LOG      = os.path.join(_APP_DATA, "cierres.log")
 _cierres_logueados = set()   # dedup por key dentro del proceso
+
+
+def paneles_laterales(ancho_pantalla: int) -> tuple:
+    """Ancho de los dos paneles laterales del Cajero. Devuelve (izquierdo, derecho).
+
+    UN SOLO SITIO donde se decide este reparto, aunque hoy sean dos números fijos:
+    antes estaban escritos tres veces (el grid y las dos tarjetas), y cambiarlos
+    obligaba a acordarse de los tres.
+
+    SE PROBÓ HACERLO PROPORCIONAL Y NO SIRVIÓ (29 ago 2026). Medido en una pantalla
+    de 1600: el reparto proporcional daba 224/432, casi idéntico a los 235/430 de
+    siempre, y el peor recorte del panel izquierdo pasaba de 180 a 191 px. O sea,
+    no arreglaba nada y empeoraba algo.
+
+    El problema real del Cajero en una pantalla chica NO es cómo se reparten las
+    columnas. Son otras dos cosas, y hay que arreglar esas:
+      1. Dentro del panel izquierdo hay contenido que pide 395 px metido en 235.
+         Eso ya pasaba en la computadora vieja; ahí sobraba pantalla y no se notaba.
+      2. La letra no crece con la pantalla, así que en 1600 se ve más chica de lo
+         que se veía en la de 1920 al 125%.
+
+    Queda quieto hasta que eso esté resuelto: mover el reparto antes solo esconde
+    el síntoma y encima aprieta el panel del ticket.
+    """
+    return 235, 430
+
+
+def aplicar_escala_pantalla(root) -> float:
+    """Ajusta el tamaño de TODA la letra al alto de la pantalla. Devuelve el factor.
+
+    EL PROBLEMA. El programa se diseñó en un equipo de 1920x1080 con Windows al
+    125%: como la app no es DPI-aware, Windows estiraba todo un 25% y por eso se
+    veía cómodo. En un equipo al 100% no se estira nada, así que la MISMA letra
+    queda físicamente más chica. Danny (29 ago 2026): "los botones tan absurdamente
+    pequeños comparados con la pantalla del computador original".
+
+    Y sobraba sitio: medido a 1600x860, el Cajero pedía 1099x714 — 500 px de ancho
+    y 146 de alto sin usar. La pantalla estaba medio vacía.
+
+    LA SOLUCIÓN. Tk convierte los tamaños de fuente (que van en PUNTOS) a píxeles
+    usando su factor de escala. Subirlo agranda toda la letra de una vez, sin tocar
+    las 132 fuentes declaradas por el archivo ni inventar una medida nueva.
+
+    EL TOPE NO ES CAPRICHOSO, ESTÁ MEDIDO. Construyendo el Cajero de verdad a
+    1600x860 y barriendo factores:
+        1.00 → pide 1099x714   (sobra media pantalla)
+        1.20 → pide 1174x802   ← cómodo, nada apretado
+        1.25 → pide 1194x822
+        1.35 → pide 1232x857   ← a 3 px del borde: se descarta
+    Los campos que el barrido marcaba "apretados" son los PIN: declaran width=10
+    pero guardan 4 dígitos y además se estiran, así que no se corta nada.
+
+    El divisor (716) sale de esa misma medida: es el alto que pide el Cajero a
+    escala 1, así que el factor termina siendo "cuántas veces cabe el diseño en la
+    pantalla que hay", limitado a 1.25.
+    """
+    try:
+        alto_util = root.winfo_screenheight() - 40      # barra de tareas
+        base = float(root.tk.call("tk", "scaling"))
+        factor = min(1.25, max(1.00, alto_util / 716.0))
+        root.tk.call("tk", "scaling", base * factor)
+        return factor
+    except Exception:
+        return 1.0
+
+
+def ajustar_a_contenido(win, ancho_min=0, alto_min=0, margen=16):
+    """Deja la ventana del tamaño que su contenido PIDE. Nunca más chica que él.
+
+    POR QUÉ HACE FALTA. Las ventanas declaran su tamaño en píxeles al crearse
+    ("400x260") y ese número se calculó con la letra de entonces. Si la letra
+    crece —ver aplicar_escala_pantalla()— el contenido pide más y la ventana lo
+    recorta. Y es peor cuando la ventana es `resizable(False, False)`, porque
+    entonces nadie puede agrandarla ni a mano: lo que quedó fuera, quedó fuera.
+
+    Medido el 29 ago 2026: «Configuración del Sistema» declara 400 de ancho y su
+    contenido pasó a pedir 469. Faltaban 69 px en una ventana que no se deja
+    estirar.
+
+    Se llama DESPUÉS de construir el contenido, no antes. El tamaño declarado se
+    pasa como mínimo, así que una ventana que ya era holgada no encoge.
+    """
+    try:
+        win.update_idletasks()
+        ancho = max(int(ancho_min), win.winfo_reqwidth() + margen)
+        alto = max(int(alto_min), win.winfo_reqheight() + margen)
+        # Nunca mayor que la pantalla: una ventana más grande que el monitor deja
+        # los botones de abajo fuera, que es el mismo problema al revés.
+        ancho = min(ancho, win.winfo_screenwidth() - 60)
+        alto = min(alto, win.winfo_screenheight() - 90)
+        win.geometry("%dx%d" % (ancho, alto))
+    except Exception:
+        pass
 
 
 def _maximizar_ventana(win):
@@ -946,7 +1060,7 @@ def _popup_calendario(parent_root, var, titulo="Elegir fecha"):
         lbl.configure(text=f"{meses[m-1]} {y}")
         for i, d in enumerate(["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"]):
             tk.Label(grid, text=d, bg="#1E293B", fg="#94A3B8",
-                     font=("Segoe UI", 8), width=3).grid(row=0, column=i, padx=1, pady=1)
+                     font=("Segoe UI", 9), width=3).grid(row=0, column=i, padx=1, pady=1)
         hoy = datetime.now().date()
         for r, semana in enumerate(_cal.Calendar(firstweekday=0).monthdayscalendar(y, m), start=1):
             for c, dia in enumerate(semana):
@@ -8393,15 +8507,29 @@ def _tvg_esta_caido() -> bool:
     """True si TVG no ha respondido exitosamente en los últimos 60 segundos."""
     import time as _t
     ahora = _t.monotonic()
+    _caido = True
     if _tvg_ultimo_ok > 0:
-        return (ahora - _tvg_ultimo_ok) > _TVG_CAIDO_TRAS_SEG
-    # Nunca conectó — se considera caído después de 30s desde el inicio del loop
-    if _tvg_inicio > 0:
-        return (ahora - _tvg_inicio) > 30
-    # Ni siquiera arranco el sondeo: NO hay dato. Antes se contestaba False, o
-    # sea "esta bien" — y "no se nada" no es "todo en orden". En la pantalla de
-    # salud eso es un verde mentiroso, que es peor que un rojo.
-    return True
+        _caido = (ahora - _tvg_ultimo_ok) > _TVG_CAIDO_TRAS_SEG
+    elif _tvg_inicio > 0:
+        # Nunca conectó — se considera caído después de 30s desde el inicio del loop
+        _caido = (ahora - _tvg_inicio) > 30
+    if not _caido:
+        return False
+
+    # ESTE proceso no sabe (no corre el sondeo, o el suyo está fallando). Antes se
+    # contestaba "caído" y punto, lo que daba un ROJO FALSO en el Superadmin —que
+    # nunca arranca el sondeo— y en el aviso de Telegram. Ahora se mira el latido
+    # que deja en disco quien SÍ está sondeando, igual que las otras tres fuentes.
+    #
+    # Solo cuenta si está FRESCO (mismo margen de 60s). Sin archivo, ilegible o
+    # rancio → caído. El archivo se escribe únicamente tras una lectura BUENA de
+    # TVG, así que un latido fresco significa de verdad "alguien leyó TVG hace
+    # menos de un minuto". Nunca puede producir un verde mentiroso, que es el
+    # error que sí importa evitar.
+    try:
+        return (_t.time() - os.path.getmtime(TVG_HB_PATH)) > _TVG_CAIDO_TRAS_SEG
+    except Exception:
+        return True
 
 
 def _actualizar_odds_tvg(races: list):
@@ -8871,6 +8999,16 @@ def _tvg_poll_loop():
                 _fallos = 0
                 global _tvg_ultimo_ok
                 _tvg_ultimo_ok = _time.monotonic()
+                # Latido en disco: que los perfiles que NO sondean (Superadmin) y
+                # el aviso de Telegram puedan saber que TVG está vivo. Va aquí, y
+                # solo aquí, porque este es el único punto donde consta que TVG
+                # contestó de verdad. Si falla la escritura no pasa nada: el
+                # sondeo de este proceso sigue mandando.
+                try:
+                    with open(TVG_HB_PATH, "w", encoding="utf-8") as _fhb:
+                        _fhb.write(str(_time.time()))
+                except Exception:
+                    pass
                 races = (r.json().get("data") or {}).get("races") or []
 
                 cerradas: dict[str, set] = {}
@@ -10181,6 +10319,201 @@ def _chequear_caidas_fuentes():
                                None, texto_salud_fuentes())
 
 
+def estado_fuentes():
+    """UNA sola descripción del estado de las fuentes. La usan las TRES pantallas.
+
+    Antes esto estaba escrito tres veces —la ventana del escritorio, el aviso de
+    Telegram y el servidor móvil—, cada una con su propia lógica y sus propias
+    palabras. Resultado: la misma fuente salía "✓ conectado" en un lado, "🟢 TVG"
+    en otro y `{"ok": true}` en el tercero, y al arreglar una las otras dos se
+    quedaban atrás. Danny (29 ago 2026): "el lenguaje no es el mismo, lo dice de
+    maneras distintas y eso es un error grave".
+
+    Es el mismo patrón que las 32 rutas repetidas del móvil anotadas en
+    DECISIONES_PENDIENTES: una acción, un solo sitio donde se decide.
+
+    Devuelve una lista de diccionarios, en el orden en que se muestran:
+        clave    – identificador estable (no se traduce ni se muestra)
+        nombre   – cómo se llama la fuente
+        que_hace – para qué sirve, en una línea
+        estado   – "ok" | "aviso" | "caido" | "na"
+        detalle  – la frase que explica el estado AHORA
+        extra    – texto adicional (puede ser multilínea) o ""
+
+    Cada pantalla decide cómo PINTARLO (punto de color, emoji, JSON), pero las
+    palabras y el veredicto salen de acá.
+    """
+    ahora = _time_mod.time()
+    fuentes = []
+
+    # ── TVG ──────────────────────────────────────────────────────────────────
+    try:
+        _caido = bool(_tvg_esta_caido())
+    except Exception:
+        _caido = True
+    fuentes.append({
+        "clave": "tvg", "nombre": "TVG",
+        "que_hace": "odds, resultados, tarjeta del día",
+        "estado": "caido" if _caido else "ok",
+        "detalle": "sin respuesta reciente" if _caido else "conectado",
+        "extra": "",
+    })
+
+    # ── TwinSpires ───────────────────────────────────────────────────────────
+    # Se juzga por si TRAE DATOS, no por si el archivo es reciente: el archivo solo
+    # se escribe cuando hay pistas, así que su fecha decía que el proceso vivía, no
+    # que estuviera viendo algo. Tres estados, no dos: verde = leyendo, amarillo =
+    # vivo pero sin ver nada, rojo = caído.
+    try:
+        with open(TS_SALUD_PATH, encoding="utf-8") as _f:
+            _sal = json.load(_f)
+        _edad_lat = ahora - float(_sal.get("ts") or 0)
+        if _edad_lat > 90:
+            _est = "caido"
+            _det = "el lector no responde hace %d s" % int(_edad_lat)
+        elif _sal.get("ok"):
+            try:
+                _e = int(ahora - os.path.getmtime(TS_OFF_PATH))
+            except OSError:
+                _e = 0
+            _est, _det = "ok", "leyendo (hace %d s)" % _e
+        else:
+            _ciego = int(ahora - float(_sal.get("ciego_desde") or ahora))
+            _est = "aviso"
+            _det = ("corriendo pero SIN VER NADA hace %d s · %s"
+                    % (_ciego, _sal.get("motivo") or "revisa el VPN"))
+    except Exception:
+        # Sin latido: daemon viejo o recién arrancado. Se cae a la regla de antes,
+        # que al menos caza el proceso muerto.
+        try:
+            _edad = ahora - os.path.getmtime(TS_OFF_PATH)
+            _est = "ok" if _edad < 60 else "caido"
+            _det = ("leyendo (hace %d s)" % int(_edad) if _edad < 60
+                    else "sin datos hace %d s" % int(_edad))
+        except Exception:
+            _est, _det = "caido", "nunca reportó (¿el lector está corriendo?)"
+    fuentes.append({
+        "clave": "twinspires", "nombre": "TwinSpires",
+        "que_hace": "cierre exacto de carreras",
+        "estado": _est, "detalle": _det, "extra": "",
+    })
+
+    # ── Stake ────────────────────────────────────────────────────────────────
+    # El punto se pinta por si LEE, no por si respira: el latido lo escribe el
+    # daemon a propósito mientras espera el login, así que significa "sigo vivo",
+    # nunca significó "estoy leyendo".
+    try:
+        _ok_stk, _det_stk = _stake_salud()
+    except Exception:
+        _ok_stk, _det_stk = False, "no se pudo consultar"
+    try:
+        _receptor = _stake_receptor_vivo()
+    except Exception:
+        _receptor = False
+    try:
+        _senal = _stake_ultima_senal_hace()
+    except Exception:
+        _senal = None
+    _ult = ("último cierre real hace %d min" % int(_senal / 60)
+            if _senal is not None else "sin cierres reales todavía")
+    if _ok_stk:
+        _det = "leyendo y observando · " + _ult
+    elif not _receptor:
+        _det = "NO está leyendo: " + _det_stk + " · y el receptor local tampoco responde"
+    else:
+        _det = "NO está leyendo: " + _det_stk + " · " + _ult
+    # El OTRO camino de Stake: el daemon con su propio Chrome. Puede estar abierto
+    # y trabado —sin pasar el login o Cloudflare, o sea sin leer una sola carrera—
+    # durante días, así que se dice explícitamente.
+    _extra = ""
+    try:
+        _pid = ""
+        if os.path.exists(STAKE_LOCK_PATH):
+            with open(STAKE_LOCK_PATH, encoding="utf-8") as _f:
+                _pid = _f.read().strip()
+        if _proceso_vive_y_es(_pid, "daemon_stake.py"):
+            try:
+                # max(0, ...): el archivo puede quedar unos ms en el futuro y salía
+                # "hace -4 s", que no significa nada para quien lo lee.
+                _e = max(0.0, ahora - os.path.getmtime(STAKE_HB_PATH))
+            except Exception:
+                _e = None
+            # El aviso de login CADUCA: el daemon lo borra al pasar la verificación,
+            # pero si muere antes se queda tirado. Se cree solo si es reciente Y
+            # además Stake no está leyendo — leer es prueba directa y le gana a un
+            # archivo viejo.
+            _pide_login = False
+            try:
+                _pide_login = (os.path.exists(STAKE_ESPERA_PATH)
+                               and (ahora - os.path.getmtime(STAKE_ESPERA_PATH)) < 600
+                               and not _ok_stk)
+            except Exception:
+                _pide_login = False
+            if _pide_login:
+                _extra = ("el lector de Stake está ESPERÁNDOTE: hay una ventana de "
+                          "Chrome abierta en Stake pidiendo que inicies sesión o pases "
+                          "la verificación. Búscala en la barra de tareas y hacelo; "
+                          "en cuanto se vean las carreras, se oculta sola y sigue.")
+            elif _e is None or _e > 300:
+                _cuanto = "nunca" if _e is None else "hace %.0f min" % (_e / 60)
+                _extra = ("el lector automático de Stake está ABIERTO pero no lee nada "
+                          "(última lectura: %s). Suele ser que hay que iniciar sesión "
+                          "en Stake en su ventana, o que Cloudflare lo frenó." % _cuanto)
+            else:
+                _extra = "el lector automático de Stake está leyendo (hace %d s)" % int(_e)
+    except Exception:
+        pass
+    fuentes.append({
+        "clave": "stake", "nombre": "Stake",
+        "que_hace": "cierre más rápido",
+        "estado": "ok" if _ok_stk else "caido",
+        "detalle": _det, "extra": _extra,
+    })
+
+    # ── Daemon de resultados ─────────────────────────────────────────────────
+    try:
+        _edad = ahora - os.path.getmtime(RESULTADOS_HB_PATH)
+        _ok = _edad < 180
+        _det = ("activo (hace %d s)" % int(_edad) if _ok
+                else "sin datos hace %d s" % int(_edad))
+    except Exception:
+        _ok, _det = False, "nunca reportó (¿el daemon está corriendo?)"
+    fuentes.append({
+        "clave": "resultados", "nombre": "Daemon de resultados",
+        "que_hace": "llena pagos_carrera",
+        "estado": "ok" if _ok else "caido",
+        "detalle": _det, "extra": "",
+    })
+
+    # ── Servidor central (VPS) — todavía no existe ───────────────────────────
+    # Se dice, en vez de callarlo y que parezca sano.
+    fuentes.append({
+        "clave": "vps", "nombre": "Servidor central (VPS)",
+        "que_hace": "cierre 24/7 sin depender de esta computadora",
+        "estado": "na", "detalle": "sin montar todavía", "extra": "",
+    })
+
+    # La etiqueta corta la pone el MISMO sitio que decide el estado, para que el
+    # teléfono no tenga que inventarse las suyas.
+    for _f in fuentes:
+        _f["etiqueta"] = ETIQUETA_ESTADO.get(_f["estado"], "")
+    return fuentes
+
+
+# Cómo se pinta cada estado en cada pantalla. Está acá, junto a estado_fuentes(),
+# para que nadie invente un color o un emoji nuevo por su cuenta.
+EMOJI_ESTADO = {"ok": "🟢", "aviso": "🟡", "caido": "🔴", "na": "○"}
+# El escritorio pinta un punto de color y una marca; el color va acá y no suelto
+# en la ventana, para que no se separen del veredicto. Los hex son los mismos de
+# COLOR_VERDE / COLOR_ROJO (definidos más abajo, por eso van literales).
+MARCA_ESTADO = {"ok": "✓", "aviso": "⚠", "caido": "✗", "na": "○"}
+COLOR_ESTADO = {"ok": "#10B981", "aviso": "#F59E0B", "caido": "#EF4444", "na": "#64748B"}
+# Etiqueta corta para el chip del teléfono. Va acá y viaja en el JSON: si la
+# escribiera el JavaScript por su cuenta, volveríamos a tener dos vocabularios.
+ETIQUETA_ESTADO = {"ok": "CONECTADO", "aviso": "ATENCIÓN",
+                   "caido": "SIN RESPUESTA", "na": "SIN MONTAR"}
+
+
 def texto_salud_fuentes():
     """El mismo panorama que muestra «Salud de conexión», en texto para Telegram.
 
@@ -10189,63 +10522,18 @@ def texto_salud_fuentes():
     —y no en cada sitio que manda un mensaje— para que la pantalla y el grupo
     digan siempre lo mismo.
     """
-    def _edad(ruta, tope):
-        try:
-            seg = _time_mod.time() - os.path.getmtime(ruta)
-            return ("🟢" if seg < tope else "🔴"), "hace %ds" % int(seg)
-        except Exception:
-            return "🔴", "nunca reportó"
-    lineas = ["📡 Estado de las fuentes"]
+    lineas = ["\U0001F4E1 Estado de las fuentes"]
+    # UNA sola fuente de verdad: estado_fuentes(). Antes esta funcion recalculaba
+    # el semaforo por su cuenta, con sus propias palabras, y se desincronizaba de
+    # la ventana del escritorio y del telefono. Aca solo se PINTA.
     try:
-        lineas.append(("🟢" if not _tvg_esta_caido() else "🔴") + " TVG")
+        for f in estado_fuentes():
+            _ic = EMOJI_ESTADO.get(f["estado"], "\U0001F534")
+            lineas.append("%s %s \u00b7 %s" % (_ic, f["nombre"], f["detalle"]))
+            if f.get("extra"):
+                lineas.append("     \u00b7 " + f["extra"])
     except Exception:
-        lineas.append("🔴 TVG")
-    # TwinSpires se juzga por si TRAE DATOS, no por la fecha de su archivo: el
-    # archivo solo se escribe cuando hay pistas, asi que estar fresco probaba que
-    # el proceso vivia, no que estuviera viendo algo.
-    # TRES ESTADOS, NO DOS. Danny (22 ago 2026): "twinspires [sigue en verde]
-    # aunque el vpn esta apagado".
-    #
-    # Y era cierto: el archivo decia literalmente ok=false, motivo "Chrome
-    # tampoco trajo pistas", y este renglon escribia "🟢 TwinSpires · leyendo".
-    # El enredo es que _ts_esta_caido() no responde "¿esta leyendo?" sino "¿ya
-    # toca alarmar?", y le da 4 minutos de margen para que reintente antes de
-    # despertar a nadie. Ese margen esta bien PARA LA ALARMA. Pero aqui la
-    # pregunta es otra —que esta pasando ahora— y colapsar las dos en verde/rojo
-    # obligaba a mentir durante esos 4 minutos.
-    #
-    # Ahora: verde = leyendo · amarillo = vivo pero sin ver nada (todavia dentro
-    # del margen) · rojo = caido. El margen de la alarma no se toca.
-    try:
-        _caido_ts = _ts_esta_caido()
-        _sal = {}
-        try:
-            with open(TS_SALUD_PATH, encoding="utf-8") as _f:
-                _sal = json.load(_f) or {}
-        except Exception:
-            pass
-        if _caido_ts:
-            _ic = "🔴 "
-            _det_ts = (_sal.get("motivo") or "sin datos") if _sal.get("ts") else "sin latido"
-        elif _sal.get("ts") and not _sal.get("ok"):
-            _ic = "🟡 "
-            _ciego = int(_time_mod.time() - float(_sal.get("ciego_desde") or 0))
-            _det_ts = "corriendo pero SIN VER NADA hace %ds · %s" % (
-                _ciego, _sal.get("motivo") or "revisa el VPN")
-        else:
-            _ic, _det_ts = "🟢 ", "leyendo"
-        lineas.append(_ic + "TwinSpires · " + _det_ts)
-    except Exception:
-        lineas.append("🔴 TwinSpires")
-    for etq, ruta, tope in (("Daemon de resultados", RESULTADOS_HB_PATH, 180),):
-        ic, det = _edad(ruta, tope)
-        lineas.append("%s %s · %s" % (ic, etq, det))
-    # Igual que TwinSpires: se juzga por si TRAE DATOS. Ver _stake_salud.
-    try:
-        _ok_stk, _det_stk = _stake_salud()
-        lineas.append(("🟢 " if _ok_stk else "🔴 ") + "Stake · " + _det_stk)
-    except Exception:
-        lineas.append("🔴 Stake")
+        lineas.append("\U0001F534 no se pudo leer el estado de las fuentes")
     # QUIEN NO PUEDE RECIBIR NADA. Un perfil sin chat es una falla muda: no
     # revienta, no sale en rojo, y el programa se comporta como si hubiera avisado.
     try:
@@ -10257,8 +10545,7 @@ def texto_salud_fuentes():
                 lineas.append("     · %s %s" % (_rol, _nom))
     except Exception:
         pass
-    # El VPS todavía no existe: se dice, en vez de callarlo y que parezca sano.
-    lineas.append("○ Servidor central (VPS) · sin montar todavía")
+    # (El VPS ya lo dice estado_fuentes(); antes se repetía acá.)
     try:
         _lentas = pistas_sin_cierre_rapido()
         if _lentas:
@@ -12512,7 +12799,7 @@ class UIManagerMixin:
         self.f_normal        = tkfont.Font(family="Segoe UI", size=10)
         self.f_normal_bold   = tkfont.Font(family="Segoe UI", size=10, weight="bold")
         self.f_pequena       = tkfont.Font(family="Segoe UI", size=9)
-        self.f_mini          = tkfont.Font(family="Segoe UI", size=8)
+        self.f_mini          = tkfont.Font(family="Segoe UI", size=9)
         self.f_badge_caballo = tkfont.Font(family="Segoe UI", size=9,  weight="bold")
         self.f_monto         = tkfont.Font(family="Segoe UI", size=18, weight="bold")
         self.f_premio        = tkfont.Font(family="Segoe UI", size=13, weight="bold")
@@ -12883,15 +13170,21 @@ class UIManagerMixin:
 
         main = tk.Frame(self.root, bg=T["app"])
         main.pack(fill="both", expand=True, padx=14, pady=14)
-        main.grid_columnconfigure(0, weight=0, minsize=235)
+        # Los laterales se miden según la pantalla; el centro se queda con el resto
+        # (weight=1), así que no puede quedar hueco muerto. Ver paneles_laterales().
+        try:
+            _w_izq, _w_der = paneles_laterales(self.root.winfo_screenwidth())
+        except Exception:
+            _w_izq, _w_der = 235, 430
+        main.grid_columnconfigure(0, weight=0, minsize=_w_izq)
         main.grid_columnconfigure(1, weight=1)
-        main.grid_columnconfigure(2, weight=0, minsize=430)
+        main.grid_columnconfigure(2, weight=0, minsize=_w_der)
         main.grid_rowconfigure(0, weight=1)
 
         # Paneles como TARJETAS REDONDEADAS (los hijos van en .inner)
         _card_izq = RoundedFrame(main, radius=16, bg=T["panel"],
                                  bordecolor=T["borde"], app_bg=T["app"],
-                                 padx=10, pady=10, width=235)
+                                 padx=10, pady=10, width=_w_izq)
         _card_izq.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
         self.panel_izq = _card_izq.inner
 
@@ -12903,7 +13196,7 @@ class UIManagerMixin:
 
         _card_der = RoundedFrame(main, radius=16, bg=T["panel"],
                                  bordecolor=T["borde"], app_bg=T["app"],
-                                 padx=12, pady=12, width=430)
+                                 padx=12, pady=12, width=_w_der)
         _card_der.grid(row=0, column=2, sticky="nsew", padx=(7, 0))
         self.panel_der = _card_der.inner
 
@@ -12999,7 +13292,7 @@ class UIManagerMixin:
             primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
             btn = RoundedButton(
                 self.frame_hip, text=f"{h['nombre']}\n{primera}",  # hora en su línea: nunca se corta
-                font=("Segoe UI", 8), bg=T["suave"], fg=T["texto"],
+                font=("Segoe UI", 9), bg=T["suave"], fg=T["texto"],
                 anchor="w", padx=6, pady=4, cursor="hand2",
                 command=lambda x=h: self._seleccionar_hipodromo(x))
             btn.pack(fill="x", padx=4, pady=1)
@@ -13226,7 +13519,17 @@ class UIManagerMixin:
                                 bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
                                 padx=11, pady=4,
                                 command=lambda t=tipo: self._seleccionar_tipo(t, focus_entry=True))
-            btn.pack(side="left", padx=3, pady=1)
+            # SE REPARTEN LA FILA, no se amontonan a la izquierda.
+            #
+            # Iban con side="left" a secas: quedaban pegados al borde izquierdo y el
+            # resto de la fila vacio, y cada boton tan ancho como su texto — por eso
+            # se veian chicos y mal repartidos. Danny (29 ago 2026): "los botones de
+            # elegir el tipo de apuesta estan muy mal distribuidos y son muy
+            # pequenos".
+            #
+            # Con expand+fill cada uno toma la misma porcion del ancho que haya, asi
+            # que crecen con la pantalla y quedan parejos. Los seis miden igual.
+            btn.pack(side="left", expand=True, fill="x", padx=3, pady=1)
             self.botones_tipo[tipo] = btn
         # Botones de tipo — fila 2: Pick N
         frame_tipos2 = tk.Frame(self.panel_centro, bg=T["panel"])
@@ -13237,7 +13540,9 @@ class UIManagerMixin:
                                 bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
                                 padx=11, pady=4,
                                 command=lambda t=tipo: self._seleccionar_tipo(t, focus_entry=True))
-            btn.pack(side="left", padx=3, pady=1)
+            # Igual que la fila de arriba: se reparten el ancho en vez de
+            # amontonarse a la izquierda.
+            btn.pack(side="left", expand=True, fill="x", padx=3, pady=1)
             self.botones_tipo[tipo] = btn
 
         # Línea de ayuda / aviso
@@ -13354,12 +13659,20 @@ class UIManagerMixin:
         # Ahora los botones se dibujan SIEMPRE dentro del canvas y la barra
         # aparece sola cuando el contenido es mas ancho que el hueco. Asi vale
         # para cualquier ventana y cualquier cantidad de carreras, sin adivinar.
-        if n <= 6:
-            btn_font = ("Segoe UI", 9, "bold")
-            btn_padx, btn_pady, lbl_size = 9, 3, 7
-        else:
-            btn_font = ("Segoe UI", 8, "bold")
-            btn_padx, btn_pady, lbl_size = 6, 2, 6
+        # UN SOLO TAMANO, HAYA LAS CARRERAS QUE HAYA.
+        #
+        # Antes encogian a 8pt (y las etiquetas a 6pt) en cuanto pasaban de 6
+        # carreras, para que cupieran a lo ancho. Eso era necesario ANTES de que
+        # existiera el canvas con scroll de aqui arriba; ahora sobra, porque la
+        # barra aparece sola cuando no caben. Lo unico que lograba era volverlos
+        # ilegibles justo en las jornadas cargadas, que es cuando mas se usan.
+        # Danny (29 ago 2026): "los botones de carreras rapidas tambien son muy
+        # pequenos todos".
+        #
+        # 9pt es el piso legible (15 px); por debajo no se lee comodo.
+        btn_font = ("Segoe UI", 9, "bold")
+        # (lbl_size se quito: no lo leia nadie ya antes de este cambio.)
+        btn_padx, btn_pady = 9, 3
 
         # Fila superior: "Carreras:" + botones EN LA MISMA LÍNEA (alineados).
         # La barra de scroll horizontal va DEBAJO (no empuja los botones).
@@ -13519,8 +13832,15 @@ class UIManagerMixin:
         bg = T["suave"]
         f  = tk.Frame(parent, bg=T["panel"])
         f.pack(fill="x")
-        f.columnconfigure(0, weight=1)
-        f.columnconfigure(1, weight=1)
+        # uniform: obliga a las dos columnas a medir EXACTAMENTE lo mismo.
+        #
+        # Con weight=1 a secas solo se reparten el espacio SOBRANTE: si un lado
+        # tiene contenido mas ancho (un boton con texto mas largo), su columna
+        # arranca mas grande y la otra queda mas chica. Por eso el cuadro de cobrar
+        # y el de anular no median igual. Con uniform, Tk las iguala siempre, y ya
+        # da igual que manana alguien cambie un texto.
+        f.columnconfigure(0, weight=1, uniform="gestion")
+        f.columnconfigure(1, weight=1, uniform="gestion")
 
         fc = tk.Frame(f, bg=bg, padx=8, pady=6)
         fc.grid(row=0, column=0, sticky="nsew", padx=(0, 3))
@@ -13540,16 +13860,28 @@ class UIManagerMixin:
                       bg=COLOR_AZUL, fg="white", app_bg=bg, padx=10, pady=6,
                       command=self._buscar_cobro).pack(side="right")
         self.entry_pin_cobrar.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=4)
+        # ENTER = BUSCAR. Escribir el PIN y pulsar Enter es el gesto natural, y sin
+        # esto habia que soltar el teclado para ir al raton. Danny (29 ago 2026):
+        # "es simplemente meter el numero y sale una ventana".
+        self.entry_pin_cobrar.bind("<Return>", lambda e: self._buscar_cobro())
         self.lbl_res_cobrar = tk.Label(
             fc, text="", bg=bg, fg=T["texto_sec"],
             font=self.f_mini, justify="left", anchor="nw", wraplength=185)
         self.lbl_res_cobrar.pack(fill="x", pady=(2, 4))
-        self.btn_pagar = RoundedButton(
-            fc, text="PAGAR", font=self.f_normal_bold, radius=12,
-            bg=T["deshab"], fg="white", app_bg=bg, padx=10, pady=8,
-            command=self._pagar_ticket)
-        self.btn_pagar._state = "disabled"
-        self.btn_pagar.pack(fill="x")
+        # AQUI NO VA NINGUN BOTON.
+        #
+        # Habia uno que decia PAGAR y su funcion era, literalmente, `pass`: el
+        # cobro ya ocurre dentro de _buscar_cobro, que abre la ventana diciendo si
+        # el ticket gano y cuanto se paga, o si perdio. El boton no hacia nada.
+        #
+        # Danny (29 ago 2026): "no existe eso de un boton para confirmar pago, es
+        # simplemente meter el numero y sale una ventana... ese boton no debe
+        # existir". Y tenia razon: escribir el PIN y pulsar BUSCAR es todo el
+        # flujo. Un boton apagado debajo solo hacia dudar de si faltaba algo.
+        #
+        # OJO: el de ANULAR de al lado SI se queda. Ese no es decorativo —
+        # _anular_ticket_gestion anula el ticket de verdad— y anular es
+        # destructivo, asi que conviene que pida el paso extra.
 
         fa = tk.Frame(f, bg=bg, padx=8, pady=6)
         fa.grid(row=0, column=1, sticky="nsew", padx=(3, 0))
@@ -13569,16 +13901,23 @@ class UIManagerMixin:
                       bg=COLOR_AZUL, fg="white", app_bg=bg, padx=10, pady=6,
                       command=self._buscar_anulacion).pack(side="right")
         self.entry_pin_anular.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=4)
+        # Enter = buscar, igual que en cobrar.
+        self.entry_pin_anular.bind("<Return>", lambda e: self._buscar_anulacion())
         self.lbl_res_anular = tk.Label(
             fa, text="", bg=bg, fg=T["texto_sec"],
             font=self.f_mini, justify="left", anchor="nw", wraplength=185)
         self.lbl_res_anular.pack(fill="x", pady=(2, 4))
-        self.btn_anular_gestion = RoundedButton(
-            fa, text="ANULAR", font=self.f_normal_bold, radius=12,
-            bg=T["deshab"], fg="white", app_bg=bg, padx=10, pady=8,
-            command=self._anular_ticket_gestion)
-        self.btn_anular_gestion._state = "disabled"
-        self.btn_anular_gestion.pack(fill="x")
+        # AQUI TAMPOCO VA NINGUN BOTON, igual que en el cuadro de cobrar.
+        #
+        # _buscar_anulacion ya hace el flujo entero: busca el ticket, pregunta
+        # "¿Anular ticket X por Y?" y anula si se acepta. El boton de abajo
+        # quedaba deshabilitado y no llegaba a usarse nunca.
+        #
+        # Danny (29 ago 2026): "solo donde se mete el pin y tu al pulsar enter te
+        # sale la ventana para confirmar la anulacion de un ticket y ya".
+        #
+        # Con los dos cuadros sin boton, ademas, miden igual — que era la otra
+        # queja: "son de diferentes tamanos y eso no debe ser asi".
 
     # ═════════════════════════════════════════════════════════════════════════
     # COBRAR / ANULAR
@@ -13862,25 +14201,43 @@ class UIManagerMixin:
                 filas.append({"pos": None, "num": str(cab["num"]),
                               "nombre": cab["nombre"], "win": 0, "place": 0, "show": 0})
 
-        # Igual que la lista de caballos: hasta 12 filas rellenan el cuadro (crecen
-        # para llenar el alto). Con más de 12, se activa el scroll vertical.
-        usar_scroll = len(filas) > 12
-        if usar_scroll:
-            outer = tk.Frame(self.frame_caballos, bg=T["panel"])
-            outer.pack(fill="both", expand=True, padx=6, pady=(2, 2))
-            canvas = tk.Canvas(outer, bg=T["panel"], highlightthickness=0)
-            vsb = tk.Scrollbar(outer, orient="vertical", command=canvas.yview)
-            vsb.pack(side="right", fill="y")
-            canvas.configure(yscrollcommand=vsb.set)
-            cont = tk.Frame(canvas, bg=T["panel"])
-            _win = canvas.create_window((0, 0), window=cont, anchor="nw")
-            cont.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-            canvas.bind("<Configure>", lambda e: canvas.itemconfig(_win, width=e.width))
-            canvas.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-1*(e.delta/120)), "units"))
-            canvas.pack(side="left", fill="both", expand=True)
-        else:
-            cont = tk.Frame(self.frame_caballos, bg=T["panel"])
-            cont.pack(fill="both", expand=True, padx=6, pady=(2, 2))
+        # SIEMPRE canvas con scroll, igual que la lista de caballos. Aqui habia
+        # otro `len(filas) > 12` con el mismo defecto: doce era lo que cabia en la
+        # pantalla donde se escribio, no en la que tenga cada local.
+        outer = tk.Frame(self.frame_caballos, bg=T["panel"])
+        outer.pack(fill="both", expand=True, padx=6, pady=(2, 2))
+        canvas = tk.Canvas(outer, bg=T["panel"], highlightthickness=0)
+        vsb = tk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=vsb.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        cont = tk.Frame(canvas, bg=T["panel"])
+        _win = canvas.create_window((0, 0), window=cont, anchor="nw")
+
+        def _ajustar_res(_e=None, c=canvas, v=vsb, t=cont, wid=_win):
+            c.configure(scrollregion=c.bbox("all"))
+            necesita = t.winfo_reqheight() > c.winfo_height()
+            try:
+                # Si sobra sitio, la tabla se estira hasta abajo (las filas llevan
+                # weight); si no, manda su alto natural y aparece la barra.
+                c.itemconfig(wid, height=max(t.winfo_reqheight(), c.winfo_height()))
+            except Exception:
+                pass
+            if necesita and not v.winfo_ismapped():
+                v.pack(side="right", fill="y")
+            elif not necesita and v.winfo_ismapped():
+                v.pack_forget()
+
+        cont.bind("<Configure>", _ajustar_res)
+
+        def _res_cfg(e, c=canvas, wid=_win):
+            c.itemconfig(wid, width=e.width)
+            _ajustar_res()
+        canvas.bind("<Configure>", _res_cfg)
+
+        def _rueda_res(e, c=canvas):
+            c.yview_scroll(int(-1 * (e.delta / 120)), "units")
+        canvas.bind("<MouseWheel>", _rueda_res)
+        cont.bind("<MouseWheel>", _rueda_res)
         cont.grid_columnconfigure(2, weight=1)
 
         # Cabeceras: POS | N° | CABALLO | $2 WIN | $2 PLACE | $2 SHOW
@@ -13895,11 +14252,9 @@ class UIManagerMixin:
         _col_pos = {1: "#B91C1C", 2: "#6D28D9", 3: "#0D9488", 4: "#B45309"}
         for ri, r in enumerate(filas, start=1):
             bg_row = T["suave"] if ri % 2 == 0 else T["panel"]
-            if usar_scroll:
-                cont.grid_rowconfigure(ri, minsize=24)
-            else:
-                # sin scroll: las filas se reparten el alto y llenan el cuadro
-                cont.grid_rowconfigure(ri, weight=1, minsize=24)
+            # Con peso siempre: si sobra alto las filas lo reparten y llenan el
+            # cuadro; si no, el minsize manda y aparece la barra.
+            cont.grid_rowconfigure(ri, weight=1, minsize=24)
             if r["pos"]:
                 pcol = _col_pos.get(r["pos"], T["titulo"])
                 tk.Label(cont, text=f"{r['pos']}°", bg=pcol, fg="white",
@@ -13959,25 +14314,57 @@ class UIManagerMixin:
 
         T    = self.T
         cabs = self.carrera_actual["caballos"]
-        # Hasta 12 caballos caben sin scroll (las filas se reparten el alto y
-        # llenan el cuadro). Con MÁS de 12, se activa el scroll vertical.
-        usar_scroll = len(cabs) > 12
+        # SIEMPRE dentro de un canvas con scroll. SIN NUMEROS MAGICOS.
+        #
+        # Antes decidia con `len(cabs) > 12`: doce era lo que cabia en la pantalla
+        # de 1920 donde se escribio esto. En una mas chica caben menos, asi que con
+        # once caballos tomaba el camino "sin scroll" —donde las filas se estiran
+        # para llenar el cuadro— y no cabian de verdad: quedaban apretadas o
+        # cortadas, y sin barra para bajar, porque el codigo creia que sobraba
+        # sitio. Danny (29 ago 2026): "eso de 12 es en esta pantalla, en la otra
+        # son menos".
+        #
+        # Es el mismo patron que ya usa la tabla de combinadas mas abajo: la barra
+        # aparece sola cuando el contenido no cabe y se esconde cuando si. Asi vale
+        # para cualquier pantalla y cualquier cantidad de caballos, sin adivinar.
+        _cv  = tk.Canvas(self.frame_caballos, bg=T["panel"], highlightthickness=0)
+        _vsb = tk.Scrollbar(self.frame_caballos, orient="vertical", command=_cv.yview)
+        _cv.configure(yscrollcommand=_vsb.set)
+        _cv.pack(side="left", fill="both", expand=True)
+        f_tabla = tk.Frame(_cv, bg=T["panel"])
+        _win = _cv.create_window((0, 0), window=f_tabla, anchor="nw")
 
-        # ── Tabla informativa (solo lectura) ──────────────────────────────────
-        if usar_scroll:
-            _cv  = tk.Canvas(self.frame_caballos, bg=T["panel"], highlightthickness=0)
-            _vsb = tk.Scrollbar(self.frame_caballos, orient="vertical", command=_cv.yview)
-            _cv.configure(yscrollcommand=_vsb.set)
-            _vsb.pack(side="right", fill="y")
-            _cv.pack(side="left", fill="both", expand=True)
-            f_tabla = tk.Frame(_cv, bg=T["panel"])
-            _win = _cv.create_window((0, 0), window=f_tabla, anchor="nw")
-            f_tabla.bind("<Configure>", lambda e: _cv.configure(scrollregion=_cv.bbox("all")))
-            _cv.bind("<Configure>", lambda e: _cv.itemconfig(_win, width=e.width))
-            _cv.bind("<MouseWheel>", lambda e: _cv.yview_scroll(int(-1*(e.delta/120)), "units"))
-        else:
-            f_tabla = tk.Frame(self.frame_caballos, bg=T["panel"])
-            f_tabla.pack(fill="both", expand=True, padx=4, pady=(2, 2))
+        def _ajustar_scroll(_e=None, c=_cv, vsb=_vsb, t=f_tabla, wid=_win):
+            c.configure(scrollregion=c.bbox("all"))
+            necesita = t.winfo_reqheight() > c.winfo_height()
+            # SI SOBRA SITIO, LA TABLA SE ESTIRA HASTA EL BORDE DE ABAJO.
+            #
+            # Un frame dentro de un canvas toma su alto natural, asi que con pocos
+            # caballos quedaba una franja vacia debajo de la ultima fila — la otra
+            # mitad de la queja de Danny ("deja un espacio vacio abajo que no debe
+            # ir"). Dandole el alto del canvas, las filas (que llevan weight) se
+            # reparten ese alto y llenan el cuadro. Con muchos caballos manda el
+            # alto natural y aparece la barra.
+            try:
+                c.itemconfig(wid, height=max(t.winfo_reqheight(), c.winfo_height()))
+            except Exception:
+                pass
+            if necesita and not vsb.winfo_ismapped():
+                vsb.pack(side="right", fill="y")
+            elif not necesita and vsb.winfo_ismapped():
+                vsb.pack_forget()
+
+        f_tabla.bind("<Configure>", _ajustar_scroll)
+
+        def _cv_cfg(e, c=_cv, wid=_win):
+            c.itemconfig(wid, width=e.width)
+            _ajustar_scroll()
+        _cv.bind("<Configure>", _cv_cfg)
+
+        def _rueda(e, c=_cv):
+            c.yview_scroll(int(-1 * (e.delta / 120)), "units")
+        _cv.bind("<MouseWheel>", _rueda)
+        f_tabla.bind("<MouseWheel>", _rueda)
         f_tabla.grid_columnconfigure(1, weight=1)
 
         # Cabeceras
@@ -13999,13 +14386,13 @@ class UIManagerMixin:
             posiciones = self.carrera_actual.get("_posiciones", {})
 
         # Filas de caballos. Cada fila lleva peso para REPARTIR el alto disponible:
-        # con pocos caballos las filas crecen y llenan el cuadro; con muchos (hasta
-        # ~12) se ajustan y siguen cabiendo sin scroll.
+        # con pocos caballos las filas crecen y llenan el cuadro; con muchos, el
+        # minsize manda y aparece la barra de scroll. Ya no depende de contar
+        # caballos: ver _ajustar_scroll, que le da a la tabla el alto del canvas
+        # cuando sobra sitio.
         self._lbl_odds_tabla: dict[int, tk.Label] = {}
         for row_i, cab in enumerate(cabs, start=1):
-            if not usar_scroll:
-                # sin scroll: las filas se reparten el alto y llenan el cuadro
-                f_tabla.grid_rowconfigure(row_i, weight=1, minsize=24)
+            f_tabla.grid_rowconfigure(row_i, weight=1, minsize=24)
             retirado = cab.get("retirado", False)
             bg_row   = T["suave"] if row_i % 2 == 0 else T["panel"]
             col_txt  = T["texto_sec"] if retirado else T["texto"]
@@ -14868,6 +15255,9 @@ class UIManagerMixin:
                   bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
                   padx=18, pady=7, cursor="hand2", command=win.destroy
                   ).pack(side="left", padx=6)
+        # Al final, y no antes: esta ventana NO se deja estirar, así que si el
+        # contenido no cabe en los 400x260 declarados no hay forma de verlo.
+        ajustar_a_contenido(win, 400, 260)
 
     # ═════════════════════════════════════════════════════════════════════════
     # INTEGRACIÓN API
@@ -15072,7 +15462,7 @@ class UIManagerMixin:
             btn = RoundedButton(
                 self.frame_hip,
                 text=f"{h['nombre']}  {primera}",
-                font=("Segoe UI", 8), bg=T["suave"], fg=T["texto"],
+                font=("Segoe UI", 9), bg=T["suave"], fg=T["texto"],
                 anchor="w", padx=6, pady=4, cursor="hand2",
                 command=lambda hh=h: self._seleccionar_hipodromo(hh))
             btn.pack(fill="x", padx=4, pady=1)
@@ -16185,6 +16575,36 @@ class TicketManagerMixin:
             if cab not in self._caballos_por_puesto[pos]:
                 self._caballos_por_puesto[pos].append(cab)
         else:
+            # QUITAR UNA CASILLA DESHACE EL BOX DE ESE CABALLO.
+            #
+            # BOX significa "este caballo vale en TODAS las posiciones". Si se
+            # destilda una, ya no es box: es un caballo en las posiciones que
+            # queden marcadas.
+            #
+            # Faltaba, y el efecto era silencioso pero caro: al poner box,
+            # _on_chk_box saca al caballo de todas las listas de posicion y lo deja
+            # SOLO en `boxlist`. Asi que al destildar, este `remove` de abajo no
+            # encontraba nada que quitar, la casilla BOX seguia marcada y el conteo
+            # seguia cobrando las combinaciones del box entero. Danny (29 ago
+            # 2026): "deja el box seleccionado y pone como si fuesen el numero de
+            # combinaciones que incluyen el box cuando ya yo quite un check".
+            #
+            # Como el numero de combinaciones fija el monto, esto se cobraba de
+            # mas. Vale para Exacta, Trifecta y Superfecta: el camino es el mismo.
+            var_box = self._chk_vars.get((num, "box"))
+            if var_box and var_box.get():
+                var_box.set(0)
+                if cab in self._caballos_por_puesto.get("box", []):
+                    self._caballos_por_puesto["box"].remove(cab)
+                # El caballo pasa a ocupar las posiciones que SIGUEN marcadas (la
+                # que se acaba de destildar ya vale 0, asi que no entra).
+                _req = CABALLOS_REQUERIDOS[self.tipo_apuesta.get()]
+                for _p in range(1, _req + 1):
+                    _vp = self._chk_vars.get((num, _p))
+                    if _vp and _vp.get() == 1:
+                        _lista = self._caballos_por_puesto.setdefault(_p, [])
+                        if cab not in _lista:
+                            _lista.append(cab)
             if cab in self._caballos_por_puesto.get(pos, []):
                 self._caballos_por_puesto[pos].remove(cab)
         self._sincronizar_caballos_seleccionados()
@@ -17381,7 +17801,7 @@ class DataManagerMixin:
         devuelto = formato_monto(ticket["monto"])
         self.lbl_res_anular.configure(
             text=f"✗ ANULADO {ticket['codigo']}\n{devuelto} devueltos.", fg=COLOR_ROJO)
-        self.btn_anular_gestion.configure(state="disabled", bg=T["deshab"], cursor="arrow")
+        # (ya no hay boton que deshabilitar: el flujo va entero desde el PIN)
         self._actualizar_contadores()
         self._refrescar_ventana_historial()
         self._mostrar_aviso(f"Ticket {ticket['codigo']} ANULADO (-{devuelto})")
@@ -17673,6 +18093,11 @@ class DataManagerMixin:
         self.tickets = load_tickets(self.cliente_id)   # estado FRESCO al abrir
         self._refrescar_ventana_historial()
         self._hist_sig = self._hist_firma()
+        # NACÍA 638 px ESTRECHA. Declaraba 960 de ancho y su tabla pide 1598: se
+        # abría cortando columnas y había que estirarla a mano cada vez. Ya pasaba
+        # antes de tocar la escala (medido el 29 ago 2026 con y sin ella). Ahora se
+        # abre a la medida de su contenido, sin pasarse de la pantalla.
+        ajustar_a_contenido(vent, 960, 680)
         try:
             self._hist_auto_job = self.root.after(4000, self._hist_auto_check)
         except Exception:
@@ -18958,13 +19383,15 @@ class NetworkManagerMixin:
     def _ejecutar_micropulso_bg(self):
         """Corre micro_pulso.py en proceso separado y recarga tickets al terminar."""
         import subprocess, sys
-        orq_dir  = r"C:\Users\ASUS\Desktop\STScrap\stabletrack_scraper"
+        # Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...), igual que en
+        # _correr_orquestador_bg: StableTrackPro/ y STScrap/ son hermanas.
+        orq_dir  = os.path.normpath(os.path.join(
+            os.path.dirname(__file__), "..", "STScrap", "stabletrack_scraper"))
         mp_file  = os.path.join(orq_dir, "micro_pulso.py")
         _candidatos = [
             sys.executable,
-            r"C:\Users\ASUS\AppData\Local\Programs\Python\Python314\python.exe",
-            r"C:\Users\ASUS\AppData\Local\Programs\Python\Python313\python.exe",
-            r"C:\Users\ASUS\AppData\Local\Programs\Python\Python312\python.exe",
+            os.path.normpath(os.path.join(
+                os.path.dirname(__file__), ".venv", "Scripts", "python.exe")),
         ]
         python = next(
             (p for p in _candidatos
@@ -19098,8 +19525,20 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
         self.root.title("StableTrack Pro — Cajero de Apuestas")
-        self.root.geometry("1560x880")
-        self.root.minsize(1280, 720)
+        # El tamaño "restaurado" no puede pedir más de lo que hay: 1560x880 se
+        # diseñó para una pantalla de 1920x1080, y en una de 1600x900 el alto (880)
+        # ya no cabe en el área útil (860 sin la barra de tareas), así que la
+        # ventana nacía con el borde de abajo fuera. Se recorta a lo disponible.
+        try:
+            _pw = self.root.winfo_screenwidth()
+            _ph = self.root.winfo_screenheight() - 40      # barra de tareas
+            self.root.geometry("%dx%d" % (min(1560, _pw - 20), min(880, _ph)))
+            # El mínimo también: si fuera mayor que la pantalla, Tk no deja
+            # encogerla y el contenido se sale por abajo.
+            self.root.minsize(min(1280, _pw - 40), min(720, _ph - 20))
+        except Exception:
+            self.root.geometry("1560x880")
+            self.root.minsize(1280, 720)
         self.root.state("zoomed")
         try:
             self.root.iconbitmap(resource_path("iconostabletrack.ico"))
@@ -19407,7 +19846,7 @@ class DueñoApp:
         self.f_normal = tkfont.Font(family="Segoe UI", size=10)
         self.f_normal_bold = tkfont.Font(family="Segoe UI", size=10, weight="bold")
         self.f_pequena = tkfont.Font(family="Segoe UI", size=9)
-        self.f_mini = tkfont.Font(family="Segoe UI", size=8)
+        self.f_mini = tkfont.Font(family="Segoe UI", size=9)
         self.f_grande = tkfont.Font(family="Segoe UI", size=22, weight="bold")
         self.f_lista = tkfont.Font(family="Consolas", size=9)
         self.f_kpi = tkfont.Font(family="Segoe UI", size=20, weight="bold")
@@ -20367,6 +20806,7 @@ class DueñoApp:
         RoundedButton(win, text="Cerrar", bg=T["texto_sec"], app_bg=T["app"], outline=True,
                       radius=12, font=self.f_normal_bold,
                       command=win.destroy).pack(fill="x", padx=16, pady=(0, 12))
+        ajustar_a_contenido(win, 520, 560)
 
     def _guardar_mi_cuenta(self):
         from tkinter import messagebox
@@ -20991,6 +21431,8 @@ class DueñoApp:
         RoundedButton(win, text="Cerrar", bg=T["suave"], fg=T["texto"], app_bg=T["app"],
                   font=self.f_pequena, pady=6, cursor="hand2",
                   command=win.destroy).pack(fill="x", padx=16, pady=(0, 12))
+        # No se deja estirar: si el contenido no cabe, no hay forma de verlo.
+        ajustar_a_contenido(win, 560, 420)
 
     def _conectar_telegram_alertas(self):
         """Auto-servicio: el dueño pulsa START en el bot y capturamos su chat_id solo
@@ -21062,6 +21504,8 @@ class DueñoApp:
         RoundedButton(win, text="Cerrar", bg=T["suave"], fg=T["texto"],
                   font=self.f_pequena, pady=6, cursor="hand2",
                   command=lambda: (win.destroy(), self._ir_a("negocio"))).pack(fill="x", padx=16, pady=(0, 12))
+        # No se deja estirar: si el contenido no cabe, no hay forma de verlo.
+        ajustar_a_contenido(win, 540, 320)
 
     def _aplicar_limites(self):
         d = neg_get(self.cliente_id, "limite_apuesta", {}) or {}
@@ -21644,8 +22088,19 @@ class DueñoApp:
         for i, (key, lbl, val, color, bg) in enumerate(specs):
             # Altura FIJA y compacta: RoundedFrame es un Canvas y no se ajusta a su
             # contenido, así que sin esto tomaba una altura por defecto enorme.
+            #
+            # Y EL ANCHO, POR LO MISMO. Faltaba, y un Canvas sin ancho pide 378 px
+            # por defecto: cuatro tarjetas exigían 1512 px que, con la barra
+            # lateral, dejaban la pantalla del Dueño pidiendo 2095. No cabía en
+            # 1366, ni en 1600, ni en 1920 — solo en un monitor de 27". Medido el
+            # 29 ago 2026 con verificar_pantalla.py.
+            #
+            # 150 es el MÍNIMO, no el tamaño: las columnas van con weight=1 y las
+            # tarjetas con sticky="ew", así que el ancho real lo reparte la grilla
+            # y crece con la ventana. Lo único que hacía falta era dejar de exigir
+            # un ancho que nadie pidió.
             card = RoundedFrame(grid, radius=10, bg=bg, bordecolor=T["borde"],
-                                app_bg=T["app"], padx=14, pady=9, height=74)
+                                app_bg=T["app"], padx=14, pady=9, height=74, width=150)
             card.grid(row=0, column=i, padx=(0 if i == 0 else 5, 0), sticky="ew")
             card.grid_propagate(False)
             tk.Label(card.inner, text=lbl, bg=bg, fg="#6B7280",
@@ -22322,6 +22777,7 @@ class DueñoApp:
         RoundedButton(win, text="Cerrar", bg=T["suave"], fg=T["texto"],
                   font=self.f_normal_bold, pady=8, cursor="hand2",
                   command=win.destroy).pack(fill="x", padx=12, pady=(0, 12))
+        ajustar_a_contenido(win, 470, 540)
 
     def _set_periodo(self, cod):
         self._periodo = cod
@@ -22729,7 +23185,7 @@ class DueñoApp:
                 cv.create_text((x0 + x1) / 2, y_top - 5, text=formato_monto(val),
                                font=("Segoe UI", 7), fill=T["texto"])
             etq = "HOY" if dia == hoy else f"{dsem.get(dia.strftime('%a'), '')} {dia.day}"
-            cv.create_text((x0 + x1) / 2, y_base + 13, text=etq, font=("Segoe UI", 8),
+            cv.create_text((x0 + x1) / 2, y_base + 13, text=etq, font=("Segoe UI", 9),
                            fill=COLOR_VERDE if dia == hoy else T["texto_sec"])
 
         RoundedButton(win, text="Cerrar", bg=T["suave"], fg=T["texto"],
@@ -22803,7 +23259,7 @@ class DueñoApp:
         lx = pad_l
         for nombre, color, _vs in series:
             cv.create_rectangle(lx, 7, lx + 11, 16, fill=color, outline="")
-            cv.create_text(lx + 15, 12, anchor="w", text=nombre, font=("Segoe UI", 8, "bold"),
+            cv.create_text(lx + 15, 12, anchor="w", text=nombre, font=("Segoe UI", 9, "bold"),
                            fill=T["texto"])
             lx += 30 + len(nombre) * 7
 
@@ -24976,10 +25432,10 @@ class SuperAdminApp:
             tk.Frame(card, bg=color, width=4).pack(side="left", fill="y")
             inner = tk.Frame(card, bg="#1E293B"); inner.pack(side="left", fill="both", expand=True, padx=12, pady=9)
             lb1 = tk.Label(inner, text=f"{ic}  {titulo.upper()}", bg="#1E293B", fg="#94A3B8",
-                     font=("Segoe UI", 8, "bold"), anchor="w"); lb1.pack(anchor="w")
+                     font=("Segoe UI", 9, "bold"), anchor="w"); lb1.pack(anchor="w")
             lb2 = tk.Label(inner, text=valor, bg="#1E293B", fg=color, font=("Segoe UI", 17, "bold"),
                      anchor="w"); lb2.pack(anchor="w")
-            lb3 = tk.Label(inner, text=sub, bg="#1E293B", fg="#64748B", font=("Segoe UI", 8),
+            lb3 = tk.Label(inner, text=sub, bg="#1E293B", fg="#64748B", font=("Segoe UI", 9),
                      anchor="w"); lb3.pack(anchor="w")
             if cmd:
                 for _w in (card, inner, lb1, lb2, lb3):
@@ -25097,7 +25553,7 @@ class SuperAdminApp:
             _btns_per[_cod] = RoundedButton(
                 barra_per, text=_txt, bg=(COLOR_VERDE if _cod == "todo" else COLOR_AZUL),
                 fg="white", app_bg="#0F172A", padx=11, pady=4, cursor="hand2",
-                font=("Segoe UI", 8, "bold"),
+                font=("Segoe UI", 9, "bold"),
                 command=lambda c=_cod: _set_periodo(c))
             _btns_per[_cod].pack(side="left", padx=2)
 
@@ -25179,7 +25635,7 @@ class SuperAdminApp:
                 tk.Label(pend_wrap, text="⏳ POR CONFIRMAR (pagos que te reportaron)", bg="#0F172A",
                          fg=COLOR_AMBAR, font=self.f_sub, anchor="w").pack(fill="x", pady=(6, 2))
                 tk.Label(pend_wrap, text="Confirma solo si el monto coincide con lo que recibiste.",
-                         bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(0, 4))
+                         bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9), anchor="w").pack(fill="x", pady=(0, 4))
                 for e in pendientes:
                     row = tk.Frame(pend_wrap, bg="#2A2113", highlightbackground=COLOR_AMBAR, highlightthickness=1)
                     row.pack(fill="x", pady=3)
@@ -25189,7 +25645,7 @@ class SuperAdminApp:
                     det = e.get('fecha_declarada', '')
                     if e.get("medio_pago"): det += f"  ·  {e['medio_pago']}"
                     if e.get("nota"): det += f"  ·  {e['nota']}"
-                    tk.Label(izq, text=det, bg="#2A2113", fg="#94A3B8", font=("Segoe UI", 8), anchor="w").pack(anchor="w")
+                    tk.Label(izq, text=det, bg="#2A2113", fg="#94A3B8", font=("Segoe UI", 9), anchor="w").pack(anchor="w")
                     der = tk.Frame(row, bg="#2A2113"); der.pack(side="right", padx=12)
                     RoundedButton(der, text="✓ Confirmar pago", bg=COLOR_VERDE, fg="white", app_bg="#2A2113",
                               padx=10, pady=5, font=("Segoe UI", 9, "bold"), cursor="hand2",
@@ -25377,7 +25833,7 @@ class SuperAdminApp:
         if not datos:
             f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
             tk.Label(f, text="        (sin actividad en el período)", bg=bg, fg="#64748B",
-                     font=("Segoe UI", 8, "italic")).pack(anchor="w", padx=10, pady=3)
+                     font=("Segoe UI", 9, "italic")).pack(anchor="w", padx=10, pady=3)
             return
         neg = cli.get("nombre_negocio") or cli.get("usuario") or ""
         activos = {l["id"]: bool(l.get("activo", 1)) for l in listar_locales(cid)}
@@ -25486,7 +25942,7 @@ class SuperAdminApp:
         tk.Label(frm, text=(("Vacío = usa el del cliente (%s%%). Solo lo cambia el Superadmin."
                              % _pct_txt) if getattr(self, "es_admin", False)
                             else ("Vacío = usa el del cliente (%s%%)." % _pct_txt)),
-                 bg="#0F172A", fg="#64748B", font=("Segoe UI", 8, "italic")
+                 bg="#0F172A", fg="#64748B", font=("Segoe UI", 9, "italic")
                  ).grid(row=_fila + 1, column=1, sticky="w", padx=(2, 0))
         def _guardar():
             if not vs["nombre"].get().strip():
@@ -25811,7 +26267,7 @@ class SuperAdminApp:
                      font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
             tk.Label(cf, text="Cada local tiene su propio código (distinto de los demás). "
                      "Entrégaselo al cliente: con él activa los cajeros de ese local.",
-                     bg="#1E293B", fg="#94A3B8", font=("Segoe UI", 8), wraplength=560,
+                     bg="#1E293B", fg="#94A3B8", font=("Segoe UI", 9), wraplength=560,
                      justify="left").pack(anchor="w", padx=12, pady=(0, 6))
 
             def _copiar_cod(c):
@@ -25873,7 +26329,7 @@ class SuperAdminApp:
                 tk.Label(row, text=f"🖥  {nom}", bg="#1E293B", fg="white", font=self.f_norm,
                          anchor="w").pack(side="left", padx=10, pady=6)
                 tk.Label(row, text=f"desde {meta.get('primero','')}", bg="#1E293B", fg="#64748B",
-                         font=("Segoe UI", 8)).pack(side="left", padx=8)
+                         font=("Segoe UI", 9)).pack(side="left", padx=8)
 
             def _liberar():
                 if messagebox.askyesno("Liberar equipos",
@@ -25936,7 +26392,7 @@ class SuperAdminApp:
                      fg=COLOR_AMBAR, font=self.f_sub, anchor="w").pack(fill="x", pady=(4, 2))
             tk.Label(sol_wrap, text="Eliminar es de ÚLTIMO RECURSO: borra el ticket para siempre y "
                      "NO paga comisión. Pide tu clave.", bg="#0F172A", fg="#94A3B8",
-                     font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(0, 4))
+                     font=("Segoe UI", 9), anchor="w").pack(fill="x", pady=(0, 4))
             for s in pend:
                 cod = s.get("referencia", "") or ""; motivo = s.get("detalle", "") or ""
                 row = tk.Frame(sol_wrap, bg="#2A2113", highlightbackground=COLOR_AMBAR, highlightthickness=1)
@@ -25946,7 +26402,7 @@ class SuperAdminApp:
                          anchor="w").pack(anchor="w")
                 if motivo:
                     tk.Label(izq, text=f"Motivo del cliente: {motivo}", bg="#2A2113", fg="#94A3B8",
-                             font=("Segoe UI", 8), anchor="w", wraplength=900, justify="left").pack(anchor="w")
+                             font=("Segoe UI", 9), anchor="w", wraplength=900, justify="left").pack(anchor="w")
                 der = tk.Frame(row, bg="#2A2113"); der.pack(side="right", padx=12)
                 RoundedButton(der, text="🗑 Eliminar ticket", bg="#7F1D1D", fg="white", app_bg="#2A2113",
                           padx=11, pady=5, font=("Segoe UI", 9, "bold"), cursor="hand2",
@@ -25966,7 +26422,7 @@ class SuperAdminApp:
         v_per = tk.StringVar(value="hoy")
         for lbl, key in [("Hoy", "hoy"), ("Ayer", "ayer"), ("Semana", "semana"), ("Mes", "mes"), ("Todo", "todo")]:
             RoundedButton(row1, text=lbl, bg="#334155", fg="white", padx=11, pady=5,
-                      font=("Segoe UI", 8, "bold"), cursor="hand2", app_bg="#0F172A",
+                      font=("Segoe UI", 9, "bold"), cursor="hand2", app_bg="#0F172A",
                       command=lambda k=key: (v_per.set(k), _cargar())).pack(side="left", padx=2)
         tk.Label(row1, text="Desde:", bg="#0F172A", fg="#94A3B8", font=self.f_norm).pack(side="left", padx=(16, 4))
         v_desde = tk.StringVar()
@@ -25977,7 +26433,7 @@ class SuperAdminApp:
         tk.Entry(row1, textvariable=v_hasta, width=11, font=self.f_norm, bg="#1E293B", fg="white",
                  insertbackground="white", relief="flat").pack(side="left", ipady=3)
         tk.Label(row1, text="(AAAA-MM-DD, opcional — si lo llenás, manda sobre el período)",
-                 bg="#0F172A", fg="#64748B", font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
+                 bg="#0F172A", fg="#64748B", font=("Segoe UI", 9)).pack(side="left", padx=(8, 0))
 
         row2 = tk.Frame(filtro, bg="#0F172A"); row2.pack(fill="x")
         tk.Label(row2, text="Estado:", bg="#0F172A", fg="#94A3B8", font=self.f_norm).pack(side="left", padx=(0, 4))
@@ -26677,7 +27133,7 @@ class SuperAdminApp:
         tk.Label(frm2, text="SUPERADMINISTRADOR = solicitudes y dinero: alguien tiene que hacer algo "
                  "ticket, reset de clave, pagos).\nTÉCNICO = fuentes caídas y avisos del sistema. "
                  "Si los dejas vacíos, todo cae en el mismo sitio.",
-                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8), anchor="w", justify="left"
+                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9), anchor="w", justify="left"
                  ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
         # Se quitó "ID del grupo" (soporte_tg_chat_id): pedía el mismo dato DOS
         # veces —uno general y luego los dos por utilidad— y no se entendía cuál
@@ -26769,6 +27225,24 @@ class SuperAdminApp:
         # avisos que sí llegaban eran porque había otro perfil abierto al mismo
         # tiempo. Cada ~40s (1 de cada 5 vueltas de 8s): es un chequeo de archivos
         # en disco, no hace falta más seguido.
+        # EL SUPERADMIN TAMBIÉN TIENE QUE SONDEAR TVG.
+        #
+        # El comentario de arriba decía "es un chequeo de archivos en disco", y para
+        # TwinSpires, Stake y el daemon de resultados es cierto: los tres dejan su
+        # estado en un archivo y cualquier perfil lo lee. TVG no: su estado vive en
+        # memoria y lo llena el sondeo, que solo arrancaban Cajero y Dueño.
+        #
+        # Con el Superadmin abierto solo —que es como se trabaja— nadie sondeaba, así
+        # que la pantalla y el aviso de Telegram daban TVG por caído con TVG perfecto
+        # (comprobado: HTTP 200 y 539 carreras mientras la pantalla decía "sin
+        # respuesta reciente"). Un rojo falso hace desconfiar de TODOS los avisos.
+        #
+        # Es idempotente: un solo hilo por proceso, así que llamarlo en cada vuelta
+        # no acumula nada.
+        try:
+            _iniciar_tvg_poll()
+        except Exception:
+            pass
         self._tick_fuentes = getattr(self, "_tick_fuentes", 0) + 1
         if self._tick_fuentes % 5 == 0:
             try:
@@ -26941,10 +27415,10 @@ class SuperAdminApp:
                          anchor="w").pack(side="left")
                 if unread:
                     tk.Label(top, text=" NUEVO ", bg="#EF4444", fg="white",
-                             font=("Segoe UI", 8, "bold")).pack(side="right")
+                             font=("Segoe UI", 9, "bold")).pack(side="right")
                 tk.Label(card, text=det, bg="#1E293B", fg="#CBD5E1", font=self.f_norm, anchor="w",
                          justify="left", wraplength=820).pack(fill="x", padx=12)
-                tk.Label(card, text=fecha, bg="#1E293B", fg="#64748B", font=("Segoe UI", 8),
+                tk.Label(card, text=fecha, bg="#1E293B", fg="#64748B", font=("Segoe UI", 9),
                          anchor="w").pack(fill="x", padx=12, pady=(2, 0))
                 bf = tk.Frame(card, bg="#1E293B"); bf.pack(fill="x", padx=12, pady=(6, 10))
                 if tipo == "soporte":
@@ -27094,9 +27568,9 @@ class SuperAdminApp:
                          anchor="w").pack(side="left")
                 if nlei:
                     tk.Label(top, text=f" {nlei} ", bg="#EF4444", fg="white",
-                             font=("Segoe UI", 8, "bold")).pack(side="right")
+                             font=("Segoe UI", 9, "bold")).pack(side="right")
                 tk.Label(item, text=(ult or ""), bg=item["bg"], fg="#64748B",
-                         font=("Segoe UI", 8), anchor="w").pack(fill="x", padx=8, pady=(0, 6))
+                         font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=8, pady=(0, 6))
                 _bind_all(item, cid, nombre)
 
         _pintar()
@@ -27337,6 +27811,7 @@ class SuperAdminApp:
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white", font=self.f_sub,
                   pady=7, cursor="hand2", command=win.destroy
                   ).pack(fill="x", padx=16, pady=(4, 12))
+        ajustar_a_contenido(win, 460, 520)
 
 
     def _crear_vendedor(self, parent, tipo_fijo=None):
@@ -27497,7 +27972,8 @@ class SuperAdminApp:
             f.bind("<Configure>", lambda e: txt.configure(wraplength=max(120, e.width - 60)))
             return punto, txt
 
-        filas = {k: _fila(cont) for k in ("tvg", "ts", "stake", "resultados", "vps")}
+        filas = {k: _fila(cont) for k in
+                 ("tvg", "twinspires", "stake", "resultados", "vps")}
 
         _estado_prev = {}
 
@@ -27513,162 +27989,27 @@ class SuperAdminApp:
                 _estado_prev[fuente] = ok
 
         def _actualizar():
+            """Pinta. No decide: el veredicto y las palabras salen de
+            estado_fuentes(), la misma que usan Telegram y el telefono."""
             if not win.winfo_exists():
                 return
-            ahora = _time_mod.time()
-            # TVG
             try:
-                caido = bool(_tvg_esta_caido())
+                lista = estado_fuentes()
             except Exception:
-                caido = True
-            _apuntar("TVG", not caido)
-            p, t = filas["tvg"]
-            p.configure(fg=(COLOR_ROJO if caido else COLOR_VERDE))
-            t.configure(text="TVG (odds, resultados, tarjeta del día)\n" +
-                             ("⚠ sin respuesta reciente" if caido else "✓ conectado"))
-            # TwinSpires
-            p, t = filas["ts"]
-            # El semaforo pregunta si TRAE DATOS, no si el archivo es reciente.
-            # Danny (20 ago 2026): "sale todo como ok y conectado aun cuando el
-            # vpn esta desactivado por lo que tvg y twinspires es imposible que
-            # este funcionando". Y tenia razon: el archivo de datos solo se
-            # escribe cuando hay pistas, asi que su fecha decia que el proceso
-            # vivia, no que estuviera viendo algo.
-            try:
-                with open(TS_SALUD_PATH, encoding="utf-8") as _f:
-                    _sal = json.load(_f)
-                _edad_lat = ahora - float(_sal.get("ts") or 0)
-                if _edad_lat > 90:
-                    ok, detalle = False, ("⚠ el daemon no responde hace %d s"
-                                          % int(_edad_lat))
-                elif _sal.get("ok"):
-                    try:
-                        _e = int(ahora - os.path.getmtime(TS_OFF_PATH))
-                    except OSError:
-                        _e = 0
-                    ok, detalle = True, "✓ leyendo (hace %d s)" % _e
-                else:
-                    _ciego = int(ahora - float(_sal.get("ciego_desde") or ahora))
-                    ok = False
-                    detalle = ("⚠ corriendo pero SIN VER NADA hace %d s · %s"
-                               % (_ciego, _sal.get("motivo") or "revisa el VPN"))
-            except Exception:
-                # Sin latido: daemon viejo o recien arrancado. Se cae a la regla
-                # de antes, que al menos caza el proceso muerto.
-                try:
-                    edad = ahora - os.path.getmtime(TS_OFF_PATH)
-                    ok = edad < 60
-                    detalle = (f"✓ activo (hace {int(edad)}s)" if ok
-                               else f"⚠ sin datos hace {int(edad)}s")
-                except Exception:
-                    ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
-            _apuntar("TwinSpires", ok)
-            p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
-            t.configure(text=f"TwinSpires (cierre exacto de carreras)\n{detalle}")
-            # Stake: se considera "conectado" por el LATIDO (heartbeat periódico
-            # del userscript, llega haya o no una carrera cerrando ahora mismo),
-            # NO por la última vez que cerró una carrera de verdad — antes se
-            # confundían las dos cosas y se veía "sin conexión" solo por no haber
-            # ninguna carrera activa en ese momento, aunque el userscript
-            # estuviera perfectamente despierto. NO depende de stake_url.txt (eso
-            # es solo para el daemon_stake.py opcional, otro camino distinto).
-            p, t = filas["stake"]
-            receptor_ok = _stake_receptor_vivo()
-            edad_latido = _stake_ultimo_latido_hace()
-            edad_senal = _stake_ultima_senal_hace()
-            _ult_cierre = (f"  ·  último cierre real hace {int(edad_senal/60)} min"
-                           if edad_senal is not None else "  ·  sin cierres reales todavía")
-            # El OTRO camino de Stake: el daemon con su propio Chrome. Acá no se
-            # decía nada de él, así que podía estar abierto y trabado —sin pasar de
-            # la pantalla de login o de Cloudflare, o sea sin leer una sola carrera—
-            # durante días, y esta pantalla seguía hablando solo del userscript.
-            _dm = ""
-            try:
-                _pid = ""
-                if os.path.exists(STAKE_LOCK_PATH):
-                    with open(STAKE_LOCK_PATH, encoding="utf-8") as _f:
-                        _pid = _f.read().strip()
-                if _proceso_vive_y_es(_pid, "daemon_stake.py"):
-                    try:
-                        _e = ahora - os.path.getmtime(STAKE_HB_PATH)
-                    except Exception:
-                        _e = None
-                    # EL AVISO DE LOGIN CADUCA. El daemon lo borra al pasar la
-                    # verificacion, pero si muere antes se queda tirado y este
-                    # panel seguia gritando "te esta esperando" con el lector
-                    # leyendo tan tranquilo. Danny (22 ago 2026): "Stake esta
-                    # funcionando o no? Es confuso". Habia uno de 109 minutos
-                    # mientras Stake leia cuatro pistas cada segundo.
-                    #
-                    # Se cree solo si es RECIENTE y ademas Stake no esta leyendo:
-                    # leer es prueba directa y le gana a un archivo viejo.
-                    _espera = os.path.join(_DIR, "stake_esperando_login.json")
-                    _pide_login = False
-                    try:
-                        _pide_login = (os.path.exists(_espera)
-                                       and (ahora - os.path.getmtime(_espera)) < 600
-                                       and not _stake_salud()[0])
-                    except Exception:
-                        _pide_login = False
-                    if _pide_login:
-                        # El daemon lo pide EXPLÍCITAMENTE: hay una ventana de Chrome
-                        # abierta esperando que alguien pase Cloudflare o inicie
-                        # sesión. Antes solo lo decía por consola, y corre sin
-                        # consola: no lo leía nadie.
-                        _dm = ("\n⚠ el lector de Stake está ESPERÁNDOTE: hay una ventana de "
-                               "Chrome abierta en Stake pidiendo que inicies sesión o pases "
-                               "la verificación. Búscala en la barra de tareas y hacelo; "
-                               "en cuanto se vean las carreras, se oculta sola y sigue.")
-                    elif _e is None or _e > 300:
-                        _cuanto = "nunca" if _e is None else f"hace {_e/60:.0f} min"
-                        _dm = ("\n✗ el lector automático de Stake está ABIERTO pero no lee nada "
-                               f"(última lectura: {_cuanto}). Suele ser que hay que iniciar "
-                               "sesión en Stake en su ventana, o que Cloudflare lo frenó.")
-                    else:
-                        _dm = f"\n✓ el lector automático de Stake está leyendo (hace {int(_e)}s)"
-            except Exception:
-                pass
-            # EL PUNTO SE PINTA POR SI LEE, NO POR SI RESPIRA.
-            #
-            # Danny (22 ago 2026): "sigue apareciendo Stake en verde a pesar de
-            # que no esta dando nada. La salud no es solo para si la fuente esta
-            # conectada como tal sino si esta recibiendo informacion tambien".
-            #
-            # El punto salia verde con `edad_latido < 60`, y ese latido lo escribe
-            # el daemon A PROPOSITO mientras espera el login —si no lo hiciera, el
-            # vigilante lo mataria justo cuando hay que iniciar sesion—. O sea que
-            # significa "sigo vivo", nunca significo "estoy leyendo".
-            #
-            # Y lo peor: el aviso de "te esta esperando" SI se calculaba, pero se
-            # pegaba abajo en el texto. Punto verde arriba, la mala noticia
-            # escondida cuatro renglones mas abajo. Nadie lee eso.
-            _ok_stk, _det_stk = _stake_salud()
-            _apuntar("Stake", _ok_stk)
-            p.configure(fg=(COLOR_VERDE if _ok_stk else COLOR_ROJO))
-            if _ok_stk:
-                _cab = "✓ leyendo y observando" + _ult_cierre
-            elif not receptor_ok:
-                _cab = ("✗ NO esta leyendo: " + _det_stk
-                        + " · y el receptor local tampoco responde")
-            else:
-                _cab = "✗ NO esta leyendo: " + _det_stk + _ult_cierre
-            t.configure(text="Stake (cierre mas rapido)" + chr(10) + _cab + _dm)
-
-            # Daemon de resultados
-            p, t = filas["resultados"]
-            try:
-                edad = ahora - os.path.getmtime(RESULTADOS_HB_PATH)
-                ok = edad < 180
-                detalle = f"✓ activo (hace {int(edad)}s)" if ok else f"⚠ sin datos hace {int(edad)}s"
-            except Exception:
-                ok, detalle = False, "⚠ nunca reportó (¿daemon corriendo?)"
-            _apuntar("Daemon de resultados", ok)
-            p.configure(fg=(COLOR_VERDE if ok else COLOR_ROJO))
-            t.configure(text=f"Daemon de resultados (pagos_carrera)\n{detalle}")
-            # Servidor central (VPS) — todavía no existe.
-            p, t = filas["vps"]
-            p.configure(fg="#64748B")
-            t.configure(text="Servidor central (VPS)\n○ no configurado todavía — pendiente de montar")
+                lista = []
+            for f in lista:
+                par = filas.get(f["clave"])
+                if not par:
+                    continue
+                p, t = par
+                _apuntar(f["nombre"], f["estado"] == "ok")
+                p.configure(fg=COLOR_ESTADO.get(f["estado"], COLOR_ROJO))
+                _txt = "%s (%s)%s%s %s" % (f["nombre"], f["que_hace"], chr(10),
+                                           MARCA_ESTADO.get(f["estado"], ""),
+                                           f["detalle"])
+                if f.get("extra"):
+                    _txt += chr(10) + MARCA_ESTADO.get(f["estado"], "") + " " + f["extra"]
+                t.configure(text=_txt)
             try: win.after(4000, _actualizar)
             except Exception: pass
         _actualizar()
@@ -27697,7 +28038,7 @@ class SuperAdminApp:
             RoundedButton(caja, text=titulo, bg=color, fg="white", app_bg="#1E293B",
                       padx=16, pady=11, font=self.f_sub, cursor="hand2",
                       command=lambda: (dlg.destroy(), cmd())).pack(fill="x", padx=10, pady=(10, 2))
-            tk.Label(caja, text=sub, bg="#1E293B", fg="#94A3B8", font=("Segoe UI", 8),
+            tk.Label(caja, text=sub, bg="#1E293B", fg="#94A3B8", font=("Segoe UI", 9),
                      wraplength=320, justify="center").pack(padx=10, pady=(0, 9))
 
         _op("🏇 Cliente", ("Un dueño de local que apuesta. Queda colgado de ti, y al crearlo "
@@ -27975,7 +28316,7 @@ class SuperAdminApp:
                  bg="#0F172A", fg="#CBD5E1", font=self.f_norm, justify="left",
                  wraplength=430).pack(anchor="w", padx=24, pady=(6, 0))
         tk.Label(dlg, text="Se cambia en cada local: Info → Editar local.",
-                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 8)
+                 bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9)
                  ).pack(anchor="w", padx=24, pady=(2, 6))
         vs = {}
         for i, (lbl, key) in enumerate(campos):
@@ -29131,7 +29472,7 @@ def _pantalla_login(root: tk.Tk):
 
     def _campo(parent, etiqueta, show=None):
         tk.Label(parent, text=etiqueta.upper(),
-                 font=("Segoe UI", 8, "bold"),
+                 font=("Segoe UI", 9, "bold"),
                  bg=C_PANEL, fg=C_SEC, anchor="w").pack(fill="x", pady=(0, 3))
         # Caja de input REDONDEADA: RoundedFrame (altura fija) con Entry plano adentro.
         box = RoundedFrame(parent, radius=10, bg=C_INPUT, bordecolor=C_BORDE,
@@ -29330,6 +29671,8 @@ def _pantalla_login(root: tk.Tk):
         RoundedButton(d, text="👤  Soy CAJERO — avisarle a mi dueño", bg=C_PANEL, fg="#94A3B8",
                   app_bg=C_BG, font=("Segoe UI", 9), pady=8, cursor="hand2",
                   command=lambda: (d.destroy(), _olvido_cajero())).pack(fill="x", padx=24)
+        # No se deja estirar, y es la ventana a la que llega quien ya está en apuros.
+        ajustar_a_contenido(d, 460, 400)
 
     lbl_forgot = tk.Label(inner, text="¿Olvidaste tu contraseña?", bg=C_PANEL,
                           fg=C_SEC, font=("Segoe UI", 9, "underline"), cursor="hand2")
@@ -29355,6 +29698,13 @@ def _pantalla_login(root: tk.Tk):
         # 1) Super-admin del sistema (tú). La contraseña puede haberse cambiado desde
         #    Configuración (se guarda en el flags oculto); si no, es la de fábrica.
         if u == SUPER_ADMIN["usuario"]:
+            # VACIO NO ES "INCORRECTA". Mismo criterio que ya se aplicó en la
+            # ventana de confirmar del Admin: decirle "clave incorrecta" a quien
+            # no llegó a escribir nada lo manda a dudar de su clave, que es donde
+            # se pierde el rato. Aquí faltaba.
+            if not p:
+                _err("No escribiste ninguna clave")
+                return
             if _verificar_password_superadmin(p):
                 resultado["usuario"] = {**SUPER_ADMIN, "login": u, "nombre": "Super Administrador"}
                 win.destroy()
@@ -29446,7 +29796,7 @@ def _pantalla_login(root: tk.Tk):
     pie = tk.Frame(win, bg=C_BG)
     pie.pack(fill="x", pady=(0, 16))
     tk.Label(pie, text="© 2026 StableTrack Pro  ·  Todos los derechos reservados",
-             font=("Segoe UI", 8),
+             font=("Segoe UI", 9),
              bg=C_BG, fg="#475569").pack()
 
     # ── Bindings ──────────────────────────────────────────────────────────────
@@ -29459,6 +29809,10 @@ def _pantalla_login(root: tk.Tk):
     entry_pass.bind("<Return>", _login)
 
     entry_user.focus_set()
+    # ES LA PRIMERA PANTALLA QUE VE TODO EL MUNDO, y tampoco se deja estirar: si el
+    # botón de ENTRAR queda por debajo del borde, no se puede ni entrar al programa.
+    # Los 440x500 de siempre quedan como mínimo, así que no encoge.
+    ajustar_a_contenido(win, W, H)
     root.wait_window(win)
     return resultado["usuario"]
 
@@ -29513,6 +29867,9 @@ def _pantalla_activacion(root: tk.Tk):
               font=("Segoe UI", 10), pady=6, cursor="hand2",
               command=dlg.destroy).pack(fill="x", padx=30, pady=(0, 14))
     ent.bind("<Return>", _activar)
+    # No se deja estirar: si el botón de activar queda fuera, el equipo no se
+    # puede activar y no hay forma de arreglarlo desde la ventana.
+    ajustar_a_contenido(dlg, 430, 310)
     dlg.wait_window(dlg)
     return resultado["usuario"]
 
@@ -29547,6 +29904,10 @@ def _instancia_unica_app() -> bool:
 
 if __name__ == "__main__":
     root = tk.Tk()
+    # ANTES de construir nada: el factor de escala afecta a cada fuente que se cree
+    # después, así que aplicarlo más tarde dejaría media interfaz con el tamaño
+    # viejo. Ver aplicar_escala_pantalla().
+    aplicar_escala_pantalla(root)
     root.withdraw()             # ocultar ventana principal durante el login
 
     if not _instancia_unica_app():

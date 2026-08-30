@@ -2821,21 +2821,28 @@ async function vistaSACuenta() {
 async function vistaSASalud() {
   setTitulo("Salud de conexión");
   const s = await api(rutaRol("salud"));
-  const fila = (nombre, ok, detalle) => `
+  // LAS MISMAS PALABRAS QUE EL ESCRITORIO Y QUE TELEGRAM.
+  //
+  // Antes esta pantalla escribía sus propios nombres y su propio "● CONECTADO /
+  // ⚠ SIN RESPUESTA", y la ventana del escritorio decía "✓ conectado" para lo
+  // mismo. Danny (29 ago 2026): "el lenguaje no es el mismo... eso es un error
+  // grave". Ahora el servidor manda ya resuelto el estado, la frase y la
+  // etiqueta; acá solo se pintan.
+  const CLASE = { ok: "chip-verde", aviso: "chip-ambar",
+                  caido: "chip-rojo", na: "chip-gris" };
+  const MARCA = { ok: "●", aviso: "⚠", caido: "⚠", na: "○" };
+  const fila = (f) => `
     <div class="fila">
       <div class="fila-izq">
-        <div class="fila-nombre">${nombre}</div>
-        <div class="fila-detalle">${detalle}</div>
+        <div class="fila-nombre">${esc(f.nombre)}</div>
+        <div class="fila-detalle">${esc(f.que_hace)}</div>
+        <div class="fila-detalle">${esc(f.detalle)}</div>
+        ${f.extra ? `<div class="fila-detalle">${esc(f.extra)}</div>` : ""}
       </div>
-      <span class="chip ${ok ? 'chip-verde' : 'chip-rojo'}">${ok ? '● CONECTADO' : '⚠ SIN RESPUESTA'}</span>
+      <span class="chip ${CLASE[f.estado] || "chip-rojo"}">${MARCA[f.estado] || "⚠"} ${esc(f.etiqueta || "")}</span>
     </div>`;
   document.getElementById("contenido").innerHTML =
-    fila("TVG", s.tvg.ok, "Odds, resultados, tarjeta del día") +
-    fila("TwinSpires", s.twinspires.ok, s.twinspires.hace_seg != null ? `hace ${Math.round(s.twinspires.hace_seg)}s` : "nunca reportó") +
-    fila("Daemon de resultados", s.resultados.ok, s.resultados.hace_seg != null ? `hace ${Math.round(s.resultados.hace_seg)}s` : "nunca reportó") +
-    // Dice si LEE, no si respira. El motivo viene del servidor (core._stake_salud):
-    // decir "latido hace 1s" en rojo no le aclaraba nada a nadie.
-    fila("Stake", s.stake.ok, s.stake.motivo || (s.stake.ok ? "leyendo" : "sin leer")) +
+    (s.fuentes || []).map(fila).join("") +
     tarjetaMananaHtml(s) + tarjetaLentasHtml(s);
 }
 

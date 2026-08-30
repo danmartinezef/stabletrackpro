@@ -1992,7 +1992,18 @@ def _salud_sistema():
         _lentas = core.pistas_sin_cierre_rapido()
     except Exception:
         _publicada, _lentas = False, []
+    # LAS MISMAS PALABRAS QUE EL ESCRITORIO Y QUE TELEGRAM.
+    #
+    # Los campos sueltos de abajo (tvg, twinspires, ...) se dejan porque hay
+    # pantallas que ya los leen, pero la lista de fuentes es la que se pinta: sale
+    # de core.estado_fuentes(), el único sitio que decide el veredicto y escribe
+    # las frases. Antes el JavaScript se inventaba las suyas y no coincidían.
+    try:
+        _fuentes = core.estado_fuentes()
+    except Exception:
+        _fuentes = []
     return {
+        "fuentes": _fuentes,
         "tvg": {"ok": tvg_ok},
         "twinspires": {"ok": ts_ok, "hace_seg": ts_edad},
         "resultados": {"ok": res_ok, "hace_seg": res_edad},
