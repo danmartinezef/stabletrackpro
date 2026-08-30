@@ -1090,7 +1090,22 @@ async function vistaCarreras() {
     }
     lista.innerHTML = hips.map(h => `
       <div class="hip-card">
-        <div class="hip-card-head"><div class="hip-card-nombre">${h.nombre}</div></div>
+        <div class="hip-card-head">
+          <div class="hip-card-nombre">${h.nombre}</div>
+          <!-- TODA LA PISTA DE UNA VEZ. En el escritorio existian desde hace
+               tiempo; aqui habia que ir carrera por carrera, y es justo fuera del
+               local donde hace falta: si se cae una fuente o el hipodromo suspende
+               la jornada, nadie quiere pulsar quince veces desde el celular — y
+               cada pulsacion de mas es una carrera que sigue aceptando apuestas. -->
+          <div class="carrera-fila-botones">
+            <button class="btn-mini ambar" data-todas="suspender"
+                    data-hip="${h.codigo}" data-nombre="${h.nombre}"
+                    data-n="${h.carreras.length}">Suspender todas</button>
+            <button class="btn-mini rojo" data-todas="cerrar"
+                    data-hip="${h.codigo}" data-nombre="${h.nombre}"
+                    data-n="${h.carreras.length}">Cerrar todas</button>
+          </div>
+        </div>
         ${h.carreras.map(c => `
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
             <div class="carrera-fila-info">Carrera ${c.numero}${
@@ -1108,6 +1123,9 @@ async function vistaCarreras() {
     `).join("");
     lista.querySelectorAll("button[data-accion]").forEach(btn => {
       btn.addEventListener("click", () => accionarCarrera(btn.dataset, localSel, cargar));
+    });
+    lista.querySelectorAll("button[data-todas]").forEach(btn => {
+      btn.addEventListener("click", () => accionarHipodromo(btn.dataset, localSel, cargar));
     });
   }
 
@@ -1141,6 +1159,39 @@ async function accionarCarrera(ds, localSel, alTerminar) {
         db_id: Number(ds.dbid), track_codigo: ds.hip, numero: Number(ds.num),
         hipodromo_nombre: ds.nombre, local_id: localSel ? Number(localSel) : null,
         password: r.clave,
+      }),
+    });
+    alert(resp.mensaje || "Listo.");
+    alTerminar();
+  } catch (err) {
+    mostrarError(err.message);
+  }
+}
+
+async function accionarHipodromo(ds, localSel, alTerminar) {
+  // Toda la pista de una vez. Pide la clave IGUAL que la de una sola carrera \u2014
+  // aqui con mas razon: suspender una pista entera devuelve el dinero de todos
+  // sus tickets, y eso no se deshace.
+  const esCierre = ds.todas === "cerrar";
+  const donde = localSel ? "el local seleccionado" : "TODOS los locales";
+  const r = await mostrarModal({
+    titulo: esCierre ? "Cerrar TODA la pista" : "Suspender TODA la pista",
+    texto: esCierre
+      ? `\u00bfCerrar las ${ds.n} carreras abiertas de ${ds.nombre}?\nDejar\u00e1n de aceptar apuestas en ${donde}.`
+      : `\u00bfMarcar SUSPENDIDAS las ${ds.n} carreras abiertas de ${ds.nombre}?\nSe DEVUELVE el dinero (reembolso) de sus tickets en ${donde}.\n\nEsto no se puede deshacer.`,
+    pedirClave: true,
+    textoOk: esCierre ? "Cerrar todas" : "Suspender todas",
+    claseOk: esCierre ? "btn-rojo" : "btn-ambar",
+    etiquetaClave: "Tu contrase\u00f1a de due\u00f1o",
+  });
+  if (!r.ok) return;
+  try {
+    const resp = await api(esCierre ? "/api/dueno/cerrar_hipodromo"
+                                    : "/api/dueno/suspender_hipodromo", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        track_codigo: ds.hip, hipodromo_nombre: ds.nombre,
+        local_id: localSel ? Number(localSel) : null, password: r.clave,
       }),
     });
     alert(resp.mensaje || "Listo.");

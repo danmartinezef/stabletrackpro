@@ -1145,6 +1145,88 @@ def dueno_suspender_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno
     return {"ok": True, "mensaje": f"Carrera #{datos.numero} suspendida (reembolso) en {donde}."}
 
 
+class HipodromoAccionIn(BaseModel):
+    track_codigo: str
+    hipodromo_nombre: str = ""
+    local_id: Optional[int] = None
+    password: str
+
+
+def _carreras_abiertas_de(track_codigo: str):
+    """Las carreras ABIERTAS de una pista. El mismo criterio que el escritorio.
+
+    Se filtra por estado_carrera(c) == "open", igual que _suspender_hipodromo en
+    StableTrackPro.py: una carrera que ya arranco o que tiene resultados no se
+    puede cerrar ni suspender otra vez.
+    """
+    for h in (core.HIPODROMOS or []):
+        if str(h.get("codigo", "")) == str(track_codigo):
+            return h, [c for c in h.get("carreras", [])
+                       if core.estado_carrera(c) == "open"]
+    return None, []
+
+
+# CERRAR TODAS / SUSPENDER TODAS DE UN HIPODROMO, DESDE EL TELEFONO.
+#
+# En el escritorio existen desde hace tiempo; en el telefono habia que ir carrera
+# por carrera. Estaba anotado como pendiente en el LEEME desde la mudanza: "Faltan
+# los botones de Cerrar todas y Suspender todas por hipodromo en la version del
+# TELEFONO. En el escritorio ya estan."
+#
+# Y es justo lo que hace falta fuera del local: si hay que cerrar una pista entera
+# —se cayo la fuente, o el hipodromo suspendio la jornada— nadie quiere pulsar
+# quince veces desde el celular, y cada pulsacion de mas es una carrera que sigue
+# aceptando apuestas.
+#
+# Reusa las MISMAS funciones del nucleo que el boton de una sola carrera, en un
+# bucle. Nada de logica nueva para el dinero.
+@app.post("/api/dueno/cerrar_hipodromo")
+def dueno_cerrar_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    h, abiertas = _carreras_abiertas_de(datos.track_codigo)
+    if not abiertas:
+        return {"ok": True, "n": 0, "mensaje": "No hay carreras abiertas en esa pista."}
+    _nom = datos.hipodromo_nombre or (h or {}).get("nombre", datos.track_codigo)
+    n = 0
+    for c in abiertas:
+        try:
+            core._cerrar_carrera_manual_local(c, datos.local_id)
+            n += 1
+        except Exception:
+            continue
+    donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
+    _log_accion_dueno(cid, "CIERRE HIPODROMO COMPLETO (móvil)",
+                       {"codigo": f"{_nom} · {n} carreras [{donde}]", "id": 0}, 0)
+    return {"ok": True, "n": n,
+            "mensaje": f"{n} carrera(s) de {_nom} cerradas en {donde}."}
+
+
+@app.post("/api/dueno/suspender_hipodromo")
+def dueno_suspender_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_dueno)):
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    h, abiertas = _carreras_abiertas_de(datos.track_codigo)
+    if not abiertas:
+        return {"ok": True, "n": 0, "mensaje": "No hay carreras abiertas en esa pista."}
+    _nom = datos.hipodromo_nombre or (h or {}).get("nombre", datos.track_codigo)
+    n = 0
+    for c in abiertas:
+        try:
+            core._suspender_carrera_manual_local(c, _nom, datos.local_id,
+                                                 datos.track_codigo)
+            n += 1
+        except Exception:
+            continue
+    donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
+    _log_accion_dueno(cid, "SUSPENSION HIPODROMO COMPLETO (móvil)",
+                       {"codigo": f"{_nom} · {n} carreras [{donde}]", "id": 0}, 0)
+    return {"ok": True, "n": n,
+            "mensaje": f"{n} carrera(s) de {_nom} suspendidas (reembolso) en {donde}."}
+
+
 @app.get("/api/dueno/cierres")
 def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
                    desde: Optional[str] = None, hasta: Optional[str] = None,
