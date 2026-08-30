@@ -1263,6 +1263,35 @@ def _verificar_password_superadmin(password: str) -> bool:
     guardado (hash) y migra automáticamente una clave vieja sin hashear."""
     guardado = _leer_flags().get("password")
     if guardado is None:
+        # SORTEAR UNA CLAVE NUEVA NO PUEDE SER SILENCIOSO.
+        #
+        # Esto existe para el primer arranque de una instalacion nueva. Pero
+        # dispara con CUALQUIER motivo por el que no se pueda leer el archivo — y
+        # entonces se cambia la clave del superadmin a sus espaldas, sin decir
+        # nada. Quien lo sufre ve "contraseña incorrecta" con su clave de siempre y
+        # no tiene forma de saber por que.
+        #
+        # Paso de verdad el 29-30 ago 2026: al abrir el programa con el python de
+        # la Microsoft Store (el alias WindowsApps), Windows le da al proceso una
+        # carpeta de datos VIRTUALIZADA. La ruta que se imprime es la misma pero el
+        # archivo es otro —169 bytes el real, 140 el del contenedor— asi que no
+        # encontro la clave, sorteo otra, y "1234" dejo de entrar. Danny: "eso es
+        # algo que NO PUEDE FALLARLE JAMAS A UN CLIENTE".
+        #
+        # Ahora queda anotado con la ruta exacta, para que se vea de inmediato si
+        # se esta mirando la carpeta equivocada.
+        try:
+            _log_error(
+                "CLAVE DEL SUPERADMIN SORTEADA DE NUEVO. No se encontro clave "
+                "guardada en %r (existe el archivo: %s). Si esto no es una "
+                "instalacion nueva, el programa esta leyendo la carpeta de datos "
+                "EQUIVOCADA — pasa al abrirlo con el python de la Microsoft Store, "
+                "que virtualiza AppData. Abrilo con ABRIR StableTrack.bat. La clave "
+                "nueva quedo en %r"
+                % (_SUPERADMIN_FLAGS, os.path.isfile(_SUPERADMIN_FLAGS),
+                   RUTA_CLAVE_INICIAL))
+        except Exception:
+            pass
         _clave_inicial_superadmin()
         return False
     if _verificar_password(password, guardado):
@@ -21185,11 +21214,34 @@ class DueñoApp:
         # vista por más que crezca el contenido de arriba.
         _wrap_cfg, _cv_cfg, cols = _crear_area_chat(self._cont, T["app"], al_final=False)
         _wrap_cfg.pack(fill="both", expand=True)
-        cols.grid_columnconfigure(0, weight=1)
-        cols.grid_columnconfigure(1, weight=1)
+        # TRES COLUMNAS, PARA QUE QUEPA SIN SCROLLEAR.
+        #
+        # Estaban en dos y las seis tarjetas iban 5 en la izquierda y 1 en la
+        # derecha: la izquierda sumaba 1229 px de contenido para 685 visibles, asi
+        # que la de "Suspension automatica por pocos caballos" quedaba partida por
+        # el borde de abajo. Danny lo reporto dos veces (29 ago 2026) y la primera
+        # vez respondi explicando por que no cabia, en vez de hacer que quepa.
+        #
+        # Repartidas por ALTO y no por orden de aparicion, la columna mas alta baja
+        # a ~658 px y entra completa: Alertas (583) va sola, Cierre de caja (442)
+        # con la de suspension, y las tres chicas juntas.
+        #
+        # En una pantalla estrecha, tres columnas apretarian los campos; ahi se
+        # vuelve a dos y se scrollea, que es el mal menor.
+        _ancho_disp = max(600, self.root.winfo_width() - 300)
+        _n_cols = 3 if _ancho_disp >= 1100 else 2
+        for _c in range(_n_cols):
+            cols.grid_columnconfigure(_c, weight=1, uniform="cfg")
         cols.grid_rowconfigure(0, weight=1)
-        colL = tk.Frame(cols, bg=T["app"]); colL.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-        colR = tk.Frame(cols, bg=T["app"]); colR.grid(row=0, column=1, sticky="nsew")
+        _cols_cfg = []
+        for _c in range(_n_cols):
+            _fc = tk.Frame(cols, bg=T["app"])
+            _fc.grid(row=0, column=_c, sticky="nsew",
+                     padx=(0, 8) if _c < _n_cols - 1 else 0)
+            _cols_cfg.append(_fc)
+        colL = _cols_cfg[0]
+        colM = _cols_cfg[1] if _n_cols == 3 else _cols_cfg[0]
+        colR = _cols_cfg[-1]
 
         # ── Incentivo al jugador, DE ESTE LOCAL ───────────────────────────────
         # Danny, 20 ago 2026: "EL MALDITO INCENTIVO TAMBIEN ES POR LOCAL, TODO ES
@@ -21285,7 +21337,9 @@ class DueñoApp:
         # revisa en cada tick), se suspende sola para TODOS los locales y se
         # reembolsan sus tickets — mismo mecanismo que "Suspender" manual.
         _minc = loc_get(self.cliente_id, self.local_seleccionado, "min_caballos_suspender", 0) or 0
-        cm = self._card(colL, "🐎 Suspensión automática por pocos caballos", fill="x")
+        # A la columna del medio: es la que hace que la izquierda deje de sumar
+        # 1229 px y que esta tarjeta se vea entera sin bajar con la rueda.
+        cm = self._card(colM, "🐎 Suspensión automática por pocos caballos", fill="x")
         self._min_caballos = tk.StringVar(value=(str(int(_minc)) if _minc else ""))
         r = tk.Frame(cm, bg=T["panel"]); r.pack(fill="x", pady=4)
         tk.Label(r, text="Suspender si quedan (o menos)", bg=T["panel"], fg=T["texto_sec"],
@@ -21309,7 +21363,9 @@ class DueñoApp:
         # widgets que ya no existian: guardar la configuracion FALLABA SIEMPRE con
         # un mensaje que no tenia nada que ver. Ahora vuelve, y el guardado de
         # abajo la lee de verdad.
-        cc = self._card(colL, "\U0001F4B0 Cierre de caja", fill="x")
+        # Tambien al medio: mide 442 px, la segunda mas alta. Junto a Alertas (583)
+        # en la misma columna era lo que desbordaba.
+        cc = self._card(colM, "\U0001F4B0 Cierre de caja", fill="x")
 
         _tol = tolerancia_cuadre(self.cliente_id)
         self._tol_cuadre = tk.StringVar(value=(formato_monto(_tol).replace("$", "")
