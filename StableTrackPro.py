@@ -712,10 +712,53 @@ def aplicar_escala_pantalla(root) -> float:
         # Manda el menor de los dos, y nunca por debajo de 1: el diseno original
         # es el piso, no el techo.
         factor = max(1.00, min(por_ppi, cabe, 1.45))
+
+        # 3) EL ZOOM QUE HAYA PUESTO EL USUARIO.
+        #
+        # Todo lo de arriba es un calculo, y un calculo no sabe a que distancia se
+        # sienta cada cajero ni como ve. Danny (30 ago 2026): "al programa se le
+        # puede aplicar zoom o algo para ajustarlo de la manera que mejor creas".
+        # Esta es esa perilla: multiplica lo calculado.
+        #
+        # 100 = lo automatico. Se guarda en config.json, que es POR EQUIPO — y eso
+        # es lo correcto: depende del monitor y de quien mira, no del negocio.
+        try:
+            _z = int(_cargar_config().get("zoom_ui", 100) or 100)
+        except Exception:
+            _z = 100
+        _z = max(70, min(200, _z))      # ni ilegible ni absurdo
+        factor = factor * (_z / 100.0)
+
         root.tk.call("tk", "scaling", base * factor)
         return factor
     except Exception:
         return 1.0
+
+
+def zoom_ui_actual() -> int:
+    """El zoom elegido por el usuario, en porcentaje. 100 = automatico."""
+    try:
+        return max(70, min(200, int(_cargar_config().get("zoom_ui", 100) or 100)))
+    except Exception:
+        return 100
+
+
+def cambiar_zoom_ui(delta: int) -> int:
+    """Sube o baja el zoom en pasos y lo guarda. Devuelve el valor nuevo.
+
+    NO se aplica en caliente, a proposito: Tk convierte los puntos a pixeles cuando
+    se CREA cada fuente, asi que cambiar la escala con la pantalla ya dibujada
+    dejaria media interfaz con el tamano viejo y media con el nuevo. Se guarda y
+    entra al reabrir el programa — que es honesto y no deja nada a medias.
+    """
+    try:
+        nuevo = max(70, min(200, zoom_ui_actual() + delta))
+        cfg = _cargar_config()
+        cfg["zoom_ui"] = nuevo
+        _guardar_config(cfg)
+        return nuevo
+    except Exception:
+        return zoom_ui_actual()
 
 
 def ajustar_a_contenido(win, ancho_min=0, alto_min=0, margen=16):
@@ -30257,4 +30300,31 @@ if __name__ == "__main__":
         pass
     _iniciar_receptor_stake()          # recibe los "Closed" de Stake (POST del userscript)
     app = _lanzar_por_rol(root, usuario)
+
+    # ZOOM DE LA PANTALLA: Ctrl + para agrandar, Ctrl - para achicar, Ctrl 0 para
+    # volver a lo automatico. Va en el programa entero, no por perfil, porque
+    # depende del monitor y de quien lo mira.
+    def _zoom(delta):
+        from tkinter import messagebox as _mb
+        nuevo = cambiar_zoom_ui(delta) if delta else _reset_zoom()
+        _mb.showinfo(
+            "Tamaño de la pantalla",
+            "Zoom: %d%%   (100%% = automático, según el monitor)\n\n"
+            "Cierra y vuelve a abrir el programa para verlo.\n"
+            "El tamaño de la letra se fija al dibujar cada pantalla, así que "
+            "cambiarlo en caliente dejaría la mitad con el tamaño viejo."
+            % nuevo, parent=root)
+
+    def _reset_zoom():
+        return cambiar_zoom_ui(100 - zoom_ui_actual())
+
+    for _sec in ("<Control-plus>", "<Control-equal>", "<Control-KP_Add>"):
+        try: root.bind_all(_sec, lambda e: _zoom(10))
+        except Exception: pass
+    for _sec in ("<Control-minus>", "<Control-KP_Subtract>"):
+        try: root.bind_all(_sec, lambda e: _zoom(-10))
+        except Exception: pass
+    try: root.bind_all("<Control-Key-0>", lambda e: _zoom(0))
+    except Exception: pass
+
     root.mainloop()
