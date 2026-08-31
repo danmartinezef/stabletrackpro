@@ -9889,16 +9889,24 @@ def _iniciar_daemon_resultados(forzar_reinicio: bool = False):
         if fresco or arrancando:
             return   # hay uno produciendo (o recien lanzado): NO se lanza otro
 
-        # Sin latido fresco: puede haber un proceso trabado. Se busca para matarlo
-        # antes de relanzar, y asi no queda uno zombi ocupando memoria.
+        # SIN LATIDO FRESCO SE MATA SIEMPRE ANTES DE RELANZAR. Sin preguntar.
+        #
+        # Antes esto dependia de que _listar_procesos_cmdline() confirmara que
+        # habia algo vivo. Si esa consulta fallaba —levanta PowerShell, se cachea,
+        # puede tardar— no se mataba nada y se lanzaba uno MAS encima del anterior.
+        #
+        # Con las fuentes caidas eso se vuelve una fuga: el daemon no puede
+        # producir, nunca hay latido fresco, y cada 2 minutos (la gracia) se suma
+        # otro proceso que tampoco puede producir. Medido el 30 ago 2026 con el VPN
+        # apagado: 83 bucles y 102 procesos de daemon_resultados, 369 MB tirados.
+        #
+        # Matar antes de lanzar no puede sobrar: si no habia nada, no mata nada; y
+        # si habia, era justo lo que estorbaba. El tope pasa a ser UNO, siempre.
         try:
-            procs = _listar_procesos_cmdline()
-            vivo = ("run_daemon.bat" in procs or "daemon_resultados.py" in procs)
-        except Exception:
-            vivo = False
-        if vivo:
             _matar_daemon_resultados()
-            _t.sleep(1.5)   # colgado → reiniciar limpio
+            _t.sleep(1.5)
+        except Exception:
+            pass
 
     try:
         subprocess.Popen(

@@ -157,9 +157,19 @@ def main():
     filas.append(probar_archivo("Stake",
                                 os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                              "stake_pistas.json")))
-    filas.append(probar_archivo("FanDuel",
-                                os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                             "fanduel_off.json")))
+    # FANDUEL NO SE MIRA: NO ES UNA FUENTE NUESTRA.
+    #
+    # Se quito del programa el 20 ago 2026 —"FanDuel NO ES UNA FUENTE", esta
+    # anotado en StableTrackPro.py— porque da lo mismo que TVG y no aporta nada.
+    # Danny lo confirmo el 30 ago 2026: "FanDuel es el mismo TVG, no nos anade
+    # nada y por eso no vamos a usarlo".
+    #
+    # Pero esta auditoria siguio sondeandolo, y como su daemon no lo lanza nadie,
+    # salia "NO LLEGO" en cada revision. Es un rojo por algo que decidimos no usar,
+    # y un rojo falso hace desconfiar de los rojos de verdad — el mismo motivo por
+    # el que se arreglo el semaforo de TVG.
+    #
+    # El daemon_fanduel.py se deja donde esta por si algun dia cambia la decision.
 
     print("%-22s %-10s %6s %6s %8s" % ("FUENTE", "ESTADO", "HIPOD", "CARR", "TIEMPO"))
     print("-" * 78)
