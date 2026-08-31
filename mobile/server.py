@@ -2276,10 +2276,10 @@ def admin_editar_local(lid: int, datos: LocalEditarSAIn, u: dict = Depends(solo_
     return {"ok": True}
 
 
-@app.get("/api/admin/clientes/{cid}/locales")
-def admin_cliente_locales(cid: int, u: dict = Depends(solo_admin)):
-    _cliente_en_cartera_admin(u["admin_id"], cid)
-    return core.listar_locales(cid)
+# (Esta ruta estaba escrita DOS VECES, identica: misma comprobacion y mismo
+#  retorno. La otra —la que lleva su explicacion— se queda; esta se quita. No
+#  cambiaba nada porque hacian lo mismo, pero dos definiciones de la misma ruta son
+#  una trampa: el dia que alguien corrija una, la otra sigue ahi y no se entera.)
 
 
 class ClienteCrearIn(BaseModel):

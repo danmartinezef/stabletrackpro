@@ -1574,7 +1574,15 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.0.0"
 
-ESQUEMA_VERSION = 6   # 6: el pais sale del nombre de la pista y queda como dato
+ESQUEMA_VERSION = 7   # 7: indices de tickets(pin,caja) y carreras(fecha)
+# 6: el pais sale del nombre de la pista y queda como dato
+#
+# SUBIR ESTE NUMERO ES LO QUE HACE QUE UNA MIGRACION LLEGUE A LAS INSTALACIONES QUE
+# YA EXISTEN. init_db() compara la version guardada y, si coincide, se sale sin
+# tocar el disco (a proposito: evitaba los "database is locked"). Asi que agregar
+# una tabla o un indice sin subir la version NO hace nada en ningun equipo que ya
+# venia funcionando — solo en uno nuevo. Se descubrio el 30 ago 2026 justo asi:
+# los dos indices se agregaron, init_db se ejecuto, y no aparecio ninguno.
                       #    interno (5: los pagos llevan local_id)
 
 
@@ -1942,6 +1950,26 @@ def init_db():
         conn.execute("DROP TABLE tickets_migracion_codigo_tmp")
         conn.commit()
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_codigo_cliente ON tickets(cliente_id, codigo)")
+
+    # DOS INDICES QUE FALTABAN, Y QUE HOY NO SE NOTAN.
+    #
+    # Auditado el 30 ago 2026 mirando el plan de cada consulta, no a ojo:
+    #
+    #   · buscar un ticket por PIN y caja  -> SCAN (recorria la tabla entera)
+    #   · carreras de una fecha            -> SCAN sobre 14.886 filas
+    #
+    # La primera es la que corre el cajero en CADA cobro y CADA anulacion. Con 272
+    # tickets tarda 0 ms y no molesta a nadie; con cincuenta mil, cada cobro
+    # recorre cincuenta mil filas. Es el tipo de problema que no avisa: no se rompe,
+    # se va poniendo lento con los meses hasta que alguien dice "el programa esta
+    # pesado" y ya nadie recuerda por que.
+    #
+    # Crearlos ahora cuesta milisegundos porque las tablas son chicas. Crearlos
+    # dentro de dos anos costaria una espera con el negocio parado.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_pin_caja "
+                 "ON tickets(pin, caja_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_carreras_fecha "
+                 "ON carreras(fecha)")
 
     # PAGOS: comisiones cobradas a cada cliente (el % que tú/el vendedor cobra).
     conn.execute("""
