@@ -763,6 +763,38 @@ def cambiar_zoom_ui(delta: int) -> int:
         return zoom_ui_actual()
 
 
+def geom(win, ancho, alto, margen=40):
+    """Le da a la ventana ese tamaño, PERO sin pasarse de la pantalla.
+
+    POR QUÉ HACE FALTA. Había 29 ventanas con el tamaño escrito a mano
+    ("1200x750") y ese número se eligió mirando el monitor de quien lo escribió.
+    En una pantalla de 1366x768 —la más chica que se va a usar— una ventana de
+    750 de alto no cabe: quedan 728 útiles después de la barra de tareas, y lo
+    que sobra se corta por abajo, botones incluidos.
+
+    Cuatro de esas cinco ventanas grandes se salvaban de casualidad porque
+    llamaban a state("zoomed") o a _maximizar_ventana() en la línea siguiente.
+    El Historial de Tickets del Cajero no, y se cortaba.
+
+    Acá el tamaño pedido es un DESEO, no una orden: si no cabe, se recorta a lo
+    que hay y la ventana queda centrada. Danny: "nunca puede pasar que algo sea
+    de tamaño fijo".
+    """
+    try:
+        pw = win.winfo_screenwidth()
+        ph = win.winfo_screenheight()
+        a = max(320, min(int(ancho), pw - margen))
+        h = max(240, min(int(alto), ph - margen - 40))   # -40: la barra de tareas
+        x = max(0, (pw - a) // 2)
+        y = max(0, (ph - h - 40) // 2)
+        win.geometry("%dx%d+%d+%d" % (a, h, x, y))
+    except Exception:
+        try:
+            win.geometry("%dx%d" % (int(ancho), int(alto)))
+        except Exception:
+            pass
+
+
 def ajustar_a_contenido(win, ancho_min=0, alto_min=0, margen=16):
     """Deja la ventana del tamaño que su contenido PIDE. Nunca más chica que él.
 
@@ -15548,7 +15580,7 @@ class UIManagerMixin:
         win = tk.Toplevel(self.root)
         win.title("Configuración del Sistema")
         win.configure(bg=T["panel"])
-        win.geometry("400x260")
+        geom(win, 400, 260)
         win.resizable(False, False)
         win.grab_set()
 
@@ -18205,7 +18237,7 @@ class DataManagerMixin:
         vent = tk.Toplevel(self.root)
         vent.title("Historial de Tickets — Reportes y Filtros")
         vent.configure(bg=T["panel"])
-        vent.geometry("960x680")
+        geom(vent, 960, 680)
         vent.minsize(720, 520)
         self._ventana_historial = vent
         _maximizar_ventana(vent)
@@ -19479,7 +19511,7 @@ class DataManagerMixin:
 
         win = tk.Toplevel(self.root)
         win.title("Cierres anteriores")
-        win.configure(bg=T["app"]); win.geometry("760x420")
+        win.configure(bg=T["app"]); geom(win, 760, 420)
         win.transient(self.root)
         tk.Label(win, text="CIERRES ANTERIORES", bg=COLOR_AZUL, fg="white",
                  font=self.f_titulo, pady=8).pack(fill="x")
@@ -19927,7 +19959,7 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
             # encogerla y el contenido se sale por abajo.
             self.root.minsize(min(1280, _pw - 40), min(720, _ph - 20))
         except Exception:
-            self.root.geometry("1560x880")
+            geom(self.root, 1560, 880)
             self.root.minsize(1280, 720)
         self.root.state("zoomed")
         try:
@@ -20183,7 +20215,7 @@ class DueñoApp:
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
         self.root.title("StableTrack Pro — Panel del Dueño")
-        self.root.geometry("1280x840")
+        geom(self.root, 1280, 840)
         self.root.minsize(960, 640)
         self.root.state("zoomed")
         try:
@@ -21161,7 +21193,7 @@ class DueñoApp:
         T = self.T
         cfg_al = alertas_config(self.cliente_id)          # sin local: los del dueno
         win = tk.Toplevel(self.root); win.title("Avisos de mi Telegram")
-        win.configure(bg=T["app"]); win.geometry("520x560"); win.grab_set()
+        win.configure(bg=T["app"]); geom(win, 520, 560); win.grab_set()
         tk.Label(win, text="🔔 Avisos de MI Telegram", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=10).pack(fill="x")
         tk.Label(win, text="Lo que se marque acá llega a tu chat, con todos tus locales "
@@ -21776,7 +21808,7 @@ class DueñoApp:
         ya = chat_local(self.cliente_id, local_id)
 
         win = tk.Toplevel(self.root); win.title("Telegram del local")
-        win.configure(bg=T["app"]); win.geometry("560x420"); win.grab_set()
+        win.configure(bg=T["app"]); geom(win, 560, 420); win.grab_set()
         win.resizable(False, False)
         tk.Label(win, text="📱 Grupo de Telegram · %s" % nombre_loc, bg=COLOR_AZUL,
                  fg="white", font=self.f_subtitulo, pady=10).pack(fill="x")
@@ -21877,7 +21909,7 @@ class DueñoApp:
         link = f"https://t.me/{username}?start={token_pl}" if username else ""
 
         win = tk.Toplevel(self.root); win.title("Conectar Telegram")
-        win.configure(bg=T["app"]); win.geometry("540x320"); win.grab_set(); win.resizable(False, False)
+        win.configure(bg=T["app"]); geom(win, 540, 320); win.grab_set(); win.resizable(False, False)
         tk.Label(win, text="📱 Conectar tu Telegram", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=10).pack(fill="x")
         tk.Label(win, text="1) Abre este enlace en tu teléfono (o busca el bot en Telegram).\n"
@@ -21976,7 +22008,7 @@ class DueñoApp:
     def _ventana_locales(self):
         T = self.T
         win = tk.Toplevel(self.root); win.title("Mis locales")
-        win.configure(bg=T["app"]); win.geometry("840x600"); win.grab_set()
+        win.configure(bg=T["app"]); geom(win, 840, 600); win.grab_set()
         _maximizar_ventana(win)
         tk.Label(win, text="Mis locales", bg=T["app"], fg=T["texto"],
                  font=self.f_subtitulo).pack(anchor="w", padx=22, pady=(16, 2))
@@ -23276,7 +23308,7 @@ class DueñoApp:
         T = self.T
         win = tk.Toplevel(self.root)
         win.title("Notificaciones")
-        win.configure(bg=T["app"]); win.geometry("470x540"); win.grab_set()
+        win.configure(bg=T["app"]); geom(win, 470, 540); win.grab_set()
         tk.Label(win, text="🔔 Notificaciones", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=10).pack(fill="x")
         tk.Label(win, text="Avisos que pueden necesitar tu atención (topes de pool, cajeros, conexión).",
@@ -23529,7 +23561,7 @@ class DueñoApp:
 
         win = Toplevel(self.root)
         win.title(f"Cajero — {nombre}")
-        win.geometry("820x720"); win.configure(bg=T["app"]); win.grab_set()
+        geom(win, 820, 720); win.configure(bg=T["app"]); win.grab_set()
         _maximizar_ventana(win)
         tk.Label(win, text=f"👤 {nombre}   ·   [{login}]   ·   ID {cn:04d}",
                  bg=COLOR_AZUL, fg="white", font=self.f_subtitulo, pady=10).pack(fill="x")
@@ -23955,7 +23987,7 @@ class DueñoApp:
         sel_win = tk.Toplevel(self.root)
         sel_win.title("Seleccionar Caja")
         sel_win.configure(bg=self.T["panel"])
-        sel_win.geometry("380x260")
+        geom(sel_win, 380, 260)
         sel_win.grab_set()
         tk.Label(sel_win, text="  Selecciona la caja para el cierre:", bg=COLOR_AZUL, fg="white", font=self.f_normal_bold, pady=8).pack(fill="x")
         var_sel = tk.StringVar(value=opciones[0] if opciones else "")
@@ -24297,7 +24329,7 @@ class DueñoApp:
         T = self.T
         win = tk.Toplevel(self.root)
         win.title("Cerrar carrera")
-        win.configure(bg=T["app"]); win.geometry("720x680"); win.grab_set()
+        win.configure(bg=T["app"]); geom(win, 720, 680); win.grab_set()
         _maximizar_ventana(win)
 
         head_bar = tk.Frame(win, bg=T["app"]); head_bar.pack(fill="x", padx=22, pady=(16, 2))
@@ -24591,7 +24623,7 @@ class DueñoApp:
 
         win = Toplevel(self.root)
         win.title("Historial de Tickets")
-        win.geometry("1200x750")
+        geom(win, 1200, 750)
         win.configure(bg=self.T["app"])
         win.grab_set()
         _maximizar_ventana(win)
@@ -25065,7 +25097,7 @@ class DueñoApp:
         T = self.T
         win = tk.Toplevel(self.root)
         win.title("Hipódromos permitidos")
-        win.geometry("1100x760"); win.configure(bg=T["app"]); win.grab_set()
+        geom(win, 1100, 760); win.configure(bg=T["app"]); win.grab_set()
         try: win.state("zoomed")
         except Exception: pass
 
@@ -25714,11 +25746,46 @@ class SuperAdminApp:
                 _w_negocio = max(_w_negocio, min(420, _largo_loc + _sufijo + 26))
         except Exception:
             pass
+        # LAS COLUMNAS DE NUMEROS, MEDIDAS POR SU VALOR.
+        #
+        # Tenian ancho clavado (60, 105, 105) elegido a ojo. Danny (31 ago 2026):
+        # "no cabe el numero completo de cantidad apostada, las cosas escritas
+        # NUNCA deben cortarse ni pasar para una linea de abajo".
+        #
+        # ESTO YA SE HABIA ARREGLADO PARA "ESTADO" —esta doce lineas mas arriba,
+        # con su explicacion— y no se hizo para las tres de numeros. Ese es el
+        # error de fondo: se arreglo el caso, no la clase. Un cliente con mas
+        # movimiento tiene cifras mas largas ($14.111.996 son once caracteres) y
+        # el ancho fijo no crece con ellas.
+        #
+        # Se mide la cifra MAS LARGA que de verdad hay, con la fuente con la que
+        # se dibuja (f_mono, que es mas ancha que la de los titulos).
+        _w_num = {"TICKETS": 60, "APOSTADO": 105, "TU COMISIÓN": 105}
+        try:
+            _ticks, _aps, _deus = ["0"], ["$0"], ["$0"]
+            for _c in (listar_clientes() or []):
+                _t = load_tickets(_c["id"]) or []
+                _ticks.append(str(len(_t)))
+                _aps.append(formato_monto(sum(x.get("monto", 0) for x in _t)))
+                _deus.append(formato_monto(calcular_deuda_cliente(_c["id"])))
+                # Las filas de local muestran SUS propias cifras, que son las que
+                # se ven al desplegar un cliente: tambien tienen que caber.
+                for _l in (listar_locales(_c["id"]) or []):
+                    _deus.append(formato_monto(deuda_de_local(_c["id"], _l["id"])))
+            for _k, _vals in (("TICKETS", _ticks), ("APOSTADO", _aps),
+                              ("TU COMISIÓN", _deus)):
+                # +24: los 10 px de padx a cada lado del Label, mas holgura.
+                _w_num[_k] = max(_w_num[_k],
+                                 max(self.f_mono.measure(x) for x in _vals) + 24)
+        except Exception:
+            pass
         self.COLS = [(n, max(w, _ancho_min(n))) for n, w in
                      ([("NEGOCIO", _w_negocio), ("USUARIO", 110)]
                       + ([] if self.es_admin else [("ADMIN", 140)])
-                      + [("TICKETS", 60), ("APOSTADO", 105),
-                         ("TU COMISIÓN", 105), ("ESTADO", _w_estado),
+                      + [("TICKETS", _w_num["TICKETS"]),
+                         ("APOSTADO", _w_num["APOSTADO"]),
+                         ("TU COMISIÓN", _w_num["TU COMISIÓN"]),
+                         ("ESTADO", _w_estado),
                          ("ACCIONES", 300)])]
         # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
         # renumerar a mano todas las celdas (que es como se desalineó antes).
@@ -26055,7 +26122,7 @@ class SuperAdminApp:
         """
         from tkinter import messagebox
         win = tk.Toplevel(self.root); win.title("Mis avisos")
-        win.configure(bg="#0F172A"); win.geometry("620x620"); win.grab_set()
+        win.configure(bg="#0F172A"); geom(win, 620, 620); win.grab_set()
         _maximizar_ventana(win)
         tk.Label(win, text="🔔  Mis avisos de Telegram", bg=COLOR_MORADO, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
@@ -26122,7 +26189,7 @@ class SuperAdminApp:
         ventanas sueltas de «Historial de pagos» y «Pagos de vendedores»."""
         from tkinter import ttk
         win = tk.Toplevel(self.root); win.title("Historial de pagos")
-        win.configure(bg="#0F172A"); win.geometry("940x640"); win.grab_set()
+        win.configure(bg="#0F172A"); geom(win, 940, 640); win.grab_set()
         _maximizar_ventana(win)
         tk.Label(win, text="💰 Historial de pagos", bg=COLOR_MORADO, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
@@ -26667,7 +26734,7 @@ class SuperAdminApp:
         # línea horizontal naranja): solo un pelo para guiar la vista, sin cantar.
         for i in range(len(self.COLS) - 1):
             tk.Frame(f, bg="#233047", width=1).grid(row=0, column=i, sticky="nse")
-        def cel(col, txt, fg="#E5E7EB", fnt=None):
+        def cel(col, txt, fg="#E5E7EB", fnt=None, envolver=True):
             # El texto que no entra BAJA de línea; no se corta.
             #
             # Antes se recortaba a lo ancho y se le pegaba un "…", así que un nombre
@@ -26679,11 +26746,25 @@ class SuperAdminApp:
             #
             # La fila crece hacia abajo lo que haga falta: como todas las celdas
             # están en la misma fila de la grilla, quedan parejas entre sí.
+            # UN NUMERO NO SE ENVUELVE NUNCA (envolver=False).
+            #
+            # wraplength baja de linea lo que no entra, y eso esta bien para un
+            # NOMBRE, que tiene espacios por donde partir. Un monto no tiene
+            # ninguno: "$14.111.996" es una sola palabra, asi que Tk lo partia a
+            # mitad del numero y quedaba "$14.111." arriba y "996" abajo. Danny
+            # (31 ago 2026): "las cosas escritas NUNCA deben cortarse ni pasar
+            # para una linea de abajo porque hay espacio suficiente".
+            #
+            # Y hay espacio: las columnas de numeros ahora se miden por su cifra
+            # mas larga (ver _w_num, arriba), asi que no envolver no puede
+            # desalinear la lista.
             ancho = self.COLS[col][1]
             fuente = fnt or ("Segoe UI", 11)
-            tk.Label(f, text=txt, bg=bg, fg=fg, font=fuente, anchor="w",
-                     justify="left", wraplength=ancho - 22
-                     ).grid(row=0, column=col, sticky="w", padx=10, pady=8)
+            lbl = tk.Label(f, text=txt, bg=bg, fg=fg, font=fuente, anchor="w",
+                           justify="left")
+            if envolver:
+                lbl.configure(wraplength=ancho - 22)
+            lbl.grid(row=0, column=col, sticky="w", padx=10, pady=8)
         # Columna 0: flecha para desplegar los LOCALES + nombre del negocio (clic = ver/ocultar).
         c0 = tk.Frame(f, bg=bg)
         c0.grid(row=0, column=0, sticky="w", padx=10, pady=8)
@@ -26709,8 +26790,8 @@ class SuperAdminApp:
                 ("#FCA5A5" if _aid else "#64748B"))
         # El % ya no está por fila: es FIJO (0,45%) y se muestra una sola vez
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
-        cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono)
-        cel(self.COL["APOSTADO"], formato_monto(apostado), "#FBBF24", self.f_mono)
+        cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono, envolver=False)
+        cel(self.COL["APOSTADO"], formato_monto(apostado), "#FBBF24", self.f_mono, envolver=False)
         # EL TOTAL DEL CLIENTE. Esta columna existía y esta fila la dejaba VACÍA:
         # la cifra solo aparecía si abrías el cliente y mirabas local por local, y
         # sumarlos de cabeza quedaba en manos de quien mirara. Danny (31 ago 2026):
@@ -26718,9 +26799,9 @@ class SuperAdminApp:
         # Es exactamente la suma de lo que muestran sus locales, con los pagos
         # confirmados ya descontados.
         cel(self.COL["TU COMISIÓN"], formato_monto(calcular_deuda_cliente(cid)),
-            "#4ADE80", self.f_mono)
+            "#4ADE80", self.f_mono, envolver=False)
         estado = "HABILITADO" if hab else "INHABILITADO"
-        cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171")
+        cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171", envolver=False)
         # padx=10, el mismo que las demás celdas: con padx=4 los botones arrancaban
         # 6 px antes que su título y la columna se veía corrida.
         acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=10)
@@ -26867,7 +26948,7 @@ class SuperAdminApp:
         separados obligaba a saltar de uno a otro para entender el estado."""
         from tkinter import messagebox
         win = tk.Toplevel(self.root); win.title(f"Código y dispositivos — {nombre}")
-        win.configure(bg="#0F172A"); win.geometry("620x600")
+        win.configure(bg="#0F172A"); geom(win, 620, 600)
         tk.Label(win, text=f"🔑  Código y dispositivos — {nombre}", bg=COLOR_AZUL, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
         cont = tk.Frame(win, bg="#0F172A"); cont.pack(fill="both", expand=True, padx=16, pady=12)
@@ -26976,7 +27057,7 @@ class SuperAdminApp:
         tickets sin local asignado."""
         from tkinter import ttk
         win = tk.Toplevel(self.root); win.title(f"Tickets — {nombre}")
-        win.configure(bg="#0F172A"); win.geometry("1250x760")
+        win.configure(bg="#0F172A"); geom(win, 1250, 760)
         _maximizar_ventana(win)
         tk.Label(win, text=f"🎫  Historial de tickets — {nombre}", bg=COLOR_AZUL, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
@@ -27447,7 +27528,7 @@ class SuperAdminApp:
         # grande; la de la carrera es gris y fina, que solo tiene que separar.
         LINEA_CARRERA, BORDE_HIP = "#3E4C61", "#F97316"
         win = tk.Toplevel(self.root); win.title("Cerrar carrera (respaldo)")
-        win.configure(bg=FONDO); win.geometry("660x700"); win.grab_set()
+        win.configure(bg=FONDO); geom(win, 660, 700); win.grab_set()
         tk.Label(win, text="🏁  CERRAR O SUSPENDER UNA CARRERA", bg="#B45309",
                  fg="white", font=self.f_tit, pady=10).pack(fill="x")
         tk.Label(win, text="Respaldo para cuando la fuente automatica no cerro una carrera, o "
@@ -27713,7 +27794,7 @@ class SuperAdminApp:
         # La ventana era de tamaño FIJO y sin scroll, así que el contenido de
         # abajo —el bot de Telegram, los chats de acciones y avisos, y el botón
         # de guardar— quedaba cortado y no había forma de llegar a él.
-        dlg.geometry("700x720"); dlg.resizable(True, True); dlg.minsize(560, 400)
+        geom(dlg, 700, 720); dlg.resizable(True, True); dlg.minsize(560, 400)
         _maximizar_ventana(dlg)
         tk.Label(dlg, text="⚙  CONFIGURACIÓN DEL SUPERADMIN", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=10).pack(fill="x")
@@ -27933,7 +28014,7 @@ class SuperAdminApp:
         eliminar ticket, lo más nuevo arriba, con Leído/No leído. Clic → acción."""
         from tkinter import messagebox, simpledialog
         win = tk.Toplevel(self.root); win.title("Notificaciones")
-        win.configure(bg="#0F172A"); win.geometry("900x660")
+        win.configure(bg="#0F172A"); geom(win, 900, 660)
         _maximizar_ventana(win)
         tk.Label(win, text="🔔  Notificaciones", bg=COLOR_MORADO, fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
@@ -28124,7 +28205,7 @@ class SuperAdminApp:
         (respaldado en DB; Telegram queda como aviso extra). cid opcional = abre esa
         conversación de una."""
         win = tk.Toplevel(self.root); win.title("Mensajes de soporte")
-        win.configure(bg="#0F172A"); win.geometry("1000x650")
+        win.configure(bg="#0F172A"); geom(win, 1000, 650)
         _maximizar_ventana(win)
         tk.Label(win, text="💬  Mensajes de soporte", bg="#0EA5E9", fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
@@ -28254,7 +28335,7 @@ class SuperAdminApp:
     def _gestionar_vendedores(self):
         from tkinter import messagebox
         win = tk.Toplevel(self.root); win.title("Admins")
-        win.configure(bg="#0F172A"); win.geometry("760x560")
+        win.configure(bg="#0F172A"); geom(win, 760, 560)
         _maximizar_ventana(win)
         tk.Label(win, text="MIS ADMINS",
                  bg=COLOR_AZUL, fg="white", font=self.f_sub, pady=8).pack(fill="x")
@@ -28434,7 +28515,7 @@ class SuperAdminApp:
         antes = condiciones_de_cliente(cid)
         win = tk.Toplevel(self.root); win.title("Transferir cliente")
         win.configure(bg="#0F172A"); win.grab_set(); win.resizable(False, True)
-        win.geometry("460x520")
+        geom(win, 460, 520)
         tk.Label(win, text="TRANSFERIR A…", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=8).pack(fill="x")
         tk.Label(win, text=(f"«{nombre}» lo lleva hoy {antes['encargado']}." + chr(10) +
@@ -28574,7 +28655,7 @@ class SuperAdminApp:
         clientes = (clientes_visibles("admin", vendedor_id) if es_adm
                     else clientes_de_vendedor(vendedor_id))
         win = tk.Toplevel(self.root); win.title("Clientes del miembro")
-        win.configure(bg="#0F172A"); win.geometry("720x560"); _maximizar_ventana(win)
+        win.configure(bg="#0F172A"); geom(win, 720, 560); _maximizar_ventana(win)
         nom = (v.get("nombre") or v.get("usuario") or "—").upper()
         tk.Label(win, text=f"CLIENTES DE {nom}", bg=COLOR_AZUL, fg="white",
                  font=self.f_sub, pady=9).pack(fill="x")
@@ -28632,7 +28713,7 @@ class SuperAdminApp:
         resultados) y del servidor central del VPS (placeholder hasta que exista).
         Se auto-refresca mientras esté abierta."""
         win = tk.Toplevel(self.root); win.title("Salud de conexión")
-        win.configure(bg="#0F172A"); win.geometry("640x600"); win.minsize(560, 480)
+        win.configure(bg="#0F172A"); geom(win, 640, 600); win.minsize(560, 480)
         tk.Label(win, text="📡 Salud de conexión", bg="#0891B2", fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
         cont = tk.Frame(win, bg="#0F172A", padx=18, pady=14); cont.pack(fill="both", expand=True)
@@ -30326,7 +30407,7 @@ def _pantalla_login(root: tk.Tk):
                 parent=win)
 
         d = tk.Toplevel(win); d.title("¿Olvidaste tu contraseña?"); d.configure(bg=C_BG)
-        d.grab_set(); d.resizable(False, False); d.geometry("460x400")
+        d.grab_set(); d.resizable(False, False); geom(d, 460, 400)
         tk.Label(d, text="¿OLVIDASTE TU CONTRASEÑA?", bg=C_AZUL, fg="white",
                  font=("Segoe UI", 12, "bold"), pady=10).pack(fill="x")
         tk.Label(d, text="La forma más rápida: entra con tu CÓDIGO de activación (el\n"
@@ -30504,7 +30585,7 @@ def _pantalla_activacion(root: tk.Tk):
     resultado = {"usuario": None}
     dlg = tk.Toplevel(root); dlg.title("Activar con tu código")
     dlg.configure(bg="#0F172A"); dlg.grab_set(); dlg.resizable(False, False)
-    dlg.geometry("430x310")
+    geom(dlg, 430, 310)
     tk.Label(dlg, text="ACTIVAR ESTE EQUIPO", bg=COLOR_AZUL, fg="white",
              font=("Segoe UI", 13, "bold"), pady=10).pack(fill="x")
     tk.Label(dlg, text="Escribe el código que te dio tu proveedor.\nCon él se activa este equipo y entras a tu cuenta.",
