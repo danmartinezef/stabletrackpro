@@ -4548,9 +4548,13 @@ def contacto_del_cliente(cliente_id, cli=None) -> dict:
         except Exception:
             pass
     else:
-        # Cliente directo: contesta el equipo. Los datos salen de la configuracion
-        # del superadmin, no escritos a fuego en el programa.
-        datos["nombre"] = neg_get(0, "contacto_nombre", None) or "Equipo StableTrack"
+        # Cliente directo: contesta EL EQUIPO, nunca una persona. Danny (30 ago
+        # 2026): "a los clientes directos de superadmin nunca le debe salir el
+        # nombre del superadmin". Por eso el nombre es fijo y NO se configura:
+        # un campo de texto ahi es la puerta para que un dia alguien escriba su
+        # propio nombre sin darse cuenta de lo que significa. Lo que si se pone
+        # —porque cambia— es el telefono y el correo.
+        datos["nombre"] = "Equipo StableTrack"
         datos["telefono"] = neg_get(0, "contacto_telefono", None) or ""
         datos["email"] = neg_get(0, "contacto_email", None) or ""
     return datos
@@ -27638,12 +27642,12 @@ class SuperAdminApp:
             tk.Label(frm3, text="A quién llaman tus clientes directos", bg="#0F172A",
                      fg="#93C5FD", font=self.f_sub, anchor="w"
                      ).grid(row=0, column=0, columnspan=2, sticky="w")
-            tk.Label(frm3, text="Los clientes de un Admin ven los datos de ese Admin, no estos.",
+            tk.Label(frm3, text=("Se presentan como «Equipo StableTrack», nunca con tu nombre.\n"
+                                 "Los clientes de un Admin ven los datos de ese Admin, no estos."),
                      bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9), anchor="w",
                      justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
             vct = {}
-            for i, (lbl, key) in enumerate([("Nombre:", "contacto_nombre"),
-                                            ("Teléfono:", "contacto_telefono"),
+            for i, (lbl, key) in enumerate([("Teléfono:", "contacto_telefono"),
                                             ("Correo:", "contacto_email")], start=2):
                 tk.Label(frm3, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                          anchor="e").grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
@@ -27654,6 +27658,13 @@ class SuperAdminApp:
                          ).grid(row=i, column=1, sticky="w", pady=6, ipady=3)
 
             def _guardar_contacto():
+                # EL TELÉFONO ES OBLIGATORIO. Es lo único que le queda a un cliente
+                # con un problema: guardar esto vacío es dejarlo sin a quién llamar,
+                # que era exactamente el estado en que estaba.
+                if not vct["contacto_telefono"].get().strip():
+                    messagebox.showerror("Contacto",
+                        "Hace falta un teléfono. Es el que ven tus clientes directos "
+                        "en Ayuda cuando tienen un problema.", parent=dlg); return
                 for key, v in vct.items():
                     neg_set(0, key, v.get().strip())
                 messagebox.showinfo("Listo", "Contacto actualizado.", parent=dlg)
@@ -28221,6 +28232,13 @@ class SuperAdminApp:
             upd = {k: var.get().strip() for k, var in vs.items()}
             if not upd.get("usuario"):
                 messagebox.showerror("Editar", "El usuario no puede quedar vacío.", parent=dlg); return
+            # EL TELÉFONO ES OBLIGATORIO. Es el que ven SUS clientes en Ayuda: un
+            # Admin sin teléfono deja a toda su cartera sin a quién llamar, y nada
+            # lo avisaba. Los dos Admins que había estaban así.
+            if not upd.get("telefono"):
+                messagebox.showerror("Editar",
+                    "Hace falta un teléfono. Es el que ven sus clientes en Ayuda "
+                    "cuando tienen un problema.", parent=dlg); return
             # Sin guardado de reparto: ya no existe.
             # La clave NO se cambia aquí: tiene su propia sección abajo.
             actualizar_vendedor(vid, **upd)
@@ -28356,6 +28374,11 @@ class SuperAdminApp:
                 lbl_e.configure(text="El usuario (identificador) es obligatorio"); return
             if usr.upper() == usuario_superadmin():
                 lbl_e.configure(text="Usuario reservado"); return
+            # Sin teléfono no se crea. Es lo que verán SUS clientes en Ayuda, y un
+            # Admin que nace sin él deja a su cartera sin a quién llamar. Pedirlo
+            # acá es la única forma de que no quede vacío para siempre.
+            if not vs["telefono"].get().strip():
+                lbl_e.configure(text="El teléfono es obligatorio: es el que ven sus clientes"); return
             if len(v_pw.get()) < 4:
                 lbl_e.configure(text="La clave debe tener al menos 4 caracteres"); return
             vid = crear_vendedor(usr, v_pw.get(), vs["nombre"].get().strip(),
