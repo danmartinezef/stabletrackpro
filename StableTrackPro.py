@@ -8659,6 +8659,14 @@ def formato_monto(valor):
 
 formato_mono = formato_monto   # alias usado en reportes de vendedor
 
+def _widget_vivo(w):
+    """True si el widget todavia existe. Un Entry destruido revienta al consultarlo."""
+    try:
+        return bool(w.winfo_exists())
+    except Exception:
+        return False
+
+
 def _wire_miles_vivo(var, entry):
     """Da formato de miles en vivo (ej. 50.000) a un StringVar numérico mientras se escribe."""
     def _on_change(*_a):
@@ -14146,6 +14154,7 @@ class UIManagerMixin:
             bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
             relief="flat", justify="right", highlightthickness=0)
         self.entry_monto.pack(side="left", fill="x", expand=True, padx=(2, 10), ipady=6)
+        self._registrar_entry_monto(self.entry_monto)
         self.entry_monto.bind("<Return>", lambda e: self._emitir_directo())
 
         fila_btns = tk.Frame(content, bg=T["panel"])
@@ -15171,6 +15180,7 @@ class UIManagerMixin:
                        bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
                        highlightbackground=T["borde"], highlightthickness=1)
         ent.pack(side="left", ipady=3, padx=(0, 8))
+        self._registrar_entry_monto(ent)
         # Enter emite el ticket, igual que en "Monto de la apuesta" del panel
         # derecho. Este campo cumple la misma función para las horizontales, así que
         # tiene que responder igual: antes había que soltar el teclado y buscar el
@@ -15432,6 +15442,18 @@ class UIManagerMixin:
                              bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
                              highlightbackground=T["borde"], highlightthickness=1)
         _ent_comb.pack(side="left", ipady=3, padx=(0, 8))
+        self._registrar_entry_monto(_ent_comb)
+        # EN COMBINADAS, ESCRIBIR UN NUMERO VA AL MONTO.
+        #
+        # Danny (31 ago 2026): "los caballos se escogen con el mouse haciendo click,
+        # pero al yo empezar a escribir numeros, deberia escribir directamente en la
+        # seccion del monto".
+        #
+        # En las simples el teclado sirve para elegir caballo, asi que ahi no se
+        # toca. En las combinadas el caballo se marca con el mouse y el teclado no
+        # tenia ninguna otra tarea: el cajero escribia y no pasaba nada, o peor,
+        # el numero se perdia y habia que ir a buscar el cuadro con el mouse.
+        self._ent_comb_activo = _ent_comb
         # Enter emite, igual que en "Monto de la apuesta" y en "Monto por jugada".
         # Los tres campos hacen lo mismo, asi que los tres responden igual.
         _ent_comb.bind("<Return>", lambda e: self._emitir_directo())
@@ -15448,13 +15470,22 @@ class UIManagerMixin:
 
     # --- _actualizar_barra_combinada ---
     def _actualizar_barra_combinada(self):
-        if not self._lbl_jugadas_comb:
+        # SE COMPRUEBA QUE EL WIDGET SIGA VIVO, no solo que no sea None.
+        #
+        # Un widget de Tk DESTRUIDO sigue siendo un objeto verdadero, asi que el
+        # `if not self._lbl_jugadas_comb` de antes lo dejaba pasar. Al cambiar de
+        # una combinada a una simple, esa etiqueta se destruye pero la referencia
+        # queda; el siguiente digito que el cajero escribiera entraba aca y
+        # reventaba con "invalid command name". Se vio el 31 ago 2026 probando el
+        # cambio de tipo de apuesta.
+        if not _widget_vivo(self._lbl_jugadas_comb):
             return
         j     = self._calcular_jugadas()
         total = self.monto * j if j > 0 else 0
         self._lbl_jugadas_comb.configure(
             text=str(j), fg=COLOR_AZUL if j > 0 else COLOR_ROJO)
-        self._lbl_total_comb.configure(text=formato_monto(total))
+        if _widget_vivo(self._lbl_total_comb):
+            self._lbl_total_comb.configure(text=formato_monto(total))
 
     # ═════════════════════════════════════════════════════════════════════════
     # LÓGICA DE JUGADAS / CÁLCULOS
@@ -15474,6 +15505,69 @@ class UIManagerMixin:
 
     # ── Monto ─────────────────────────────────────────────────────────────────
 
+    # --- _registrar_entry_monto ---
+    def _registrar_entry_monto(self, ent):
+        """Apunta un cuadro de monto en la lista, para saber en cual se esta
+        escribiendo. Son tres y todos comparten `var_monto`."""
+        lista = getattr(self, "_entries_monto", None)
+        if lista is None:
+            lista = self._entries_monto = []
+        # Los de combinadas se rehacen al cambiar de tipo de apuesta: se limpian los
+        # muertos para que la lista no crezca sin fin.
+        self._entries_monto = [e for e in lista
+                               if e is not ent and _widget_vivo(e)] + [ent]
+
+    # --- _entry_monto_foco ---
+    def _entry_monto_foco(self):
+        """El cuadro de monto donde el cajero está escribiendo AHORA.
+
+        Hay TRES cuadros atados a `var_monto`: el grande, el del pie del cuadro y
+        el de las combinadas. El código de antes usaba siempre `entry_monto`, así
+        que al escribir en el de combinadas leía y movía el cursor del OTRO cuadro.
+        """
+        try:
+            foco = self.root.focus_get()
+        except Exception:
+            foco = None
+        for e in getattr(self, "_entries_monto", []):
+            try:
+                if e is foco and e.winfo_exists():
+                    return e
+            except Exception:
+                pass
+        e = getattr(self, "entry_monto", None)
+        try:
+            return e if (e is not None and e.winfo_exists()) else None
+        except Exception:
+            return None
+
+    # --- _cursor_tras_digitos ---
+    def _cursor_tras_digitos(self, ent, n):
+        """Deja el cursor justo DESPUÉS del dígito número `n` del texto ya formateado.
+
+        VA EN after_idle A PROPÓSITO. Llamar icursor() DENTRO del trace no sirve:
+        cuando el trace termina, el Entry vuelve a fijar su propia posición y pisa
+        la nuestra. Esa era la causa de que la línea quedara un lugar antes del
+        final — y no era solo cosmético: el siguiente dígito entraba EN MEDIO.
+        Escribir 12345 daba 12.354, o sea que el cajero cobraba otra cifra.
+        """
+        try:
+            if not ent.winfo_exists():
+                return
+            txt = self.var_monto.get()
+            if n <= 0:
+                ent.icursor(0); return
+            pos, vistos = len(txt), 0
+            for i, c in enumerate(txt):
+                if c.isdigit():
+                    vistos += 1
+                    if vistos == n:
+                        pos = i + 1
+                        break
+            ent.icursor(pos)
+        except tk.TclError:
+            pass
+
     # --- _on_monto_change ---
     def _on_monto_change(self, *args):
         txt = self.var_monto.get()
@@ -15481,11 +15575,19 @@ class UIManagerMixin:
         self.monto = int(dig) if dig else 0
         formateado = f"{self.monto:,}".replace(",", ".") if dig else ""
         if formateado != txt:
-            entry = getattr(self, "entry_monto", None)
-            dist_desde_fin = len(txt) - entry.index(tk.INSERT) if entry else 0
+            entry = self._entry_monto_foco()
+            # Se cuenta en DÍGITOS, no en caracteres: los puntos se mueven solos al
+            # reformatear, así que una distancia medida en caracteres deja de valer
+            # en cuanto aparece o desaparece un separador.
+            n_dig = len(dig)
+            if entry is not None:
+                try:
+                    n_dig = sum(1 for c in txt[:entry.index(tk.INSERT)] if c.isdigit())
+                except tk.TclError:
+                    pass
             self.var_monto.set(formateado)
             if entry is not None:
-                entry.icursor(max(0, len(formateado) - dist_desde_fin))
+                entry.after_idle(self._cursor_tras_digitos, entry, n_dig)
         self._actualizar_barra_combinada()
         # El pie del cuadro (jugadas y total) también sigue al monto: es el número
         # que el cajero le canta al cliente, y tiene que moverse al escribirlo.
@@ -16257,6 +16359,29 @@ class UIManagerMixin:
             # Dígitos: solo respetar foco si ya está en caballo, monto o PIN
             if focused in (self.entry_num_caballo, self.entry_monto,
                            self.entry_pin_cobrar, self.entry_pin_anular):
+                return
+            if isinstance(focused, tk.Entry) and focused in getattr(self, "_entries_monto", []):
+                return
+            # EN COMBINADAS EL NUMERO VA AL MONTO, no a elegir caballo.
+            #
+            # Danny (31 ago 2026): "los caballos se escogen con el mouse haciendo
+            # click, pero al yo empezar a escribir numeros, deberia escribir
+            # directamente en la seccion del monto".
+            #
+            # En las simples el numero SIGUE eligiendo caballo, que es como se
+            # trabaja rapido ahi. La diferencia es real: en una combinada se marca
+            # con casillas y el teclado no tenia ninguna otra tarea, asi que el
+            # cajero escribia la cifra y no pasaba nada.
+            _comb = getattr(self, "_ent_comb_activo", None)
+            try:
+                _tipo = self.tipo_apuesta.get()
+            except Exception:
+                _tipo = ""
+            if (_tipo in TIPOS_COMBINADOS
+                    and _comb is not None and _widget_vivo(_comb)):
+                _comb.focus_set()
+                _comb.icursor(tk.END)
+                _comb.insert(tk.END, c)
                 return
             self._kb_digito(int(c))
 
