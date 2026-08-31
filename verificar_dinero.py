@@ -1213,14 +1213,26 @@ def _cuadre(core, tmp):
             pedidos.append("dejo crear un local SIN datos")
         except Exception:
             pass
+        # 0,62 esta DENTRO de la banda pactada (0,35 a 0,80). Antes se usaba 1,23,
+        # que pasaba porque crear_local aceptaba "entre 0 y 100": la prueba
+        # confirmaba que se guardaba un valor que en la vida real no se pacta.
         lid = core.crear_local(cid, "PRUEBA verificador", 3, telefono="300",
-                               encargado="Prueba", porcentaje=1.23)
+                               encargado="Prueba", porcentaje=0.62)
         fila = sqlite3.connect(tmp).execute(
             "SELECT porcentaje, encargado FROM locales WHERE id=?", (lid,)).fetchone()
         if not fila or fila[0] is None:
             pedidos.append("el local se creo SIN porcentaje guardado")
-        elif abs(float(fila[0]) - 1.23) > 0.001:
-            pedidos.append("guardo %s en vez de 1.23" % fila[0])
+        elif abs(float(fila[0]) - 0.62) > 0.001:
+            pedidos.append("guardo %s en vez de 0.62" % fila[0])
+        # LA BANDA, no "entre 0 y 100". Un 12 en vez de 0,12 se guardaba tal cual
+        # y le cobraba al local veinte veces lo pactado sin que nada avisara.
+        for _malo in (12, 0, 0.34, 0.81, 100):
+            try:
+                core.crear_local(cid, "PRUEBA banda", 3, telefono="300",
+                                 encargado="Prueba", porcentaje=_malo)
+                pedidos.append("acepto un porcentaje de %s (fuera de la banda)" % _malo)
+            except core.DatosIncompletos:
+                pass
         _ok(not pedidos, "crear un local exige los datos Y los guarda",
             "; ".join(pedidos))
     except Exception as e:

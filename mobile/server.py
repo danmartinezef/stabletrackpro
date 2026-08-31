@@ -2195,9 +2195,17 @@ def _campos_local(datos: "LocalEditarSAIn", con_porcentaje: bool) -> dict:
     campos = datos.model_dump()
     pct = campos.pop("porcentaje", None)
     if con_porcentaje:
-        if pct is not None and not (0 <= float(pct) <= 100):
-            raise HTTPException(400, "El porcentaje va entre 0 y 100.")
-        campos["porcentaje"] = None if pct is None else float(pct)
+        # LA BANDA PACTADA, no "entre 0 y 100". El comentario de abajo decia que
+        # corria "la MISMA regla que al del cliente" y era mentira: pasaba
+        # cualquier numero. Ahora es literalmente la misma funcion que usa la
+        # computadora, asi que las dos versiones no pueden aceptar cosas distintas.
+        if pct is None:
+            campos["porcentaje"] = None
+        else:
+            ok, valor, motivo = core.pct_cliente_valido(pct)
+            if not ok:
+                raise HTTPException(400, motivo)
+            campos["porcentaje"] = valor
     if not campos.get("limite_cajeros"):
         campos.pop("limite_cajeros", None)
     return campos
@@ -2210,6 +2218,10 @@ def sa_ver_local(lid: int, u: dict = Depends(solo_superadmin)):
             if l["id"] == lid:
                 l["pct_cliente"] = c.get("porcentaje", 0) or 0
                 l["pct_editable"] = True
+                # La banda viaja con el local para que el telefono la muestre y la
+                # exija igual que la computadora, sin repetir los numeros aca.
+                l["pct_min"] = core.PCT_CLIENTE_MIN
+                l["pct_max"] = core.PCT_CLIENTE_MAX
                 return l
     raise HTTPException(404, "No existe ese local.")
 
@@ -2264,6 +2276,8 @@ def admin_ver_local(lid: int, u: dict = Depends(solo_admin)):
             if l["id"] == lid:
                 l["pct_cliente"] = c.get("porcentaje", 0) or 0
                 l["pct_editable"] = False     # el Admin lo lee, no lo cambia
+                l["pct_min"] = core.PCT_CLIENTE_MIN
+                l["pct_max"] = core.PCT_CLIENTE_MAX
                 return l
     raise HTTPException(404, "No existe ese local.")
 

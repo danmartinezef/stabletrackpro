@@ -146,9 +146,10 @@ SUPER_ADMIN = {"usuario": "SUPERADMIN", "rol": "superadmin"}
 # defaults se evalúan al importar el archivo.
 PCT_STABLETRACK_DEFAULT = 0.55
 
-# El porcentaje se pacta POR CLIENTE, dentro de una banda. Fuera de estos límites
+# El porcentaje se pacta POR LOCAL, dentro de una banda. Fuera de estos límites
 # no se acepta ningún valor, venga de donde venga (escritorio, teléfono o API).
-PCT_CLIENTE_MIN = 0.40
+# Banda fijada por Danny (30 ago 2026): de 0,35% a 0,80%.
+PCT_CLIENTE_MIN = 0.35
 PCT_CLIENTE_MAX = 0.80
 
 
@@ -160,8 +161,9 @@ def pct_cliente_valido(valor):
     except Exception:
         return False, None, "Escribe un número, por ejemplo 0,55"
     if v < PCT_CLIENTE_MIN or v > PCT_CLIENTE_MAX:
-        return False, None, (f"El porcentaje debe estar entre {PCT_CLIENTE_MIN:.2f}% "
-                             f"y {PCT_CLIENTE_MAX:.2f}%.")
+        _mn = f"{PCT_CLIENTE_MIN:.2f}".replace(".", ",")
+        _mx = f"{PCT_CLIENTE_MAX:.2f}".replace(".", ",")
+        return False, None, f"El porcentaje debe estar entre {_mn}% y {_mx}%."
     return True, v, ""
 
 
@@ -986,6 +988,12 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
         _tk.Entry(frm, textvariable=v, font=("Segoe UI", 10), width=26, relief="flat",
                   bg="#1E293B", fg="white", insertbackground="white"
                   ).grid(row=i, column=1, sticky="w", pady=4, ipady=3)
+    # La banda se dice ANTES de escribir, no cuando ya falló: es un dato que se
+    # pacta con el cliente y quien llena esto no tiene por qué recordarlo.
+    _tk.Label(dlg, text="El %% por ticket se pacta entre %s%% y %s%%." % (
+                  ("%.2f" % PCT_CLIENTE_MIN).replace(".", ","),
+                  ("%.2f" % PCT_CLIENTE_MAX).replace(".", ",")),
+              bg="#0F172A", fg="#64748B", font=("Segoe UI", 9, "italic")).pack()
     lbl_e = _tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=("Segoe UI", 9))
     lbl_e.pack()
 
@@ -4801,12 +4809,13 @@ def crear_local(cliente_id, nombre, limite_cajeros=3, direccion="", ciudad="",
     if porcentaje is None or str(porcentaje).strip() == "":
         faltan.append("porcentaje por ticket")
     else:
-        try:
-            _p = float(porcentaje)
-        except (TypeError, ValueError):
-            raise DatosIncompletos("El porcentaje debe ser un número.")
-        if not (0 < _p <= 100):
-            raise DatosIncompletos("El porcentaje va entre 0 y 100.")
+        # La banda pactada (pct_cliente_valido), NO "entre 0 y 100". Antes se
+        # aceptaba cualquier cosa: un 15 en vez de 0,15 se guardaba tal cual y le
+        # cobraba al local treinta veces lo pactado sin que nada avisara.
+        _ok, _p, _motivo = pct_cliente_valido(porcentaje)
+        if not _ok:
+            raise DatosIncompletos(_motivo)
+        porcentaje = _p
     if faltan:
         raise DatosIncompletos("Para crear el local falta: " + ", ".join(faltan) + ".")
     try:
@@ -26403,14 +26412,12 @@ class SuperAdminApp:
                 if _txt == "":
                     upd["porcentaje"] = None          # vuelve a heredar
                 else:
-                    try:
-                        _n = float(_txt)
-                    except ValueError:
-                        messagebox.showerror("Porcentaje", "El porcentaje debe ser un número.",
-                                             parent=dlg); return
-                    if not (0 <= _n <= 100):
-                        messagebox.showerror("Porcentaje", "El porcentaje va entre 0 y 100.",
-                                             parent=dlg); return
+                    # La MISMA banda que al crearlo (pct_cliente_valido). Antes
+                    # acá se aceptaba "entre 0 y 100", así que un local nacía
+                    # dentro de la banda y luego se le podía poner un 12 editando.
+                    _ok, _n, _motivo = pct_cliente_valido(_txt)
+                    if not _ok:
+                        messagebox.showerror("Porcentaje", _motivo, parent=dlg); return
                     upd["porcentaje"] = _n
                 # Misma regla que el % del cliente: no se cambia con deuda abierta.
                 # Solo se revisa si de verdad lo están moviendo, para no estorbar
@@ -27618,6 +27625,41 @@ class SuperAdminApp:
         RoundedButton(frm2, text="Guardar bot de soporte", bg="#047857", fg="white",
                   font=self.f_norm, pady=6, cursor="hand2", command=_guardar_tg
                   ).grid(row=6, column=0, columnspan=2, sticky="we", pady=(8, 0))
+
+        # A QUIÉN LLAMA EL CLIENTE. La sección Ayuda —en las dos versiones— muestra
+        # el contacto del responsable de ese cliente: si tiene Admin, el de ese
+        # Admin; si es directo del Superadmin, estos tres campos. Se LEÍAN en
+        # contacto_del_cliente() pero no había dónde escribirlos, así que todo
+        # cliente directo veía "Equipo StableTrack" sin teléfono ni correo: un
+        # cliente con un problema y ninguna forma de llamar a nadie.
+        if not self.es_admin:
+            tk.Frame(_inner_cfg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
+            frm3 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm3.pack(fill="x")
+            tk.Label(frm3, text="A quién llaman tus clientes directos", bg="#0F172A",
+                     fg="#93C5FD", font=self.f_sub, anchor="w"
+                     ).grid(row=0, column=0, columnspan=2, sticky="w")
+            tk.Label(frm3, text="Los clientes de un Admin ven los datos de ese Admin, no estos.",
+                     bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9), anchor="w",
+                     justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
+            vct = {}
+            for i, (lbl, key) in enumerate([("Nombre:", "contacto_nombre"),
+                                            ("Teléfono:", "contacto_telefono"),
+                                            ("Correo:", "contacto_email")], start=2):
+                tk.Label(frm3, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                         anchor="e").grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
+                v = tk.StringVar(value=str(neg_get(0, key, "") or ""))
+                vct[key] = v
+                tk.Entry(frm3, textvariable=v, font=self.f_norm, width=30, relief="solid",
+                         bd=1, bg="#1E293B", fg="white", insertbackground="white"
+                         ).grid(row=i, column=1, sticky="w", pady=6, ipady=3)
+
+            def _guardar_contacto():
+                for key, v in vct.items():
+                    neg_set(0, key, v.get().strip())
+                messagebox.showinfo("Listo", "Contacto actualizado.", parent=dlg)
+            RoundedButton(frm3, text="Guardar contacto", bg="#047857", fg="white",
+                      font=self.f_norm, pady=6, cursor="hand2", command=_guardar_contacto
+                      ).grid(row=9, column=0, columnspan=2, sticky="we", pady=(8, 0))
 
         def _guardar():
             # La clave actual valida contra QUIEN ESTÁ LOGUEADO, no siempre contra
