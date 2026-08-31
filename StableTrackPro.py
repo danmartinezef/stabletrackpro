@@ -25523,10 +25523,18 @@ class SuperAdminApp:
             self.root.minsize(1100, 680)
         except Exception:
             pass
-        # Fijo: la pantalla principal no filtra por fecha. Lo acumulado del
-        # período de facturación es lo que hay que ver, y el historial de pagos es
-        # el que permite mirar hacia atrás.
-        self.periodo = "total"
+        # ARRANCA EN "MES", no en "desde siempre".
+        #
+        # Danny (31 ago 2026): "si el numero de apostado se va acumulando, va a
+        # llegar un momento donde el numero sera super largo... deberia solo poner
+        # lo apostado en el mes que va corriendo, porque no tiene sentido contarlo
+        # para siempre si para eso ya esta el historial".
+        #
+        # Tiene razon y ademas arregla el problema de raiz: un total que solo sube
+        # termina sin caber en ninguna columna, por ancha que se haga. "mes" son
+        # los ultimos 30 dias corridos (ver _filtro_fecha). Los otros periodos
+        # —incluido Total— siguen ahi, a un clic, para quien los quiera.
+        self.periodo = "mes"
         self.f_tit  = tkfont.Font(family="Segoe UI", size=15, weight="bold")
         self.f_sub  = tkfont.Font(family="Segoe UI", size=11, weight="bold")
         self.f_norm = tkfont.Font(family="Segoe UI", size=10)
@@ -25798,8 +25806,20 @@ class SuperAdminApp:
             # amontonados en dos filas apretadas mientras sobraba pantalla a la
             # derecha. Danny (29 ago 2026): "todos los botones de acciones estan
             # amontonados en cada cliente y local".
-            _ultima = (i == len(self.COLS) - 1)
-            cab.grid_columnconfigure(i, minsize=w, weight=1 if _ultima else 0)
+            # EL ESPACIO QUE SOBRA SE LO LLEVA EL NOMBRE, NO LAS ACCIONES.
+            #
+            # Lo tenia ACCIONES (la ultima), y como los botones van pegados a la
+            # izquierda de su columna, todo el sobrante quedaba como un hueco
+            # vacio al final de la fila. Danny (31 ago 2026): "a la derecha de los
+            # botones de acciones hay un monton de espacio vacio, podrias hacer
+            # las otras secciones mas grandes".
+            #
+            # Dandoselo a NEGOCIO —que es el que de verdad lo aprovecha, porque
+            # ahi van nombres largos de negocio y de local— las columnas siguientes
+            # corren a la derecha y los botones terminan pegados al borde. Sin
+            # hueco, y con los nombres mas holgados.
+            _estira = (i == 0)
+            cab.grid_columnconfigure(i, minsize=w, weight=1 if _estira else 0)
             # El encabezado también va en cajas de ancho FIJO. Con etiquetas sueltas,
             # un título más ancho que su columna (le pasaba a "TU COMISIÓN") la
             # ensanchaba y corría los títulos siguientes respecto a los datos.
@@ -26521,7 +26541,9 @@ class SuperAdminApp:
                         else calcular_deuda_cliente(cid))
             f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
             for i, (_, w) in enumerate(self.COLS):
-                f.grid_columnconfigure(i, minsize=w)
+                # Mismo peso que la cabecera (columna 0), o la fila no se estira
+                # con ella y los datos dejan de coincidir con sus titulos.
+                f.grid_columnconfigure(i, minsize=w, weight=1 if i == 0 else 0)
             act = activos.get(loc_id, True)
             estado_loc = "" if loc_id is None else ("  ●" if act else "  ○ (desactivado)")
             tk.Label(f, text=f"        ↳ {nombre}{estado_loc}", bg=bg,
@@ -26729,7 +26751,7 @@ class SuperAdminApp:
         f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
         tk.Frame(self.filas, bg="#334155", height=2).pack(fill="x")
         for i, (_, w) in enumerate(self.COLS):
-            f.grid_columnconfigure(i, minsize=w)
+            f.grid_columnconfigure(i, minsize=w, weight=1 if i == 0 else 0)
         # Divisores verticales SUTILES entre columnas (mucho más finos/tenues que la
         # línea horizontal naranja): solo un pelo para guiar la vista, sin cantar.
         for i in range(len(self.COLS) - 1):
@@ -30040,8 +30062,12 @@ def pintar_resumen(marco, filas, T):
             tk.Label(fila1, text="=", bg=T["panel"], fg=T["texto_sec"],
                      font=("Segoe UI", 10)).pack(side="left", padx=(6, 8))
         celda = tk.Frame(fila1, bg=T["panel"]); celda.pack(side="left", padx=(0, 16))
+        # 9, NO 7. A 7 puntos esto sale a 13 px y no se lee. Danny: "todo legible".
+        # Son los titulos del resumen del historial (APOSTADO, PAGADO, EN CAJA) y
+        # las fichas de estado de abajo: los usan los historiales de LOS TRES
+        # perfiles, asi que el 7 estaba mal en los tres a la vez.
         tk.Label(celda, text=etq.upper(), bg=T["panel"], fg=T["texto_sec"],
-                 font=("Segoe UI", 7)).pack(anchor="w")
+                 font=("Segoe UI", 9)).pack(anchor="w")
         _ultimo = (i == len(cuenta) - 1)
         tk.Label(celda, text=val, bg=T["panel"], fg=col,
                  font=("Segoe UI", 11 if _ultimo else 10, "bold")).pack(anchor="w")
@@ -30058,7 +30084,7 @@ def pintar_resumen(marco, filas, T):
         txt = tk.Frame(chip, bg=T["suave"]); txt.pack(side="left")
         tk.Label(txt, text=est.capitalize(), bg=T["suave"],
                  fg=(T["texto_sec"] if vacio else T["texto"]),
-                 font=("Segoe UI", 7)).pack(anchor="w")
+                 font=("Segoe UI", 9)).pack(anchor="w")
         tk.Label(txt, text="%d · %s" % (n, monto), bg=T["suave"],
                  fg=(T["texto_sec"] if vacio else col),
                  font=("Segoe UI", 9, "bold")).pack(anchor="w")

@@ -124,6 +124,32 @@ raiz.tk.call("tk", "scaling", base * factor)
 # wait_window bloquea; se anula para poder medir las pantallas modales.
 tk.Misc.wait_window = lambda self, w=None: None
 
+# Y los CUADROS DE DIALOGO tambien bloquean, esperando un clic que nunca llega.
+# Sin esto, abrir las ventanas de adentro colgaba el verificador entero en la
+# primera que mostrara un aviso: se quedaba sin decir nada hasta agotar el tiempo.
+# Se responden solos con la opcion mas inocua.
+try:
+    from tkinter import messagebox as _mb, simpledialog as _sd, filedialog as _fd
+    _mb.showinfo = lambda *a, **k: "ok"
+    _mb.showwarning = lambda *a, **k: "ok"
+    _mb.showerror = lambda *a, **k: "ok"
+    _mb.askyesno = lambda *a, **k: False
+    _mb.askokcancel = lambda *a, **k: False
+    _mb.askquestion = lambda *a, **k: "no"
+    _mb.askretrycancel = lambda *a, **k: False
+    _sd.askstring = lambda *a, **k: None
+    _sd.askinteger = lambda *a, **k: None
+    _sd.askfloat = lambda *a, **k: None
+    _fd.askopenfilename = lambda *a, **k: ""
+    _fd.asksaveasfilename = lambda *a, **k: ""
+    _fd.askdirectory = lambda *a, **k: ""
+except Exception:
+    pass
+
+# Las ventanas de adentro tampoco pueden quedarse esperando el foco.
+tk.Misc.grab_set = lambda self: None
+tk.Misc.grab_set_global = lambda self: None
+
 cli = (core.listar_clientes() or [{}])[0]
 cid = cli.get("id", 1)
 PERFILES = [
@@ -136,6 +162,21 @@ PERFILES = [
 # Los nombres reales llevan enye; se resuelven por getattr para no pelear con la
 # codificacion de este guion.
 NOMBRE_REAL = {"DuenoApp": "Due" + chr(0xF1) + "oApp"}
+
+# Las ventanas que se pueden abrir sin darles ningun dato. Las demas piden un
+# cliente, un ticket o un local concreto y no se pueden probar en seco.
+VENTANAS_SUELTAS = [
+    "_abrir_config", "_abrir_ventana_historial", "_agregar_cajero",
+    "_agregar_cliente", "_agregar_local", "_agregar_perfil",
+    "_conectar_telegram_alertas", "_config_superadmin",
+    "_elegir_avisos_unificados", "_elegir_impresora", "_elegir_rango_fechas",
+    "_exportar_pdf_por_caja", "_gestionar_vendedores", "_imprimir_cierre_caja",
+    "_ventana_cerrar_carrera", "_ventana_cerrar_carrera_global",
+    "_ventana_hipodromos_permitidos", "_ventana_locales", "_ventana_mis_avisos",
+    "_ventana_notificaciones", "_ventana_pagos", "_ventana_reportar_pago",
+    "_ventana_salud_conexion", "_ver_cierres_pasados", "_ver_historial",
+    "_ver_notificaciones",
+]
 
 def recorrer(w):
     yield w
@@ -150,7 +191,7 @@ for etiqueta, clase, usuario in PERFILES:
     try:
         v = tk.Toplevel(raiz)
         v.geometry("%dx%d+0+0" % (ANCHO, ALTO))
-        getattr(core, clase_real)(v, usuario=usuario)
+        app = getattr(core, clase_real)(v, usuario=usuario)
         for _ in range(4):
             raiz.update(); raiz.update_idletasks()
             v.geometry("%dx%d+0+0" % (ANCHO, ALTO))
@@ -239,6 +280,80 @@ for etiqueta, clase, usuario in PERFILES:
     else:
         salida.append("::OK|%s: llena la pantalla (%.0f%% ancho, %.0f%% alto)"
                       % (etiqueta, aprov * 100, aprov_v * 100))
+
+    # 4) LAS VENTANAS DE ADENTRO
+    #
+    # ESTO ES LO QUE FALTABA Y POR ESO SEGUIAN SALIENDO SORPRESAS. El programa abre
+    # SESENTA ventanas (Toplevel) y este verificador revisaba CERO: solo las cuatro
+    # pantallas principales. Cada vez que Danny abria un dialogo aparecia algo
+    # cortado que nadie habia medido nunca, porque literalmente nadie lo medía.
+    #
+    # Se abren las que no piden ningun dato (las demas necesitan un cliente, un
+    # ticket, un local concreto) y se revisa lo mismo: que quepan y que se lean.
+    # Las que fallen al abrir se dicen como aviso, no como falla: muchas dependen
+    # de datos que en una base de prueba no existen.
+    for _nombre in VENTANAS_SUELTAS:
+        _m = getattr(app, _nombre, None)
+        if _m is None:
+            continue
+        _antes = set(str(w) for w in raiz.winfo_children()) | {str(v)}
+        try:
+            _m()
+            for _ in range(3):
+                raiz.update(); raiz.update_idletasks()
+        except Exception as e:
+            salida.append("::SALTO|%s > %s no se pudo abrir en la base de prueba (%s)"
+                          % (etiqueta, _nombre, str(e)[:50]))
+            continue
+        _nuevas = [w for w in list(raiz.winfo_children()) + list(v.winfo_children())
+                   if str(w) not in _antes and w.winfo_class() == "Toplevel"]
+        for _w in _nuevas:
+            try:
+                _pw, _ph = _w.winfo_reqwidth(), _w.winfo_reqheight()
+                # LAS VENTANAS DE ADENTRO SE MIDEN CONTRA LA PANTALLA REAL.
+                #
+                # Aca me equivoque y vale anotarlo. Una Toplevel no vive dentro de
+                # la ventana del perfil: es hija de la PANTALLA. Cuando se simula
+                # 1366 en un monitor de 1600, el perfil se dibuja a 1366 pero el
+                # dialogo se abre en los 1600 de verdad, y sus tablas reparten las
+                # columnas para 1600. Compararlo contra 1366 daba "se corta: pide
+                # 1598 y hay 1366", que es una resta entre dos cosas distintas.
+                #
+                # Contra la pantalla real la pregunta si tiene sentido: ¿cabe donde
+                # de verdad se va a abrir? Lo que no se puede probar en esta maquina
+                # es como se veria en un monitor mas chico — para eso hay que correr
+                # el verificador EN ese monitor.
+                _dw = max(400, raiz.winfo_screenwidth())
+                _dh = max(400, raiz.winfo_screenheight() - 40)   # la barra de tareas
+                _fw, _fh = max(0, _pw - _dw), max(0, _ph - _dh)
+                if _fw or _fh:
+                    salida.append("::FALLA|%s > %s se corta: pide %dx%d y la pantalla "
+                                  "da %dx%d" % (etiqueta, _nombre, _pw, _ph, _dw, _dh))
+                else:
+                    salida.append("::OK|%s > %s cabe (%dx%d)" % (etiqueta, _nombre, _pw, _ph))
+                _chicos = 0
+                for _x in recorrer(_w):
+                    try:
+                        if not _x.winfo_ismapped():
+                            continue
+                        if _x.winfo_class() not in ("Label", "Button", "Entry"):
+                            continue
+                        _t = str(_x.cget("text") or "")
+                        if not _t.strip():
+                            continue
+                        if tkfont.Font(font=_x.cget("font")).metrics("linespace") < ALTO_MINIMO_TEXTO:
+                            _chicos += 1
+                    except Exception:
+                        continue
+                if _chicos:
+                    salida.append("::FALLA|%s > %s tiene %d texto(s) por debajo de %dpx"
+                                  % (etiqueta, _nombre, _chicos, ALTO_MINIMO_TEXTO))
+            except Exception:
+                pass
+            try: _w.destroy()
+            except Exception: pass
+        for _ in range(2):
+            raiz.update(); raiz.update_idletasks()
 
     try: v.destroy()
     except Exception: pass
