@@ -13097,8 +13097,13 @@ class UIManagerMixin:
         self.f_emitir        = tkfont.Font(family="Segoe UI", size=13, weight="bold")
         self.f_lista         = tkfont.Font(family="Consolas", size=10)
         self.f_reloj         = tkfont.Font(family="Consolas", size=12, weight="bold")
-        self.f_tabla_hdr     = tkfont.Font(family="Segoe UI", size=9,  weight="bold")
-        self.f_tabla         = tkfont.Font(family="Segoe UI", size=10)
+        # UN PUNTO MAS GRANDES LAS DOS. Danny (31 ago 2026): "las letras muy
+        # pequeñas especialmente en las apuestas combinadas". Ahora hay sitio: la
+        # columna del nombre dejo de comerse el 56% de la tabla, asi que la letra
+        # de los titulos (1RO, 2DO, BOX) y la de los nombres puede crecer sin que
+        # nada se corte. El verificador comprueba las dos resoluciones extremas.
+        self.f_tabla_hdr     = tkfont.Font(family="Segoe UI", size=10, weight="bold")
+        self.f_tabla         = tkfont.Font(family="Segoe UI", size=11)
         self.f_tabla_tachado = tkfont.Font(family="Segoe UI", size=10, overstrike=True)
         self.f_num_grande    = tkfont.Font(family="Segoe UI", size=20, weight="bold")
 
@@ -15333,9 +15338,33 @@ class UIManagerMixin:
             if pos_key is not None:
                 self._lbl_hdrs_pos[pos_key] = lbl_h
 
+        # EL ESPACIO QUE SOBRA VA A LAS CASILLAS, NO AL NOMBRE.
+        #
+        # Danny (31 ago 2026): "la lista de los caballos es demasiado ancha hacia la
+        # derecha... cuando lo mas importante es poder escoger la apuesta y no el
+        # nombre del caballo, queda un espacio vacio super grande ahi".
+        #
+        # Tenia razon y se midio: en Superfecta la columna CABALLO se llevaba 466 px
+        # de 834 —el 56% de la tabla— porque era la unica con weight=1, o sea que
+        # absorbia TODO el sobrante. Las cinco columnas que el cajero de verdad pulsa
+        # (1RO a 4TO y BOX) se quedaban con 55 px cada una.
+        #
+        # Ahora el nombre pide lo que MIDE —igual que las columnas de la lista de
+        # clientes— con un tope para que no se coma la tabla, y el sobrante se
+        # reparte entre las casillas, que quedan mas grandes y mas faciles de dar.
+        _ancho_nom = 150
+        try:
+            _mn = max((self.f_tabla.measure(c.get("nombre", "") + "  (RETIRADO)")
+                       for c in self.carrera_actual["caballos"]), default=0)
+            _ancho_nom = max(150, min(300, _mn + 14))
+        except Exception:
+            pass
         for col_i in range(len(hdrs)):
             if anchos_col[col_i] == 0:
-                tabla.grid_columnconfigure(col_i, weight=1)
+                tabla.grid_columnconfigure(col_i, weight=0, minsize=_ancho_nom)
+            elif col_i >= _POS_INI:
+                # Las de posicion y BOX: se llevan lo que sobre, a partes iguales.
+                tabla.grid_columnconfigure(col_i, weight=1, minsize=anchos_col[col_i])
 
         for row_i, cab in enumerate(self.carrera_actual["caballos"], start=1):
             retirado = cab.get("retirado", False)
@@ -23623,7 +23652,12 @@ class DueñoApp:
             text=formato_monto(utilidad), fg=COLOR_VERDE if utilidad >= 0 else COLOR_ROJO)
 
     def _actualizar_deuda(self):
-        if not self._lbl_deuda_general:
+        # Vivo, no solo distinto de None: un widget de Tk DESTRUIDO sigue siendo un
+        # objeto verdadero. Es el mismo fallo que hoy reventaba el Cajero al cambiar
+        # de tipo de apuesta. Aca importa mas desde que el panel se repinta solo
+        # cada 10 s: entre que _ir_a() destruye la vista y la vuelve a armar, esta
+        # referencia apunta a algo que ya no existe.
+        if not _widget_vivo(self._lbl_deuda_general):
             return
         # Dentro de un local, la deuda DE ESE LOCAL; en el resumen general, la
         # suma de todos. Las dos salen del mismo punto unico, asi que no pueden
@@ -23653,7 +23687,7 @@ class DueñoApp:
 
 
     def _actualizar_cajeros(self):
-        if not self._frame_cajeros:
+        if not _widget_vivo(self._frame_cajeros):
             return
         # NO se destruye de entrada. Primero se calculan los datos y se comparan
         # con los de la vuelta anterior; solo se redibuja si de verdad cambiaron.
