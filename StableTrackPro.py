@@ -25597,6 +25597,7 @@ class SuperAdminApp:
         # Índice de cada columna POR NOMBRE: así agregar o quitar una no obliga a
         # renumerar a mano todas las celdas (que es como se desalineó antes).
         self.COL = {n: i for i, (n, _w) in enumerate(self.COLS)}
+
         cab = tk.Frame(self.root, bg="#0B1220"); cab.pack(fill="x")
         for i, (txt, w) in enumerate(self.COLS):
             # ACCIONES (la ultima) se queda con lo que sobre a lo ancho, en vez de
@@ -25714,7 +25715,32 @@ class SuperAdminApp:
                                           else "No hay clientes."))
             self._lbl_sin.pack(anchor="w", padx=16, pady=14)
 
+    def _medir_botones_acciones(self):
+        """Tamaño de los botones de ACCIONES según el ancho que de verdad sobra.
+
+        ACCIONES ya tenía weight=1 —se queda con todo el ancho sobrante—, pero los
+        botones tenían el padding y la letra CLAVADOS: ese ancho quedaba vacío a la
+        derecha y ellos apretados a la izquierda. Danny (31 ago 2026): "siguen
+        estando todos amontonados cuando hay espacio suficiente... o hacer los
+        botones mas grandes".
+
+        Se llama al PINTAR las filas, no al armar las columnas: ahí la ventana
+        todavía no tiene tamaño y winfo_width() devuelve 1, así que la cuenta salía
+        siempre con el ancho de la pantalla y en una de 1366 se desbordaba.
+        """
+        _w_otras = sum(w for n, w in self.COLS if n != "ACCIONES")
+        _ancho_v = self.root.winfo_width()
+        if _ancho_v < 400:
+            _ancho_v = self.root.winfo_screenwidth()
+        _sobra = max(260, _ancho_v - _w_otras - 40)
+        # 320 px es lo que pide la fila más ancha (4 botones) con el padding chico.
+        _f = max(0.85, min(1.7, _sobra / 320.0))
+        self._acc_padx = max(6, int(round(8 * _f)))
+        self._acc_pady = max(4, int(round(5 * _f)))
+        self._acc_pt = 9 if _f < 1.2 else (10 if _f < 1.45 else 11)
+
     def _refrescar(self):
+        self._medir_botones_acciones()
         for w in self.filas.winfo_children():
             w.destroy()
         total_ap = 0.0
@@ -26287,9 +26313,19 @@ class SuperAdminApp:
         neg = cli.get("nombre_negocio") or cli.get("usuario") or ""
         activos = {l["id"]: bool(l.get("activo", 1)) for l in listar_locales(cid)}
         for loc_id, nombre, apostado, ntk in datos:
-            # Cada local con SU porcentaje: dos locales del mismo cliente pueden
-            # tener comisiones distintas.
-            comision = apostado * pct_de_local(cid, loc_id, pct) / 100.0
+            # LO QUE TE DEBE HOY, no lo que genero desde siempre.
+            #
+            # Antes era apostado * su porcentaje: la comision BRUTA historica, que
+            # no bajaba nunca aunque el cliente pagara. Danny (31 ago 2026): "ese
+            # numero se refiere a la deuda actual y debe restar lo que se confirme
+            # que pague ese cliente".
+            #
+            # deuda_de_local() ya descuenta los pagos confirmados de ESE local, y
+            # la fila del cliente usa calcular_deuda_cliente(), que es la suma de
+            # estas mismas. Por construccion las partes suman el total: es la unica
+            # forma de que no vuelva a verse un local debiendo mas que su cliente.
+            comision = (deuda_de_local(cid, loc_id) if loc_id is not None
+                        else calcular_deuda_cliente(cid))
             f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
             for i, (_, w) in enumerate(self.COLS):
                 f.grid_columnconfigure(i, minsize=w)
@@ -26308,8 +26344,12 @@ class SuperAdminApp:
                      anchor="w").grid(row=0, column=self.COL["TU COMISIÓN"], sticky="w", padx=10)
             acc = tk.Frame(f, bg=bg); acc.grid(row=0, column=self.COL["ACCIONES"], sticky="w", padx=10)
             def _bl(parent, txt, color, cmd):
+                # EL MISMO tamaño que los del cliente. Antes eran padx=11 y letra
+                # de 10 contra padx=8 y letra de 9: los del local se veían más
+                # grandes que los del cliente justo encima, sin ninguna razón.
                 RoundedButton(parent, text=txt, bg=color, fg="white", app_bg=bg,
-                          padx=11, pady=5, font=("Segoe UI", 10, "bold"), cursor="hand2",
+                          padx=self._acc_padx, pady=self._acc_pady,
+                          font=("Segoe UI", self._acc_pt, "bold"), cursor="hand2",
                           command=cmd).pack(side="left", padx=3)
             # MISMO ORDEN que la ficha de cliente: Info → Tickets → Habilitar/
             # Inhabilitar → Eliminar. Los botones NUNCA deben cambiar de orden entre
@@ -26545,6 +26585,14 @@ class SuperAdminApp:
         # arriba. Tenerlo editable en cada cliente daba a entender que se movía.
         cel(self.COL["TICKETS"], str(ntk), "#93C5FD", self.f_mono)
         cel(self.COL["APOSTADO"], formato_monto(apostado), "#FBBF24", self.f_mono)
+        # EL TOTAL DEL CLIENTE. Esta columna existía y esta fila la dejaba VACÍA:
+        # la cifra solo aparecía si abrías el cliente y mirabas local por local, y
+        # sumarlos de cabeza quedaba en manos de quien mirara. Danny (31 ago 2026):
+        # "en la linea del cliente debe salir tambien el total sumado".
+        # Es exactamente la suma de lo que muestran sus locales, con los pagos
+        # confirmados ya descontados.
+        cel(self.COL["TU COMISIÓN"], formato_monto(calcular_deuda_cliente(cid)),
+            "#4ADE80", self.f_mono)
         estado = "HABILITADO" if hab else "INHABILITADO"
         cel(self.COL["ESTADO"], estado, "#4ADE80" if hab else "#F87171")
         # padx=10, el mismo que las demás celdas: con padx=4 los botones arrancaban
@@ -26555,9 +26603,11 @@ class SuperAdminApp:
         nombre = cli.get("nombre_negocio") or cli.get("usuario") or "-"
 
         def _b(parent, txt, color, cmd):
+            # Tamaño calculado arriba a partir del espacio real, no clavado acá.
             RoundedButton(parent, text=txt, bg=color, fg="white",
-                      padx=8, pady=5, font=("Segoe UI", 9, "bold"), cursor="hand2",
-                      command=cmd).pack(side="left", padx=2)
+                      padx=self._acc_padx, pady=self._acc_pady,
+                      font=("Segoe UI", self._acc_pt, "bold"), cursor="hand2",
+                      command=cmd).pack(side="left", padx=3)
         # Un solo botón "Info": adentro de la ficha está el botón "Editar" (son lo mismo).
         _b(r1, "Info", "#0EA5E9", lambda: self._ver_info(cid))
         # Si el cliente pidió eliminar un ticket Y yo soy su encargado, el botón de tickets
