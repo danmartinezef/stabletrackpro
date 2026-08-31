@@ -2775,7 +2775,17 @@ def limite_dispositivos(cliente_id, login):
     un cajero no debería poder abrirse en dos dispositivos a la vez sin que el
     dueño lo autorice explícitamente (antes el default era 0 = sin límite, lo
     que en la práctica dejaba compartir una misma clave de cajero sin aviso).
-    0 = sin límite (hay que ponerlo a propósito)."""
+    0 = sin límite (hay que ponerlo a propósito).
+
+    SIN PANTALLA DONDE CAMBIARLO (revisado el 31 ago 2026). Se lee de la
+    configuración y no hay ningún sitio que lo escriba, así que en la práctica
+    siempre es 1. NO se le puso perilla a propósito: al llegar al tope no se
+    rechaza a nadie —entra el equipo nuevo y se cae el que lleva más tiempo sin
+    usarse (ver puede_usar_dispositivo)—, así que nadie queda encerrado y el valor
+    por defecto es el seguro. Lo que hoy NO se puede es autorizar a un cajero a
+    tener dos equipos abiertos a la vez. Si algún día hace falta, la perilla va en
+    la ficha del cajero, al lado de donde ahora se dice en cuántos equipos está.
+    """
     d = neg_get(cliente_id, "limite_dispositivos", {}) or {}
     o = (d.get("cajero") or {}).get(login)
     if o is not None:
@@ -12624,6 +12634,10 @@ def _iniciar_receptor_stake():
     # "carrera cerrada" falsos y cerrar carreras ajenas, que es dinero. Por eso
     # la llave es OBLIGATORIA para abrirlo: sin llave se queda en localhost por
     # mucho que se active la casilla.
+    # SIN PANTALLA DONDE CAMBIARLO (revisado el 31 ago 2026): las dos claves se
+    # leen y nada las escribe, así que hoy el receptor siempre queda en localhost.
+    # Es el valor SEGURO, y abrirlo solo tiene sentido cuando esté montado el VPS,
+    # que todavía no lo está. Se activa a mano en la base cuando llegue ese día.
     _abierto = bool(neg_get(0, "stake_receptor_abierto", False))
     _llave = str(neg_get(0, "stake_receptor_llave", "") or "").strip()
     if _abierto and not _llave:
@@ -18561,16 +18575,10 @@ class DataManagerMixin:
         if not self._ventana_historial or not self._ventana_historial.winfo_exists():
             return
         filtrados = self._tickets_filtrados()
-        # Debug: mostrar fechas y conteo para diagnóstico
-        var_d = getattr(self, "_var_hist_desde", None)
-        var_h = getattr(self, "_var_hist_hasta", None)
-        d_str = var_d.get().strip() if var_d else ""
-        h_str = var_h.get().strip() if var_h else ""
-        # Si hay resultados, imprimir conteo; si no, avisar
-        if filtrados:
-            print(f"[DEBUG_historial] filtrados={len(filtrados)}, desde={d_str!r}, hasta={h_str!r}")
-        else:
-            print(f"[DEBUG_historial] SIN RESULTADOS - desde={d_str!r}, hasta={h_str!r} (tabla estará vacía, resumen será $0)")
+        # ACA HABIA DOS print() DE DEPURACION que se colaron a produccion. Se
+        # disparaban en CADA refresco del historial —y el historial se refresca
+        # solo cada 4 s mientras esta abierto—, escribiendo en la consola del
+        # cliente para siempre. Se quitan; la funcion no los necesitaba para nada.
         self._indice_listbox = filtrados
 
         # Tabla (Treeview): columnas reales + filas alternas en naranja.
@@ -21563,6 +21571,39 @@ class DueñoApp:
 
         # ── Ajustes DE ESTE LOCAL ─────────────────────────────────────────────
         _cfgs = _cargar_config()
+        # ── Comisión por defecto de los cajeros ───────────────────────────────
+        # ESTABA A MEDIO CONECTAR. comision_default() leía "comision_default" de
+        # la configuración... y NO HABÍA NINGÚN SITIO donde escribirla. O sea que
+        # siempre devolvía 0, y la ficha de cada cajero ofrecía la opción "Usar la
+        # comisión por defecto (sin comisión)": una opción que solo podía
+        # significar cero. La comisión propia de cada cajero sí funcionaba, así
+        # que había que ponérsela uno por uno.
+        #
+        # Es del negocio entero, no por local: un cajero cobra lo mismo esté donde
+        # esté, y por eso va con neg_set y no con loc_set.
+        cdef = self._card(colM, "Comisión de los cajeros", fill="x")
+        _cd = comision_default(self.cliente_id)
+        self._cdef_tipo = tk.StringVar(value=_cd["tipo"] or "pct")
+        self._cdef_val = tk.StringVar(
+            value=("" if not _cd["valor"] else ("%g" % _cd["valor"]).replace(".", ",")))
+        _rcd = tk.Frame(cdef, bg=T["panel"]); _rcd.pack(fill="x", pady=4)
+        tk.Label(_rcd, text="Por defecto", bg=T["panel"], fg=T["texto_sec"],
+                 font=self.f_pequena, width=12, anchor="w").pack(side="left")
+        tk.Radiobutton(_rcd, text="%", variable=self._cdef_tipo, value="pct",
+                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                       font=self.f_pequena).pack(side="left")
+        tk.Radiobutton(_rcd, text="por $1000", variable=self._cdef_tipo, value="mil",
+                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                       font=self.f_pequena).pack(side="left", padx=(4, 0))
+        tk.Entry(_rcd, textvariable=self._cdef_val, font=self.f_normal, relief="flat",
+                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                 width=7).pack(side="left", padx=(8, 0), ipady=3)
+        tk.Label(cdef, text="Lo que gana un cajero al que no le pusiste una comisión "
+                 "propia. Vacío o 0 = sin comisión. Se cambia por cajero en su ficha, "
+                 "en Cajeros.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
+                 wraplength=300).pack(anchor="w", pady=(0, 2))
+
         cs = self._card(colM, "Cobro de premios", fill="x")
         # El plazo para cobrar es de CADA LOCAL (Danny: "los días para cobrar un
         # premio son cosa de local a local también"). El local que no lo tocó
@@ -22002,6 +22043,21 @@ class DueñoApp:
         # quitar esta seccion. Ahora cada una cuelga de SU propio widget.
         if getattr(self, "_avisar_cuadre", None) is not None:
             neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
+        # La comision por defecto de los cajeros. Cuelga de SU propio widget, como
+        # dice el aviso de arriba: si algun dia se quita la tarjeta, esto deja de
+        # guardarse y nada mas — no arrastra a los demas.
+        if getattr(self, "_cdef_val", None) is not None:
+            _cv = (self._cdef_val.get() or "").strip().replace(",", ".")
+            if _cv == "":
+                _cv = "0"
+            try:
+                _cvf = float(_cv)
+            except ValueError:
+                return ("Comisión", "La comisión de los cajeros debe ser un número.")
+            if _cvf < 0:
+                return ("Comisión", "La comisión de los cajeros no puede ser negativa.")
+            neg_set(self.cliente_id, "comision_default",
+                    {"tipo": self._cdef_tipo.get() or "pct", "valor": _cvf})
         return None
 
     # ── Gestión de locales (ver lista + editar nombre/encargado/contacto) ────────
@@ -23595,7 +23651,24 @@ class DueñoApp:
         # ── Datos del cajero (editables) ──
         ed = self._card(pad, "Datos del cajero", fill="x")
         tk.Label(ed, text=f"Caja: {login}    ·    ID de caja: {cn:04d}   (van en los tickets, no editables)",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena).pack(anchor="w", pady=(0, 6))
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena).pack(anchor="w", pady=(0, 2))
+        # LOS DISPOSITIVOS, QUE YA SE CALCULABAN Y NO SE MOSTRABAN.
+        #
+        # n_disp y lim_disp estaban ahi arriba, calculados, y no los usaba NADIE:
+        # la ficha averiguaba en cuantos equipos esta abierto este cajero y luego
+        # no lo decia. Es un dato que el dueño quiere ver —dos equipos con la misma
+        # caja es justo lo que hay que notar—, asi que se muestra.
+        #
+        # Se explica que pasa al llegar al tope, porque no es obvio y asusta: NO se
+        # bloquea a nadie, entra el equipo nuevo y se cae el que lleva mas tiempo
+        # sin usarse (ver puede_usar_dispositivo).
+        _txt_disp = ("En %d equipo(s), tope %s" % (n_disp, ("sin tope" if lim_disp <= 0
+                                                            else str(lim_disp)))
+                     + ("" if lim_disp <= 0 else
+                        ". Si entra en uno nuevo, se cierra el mas viejo."))
+        tk.Label(ed, text=_txt_disp, bg=T["panel"],
+                 fg=("#FBBF24" if 0 < lim_disp <= n_disp else T["texto_sec"]),
+                 font=self.f_pequena).pack(anchor="w", pady=(0, 6))
         activo0 = caj.get("activo", True) if isinstance(caj, dict) else True
         self._ec_nombre = tk.StringVar(value=nombre)
         self._ec_user = tk.StringVar(value=(caj.get("usuario_login") if isinstance(caj, dict) else "") or login)

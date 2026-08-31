@@ -1880,6 +1880,12 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
     }
 
 
+# NADIE LA LLAMA (revisado el 31 ago 2026). La pantalla "Pagos" del telefono se
+# rehizo el 21 ago y ahora usa /historial_cobros; esta quedo suelta. NO se borra
+# porque filtra mas fino que su reemplazo (por fecha, por cliente y por nombre de
+# quien lo trajo) y esa capacidad puede hacer falta. Pero OJO si algun dia se
+# vuelve a enganchar: seria la segunda pantalla contando los mismos pagos de otra
+# manera, que es justo lo que se quito.
 @app.get("/api/superadmin/pagos")
 def sa_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
                        desde: str = "", hasta: str = "", buscar: str = "",
@@ -3295,6 +3301,7 @@ def admin_notificaciones(u: dict = Depends(solo_admin)):
     return sorted(out, key=lambda x: x["fecha"], reverse=True)
 
 
+# Nadie la llama tampoco: la gemela de sa_historial_pagos, misma historia.
 @app.get("/api/admin/pagos")
 def admin_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
                           u: dict = Depends(solo_admin)):
