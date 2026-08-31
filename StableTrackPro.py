@@ -20333,6 +20333,10 @@ class DueñoApp:
         self._actualizar_badge_alertas()
         # Si su cuenta se activa en otro equipo, acá se cierra avisando por qué.
         self.root.after(15_000, self._vigilar_desalojo_dueno)
+        # Y acá arranca el refresco en vivo (ver _auto_refrescar_dueno). Se guarda
+        # la firma de entrada para que el primer tic no repinte porque sí.
+        self._firma_dueno_prev = self._firma_dueno()
+        self.root.after(10_000, self._auto_refrescar_dueno)
         tk.Frame(pie, bg=self._SB_HOVER, height=1).pack(fill="x", pady=(0, 8))
         row = tk.Frame(pie, bg=self._SB_BG); row.pack(fill="x")
         nombre = self.usuario_actual.get("nombre", "Propietario")
@@ -22183,6 +22187,72 @@ class DueñoApp:
                 self.root.destroy()
             return
         self.root.after(15_000, self._vigilar_desalojo_dueno)
+
+    # ── EN VIVO ───────────────────────────────────────────────────────────────
+    # Danny (31 ago 2026): "si se crea un ticket nuevo los numeros todos se mueven
+    # para incluirlo... no esperar a que uno tenga que cerrar y abrir de nuevo".
+    #
+    # El Superadmin ya se refrescaba solo cada 10 s; el Dueño NO tenía nada. Se
+    # comprobó metiendo un ticket de $500.000 con el panel abierto: en la base la
+    # deuda pasaba a $79.091 y en pantalla seguía diciendo $76.341 hasta que
+    # alguien tocara «Refrescar».
+    #
+    # SOLO SE REPINTAN LAS VISTAS DE MIRAR. En «negocio», «cuenta» y «alertas» el
+    # dueño ESCRIBE, y repintarlas cada 10 s le borraría lo que está escribiendo a
+    # media frase. Eso sería peor que el problema.
+    _VISTAS_EN_VIVO = ("resumen", "cajeros", "cierres")
+
+    def _firma_dueno(self):
+        """Firma barata de lo que se ve. Si no cambió, no se repinta: repintar
+        siempre hace un parpadeo cada 10 s con la pantalla quieta."""
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            _tk = conn.execute(
+                "SELECT COUNT(*),COALESCE(SUM(monto),0),COALESCE(SUM(anulado),0) "
+                "FROM tickets WHERE cliente_id=?", (self.cliente_id,)).fetchone()
+            _pg = conn.execute("SELECT COUNT(*),COALESCE(SUM(monto),0) FROM pagos "
+                               "WHERE cliente_id=?", (self.cliente_id,)).fetchone()
+            _lo = conn.execute("SELECT COUNT(*),COALESCE(GROUP_CONCAT(activo),'') "
+                               "FROM locales WHERE cliente_id=?", (self.cliente_id,)).fetchone()
+            _cj = conn.execute("SELECT COUNT(*) FROM cajeros WHERE cliente_id=?",
+                               (self.cliente_id,)).fetchone()
+            _cu = conn.execute("SELECT COUNT(*) FROM cuadres_caja WHERE cliente_id=?",
+                               (self.cliente_id,)).fetchone()
+            conn.close()
+            return (tuple(_tk), tuple(_pg), tuple(_lo), tuple(_cj), tuple(_cu),
+                    self.local_seleccionado)
+        except Exception:
+            return None
+
+    def _auto_refrescar_dueno(self):
+        try:
+            if not self.root.winfo_exists():
+                return
+        except Exception:
+            return
+        try:
+            # Con una ventana encima (un diálogo con grab), no se toca nada: el
+            # dueño está en medio de algo.
+            _ocupado = any(w.winfo_exists() and w.grab_status()
+                           for w in self.root.winfo_children()
+                           if isinstance(w, tk.Toplevel))
+        except Exception:
+            _ocupado = False
+        try:
+            firma = self._firma_dueno()
+            if (not _ocupado and firma is not None
+                    and firma != getattr(self, "_firma_dueno_prev", None)
+                    and (self._vista_actual or "resumen") in self._VISTAS_EN_VIVO):
+                self._firma_dueno_prev = firma
+                self._ir_a(self._vista_actual or "resumen")
+            elif firma is not None and _ocupado is False:
+                self._firma_dueno_prev = firma
+        except Exception:
+            pass
+        try:
+            self.root.after(10_000, self._auto_refrescar_dueno)
+        except Exception:
+            pass
 
     def _aplicar_incentivo(self):
         s = (self._incentivo_var.get() or "").strip().replace(".", "").replace(",", "")
