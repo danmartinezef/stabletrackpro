@@ -15908,6 +15908,54 @@ class UIManagerMixin:
         threading.Thread(target=_bg, daemon=True).start()
 
 
+    # ── CONTADORES EN VIVO ────────────────────────────────────────────────────
+    # Danny (31 ago 2026): "los numeros se actualizan en vivo no?".
+    #
+    # En el Cajero NO. EMITIDOS/ANULADOS/PAGADOS salen de `self.tickets`, una lista
+    # en memoria que solo se releia en tres momentos: al arrancar, al tocar
+    # "Refrescar", y cada 4 s MIENTRAS LA VENTANA DE HISTORIAL ESTE ABIERTA (y ese
+    # ciclo ni siquiera tocaba los contadores). Con el historial cerrado —que es lo
+    # normal— si el dueno le anulaba un ticket desde su panel, el cajero seguia
+    # viendo ANULADOS 0 hasta que hiciera algo.
+    #
+    # NO SE REPINTA LA PANTALLA. Esto es un terminal de venta: el cajero esta
+    # escribiendo un monto y eligiendo caballos. Lo unico que se toca son las tres
+    # etiquetas del pie, que es donde vive el dato viejo.
+    def _firma_tickets_caja(self):
+        """Firma barata de los tickets de HOY: cuenta, anulados y cobrados. Si no
+        cambio, no se relee nada — load_tickets() trae TODOS los del cliente y eso
+        no se hace cada 10 s por gusto."""
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            r = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(anulado),0), COALESCE(SUM(cobrado),0) "
+                "FROM tickets WHERE cliente_id=? "
+                "AND date(fecha)=date('now','localtime')",
+                (self.cliente_id,)).fetchone()
+            conn.close()
+            return tuple(r) if r else None
+        except Exception:
+            return None
+
+    def _auto_contadores(self):
+        try:
+            if not self.root.winfo_exists():
+                return
+        except Exception:
+            return
+        try:
+            firma = self._firma_tickets_caja()
+            if firma is not None and firma != getattr(self, "_firma_caja_prev", None):
+                self._firma_caja_prev = firma
+                self.tickets = load_tickets(self.cliente_id)
+                self._actualizar_contadores()
+        except Exception:
+            pass
+        try:
+            self.root.after(10_000, self._auto_contadores)
+        except Exception:
+            pass
+
     # --- _actualizar_contadores ---
     def _actualizar_contadores(self):
         """Actualiza los contadores de la barra inferior."""
@@ -18464,6 +18512,10 @@ class DataManagerMixin:
             if sig != getattr(self, "_hist_sig", None):
                 self._hist_sig = sig
                 self._refrescar_ventana_historial()
+                # Ya releyo los tickets: los contadores del pie salen de la MISMA
+                # lista, asi que actualizarlos acá es gratis. Antes se quedaban
+                # viejos con el historial abierto al lado mostrando lo correcto.
+                self._actualizar_contadores()
         except Exception:
             pass
         try:
@@ -20036,6 +20088,10 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
             target=_iniciar_daemon_stake, daemon=True).start())
         # Vigila si esta caja se abrió en otro equipo (entonces acá se cierra).
         self.root.after(15_000, self._vigilar_desalojo)
+        # Contadores del pie en vivo (ver _auto_contadores). Se guarda la firma de
+        # entrada para que el primer tic no releea porque sí.
+        self._firma_caja_prev = self._firma_tickets_caja()
+        self.root.after(10_000, self._auto_contadores)
 
     def _vigilar_desalojo(self):
         """Cada 15s revisa si a ESTE equipo lo desalojaron porque la misma caja se

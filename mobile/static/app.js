@@ -3164,5 +3164,50 @@ const RENDER = {
   staff_carreras: vistaStaffCarreras,
 };
 
+// ── EN VIVO ───────────────────────────────────────────────────────────────
+// Danny (31 ago 2026): "los numeros se actualizan en vivo no?... no esperar a que
+// uno tenga que cerrar y abrir de nuevo".
+//
+// El telefono NO tenia NADA: cada pantalla cargaba una sola vez, al entrar. Si
+// estabas mirando el resumen y entraba un ticket, las cifras se quedaban como
+// estaban hasta que cambiaras de pestaña y volvieras.
+//
+// Solo se repintan las vistas de MIRAR. Las que tienen formularios (cuenta,
+// notificaciones, la configuracion) quedan fuera: repintarlas mientras alguien
+// escribe le borra lo escrito.
+const VISTAS_EN_VIVO = new Set([
+  "resumen", "historial", "carreras", "cierres", "cajeros", "mislocales",
+  "sa_resumen", "sa_cobranza", "sa_clientes", "sa_salud", "sa_pagos",
+  "admin_resumen", "admin_cartera", "admin_pagos", "staff_carreras",
+]);
+
+async function refrescoEnVivo() {
+  try {
+    // Con la app en segundo plano no se pide nada: es un telefono, y esto correria
+    // con la pantalla apagada gastando bateria y datos para nada.
+    if (document.visibilityState !== "visible") return;
+    if (!SESION || !VISTA_ACTUAL || !VISTAS_EN_VIVO.has(VISTA_ACTUAL)) return;
+    // Si hay una ficha o un formulario abierto encima, no se toca: estas en medio
+    // de algo. El hueco de formularios es el mismo que vigila vigilarHueco().
+    const hueco = document.getElementById("cli-form-slot");
+    if (hueco && hueco.innerHTML.trim()) return;
+    // activeElement, NO ":focus". El selector :focus solo casa si la VENTANA
+    // ademas tiene el foco; se probo y con la ventana en segundo plano daba false
+    // teniendo el cursor dentro del campo, o sea que habria repintado encima de
+    // alguien escribiendo. activeElement dice quien tiene el cursor y punto.
+    const act = document.activeElement;
+    if (act && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName)) return;
+    // Se conserva el scroll: repintar y saltar al principio seria peor que no
+    // actualizar, sobre todo en una lista larga.
+    const y = window.scrollY;
+    await RENDER[VISTA_ACTUAL]();
+    window.scrollTo(0, y);
+  } catch (err) {
+    // Un fallo de red no puede tumbar el ciclo ni pintar un error encima de algo
+    // que se esta viendo bien: se ignora y se reintenta en la proxima vuelta.
+  }
+}
+setInterval(refrescoEnVivo, 15000);
+
 // ── Arranque ──────────────────────────────────────────────────────────────
 if (SESION) entrarApp();
