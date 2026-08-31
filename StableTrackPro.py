@@ -4905,24 +4905,36 @@ def contar_cajeros_local(local_id):
 def tolerancia_cuadre(cliente_id) -> float:
     """Hasta cuánto descuadre le da igual a ESTE dueño. 0 = ninguna tolerancia.
 
-    No hay un número "correcto" que valga para todos: cada dueño sabe cómo maneja
-    su negocio, así que esto lo configura él. El programa solo registra y avisa
-    según lo que haya puesto.
+    Devuelve 0 SIEMPRE: "cuadra" significa que cuadra, sin margen.
+
+    Danny (30 ago 2026): cuánto descuadre se tolera "NO CORRESPONDE A ESTE
+    PROGRAMA, es algo administrativo interno". El programa mide la diferencia y
+    la reporta tal cual; perdonar 5.000 pesos es una decisión del negocio.
+
+    NO lee el valor guardado A PROPÓSITO, igual que puede_cerrar_descuadrado():
+    si un local dejó una tolerancia puesta, seguirla aplicando haría que su
+    "cuadra" significara algo distinto al de al lado, sin ninguna perilla donde
+    verlo ni cambiarlo. El dato se queda en la base; ya no manda.
     """
-    try:
-        return abs(float(neg_get(cliente_id, "tolerancia_cuadre", 0) or 0))
-    except Exception:
-        return 0.0
+    return 0.0
 
 
 def puede_cerrar_descuadrado(cliente_id) -> bool:
-    """Si el cajero puede cerrar aunque no le cuadre. Por defecto SÍ.
+    """El cajero SIEMPRE puede cerrar. Devuelve True y ya.
 
-    Bloquearlo suena estricto pero deja al cajero trabado de madrugada sin poder
-    irse, y el descuadre queda igual sin registrar. Es mejor dejarlo cerrar y que
-    quede anotado y avisado. Cada dueño lo decide."""
-    v = neg_get(cliente_id, "cerrar_descuadrado", None)
-    return True if v is None else bool(v)
+    Danny (30 ago 2026): tolerar o no un descuadre "NO CORRESPONDE A ESTE
+    PROGRAMA, es algo administrativo interno". El programa hace lo suyo —mide la
+    diferencia, la deja anotada y avisa—; lo que el dueño haga después con el
+    cajero es del negocio, no del software.
+
+    Trabar el cierre tampoco servía: dejaba al cajero encerrado de madrugada y el
+    descuadre quedaba igual sin registrar, o sea lo peor de las dos cosas.
+
+    NO lee el valor guardado A PROPÓSITO. Si algún local dejó un
+    `cerrar_descuadrado` en 0, seguirlo leyendo lo dejaría trabado para siempre
+    sin ninguna perilla para destrabarlo. El dato se queda en la base por si
+    alguna vez hay que mirarlo, pero ya no manda."""
+    return True
 
 
 # ── TELEGRAM POR LOCAL ───────────────────────────────────────────────────────
@@ -19290,11 +19302,9 @@ class DataManagerMixin:
                 _mb.showerror("Clave incorrecta",
                               "Esa no es tu clave. El cierre no se hizo.", parent=dlg)
                 var_cl.set(""); e_cl.focus_set(); return
-            if not estado["dentro"] and not puede_cerrar_descuadrado(self.cliente_id):
-                _mb.showerror("No cuadra",
-                              "La caja no cuadra y el dueño no permite cerrar así.\n"
-                              "Contá de nuevo o avisale.", parent=dlg)
-                return
+            # SIN BLOQUEO POR DESCUADRE. Acá se frenaba el cierre cuando la caja no
+            # cuadraba. Ya no: el programa mide la diferencia, la deja anotada y
+            # avisa; qué se hace con ella es cosa del negocio, no del software.
 
             dig = "".join(c for c in var_cont.get() if c.isdigit())
             contado = float(dig or 0)
@@ -21427,7 +21437,10 @@ class DueñoApp:
         # Mi Cuenta creyendo que era del negocio entero. No lo es.
         _inc_loc = incentivo_de_local(self.cliente_id, self.local_seleccionado)
         cfg_inc = _inc_loc.get("incentivo", 0)
-        ci = self._card(colL, "Incentivo al jugador", fill="x")
+        # AL MEDIO, con Cobro de premios: las dos son sobre la plata del jugador
+        # (lo que se le regala y como se le paga). Antes estaban las tres a la
+        # izquierda y la del medio quedaba con una sola tarjeta.
+        ci = self._card(colM, "Incentivo al jugador", fill="x")
         self._incentivo_tipo = tk.StringVar(value=_inc_loc.get("incentivo_tipo", "fijo"))
         self._incentivo_var = tk.StringVar(
             value=(str(cfg_inc).rstrip("0").rstrip(".") if cfg_inc else ""))
@@ -21458,7 +21471,7 @@ class DueñoApp:
 
         # ── Ajustes DE ESTE LOCAL ─────────────────────────────────────────────
         _cfgs = _cargar_config()
-        cs = self._card(colL, "Cobro de premios", fill="x")
+        cs = self._card(colM, "Cobro de premios", fill="x")
         # El plazo para cobrar es de CADA LOCAL (Danny: "los días para cobrar un
         # premio son cosa de local a local también"). El local que no lo tocó
         # hereda el general, así que al que ya lo tenía puesto no le cambia nada.
@@ -21492,6 +21505,9 @@ class DueñoApp:
         # decirlo, el dueño cambiaba algo creyendo que valia para todos sus
         # locales y solo afectaba a uno.
         d = loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {}
+        # A LA IZQUIERDA, con Suspension automatica: las dos dicen CUANDO NO se
+        # acepta una apuesta —por monto, o porque quedan muy pocos caballos—, asi
+        # que se leen juntas.
         cl = self._card(colL, "Límites de apuesta por ticket", fill="x")
         self._lim_min = tk.StringVar(value=(_formato_miles(d.get("min", 0)) if d.get("min") else ""))
         self._lim_apuesta = tk.StringVar(value=(_formato_miles(d.get("default", 0)) if d.get("default") else ""))
@@ -21515,9 +21531,7 @@ class DueñoApp:
         # revisa en cada tick), se suspende sola para TODOS los locales y se
         # reembolsan sus tickets — mismo mecanismo que "Suspender" manual.
         _minc = loc_get(self.cliente_id, self.local_seleccionado, "min_caballos_suspender", 0) or 0
-        # A la columna del medio: es la que hace que la izquierda deje de sumar
-        # 1229 px y que esta tarjeta se vea entera sin bajar con la rueda.
-        cm = self._card(colM, "🐎 Suspensión automática por pocos caballos", fill="x")
+        cm = self._card(colL, "🐎 Suspensión automática por pocos caballos", fill="x")
         self._min_caballos = tk.StringVar(value=(str(int(_minc)) if _minc else ""))
         r = tk.Frame(cm, bg=T["panel"]); r.pack(fill="x", pady=4)
         tk.Label(r, text="Suspender si quedan (o menos)", bg=T["panel"], fg=T["texto_sec"],
@@ -21531,68 +21545,45 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
-        # ── CUADRE DE CAJA ─────────────────────────────────────────────────────
-        # Estas tres decisiones son DEL DUEÑO, no del programa. Danny (13 ago
-        # 2026): "el margen de tolerancia y si un cajero puede cerrar sin cuadrar
-        # NO son decisiones globales, cada dueño sabe como maneja eso en su
-        # negocio. El programa solo debe permitir configurarlo y avisar".
+        # LA TARJETA "CIERRE DE CAJA" SE FUE ENTERA (30 ago 2026).
         #
-        # La seccion estuvo puesta, se quito, y el guardado se quedo leyendo los
-        # widgets que ya no existian: guardar la configuracion FALLABA SIEMPRE con
-        # un mensaje que no tenia nada que ver. Ahora vuelve, y el guardado de
-        # abajo la lee de verdad.
-        # Tambien al medio: mide 442 px, la segunda mas alta. Junto a Alertas (583)
-        # en la misma columna era lo que desbordaba.
-        cc = self._card(colM, "\U0001F4B0 Cierre de caja", fill="x")
-
-        # LA TOLERANCIA DE CUADRE SE QUITO DE AQUI (30 ago 2026).
+        # Danny: lo de tolerar un descuadre "NO CORRESPONDE A ESTE PROGRAMA, es algo
+        # administrativo interno". Tenía dos perillas y ninguna era del programa:
+        # cuánto descuadre se tolera, y si se deja cerrar sin cuadrar. Las dos son
+        # decisiones que cada dueño toma con su cajero, no con el software.
         #
-        # Danny: "de configuracion habia que quitar eso de y que cuanto toleras del
-        # cierre, eso a mi sistema no le importa porque eso ya es algo interno de
-        # cada local y no tiene nada que ver con el programa".
+        # ES UN CAMBIO DE CRITERIO: el 13 ago 2026 la instrucción fue la contraria
+        # ("el programa solo debe permitir configurarlo y avisar"). Manda lo último.
         #
-        # OJO, ES UN CAMBIO DE CRITERIO: el 13 ago 2026 la instruccion fue la
-        # contraria —"el programa solo debe permitir configurarlo y avisar"— y por
-        # eso la seccion existia. Manda lo ultimo que se dijo.
+        # Lo único que SÍ era del programa —cada cuándo avisar de un cierre— se
+        # mudó a la tarjeta de Alertas, que es donde vive todo lo demás que avisa.
+        # Ahí abajo está, como una fila más.
         #
-        # NO SE BORRA EL DATO NI LA LOGICA. `tolerancia_cuadre()` sigue existiendo
-        # y sigue leyendo lo que hubiera guardado: los locales que ya tenian una
-        # tolerancia puesta la conservan, y el cuadre sigue comportandose igual.
-        # Lo unico que desaparece es la PERILLA. Si algun dia hay que volver a
-        # ofrecerla, el dato esta intacto.
-        #
-        # Y se quita TAMBIEN su lectura en _guardar_configuracion. La vez anterior
-        # que se quito esta seccion, el guardado siguio leyendo el widget borrado y
-        # GUARDAR FALLABA SIEMPRE con un mensaje que no tenia que ver. Ese es el
-        # error que no se puede repetir.
-
-        self._cerrar_descuadrado = tk.BooleanVar(
-            value=puede_cerrar_descuadrado(self.cliente_id))
-        tk.Checkbutton(cc, text="Dejar cerrar aunque no cuadre",
-                       variable=self._cerrar_descuadrado, bg=T["panel"], fg=T["texto"],
-                       selectcolor=T["suave"], activebackground=T["panel"],
-                       font=self.f_pequena, anchor="w").pack(fill="x")
-        tk.Label(cc, text="Si lo apagas, el cajero no puede cerrar hasta que cuadre. "
-                 "Ojo: eso lo deja trabado de madrugada y el descuadre queda igual "
-                 "sin registrar; suele ser mejor dejarlo cerrar y que quede anotado.",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=300).pack(anchor="w", pady=(2, 8))
-
-        self._avisar_cuadre = tk.StringVar(
-            value=str(neg_get(self.cliente_id, "avisar_cuadre", "descuadre")
-                      or "descuadre"))
-        tk.Label(cc, text="Avisarme del cierre", bg=T["panel"], fg=T["texto_sec"],
-                 font=self.f_pequena, anchor="w").pack(fill="x")
-        for _v, _etq in (("siempre", "Siempre que se cierre una caja"),
-                         ("descuadre", "Solo cuando NO cuadra"),
-                         ("nunca", "Nunca")):
-            tk.Radiobutton(cc, text=_etq, variable=self._avisar_cuadre, value=_v,
-                           bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
-                           activebackground=T["panel"], activeforeground=T["texto"],
-                           font=self.f_pequena, anchor="w").pack(fill="x")
+        # OJO CON EL GUARDADO: las dos veces anteriores que se quitó algo de acá,
+        # `_guardar_configuracion` se quedó leyendo el widget borrado y GUARDAR
+        # FALLABA SIEMPRE con un mensaje que no tenía que ver. Por eso abajo se
+        # borró también la línea de `_cerrar_descuadrado`.
 
         # ── Alertas / Notificaciones programables ──
         ca = self._card(colR, "🔔 Alertas que quieres recibir", fill="x")
+
+        # AVISO DE CIERRE DE CAJA. Venía de la tarjeta "Cierre de caja", que se
+        # eliminó. Esto sí es del programa —es cuándo te escribe— así que su sitio
+        # es acá, con las demás cosas que avisan, y no en una tarjeta aparte.
+        self._avisar_cuadre = tk.StringVar(
+            value=str(neg_get(self.cliente_id, "avisar_cuadre", "descuadre")
+                      or "descuadre"))
+        tk.Label(ca, text="Avisarme del cierre de caja", bg=T["panel"], fg=T["texto_sec"],
+                 font=self.f_pequena, anchor="w").pack(fill="x", pady=(0, 2))
+        for _v, _etq in (("siempre", "Siempre que se cierre una caja"),
+                         ("descuadre", "Solo cuando NO cuadra"),
+                         ("nunca", "Nunca")):
+            tk.Radiobutton(ca, text=_etq, variable=self._avisar_cuadre, value=_v,
+                           bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                           activebackground=T["panel"], activeforeground=T["texto"],
+                           font=self.f_pequena, anchor="w").pack(fill="x")
+        tk.Frame(ca, bg=T["suave"], height=1).pack(fill="x", pady=(8, 6))
+
         cfg_al = alertas_config(self.cliente_id, self.local_seleccionado)
         self._alerta_vars = {}
         for tipo, etq, tiene_umbral, ul, _ud in ALERTAS_CATALOGO:
@@ -21917,9 +21908,6 @@ class DueñoApp:
         # None`. Al quitar ese campo, ese `if` da False y las OTRAS DOS dejarian de
         # guardarse en silencio — el mismo tipo de fallo que ya paso una vez al
         # quitar esta seccion. Ahora cada una cuelga de SU propio widget.
-        if getattr(self, "_cerrar_descuadrado", None) is not None:
-            neg_set(self.cliente_id, "cerrar_descuadrado",
-                    bool(self._cerrar_descuadrado.get()))
         if getattr(self, "_avisar_cuadre", None) is not None:
             neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
         return None
