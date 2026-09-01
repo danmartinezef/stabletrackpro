@@ -143,3 +143,47 @@ Si subiste tu base de datos de siempre, esto no aplica: la clave es la tuya.
 | Freno a los intentos | Que prueben claves hasta acertar |
 | Sesión de 2 días donde hay dinero | Que un teléfono robado sirva mucho tiempo |
 | Usuario aparte y `ProtectSystem` | Que una falla del programa alcance el resto |
+
+---
+
+## Después de montarlo: los dos pasos que no se ven
+
+El VPS puede quedar andando y **todo parecer bien** aunque falten estos dos.
+Nada falla, no sale ningún error — simplemente cada caja sigue trabajando por su
+cuenta, lenta, como antes. Por eso van acá y no en una nota al pie.
+
+### 1. Apuntar cada caja al servidor (esto es lo que la hace rápida)
+
+En **cada computadora** donde corra el programa: entrar como Dueño →
+**Configuración** → llenar:
+
+| Campo | Qué va |
+|---|---|
+| Servidor central | `https://movil.tudominio.com` (tu dominio, el mismo del Caddyfile) |
+| Clave del servidor | la que uses para que solo tus cajas puedan pedirle datos |
+
+**Por qué importa.** Hoy cada caja le pregunta lo mismo a TVG y espera **4,6
+segundos** al abrir. Con cinco cajas son cinco consultas idénticas. El servidor lo
+resuelve **una sola vez** y contesta en **~84 ms**. Además desaparece que dos cajas
+vean estados distintos en el mismo instante.
+
+Si lo dejás vacío, esa caja le sigue preguntando directo a TVG. Funciona igual que
+siempre — solo que lenta. Es a prueba de olvidos, pero no se avisa solo.
+
+### 2. Abrir el receptor de Stake (solo si vas a leer Stake desde el VPS)
+
+Stake no tiene API: el aviso de *"esta carrera cerró"* llega desde un Chrome con
+Stake abierto, por la red interna del equipo. Mientras ese Chrome esté en la misma
+máquina que el programa, **no hay que tocar nada**.
+
+Con el VPS deja de ser así: el Chrome queda en el servidor y el programa en el
+local. Entonces, como Superadmin → **Configuración** → *Receptor de Stake*:
+
+1. **Generar una llave** (el botón la crea; no la inventes a mano).
+2. Marcar *«Recibir el aviso de Stake desde otra máquina»*.
+3. Guardar y **reiniciar** el programa.
+4. Poner esa misma llave en el complemento del navegador.
+
+**Sin llave no se abre**, por mucho que marques la casilla — y está bien que sea
+así: quien conozca la dirección podría mandar *«carrera cerrada»* falsos y cerrar
+carreras que no son suyas. Eso es dinero.

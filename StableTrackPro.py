@@ -15841,9 +15841,48 @@ class UIManagerMixin:
                  highlightbackground=T["borde"], width=28
                  ).grid(row=1, column=1, padx=8, pady=6)
 
+        # ── SERVIDOR CENTRAL (el VPS) ────────────────────────────────────────
+        #
+        # ESTE CAMPO NO EXISTIA, y era el hueco que iba a morder el dia de montar
+        # el VPS (encontrado el 31 ago 2026). El programa YA sabe pedirle la
+        # jornada al servidor central —_cargar_cartelera()— y ya cae solo a TVG si
+        # no contesta. Lo unico que faltaba era donde escribir la direccion: habia
+        # que editar config.json A MANO en cada maquina, y el manual del VPS ni lo
+        # mencionaba. O sea que se montaba el VPS, nada fallaba, y las cajas
+        # seguian lentas contra TVG sin que nadie se enterara.
+        #
+        # Lo que se gana: hoy CADA caja le pregunta lo mismo a TVG y espera 4,6 s
+        # al abrir. El servidor lo resuelve una vez y contesta en ~84 ms.
+        tk.Frame(frm, bg=T["borde"], height=1).grid(row=2, column=0, columnspan=2,
+                                                    sticky="we", pady=(12, 8))
+        tk.Label(frm, text="Servidor central (opcional):", bg=T["panel"], fg=T["texto"],
+                 font=self.f_normal_bold).grid(row=3, column=0, sticky="w", pady=6)
+        var_srv = tk.StringVar(value=self.config_app.get("servidor_central", ""))
+        tk.Entry(frm, textvariable=var_srv, font=self.f_normal,
+                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                 relief="flat", highlightthickness=1,
+                 highlightbackground=T["borde"], width=28
+                 ).grid(row=3, column=1, padx=8, pady=6)
+        tk.Label(frm, text="Clave del servidor:", bg=T["panel"], fg=T["texto"],
+                 font=self.f_normal_bold).grid(row=4, column=0, sticky="w", pady=6)
+        var_srv_tok = tk.StringVar(value=self.config_app.get("servidor_central_token", ""))
+        tk.Entry(frm, textvariable=var_srv_tok, font=self.f_normal, show="*",
+                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                 relief="flat", highlightthickness=1,
+                 highlightbackground=T["borde"], width=28
+                 ).grid(row=4, column=1, padx=8, pady=6)
+        tk.Label(frm, text=("Vacío = esta caja le pregunta directo a TVG, como hasta ahora.\n"
+                            "Con servidor, la jornada abre al instante en vez de esperar."),
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
+                 justify="left").grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 4))
+
         def _guardar():
             self.config_app["sede"]   = var_sede.get().strip() or "Sede Principal"
             self.config_app["cajero"] = var_cajero.get().strip() or "Cajero"
+            # La direccion se limpia de la barra final: "http://x:8100/" y
+            # "http://x:8100" tienen que valer lo mismo, porque nadie se acuerda.
+            self.config_app["servidor_central"] = var_srv.get().strip().rstrip("/")
+            self.config_app["servidor_central_token"] = var_srv_tok.get().strip()
             _guardar_config(self.config_app)
             self.lbl_sede_cajero.configure(
                 text=f"  {self.config_app['sede']}  ·  {self.config_app['cajero']}")
@@ -15862,7 +15901,7 @@ class UIManagerMixin:
                   ).pack(side="left", padx=6)
         # Al final, y no antes: esta ventana NO se deja estirar, así que si el
         # contenido no cabe en los 400x260 declarados no hay forma de verlo.
-        ajustar_a_contenido(win, 400, 260)
+        ajustar_a_contenido(win, 420, 380)
 
     # ═════════════════════════════════════════════════════════════════════════
     # INTEGRACIÓN API
@@ -28302,6 +28341,73 @@ class SuperAdminApp:
                 tk.Entry(frm3, textvariable=v, font=self.f_norm, width=30, relief="solid",
                          bd=1, bg="#1E293B", fg="white", insertbackground="white"
                          ).grid(row=i, column=1, sticky="w", pady=6, ipady=3)
+
+            # ── RECEPTOR DE STAKE (para el dia del VPS) ──────────────────
+            #
+            # ESTA LLAVE NO TENIA DONDE ESCRIBIRSE (encontrado el 31 ago 2026), y
+            # es la que hace falta para que el VPS funcione con Stake.
+            #
+            # Stake no tiene API: el aviso de "esta carrera cerro" llega desde un
+            # Chrome con Stake abierto, por la red interna del equipo. Hoy solo se
+            # oye en la propia maquina, asi que el Chrome tiene que estar donde
+            # esta el programa. Con el VPS eso se acaba: el Chrome queda en el
+            # servidor y el programa en el local.
+            #
+            # Abrirlo SIN llave seria regalar el cierre de carreras: cualquiera que
+            # sepa la direccion podria mandar "carrera cerrada" falsos, y eso es
+            # dinero. Por eso el programa ya exigia la llave — lo que faltaba era
+            # el campo. Sin llave se queda en localhost por mucho que se marque la
+            # casilla, que es el comportamiento seguro.
+            tk.Frame(_inner_cfg, bg="#334155", height=1).pack(fill="x", padx=26, pady=(6, 2))
+            frm4 = tk.Frame(_inner_cfg, bg="#0F172A", padx=26, pady=10); frm4.pack(fill="x")
+            tk.Label(frm4, text="Receptor de Stake (solo con el VPS)", bg="#0F172A",
+                     fg="#93C5FD", font=self.f_sub, anchor="w"
+                     ).grid(row=0, column=0, columnspan=2, sticky="w")
+            tk.Label(frm4, text=("Déjalo apagado mientras Stake corra en esta misma máquina.\n"
+                                 "Sin llave NO se abre, por mucho que marques la casilla."),
+                     bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9), anchor="w",
+                     justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
+            self._stk_abierto = tk.BooleanVar(
+                value=bool(neg_get(0, "stake_receptor_abierto", False)))
+            tk.Checkbutton(frm4, text="Recibir el aviso de Stake desde otra máquina",
+                           variable=self._stk_abierto, bg="#0F172A", fg="#CBD5E1",
+                           selectcolor="#1E293B", activebackground="#0F172A",
+                           font=self.f_norm, anchor="w"
+                           ).grid(row=2, column=0, columnspan=2, sticky="w")
+            tk.Label(frm4, text="Llave:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                     anchor="e").grid(row=3, column=0, sticky="e", pady=6, padx=(0, 8))
+            self._stk_llave = tk.StringVar(
+                value=str(neg_get(0, "stake_receptor_llave", "") or ""))
+            tk.Entry(frm4, textvariable=self._stk_llave, font=self.f_norm, width=30,
+                     relief="solid", bd=1, bg="#1E293B", fg="white",
+                     insertbackground="white").grid(row=3, column=1, sticky="w",
+                                                    pady=6, ipady=3)
+
+            def _guardar_stake():
+                _ab = bool(self._stk_abierto.get())
+                _ll = (self._stk_llave.get() or "").strip()
+                if _ab and len(_ll) < 16:
+                    messagebox.showerror("Receptor de Stake",
+                        "Para abrirlo hace falta una llave de al menos 16 caracteres.\n\n"
+                        "Sin ella, cualquiera que sepa la dirección podría cerrar "
+                        "carreras que no son suyas.", parent=dlg); return
+                neg_set(0, "stake_receptor_abierto", _ab)
+                neg_set(0, "stake_receptor_llave", _ll)
+                messagebox.showinfo("Listo",
+                    "Guardado. Se aplica al reiniciar el programa.", parent=dlg)
+
+            def _generar_llave():
+                import secrets
+                self._stk_llave.set(secrets.token_urlsafe(24))
+
+            _bar_stk = tk.Frame(frm4, bg="#0F172A")
+            _bar_stk.grid(row=9, column=0, columnspan=2, sticky="we", pady=(8, 0))
+            RoundedButton(_bar_stk, text="Generar una llave", bg="#334155", fg="white",
+                          font=self.f_norm, pady=6, cursor="hand2",
+                          command=_generar_llave).pack(side="left", padx=(0, 8))
+            RoundedButton(_bar_stk, text="Guardar receptor", bg="#047857", fg="white",
+                          font=self.f_norm, pady=6, cursor="hand2",
+                          command=_guardar_stake).pack(side="left")
 
             def _guardar_contacto():
                 # EL TELÉFONO ES OBLIGATORIO. Es lo único que le queda a un cliente
