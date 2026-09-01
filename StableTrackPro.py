@@ -7437,6 +7437,16 @@ def clientes_visibles(rol, actor_id=None):
     todos = listar_clientes()
     if rol == "superadmin":
         return todos
+    # SIN actor_id NO SE VE NADA. Es una trampa que estaba puesta y no habia
+    # mordido de casualidad (31 ago 2026): un cliente directo del superadmin tiene
+    # admin_id = NULL, y un admin sin actor_id comparaba NULL == None -> True, o
+    # sea que veia TODOS los clientes directos del superadmin. Hoy los endpoints
+    # siempre pasan un id real, asi que no filtraba nada; pero el dia que alguien
+    # llame a esto con un id vacio —una sesion a medio armar, un parametro que no
+    # llego— la fuga es inmediata y silenciosa. Se cierra en la funcion, que es el
+    # unico sitio donde no hay que acordarse.
+    if not actor_id:
+        return []
     if rol == "admin":
         mios = {v["id"] for v in vendedores_de_admin(actor_id)}
         return [c for c in todos

@@ -1,3 +1,11 @@
+import sys as _sys
+# La consola de Windows es cp1252 y este informe lleva flechas y acentos: sin esto
+# el guion REVENTABA a mitad de la tabla y nunca terminaba, asi que nadie veia el
+# resultado. Se encontro el 31 ago 2026 al ir a leerlo.
+try:
+    _sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 """Auditoría de seguridad: las medidas que protegen el programa, una por una.
 
 Cada prueba comprueba UNA cosa concreta: que la clave vieja del código ya no
@@ -44,7 +52,15 @@ def prueba(nombre, fn):
 # ── 1. Entran los tres perfiles del teléfono ─────────────────────────────────
 def login_ok():
     salida = {}
-    for usuario, clave in (("SUPERADMIN", "1234"), ("admin", "1234")):
+    # Los usuarios se leen de la BASE, no escritos a mano: la prueba decia "admin"
+    # y ese usuario NUNCA existio, asi que fallaba siempre por dato viejo y no por
+    # un problema de verdad. Una prueba que falla siempre es una prueba que nadie
+    # mira. (31 ago 2026)
+    import StableTrackPro as _core
+    _adm = next((v.get("usuario") for v in _core.listar_vendedores()
+                 if v.get("tipo") == "admin" and v.get("usuario")), None)
+    _cuentas = [("SUPERADMIN", "1234")] + ([(_adm, "1234")] if _adm else [])
+    for usuario, clave in _cuentas:
         r = CL.post("/api/auth/login", json={"usuario": usuario, "password": clave})
         salida[usuario] = r.status_code
         srv._INTENTOS.clear()
@@ -56,9 +72,25 @@ prueba("Superadmin y Admin siguen entrando", login_ok)
 
 # ── 2. El vendedor ya no puede entrar ────────────────────────────────────────
 def sin_vendedor():
-    r = CL.post("/api/auth/login", json={"usuario": "luisvg", "password": "1234"})
-    srv._INTENTOS.clear()
-    return r.status_code == 401, f"responde {r.status_code}"
+    """El rol vendedor se elimino el 10 ago 2026: nadie debe entrar como vendedor.
+
+    Antes esto probaba con "luisvg", que ERA un vendedor cuando se escribio la
+    prueba y hoy es un ADMIN. O sea que la prueba decia FALLA por entrar alguien
+    que TIENE que poder entrar. Ahora se comprueba lo que de verdad importa: que
+    ninguna cuenta reciba el rol "vendedor" al entrar. (31 ago 2026)
+    """
+    import StableTrackPro as _core
+    malos = []
+    for v in _core.listar_vendedores():
+        u = v.get("usuario")
+        if not u:
+            continue
+        r = CL.post("/api/auth/login", json={"usuario": u, "password": "1234"})
+        srv._INTENTOS.clear()
+        if r.status_code == 200 and (r.json() or {}).get("rol") == "vendedor":
+            malos.append(u)
+    return not malos, ("nadie entra como vendedor" if not malos
+                       else "entran como vendedor: %s" % ", ".join(malos))
 
 
 prueba("El vendedor no puede entrar", sin_vendedor)
@@ -95,12 +127,24 @@ prueba("Se frena tras 5 intentos fallidos", freno)
 
 # ── 5. El freno no deja afuera a otro usuario ────────────────────────────────
 def freno_no_contagia():
+    """Frenar a UNA cuenta no puede dejar afuera a las demas.
+
+    Si el freno fuera global, cualquiera que fallara cinco veces a proposito
+    dejaria al LOCAL ENTERO sin poder entrar. Eso convierte una proteccion en un
+    ataque. (El usuario tambien se lee de la base: antes decia "admin", que no
+    existe, y la prueba fallaba por eso — 31 ago 2026.)
+    """
+    import StableTrackPro as _core
+    _adm = next((v.get("usuario") for v in _core.listar_vendedores()
+                 if v.get("tipo") == "admin" and v.get("usuario")), None)
+    if not _adm:
+        return True, "no hay ningun Admin con que probarlo"
     srv._INTENTOS.clear()
     for _ in range(7):
         CL.post("/api/auth/login", json={"usuario": "SUPERADMIN", "password": "mala"})
-    otro = CL.post("/api/auth/login", json={"usuario": "admin", "password": "1234"})
+    otro = CL.post("/api/auth/login", json={"usuario": _adm, "password": "1234"})
     srv._INTENTOS.clear()
-    return otro.status_code == 200, f"el Admin entra igual: {otro.status_code}"
+    return otro.status_code == 200, f"con SUPERADMIN frenado, {_adm} entra: {otro.status_code}"
 
 
 prueba("Frenar a uno no deja afuera a otro", freno_no_contagia)
