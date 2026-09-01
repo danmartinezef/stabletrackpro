@@ -18164,6 +18164,33 @@ class PagoManagerMixin:
 
 
     # --- _calcular_premio ---
+    def _cuotas_favoritas(self, tipo):
+        """Las cuotas de los caballos MAS probables entre los elegidos, una por
+        puesto. Sirve para estimar una exotica antes de que exista el dividendo.
+
+        En BOX se toman los `req` de cuota mas baja (los favoritos del grupo); con
+        posiciones fijadas, la cuota mas baja de cada puesto. Es el mismo criterio
+        que ya usaban los picks.
+        """
+        req = CABALLOS_REQUERIDOS.get(tipo, 2)
+        sel = getattr(self, "_caballos_por_puesto", None) or {}
+        box = sel.get("box") or []
+        if box:
+            por_num = {c.get("num"): float(c.get("odds") or 0)
+                       for c in (self.carrera_actual or {}).get("caballos", [])}
+            nums = [n.get("num") if isinstance(n, dict) else n for n in box]
+            cuotas = sorted(q for q in (por_num.get(n, 0.0) for n in nums) if q > 0)
+            return cuotas[:req] if len(cuotas) >= req else []
+        cuotas = []
+        for pos in range(1, req + 1):
+            cabs = sel.get(pos) or []
+            if not cabs:
+                return []
+            _qs = [float((c.get("odds") if isinstance(c, dict) else 0) or 0) for c in cabs]
+            _qs = [q for q in _qs if q > 0]
+            cuotas.append(min(_qs) if _qs else 1.0)
+        return cuotas
+
     def _calcular_premio(self):
         tipo    = self.tipo_apuesta.get()
         jugadas = self._calcular_jugadas()
@@ -18184,9 +18211,41 @@ class PagoManagerMixin:
         if tipo in TIPOS_COMBINADOS:
             if self.monto <= 0 or jugadas == 0:
                 return 0
-            factor = {"Exacta": 8, "Trifecta": 25, "Superfecta": 50}[tipo]
-            stake = self.monto * jugadas
-            return stake * factor + self._incentivo_pago(stake)
+            # ── SE CORRIGIO EL 31 AGO 2026 ────────────────────────────────────
+            #
+            # Antes:   (monto x jugadas) x factor fijo   (Exacta 8, Trifecta 25,
+            #                                             Superfecta 50)
+            #
+            # Estaba mal por DOS motivos, y los dos se comprobaron:
+            #
+            # 1. MULTIPLICABA POR LAS JUGADAS. En una boxeada solo GANA UNA
+            #    combinacion; las demas se pierden. El pago real de este mismo
+            #    programa (_resultado_ticket) hace `monto UNITARIO x dividendo`,
+            #    sin multiplicar por las jugadas. O sea que el cajero le cantaba al
+            #    cliente una cifra que el sistema no iba a pagar: una Superfecta
+            #    con BOX de 5 a $1.000 mostraba $6.000.000 y pagaba $1.000 x el
+            #    dividendo.
+            #
+            # 2. EL FACTOR ERA INVENTADO. 8, 25 y 50 no salen de ningun dividendo,
+            #    estaban escritos a fuego. Estas apuestas son PARIMUTUALES: el
+            #    dividendo se reparte del pozo al cerrar la carrera y no existe
+            #    antes. Confirmado con la regla real del hipodromo.
+            #
+            # Ahora se estima IGUAL que los picks, que ya lo hacian bien: el monto
+            # UNITARIO por el producto de las cuotas de los favoritos elegidos. Es
+            # una referencia, no una promesa — el dividendo real lo entrega TVG al
+            # liquidar, y es el que se paga.
+            #
+            # Esto ademas arregla el "Posible pago" de los topes de pool, que sumaba
+            # este mismo numero: con la cifra inflada, una boxeada se comia el tope
+            # doce veces mas rapido de lo que arriesga de verdad.
+            _cuotas = self._cuotas_favoritas(tipo)
+            if not _cuotas:
+                return 0
+            _prod = 1.0
+            for _q in _cuotas:
+                _prod *= max(1.0, _q)
+            return int(self.monto * _prod) + self._incentivo_pago(self.monto)
         if self.monto <= 0 or not self.caballos_seleccionados:
             return 0
         odds   = self.caballos_seleccionados[0]["odds"]
