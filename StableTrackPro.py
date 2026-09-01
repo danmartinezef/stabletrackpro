@@ -3569,6 +3569,22 @@ def _resultado_pick(ticket):
             _retirados = {str(c.get("num", "")) for c in car.get("caballos", [])
                           if c.get("retirado")}
             if _retirados & elegidos:
+                # RETIRO EN LA PRIMERA PATA = DEVOLUCION, no sustitucion.
+                #
+                # Es la regla de los hipodromos y la corregimos el 31 ago 2026:
+                # NYRA lo dice para el Daily Double ("if there is a scratch in the
+                # first leg... the bettor receives a refund") y para el Pick 3
+                # ("late scratch BEFORE the first leg -> refund"). La sustitucion
+                # por el favorito de post-time es para los retiros de las patas
+                # SIGUIENTES, cuando la secuencia ya arranco y devolver ya no es
+                # posible.
+                #
+                # Lo anterior sustituia el favorito TAMBIEN en la primera, asi que
+                # si ese favorito perdia, el cliente perdia una plata que por regla
+                # tenia que recuperar. Lo habia sugerido yo; estaba mal.
+                if _idx == 0:
+                    ticket["_devolver_pata1"] = True
+                    continue
                 _fav = car.get("_favorito_num")
                 if _fav:
                     elegidos = elegidos | {str(_fav)}
@@ -3582,6 +3598,14 @@ def _resultado_pick(ticket):
         # Gana la pata si CUALQUIERA de los ganadores está entre sus elegidos.
         if not ganadores or not (ganadores & elegidos):
             gano_todas = False
+    # Retiro en la PRIMERA pata: se devuelve, gane o pierda lo demas. Va antes de
+    # mirar `gano_todas` porque la devolucion no depende del resto: la apuesta se
+    # deshace, no se juega.
+    if ticket.pop("_devolver_pata1", False):
+        ticket.pop("_sin_favorito", None)
+        print("[PICK] %s: retiro en la PRIMERA pata -> devolucion (regla del hipodromo)"
+              % ticket.get("codigo", "?"), flush=True)
+        return -1, True
     if not gano_todas:
         # Si la pata que lo tumbó fue una donde le retiraron el caballo y no había
         # favorito con el que sustituir, no es una derrota: es una devolución.

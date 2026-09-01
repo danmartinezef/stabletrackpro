@@ -1116,6 +1116,149 @@ os._exit(0)                             # corta los hilos de fondo sin esperarlo
 """
 
 
+def bloque_pagos():
+    """Lo que se PAGA en cada forma de apuesta, con un dividendo conocido.
+
+    ESTO EXISTE POR UN RECLAMO DE DANNY (31 ago 2026), y es justo:
+
+        "habias dicho antes en otras sesiones que ya estaba correcta y ahora
+         vemos estos errores, asegurate en cada una de las formas de apuesta"
+
+    Tenia razon. Se habia dicho que el cobro estaba bien MIRANDO EL CODIGO, y
+    mirando el codigo no se ve: el premio ESTIMADO de las exoticas multiplicaba
+    por el numero de jugadas y el PAGO real no, asi que el cajero le cantaba al
+    cliente una cifra que el sistema no iba a pagar. Una superfecta con BOX de 5
+    a $1.000 mostraba $6.000.000 y pagaba $1.000 x el dividendo.
+
+    Leer no alcanza. Aca se le da a cada tipo un resultado y un dividendo
+    inventados pero CONOCIDOS, y se comprueba el peso exacto que devuelve.
+
+    LA REGLA QUE SE COMPRUEBA (la de los hipodromos):
+      · simples  : el dividendo de TVG viene por $2 -> se paga monto x (div / 2)
+      · exoticas : dividendo por $1 -> monto UNITARIO x div, y SOLO por la
+                   combinacion que se dio. Un BOX de 5 paga IGUAL que uno de 4.
+      · picks    : hay que ganar TODAS las patas. Retiro en la PRIMERA pata =
+                   DEVOLUCION (regla de NYRA); en una posterior, pasa al
+                   favorito de post-time.
+    """
+    import StableTrackPro as core
+    fallos = []
+    DBID = 990001
+
+    def _res(gana, extra=None):
+        d = [{"pos": 1, "num": str(gana), "nombre": "C", "win": 0, "place": 0, "show": 0}]
+        return d + (extra or [])
+
+    def _carrera(dbid, num, gana, retirado=None, payoffs=None, resultado=None):
+        cabs = [{"num": str(i), "nombre": "C%d" % i, "odds": (2.0 if i == 1 else 5.0 + i),
+                 "retirado": (str(i) == str(retirado))} for i in range(1, 7)]
+        return {"id": 90000 + num, "db_carrera_id": dbid, "numero": num,
+                "track_codigo": "ZZZ", "caballos": cabs,
+                "_resultado": resultado if resultado is not None else _res(gana),
+                "_payoffs": payoffs or {}, "_favorito_num": "1"}
+
+    def _montar(cars):
+        core.HIPODROMOS[:] = [{"id": "ZZZ", "nombre": "Zed", "carreras": cars}]
+
+    def _t(tipo, cab=None, cpp=None):
+        d = {"codigo": "V", "tipo": tipo, "monto": 1000, "db_carrera_id": DBID,
+             "carrera_id": 90001, "anulado": False, "cobrado": False,
+             "caballos": [{"num": str(n)} for n in (cab or [])]}
+        if cpp is not None:
+            d["caballos_por_puesto"] = cpp
+        return d
+
+    _hip_original = list(core.HIPODROMOS)
+    try:
+        RES = [{"pos": 1, "num": "1", "nombre": "C1", "win": 9.0, "place": 4.0, "show": 3.0},
+               {"pos": 2, "num": "2", "nombre": "C2", "win": 0, "place": 6.0, "show": 4.0},
+               {"pos": 3, "num": "3", "nombre": "C3", "win": 0, "place": 0, "show": 5.0},
+               {"pos": 4, "num": "4", "nombre": "C4", "win": 0, "place": 0, "show": 0}]
+        _montar([_carrera(DBID, 1, 1, resultado=RES)])
+        malos = []
+        for etq, tipo, cab, esp in [
+                ("Ganador con el 1o", "Ganador", [1], int(1000 * 9.0 / 2)),
+                ("Ganador con el 2o", "Ganador", [2], 0),
+                ("Place con el 1o", "Place", [1], int(1000 * 4.0 / 2)),
+                ("Place con el 2o", "Place", [2], int(1000 * 6.0 / 2)),
+                ("Place con el 3o", "Place", [3], 0),
+                ("Show con el 3o", "Show", [3], int(1000 * 5.0 / 2)),
+                ("Show con el 4o", "Show", [4], 0)]:
+            pg, _h = core._resultado_ticket(_t(tipo, cab=cab))
+            if pg != esp:
+                malos.append("%s: pago %s y debia %s" % (etq, pg, esp))
+        _ok(not malos, "Ganador/Place/Show pagan el dividendo por $1", "; ".join(malos))
+        fallos += malos
+
+        PAY = {"EX": {"sel": "1-2", "div": 41.0}, "TR": {"sel": "1-2-3", "div": 214.0},
+               "SU": {"sel": "1-2-3-4", "div": 1580.0}}
+        _montar([_carrera(DBID, 1, 1, payoffs=PAY, resultado=RES)])
+        malos = []
+        for etq, tipo, cpp, esp in [
+                ("Exacta 1-2 en orden", "Exacta", {"1": [1], "2": [2]}, 41000),
+                ("Exacta 2-1 al reves", "Exacta", {"1": [2], "2": [1]}, 0),
+                ("Exacta BOX 1,2,3", "Exacta", {"box": [1, 2, 3]}, 41000),
+                ("Exacta BOX 3,4,5", "Exacta", {"box": [3, 4, 5]}, 0),
+                ("Trifecta 1-2-3", "Trifecta", {"1": [1], "2": [2], "3": [3]}, 214000),
+                ("Trifecta BOX 1,2,3", "Trifecta", {"box": [1, 2, 3]}, 214000),
+                ("Trifecta BOX 1,2,4", "Trifecta", {"box": [1, 2, 4]}, 0),
+                ("Superfecta BOX de 4", "Superfecta", {"box": [1, 2, 3, 4]}, 1580000),
+                ("Superfecta BOX de 5", "Superfecta", {"box": [1, 2, 3, 4, 5]}, 1580000)]:
+            pg, _h = core._resultado_ticket(_t(tipo, cpp=cpp))
+            if pg != esp:
+                malos.append("%s: pago %s y debia %s" % (etq, pg, esp))
+        _ok(not malos, "las exoticas pagan SOLO la combinacion que se dio", "; ".join(malos))
+        fallos += malos
+
+        DIV = {"DB": {"sel": "", "div": 60.0}, "P3": {"sel": "", "div": 300.0},
+               "P4": {"sel": "", "div": 900.0}, "P5": {"sel": "", "div": 2500.0},
+               "P6": {"sel": "", "div": 9000.0}}
+        COD = {"Daily Double": "DB", "Pick 3": "P3", "Pick 4": "P4",
+               "Pick 5": "P5", "Pick 6": "P6"}
+
+        def _legs(cars, el):
+            return [{"carrera_id": c["id"], "carrera_num": c["numero"],
+                     "db_carrera_id": c["db_carrera_id"], "caballo_num": str(e[0]),
+                     "caballos_num": [str(x) for x in e]} for c, e in zip(cars, el)]
+
+        malos = []
+        for tipo, n in (("Daily Double", 2), ("Pick 3", 3), ("Pick 4", 4),
+                        ("Pick 5", 5), ("Pick 6", 6)):
+            base = 991000 + n * 100
+            esperado = int(1000 * DIV[COD[tipo]]["div"])
+            pruebas = [
+                ("acierta las %d patas" % n,
+                 [_carrera(base + i, i + 1, 1, payoffs=(DIV if i == n - 1 else None))
+                  for i in range(n)], [[1]] * n, esperado),
+                ("falla una pata",
+                 [_carrera(base + 20 + i, i + 1, (2 if i == 1 else 1),
+                           payoffs=(DIV if i == n - 1 else None)) for i in range(n)],
+                 [[1]] * n, 0),
+                ("RETIRO en la 1a pata -> devolucion",
+                 [_carrera(base + 40 + i, i + 1, (3 if i == 0 else 1),
+                           retirado=(1 if i == 0 else None),
+                           payoffs=(DIV if i == n - 1 else None)) for i in range(n)],
+                 [[1]] * n, -1),
+                ("retiro en la 2a pata -> favorito",
+                 [_carrera(base + 60 + i, i + 1, 1, retirado=(2 if i == 1 else None),
+                           payoffs=(DIV if i == n - 1 else None)) for i in range(n)],
+                 [([1] if i != 1 else [2]) for i in range(n)], esperado),
+            ]
+            for etq, cars, el, esp in pruebas:
+                _montar(cars)
+                t = {"codigo": "V", "tipo": tipo, "monto": 1000, "anulado": False,
+                     "cobrado": False, "pick_legs": _legs(cars, el)}
+                pg, _h = core._resultado_ticket(t)
+                if pg != esp:
+                    malos.append("%s %s: pago %s y debia %s" % (tipo, etq, pg, esp))
+        _ok(not malos, "los picks exigen TODAS las patas y devuelven si retiran en la 1a",
+            "; ".join(malos))
+        fallos += malos
+    finally:
+        core.HIPODROMOS[:] = _hip_original
+    return fallos
+
+
 def _ok(cond, texto, extra=""):
     print("   %s  %s%s" % (("%sOK   %s" % (VERDE, FIN)) if cond else ("%sFALLA%s" % (ROJO, FIN)),
                            texto, ("  -> " + extra) if extra and not cond else ""))
@@ -1281,6 +1424,9 @@ def main():
         print("   %sFALLA%s  la auditoría reventó: %r" % (ROJO, FIN, e))
         fallos.append("auditoria")
     try:
+        print("")
+        print("6) PAGOS - cada forma de apuesta paga lo que manda la regla?")
+        fallos.extend(bloque_pagos())
         fallos.extend(bloque_salud())
         fallos.extend(bloque_avisos())
         fallos.extend(bloque_solo_mirar())
