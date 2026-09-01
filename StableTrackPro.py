@@ -14144,9 +14144,17 @@ class UIManagerMixin:
         content = tk.Frame(self.panel_der, bg=T["panel"])
         content.pack(fill="both", expand=True, padx=14, pady=(10, 4))
 
-        tk.Label(content,
-                 text=f"MONTO DE LA APUESTA  (mín. {formato_monto(MONTO_MINIMO)})",
-                 bg=T["panel"], fg=T["titulo"], font=self.f_subtitulo).pack(anchor="w")
+        # EL ROTULO DICE QUE ES, segun el tipo de apuesta.
+        #
+        # Decia siempre "MONTO DE LA APUESTA", igual en un Ganador que en una
+        # Superfecta. En la combinada eso se lee como el total, y no lo es: es lo
+        # que vale UNA jugada. Danny (31 ago 2026) eligio dejarlo asi —"pon lo que
+        # vale UNA jugada y el te da la suma de lo que debes cobrar como ya hace"—
+        # asi que lo unico que hacia falta era que el rotulo no enganara.
+        self._lbl_titulo_monto = tk.Label(
+            content, text=f"MONTO DE LA APUESTA  (mín. {formato_monto(MONTO_MINIMO)})",
+            bg=T["panel"], fg=T["titulo"], font=self.f_subtitulo)
+        self._lbl_titulo_monto.pack(anchor="w")
 
         fila_entry = tk.Frame(content, bg=T["borde"], padx=1, pady=1)
         fila_entry.pack(fill="x", pady=(4, 2))
@@ -14202,8 +14210,17 @@ class UIManagerMixin:
 
         fila_premio = tk.Frame(content, bg=T["panel"])
         fila_premio.pack(fill="x")
-        tk.Label(fila_premio, text="PREMIO ESTIMADO:", bg=T["panel"],
-                 fg=T["titulo"], font=self.f_subtitulo).pack(side="left")
+        # EL ROTULO DEL PREMIO TAMBIEN DICE SOBRE QUE SE CALCULA.
+        # Danny (31 ago 2026): "lo que si debe quedar claro es que el premio
+        # estimado y lo que se cobra si gana es en base al total que paga y no a lo
+        # que vale cada jugada". Es lo que hace —premio = total x factor— pero en
+        # pantalla no se decia, y con el monto por jugada al lado se presta a leerlo
+        # al reves. Con UNA sola combinacion sale igual, porque ahi el total ES lo
+        # que vale esa jugada.
+        self._lbl_titulo_premio = tk.Label(fila_premio, text="PREMIO ESTIMADO:",
+                                           bg=T["panel"], fg=T["titulo"],
+                                           font=self.f_subtitulo)
+        self._lbl_titulo_premio.pack(side="left")
         self.lbl_premio = tk.Label(fila_premio, text=formato_monto(0),
                                    bg=T["panel"], fg=T["premio"], font=self.f_premio)
         self.lbl_premio.pack(side="right")
@@ -14551,6 +14568,7 @@ class UIManagerMixin:
                 and self.carrera_actual.get("_resultado")):
             self._crear_vista_simple()   # detecta el resultado y renderiza la tabla
             return
+        self._rotular_monto(tipo)
         if tipo in TIPOS_COMBINADOS:
             self._crear_tabla_combinada(tipo)
             self._construir_barra_combinada(tipo)
@@ -15545,6 +15563,42 @@ class UIManagerMixin:
         # muertos para que la lista no crezca sin fin.
         self._entries_monto = [e for e in lista
                                if e is not ent and _widget_vivo(e)] + [ent]
+
+    # --- _rotular_monto ---
+    def _rotular_monto(self, tipo):
+        """Ajusta el rotulo del cuadro grande a lo que ESE tipo cobra por ahi.
+
+        En una simple, lo que se escribe ES la apuesta. En una combinada o un pick,
+        es lo que vale UNA jugada y el total sale de multiplicarlo por cuantas
+        haya — que es lo que el programa muestra al lado, en "Total".
+        """
+        lbl = getattr(self, "_lbl_titulo_monto", None)
+        if not _widget_vivo(lbl):
+            return
+        _min = formato_monto(MONTO_MINIMO)
+        _comb = (tipo in TIPOS_COMBINADOS or tipo in TIPOS_PICK)
+        if _comb:
+            _txt = "MONTO POR JUGADA  (mín. %s)   ·   el total es esto × las jugadas" % _min
+        else:
+            _txt = "MONTO DE LA APUESTA  (mín. %s)" % _min
+        try:
+            lbl.configure(text=_txt)
+        except tk.TclError:
+            pass
+        # EL ROTULO DEL PREMIO SE QUEDA COMO ESTABA, A PROPOSITO.
+        #
+        # Iba a poner "PREMIO ESTIMADO (sobre el total)", que describe bien la
+        # cuenta del ESTIMADO... pero al ir a comprobarlo aparecio que el estimado y
+        # el pago real NO usan la misma formula:
+        #
+        #     estimado  = (monto x jugadas) x factor fijo   (Exacta 8, Trifecta 25,
+        #                                                    Superfecta 50)
+        #     pago real = monto UNITARIO x dividendo real de TVG
+        #
+        # O sea que el estimado multiplica por las jugadas y el pago no, y el factor
+        # fijo no tiene nada que ver con el dividendo. Poner el rotulo le habria dado
+        # cara de oficial a un numero que el sistema no paga. Queda pendiente que
+        # Danny decida cual de las dos cuentas es la buena.
 
     # --- _entry_monto_foco ---
     def _entry_monto_foco(self):
