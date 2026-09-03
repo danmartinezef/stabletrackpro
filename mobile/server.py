@@ -3858,6 +3858,82 @@ def _liberar_puerto(puerto: int) -> bool:
     return bool(cerrados)
 
 
+
+# ── EL ORQUESTADOR, AQUI EN EL SERVIDOR ──────────────────────────────────────
+#
+# Danny (2 sep 2026): "el orquestador debe estar activo en el servidor central, no
+# puede tener nada que ver con abrir el cajero".
+#
+# Es quien ESCRIBE LAS CARRERAS en la base y les pone su id estable. Sin eso un
+# ticket no se puede volver a emparejar con su carrera y no se resuelve nunca — se
+# vio el 2 sep: ninguna carrera guardada desde el 22 de agosto y 113 tickets sin
+# enlace.
+#
+# Va aca y no en la caja por dos razones: es trabajo de servidor (una vez para
+# todas, no una por caja), y abrir una caja tiene que ser instantaneo.
+#
+# Cada 20 minutos, en su propio hilo. Si no encuentra el archivo no molesta: lo
+# dice una vez y se calla, porque en una maquina sin STScrap eso es normal.
+_hilo_orquestador = None
+_orq_avisado = False
+
+
+def _correr_orquestador_una_vez():
+    """Corre orquestador.py y devuelve (ok, detalle). Nunca levanta."""
+    global _orq_avisado
+    import subprocess
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _dir = os.path.normpath(os.path.join(_base, "..", "STScrap", "stabletrack_scraper"))
+    _arch = os.path.join(_dir, "orquestador.py")
+    if not os.path.isfile(_arch):
+        if not _orq_avisado:
+            _orq_avisado = True
+            _log_movil.info("Orquestador no encontrado en %s; no se ejecutara.", _arch)
+        return False, "no esta"
+    # El python del entorno del proyecto, NO el del sistema: el orquestador usa
+    # las mismas librerias que el programa.
+    _py = os.path.normpath(os.path.join(_base, ".venv", "Scripts", "python.exe"))
+    if not os.path.isfile(_py):
+        _py = os.path.normpath(os.path.join(_base, ".venv", "bin", "python"))
+    if not os.path.isfile(_py):
+        _py = sys.executable
+    try:
+        r = subprocess.run([_py, _arch], cwd=_dir, capture_output=True, text=True,
+                           timeout=1800)
+        return (r.returncode == 0), ("codigo %s" % r.returncode)
+    except Exception as e:
+        return False, repr(e)[:120]
+
+
+def _iniciar_orquestador():
+    global _hilo_orquestador
+    if _hilo_orquestador and _hilo_orquestador.is_alive():
+        return
+
+    def _bucle():
+        import time as _t
+        while True:
+            try:
+                # Primero los huerfanos: un ticket sin enlace no se resuelve nunca,
+                # asi que se repara antes de nada y no depende de que alguien se
+                # acuerde. Danny: "todos los malditos tickets hay que resolverlos".
+                try:
+                    core.reparar_tickets_sin_enlace()
+                except Exception:
+                    pass
+                ok, det = _correr_orquestador_una_vez()
+                if ok:
+                    _log_movil.info("Orquestador: jornada actualizada.")
+                elif det != "no esta":
+                    _log_movil.warning("Orquestador fallo: %s", det)
+            except Exception:
+                pass      # nunca puede tumbar el servidor
+            _t.sleep(1200)          # 20 minutos
+
+    _hilo_orquestador = threading.Thread(target=_bucle, daemon=True)
+    _hilo_orquestador.start()
+
+
 if __name__ == "__main__":
     import copy
     import socket
@@ -3968,6 +4044,13 @@ if __name__ == "__main__":
             # se recarga solo: en producción eso solo agrega una forma de que el
             # servidor se caiga. (Ahí además systemd tiene Restart=always; si
             # uvicorn devuelve el control, se sale limpio y systemd decide.)
+            # El orquestador arranca con el servidor: es SU trabajo, no el de
+            # las cajas. Va antes de ponerse a servir, en su propio hilo.
+            try:
+                _iniciar_orquestador()
+            except Exception:
+                pass
+
             if TRAS_PROXY:
                 print("Modo VPS: escuchando solo en 127.0.0.1:8100, detrás del proxy con HTTPS.")
                 uvicorn.run(app, host="127.0.0.1", port=8100,

@@ -9470,6 +9470,100 @@ def _tvg_odds_val_str(od):
         return None, ""
 
 
+def reparar_tickets_sin_enlace(limite_dias=30):
+    """Le pone su enlace a los tickets que nacieron sin el. Devuelve cuantos.
+
+    Danny (2 sep 2026): "todos los malditos tickets hay que resolverlos, todos los
+    que no tengan resolucion".
+
+    Un ticket sin db_carrera_id no se puede emparejar con su carrera, asi que no se
+    resuelve NUNCA aunque el resultado exista. Ya no se emiten asi
+    (asegurar_carrera_db lo pone al vender), pero los que quedaron de antes siguen
+    huerfanos y hay que ir a buscarlos.
+
+    Se emparejan por lo que el ticket SI guarda: hipodromo, numero de carrera y
+    fecha. Si esa carrera no esta en la base, se crea — igual que al emitir.
+
+    Corre sola: el servidor la llama antes de cada vuelta del orquestador, asi que
+    un ticket huerfano se repara solo en menos de veinte minutos. No hay que
+    acordarse de nada.
+
+    Solo mira los ultimos `limite_dias`: mas atras son tickets ya vencidos y no
+    tiene sentido remover la base entera cada vez.
+    """
+    import re as _re
+    arreglados = 0
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            "SELECT id, hipodromo, carrera_nombre, fecha FROM tickets "
+            "WHERE db_carrera_id IS NULL AND anulado=0 "
+            "  AND (resultado IS NULL OR resultado='pendiente') "
+            "  AND date(fecha) >= date('now','localtime',?)",
+            ("-%d day" % int(limite_dias),)).fetchall()
+        conn.close()
+    except Exception as e:
+        print("[REPARAR] no se pudo leer: %r" % (e,), flush=True)
+        return 0
+    if not filas:
+        return 0
+    for f in filas:
+        try:
+            nom = (f["hipodromo"] or "").strip()
+            # El numero sale de "#6 Carrera 6 - Dirt": el primero que aparezca.
+            m = _re.search(r"#\s*(\d+)", str(f["carrera_nombre"] or ""))
+            if not m:
+                m = _re.search(r"(\d+)", str(f["carrera_nombre"] or ""))
+            if not nom or not m:
+                continue
+            num = int(m.group(1))
+            dia = str(f["fecha"] or "")[:10]
+            cid = _carrera_db_id(nom, num, dia)
+            if not cid:
+                continue
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            conn.execute("UPDATE tickets SET db_carrera_id=? WHERE id=?", (cid, f["id"]))
+            conn.commit(); conn.close()
+            arreglados += 1
+        except Exception:
+            continue
+    if arreglados:
+        print("[REPARAR] %d ticket(s) sin enlace quedaron enlazados y ya se pueden "
+              "resolver." % arreglados, flush=True)
+    return arreglados
+
+
+def _carrera_db_id(nombre_hip, numero, fecha):
+    """El id en la base de esa carrera; la crea si no esta. None si no se pudo."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        fila = conn.execute("SELECT id FROM hipodromos WHERE nombre=?",
+                            (nombre_hip,)).fetchone()
+        if fila:
+            hid = fila[0]
+        else:
+            hid = conn.execute(
+                "INSERT INTO hipodromos (codigo, nombre, pais) VALUES (?,?,?)",
+                ("", nombre_hip, "Sin país")).lastrowid
+        fila = conn.execute(
+            "SELECT id FROM carreras WHERE id_hipodromo=? AND fecha=? AND numero=?",
+            (hid, fecha, int(numero))).fetchone()
+        if fila:
+            cid = fila[0]
+        else:
+            cid = conn.execute(
+                "INSERT INTO carreras (id_hipodromo, fecha, numero, hora, hora_utc, estado) "
+                "VALUES (?,?,?,?,?,?)",
+                (hid, fecha, int(numero), "", "", "abierta")).lastrowid
+        conn.commit(); conn.close()
+        return cid
+    except Exception as e:
+        print("[REPARAR] no se pudo crear/encontrar la carrera %s c%s: %r"
+              % (nombre_hip, numero, e), flush=True)
+        return None
+
+
 def asegurar_carrera_db(carrera, hipodromo=None):
     """Devuelve el id ESTABLE de esa carrera en la base, creandola si no esta.
 
@@ -20666,38 +20760,22 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         # Daemon Stake (cierre por su propio Chrome oculto; solo si hay stake_url.txt).
         self.root.after(30_000, lambda: threading.Thread(
             target=_iniciar_daemon_stake, daemon=True).start())
-        # ── EL ORQUESTADOR. NADIE LO LLAMABA. ────────────────────────────────
+        # EL ORQUESTADOR NO SE LANZA DESDE ACA, A PROPOSITO.
         #
-        # Danny (2 sep 2026): "hay unos tickets que hice de la carrera 6 de
-        # mountaneer, ya la carrera corrio, tiene resultados y los tickets nunca se
-        # resolvieron, eso es GRAVE... no entiendo por que pasa eso si antes no
-        # pasaba".
+        # Lo colgue del arranque del Cajero y estaba MAL. Danny (2 sep 2026): "el
+        # orquestador debe estar activo en el servidor central, no puede tener nada
+        # que ver con abrir el cajero, asi como lo que te dije de que carga todo
+        # super lento y al cliente real no le puede pasar eso".
         #
-        # _correr_orquestador_bg() estaba entera y probada, con su marca de "ya
-        # corrio hoy" y todo... y NO LA LLAMABA NADIE. Cero referencias en el
-        # archivo. Es el mismo caso que ya esta anotado aca arriba para
-        # avisar_cobros_manana(): escrita, probada, y sin existir en la practica.
+        # Tiene razon por dos motivos:
+        #   · Es trabajo de servidor: una sola vez para todas las cajas, no una vez
+        #     por caja. Con cinco cajas serian cinco orquestadores haciendo lo mismo.
+        #   · Y abrir una caja tiene que ser instantaneo. Meterle un proceso pesado
+        #     al arranque es empeorar justo lo que hay que mejorar.
         #
-        # Lo que rompe: el orquestador es quien ESCRIBE LAS CARRERAS en la base y
-        # les pone su id estable. Sin el:
-        #
-        #     ultima carrera guardada   2026-08-22   (el dia de la migracion)
-        #     tickets sin enlace        113, 7 sin resolver
-        #
-        # Las carreras de TVG viven solo en memoria con un id volatil que cambia en
-        # cada recarga, asi que un ticket emitido sobre ellas no se puede volver a
-        # emparejar con su carrera: no se resuelve NUNCA aunque el resultado exista.
-        # Eso es plata de un cliente que se queda sin cobrar.
-        #
-        # Va a los 45 s para no pelear con el arranque de TVG y los otros daemons,
-        # y solo si no corrio hoy — la marca ya estaba escrita.
-        def _quiza_orquestador():
-            try:
-                if not self._orquestador_ya_corrio_hoy():
-                    self._correr_orquestador_bg()
-            except Exception:
-                pass
-        self.root.after(45_000, _quiza_orquestador)
+        # Vive en el servidor movil (mobile/server.py), que es lo que corre en el
+        # VPS. Y la caja NO depende de el para nada critico: al emitir un ticket,
+        # asegurar_carrera_db() le crea el enlace si no lo tiene.
         # Vigila si esta caja se abrió en otro equipo (entonces acá se cierra).
         self.root.after(15_000, self._vigilar_desalojo)
         # Contadores del pie en vivo (ver _auto_contadores). Se guarda la firma de
@@ -26447,9 +26525,18 @@ class SuperAdminApp:
         # Se descuenta lo que de verdad ocupan los botones de acciones (no su
         # minsize de 300, que se queda corto) y un margen para la barra de scroll.
         try:
-            _w_vent = self.root.winfo_width()
-            if _w_vent < 400:
-                _w_vent = self.root.winfo_screenwidth()
+            # SE CALCULA CONTRA 1366, LA PANTALLA MAS CHICA QUE SE SOPORTA.
+            #
+            # Aca vuelve a morder la trampa de siempre: COLS se arma en _ui(), o
+            # sea ANTES de que la ventana tenga tamano, asi que winfo_width()
+            # devuelve 1 y se cae al ancho de la PANTALLA. En este equipo son 1600
+            # y en un portatil de 1366 la fila se pasaba 118 px — el verificador lo
+            # caza, pero es la tercera vez que caigo en lo mismo.
+            #
+            # Con 1366 fijo el ancho extra es el mismo en cualquier monitor y nunca
+            # se desborda. En una pantalla mas grande sobra sitio a la derecha, y
+            # eso se lo lleva la columna de acciones, que para eso tiene el peso.
+            _w_vent = 1366
             _otras = (_w_negocio + 110 + (0 if self.es_admin else 140) + _w_num["TICKETS"]
                       + _w_num["APOSTADO"] + _w_num["TU COMISIÓN"] + _w_estado)
             # Lo que ocupan de VERDAD los botones de acciones: cuatro arriba, con
