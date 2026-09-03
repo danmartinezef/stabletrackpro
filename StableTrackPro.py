@@ -9044,11 +9044,40 @@ def _tvg_posttime_local(pt: str):
     if not pt:
         return None
     from datetime import timezone as _tz
+    # SE ACEPTA CUALQUIER ISO-8601, NO UNO SOLO.
+    #
+    # Antes era strptime(pt, "%Y-%m-%dT%H:%M:%SZ") a secas: EXIGIA la Z y los
+    # segundos exactos. Con cualquier otra forma —milisegundos, "+00:00", un huso
+    # distinto, sin segundos— devolvia None, y quien llama le ponia a la carrera
+    # `ahora + 30 minutos`. Todas las que fallaban quedaban con LA MISMA hora, asi
+    # que se cerraban todas juntas.
+    #
+    # Danny lo vio el 2 sep 2026 en Grand River (Ontario): "casi todos los
+    # hipodromos tienen mal los horarios... salen muchas cerradas como si ya
+    # estuvieran corriendo al mismo tiempo".
+    #
+    # fromisoformat entiende todas esas variantes. Se deja strptime de respaldo
+    # por si llega algo aun mas raro.
+    txt = str(pt).strip()
     try:
-        dt = datetime.strptime(pt, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_tz.utc)
+        _iso = txt.replace("Z", "+00:00") if txt.endswith("Z") else txt
+        dt = datetime.fromisoformat(_iso)
+        if dt.tzinfo is None:                 # sin huso = viene en UTC
+            dt = dt.replace(tzinfo=_tz.utc)
         return dt.astimezone(ZONA_COLOMBIA).replace(tzinfo=None)
     except Exception:
-        return None
+        pass
+    for _f in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%MZ", "%Y-%m-%d %H:%M:%S"):
+        try:
+            dt = datetime.strptime(txt, _f).replace(tzinfo=_tz.utc)
+            return dt.astimezone(ZONA_COLOMBIA).replace(tzinfo=None)
+        except Exception:
+            continue
+    # No se pudo leer: se avisa en vez de callar. Quien llama le pone una hora
+    # inventada, y una hora inventada en una carrera es dinero — ver el aviso
+    # donde se usa.
+    print("[HORA] postTime que no se pudo leer: %r" % (pt,), flush=True)
+    return None
 
 
 def _aplicar_posttime_tvg(races: list):
@@ -13638,7 +13667,7 @@ class UIManagerMixin:
         for h in HIPODROMOS:
             primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
             btn = RoundedButton(
-                self.frame_hip, text=f"{h['nombre']}\n{primera}",  # hora en su línea: nunca se corta
+                self.frame_hip, text=self._texto_boton_hipodromo(h),
                 # La letra la decide el NOMBRE: si no cabe entero, baja solo para
                 # este hipodromo. Los demas se quedan grandes.
                 font=self._fuente_hipodromo(h.get("nombre", ""),
@@ -13694,6 +13723,25 @@ class UIManagerMixin:
     PT_HIPODROMO_MIN = 8
 
     # --- _fuente_hipodromo ---
+    def _texto_boton_hipodromo(self, h):
+        """Lo que dice el boton de un hipodromo: nombre arriba, hora abajo.
+
+        UN SOLO SITIO. Habia DOS constructores de este mismo boton escribiendo
+        cosas distintas —uno con salto de linea y otro con los dos datos pegados—,
+        asi que el boton se veia de una forma u otra segun por donde se hubiera
+        creado, y con un nombre largo la hora se salia. (2 sep 2026)
+
+        La hora va en SU PROPIA LINEA a proposito: asi el nombre puede ser todo lo
+        largo que quiera sin empujarla nunca fuera.
+        """
+        primera = ""
+        try:
+            cs = h.get("carreras") or []
+            primera = cs[0].get("hora", "") if cs else ""
+        except Exception:
+            primera = ""
+        return "%s\n%s" % (h.get("nombre", ""), primera)
+
     def _fuente_hipodromo(self, nombre, ancho_panel):
         """La fuente de UN hipódromo: la grande, o más chica si su nombre no cabe.
 
@@ -14987,7 +15035,18 @@ class UIManagerMixin:
         # monitor normal solo se veían CINCO caballos, y una carrera de 8 o 12
         # parecía tener 5. El cajero no tenía forma de marcar al #6 en adelante.
         cont = tk.Frame(self.frame_caballos, bg=T["panel"])
-        cont.pack(fill="both", expand=True, padx=4, pady=4)
+        # SE MUESTRA AL FINAL, NO AHORA.
+        #
+        # Estaba con .pack() aca arriba, o sea VISIBLE mientras se llenaba: Tk iba
+        # dibujando cada pata a medida que se creaba y se veia armarse por pedazos.
+        # Con seis patas y diez caballos son sesenta filas, asi que el efecto era
+        # bien visible. Danny (2 sep 2026): "de Daily Double a Pick 6 se dibuja de
+        # una manera rara con un laggeo".
+        #
+        # Ahora se arma escondido y se muestra de una sola vez, al final de esta
+        # funcion. Tarda lo mismo, pero aparece entero en vez de a pedazos — que es
+        # lo que se veia raro.
+        _mostrar_cont = lambda: cont.pack(fill="both", expand=True, padx=4, pady=4)
 
         # El canvas y su barra viven en su propia caja, para no mezclar en `cont`
         # widgets pegados a la izquierda con el pie, que va abajo.
@@ -15066,9 +15125,19 @@ class UIManagerMixin:
         cv.bind("<Configure>", _ajustar)
 
         def _rueda(e):
-            # Solo tiene sentido si hay algo que correr.
-            if f.winfo_reqheight() > cv.winfo_height():
-                cv.yview_scroll(int(-1 * (e.delta / 120)), "units")
+            # A PRUEBA DE WIDGET MUERTO. Desde que la rueda se ata con bind_all
+            # (una vez, no widget por widget), el enlace SOBREVIVE al canvas: si el
+            # cajero cambia de tipo de apuesta con el mouse encima, esta funcion
+            # se llama sobre un canvas que ya no existe y revienta. Antes no podia
+            # pasar porque el enlace moria con el widget.
+            try:
+                if not (cv.winfo_exists() and f.winfo_exists()):
+                    return
+                # Solo tiene sentido si hay algo que correr.
+                if f.winfo_reqheight() > cv.winfo_height():
+                    cv.yview_scroll(int(-1 * (e.delta / 120)), "units")
+            except tk.TclError:
+                pass
 
         # La rueda se pega al canvas Y a cada celda: en Tk el evento lo recibe el
         # widget que está debajo del puntero, y el puntero casi siempre está sobre
@@ -15112,6 +15181,7 @@ class UIManagerMixin:
             tk.Label(f, text="Estas carreras todavía no tienen caballos cargados.",
                      bg=T["panel"], fg=T["texto_sec"], font=self.f_normal
                      ).grid(row=1, column=0, columnspan=n_slots + 1, pady=16)
+            _mostrar_cont()          # tambien por esta salida, o no se ve nada
             return
 
         # Tamaño de la casilla calculado con el alto que HAY, no con una tabla fija:
@@ -15179,11 +15249,21 @@ class UIManagerMixin:
 
         # La rueda del mouse y el touchpad tienen que funcionar con el puntero
         # sobre CUALQUIER parte del cuadro, no solo sobre el fondo del canvas.
-        def _pegar_rueda(w):
-            w.bind("<MouseWheel>", _rueda)
-            for hijo in w.winfo_children():
-                _pegar_rueda(hijo)
-        _pegar_rueda(f)
+        # LA RUEDA SE ATA UNA VEZ, NO WIDGET POR WIDGET.
+        #
+        # Antes esto recorria TODO el arbol pegandole el evento a cada etiqueta y
+        # cada casilla: 150 llamadas en un Pick 6, y cada una es un viaje a Tk.
+        # Era parte de lo que hacia que el Pick 6 tardara 1.193 ms en dibujarse
+        # contra 677 ms de un Ganador — Danny (2 sep 2026): "de Daily Double a
+        # Pick 6 se dibuja de una manera rara con un laggeo".
+        #
+        # Se ata al contenedor con bind_all mientras el mouse esta ENCIMA, que es
+        # el mismo patron que ya usan las otras tablas del programa (ver los
+        # <Enter>/<Leave> de las listas del Dueno). Un solo bind, y sigue
+        # funcionando sobre cualquier hijo porque bind_all no mira el widget.
+        cv.bind("<Enter>", lambda e: cv.bind_all("<MouseWheel>", _rueda))
+        cv.bind("<Leave>", lambda e: cv.unbind_all("<MouseWheel>"))
+        f.bind("<Enter>", lambda e: cv.bind_all("<MouseWheel>", _rueda))
 
         # Y las flechas, para el que no usa mouse.
         for _tecla, _cuanto in (("<Up>", -1), ("<Down>", 1),
@@ -15195,6 +15275,9 @@ class UIManagerMixin:
 
         # ── Pie: monto, combinaciones y total, todo junto y en vivo
         self._pie_apuesta(cont)
+
+        # YA ESTA TODO ARMADO: recien ahora se muestra, de una sola vez.
+        _mostrar_cont()
 
     # --- _pie_apuesta ---
     def _pie_apuesta(self, padre):
@@ -15238,6 +15321,13 @@ class UIManagerMixin:
                        highlightbackground=T["borde"], highlightthickness=1)
         ent.pack(side="left", ipady=3, padx=(0, 8))
         self._registrar_entry_monto(ent)
+        # Este es el cuadro de monto de los PICKS (Daily Double a Pick 6). Se
+        # apunta igual que el de las combinadas para que teclear un numero entre
+        # aca directo: en un pick los caballos tambien se marcan con el mouse, asi
+        # que el teclado no tiene otra tarea. Danny (2 sep 2026): "cuando escribes
+        # numeros estando seleccionado una de esas formas de apuesta, no escribe
+        # directamente en la parte donde se escribe el monto como en las otras".
+        self._ent_comb_activo = ent
         # Enter emite el ticket, igual que en "Monto de la apuesta" del panel
         # derecho. Este campo cumple la misma función para las horizontales, así que
         # tiene que responder igual: antes había que soltar el teclado y buscar el
@@ -16103,10 +16193,26 @@ class UIManagerMixin:
         T = self.T
         for h in HIPODROMOS:
             primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
+            # IGUAL QUE EN EL OTRO SITIO QUE CREA ESTOS MISMOS BOTONES.
+            #
+            # Aca decia  f"{nombre}  {hora}"  —los dos en la MISMA linea— y con
+            # letra fija de 9. Alla dice  f"{nombre}\n{hora}"  con la letra que
+            # calcula _fuente_hipodromo(). O sea que el mismo boton se veia de dos
+            # maneras segun por donde se hubiera creado, y con un nombre largo la
+            # HORA quedaba empujada fuera del boton.
+            #
+            # Danny lo vio el 2 sep 2026: "cuando son largos como Horseshoe
+            # Indianapolis, se corta es la hora, eso no debe pasar nunca".
+            #
+            # Es el mismo error de siempre: se arreglo UN sitio y no la clase. Los
+            # dos comparten forma ahora; si hay que cambiarla, se cambia en
+            # _texto_boton_hipodromo() y no en dos lugares.
             btn = RoundedButton(
                 self.frame_hip,
-                text=f"{h['nombre']}  {primera}",
-                font=("Segoe UI", 9), bg=T["suave"], fg=T["texto"],
+                text=self._texto_boton_hipodromo(h),
+                font=self._fuente_hipodromo(h.get("nombre", ""),
+                                            getattr(self, "_w_panel_hip", 235)),
+                bg=T["suave"], fg=T["texto"],
                 anchor="w", padx=6, pady=4, cursor="hand2",
                 command=lambda hh=h: self._seleccionar_hipodromo(hh))
             btn.pack(fill="x", padx=4, pady=1)
@@ -16533,7 +16639,10 @@ class UIManagerMixin:
                 _tipo = self.tipo_apuesta.get()
             except Exception:
                 _tipo = ""
-            if (_tipo in TIPOS_COMBINADOS
+            # Combinadas Y PICKS. Antes decia solo TIPOS_COMBINADOS, asi que en
+            # un Daily Double o un Pick el numero se iba a elegir caballo y el
+            # cajero escribia el monto sin que pasara nada. (2 sep 2026)
+            if ((_tipo in TIPOS_COMBINADOS or _tipo in TIPOS_PICK)
                     and _comb is not None and _widget_vivo(_comb)):
                 _comb.focus_set()
                 _comb.icursor(tk.END)
