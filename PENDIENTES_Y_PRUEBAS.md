@@ -209,65 +209,414 @@ Probado headless: un Beacon rechazado con cualquier clave que se le pruebe; un V
 
 ## Checklist de prueba manual
 
-Marca cada uno mientras lo probás. Priorizados por lo que cambió esta sesión primero, luego regresión general.
+Marca cada uno mientras lo pruebas. **Ordenado por perfil**, no por fecha: cuando
+estás sentado probando el Dueño, una lista ordenada por sesión no te sirve.
 
-### Prioridad alta — lo que se tocó hoy
+Lo que yo ya comprobé por código va como *(verificado)* — aun así conviene que lo
+veas, porque yo compruebo que **funcione**, no que **se vea bien** ni que **tenga
+sentido para quien lo usa**.
 
-- [ ] **Login**: entrar con una cuenta de dueño existente (contraseña vieja en texto plano) — debe funcionar igual que siempre, sin pedir nada nuevo.
-- [ ] **Cambiar contraseña** (dueño, cajero, y superadmin por separado) — sigue pidiendo la clave actual y funcionando en su sección aparte.
-- [ ] **"Cerrar carrera" con alcance "Todos los locales"** — se comporta como siempre (cierra/suspende para todo el negocio).
-- [ ] **"Cerrar carrera" con alcance de UN local específico** *(requiere un cliente con 2+ locales)*: cerrar o suspender una carrera solo en ese local — los demás locales deben poder seguir aceptando esa carrera. Revisar que la fila muestre "cerrada/suspendida en este local" y oculte el botón correspondiente.
-- [ ] **Reembolso tras suspender por local** *(requiere 2+ locales con tickets)*: solo se reembolsan los tickets del local suspendido, no los de otros locales.
-- [ ] **"Topes de pool y exposición"** desde Hipódromos: se abre DENTRO de la misma ventana (ya no salta al panel principal), el botón "← Volver a Hipódromos" regresa a la lista sin cerrar la ventana.
-- [ ] **Buscador dentro de "Topes de pool"** — filtra por nombre de hipódromo correctamente.
-- [ ] **Guardar un tope de pool** con el buscador activo (filtrando) — confirmar que NO borra los topes de los hipódromos que quedaron ocultos por el filtro.
-- [ ] **Números de "Apostado/Posible pago/Posible pérdida"** en Topes de pool — deben reflejar solo la actividad de HOY (ya no deberían aparecer montos si no vendiste nada hoy).
-- [ ] **Tope de pool bloqueando apuestas**: fijar un tope bajo a un hipódromo con carreras abiertas hoy, apostar hasta pasarlo desde el cajero — debe bloquear con el mensaje correcto. Confirmar que NO se activa por tickets de otros días.
-- [ ] **Lista "Cajeros" por local** *(requiere 2+ locales con cajeros)*: entrar a un local específico — debe mostrar solo sus cajeros, no los de otros locales.
-- [ ] **Ranking "Desempeño de cajeros"** *(requiere 2+ locales)*: mismo chequeo, solo cajeros del local seleccionado.
-- [ ] **Crear un cajero nuevo** — confirmar usuario de acceso único, PIN de cobro funciona, contraseña no se ve en texto plano en la DB (opcional: `sqlite3 stabletrack.db "SELECT password FROM cajeros"` y confirmar que empieza con `pbkdf2_sha256$`).
-- [ ] **Conectar el Telegram privado de un dueño real** ("Mi Cuenta → Conectar mi Telegram para alertas") — este flujo ya existía pero nunca se probó en vivo. Confirmar que detecta el chat_id y que a partir de ahí las notificaciones le llegan A ÉL, no al grupo del equipo.
-- [ ] **Hacer una acción de configuración** (crear cajero, guardar un tope, cambiar un límite) con el Telegram del dueño conectado — debe llegarle el aviso a SU chat privado.
-- [ ] La misma acción SIN el Telegram del dueño conectado — debe caer de respaldo al grupo del equipo (con el nombre del negocio en el mensaje, para identificar de quién es).
-- [ ] **Responder un mensaje de soporte desde el grupo del equipo** (citando/respondiendo el mensaje del bot) — confirmar que le llega al chat privado del cliente (o al respaldo si no lo conectó).
-- [ ] **Provocar una caída real** (cerrar el daemon de TwinSpires a mano, por ejemplo) y esperar el aviso al grupo — debe llegar UNA sola vez, no repetirse mientras sigue caído, y avisar de nuevo si se cae otra vez tras recuperarse.
-- [ ] **Escribir un monto en Cajero** (ej. "1000000") — debe verse "1.000.000" mientras se escribe, no dígitos crudos.
-- [ ] **Historial de Dueño y de Cajero**: confirmar que ya no aparece "Personalizado" en Período, que el filtro Estado tiene los 7 estados con flecha, y que Hipódromo solo lista los permitidos del cliente (y del cajero, en el caso de Cajero).
-- [ ] **Configuración de Dueño → Límites de apuesta y Topes de pool**: abrir la pantalla con valores ya guardados y confirmar que se ven con punto de miles (ej. "50.000"), y que se pueden editar y guardar sin error.
-- [ ] **Sidebar de Dueño**: abrir un local, hacer clic rápido en "Alertas" justo después — ya no debe quedarse "pegado" la primera vez. Confirmar que el nombre del local abierto se ve en negrita.
-- [ ] **Borrado completo de ticket** (flujo real, con cuidado — no se puede deshacer): desde Dueño, abrir un ticket de prueba y tocar "🗑 Solicitar eliminación al superadmin" (pide tu clave de dueño) → desde Superadmin, abrir la campana de notificaciones y aprobar con la clave de superadmin → confirmar que el ticket desaparece del historial y que la deuda/comisión del cliente bajó lo correspondiente.
-- [ ] **Emitir un ticket normal después de la migración de `codigo`** — confirmar que se genera y guarda sin error (la app arranca con `init_db()` y aplica la migración sola la primera vez que corra con este cambio).
-- [ ] **Cierres con "Semana"** — confirmar que aparece la columna Fecha con el desglose día por día y el TOTAL al final en azul.
-- [ ] **PDF "Cierre de caja"** — generarlo real desde Cajero y confirmar que ahora sí trae los números y la tabla de tickets (antes no generaba nada usable).
-- [ ] **Eliminar un cajero de prueba** desde Dueño — confirmar que pide la clave, que desaparece de la lista, y que sus tickets viejos siguen apareciendo en el historial.
-- [ ] **Eliminar un cliente/local de prueba** desde Superadmin — confirmar que pide la clave, borra todo, y que "Inhabilitar" (antes "Deshabilitar") sigue siendo reversible y ya no aparece "Bloquear".
-- [ ] **Crear un Vendedor real** desde Superadmin → "Nuevo referido" (elegir "Vendedor", poner usuario+clave) y entrar con esas credenciales por el login normal — confirmar que ve SOLO sus propios clientes referidos, que "🔑 Mi clave" funciona, que tiene "Habilitar/Inhabilitar" pero NO "Eliminar", y que ya no aparece "Bloquear".
-- [ ] **Crear un Beacon** (elegir esa opción en el mismo formulario) y confirmar que NO puede entrar por el login con ningún usuario/clave.
-- [ ] **Historial de Superadmin** (botón "Ver tickets" de un cliente): confirmar que las cabeceras alinean con los datos, que se ven filas alternas en naranja, y que los filtros de Estado/Tipo/Hipódromo/Cajero/Desde/Hasta funcionan.
-- [ ] **Historial de Dueño**: confirmar que ahora aparece la columna "ID CAJA" junto al nombre del cajero.
-- [ ] **Abrir el perfil de Dueño y sentir si carga más rápido** que antes (se redujeron las cargas redundantes de tickets al arrancar).
-- [ ] **Pagar a un vendedor/beacon** desde "Deuda a vendedores" (botón "💵 Pago" en su fila) — confirmar que la deuda baja lo correspondiente y que, si le pagás todo, desaparece de la lista.
-- [ ] **Ticket vencido**: dejar un ticket ganador sin cobrar más de 24h (o bajar `horas_cobro` en Configuración para probarlo rápido) — confirmar que pasa a "VENCIDO" solo, que su PIN se puede reusar, y que aparece en el filtro Estado → Vencido.
+Si algo está roto y ya lo sé, va marcado **⛔ ROTO** en el perfil donde te lo vas a
+encontrar. **Ahora mismo no queda ninguno**: los dos que había —el orquestador
+colgado del Cajero y no poder crear cajeros en el segundo local— están arreglados
+y comprobados (2 sep 2026).
 
-### Prioridad media — regresión general
+### Antes de empezar
 
-- [ ] Emitir un ticket normal (Ganador/Place/Show), cobrarlo, anularlo.
-- [ ] Emitir una exótica (Exacta/Trifecta) y una combinada, verificar cálculo de jugadas y premio estimado.
-- [ ] Esperar a que una carrera reciente cierre/corra y se resuelva sola (ganador/perdedor) sin intervención manual.
-- [ ] Un caballo se retira (scratch) antes de la carrera — el ticket correspondiente se marca reembolso automáticamente.
-- [ ] Crear un cliente nuevo desde el superadmin, generar su código de activación, activar un dispositivo con ese código.
-- [ ] Panel de superadmin: ver ficha de cliente, registrar un pago, bloquear/desbloquear un cliente.
-- [ ] Reiniciar la app y confirmar que los daemons (TwinSpires/Stake/Resultados) vuelven a levantar solos sin duplicarse.
-- [ ] Abrir el chat de soporte, activar "Siempre encima", abrir otra ventana (p.ej. "Hipódromos permitidos") SIN cerrarla, y confirmar que ahora sí se puede cerrar el chat (botón "✕ Cerrar" o la X del sistema).
-- [ ] Escalar a una persona SIN escribir ningún mensaje antes (tocar "🙋 Hablar con una persona" directo) y luego escribir algo — Marce NO debe volver a responder con las preguntas frecuentes, debe llegar la respuesta fija de "ya está con el equipo".
-- [ ] Cerrar sesión y volver a entrar con una conversación escalada pendiente — el chat NO debe borrarse (antes se perdía el contexto).
-- [ ] Confirmar que "Caída de datos (TVG/daemon)" ya no aparece como opción en "Alertas que quieres recibir" del dueño.
-- [ ] En Configuración, fijar un umbral alto (p. ej. 8) en "Suspensión automática por pocos caballos" y buscar una carrera real con ese campo chico o menos — debe suspenderse sola, reembolsar sus tickets, y avisar por Telegram una sola vez. Con el umbral en 0, ninguna carrera debe suspenderse por esto.
+**1. Levanta el servidor móvil**, que además es quien corre el orquestador:
 
-### Opcional / cuando haya oportunidad
+```bash
+.venv/Scripts/python.exe mobile/server.py
+```
 
-- [ ] Provocar intencionalmente que TVG falle (cortar internet un momento) y confirmar que la app no se cae y se recupera sola.
-- [ ] Verificar que las 4 cuentas de dueño de prueba (si decides no borrarlas todavía) no aparecen mezcladas con clientes reales en el panel de superadmin.
+**2. Con eso el orquestador ya está corriendo.** Se sacó del Cajero —abrir una caja
+tenía que ser instantáneo— y vive en `mobile/server.py`, en su hilo, cada 20
+minutos. **No hace falta ningún VPS**: corre en esta computadora *(verificado en el
+log real: `Orquestador: jornada actualizada`)*. El VPS, el día que lo tengas, será
+solo dónde vive ese mismo proceso.
+
+> Si cierras el servidor a media vuelta verás en `mobile/movil_api.log` un
+> `Orquestador fallo: codigo 143`. **No es un fallo**: es el proceso hijo muriendo
+> con su padre. No lo reportes.
+
+**Credenciales** — comprobadas una por una entrando de verdad:
+
+| Perfil | Usuario | Clave | Local |
+|---|---|---|---|
+| Superadmin | `SUPERADMIN` | la tuya | — |
+| Admin | `luisvg` (Luis Vega) | `1234` | — |
+| Admin | `valocho` (Valentina Ochoa) | `1234` | — |
+| Dueño | `DUEÑO` | `1234` | Grupo Majestic |
+| Cajero | `CAJ001` (Valentina) · `CAJ002` (Daniela) | `1234` | W Play |
+| Cajero | `CAJNORTE` (Mariana) | `1234` | **W Play Norte** |
+
+> **No hay perfil Vendedor.** `luisvg` y `valocho` son las dos únicas cuentas
+> aparte del dueño y las dos son **admin**: `autenticar_vendedor` las rechaza, y en
+> la base no hay ni una fila de tipo vendedor. Los puntos que hablaban de crear y
+> probar un Vendedor quedan abajo, en «No se puede probar hoy».
+>
+> La clave del Superadmin no la escribo: no pude leerla y se sortea al azar en la
+> instalación.
+
+`CAJNORTE` (Mariana) la creé para poder probar **cajeros en dos locales a la vez**,
+que hasta el 2 sep era imposible: W Play Norte no tenía ninguno y resultó que no se
+podía crear.
+
+---
+
+### 1. SUPERADMIN — computadora
+
+**Lista principal**
+- [ ] Las columnas están alineadas: encabezado y filas coinciden *(verificado: 0 de
+      8 desalineadas, medido a 1366 y a 1600 px)*
+- [ ] **Sobra espacio a la derecha de los botones de acciones.** Conocido y **no se
+      va a arreglar**: no lo reportes. Quitarlo obliga a ensanchar esa columna a
+      427 px, y entonces la fila no cabe en 1366. Está medido y escrito en el código
+- [ ] Ningún texto sale cortado a la mitad; los largos terminan en «…»
+- [ ] La columna **ADMIN** muestra el de cada cliente, **con apellido**
+- [ ] El 0,45% aparece **una sola vez arriba**, no en cada fila
+- [ ] El scroll es delgado y del mismo estilo que el resto del programa
+- [ ] Los períodos Hoy / Ayer / Semana / Mes / Total cambian los números
+
+**Cliente**
+- [ ] **Agregar**: pide todos los datos, incluido el **día de cobro**; **no** pide
+      porcentaje ni número de locales
+- [ ] **Info**: muestra los 12 datos y los locales **contados**, no escritos
+- [ ] **Editar**: guarda y **NO borra el día de cobro** ni el margen del admin
+- [ ] **Pago**: baja la deuda al instante
+- [ ] **Transferir**: los tres destinos y dice cómo quedó *(verificado)*
+- [ ] **Código**: uno por local
+- [ ] Crear un cliente nuevo, generar su código de activación y **activar un
+      dispositivo** con ese código
+- [ ] Ficha de cliente: registrar un pago, inhabilitar y volver a habilitar
+- [ ] **Eliminar** un cliente/local de prueba — pide la clave, borra todo, y
+      «Inhabilitar» sigue siendo reversible (ya no aparece «Bloquear»)
+
+**Tickets**
+- [ ] No queda ningún ticket **sin resolver** *(verificado: 0 de 280)*
+- [ ] Verás **106 tickets sin carrera enlazada**: es normal, no es un fallo. Son
+      viejos, todos con resultado (93 perdedores, 12 vencidos, 1 ganador), resueltos
+      por otra vía antes de que existiera el enlace
+- [ ] **Historial** (botón «Ver tickets» de un cliente): las cabeceras alinean con
+      los datos, se ven filas alternas en naranja, y funcionan los filtros de
+      Estado / Tipo / Hipódromo / Cajero / Desde / Hasta
+- [ ] **Aprobar un borrado de ticket** que pidió el Dueño: campana de notificaciones
+      → aprobar con la clave de superadmin → el ticket desaparece del historial y la
+      deuda/comisión del cliente baja lo correspondiente *(cuidado: no se deshace)*
+
+**Equipo**
+- [ ] Agregar Admin (el botón de Vendedor sigue ahí; hoy no se usa)
+- [ ] Al tocar un admin: sus clientes, lo que le deben, lo que debe entregar
+- [ ] Editar sus datos
+- [ ] **Convertir en Admin** y **Reasignar admin**
+- [ ] Eliminar (pide clave)
+- [ ] **Pagar a un referido** desde «Deuda a vendedores» (botón «💵 Pago» en su
+      fila): la deuda baja lo correspondiente y, si le pagas todo, desaparece de la
+      lista
+
+**Resto**
+- [ ] **Cobranza**: confirmar un pago que reportó un admin
+- [ ] **Avisos**: aprobar y rechazar una solicitud
+- [ ] **Soporte**: responder y «dar por resuelta»
+- [ ] **Salud**: estado de TVG, TwinSpires, Stake y el daemon
+
+---
+
+### 2. ADMIN — computadora  (`luisvg` o `valocho`)
+
+Igual que el Superadmin **pero acotado**. Lo importante es lo que **NO** debe poder:
+
+- [ ] Solo ve **sus** clientes *(hoy hay UN cliente, Grupo Majestic, y ningún
+      vendedor; el «4 y 2» que decía esta lista antes ya no es cierto)*
+- [ ] **NO** aparece el botón **Transferir** *(verificado)*
+- [ ] **NO** puede crear Admins
+- [ ] **NO** puede convertir un vendedor en Admin ni reasignarlo
+- [ ] Sí puede: crear clientes, editar, cobrar, inhabilitar
+- [ ] Reportar su pago al Superadmin y que quede **pendiente** hasta que confirmes
+- [ ] Sus columnas también alinean *(verificado: misma pantalla que la del
+      Superadmin, con una columna menos)*
+
+---
+
+### 3. DUEÑO — computadora  (`DUEÑO`)
+
+**Arranque y navegación**
+- [ ] **Abre rápido**: los botones aparecen enseguida *(verificado: 1,77 s → 0,69 s)*
+- [ ] Al pulsar algo **no se queda pegado**. En concreto: abrir un local y hacer
+      clic rápido en «Alertas» justo después — ya no debe pegarse la primera vez, y
+      el nombre del local abierto se ve en negrita
+
+**Cajeros** — aquí estaba el fallo gordo (arreglado el 2 sep)
+- [ ] Crear, editar y bloquear un cajero **en W Play** (el local que ya tenía)
+- [ ] **Crear un cajero en el SEGUNDO local (W Play Norte).** Hasta el 2 sep era
+      **imposible** y el botón no hacía nada visible: por eso W Play Norte llevaba
+      meses sin ninguno *(verificado: se crean dos seguidos sin problema)*.
+      Al crearlo **te pide el «usuario de acceso» y lo eliges tú**: es lo que el
+      cajero teclea para entrar y no puede repetirse. El número que sale impreso en
+      el ticket se asigna solo
+- [ ] Poner un usuario **que ya exista**: debe negarse y **decir por qué**
+      *(verificado: «El usuario de acceso «CAJNORTE» ya lo usa otro cajero.»)*.
+      Antes ponía «¿usuario de acceso repetido?» adivinando, y cuando la causa era
+      otra te enseñaba una razón falsa
+- [ ] La contraseña **no se guarda en texto plano**: opcionalmente
+      `sqlite3 stabletrack.db "SELECT password FROM cajeros"` y confirmar que
+      empieza por `pbkdf2_sha256$`
+- [ ] El **PIN de cobro** funciona
+- [ ] **Lista «Cajeros» por local**: entrar a W Play debe mostrar solo a Valentina y
+      Daniela; entrar a W Play Norte, solo a Mariana
+- [ ] **Ranking «Desempeño de cajeros»**: mismo chequeo, solo los del local abierto
+- [ ] Editarle el nombre y la comisión a Mariana y que **no le toque nada a
+      Valentina ni a Daniela** *(verificado: cambiar la clave de una no toca la de
+      la otra, y borrar una no se lleva a ninguna más)*
+- [ ] **Eliminar un cajero de prueba**: pide la clave, desaparece de la lista, y sus
+      tickets viejos siguen en el historial
+
+**Carreras y locales**
+- [ ] **«Cerrar carrera» con alcance «Todos los locales»**: cierra/suspende para
+      todo el negocio, como siempre
+- [ ] **«Cerrar carrera» con alcance de UN local**: cerrarla solo en W Play — W Play
+      Norte debe **seguir aceptándola**. La fila muestra «cerrada/suspendida en este
+      local» y oculta el botón correspondiente
+- [ ] **Reembolso tras suspender por local**: se reembolsan **solo** los tickets de
+      W Play, y los de Mariana en W Play Norte **no se tocan**
+- [ ] Esa decisión **sobrevive a cerrar y abrir** el programa *(se guarda en
+      `suspendidas_locales.json`; si ese archivo se pierde las suspensiones se
+      olvidan **en silencio** y esos tickets se resolverían como normales — por eso
+      no se borra ni se saca de git)*
+- [ ] **Suspensión automática por pocos caballos**: fijar un umbral alto (p. ej. 8)
+      en Configuración y buscar una carrera real con ese campo o menos — debe
+      suspenderse sola, reembolsar sus tickets y avisar por Telegram **una sola
+      vez**. Con el umbral en 0, ninguna carrera debe suspenderse por esto
+
+**Topes de pool e hipódromos**
+- [ ] **«Topes de pool y exposición»** desde Hipódromos: se abre DENTRO de la misma
+      ventana y «← Volver a Hipódromos» regresa a la lista sin cerrarla
+- [ ] **Buscador** dentro de Topes de pool: filtra por nombre correctamente
+- [ ] **Guardar un tope con el buscador activo**: NO debe borrar los topes de los
+      hipódromos ocultos por el filtro
+- [ ] **Apostado / Posible pago / Posible pérdida** reflejan solo la actividad de
+      HOY (no deben salir montos si hoy no vendiste nada)
+- [ ] **Un tope bajo bloquea apuestas**: fijarlo a un hipódromo con carreras abiertas
+      hoy y apostar desde el cajero hasta pasarlo — debe bloquear con el mensaje
+      correcto, y **no** activarse por tickets de otros días
+- [ ] **Hipódromos permitidos**: verde = permitido, gris = apagado
+- [ ] **Límites de apuesta y Topes de pool**: abrir con valores guardados y ver que
+      salen con punto de miles (ej. «50.000»), y que se editan y guardan sin error
+
+**Configuración, historial y cierres**
+- [ ] La tarjeta de impresora **tiene contenido**, no está vacía
+- [ ] Un solo botón de guardar para toda la página
+- [ ] «Imprimir una prueba» saca papel
+- [ ] **Historial**: filtros por período **y por rango de fechas** (Desde / Hasta),
+      ya no aparece «Personalizado» en Período, el filtro Estado tiene los 7 estados
+      con flecha, e Hipódromo solo lista los permitidos del cliente
+- [ ] **Historial**: aparece la columna **ID CAJA** junto al nombre del cajero
+- [ ] Los **dos locales** se ven por separado en Historial y en Cierres
+- [ ] **Cierres**: descargar el PDF
+- [ ] **Cierres con «Semana»**: aparece la columna Fecha con el desglose día por día
+      y el TOTAL al final en azul
+- [ ] **Solicitar el borrado de un ticket** al superadmin (pide tu clave de dueño)
+
+**Soporte**
+- [ ] Escribir a Marce y escalar a una persona
+- [ ] Activar «Siempre encima», abrir otra ventana (p. ej. «Hipódromos permitidos»)
+      SIN cerrarla, y confirmar que el chat **sí se puede cerrar** («✕ Cerrar» o la
+      X del sistema)
+- [ ] Escalar a una persona **sin escribir nada antes** y luego escribir: Marce NO
+      debe volver con las preguntas frecuentes, debe salir la respuesta fija de «ya
+      está con el equipo»
+- [ ] Cerrar sesión y volver a entrar con una conversación escalada pendiente — el
+      chat **no** debe borrarse
+
+---
+
+### 4. CAJERO — computadora
+
+**Con `CAJ001` (Valentina — W Play)**
+- [ ] Emitir un ticket sencillo y uno combinado
+- [ ] Emitir una exótica (Exacta / Trifecta): verificar el cálculo de jugadas y el
+      premio estimado
+- [ ] Sale por la impresora térmica
+- [ ] Cobrar, anular, reimprimir
+- [ ] **Escribir un monto** (ej. «1000000») se ve como «1.000.000» mientras se
+      escribe, no dígitos crudos
+- [ ] **Historial**: sin «Personalizado» en Período, los 7 estados con flecha, y solo
+      los hipódromos permitidos de ese cajero
+- [ ] **CIERRE DE CAJA (PDF)**: genera de verdad, con sus números y la tabla de
+      tickets
+- [ ] **IMPRIMIR CIERRE** — revisa en el papel:
+  - [ ] El nombre del negocio y el local
+  - [ ] La hora exacta de emisión
+  - [ ] **Todos** los estados con su conteo y su monto
+  - [ ] «DEBE HABER EN CAJA» destacado
+  - [ ] «Puede salir aún» si quedan premios sin cobrar
+  - [ ] Renglones en blanco para Contado y Diferencia
+  - [ ] Que **entre en el ancho del papel** sin cortarse ← esto solo se ve imprimiendo
+
+**Con `CAJNORTE` (Mariana — W Play Norte)** ← lo que antes no se podía probar
+- [ ] **Abre rápido.** Se le quitó el orquestador al arranque justamente por esto:
+      antes cargaba lentísimo, y al cliente real eso no le puede pasar
+- [ ] Entra con `CAJNORTE` / `1234` *(verificado: entra, y la clave mala se rechaza)*
+- [ ] En el ticket impreso sale **W Play Norte** y su caja, no W Play
+- [ ] Su **cierre de caja incluye solo sus tickets**, no los de Valentina ni Daniela
+- [ ] Abrir las dos cajas **a la vez** y que ninguna vea los tickets de la otra
+
+**Resolución de tickets**
+> Requiere `mobile/server.py` corriendo (paso 1). No requiere VPS. El ciclo es de
+> 20 minutos: si acabas de arrancarlo, dale ese margen.
+
+- [ ] Una carrera reciente cierra y se resuelve sola (ganador/perdedor) **sin que
+      nadie abra el Cajero**
+- [ ] Un ticket que nazca sin carrera enlazada **se enlaza solo** en menos de 20
+      minutos, sin que haya que acordarse de nada
+- [ ] **Un caballo se retira** (scratch) antes de la carrera: su ticket se marca
+      reembolso automáticamente
+- [ ] **Ticket vencido**: dejar un ganador sin cobrar más de 24 h (o bajar
+      `horas_cobro` en Configuración para probarlo rápido) — pasa a VENCIDO solo, su
+      PIN se puede reusar, y aparece en el filtro Estado → Vencido
+
+---
+
+### 5. TELÉFONO — los mismos 3 perfiles
+
+La regla: **todo lo que hay en la computadora debe estar en el teléfono**, salvo los
+topes de pool y el perfil Cajero. Son Superadmin, Admin y Dueño.
+
+**Superadmin y Admin**
+- [ ] El Admin tiene **9 pestañas** *(verificado)*
+- [ ] Períodos en el Resumen
+- [ ] Botón de reportar pago **en el Resumen**, que pregunta **primero quién pagó**
+      *(verificado)*
+- [ ] Al tocar un admin **se abre otra pantalla**, no una tarjeta encima
+- [ ] Si tocas varios, **no se apilan**
+- [ ] Editar cliente y admin
+- [ ] Agregar local desde la ficha del cliente
+- [ ] Cierre en PDF
+- [ ] El Admin **no** ve Transferir ni crear Admin
+- [ ] **Conectar tu Telegram** en Mi cuenta
+
+**Dueño**
+- [ ] Historial con **rango de fechas**
+- [ ] Cierre en PDF
+- [ ] Conectar Telegram
+- [ ] Los **dos locales** aparecen y se pueden mirar por separado
+
+**En todos**
+- [ ] Ningún «liquidación»: siempre dice **pagos**
+- [ ] Ningún texto en argentino
+- [ ] Los porcentajes con dos decimales, nunca `0.1499999`
+
+---
+
+### 6. El dinero — lo más importante
+
+- [ ] Un admin se queda su parte y entrega la tuya *(verificado)*
+- [ ] Tus clientes directos: **te queda el 100%**
+- [ ] Al reportar un pago, la deuda baja en **todas** las pantallas
+- [ ] El porcentaje **no se puede editar en ningún lado** *(verificado)*
+- [ ] Confirmar el pago de un admin baja lo que debe
+- [ ] La deuda de W Play más la de W Play Norte **da exactamente** la del cliente
+      *(verificado por código; ahora que los dos locales tienen cajero se puede ver
+      con tickets de verdad)*
+
+---
+
+### 7. Telegram
+
+- [ ] El chat de soporte de un cliente llega **solo a su encargado**
+- [ ] La solicitud de borrar un ticket, igual
+- [ ] Un admin recibe avisos **solo de sus clientes**
+- [ ] El aviso de cobro llega **el día anterior**, con el monto y a quién *(tarda un
+      día en verse — el vigilante corre desde las 9 a.m.)*
+- [ ] **Conectar el Telegram privado de un dueño real** («Mi Cuenta → Conectar mi
+      Telegram»): detecta el chat_id y a partir de ahí las notificaciones le llegan
+      **a él**, no al grupo del equipo. Este flujo nunca se probó en vivo
+- [ ] Hacer una acción de configuración (crear cajero, guardar un tope, cambiar un
+      límite) con su Telegram conectado — le llega el aviso a **su** chat privado
+- [ ] La misma acción **sin** conectarlo — cae de respaldo al grupo del equipo, con
+      el nombre del negocio en el mensaje
+- [ ] **Responder un mensaje de soporte desde el grupo del equipo** (citando el
+      mensaje del bot) — le llega al chat privado del cliente, o al respaldo
+- [ ] **Provocar una caída real** (cerrar el daemon de TwinSpires a mano) y esperar
+      el aviso al grupo: debe llegar **una sola vez**, no repetirse mientras siga
+      caído, y avisar otra vez si se cae de nuevo tras recuperarse
+- [ ] «Caída de datos (TVG/daemon)» **ya no aparece** como opción en «Alertas que
+      quieres recibir» del dueño
+
+---
+
+### 8. Sistema, arranque y respaldo
+
+- [ ] **Login** con una cuenta de dueño existente cuya contraseña siga en texto
+      plano — debe funcionar igual que siempre y migrar sola, sin pedir nada nuevo
+- [ ] **Cambiar contraseña** (dueño, cajero y superadmin por separado): sigue
+      pidiendo la clave actual y funcionando en su sección aparte
+- [ ] **Reiniciar la app** y confirmar que los daemons (TwinSpires / Stake /
+      Resultados) vuelven a levantar solos **sin duplicarse**
+- [ ] Existe la carpeta `respaldos/` con el archivo del día
+- [ ] Pesa unos 3 MB *(verificado: la base de 7,1 MB queda en 3,2)*
+- [ ] **Espacio en disco**: llegaste a 7 MB libres y eso **rompe el programa**
+      (SQLite no puede escribir). Se vació la carpeta temporal —2,5 GB de basura— y
+      ahora hay 8 GB. `Descargas` (34,9 GB) y `AppData` (25,1 GB) siguen ahí: eso es
+      tuyo y no se toca
+- [ ] *(Opcional)* Cortar internet un momento para que TVG falle: la app no debe
+      caerse y debe recuperarse sola
+
+---
+
+### No se puede probar hoy
+
+No están rotos: es que falta la cuenta o el dato con el que probarlos.
+
+- [ ] ~~Crear un **Vendedor** real desde Superadmin y entrar con sus credenciales~~
+      — **el perfil Vendedor ya no se usa.** El código sigue soportándolo, pero no
+      hay ni una cuenta y las dos que existen (`luisvg`, `valocho`) son admin
+- [ ] ~~Crear un **Beacon** y confirmar que NO puede entrar por el login~~ — mismo
+      motivo
+- [ ] ~~El reparto del vendedor: cobra el total y entrega el 0,45%~~ — sigue en el
+      código, pero sin cuenta de vendedor no se puede ejecutar. Si alguna vez creas
+      una, estos tres vuelven
+- [ ] ~~Que las 4 cuentas de dueño de prueba no salgan mezcladas con clientes
+      reales en el panel de superadmin~~ — **ya no existen**: en la base queda UN
+      solo cliente, Grupo Majestic. El punto se cumplió por vaciado, no por
+      arreglo
+
+---
+
+### Cómo reportarme un fallo
+
+Con esto me alcanza para encontrarlo sin adivinar:
+
+1. **Perfil y dónde** — «Dueño, en Cajeros del segundo local»
+2. **Qué esperabas y qué pasó** — «debía crearlo, no hizo nada»
+3. Una captura, si es algo que se ve
+
+Lo único que no hace falta reportar: el hueco a la derecha de los botones del
+Superadmin, y el `Orquestador fallo: codigo 143` al cerrar el servidor.
+
+---
+
+### Lo que YO ya comprobé por código
+
+- Los 5 perfiles abren, y **206 botones de escritorio y 90 del móvil tienen su
+  acción conectada** — ninguno suelto
+- Paridad computadora ↔ teléfono: **0 huecos** sobre 59 botones
+- El reparto de dinero cuadra en los dos niveles, sin un peso de diferencia
+- El respaldo se puede **restaurar**: integridad ok y los mismos registros
+- Columnas alineadas: **0 de 8 desalineadas** a 1366 y a 1600 px
+- Tickets: **0 sin resolver** de 280
+- Crear cajeros en el segundo local, y que editar o borrar uno no toque a los otros
+- `CAJNORTE` entra con `1234`, y la clave incorrecta se rechaza
+
+**Y esto es lo que NO estaba comprobando, que es de donde salen los fallos.** El
+orquestador colgado del Cajero, las columnas corridas y no poder crear un cajero en
+el segundo local **los encontraste tú usando el programa, no yo leyendo el código**.
+Mis repasos eran de lectura, y esos fallos solo existen cuando algo se **ejecuta** o
+se **mide**. El de los cajeros salió porque intenté crear uno de verdad.
+
+Lo que sigo sin poder comprobar yo, y por eso está en tu lista: cómo se ve, si el
+papel entra en la impresora, si los textos se entienden, y si el flujo tiene sentido
+para quien lo va a usar todos los días.
 
 ## App móvil — primera versión (2026-08-04)
 
