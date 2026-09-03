@@ -35,16 +35,25 @@ sube con `scp` según `VPS/MONTAR_VPS.md` y no cambia nada de esto.
 > `mobile/movil_api.log` un `Orquestador fallo: codigo 143` (o parecido). **No es
 > un fallo**: es el proceso hijo muriendo con su padre. No me lo reportes.
 
-**Credenciales de prueba** (todas con clave `1234`):
+**Credenciales de prueba** — comprobadas una por una entrando de verdad, no
+copiadas de la versión anterior de esta lista:
 
-| Perfil | Usuario | Local |
-|---|---|---|
-| Superadmin | `SUPERADMIN` | — |
-| Admin | `adminuno` · `admindos` | — |
-| Vendedor | `luisvg` · `vendedoruno` | — |
-| Dueño | `DUEÑO` | Grupo Majestic |
-| Cajero | `CAJ001` (Valentina) · `CAJ002` (Daniela) | W Play |
-| Cajero | `CAJNORTE` (Mariana) | **W Play Norte** |
+| Perfil | Usuario | Clave | Local |
+|---|---|---|---|
+| Superadmin | `SUPERADMIN` | la tuya | — |
+| Admin | `luisvg` (Luis Vega) | `1234` | — |
+| Admin | `valocho` (Valentina Ochoa) | `1234` | — |
+| Dueño | `DUEÑO` | `1234` | Grupo Majestic |
+| Cajero | `CAJ001` (Valentina) · `CAJ002` (Daniela) | `1234` | W Play |
+| Cajero | `CAJNORTE` (Mariana) | `1234` | **W Play Norte** |
+
+> **No hay perfil Vendedor.** Las dos únicas cuentas que existen aparte del dueño
+> son `luisvg` y `valocho`, y las dos están como **admin**: `autenticar_vendedor`
+> las rechaza. En la base no hay ni una fila de tipo vendedor. La versión anterior
+> de esta lista traía `adminuno`, `admindos` y `vendedoruno`, que **no existen**.
+>
+> La clave del Superadmin no la pongo porque no pude leerla, y se sortea al azar
+> en la primera instalación. Usa la tuya.
 
 `CAJNORTE` (Mariana) lo creé para que puedas probar cajeros en **dos locales a la
 vez**, que antes no se podía: W Play Norte no tenía ninguno, y resultó que era
@@ -63,7 +72,7 @@ Mariana está creada con la función de verdad del programa, no a mano.
       esa columna a 427 px, y entonces la fila deja de caber en una pantalla de
       1366. Está medido y escrito en el código. Prefiero alineado y con hueco.
 - [ ] Ningún texto sale cortado a la mitad; los largos terminan en «…»
-- [ ] Se ve el vendedor de cada cliente, **con apellido**
+- [ ] La columna **ADMIN** muestra el de cada cliente, **con apellido**
 - [ ] El 0,45% aparece **una sola vez arriba**, no en cada fila
 - [ ] El scroll es delgado y del mismo estilo que el resto del programa
 - [ ] Los períodos Hoy / Ayer / Semana / Mes / Total cambian los números
@@ -72,7 +81,7 @@ Mariana está creada con la función de verdad del programa, no a mano.
 - [ ] **Agregar**: pide todos los datos, incluido el **día de cobro**
 - [ ] **No** pide porcentaje ni número de locales
 - [ ] **Info**: muestra los 12 datos y los locales **contados**, no escritos
-- [ ] **Editar**: guarda y **NO borra el día de cobro** ni el margen del vendedor
+- [ ] **Editar**: guarda y **NO borra el día de cobro** ni el margen del admin
 - [ ] **Pago**: baja la deuda al instante
 - [ ] **Transferir**: los tres destinos y dice cómo quedó *(verificado)*
 - [ ] **Código**: uno por local
@@ -85,49 +94,37 @@ Mariana está creada con la función de verdad del programa, no a mano.
       y se resolvieron por otra vía antes de que existiera el enlace
 
 ### Equipo
-- [ ] Agregar Vendedor **y** Admin
-- [ ] Al tocar un vendedor: sus clientes, lo que le deben, lo que debe entregar
+- [ ] Agregar Admin (el botón de Vendedor sigue ahí; hoy no se usa ninguno)
+- [ ] Al tocar un admin: sus clientes, lo que le deben, lo que debe entregar
 - [ ] Editar sus datos
 - [ ] **Convertir en Admin** y **Reasignar admin**
 - [ ] Eliminar (pide clave)
 
 ### Resto
-- [ ] **Cobranza**: confirmar un pago que reportó un vendedor
+- [ ] **Cobranza**: confirmar un pago que reportó un admin
 - [ ] **Avisos**: aprobar y rechazar una solicitud
 - [ ] **Soporte**: responder y «dar por resuelta»
 - [ ] **Salud**: estado de TVG, TwinSpires, Stake y el daemon
 
 ---
 
-## 2. ADMIN — computadora  (`adminuno`)
+## 2. ADMIN — computadora  (`luisvg` o `valocho`)
 
 Igual que el Superadmin **pero acotado**. Lo importante es lo que **NO** debe poder:
 
-- [ ] Solo ve **sus** clientes y **sus** vendedores *(verificado: 4 y 2)*
+- [ ] Solo ve **sus** clientes *(hoy hay UN cliente, Grupo Majestic, y ningún
+      vendedor; el «4 y 2» que decía antes esta lista ya no es cierto)*
 - [ ] **NO** aparece el botón **Transferir** *(verificado)*
 - [ ] **NO** puede crear Admins
 - [ ] **NO** puede convertir un vendedor en Admin ni reasignarlo
-- [ ] Sí puede: crear vendedores y clientes, editar, cobrar, inhabilitar
+- [ ] Sí puede: crear clientes, editar, cobrar, inhabilitar
 - [ ] Reportar su pago al Superadmin y que quede **pendiente** hasta que confirmes
 - [ ] Sus columnas también alinean *(verificado: es la misma pantalla que la del
       Superadmin, con una columna menos)*
 
 ---
 
-## 3. VENDEDOR — computadora  (`luisvg`)
-
-- [ ] Escribe **su ganancia**, no el total; debajo muestra cuánto paga el cliente
-- [ ] Al escribir `0,15` el cliente queda en **0,60%** *(verificado)*
-- [ ] Editar un cliente **no** le borra su propio margen
-- [ ] Crear cliente con todos los datos y el día de cobro
-- [ ] Crear un local a un cliente suyo
-- [ ] Reportar su pago a StableTrack
-- [ ] **NO** ve clientes de otros vendedores
-- [ ] **NO** puede generar códigos de activación ni eliminar tickets
-
----
-
-## 4. DUEÑO — computadora  (`DUEÑO`)
+## 3. DUEÑO — computadora  (`DUEÑO`)
 
 - [ ] **Abre rápido**: los botones aparecen enseguida *(verificado: 1,77 s → 0,69 s)*
 - [ ] Al pulsar algo **no se queda pegado**
@@ -163,7 +160,7 @@ Igual que el Superadmin **pero acotado**. Lo importante es lo que **NO** debe po
 
 ---
 
-## 5. CAJERO — computadora
+## 4. CAJERO — computadora
 
 ### Con `CAJ001` (Valentina — W Play)
 - [ ] Emitir un ticket sencillo y uno combinado
@@ -202,26 +199,23 @@ Igual que el Superadmin **pero acotado**. Lo importante es lo que **NO** debe po
 
 ---
 
-## 6. TELÉFONO — los mismos 4 perfiles
+## 5. TELÉFONO — los mismos 3 perfiles
 
 La regla: **todo lo que hay en la computadora debe estar en el teléfono**, salvo
-los topes de pool y el perfil Cajero.
+los topes de pool y el perfil Cajero. Son Superadmin, Admin y Dueño: el perfil
+Vendedor ya no existe.
 
 ### Superadmin y Admin
 - [ ] El Admin tiene **9 pestañas** *(verificado)*
 - [ ] Períodos en el Resumen
 - [ ] Botón de reportar pago **en el Resumen**, que pregunta **primero quién pagó** *(verificado)*
-- [ ] Al tocar un vendedor **se abre otra pantalla**, no una tarjeta encima
+- [ ] Al tocar un admin **se abre otra pantalla**, no una tarjeta encima
 - [ ] Si tocas varios, **no se apilan**
-- [ ] Editar cliente, vendedor y admin
+- [ ] Editar cliente y admin
 - [ ] Agregar local desde la ficha del cliente
 - [ ] Cierre en PDF
 - [ ] El Admin **no** ve Transferir ni crear Admin
-
-### Vendedor
-- [ ] Escribe su ganancia y ve el total calculado
 - [ ] **Conectar tu Telegram** en Mi cuenta
-- [ ] **NO** tiene cierre en PDF
 
 ### Dueño
 - [ ] Historial con **rango de fechas**
@@ -236,14 +230,16 @@ los topes de pool y el perfil Cajero.
 
 ---
 
-## 7. El dinero — lo más importante
+## 6. El dinero — lo más importante
 
-- [ ] Un vendedor cobra el total y **solo entrega el 0,45%** *(verificado)*
 - [ ] Un admin se queda su parte y entrega la tuya *(verificado)*
+- [ ] *(El reparto del vendedor —cobra el total y entrega el 0,45%— sigue en el
+      código pero **no se puede probar**: no hay ninguna cuenta de vendedor.
+      Si alguna vez creas una, esta línea vuelve.)*
 - [ ] Tus clientes directos: **te queda el 100%**
 - [ ] Al reportar un pago, la deuda baja en **todas** las pantallas
 - [ ] El porcentaje **no se puede editar en ningún lado** *(verificado)*
-- [ ] Confirmar el pago de un vendedor baja lo que debe
+- [ ] Confirmar el pago de un admin baja lo que debe
 - [ ] La deuda de W Play más la de W Play Norte **da exactamente** la del cliente
       *(verificado por código; ahora que los dos locales tienen cajero se puede
       ver con tickets de verdad)*
@@ -258,17 +254,17 @@ los topes de pool y el perfil Cajero.
 
 ---
 
-## 8. Telegram
+## 7. Telegram
 
 - [ ] El chat de soporte de un cliente llega **solo a su encargado**
 - [ ] La solicitud de borrar un ticket, igual
-- [ ] Un vendedor recibe avisos **solo de sus clientes**
+- [ ] Un admin recibe avisos **solo de sus clientes**
 - [ ] El aviso de cobro llega **el día anterior**, con el monto y a quién
   *(esto tarda un día en verse — el vigilante corre desde las 9 a.m.)*
 
 ---
 
-## 9. Respaldo
+## 8. Respaldo
 
 - [ ] Existe la carpeta `respaldos/` con el archivo del día
 - [ ] Pesa unos 3 MB *(verificado: la base de 7,1 MB queda en 3,2)*
@@ -284,7 +280,7 @@ los topes de pool y el perfil Cajero.
 Con esto me alcanza para encontrarlo sin adivinar:
 
 1. **Perfil y versión** — «Admin, en el teléfono»
-2. **Dónde** — «Cobranza, al tocar un vendedor»
+2. **Dónde** — «Cobranza, al tocar un admin»
 3. **Qué esperabas y qué pasó** — «debía abrir su ficha, se quedó en blanco»
 4. Una captura, si es algo que se ve
 
