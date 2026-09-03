@@ -14937,6 +14937,52 @@ class UIManagerMixin:
     # VISTA DE RESULTADOS (orden de llegada + dividendos, desde TVG)
     # ═════════════════════════════════════════════════════════════════════════
 
+    # --- _render_cerrada_local ---
+    def _render_cerrada_local(self):
+        """La carrera no acepta apuestas EN ESTE LOCAL: se dice y ya.
+
+        Antes aca salia la tabla de caballos con el contador corriendo, porque la
+        pantalla solo miraba estado_carrera() —que responde por HORA— y el cierre
+        por local vive en otro sitio. El boton de la lista si lo miraba, asi que
+        salia rojo y al entrar parecia abierta. Danny (3 sep 2026): "en todo caso
+        debia aparecer el mensaje de carrera suspendida y en vez de eso salia la
+        lista de caballos".
+
+        Se distingue SUSPENDIDA de CERRADA porque no son lo mismo para el cajero:
+        la suspendida devuelve la plata de los tickets que ya se vendieron.
+        """
+        T = self.T
+        car = self.carrera_actual
+        try:
+            clave = "%s|%d" % (_clave_carrera(car), int(getattr(self, "local_id", 0) or 0))
+            suspendida = clave in _cargar_suspendidas_locales()
+        except Exception:
+            suspendida = False
+
+        marco = tk.Frame(self.frame_caballos, bg=T["panel"])
+        marco.pack(fill="both", expand=True, padx=6, pady=(2, 2))
+        centro = tk.Frame(marco, bg=T["panel"])
+        centro.place(relx=.5, rely=.42, anchor="center")
+
+        tk.Label(centro, text=("⛔" if suspendida else "🔒"), bg=T["panel"],
+                 font=("Segoe UI", 40)).pack()
+        tk.Label(centro,
+                 text=("CARRERA SUSPENDIDA" if suspendida else "CARRERA CERRADA"),
+                 bg=T["panel"], fg=(COLOR_NARANJA if suspendida else COLOR_ROJO),
+                 font=("Segoe UI", 20, "bold")).pack(pady=(6, 2))
+        tk.Label(centro, text="#%s · %s" % (car.get("numero", "?"),
+                                            self.hipodromo_actual.get("nombre", "")
+                                            if self.hipodromo_actual else ""),
+                 bg=T["panel"], fg=T["texto"], font=("Segoe UI", 13)).pack()
+        tk.Label(centro,
+                 text=("Se suspendió en este local y los tickets ya vendidos se "
+                       "reembolsan.\nNo se puede apostar."
+                       if suspendida else
+                       "Este local ya no toma apuestas en esta carrera.\n"
+                       "Otros locales pueden seguir aceptándola."),
+                 bg=T["panel"], fg=T["texto_sec"], font=("Segoe UI", 12),
+                 justify="center").pack(pady=(10, 0))
+
     # --- _render_resultados ---
     def _render_resultados(self):
         T   = self.T
@@ -15059,6 +15105,20 @@ class UIManagerMixin:
         if (estado_carrera(self.carrera_actual) == "finished"
                 and self.carrera_actual.get("_resultado")):
             self._render_resultados()
+            return
+
+        # CERRADA O SUSPENDIDA PARA ESTE LOCAL → decirlo, no enseñar los caballos.
+        #
+        # Danny (3 sep 2026): "en todo caso debia aparecer el mensaje de carrera
+        # suspendida y en vez de eso salia la lista de caballos".
+        #
+        # El boton de la carrera ya salia ROJO —la lista si mira el local— pero al
+        # entrar se veia la tabla de caballos y el contador corriendo, porque aca
+        # solo se preguntaba por estado_carrera(), que responde por HORA y no sabe
+        # nada de locales. El cajero se enteraba al final, al intentar emitir.
+        if carrera_cerrada_para_local(self.carrera_actual,
+                                      getattr(self, "local_id", None)):
+            self._render_cerrada_local()
             return
 
         T    = self.T
