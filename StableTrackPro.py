@@ -30924,45 +30924,178 @@ def pintar_resumen(marco, filas, T):
 
     Recibe un marco vacío y lo llena. Lo usan los historiales de los tres
     perfiles, así que los tres se ven —y suman— igual.
+
+    REPARTIDO A LO ANCHO Y EN GRANDE (3 sep 2026). Antes iba todo con
+    pack(side="left") y letra fija de 9-10: se amontonaba en el borde izquierdo
+    mientras media pantalla quedaba vacía a la derecha, y una cifra larga no
+    tenía sitio. Danny: "esta todo muy pequeño y amontonado hacia la izquierda
+    cuando hacia la derecha tiene mucho espacio... con el tiempo las cifras se
+    hacen mas grandes ya que en un dia normal pasan de millones".
+
+    Ahora cada dato va en su columna de la grilla con peso y `uniform`, o sea que
+    se reparten el ancho A PARTES IGUALES y cada cifra tiene la misma sitio
+    generoso. Con 1600 px eso son ~300 px por cifra: caben miles de millones sin
+    recortarse.
     """
     for w in marco.winfo_children():
         w.destroy()
     cuenta, estados, r = datos_resumen(filas)
 
-    fila1 = tk.Frame(marco, bg=T["panel"]); fila1.pack(fill="x", pady=(2, 0))
-    tk.Label(fila1, text="%d tickets" % r["n"], bg=T["panel"], fg=T["texto_sec"],
-             font=("Segoe UI", 9)).pack(side="left", padx=(0, 14))
-    for i, (etq, val, col) in enumerate(cuenta):
-        if i == len(cuenta) - 1:
-            tk.Label(fila1, text="=", bg=T["panel"], fg=T["texto_sec"],
-                     font=("Segoe UI", 10)).pack(side="left", padx=(6, 8))
-        celda = tk.Frame(fila1, bg=T["panel"]); celda.pack(side="left", padx=(0, 16))
-        # 9, NO 7. A 7 puntos esto sale a 13 px y no se lee. Danny: "todo legible".
-        # Son los titulos del resumen del historial (APOSTADO, PAGADO, EN CAJA) y
-        # las fichas de estado de abajo: los usan los historiales de LOS TRES
-        # perfiles, asi que el 7 estaba mal en los tres a la vez.
-        tk.Label(celda, text=etq.upper(), bg=T["panel"], fg=T["texto_sec"],
-                 font=("Segoe UI", 9)).pack(anchor="w")
-        _ultimo = (i == len(cuenta) - 1)
-        tk.Label(celda, text=val, bg=T["panel"], fg=col,
-                 font=("Segoe UI", 11 if _ultimo else 10, "bold")).pack(anchor="w")
+    def _tamanos(ancho):
+        """Letra segun el ancho que hay DE VERDAD, no el que se supone.
 
-    # Los estados, TODOS, cada uno como una ficha con su color. Los que están en
-    # cero se atenúan en vez de esconderse: siguen diciendo algo.
-    fila2 = tk.Frame(marco, bg=T["panel"]); fila2.pack(fill="x", pady=(4, 2))
-    for est, n, monto, col in estados:
+        Empieza por lo mas chico a proposito: cuando esto se pinta, el marco
+        todavia puede no tener tamaño (winfo_width() devuelve 1). Arrancar
+        pequeño y CRECER cuando llega el <Configure> real nunca desborda; hacerlo
+        al reves —suponer una pantalla ancha— es la trampa en la que ya se cayo
+        tres veces en un dia con el ancho de las columnas.
+        """
+        # DISCRETO A PROPOSITO. Se probo con 18-21 y era un cartel: Danny (3 sep
+        # 2026) "no TAN grandes porque es inseguro que al abrirlo alguien pueda ver
+        # la pantalla y ver cuanto dinero tienen en caja actualmente". Legible de
+        # cerca, no de lejos. El techo es 14; quien manda de verdad es _encajar,
+        # que baja mas si la cifra no cabe.
+        if ancho >= 1500:
+            return (10, 13, 14, 10)
+        if ancho >= 1250:
+            return (10, 12, 13, 10)
+        if ancho >= 1000:
+            return (9, 12, 13, 9)
+        return (9, 11, 12, 9)
+
+    from tkinter import font as _tkfont
+    _escala = []      # (widget, papel, contenedor) para re-ajustar al redimensionar
+    t_etq, t_val, t_caja, t_chip = _tamanos(marco.winfo_width())
+
+    # ── La cuenta: apostado − pagado − reembolsado = en caja ──────────────────
+    fila1 = tk.Frame(marco, bg=T["panel"]); fila1.pack(fill="x", pady=(2, 0))
+    lbl_n = tk.Label(fila1, text="%d tickets" % r["n"], bg=T["panel"],
+                     fg=T["texto_sec"], font=("Segoe UI", t_etq))
+    lbl_n.grid(row=0, column=0, sticky="w", padx=(0, 16))
+    _escala.append((lbl_n, "etq", None))
+
+    col = 1
+    for i, (etq, val, c) in enumerate(cuenta):
+        _ultimo = (i == len(cuenta) - 1)
+        if _ultimo:
+            eq = tk.Label(fila1, text="=", bg=T["panel"], fg=T["texto_sec"],
+                          font=("Segoe UI", t_val))
+            eq.grid(row=0, column=col, padx=(4, 10)); col += 1
+            _escala.append((eq, "val", None))
+        celda = tk.Frame(fila1, bg=T["panel"])
+        celda.grid(row=0, column=col, sticky="ew", padx=(0, 14))
+        # PESO + UNIFORM: todas las cifras se reparten el ancho por igual. Sin
+        # esto la fila se encogia a lo que ocupaba el texto y se pegaba a la
+        # izquierda.
+        # EN CAJA (la ultima) pide DOBLE: es la cifra mas larga —lleva signo— y
+        # es la que se mira. Con reparto igual era la primera en quedarse corta.
+        fila1.grid_columnconfigure(col, weight=(2 if _ultimo else 1),
+                                   uniform="resumen")
+        col += 1
+        l1 = tk.Label(celda, text=etq.upper(), bg=T["panel"], fg=T["texto_sec"],
+                      font=("Segoe UI", t_etq), anchor="w")
+        l1.pack(anchor="w", fill="x")
+        l2 = tk.Label(celda, text=val, bg=T["panel"], fg=c, anchor="w",
+                      font=("Segoe UI", t_caja if _ultimo else t_val, "bold"))
+        l2.pack(anchor="w", fill="x")
+        _escala.append((l1, "etq", celda))
+        _escala.append((l2, "caja" if _ultimo else "val", celda))
+
+    # ── Los estados, TODOS, cada uno como una ficha con su color ──────────────
+    # Los que están en cero se atenúan en vez de esconderse: siguen diciendo algo.
+    fila2 = tk.Frame(marco, bg=T["panel"]); fila2.pack(fill="x", pady=(6, 2))
+    for j, (est, n, monto, c) in enumerate(estados):
         vacio = (n == 0)
-        chip = tk.Frame(fila2, bg=T["suave"], padx=7, pady=2)
-        chip.pack(side="left", padx=(0, 5))
-        tk.Frame(chip, bg=(T["suave"] if vacio else col), width=3, height=22
-                 ).pack(side="left", fill="y", padx=(0, 6))
-        txt = tk.Frame(chip, bg=T["suave"]); txt.pack(side="left")
-        tk.Label(txt, text=est.capitalize(), bg=T["suave"],
-                 fg=(T["texto_sec"] if vacio else T["texto"]),
-                 font=("Segoe UI", 9)).pack(anchor="w")
-        tk.Label(txt, text="%d · %s" % (n, monto), bg=T["suave"],
-                 fg=(T["texto_sec"] if vacio else col),
-                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        chip = tk.Frame(fila2, bg=T["suave"], padx=8, pady=3)
+        chip.grid(row=0, column=j, sticky="ew", padx=(0, 5))
+        fila2.grid_columnconfigure(j, weight=1, uniform="chips")
+        tk.Frame(chip, bg=(T["suave"] if vacio else c), width=3, height=24
+                 ).pack(side="left", fill="y", padx=(0, 7))
+        txt = tk.Frame(chip, bg=T["suave"]); txt.pack(side="left", fill="x", expand=True)
+        c1 = tk.Label(txt, text=est.capitalize(), bg=T["suave"], anchor="w",
+                      fg=(T["texto_sec"] if vacio else T["texto"]),
+                      font=("Segoe UI", t_chip))
+        c1.pack(anchor="w", fill="x")
+        c2 = tk.Label(txt, text="%d · %s" % (n, monto), bg=T["suave"], anchor="w",
+                      fg=(T["texto_sec"] if vacio else c),
+                      font=("Segoe UI", t_chip, "bold"))
+        c2.pack(anchor="w", fill="x")
+        _escala.append((c1, "chip", txt))
+        _escala.append((c2, "chipb", txt))
+
+    # ── Y que crezca al ensanchar la ventana ─────────────────────────────────
+    _ultimo_ancho = [0]
+    _base = [t_etq, t_val, t_caja, t_chip]
+
+    def _encajar():
+        """Baja la letra de cada cifra hasta que entre en SU hueco.
+
+        Va aparte de _reescalar y se llama con after_idle a proposito: cuando
+        _reescalar corre, la rejilla todavia no ha repartido el ancho y las celdas
+        miden 1 px, asi que medir ahi no sirve de nada — se probo y no ajustaba
+        nada. Aca la disposicion ya esta hecha y el hueco es el de verdad.
+
+        Danny (3 sep 2026): "con el tiempo las cifras se hacen mas grandes ya que
+        en un dia normal pasan de millones, entonces creo que actualmente se
+        recortarian". Elegir el tamaño solo por el ancho de la PANTALLA no lo
+        arregla: lo que manda es cuanto mide ESTE numero. Por eso se mide y se
+        baja hasta que quepa, y asi no se recorta por grande que se ponga.
+        """
+        try:
+            te, tv, tc, tch = _base
+            _listo = False
+            for w, papel, cont in _escala:
+                if papel not in ("val", "caja", "chipb"):
+                    continue
+                hueco = cont.winfo_width() if cont is not None else 0
+                if hueco < 40:
+                    continue
+                _listo = True
+                base = {"val": tv, "caja": tc, "chipb": tch}[papel]
+                txt_ = w.cget("text")
+                for tam in range(base, 8, -1):
+                    if _tkfont.Font(family="Segoe UI", size=tam,
+                                    weight="bold").measure(txt_) <= hueco - 8:
+                        break
+                else:
+                    tam = 9
+                w.configure(font=("Segoe UI", tam, "bold"))
+            # LA REJILLA PUEDE NO ESTAR LISTA TODAVIA. En el primer pintado las
+            # celdas miden 1 px aunque esto corra en after_idle, asi que no habria
+            # nada que medir y la cifra se quedaba con la letra grande y RECORTADA
+            # hasta que el usuario redimensionara. Se reintenta hasta que el ancho
+            # exista: medido, sin eso no encajaba en el primer dibujo.
+            if not _listo:
+                marco.after(120, _encajar)
+        except tk.TclError:
+            pass
+
+    def _reescalar(_e=None):
+        try:
+            ancho = marco.winfo_width()
+            if ancho < 200 or abs(ancho - _ultimo_ancho[0]) < 40:
+                return          # sin cambio util: no se repinta por nada
+            _ultimo_ancho[0] = ancho
+            _base[:] = list(_tamanos(ancho))
+            te, tv, tc, tch = _base
+            for w, papel, _c in _escala:
+                if papel == "etq":
+                    w.configure(font=("Segoe UI", te))
+                elif papel == "val":
+                    w.configure(font=("Segoe UI", tv, "bold"))
+                elif papel == "caja":
+                    w.configure(font=("Segoe UI", tc, "bold"))
+                elif papel == "chip":
+                    w.configure(font=("Segoe UI", tch))
+                elif papel == "chipb":
+                    w.configure(font=("Segoe UI", tch, "bold"))
+            # Y el ajuste fino DESPUES de que la rejilla reparta el ancho.
+            marco.after_idle(_encajar)
+        except tk.TclError:
+            pass
+
+    marco.bind("<Configure>", _reescalar, add="+")
+    marco.after(60, _reescalar)
 
 
 def lineas_resumen(filas):
