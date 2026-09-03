@@ -18108,6 +18108,24 @@ class TicketManagerMixin:
         tk.Label(modal, text="CONFIRMAR TICKET", bg=COLOR_AZUL, fg="white",
                  font=self.f_titulo, pady=10).pack(fill="x")
 
+        # LOS BOTONES, PRIMERO Y ANCLADOS ABAJO.
+        #
+        # Danny (3 sep 2026): "De Daily Double hasta Pick 6 la ventana de confirmar
+        # la impresion del ticket es distinta, no sale el boton de Imprimir ticket
+        # sino un escrito que dice que al dar enter se confirma".
+        #
+        # No eran dos ventanas: es ESTA, pero a los Pick no les cabia. El alto iba
+        # clavado (500 + 22 por pata) y la ventana es resizable(False, False). Con
+        # seis patas la lista de datos crece, el marco de arriba se expande y
+        # EMPUJA LOS BOTONES FUERA. Lo ultimo que quedaba visible era el renglon
+        # "Al confirmar se genera el ticket...", que es el "escrito" que veia.
+        #
+        # Empaquetados abajo y ANTES del contenido, Tk les reserva su sitio primero
+        # y el marco se queda con lo que sobre. Aunque el contenido crezca, los
+        # botones no se pueden ir.
+        f_btns = tk.Frame(modal, bg=T["panel"])
+        f_btns.pack(side="bottom", fill="x", padx=22, pady=(4, 16))
+
         frame = tk.Frame(modal, bg=T["panel"])
         frame.pack(fill="both", expand=True, padx=22, pady=14)
 
@@ -18176,9 +18194,6 @@ class TicketManagerMixin:
                  text="Al confirmar se genera el ticket con el PIN del cliente (impreso).",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena).pack()
 
-        f_btns = tk.Frame(modal, bg=T["panel"])
-        f_btns.pack(fill="x", padx=22, pady=(4, 16))
-
         RoundedButton(f_btns, text="Cancelar", font=self.f_subtitulo,
                   bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
                   pady=12, cursor="hand2",
@@ -18196,6 +18211,16 @@ class TicketManagerMixin:
         # atajos y podia volver a disparar la emision.
         modal.bind("<Return>", lambda e: (self._confirmar_ticket(modal), "break")[1])
         btn_confirmar.focus_set()
+
+        # Y QUE LA VENTANA MIDA LO QUE PIDE SU CONTENIDO.
+        # El alto clavado de arriba era una estimacion (500 + 22 por pata) hecha
+        # con una letra concreta; con el zoom o con seis patas se queda corta. Esto
+        # ya existia para el resto de las ventanas y a esta se le habia pasado.
+        ajustar_a_contenido(modal, ancho, alto)
+        modal.update_idletasks()
+        _x = self.root.winfo_x() + (self.root.winfo_width() - modal.winfo_width()) // 2
+        _y = self.root.winfo_y() + (self.root.winfo_height() - modal.winfo_height()) // 2
+        modal.geometry("+%d+%d" % (max(_x, 0), max(_y, 0)))
 
 
     # --- _confirmar_ticket ---
