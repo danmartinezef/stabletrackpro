@@ -102,6 +102,23 @@ if os.path.exists(_old_config) and not os.path.exists(CONFIG_PATH):
     except Exception:
         pass
 _ocultar_ruta(CONFIG_PATH)
+# ── SEGUNDA VENTANA (solo para probar) ───────────────────────────────────────
+# Danny (3 sep 2026): "no tengo otra computadora... necesito es poder abrir dos
+# perfiles al mismo tiempo".
+#
+# Normalmente el programa se abre UNA vez por equipo (ver _instancia_unica_app), y
+# eso NO es un capricho: dos instancias pelean por el puerto 8080 del receptor de
+# Stake y duplican los daemons. Asi que la segunda ventana no se salta el candado
+# a lo bruto: entra en un modo donde NO levanta nada de fondo.
+#
+# En este modo la ventana es SOLO pantalla: usa la misma base (WAL, pensada para
+# varias instancias) y se apoya en los daemons y el receptor que ya levanto la
+# ventana principal. Por eso la primera tiene que estar abierta.
+#
+# NO ES PARA EL CLIENTE: es para probar dos perfiles a la vez sin dos equipos.
+MODO_SEGUNDA_VENTANA = ("--segunda-ventana" in sys.argv
+                        or os.environ.get("STABLETRACK_SEGUNDA") == "1")
+
 # Señal de CIERRE EXACTO escrita por el daemon TwinSpires (tote real, sin el
 # atraso de ~21s de TVG). Ver daemon_twinspires.py en STScrap.
 TS_OFF_PATH  = os.path.join(_DIR, "twinspires_off.json")
@@ -17201,6 +17218,10 @@ class CarreraManagerMixin:
     # --- _watchdog_daemons ---
     def _watchdog_daemons(self):
         """Re-asegura daemons vivos. Corre en hilo aparte. Nunca lanza."""
+        # La SEGUNDA VENTANA no levanta daemons ni servidor: ya los tiene la
+        # principal, y duplicarlos es justo lo que el candado evita.
+        if MODO_SEGUNDA_VENTANA:
+            return
         try:
             _iniciar_daemon_twinspires()
         except Exception:
@@ -31702,7 +31723,7 @@ if __name__ == "__main__":
     aplicar_escala_pantalla(root)
     root.withdraw()             # ocultar ventana principal durante el login
 
-    if not _instancia_unica_app():
+    if not MODO_SEGUNDA_VENTANA and not _instancia_unica_app():
         from tkinter import messagebox
         messagebox.showwarning(
             "StableTrack Pro ya está abierto",
@@ -31740,7 +31761,10 @@ if __name__ == "__main__":
                          daemon=True).start()
     except Exception:
         pass
-    _iniciar_receptor_stake()          # recibe los "Closed" de Stake (POST del userscript)
+    # El receptor de Stake vive en la ventana PRINCIPAL. La segunda no lo abre:
+    # el puerto 8080 es uno solo y pelearse por el era medio motivo del candado.
+    if not MODO_SEGUNDA_VENTANA:
+        _iniciar_receptor_stake()      # recibe los "Closed" de Stake (POST del userscript)
     app = _lanzar_por_rol(root, usuario)
 
     # ZOOM DE LA PANTALLA: Ctrl + para agrandar, Ctrl - para achicar, Ctrl 0 para
