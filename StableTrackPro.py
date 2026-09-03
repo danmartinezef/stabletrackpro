@@ -15403,7 +15403,13 @@ class UIManagerMixin:
                 # mejor) y piso 10 (menos deja de verse).
                 puntos = int((ancho_col - 10) / 1.6)
                 puntos = max(10, min(22, puntos))
-                if puntos != getattr(self, "_pick_puntos", None):
+                # POR UN PUNTO NO SE REDIBUJA.
+                # El tamaño ya viene calculado de arriba con la misma cuenta, pero
+                # puede bailar un punto segun si aparece la barra o no. Reconfigurar
+                # sesenta casillas por eso es justo el pestañeo que se queria quitar,
+                # y un punto no se nota. Solo se toca si el cambio es de verdad.
+                _prev = getattr(self, "_pick_puntos", None)
+                if _prev is None or abs(puntos - _prev) >= 2:
                     self._pick_puntos = puntos
                     for _lbl in self._pick_celdas:
                         try:
@@ -15503,12 +15509,35 @@ class UIManagerMixin:
         # Tamaño de arranque nomás: el bueno lo pone `_ajustar` cuando ya conoce el
         # alto real del cuadro. Las filas llevan weight para repartirse ese alto y
         # que no quede espacio muerto abajo.
-        # Tamaño de arranque segun CUANTAS CARRERAS son (no cuantos caballos): el
-        # definitivo lo pone `_ajustar` cuando ya conoce el ancho real.
+        # EL TAMAÑO BUENO YA, NO UNO DE ARRANQUE.
+        #
+        # Danny (3 sep 2026): "El dibujado de los picks sigue siendo raro, no
+        # aparece de una vez, se dibuja con un pequeño pestañeo".
+        #
+        # El cuadro ya se arma escondido y se muestra entero (ver _mostrar_cont),
+        # asi que armarse por pedazos no era. El pestañeo venia DESPUES: las
+        # casillas nacian con una letra ADIVINADA (22 si habia <=4 patas, si no 14)
+        # y en cuanto se mostraba, `_ajustar` calculaba la de verdad con el ancho
+        # real y RECONFIGURABA LAS SESENTA. Ese salto —de 22 a 10, por ejemplo— es
+        # lo que se veia parpadear.
+        #
+        # No hace falta adivinar: frame_caballos ya existe y ya tiene su ancho.
+        # Se calcula aqui con la MISMA cuenta que usa _ajustar, asi que cuando este
+        # corra le va a dar el mismo numero y no va a tocar nada. Si todavia no
+        # tiene ancho (primer dibujado de todos), se cae a lo de antes y _ajustar
+        # lo corrige como siempre.
         _fuente_chk = (CHECK_FONT[0], 22 if len(patas) <= 4 else 14)
-        # Se olvida el tamaño anterior: si no, al cambiar de carrera las casillas
-        # nuevas se quedaban con el de la vista pasada.
         self._pick_puntos = None
+        try:
+            _w = self.frame_caballos.winfo_width()
+            if _w > 200:
+                # -8 del padx de `cont`, -16 que se lleva la barra si aparece.
+                _ancho_col = (_w - 8 - 16 - 90) / max(len(patas), 1)
+                _p = max(10, min(22, int((_ancho_col - 10) / 1.6)))
+                _fuente_chk = (CHECK_FONT[0], _p)
+                self._pick_puntos = _p     # asi `_ajustar` ve que ya esta puesto
+        except tk.TclError:
+            pass
         for _r in range(1, len(nums) + 1):
             f.grid_rowconfigure(_r, weight=1)
 
