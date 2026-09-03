@@ -11143,6 +11143,10 @@ _alerta_tg_push = _cliente_tg_push
 
 
 _alertas_min_caballos: dict = {}   # (codigo, numero, local_id): epoch del último aviso (anti-duplicado, TTL 12h)
+# (codigo, numero, local_id): epoch de la PRIMERA vez que se vio con pocos caballos.
+# Hace falta una segunda lectura, un minuto despues, antes de suspender: suspender
+# reembolsa dinero y no se deshace solo.
+_min_caballos_visto: dict = {}
 
 
 def _chequear_min_caballos(cliente_id):
@@ -11178,6 +11182,10 @@ def _chequear_min_caballos(cliente_id):
     tope = max(m for m, _ in minimos.values())   # ni se mira la carrera por encima de esto
 
     ahora = _time_mod.time()
+    # Lo visto en la vuelta anterior se olvida a la media hora: si la carrera se
+    # arreglo, no queda nada pendiente de confirmar.
+    for _k in [k for k, ts in _min_caballos_visto.items() if ahora - ts > 1800]:
+        _min_caballos_visto.pop(_k, None)
     vencidas = [k for k, ts in _alertas_min_caballos.items() if ahora - ts > 12 * 3600]
     for k in vencidas:
         _alertas_min_caballos.pop(k, None)
@@ -11213,6 +11221,27 @@ def _chequear_min_caballos(cliente_id):
             if activos <= 0 or activos > tope:
                 continue
 
+            # ¿DE VERDAD QUEDAN POCOS, O ES QUE LA LISTA VINO A MEDIAS?
+            #
+            # Danny (3 sep 2026): "Yo nunca suspendi nada para mi local... Ahi paso
+            # algo raro" y despues "Ahi habian caballos suficientes... habian mas
+            # de 3 en todas". Tenia razon: Canterbury 3 y 6 se suspendieron solas
+            # teniendo campo de sobra.
+            #
+            # La cuenta se hace sobre c["caballos"], que es LO QUE EL FEED LLEVA
+            # CARGADO EN ESE INSTANTE. Mientras la carrera se esta llenando hay un
+            # rato en que solo hay dos o tres caballos, y ahi parecia una carrera
+            # de campo corto. Por eso al entrar despues se ve la lista completa: no
+            # es que se recuperaran, es que nunca faltaron.
+            #
+            # Un campo corto DE VERDAD se llega por RETIROS: la lista trae mas
+            # caballos y algunos estan tachados. Si no hay ni un retirado y la
+            # lista entera cabe bajo el minimo, eso no es una carrera corta, es una
+            # carrera a medio cargar. No se toca.
+            _retirados = sum(1 for cab in caballos_lista if cab.get("retirado"))
+            if _retirados == 0 and len(caballos_lista) <= tope:
+                continue
+
             numero = c.get("numero")
             for lid, (minimo, nombre_local) in minimos.items():
                 if activos > minimo:
@@ -11223,6 +11252,16 @@ def _chequear_min_caballos(cliente_id):
                     continue
                 if _carrera_suspendida_para_ticket(c, codigo, numero, lid):
                     continue                      # ya estaba suspendida para él
+
+                # DOS VECES SEGUIDAS, CON UN MINUTO DE POR MEDIO.
+                # Suspender reembolsa dinero y no se deshace solo, asi que no se
+                # hace con una sola lectura: si fue un parpadeo del feed, en la
+                # siguiente vuelta ya no se cumple y no pasa nada.
+                _visto = _min_caballos_visto.get(clave_alerta)
+                if _visto is None or ahora - _visto < 60:
+                    _min_caballos_visto.setdefault(clave_alerta, ahora)
+                    continue
+                _min_caballos_visto.pop(clave_alerta, None)
 
                 _suspender_carrera_manual_local(c, nombre, lid)
                 texto = ("🐎 Carrera suspendida sola en %s: %s #%s quedó con "
