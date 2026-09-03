@@ -42,8 +42,10 @@ sección 5 no van a pasar hasta entonces.
 | Cajero | `CAJ001` (Valentina) · `CAJ002` (Daniela) | W Play |
 | Cajero | `CAJNORTE` (Mariana) | **W Play Norte** |
 
-`CAJNORTE` lo creé para que puedas probar cajeros en **dos locales a la vez**, que
-antes no se podía: W Play Norte no tenía ninguno. Su caja es la **8111**.
+`CAJNORTE` (Mariana) lo creé para que puedas probar cajeros en **dos locales a la
+vez**, que antes no se podía: W Play Norte no tenía ninguno, y resultó que era
+**imposible** crearle uno. Ese fallo ya está arreglado (ver el perfil Dueño), y
+Mariana está creada con la función de verdad del programa, no a mano.
 
 ---
 
@@ -133,31 +135,27 @@ Igual que el Superadmin **pero acotado**. Lo importante es lo que **NO** debe po
 - [ ] Hipódromos permitidos: verde = permitido, gris = apagado
 - [ ] Soporte: escribir a Marce y escalar a una persona
 
-### Cajeros — aquí está el fallo gordo
+### Cajeros — aquí estaba el fallo gordo (arreglado el 2 sep)
 
 - [ ] Crear, editar y bloquear un cajero **en W Play** (el local que ya tiene)
 
-- [ ] **⛔ ROTO — crear un cajero en el SEGUNDO local (W Play Norte).**
-      Hoy es **imposible**, y no avisa: el botón no hace nada visible.
-      Por eso W Play Norte estaba sin cajeros y tuve que meter a Mariana a mano.
+- [ ] **Crear un cajero en el SEGUNDO local (W Play Norte).** Hasta hoy era
+      **imposible** y el botón no hacía nada visible: por eso W Play Norte llevaba
+      meses sin ninguno. *(verificado: se crean dos seguidos sin problema)*
 
-      La causa: los cajeros se numeran **por local** (a propósito, porque así los
-      llamas tú — el primero de cada local es CAJ001), pero la tabla tiene la
-      clave primaria en `(cliente_id, login)`, o sea **por cliente**. El CAJ001
-      del segundo local choca con el del primero:
-      `UNIQUE constraint failed: cajeros.cliente_id, cajeros.login`.
-      Y `crear_cajero` se traga la excepción y devuelve `None` sin dar motivo.
+      Al crearlo **te pide el «usuario de acceso» y lo eliges tú**. Es lo que el
+      cajero teclea para entrar y no puede repetirse. El número que sale impreso
+      en el ticket se asigna solo.
 
-      **No lo arreglé todavía y quiero tu visto bueno**, porque el arreglo bueno
-      —que el login pueda repetirse entre locales— toca **8 consultas** que dan
-      por hecho que `(cliente_id, login)` es único, y entre ellas están *cambiar
-      la clave*, *activar/desactivar* y **borrar**. Mal hecho, cambiarle la clave
-      a un CAJ001 se la cambiaría a los dos, y borrar uno borraría dos. Eso se
-      hace con calma y con pruebas, no la víspera de una prueba manual.
-
+- [ ] Prueba a poner un usuario **que ya exista**: debe negarse y **decir por qué**
+      *(verificado: «El usuario de acceso «CAJNORTE» ya lo usa otro cajero.»)*.
+      Antes ponía «¿usuario de acceso repetido?» adivinando, y cuando la causa era
+      otra te enseñaba una razón falsa
 - [ ] Comprobar que **Mariana aparece** en la lista de cajeros, bajo W Play Norte
 - [ ] Editarle el nombre y la comisión, y que **no le toque nada a Valentina ni a
       Daniela** (son del otro local)
+      *(verificado: cambiarle la clave a una no toca la de la otra, y borrar una
+      no se lleva a ninguna más)*
 
 ---
 

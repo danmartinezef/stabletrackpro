@@ -5467,29 +5467,35 @@ def texto_estado_cuadre(diferencia, dentro) -> str:
     return f"{que} {monto}" + ("  (dentro de lo tolerado)" if dentro else "")
 
 
-def proximo_login_cajero(cliente_id, local_id=None):
-    """Login automático CAJ001, CAJ002, … numerado POR LOCAL.
+def proximo_login_cajero(cliente_id):
+    """Solo una SUGERENCIA de nombre para la casilla «usuario de acceso»: el primer
+    CAJ00x libre del cliente. Quien crea el cajero puede escribir lo que quiera.
 
-    Cada local empieza en CAJ001: el primer cajero del local A y el primer cajero
-    del local B son los dos CAJ001, que es como Danny los nombra en la práctica.
-    Antes se numeraba por CLIENTE, así que el primer cajero del segundo local salía
-    CAJ003 y no coincidía con cómo se le llama en el local.
+    ANTES ESTO NUMERABA POR LOCAL Y ERA UN BUG (2 sep 2026). La idea era que el
+    primer cajero de cada local se llamara CAJ001. Pero `login` es la CLAVE
+    PRIMARIA junto con cliente_id, asi que el CAJ001 del segundo local chocaba con
+    el del primero:
 
-    Que el número se repita entre locales NO deja nada ambiguo: cada cajero además
-    tiene su `usuario_login` (único global, es con el que entra) y su `caja_num`
-    (el ID que sale impreso en el ticket).
+        UNIQUE constraint failed: cajeros.cliente_id, cajeros.login
+
+    Resultado: era IMPOSIBLE crear el primer cajero de un segundo local, y como
+    crear_cajero se tragaba la excepcion, el boton no hacia nada y no decia por
+    que. Por eso W Play Norte llevaba meses sin cajeros.
+
+    Danny (2 sep 2026): "CAJ001 solo existe asi porque lo creamos la primera vez y
+    nunca se cambio pero no significa que sea el unico CAJ001 que exista, es solo
+    su usuario". O sea que CAJ001 nunca fue una numeracion del sistema: es el
+    NOMBRE DE USUARIO de esa cajera, que se eligio una vez. Numerar por local no
+    servia para nada y rompia la creacion.
+
+    Quien identifica al cajero de verdad son otros dos campos, no este:
+      · `usuario_login` — lo que teclea para entrar, unico global, lo elige el dueño
+      · `caja_num`      — el numero que sale IMPRESO en el ticket
     """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        if local_id:
-            exist = {r[0] for r in conn.execute(
-                "SELECT login FROM cajeros WHERE cliente_id=? AND local_id=?",
-                (cliente_id, local_id))}
-        else:
-            # Sin local (cajero suelto): se sigue mirando todo el cliente, para no
-            # pisar a ninguno de los que ya existen.
-            exist = {r[0] for r in conn.execute(
-                "SELECT login FROM cajeros WHERE cliente_id=?", (cliente_id,))}
+        exist = {r[0] for r in conn.execute(
+            "SELECT login FROM cajeros WHERE cliente_id=?", (cliente_id,))}
         conn.close()
     except Exception:
         exist = set()
@@ -5535,14 +5541,24 @@ def _usuario_login_unico(base, cliente_id):
 
 
 def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None):
-    """Crea un cajero. `login` (CAJ00x) es el nombre de caja (va en tickets, puede repetir).
-    `usuario_login` es el usuario de ACCESO único global; si no se da, se genera uno.
-    Devuelve el login (CAJ00x) creado, o None si el usuario de acceso ya está tomado."""
-    # POR LOCAL: cada local numera sus cajeros desde CAJ001.
-    login = proximo_login_cajero(cliente_id, local_id)
+    """Crea un cajero. Devuelve `(login, "")` si sale bien, o `(None, motivo)` si no.
+
+    `usuario_login` es lo que el cajero TECLEA para entrar: unico global y lo elige
+    el dueño. `login` (CAJ00x) es solo la clave interna de la fila, unica POR
+    CLIENTE, y no se le enseña a nadie: en el ticket va `caja_num`.
+
+    DEVUELVE EL MOTIVO A PROPOSITO. Antes devolvia None a secas y se tragaba
+    cualquier excepcion, asi que cuando fallaba —y fallaba SIEMPRE al crear el
+    primer cajero de un segundo local— el dueño veia un boton que no hacia nada.
+    Un fallo mudo en una pantalla que se usa poco tarda meses en descubrirse: este
+    tardo eso.
+    """
+    # UNICA POR CLIENTE. Ver proximo_login_cajero: numerarla por local chocaba con
+    # la clave primaria (cliente_id, login) e impedia crear el cajero.
+    login = proximo_login_cajero(cliente_id)
     u = (usuario_login or "").strip() or _usuario_login_unico(login, cliente_id)
     if usuario_login_existe(u):
-        return None   # el usuario de acceso ya existe en otro cajero
+        return None, u"El usuario de acceso «%s» ya lo usa otro cajero." % u
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
         prev = conn.execute(
@@ -5554,9 +5570,10 @@ def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None
             "caja_num, local_id, usuario_login) VALUES (?,?,?,?,1,?,?,?)",
             (cliente_id, login, nombre, _hash_password(password or "1234"), cn, local_id, u))
         conn.commit(); conn.close()
-        return login
-    except Exception:
-        return None
+        return login, ""
+    except Exception as e:
+        # SE DEVUELVE EL ERROR DE VERDAD, no un None mudo.
+        return None, u"No se pudo guardar el cajero: %s" % e
 
 
 def editar_cajero(cliente_id, login, nombre=None, password=None, activo=None, usuario_login=None):
@@ -25787,9 +25804,9 @@ class DueñoApp:
                  anchor="e", width=16).grid(row=2, column=0, sticky="e", pady=4, padx=(0, 6))
         tk.Entry(f, textvariable=v_pw, font=self.f_normal, width=24, relief="flat", show="•"
                  ).grid(row=2, column=1, pady=4, ipady=3)
-        cn_prev = _caja_num_aleatorio()
-        tk.Label(dlg, text=f"Caja: {login_prev}  ·  ID interno: {cn_prev:04d}  (van en los tickets).\n"
-                 "El «usuario de acceso» es solo para entrar y es único; puede ser distinto de la caja.",
+        tk.Label(dlg, text="El «usuario de acceso» es lo que el cajero escribe para entrar: "
+                 "elígelo tú y no puede repetirse.\n"
+                 "El número de caja que se imprime en los tickets se asigna solo al crearlo.",
                  bg=self.T["panel"], fg=COLOR_VERDE_OSCURO, font=self.f_pequena,
                  justify="left").pack(padx=20, pady=(2, 6))
         def _crear():
@@ -25804,14 +25821,18 @@ class DueñoApp:
                     f"El usuario de acceso «{user}» ya existe. Elige otro.", parent=dlg); return
             if not messagebox.askyesno("Confirmar", f"¿Crear cajero '{nombre}'?", parent=dlg):
                 return
-            login = crear_cajero(self.cliente_id, nombre, v_pw.get().strip() or "1234", local,
-                                 usuario_login=user)
+            login, motivo = crear_cajero(self.cliente_id, nombre,
+                                         v_pw.get().strip() or "1234", local,
+                                         usuario_login=user)
             if login:
                 self._notificar_accion("Cajero nuevo", f"{nombre} [{login}] · usuario: {user}")
                 dlg.destroy(); self._refrescar_datos()
             else:
-                messagebox.showerror("Usuario", "No se pudo crear (¿usuario de acceso repetido?).",
-                                     parent=dlg)
+                # SE ENSEÑA EL MOTIVO REAL. Antes ponía "(¿usuario de acceso
+                # repetido?)" adivinando, y cuando el fallo era otro —el choque de
+                # la clave interna al crear en un segundo local— el dueño leía una
+                # causa falsa y no había manera de dar con la de verdad.
+                messagebox.showerror("No se pudo crear el cajero", motivo, parent=dlg)
         RoundedButton(dlg, text="CREAR CAJERO", bg=COLOR_VERDE, fg="white",
                   font=self.f_subtitulo, pady=8, cursor="hand2", command=_crear
                   ).pack(fill="x", padx=20, pady=(6, 14))
