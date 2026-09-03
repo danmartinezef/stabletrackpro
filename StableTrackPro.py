@@ -9470,6 +9470,90 @@ def _tvg_odds_val_str(od):
         return None, ""
 
 
+def asegurar_carrera_db(carrera, hipodromo=None):
+    """Devuelve el id ESTABLE de esa carrera en la base, creandola si no esta.
+
+    POR QUE EXISTE (2 sep 2026). Danny: "hay unos tickets que hice de la carrera 6
+    de mountaneer, ya la carrera corrio, tiene resultados y los tickets nunca se
+    resolvieron, eso es GRAVE".
+
+    Tenia razon y la causa estaba a la vista en la base:
+
+        ultima carrera guardada  2026-08-22   <- el dia que migro de computadora
+        tickets sin enlace       113 (7 sin resolver)
+
+    Las carreras llegan de TVG y viven SOLO EN MEMORIA con un id volatil (90xxx)
+    que cambia en cada recarga. El id estable —db_carrera_id— lo ponia
+    `orquestador.py`, que en esta maquina NO EXISTE: no esta en el disco y nunca
+    estuvo en git, asi que se perdio en la migracion.
+
+    Sin ese id el ticket nace huerfano: al reabrir el programa ya no hay forma de
+    encontrar su carrera, y no se resuelve NUNCA aunque el resultado exista. Eso es
+    plata de un cliente que se queda sin cobrar.
+
+    Asi que el ticket ya no depende de que otro proceso haya pasado por ahi: si al
+    emitir no hay id, se busca la carrera en la base y si no esta, se crea. Es
+    barato (una consulta por ticket) y quita la dependencia entera.
+
+    Nunca levanta: si algo falla devuelve None y el ticket sale igual, como antes.
+    Vender nunca se frena por esto.
+    """
+    if not carrera:
+        return None
+    _ya = carrera.get("db_carrera_id")
+    if _ya:
+        return _ya
+    try:
+        nom_hip = (hipodromo or {}).get("nombre") or carrera.get("hipodromo") or ""
+        cod_hip = (hipodromo or {}).get("codigo") or carrera.get("track_codigo") or ""
+        num = carrera.get("numero")
+        if not nom_hip or num is None:
+            return None
+        hoy = datetime.now().strftime("%Y-%m-%d")
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        # El hipodromo: por codigo si lo hay (es lo estable), si no por nombre.
+        fila = None
+        if cod_hip:
+            fila = conn.execute("SELECT id FROM hipodromos WHERE codigo=?",
+                                (str(cod_hip),)).fetchone()
+        if not fila:
+            fila = conn.execute("SELECT id FROM hipodromos WHERE nombre=?",
+                                (nom_hip,)).fetchone()
+        if fila:
+            hid = fila[0]
+        else:
+            hid = conn.execute(
+                "INSERT INTO hipodromos (codigo, nombre, pais) VALUES (?,?,?)",
+                (str(cod_hip or ""), nom_hip, "Sin país")).lastrowid
+        # La carrera de HOY con ese numero en ese hipodromo.
+        fila = conn.execute(
+            "SELECT id FROM carreras WHERE id_hipodromo=? AND fecha=? AND numero=?",
+            (hid, hoy, int(num))).fetchone()
+        if fila:
+            cid = fila[0]
+        else:
+            _hu = ""
+            try:
+                _c = carrera.get("_cierre_original") or carrera.get("cierre")
+                if _c is not None:
+                    _hu = (_c.replace(tzinfo=ZONA_COLOMBIA)
+                           .astimezone(_dt_timezone.utc).isoformat())
+            except Exception:
+                _hu = ""
+            cid = conn.execute(
+                "INSERT INTO carreras (id_hipodromo, fecha, numero, hora, hora_utc, estado) "
+                "VALUES (?,?,?,?,?,?)",
+                (hid, hoy, int(num), carrera.get("hora", "") or "", _hu,
+                 carrera.get("estado", "abierta") or "abierta")).lastrowid
+        conn.commit(); conn.close()
+        if cid:
+            carrera["db_carrera_id"] = cid      # queda en memoria para los siguientes
+        return cid
+    except Exception as e:
+        print("[ENLACE] no se pudo enlazar la carrera con la base: %r" % (e,), flush=True)
+        return None
+
+
 def _cargar_cartelera():
     """La jornada, pidiéndosela primero al SERVIDOR CENTRAL.
 
@@ -17948,7 +18032,10 @@ class TicketManagerMixin:
                 cabs = sel.get("caballos") or []
                 primero = cabs[0] if cabs else {}
                 legs.append({"carrera_id": c.get("id"), "carrera_num": c.get("numero"),
-                             "db_carrera_id": c.get("db_carrera_id"),
+                             # Cada pata tambien: un pick sin enlace en UNA sola
+                             # pata ya no se puede resolver.
+                             "db_carrera_id": (c.get("db_carrera_id")
+                                               or asegurar_carrera_db(c, self.hipodromo_actual)),
                              "carrera_nombre": c.get("nombre"),
                              # Compatibilidad: caballo_num = el primero; caballos_num = lista
                              "caballo_num": primero.get("num"),
@@ -17964,7 +18051,9 @@ class TicketManagerMixin:
                 "fecha":        datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "hipodromo":    self.hipodromo_actual["nombre"],
                 "carrera_id":   primera_carrera.get("id", 0),
-                "db_carrera_id": primera_carrera.get("db_carrera_id"),
+                "db_carrera_id": (primera_carrera.get("db_carrera_id")
+                                  or asegurar_carrera_db(primera_carrera,
+                                                         self.hipodromo_actual)),
                 "carrera_nombre": _carrera_nombre,
                 "carrera":      f"{self.hipodromo_actual['nombre']} · {_carrera_nombre}",
                 "tipo":         tipo,
@@ -18000,7 +18089,9 @@ class TicketManagerMixin:
                 "fecha":           datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "hipodromo":       self.hipodromo_actual["nombre"],
                 "carrera_id":      self.carrera_actual["id"],
-                "db_carrera_id":   self.carrera_actual.get("db_carrera_id"),
+                "db_carrera_id":   (self.carrera_actual.get("db_carrera_id")
+                                    or asegurar_carrera_db(self.carrera_actual,
+                                                           self.hipodromo_actual)),
                 "carrera_nombre":  _carrera_nombre,
                 "carrera":         f"{self.hipodromo_actual['nombre']} · {_carrera_nombre}",
                 "tipo":            tipo,
@@ -20575,6 +20666,38 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         # Daemon Stake (cierre por su propio Chrome oculto; solo si hay stake_url.txt).
         self.root.after(30_000, lambda: threading.Thread(
             target=_iniciar_daemon_stake, daemon=True).start())
+        # ── EL ORQUESTADOR. NADIE LO LLAMABA. ────────────────────────────────
+        #
+        # Danny (2 sep 2026): "hay unos tickets que hice de la carrera 6 de
+        # mountaneer, ya la carrera corrio, tiene resultados y los tickets nunca se
+        # resolvieron, eso es GRAVE... no entiendo por que pasa eso si antes no
+        # pasaba".
+        #
+        # _correr_orquestador_bg() estaba entera y probada, con su marca de "ya
+        # corrio hoy" y todo... y NO LA LLAMABA NADIE. Cero referencias en el
+        # archivo. Es el mismo caso que ya esta anotado aca arriba para
+        # avisar_cobros_manana(): escrita, probada, y sin existir en la practica.
+        #
+        # Lo que rompe: el orquestador es quien ESCRIBE LAS CARRERAS en la base y
+        # les pone su id estable. Sin el:
+        #
+        #     ultima carrera guardada   2026-08-22   (el dia de la migracion)
+        #     tickets sin enlace        113, 7 sin resolver
+        #
+        # Las carreras de TVG viven solo en memoria con un id volatil que cambia en
+        # cada recarga, asi que un ticket emitido sobre ellas no se puede volver a
+        # emparejar con su carrera: no se resuelve NUNCA aunque el resultado exista.
+        # Eso es plata de un cliente que se queda sin cobrar.
+        #
+        # Va a los 45 s para no pelear con el arranque de TVG y los otros daemons,
+        # y solo si no corrio hoy — la marca ya estaba escrita.
+        def _quiza_orquestador():
+            try:
+                if not self._orquestador_ya_corrio_hoy():
+                    self._correr_orquestador_bg()
+            except Exception:
+                pass
+        self.root.after(45_000, _quiza_orquestador)
         # Vigila si esta caja se abrió en otro equipo (entonces acá se cierra).
         self.root.after(15_000, self._vigilar_desalojo)
         # Contadores del pie en vivo (ver _auto_contadores). Se guarda la firma de
@@ -26314,6 +26437,35 @@ class SuperAdminApp:
                                  max(self.f_mono.measure(x) for x in _vals) + 24)
         except Exception:
             pass
+        # EL SOBRANTE, COMO ANCHO FIJO Y NO COMO PESO.
+        #
+        # Asi el nombre sigue llevandose el espacio que sobra —que era el punto de
+        # Danny el 31 ago— pero con un NUMERO, el mismo para la cabecera y para las
+        # filas. Un peso no sirve: cada grilla reparte el sobrante de SU contenedor
+        # y los anchos dejan de coincidir.
+        #
+        # Se descuenta lo que de verdad ocupan los botones de acciones (no su
+        # minsize de 300, que se queda corto) y un margen para la barra de scroll.
+        try:
+            _w_vent = self.root.winfo_width()
+            if _w_vent < 400:
+                _w_vent = self.root.winfo_screenwidth()
+            _otras = (_w_negocio + 110 + (0 if self.es_admin else 140) + _w_num["TICKETS"]
+                      + _w_num["APOSTADO"] + _w_num["TU COMISIÓN"] + _w_estado)
+            # Lo que ocupan de VERDAD los botones de acciones: cuatro arriba, con
+            # su padding y su texto. El minsize de 300 se queda corto y por eso la
+            # primera cuenta se paso 51 px.
+            _acc = 300
+            try:
+                _acc = max(_acc, 4 * (self._acc_padx * 2 + 78) + 24)
+            except Exception:
+                _acc = 420
+            # +40 de margen: la barra de scroll y los padx de las celdas.
+            _sobra = _w_vent - (_otras + _acc + 40)
+            if _sobra > 20:
+                _w_negocio += min(_sobra, 260)
+        except Exception:
+            pass
         self.COLS = [(n, max(w, _ancho_min(n))) for n, w in
                      ([("NEGOCIO", _w_negocio), ("USUARIO", 110)]
                       + ([] if self.es_admin else [("ADMIN", 140)])
@@ -26333,19 +26485,27 @@ class SuperAdminApp:
             # amontonados en dos filas apretadas mientras sobraba pantalla a la
             # derecha. Danny (29 ago 2026): "todos los botones de acciones estan
             # amontonados en cada cliente y local".
-            # EL ESPACIO QUE SOBRA SE LO LLEVA EL NOMBRE, NO LAS ACCIONES.
+            # EL PESO VA EN LA ULTIMA COLUMNA. NO EN LA PRIMERA.
             #
-            # Lo tenia ACCIONES (la ultima), y como los botones van pegados a la
-            # izquierda de su columna, todo el sobrante quedaba como un hueco
-            # vacio al final de la fila. Danny (31 ago 2026): "a la derecha de los
-            # botones de acciones hay un monton de espacio vacio, podrias hacer
-            # las otras secciones mas grandes".
+            # El 31 ago se lo puse a NEGOCIO para quitar el hueco de la derecha, y
+            # ESO DESALINEO LA LISTA ENTERA: 144 px de desfase desde USUARIO.
+            # Danny (2 sep 2026): "las columnas estan desalineadas con lo que
+            # representan... estan muy muy desalineados con la informacion".
             #
-            # Dandoselo a NEGOCIO —que es el que de verdad lo aprovecha, porque
-            # ahi van nombres largos de negocio y de local— las columnas siguientes
-            # corren a la derecha y los botones terminan pegados al borde. Sin
-            # hueco, y con los nombres mas holgados.
-            _estira = (i == 0)
+            # La razon: la cabecera y las filas son DOS grillas distintas, en
+            # contenedores de ANCHO DISTINTO (las filas viven dentro de un canvas
+            # con su barra). Una columna con peso se queda con el sobrante DE SU
+            # CONTENEDOR, y como el sobrante no es el mismo, la primera columna
+            # queda mas ancha arriba que abajo y todo lo que sigue se corre.
+            #
+            # Con el peso en la ULTIMA, las de antes quedan con su ancho exacto en
+            # las dos grillas y alinean; el sobrante distinto se lo come la de
+            # acciones, donde no corre nada.
+            #
+            # El hueco de la derecha se resolvio de otra forma, sin peso: NEGOCIO
+            # se lleva el sobrante como ANCHO FIJO al calcular COLS (ver _w_sobra
+            # mas arriba), que es el mismo numero para las dos grillas.
+            _estira = (i == len(self.COLS) - 1)
             cab.grid_columnconfigure(i, minsize=w, weight=1 if _estira else 0)
             # El encabezado también va en cajas de ancho FIJO. Con etiquetas sueltas,
             # un título más ancho que su columna (le pasaba a "TU COMISIÓN") la
@@ -27068,9 +27228,9 @@ class SuperAdminApp:
                         else calcular_deuda_cliente(cid))
             f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
             for i, (_, w) in enumerate(self.COLS):
-                # Mismo peso que la cabecera (columna 0), o la fila no se estira
-                # con ella y los datos dejan de coincidir con sus titulos.
-                f.grid_columnconfigure(i, minsize=w, weight=1 if i == 0 else 0)
+                # SIN PESO: el ancho de cada columna es el de COLS y nada mas, que
+                # es lo unico que garantiza que coincida con la cabecera.
+                f.grid_columnconfigure(i, minsize=w)
             act = activos.get(loc_id, True)
             estado_loc = "" if loc_id is None else ("  ●" if act else "  ○ (desactivado)")
             tk.Label(f, text=f"        ↳ {nombre}{estado_loc}", bg=bg,
@@ -27278,7 +27438,7 @@ class SuperAdminApp:
         f = tk.Frame(self.filas, bg=bg); f.pack(fill="x")
         tk.Frame(self.filas, bg="#334155", height=2).pack(fill="x")
         for i, (_, w) in enumerate(self.COLS):
-            f.grid_columnconfigure(i, minsize=w, weight=1 if i == 0 else 0)
+            f.grid_columnconfigure(i, minsize=w)
         # Divisores verticales SUTILES entre columnas (mucho más finos/tenues que la
         # línea horizontal naranja): solo un pelo para guiar la vista, sin cantar.
         for i in range(len(self.COLS) - 1):
