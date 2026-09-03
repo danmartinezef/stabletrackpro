@@ -17784,6 +17784,22 @@ class TicketManagerMixin:
                     # mismo en todos los casos. Antes decía "ingrese el número y
                     # pulse Enter", que era del cuadro viejo donde se escribía.
                     return "Seleccione al menos un caballo en cada carrera"
+                # CADA PATA, CONTRA EL CIERRE DE ESTE LOCAL.
+                #
+                # Faltaba entero: la rama de los Pick devolvia None mas abajo SIN
+                # pasar nunca por el chequeo de carrera_cerrada_para_local, que
+                # esta despues y solo mira self.carrera_actual. Resultado: una
+                # carrera suspendida para el local —con sus tickets ya
+                # reembolsados— se podia seguir vendiendo dentro de un Pick.
+                #
+                # Salio el 3 sep 2026 mirando por que Canterbury 3 y 6 salian en
+                # rojo en la lista y abiertas al entrar: el rojo era correcto
+                # (estaban suspendidas para el local) y lo que fallaba era todo lo
+                # que no mira el local.
+                if carrera_cerrada_para_local(sel["carrera"],
+                                              getattr(self, "local_id", None)):
+                    return ("La carrera #%s ya cerró apuestas en este local"
+                            % sel["carrera"].get("numero", "?"))
             if self.monto < MONTO_MINIMO:
                 return f"Monto mínimo: {formato_monto(MONTO_MINIMO)}"
             motivo = self._chequear_limite_apuesta()
