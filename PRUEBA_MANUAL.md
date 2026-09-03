@@ -5,9 +5,14 @@ Lo que yo ya comprobé por código va anotado como *(verificado)* — igual conv
 que lo veas con tus ojos, porque yo compruebo que **funcione**, no que **se vea
 bien** ni que **tenga sentido para quien lo usa**.
 
-Lo que está **roto y ya lo sé** va marcado como **⛔ ROTO** dentro del perfil
-donde te lo vas a encontrar, no en una lista aparte. Si algo dice ⛔ y falla, no
-hace falta que me lo reportes: ya está anotado. Repórtame lo demás.
+Si algo está roto y ya lo sé, va marcado **⛔ ROTO** dentro del perfil donde te lo
+vas a encontrar, nunca en una lista aparte al final: cuando estás probando un
+perfil concreto, una lista al final no te sirve de nada.
+
+**Ahora mismo no queda ningún ⛔**: los dos que había —el orquestador y no poder
+crear cajeros en el segundo local— están arreglados y comprobados. Lo único que
+no hace falta que reportes es el hueco a la derecha de los botones (Superadmin),
+que es conocido y no se va a arreglar.
 
 ## Antes de empezar
 
@@ -17,19 +22,18 @@ hace falta que me lo reportes: ya está anotado. Repórtame lo demás.
 .venv/Scripts/python.exe mobile/server.py
 ```
 
-**2. ⛔ El orquestador no está en el VPS.** Lo saqué del Cajero (abrir caja tenía
-que ser instantáneo) y lo puse en `mobile/server.py`, pero **eso está solo en esta
-computadora**. No hay remoto en git: el código sube a mano, según tu propio
-`VPS/MONTAR_VPS.md`:
+**2. Con ese servidor arriba, el orquestador ya está corriendo.** Lo saqué del
+Cajero —abrir una caja tenía que ser instantáneo— y lo puse en `mobile/server.py`,
+que arranca su hilo cada 20 minutos. **No hace falta ningún VPS**: corre en esta
+computadora con el comando de arriba *(verificado en el log real:
+`Orquestador: jornada actualizada`)*.
 
-```bash
-scp -r StableTrackPro.py mobile stabletrack.db root@LA-IP-DEL-VPS:/opt/stabletrack/
-```
+El VPS, el día que lo tengas, será solo **dónde vive ese mismo proceso** — se
+sube con `scp` según `VPS/MONTAR_VPS.md` y no cambia nada de esto.
 
-Hasta que lo subas y reinicies el servicio, **la reparación automática de tickets
-huérfanos cada 20 minutos no corre en ninguna parte** — ni en el Cajero (se la
-quité) ni en el VPS (no ha llegado). Las pruebas de resolución automática de la
-sección 5 no van a pasar hasta entonces.
+> Si cierras el servidor mientras el orquestador está a media vuelta, verás en
+> `mobile/movil_api.log` un `Orquestador fallo: codigo 143` (o parecido). **No es
+> un fallo**: es el proceso hijo muriendo con su padre. No me lo reportes.
 
 **Credenciales de prueba** (todas con clave `1234`):
 
@@ -186,13 +190,15 @@ Igual que el Superadmin **pero acotado**. Lo importante es lo que **NO** debe po
 - [ ] El Dueño ve los dos locales por separado en Historial y en Cierres
 
 ### Resolución automática de tickets
-> Estas dos **no van a pasar hasta que subas el servidor al VPS** (ver «Antes de
-> empezar»). Si fallan y todavía no lo subiste, es por eso y no es un fallo nuevo.
+> Requiere que **`mobile/server.py` esté corriendo** (paso 1). No requiere VPS.
+> El ciclo es de 20 minutos: si acabas de arrancarlo, dale ese margen.
 
 - [ ] Un ticket cuya carrera ya tiene resultado **se resuelve solo**, sin que nadie
       abra el Cajero
 - [ ] Un ticket que nazca sin carrera enlazada **se enlaza solo** en menos de 20
       minutos, sin que haya que acordarse de nada
+- [ ] Y al revés: **abrir una caja es instantáneo**, porque ya no arrastra el
+      orquestador en el arranque
 
 ---
 
@@ -282,8 +288,9 @@ Con esto me alcanza para encontrarlo sin adivinar:
 3. **Qué esperabas y qué pasó** — «debía abrir su ficha, se quedó en blanco»
 4. Una captura, si es algo que se ve
 
-No hace falta que reportes nada marcado **⛔** ni el hueco de la derecha: ya están
-anotados arriba.
+Lo único que no hace falta reportar es el hueco a la derecha de los botones del
+Superadmin, y el `Orquestador fallo: codigo 143` al cerrar el servidor. Todo lo
+demás sí: ahora mismo no hay ningún ⛔ pendiente.
 
 ---
 
