@@ -26592,6 +26592,19 @@ class SuperAdminApp:
             # El hueco de la derecha se resolvio de otra forma, sin peso: NEGOCIO
             # se lleva el sobrante como ANCHO FIJO al calcular COLS (ver _w_sobra
             # mas arriba), que es el mismo numero para las dos grillas.
+            #
+            # CALLEJON SIN SALIDA YA PROBADO Y MEDIDO (2 sep 2026) — no repetirlo:
+            # se intento igualar los dos contenedores (la cabecera encogida los
+            # 17 px de la barra) para poder darle el peso a NEGOCIO en AMBAS
+            # grillas y tener alineacion Y sin hueco. No funciona, y la causa no
+            # es la barra: en una fila de verdad la celda de ACCIONES lleva 7
+            # botones que piden 427 px, no los 300 del minimo. La cabecera son
+            # cajas VACIAS que si respetan los 300. Esos 127 px de mas se comen el
+            # sobrante en las filas y no en la cabecera: medido, 7 de 8 columnas
+            # desalineadas 127 px. Subir el minimo de ACCIONES a 427 lo igualaria,
+            # pero sube el total a ~1519 y entonces NO CABE en 1366.
+            # Con el peso en la ultima columna eso da igual, porque el descuadre
+            # cae donde ya no queda ninguna columna detras que se pueda correr.
             _estira = (i == len(self.COLS) - 1)
             cab.grid_columnconfigure(i, minsize=w, weight=1 if _estira else 0)
             # El encabezado también va en cajas de ancho FIJO. Con etiquetas sueltas,
