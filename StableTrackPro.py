@@ -29353,16 +29353,28 @@ class SuperAdminApp:
         tree.tag_configure("suspendida",    foreground=COLORES_ESTADO_HISTORIAL["SUSPENDIDA"])
         tree.tag_configure("vencido",       foreground=COLORES_ESTADO_HISTORIAL["VENCIDO"])
         tree.tag_configure("abierto",       foreground=COLORES_ESTADO_HISTORIAL["ABIERTO"])
-        # Anclado ABAJO: el resumen no se va con el scroll, se desplazan las filas.
-        lbl_tot = tk.Label(win, text="", bg="#0F172A", fg="#4ADE80", font=self.f_sub,
-                           anchor="w", justify="left")
-        lbl_tot.pack(side="bottom", fill="x", padx=14, pady=(2, 6))
-        # El resumen salía cortado por la derecha: es una línea larga y el Label no
-        # partía el texto. Con wraplength atado al ancho de la ventana, sigue en el
-        # renglón de abajo en vez de perderse.
-        win.bind("<Configure>",
-                 lambda e, _l=lbl_tot, _w=win: _l.configure(
-                     wraplength=max(_w.winfo_width() - 34, 300)), add="+")
+        # EL MISMO RESUMEN QUE EL CAJERO Y EL DUEÑO.
+        #
+        # Danny (4 sep 2026): "El resumen en el historial de Admin y Superadmin
+        # esta super mal hecho, no se entiende nada, debe ser mas parecido al
+        # historial de cajeros".
+        #
+        # Tenia razon: aca era una ETIQUETA DE TEXTO PLANO —totales_historial()
+        # devuelve una linea larga— mientras el Cajero y el Dueño usan
+        # pintar_resumen(), que reparte las cifras en columnas, las alinea y pone
+        # cada estado en su ficha de color. Catorce numeros seguidos en una linea
+        # no se leen; por eso ademas habia que atarle un wraplength para que no se
+        # saliera.
+        #
+        # Es la misma pregunta en las tres pantallas, asi que ahora la contesta la
+        # misma funcion y se ven igual.
+        marco_tot = tk.Frame(win, bg="#0F172A")
+        marco_tot.pack(side="bottom", fill="x", padx=14, pady=(2, 6))
+        self._T_resumen_sa = {"panel": "#0F172A", "suave": "#1E293B",
+                              "texto": "#E5E7EB", "texto_sec": "#94A3B8"}
+        # Ya no hace falta atar un wraplength: eso era para que la LINEA de texto
+        # no se saliera por la derecha. pintar_resumen reparte en columnas y se
+        # ajusta solo al ancho de la ventana.
         activar_scroll(tree, win)   # rueda, touchpad y flechas
 
         def _fsql(per):
@@ -29464,7 +29476,7 @@ class SuperAdminApp:
                                                         r["premio"] or 0)),
                          est]
                 tree.insert("", "end", tags=("par" if idx % 2 else "impar", tag), values=_vals)
-            lbl_tot.configure(text=totales_historial(_resumen))
+            pintar_resumen(marco_tot, _resumen, self._T_resumen_sa)
 
         def _abrir_ficha(_e=None):
             """Doble clic en un ticket: su ficha completa, con el PIN, y el botón
