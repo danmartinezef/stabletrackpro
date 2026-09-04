@@ -21876,6 +21876,16 @@ class DueñoApp:
         # 26pt: mas que los KPI (20) porque es LA cifra por la que se entra a esta
         # pantalla. Sigue la escala del monitor y el zoom como todo lo demas.
         self.f_deuda = tkfont.Font(family="Segoe UI", size=26, weight="bold")
+        # LO QUE EXPLICA LA CIFRA, LEGIBLE.
+        #
+        # Danny (4 sep 2026): "ya la cifra de deuda sale grande pero las letras son
+        # super pequeñas, las que explican la deuda y el que hacer con ella".
+        #
+        # La cifra iba en 26 y su titulo y su explicacion en 9 — casi el triple de
+        # diferencia. El numero gritaba y lo que dice QUE HACER con el no se leia,
+        # que es justo la mitad util del panel.
+        self.f_deuda_tit = tkfont.Font(family="Segoe UI", size=13, weight="bold")
+        self.f_deuda_exp = tkfont.Font(family="Segoe UI", size=11)
 
     # Colores de la barra lateral (siempre oscura, en tema claro y oscuro).
     _SB_BG = "#0F172A"      # slate-900
@@ -24343,7 +24353,7 @@ class DueñoApp:
         f = tk.Frame(wrap, bg=T["panel"]); f.pack(fill="x", pady=2)
         tk.Label(f, text=("Lo que debe este local" if _en_local
                           else "Total que le debes a StableTrack"), bg=T["panel"],
-                 fg=T["texto"], font=self.f_pequena).pack(side="left")
+                 fg=T["texto"], font=self.f_deuda_tit).pack(side="left")
         self._lbl_deuda_general = tk.Label(f, text="$0", bg=T["panel"], fg=COLOR_ROJO,
                                            font=self.f_deuda)
         self._lbl_deuda_general.pack(side="right")
@@ -24355,7 +24365,7 @@ class DueñoApp:
         fsf = self._fila_saldo = tk.Frame(wrap, bg=T["panel"])
         fsf.pack(fill="x", pady=2)
         self._lbl_saldo_favor_tit = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
-                                             font=self.f_pequena)
+                                             font=self.f_deuda_tit)
         self._lbl_saldo_favor_tit.pack(side="left")
         # El saldo a favor va del mismo tamano que la deuda: son la misma cifra con
         # el signo cambiado, y verlas distintas confunde sobre cual manda.
@@ -24372,13 +24382,13 @@ class DueñoApp:
                              "ESTE local." if _en_local else
                              "Es la suma de lo que deben todos tus locales. Para pagar, "
                              "entra al local que quieras poner al día."),
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=280).pack(anchor="w", pady=(4, 0))
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_deuda_exp,
+                 justify="left", wraplength=300).pack(anchor="w", pady=(6, 0))
         # Reportar un pago que YA se hizo. Ojo: esto no baja la deuda — la baja el
         # encargado cuando confirma que el dinero llegó. Si bajara sola, cualquiera
         # se borraría la deuda diciendo que pagó.
         RoundedButton(wrap, text="💵  Reportar pago a StableTrack", bg=COLOR_VERDE,
-                      fg="white", app_bg=T["panel"], font=self.f_pequena,
+                      fg="white", app_bg=T["panel"], font=self.f_deuda_tit,
                       padx=10, pady=7, cursor="hand2",
                       command=self._ventana_reportar_pago).pack(fill="x", pady=(10, 2))
         # Lo ya reportado y todavía sin confirmar, para que no lo reporte dos veces
@@ -25164,6 +25174,45 @@ class DueñoApp:
         if _firma == getattr(self, "_firma_cajeros", None):
             return
         self._firma_cajeros = _firma
+
+        # SI SON LOS MISMOS CAJEROS EN EL MISMO ORDEN, SOLO CAMBIAN LOS NUMEROS.
+        #
+        # Danny (4 sep 2026): "en Dueño sigue teniendo un parpadeo cada vez que
+        # actualiza la informacion y eso no debe ser asi, aunque actualice no debe
+        # existir ningun parpadeo".
+        #
+        # La firma de arriba ya evitaba redibujar cuando NADA cambiaba. Pero en
+        # cuanto entraba un ticket —que es cuando el dueño esta mirando— se
+        # destruia la lista entera y se rehacia: eso es el parpadeo.
+        #
+        # Casi siempre lo unico que cambia son las CIFRAS, no quienes son ni en que
+        # orden van. Asi que se actualizan las etiquetas en su sitio y no se
+        # destruye nada. Solo se rehace cuando cambia el reparto de verdad —entra
+        # un cajero, sale otro, o el ranking se reordena—, que pasa muy de vez en
+        # cuando.
+        _orden = tuple(r[0] for r in ranking)
+        _filas = getattr(self, "_filas_cajeros", None)
+        if _orden == getattr(self, "_orden_cajeros", None) and _filas                 and all(lg in _filas for lg in _orden):
+            try:
+                for (login, nombre, activo, cn, n, cobrados,
+                     anulados, apostado, utilidad) in ranking:
+                    w = _filas[login]
+                    w["estado"].configure(
+                        text=("● ACTIVO" if activo else "○ INACTIVO"),
+                        fg=(COLOR_VERDE if activo else T["texto_sec"]))
+                    w["conteo"].configure(
+                        text="%d tickets  ·  %d cobrados  ·  %d anulados"
+                             % (n, cobrados, anulados))
+                    w["dinero"].configure(
+                        text="Apostado %s  ·  Utilidad %s"
+                             % (formato_monto(apostado), formato_monto(utilidad)),
+                        fg=(COLOR_VERDE if utilidad >= 0 else COLOR_ROJO))
+                return
+            except tk.TclError:
+                pass      # alguna fila ya no existe: se rehace abajo
+
+        self._orden_cajeros = _orden
+        self._filas_cajeros = {}
         for w in self._frame_cajeros.winfo_children():
             w.destroy()
         medallas = {0: "🥇", 1: "🥈", 2: "🥉"}
@@ -25176,14 +25225,22 @@ class DueñoApp:
             enc = tk.Frame(izq, bg=T["suave"]); enc.pack(fill="x")
             tk.Label(enc, text=f"{medallas.get(i, f'{i+1}.')} {nombre}  [{login}]  ID:{cn:04d}",
                      bg=T["suave"], fg=T["texto"], font=self.f_normal_bold, anchor="w").pack(side="left")
-            tk.Label(enc, text=("● ACTIVO" if activo else "○ INACTIVO"), bg=T["suave"],
-                     fg=(COLOR_VERDE if activo else T["texto_sec"]),
-                     font=self.f_pequena).pack(side="right")
-            tk.Label(izq, text=f"{n} tickets  ·  {cobrados} cobrados  ·  {anulados} anulados",
-                     bg=T["suave"], fg=T["texto_sec"], font=self.f_pequena).pack(anchor="w", pady=(2, 0))
-            tk.Label(izq, text=f"Apostado {formato_monto(apostado)}  ·  Utilidad {formato_monto(utilidad)}",
-                     bg=T["suave"], fg=(COLOR_VERDE if utilidad >= 0 else COLOR_ROJO),
-                     font=self.f_pequena).pack(anchor="w")
+            _lbl_estado = tk.Label(enc, text=("● ACTIVO" if activo else "○ INACTIVO"),
+                                   bg=T["suave"],
+                                   fg=(COLOR_VERDE if activo else T["texto_sec"]),
+                                   font=self.f_pequena)
+            _lbl_estado.pack(side="right")
+            _lbl_conteo = tk.Label(izq, text=f"{n} tickets  ·  {cobrados} cobrados  ·  {anulados} anulados",
+                                   bg=T["suave"], fg=T["texto_sec"], font=self.f_pequena)
+            _lbl_conteo.pack(anchor="w", pady=(2, 0))
+            _lbl_dinero = tk.Label(izq, text=f"Apostado {formato_monto(apostado)}  ·  Utilidad {formato_monto(utilidad)}",
+                                   bg=T["suave"], fg=(COLOR_VERDE if utilidad >= 0 else COLOR_ROJO),
+                                   font=self.f_pequena)
+            _lbl_dinero.pack(anchor="w")
+            # Se guardan para poder actualizarlas SIN destruir la fila.
+            self._filas_cajeros[login] = {"estado": _lbl_estado,
+                                          "conteo": _lbl_conteo,
+                                          "dinero": _lbl_dinero}
             _ToolTip(fila, f"Doble clic para ver estadísticas de {nombre}")
             self._bind_dbl_recursivo(fila, login)
 
