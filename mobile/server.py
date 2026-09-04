@@ -2528,7 +2528,7 @@ def _ficha_ticket(t: dict) -> dict:
         "fecha":       t.get("fecha", ""),
         "hipodromo":   t.get("hipodromo", ""),
         "tipo":        t.get("tipo", ""),
-        "carrera_num": core._num_carrera_ticket(t),
+        "carrera_num": core.texto_carrera_ticket(t),   # el TRAMO en los picks
         # Los números, como texto. En crudo esto es una lista de objetos y en la
         # pantalla del teléfono salía ilegible.
         "caballos":    core._caballos_nums(t) or "",

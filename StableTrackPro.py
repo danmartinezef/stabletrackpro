@@ -8217,6 +8217,34 @@ def _num_carrera_ticket(ticket) -> str:
     return m.group(1) if m else ""
 
 
+def texto_carrera_ticket(ticket) -> str:
+    """La carrera del ticket, y en los Pick EL TRAMO ENTERO.
+
+    Danny (3 sep 2026): "cuando se hace un daily double a pick 6 solo dice el
+    numero de la primera carrera escogida... o al menos decir cual es la primera
+    que incluye y la ultima que incluye".
+
+    Al emitir ya se guarda bien desde el 3 sep, pero los tickets QUE YA ESTABAN
+    guardaron solo la primera ("#1 Carrera 1"), y las patas no se guardan una a
+    una en la base. Aun asi el tramo se puede deducir sin migrar nada: las patas de
+    un pick son CARRERAS SEGUIDAS —lo obliga _crear_vista_pick— asi que con la
+    primera y cuantas patas tiene el tipo se sabe la ultima.
+
+        Pick 3 desde la 1  ->  #1 a #3
+    """
+    n = _num_carrera_ticket(ticket)
+    if not n:
+        return ""
+    tipo = str(ticket.get("tipo") or "")
+    patas = PICK_CARRERAS.get(tipo, 0)
+    if patas > 1:
+        try:
+            return "#%d a #%d" % (int(n), int(n) + patas - 1)
+        except (TypeError, ValueError):
+            pass
+    return "#%s" % n
+
+
 def _caballos_nums(ticket) -> str:
     """Solo los NÚMEROS de los caballos apostados (sin nombres), p. ej. '3, 5, 7'.
     Se usa en los historiales de tickets de todos los perfiles."""
@@ -19831,7 +19859,7 @@ class DataManagerMixin:
             self._tree_hist.insert("", "end", tags=(_tag, _est_tag), values=(
                 f"{icono} {idx}", t["codigo"], fecha_str, hora_str,
                 t.get("hipodromo", ""), t["tipo"],
-                f"#{numero_c}" if numero_c else "—", _caballos_nums(t) or "—",
+                texto_carrera_ticket(t) or "—", _caballos_nums(t) or "—",
                 monto_str, pago_str, estado_txt))
 
         # Al pie, los totales de LO QUE SE ESTÁ VIENDO: sirve para ir cuadrando sin
@@ -21267,8 +21295,17 @@ class DataManagerMixin:
             # Ahora cada columna dice cuanto mide, la suma da 495 exactos, el texto
             # que no cabe se recorta MIDIENDOLO (no contando letras) y el monto va
             # a la derecha.
-            _COLS = [("CODIGO", 85, "l"), ("HORA", 52, "l"), ("HIPODROMO", 118, "l"),
-                     ("TIPO", 78, "l"), ("MONTO", 78, "r"), ("ESTADO", 84, "l")]
+            # REPARTO NUEVO (3 sep 2026). Danny: "creo que la columna del nombre
+            # del hipodromo ocupa demasiado y eso hace que tengas que meter muy
+            # apretado todo lo demas".
+            #
+            # Tenia razon: el hipodromo se llevaba 118 de 495 —casi una cuarta
+            # parte— para un dato que casi siempre se reconoce con las primeras
+            # letras. Baja a 92 y con lo que se libera entra CARRERA, que faltaba y
+            # es justo donde se ve el tramo de un Pick ("#3 a #8").
+            _COLS = [("CODIGO", 78, "l"), ("HORA", 46, "l"), ("HIPODROMO", 92, "l"),
+                     ("CARRERA", 70, "l"), ("TIPO", 72, "l"), ("MONTO", 69, "r"),
+                     ("ESTADO", 68, "l")]
             _X, _acc = [], MG
             for _n, _w, _a in _COLS:
                 _X.append(_acc); _acc += _w
@@ -21285,8 +21322,8 @@ class DataManagerMixin:
                     p.rect(MG, p.y - 12, W, 13, fill_rgb=F0)
                 estado_txt, _ = self._estado_ticket_display(t)
                 _vals = [t["codigo"], t.get("fecha", "")[11:19], t.get("hipodromo", ""),
-                         t["tipo"], formato_monto(t.get("total_apuesta", t["monto"])),
-                         estado_txt]
+                         texto_carrera_ticket(t) or "—", t["tipo"],
+                         formato_monto(t.get("total_apuesta", t["monto"])), estado_txt]
                 p.fila_tabla([(_X[i], _COLS[i][1], _vals[i], _COLS[i][2])
                               for i in range(len(_COLS))], size=8)
 
@@ -25665,8 +25702,9 @@ class DueñoApp:
             p.seccion("Detalle de tickets (%d)" % len(tickets))
             # Los mismos anchos que el cierre, y por el mismo motivo: que la ultima
             # columna quepa en la hoja. Suman el ancho util exacto.
-            COLS = [("CODIGO", 85, "l"), ("HORA", 52, "l"), ("HIPODROMO", 118, "l"),
-                    ("TIPO", 78, "l"), ("MONTO", 78, "r"), ("ESTADO", 84, "l")]
+            COLS = [("CODIGO", 78, "l"), ("HORA", 46, "l"), ("HIPODROMO", 92, "l"),
+                    ("CARRERA", 70, "l"), ("TIPO", 72, "l"), ("MONTO", 69, "r"),
+                    ("ESTADO", 68, "l")]
             X, acc = [], MG
             for _n, _w, _a in COLS:
                 X.append(acc); acc += _w
@@ -25696,7 +25734,8 @@ class DueñoApp:
                 est = (self._estado_ticket_display(t)[0]
                        if hasattr(self, "_estado_ticket_display") else "")
                 vals = [t.get("codigo", ""), str(t.get("fecha", ""))[11:19],
-                        t.get("hipodromo", ""), t.get("tipo", ""),
+                        t.get("hipodromo", ""), texto_carrera_ticket(t) or "—",
+                        t.get("tipo", ""),
                         formato_monto(t.get("total_apuesta", t.get("monto", 0))), est]
                 p.fila_tabla([(X[i], COLS[i][1], vals[i], COLS[i][2])
                               for i in range(len(COLS))], size=8)
@@ -26598,7 +26637,8 @@ class DueñoApp:
                     t.get("fecha", "")[:19],
                     t.get("hipodromo", ""),
                     t.get("tipo", ""),
-                    f"#{numero_c}" if numero_c else "—",
+                    # El TRAMO en los picks, igual que en el Cajero y en el PDF.
+                    texto_carrera_ticket(t) or "—",
                     _caballos_nums(t) or "—",
                     formato_monto(t.get("monto", 0)),
                     fmt_movimiento(movimiento_caja(
@@ -29115,8 +29155,11 @@ class SuperAdminApp:
                     continue
                 _resumen.append((est, r["monto"] or 0, r["premio"] or 0))
                 idx += 1
-                _m = re.match(r"#(\d+)", str(r["carrera_nombre"] or ""))
-                num_c = f"#{_m.group(1)}" if _m else "—"
+                # El TRAMO en los picks ("#3 a #8"), igual que en los otros dos
+                # historiales y que el PDF: es la misma pregunta y tiene que dar la
+                # misma respuesta en las tres pantallas.
+                num_c = texto_carrera_ticket(
+                    {"carrera_nombre": r["carrera_nombre"], "tipo": r["tipo"]}) or "—"
                 try:
                     _cabs = json.loads(r["caballos"]) if r["caballos"] else []
                     cab_nums = ", ".join(str(x.get("num", "")).strip() for x in _cabs
