@@ -17530,20 +17530,10 @@ class CarreraManagerMixin:
 
 
 
-    def _imprimir_pdf_66mm(self, texto: str):
-        """
-        Genera un PDF de 66mm de ancho con el texto del ticket y lo abre.
-        Fallback cuando no hay impresora ESC/POS disponible.
-        """
-        try:
-            from reportlab.pdfgen import canvas as _canvas   # type: ignore
-            from reportlab.lib.units import mm as _mm        # type: ignore
-        except ImportError:
-            return  # sin reportlab tampoco → el .txt ya fue guardado
-
-        import tempfile, os as _os
-
-        PAGE_W  = 58 * _mm          # 58mm → ~164pt
+    # _imprimir_pdf_66mm SE ELIMINO (3 sep 2026): estaba TRUNCADA. Su cuerpo se
+    # cortaba en "PAGE_W = 58 * _mm" y ahi empezaba la clase siguiente, o sea que
+    # asignaba una variable y devolvia None. No la llamaba nadie. Los PDF se hacen
+    # con _generar_pdf, que ademas lista los tickets uno a uno.
 class TicketManagerMixin:
     # --- _generar_pin ---
     def _generar_pin(self):
@@ -19320,39 +19310,39 @@ class DataManagerMixin:
 
         # Y ahora sí la lista, con lo que quede.
         f_lista.pack(fill="both", expand=True, padx=12, pady=4)
-        RoundedButton(f_btns, text="📥  LOG PDF", font=self.f_normal_bold,
-                  bg=COLOR_VERDE, fg="white", app_bg=T["panel"],
-                  padx=16, pady=7, cursor="hand2",
-                  command=self._exportar_log_pdf
-                  ).pack(side="left", padx=(0, 6))
-        # CORTE DE LECTURA: lo que va del turno hasta ahora. No cierra nada, no
-        # pide clave y no archiva nada — es para mirar, no para contabilidad.
-        RoundedButton(f_btns, text="👁  CORTE DE LECTURA", font=self.f_normal_bold,
+        # TRES BOTONES, NO CINCO.
+        #
+        # Danny (3 sep 2026): "los botones de log pdf, corte de lectura y
+        # consolidado del periodo no hacen nada, ademas creo que es bastante
+        # confuso porque no se entiende para que funciona cada uno".
+        #
+        # Lo de "no hacen nada" era literal en dos de ellos: CORTE DE LECTURA y
+        # CONSOLIDADO llamaban derecho a _enviar_a_impresora(). Sin impresora
+        # termica conectada no pasaba NADA visible salvo un aviso chico, asi que
+        # parecian botones muertos.
+        #
+        # Y eran cinco para tres ideas: mirar el periodo, cerrar la caja, y volver
+        # a sacar un cierre viejo. "LOG PDF" no era una idea aparte —era una SALIDA
+        # de las otras— y por eso ahora vive dentro de cada ventana.
+        #
+        # Cada uno abre la MISMA ventana de vista previa (_ventana_papel): se ve lo
+        # que va a salir, y desde ahi se elige PDF o impresora.
+        RoundedButton(f_btns, text="📄  CORTE POR PERIODO", font=self.f_normal_bold,
                   bg=COLOR_AMBAR, fg="white", app_bg=T["panel"],
                   padx=16, pady=7, cursor="hand2",
-                  command=self._corte_de_lectura
-                  ).pack(side="left", padx=6)
-        # Los cierres ya hechos, para volver a sacarlos en papel: el termico se
-        # borra y el tirillo se pierde, y el cierre es el papel de contabilidad.
-        RoundedButton(f_btns, text="🗂  CIERRES ANTERIORES", font=self.f_normal_bold,
-                  bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
-                  padx=16, pady=7, cursor="hand2",
-                  command=self._ver_cierres_pasados
-                  ).pack(side="left", padx=6)
-        # El PDF es para archivar; ESTE es el que se usa para cuadrar la caja al
-        # final del turno: sale por la ticketera y se cuenta el efectivo contra él.
-        # CONSOLIDADO del periodo que el cajero tiene filtrado. Antes solo podia
-        # sacar el cierre del dia: si queria ver la semana, no habia forma.
-        RoundedButton(f_btns, text="🖨  CONSOLIDADO DEL PERIODO", font=self.f_normal_bold,
-                  bg="#7C3AED", fg="white", app_bg=T["panel"],
-                  padx=16, pady=7, cursor="hand2",
-                  command=self._imprimir_consolidado_cajero
-                  ).pack(side="left", padx=6)
+                  command=self._corte_por_periodo
+                  ).pack(side="left", padx=(0, 6))
 
-        RoundedButton(f_btns, text="🖨  IMPRIMIR CIERRE", font=self.f_normal_bold,
+        RoundedButton(f_btns, text="🔒  CIERRE DE CAJA", font=self.f_normal_bold,
                   bg=COLOR_AZUL, fg="white", app_bg=T["panel"],
                   padx=16, pady=7, cursor="hand2",
                   command=self._imprimir_cierre_caja
+                  ).pack(side="left", padx=6)
+
+        RoundedButton(f_btns, text="🗂  HISTORIAL DE CORTES", font=self.f_normal_bold,
+                  bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
+                  padx=16, pady=7, cursor="hand2",
+                  command=self._ver_cierres_pasados
                   ).pack(side="left", padx=6)
 
         RoundedButton(f_btns, text="Cerrar", font=self.f_normal_bold,
@@ -20342,6 +20332,134 @@ class DataManagerMixin:
         dlg.bind("<Escape>", lambda e: dlg.destroy())
         e_cont.focus_set()
 
+    # --- _ventana_papel ---
+    def _ventana_papel(self, titulo, texto, tickets, dia, titulo_pdf=None):
+        """La ventana que abren los tres botones: se ve lo que va a salir y se
+        elige la salida.
+
+        Danny (3 sep 2026): "en cada uno adentro sale una ventana con el resumen de
+        lo que va a imprimir o mostrar y dos botones, uno que diga Descargar en pdf
+        y otro que diga Imprimir".
+
+        LAS DOS SALIDAS NO LLEVAN LO MISMO, tambien a pedido suyo:
+
+          IMPRIMIR  -> el papel termico, con TOTALES. Es un tirillo de 58mm; meter
+                       200 tickets ahi seria un metro de papel.
+          PDF       -> TODOS LOS TICKETS uno a uno, y ademas el resumen. Es el que
+                       se archiva y con el que se revisa despues.
+
+        Antes esto no existia: los botones mandaban derecho a la impresora y sin
+        impresora no se veia nada.
+        """
+        from tkinter import ttk, filedialog, messagebox as _mb
+        T = self.T
+        win = tk.Toplevel(self.root)
+        win.title(titulo)
+        win.configure(bg=T["app"])
+        win.transient(self.root)
+        tk.Label(win, text=titulo.upper(), bg=COLOR_AZUL, fg="white",
+                 font=self.f_titulo, pady=8).pack(fill="x")
+
+        cuerpo = tk.Frame(win, bg=T["app"])
+        cuerpo.pack(fill="both", expand=True, padx=14, pady=(10, 6))
+        vista = tk.Text(cuerpo, width=40, height=20, font=("Consolas", 10),
+                        bg=T["panel"], fg=T["texto"], relief="flat",
+                        highlightbackground=T["borde"], highlightthickness=1)
+        # Las marcas del papel ([C] centrado, [B] negrita...) son de la impresora:
+        # en pantalla se quitan, o se leerian como basura.
+        _limpio = "\n".join(
+            ln.replace("[SEDE]", "").replace("[SEP]", "")
+              .replace("[B]", "").replace("[C]", "")
+            for ln in (texto or "").split("\n"))
+        vista.insert("1.0", _limpio)
+        vista.configure(state="disabled")
+        barra = ttk.Scrollbar(cuerpo, orient="vertical", command=vista.yview)
+        vista.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        vista.pack(side="left", fill="both", expand=True)
+
+        tk.Label(win, text="En el PDF van los %d tickets uno a uno; en el papel, "
+                           "solo los totales." % len(tickets or []),
+                 bg=T["app"], fg=T["texto_sec"], font=self.f_pequena
+                 ).pack(padx=14, anchor="w")
+
+        def _pdf():
+            if not tickets:
+                _mb.showinfo(titulo, "No hay tickets para el PDF.", parent=win)
+                return
+            _base = re.sub(r"[^\w]+", "_", titulo).strip("_").lower()
+            ruta = filedialog.asksaveasfilename(
+                parent=win, defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf")],
+                initialfile="%s_%s.pdf" % (_base, (dia or "").replace("/", "-")))
+            if not ruta:
+                return
+            _res = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
+            self._generar_pdf(tickets, dia, ruta,
+                              titulo=(titulo_pdf or titulo).upper(),
+                              resumen={
+                                  "Tickets": str(_res["n"]),
+                                  "Apostado": formato_monto(_res["apostado"]),
+                                  "Pagado": formato_monto(_res["pagado"]),
+                                  "Reembolsado": formato_monto(_res["devuelto"]),
+                                  "Debe haber en caja": formato_monto(_res["en_caja"]),
+                              })
+
+        def _imprimir():
+            try:
+                self._enviar_a_impresora(texto)
+                self._mostrar_aviso("Enviado a la impresora")
+            except Exception as e:
+                _mb.showerror(titulo, "No se pudo imprimir: %s" % e, parent=win)
+
+        pie = tk.Frame(win, bg=T["app"]); pie.pack(fill="x", padx=14, pady=(8, 12))
+        RoundedButton(pie, text="📄  DESCARGAR EN PDF", font=self.f_normal_bold,
+                      bg=COLOR_VERDE, fg="white", app_bg=T["app"],
+                      padx=16, pady=8, cursor="hand2",
+                      command=_pdf).pack(side="left")
+        RoundedButton(pie, text="🖨  IMPRIMIR", font=self.f_normal_bold,
+                      bg=COLOR_AZUL, fg="white", app_bg=T["app"],
+                      padx=16, pady=8, cursor="hand2",
+                      command=_imprimir).pack(side="left", padx=8)
+        RoundedButton(pie, text="Cerrar", font=self.f_normal_bold,
+                      bg=T["suave"], fg=T["texto"], app_bg=T["app"],
+                      padx=16, pady=8, cursor="hand2",
+                      command=win.destroy).pack(side="right")
+        win.bind("<Escape>", lambda e: win.destroy())
+        ajustar_a_contenido(win, 560, 560)
+        return win
+
+    # --- _corte_por_periodo ---
+    def _corte_por_periodo(self):
+        """Lo que va del periodo que el cajero tiene filtrado. NO cierra nada.
+
+        Junta lo que antes eran dos botones distintos —CORTE DE LECTURA y
+        CONSOLIDADO DEL PERIODO— que hacian casi lo mismo: mirar sin cerrar. Uno
+        sacaba el turno y el otro el periodo filtrado; ahora es uno solo y el
+        periodo lo manda el filtro, que es lo que el cajero ya tiene puesto.
+
+        No pide clave, no guarda cuadre y no archiva: es para mirar. Por eso sale
+        marcado PARCIAL, para que nadie lo confunda con el cierre de contabilidad.
+        """
+        tickets = self._tickets_filtrados()
+        if not tickets:
+            self._mostrar_aviso("No hay tickets con esos filtros")
+            return
+        try:
+            _per = (self._hist_periodo.get() or "").upper() if hasattr(self, "_hist_periodo") else ""
+        except Exception:
+            _per = ""
+        texto = texto_consolidado(tickets, self._estado_ticket_display,
+                                  self.cliente_id, titulo="CORTE POR PERIODO",
+                                  periodo=_per or "LO FILTRADO")
+        texto = ("[C]* * *  P A R C I A L  * * *\n"
+                 "[C]No es el cierre de caja\n") + texto
+        _fechas = sorted({(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")})
+        _dia = (_fechas[0] if len(_fechas) == 1
+                else ("%s a %s" % (_fechas[0], _fechas[-1]) if _fechas
+                      else datetime.now().strftime("%Y-%m-%d")))
+        self._ventana_papel("Corte por periodo", texto, tickets, _dia)
+
     # --- _ver_cierres_pasados ---
     def _ver_cierres_pasados(self):
         """Los cierres ya hechos de ESTA caja, para volver a sacarlos en papel.
@@ -20359,10 +20477,10 @@ class DataManagerMixin:
         cierres = [c for c in cierres if not mio or c.get("caja_id") == mio]
 
         win = tk.Toplevel(self.root)
-        win.title("Cierres anteriores")
+        win.title("Historial de cortes")
         win.configure(bg=T["app"]); geom(win, 760, 420)
         win.transient(self.root)
-        tk.Label(win, text="CIERRES ANTERIORES", bg=COLOR_AZUL, fg="white",
+        tk.Label(win, text="HISTORIAL DE CORTES", bg=COLOR_AZUL, fg="white",
                  font=self.f_titulo, pady=8).pack(fill="x")
 
         if not cierres:
@@ -20401,30 +20519,54 @@ class DataManagerMixin:
 
         activar_scroll(tree, win)
 
-        def _reimprimir():
+        # Los cuadres, indexados por fila, para poder sacar su fecha y su caja.
+        _cuadre_de = {iid: c for iid, c in zip(por_fila, cierres)}
+
+        def _abrir():
+            """Abre el cierre elegido: su papel, y ademas TODOS sus tickets.
+
+            Danny (3 sep 2026): "en historial de cortes solo debe salir el historial
+            de cada vez que un cierre ha sido realizado y al puyar en ese cierre de
+            caja debe salir el resumen de lo que se imprimio" y luego "al presionar
+            sobre un cierre debe salir tambien el resumen y todos los tickets uno a
+            uno".
+
+            El papel se guardo TAL CUAL se imprimio, asi que el resumen sale
+            identico al original — no se recalcula. Los tickets no se guardaron uno
+            a uno (en cuadres_caja solo va la CUENTA), asi que se vuelven a buscar
+            por la caja y la fecha de ese cierre; con eso el PDF los puede listar.
+            """
             sel = tree.selection()
             if not sel:
-                _mb.showinfo("Reimprimir", "Elegí un cierre de la lista.", parent=win)
+                _mb.showinfo("Historial de cortes", "Elegí un cierre de la lista.",
+                             parent=win)
                 return
             texto, veces = texto_para_reimprimir(por_fila[sel[0]])
             if not texto:
-                _mb.showinfo("Reimprimir", "Ese cierre no tiene el papel guardado.",
-                             parent=win)
+                _mb.showinfo("Historial de cortes",
+                             "Ese cierre no tiene el papel guardado.", parent=win)
                 return
-            self._enviar_a_impresora(texto)
-            self._mostrar_aviso("Cierre enviado a la impresora"
-                                + ("  (COPIA)" if veces >= 1 else ""))
+            if veces >= 1:
+                texto = "[C]* * *  C O P I A  * * *\n" + texto
+            _c = _cuadre_de.get(sel[0]) or {}
+            _dia = (_c.get("fecha") or "")[:10]
+            _caja = _c.get("caja_id")
+            _tk = [t for t in (self.tickets or [])
+                   if (t.get("fecha") or "").startswith(_dia)
+                   and (not _caja or t.get("caja_id") == _caja)]
+            self._ventana_papel("Cierre del %s" % (_c.get("fecha") or _dia),
+                                texto, _tk, _dia, titulo_pdf="CIERRE DE CAJA")
 
         pie = tk.Frame(win, bg=T["app"]); pie.pack(fill="x", padx=14, pady=(0, 12))
-        RoundedButton(pie, text="🖨  REIMPRIMIR", font=self.f_normal_bold,
+        RoundedButton(pie, text="👁  VER ESTE CIERRE", font=self.f_normal_bold,
                       bg=COLOR_VERDE, fg="white", app_bg=T["app"],
                       padx=16, pady=7, cursor="hand2",
-                      command=_reimprimir).pack(side="left")
+                      command=_abrir).pack(side="left")
         RoundedButton(pie, text="Cerrar", font=self.f_normal_bold,
                       bg=T["suave"], fg=T["texto"], app_bg=T["app"],
                       padx=16, pady=7, cursor="hand2",
                       command=win.destroy).pack(side="right")
-        tree.bind("<Double-Button-1>", lambda e: _reimprimir())
+        tree.bind("<Double-Button-1>", lambda e: _abrir())
         win.bind("<Escape>", lambda e: win.destroy())
 
     # --- _corte_de_lectura ---
