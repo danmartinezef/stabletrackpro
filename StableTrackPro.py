@@ -20915,22 +20915,7 @@ class DataManagerMixin:
             # El del cierre si lo tiene el Cajero, ya lista los tickets uno a uno y
             # es el que se rehizo con la maqueta nueva. Con un titulo, sirve para
             # los dos documentos.
-            _res = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
-            # La misma regla que el papel: "debe haber en caja" solo si es de HOY.
-            # En un PDF de la semana ese numero es el RESULTADO del periodo, no
-            # plata que este en el cajon.
-            _sh = solo_hoy
-            if _sh is None:
-                _d = {(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")}
-                _sh = (_d == {datetime.now().strftime("%Y-%m-%d")})
-            _resumen = {
-                "Tickets": str(_res["n"]),
-                "Apostado": formato_monto(_res["apostado"]),
-                "Pagado": formato_monto(_res["pagado"]),
-                "Reembolsado": formato_monto(_res["devuelto"]),
-            }
-            _resumen["Debe haber en caja" if _sh else "Resultado del periodo"] = \
-                formato_monto(_res["en_caja"])
+            # El resumen lo arma el propio generador; aca ya no se calcula nada.
             self._exportar_cierre_caja_pdf(
                 ruta=ruta, filtrados=tickets, abrir=True,
                 titulo=(titulo_pdf or titulo).upper())
@@ -20990,12 +20975,19 @@ class DataManagerMixin:
                 _per = "%s  (%s)" % (_per, _et.upper())
         except Exception:
             pass
-        # ¿Todo lo filtrado es de HOY? Se mira la FECHA DE LOS TICKETS, no la
-        # etiqueta del filtro: es el dato que de verdad decide si esa plata puede
-        # seguir en el cajon o si ya paso por otras manos.
-        _hoy = datetime.now().strftime("%Y-%m-%d")
-        _dias = {(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")}
-        _solo_hoy = (_dias == {_hoy})
+        # UN CORTE NUNCA DICE "DEBE HABER EN CAJA". Ni siquiera el de hoy.
+        #
+        # Danny (3 sep 2026): "en los que son en el historial ya se supone que
+        # contamos cuanto dinero hay y todo eso, por lo que 'debe haber en caja'
+        # solo es valido antes de hacer el cierre en la ventana que se te abre para
+        # que cuentes el dinero".
+        #
+        # Tiene razon, y yo lo habia dejado a medias: quite la frase solo para los
+        # periodos viejos. Pero un corte es para MIRAR —se saca las veces que haga
+        # falta, a media jornada— y no es el momento de contar billetes. El unico
+        # sitio donde esa frase manda es la ventana del cierre, que es cuando de
+        # verdad se cuenta y se cuadra contra el efectivo.
+        _solo_hoy = False
         texto = texto_consolidado(tickets, self._estado_ticket_display,
                                   self.cliente_id, titulo="CORTE POR PERIODO",
                                   periodo=_per, solo_hoy=_solo_hoy)
