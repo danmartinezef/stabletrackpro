@@ -19638,12 +19638,6 @@ class DataManagerMixin:
         # arrastrando la barra.
         activar_scroll(self._tree_hist, vent)
 
-        # SE APLICA "HOY" DE VERDAD, no solo se marca el boton.
-        # Marcar el botón sin fijar Desde/Hasta dejaba el filtro vacío —o sea
-        # TODOS los tickets— con el boton de "Hoy" en verde. Es justo el engaño
-        # que hizo que un corte saliera desde el 28 de agosto.
-        self._set_filtro_fecha_rapido("hoy")
-
         # ── Botones de acción (anclados abajo, ANTES que la lista) ────────────
         f_btns = tk.Frame(vent, bg=T["panel"])
         f_btns.pack(side="bottom", fill="x", padx=12, pady=(0, 10))
@@ -19675,6 +19669,22 @@ class DataManagerMixin:
 
         # Y ahora sí la lista, con lo que quede.
         f_lista.pack(fill="both", expand=True, padx=12, pady=4)
+
+        # SE APLICA "HOY" DE VERDAD, y AL FINAL DE TODO.
+        #
+        # Va aca y no mas arriba porque _set_filtro_fecha_rapido termina llamando a
+        # _refrescar_ventana_historial(), que necesita el marco del resumen y su
+        # etiqueta — y esos se crean unas lineas mas abajo. Puesto antes, reventaba
+        # ahi y el resto de la ventana no se llegaba a armar: el historial salia
+        # SIN UN SOLO TICKET. Danny (3 sep 2026): "Rompiste el historial, ahora no
+        # sale ningun ticket en la pantalla". Fue exactamente eso.
+        #
+        # Y va envuelto: si algun dia vuelve a fallar, que el historial se abra
+        # igual —sin filtro, pero abierto— en vez de quedarse en blanco.
+        try:
+            self._set_filtro_fecha_rapido("hoy")
+        except Exception:
+            pass
         # TRES BOTONES, NO CINCO.
         #
         # Danny (3 sep 2026): "los botones de log pdf, corte de lectura y
