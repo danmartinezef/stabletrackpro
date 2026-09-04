@@ -19435,8 +19435,8 @@ class DataManagerMixin:
             # PAGO = cuánto movió la caja ese ticket, con signo. Antes ponía el
             # premio de TODOS los tickets, incluso de los perdedores, como si todos
             # hubieran ganado.
-            pago_str = texto_pago_ticket(
-                estado_txt, t.get("total_apuesta", t["monto"]), t.get("premio"))
+            pago_str = fmt_movimiento(movimiento_caja(
+                estado_txt, t.get("total_apuesta", t["monto"]), t.get("premio")))
             dt_t      = self._parse_fecha_ticket(t["fecha"])
             fecha_str = dt_t.strftime("%Y-%m-%d") if dt_t != datetime.min else "—"
             hora_str  = dt_t.strftime("%H:%M:%S") if dt_t != datetime.min else "—"
@@ -26101,9 +26101,9 @@ class DueñoApp:
                     f"#{numero_c}" if numero_c else "—",
                     _caballos_nums(t) or "—",
                     formato_monto(t.get("monto", 0)),
-                    texto_pago_ticket(
+                    fmt_movimiento(movimiento_caja(
                         estado, t.get("total_apuesta", t.get("monto", 0)),
-                        t.get("premio")),
+                        t.get("premio"))),
                     estado,
                 ))
 
@@ -28628,8 +28628,8 @@ class SuperAdminApp:
                          f"{(r['caja_num'] or 0):04d}", caj, r["fecha"],
                          hip, tipo, num_c, cab_nums or "—",
                          formato_monto(r["monto"] or 0),
-                         texto_pago_ticket(est, r["monto"] or 0,
-                                           r["premio"] or 0),
+                         fmt_movimiento(movimiento_caja(est, r["monto"] or 0,
+                                                        r["premio"] or 0)),
                          est]
                 tree.insert("", "end", tags=("par" if idx % 2 else "impar", tag), values=_vals)
             lbl_tot.configure(text=totales_historial(_resumen))
@@ -31191,47 +31191,10 @@ def movimiento_caja(estado, monto, premio):
 
 
 def fmt_movimiento(valor):
-    """El movimiento con su signo delante. Para los TOTALES, no para la columna."""
+    """El movimiento con su signo delante, para la columna PAGO."""
     if not valor:
         return "$0"
     return ("+" if valor > 0 else "-") + formato_monto(abs(valor))
-
-
-def texto_pago_ticket(estado, monto, premio):
-    """Lo que va en la columna PAGO de los historiales. SOLO PARA MOSTRAR.
-
-    Danny (3 sep 2026): "en monto y pago sale el mismo numero, cuando monto es lo
-    que esta poniendo la persona apostadora y pago es lo que se le paga al ganar o
-    lo que conserva el local si pierde o vacio si es un ticket que se anula".
-
-    Tenia razon y el fallo era de fondo: la columna se llama PAGO pero mostraba
-    movimiento_caja(), que es OTRA COSA —cuanto movio la caja ese ticket—. Para un
-    perdedor eso es +monto, o sea el mismo numero que la columna de al lado, y para
-    un ticket ABIERTO tambien: decia "+$1.000" en PAGO cuando la carrera ni habia
-    corrido y no se habia pagado nada.
-
-    movimiento_caja() NO SE TOCA: de ella sale el "debe haber en caja" y todo el
-    cierre. Lo que cambia es solo lo que se le enseña al cajero en la columna.
-
-      ANULADO            -> vacio. Nunca entro ni salio nada.
-      COBRADO            -> -premio. Es lo que se le pago al apostador.
-      REEMBOLSADO        -> -lo devuelto. Tambien salio de la caja.
-      PERDEDOR           -> +monto. Es lo que el local se queda.
-      NO RECLAMADO       -> +monto. Igual: vencio y se queda.
-      ABIERTO/PENDIENTE  -> "—". Todavia no se ha pagado NADA. Que diga cuanto
-      POR REEMBOLSAR        va a salir es trabajo del estado, no de esta columna.
-    """
-    monto = monto or 0
-    premio = premio or 0
-    if estado == "ANULADO":
-        return ""
-    if estado == "COBRADO":
-        return "-" + formato_monto(premio) if premio else "$0"
-    if estado == "REEMBOLSADO":
-        return "-" + formato_monto(premio or monto)
-    if estado in ("PERDEDOR", "NO RECLAMADO"):
-        return "+" + formato_monto(monto)
-    return "—"
 
 
 def totales_historial(filas):
