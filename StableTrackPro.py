@@ -18834,6 +18834,63 @@ class PagoManagerMixin:
 
 class DataManagerMixin:
     # --- _buscar_cobro ---
+    def _ventana_cobro(self, titulo, cifra, detalle="", color=None):
+        """El resultado de meter un PIN: cuanto pagar, o que el ticket perdio.
+
+        Danny (3 sep 2026): "La ventanita que sale cuando metes el pin y dice lo
+        que debes pagar o si un ticket perdio debe ser mas grande y poner la cifra
+        un poco mas grande, actualmente es demasiado pequeño todo, tampoco debe ser
+        gigante porque... no queremos que un chismoso pueda estar viendo hacia la
+        pantalla".
+
+        Antes eran messagebox.showinfo(), la ventanita gris de Windows: tamaño
+        fijo, letra del sistema y la cifra perdida en medio de una frase. El cajero
+        tiene que leer de un vistazo CUANTO PAGAR mientras el apostador espera.
+
+        La cifra va en 24 puntos: casi el triple que la letra del sistema que habia
+        antes (~9), asi que se lee de un vistazo de pie frente a la caja — pero no
+        desde el otro lado del local. Es el mismo criterio que en el resumen del
+        historial y por el mismo motivo. Si hace falta moverlo, es este numero.
+        """
+        T = self.T
+        col = color or COLOR_VERDE
+        win = tk.Toplevel(self.root)
+        win.title(titulo)
+        win.configure(bg=T["panel"])
+        win.transient(self.root)
+        win.resizable(False, False)
+        win.grab_set()
+
+        tk.Label(win, text=titulo.upper(), bg=col, fg="white",
+                 font=("Segoe UI", 13, "bold"), pady=10).pack(fill="x")
+
+        cuerpo = tk.Frame(win, bg=T["panel"])
+        cuerpo.pack(fill="both", expand=True, padx=30, pady=(20, 10))
+        if cifra:
+            tk.Label(cuerpo, text=cifra, bg=T["panel"], fg=col,
+                     font=("Segoe UI", 24, "bold")).pack()
+        if detalle:
+            tk.Label(cuerpo, text=detalle, bg=T["panel"], fg=T["texto_sec"],
+                     font=("Segoe UI", 11), justify="center",
+                     wraplength=420).pack(pady=(10, 0))
+
+        b = RoundedButton(win, text="ENTENDIDO  [Enter]", font=self.f_normal_bold,
+                          bg=col, fg="white", app_bg=T["panel"],
+                          padx=20, pady=10, cursor="hand2",
+                          command=win.destroy)
+        b.pack(pady=(6, 18))
+        win.bind("<Return>", lambda e: (win.destroy(), "break")[1])
+        win.bind("<Escape>", lambda e: win.destroy())
+        b.focus_set()
+        ajustar_a_contenido(win, 460, 300)
+        # Centrada sobre la ventana principal, no en una esquina.
+        win.update_idletasks()
+        _x = self.root.winfo_x() + (self.root.winfo_width() - win.winfo_width()) // 2
+        _y = self.root.winfo_y() + (self.root.winfo_height() - win.winfo_height()) // 3
+        win.geometry("+%d+%d" % (max(_x, 0), max(_y, 0)))
+        win.wait_window(win)
+
+    # --- _buscar_cobro ---
     def _buscar_cobro(self):
         from tkinter import messagebox as _mb
         pin = self.var_pin_cobrar.get().strip()
@@ -18878,9 +18935,12 @@ class DataManagerMixin:
         self.var_pin_cobrar.set("")
         codigo = ticket["codigo"]
         if ticket["anulado"]:
-            _mb.showinfo("Cobro", f"Ticket {codigo} está anulado.")
+            self._ventana_cobro("Ticket anulado", "SIN PAGO",
+                                "Ticket %s está anulado." % codigo,
+                                self.T["texto_sec"])
         elif ticket.get("cobrado"):
-            _mb.showinfo("Cobro", f"Ticket {codigo} ya fue cobrado.")
+            self._ventana_cobro("Ya fue cobrado", "SIN PAGO",
+                                "Ticket %s ya se pagó antes." % codigo, COLOR_AMBAR)
         elif ticket.get("resultado") in ("reembolso", "suspendida"):
             # Reembolso: retiro de caballo (scratch) o CARRERA SUSPENDIDA. Se devuelve el monto.
             _susp = ticket.get("resultado") == "suspendida"
@@ -18898,7 +18958,8 @@ class DataManagerMixin:
                          + f"REEMBOLSAR AL APOSTADOR: {monto_str}\n"
                          + f"(apuesta total: {formato_monto(ticket.get('total_apuesta') or ticket.get('monto',0))})")
         elif ticket.get("resultado") == "perdedor":
-            _mb.showinfo("Cobro", f"Ticket {codigo} PERDEDOR.\nNo hay pago.")
+            self._ventana_cobro("Ticket perdedor", "NO HAY PAGO",
+                                "Ticket %s" % codigo, COLOR_ROJO)
         elif ticket.get("resultado") == "pendiente" and self._ticket_tiene_caballo_retirado(ticket):
             # Caballo retirado → reembolso con el monto EXACTO (parcial en box).
             monto_reemb, es_total = self._monto_reembolso(ticket)
@@ -18925,10 +18986,13 @@ class DataManagerMixin:
                     update_ticket_resultado(ticket["id"], "reembolso")
                 self._actualizar_contadores()
                 self._refrescar_ventana_historial()
-                _mb.showinfo("Reembolso exitoso",
-                             f"Ticket {codigo}: REEMBOLSAR {monto_str} al apostador.")
+                self._ventana_cobro("Reembolsar al apostador", monto_str,
+                                    "Ticket %s" % codigo, COLOR_AZUL)
         elif ticket.get("resultado") != "ganador":
-            _mb.showinfo("Cobro", f"Ticket {codigo} aún sin resultado.\nEspere el cierre de la carrera.")
+            self._ventana_cobro("Todavía sin resultado", "",
+                                "Ticket %s: la carrera no ha cerrado.\n"
+                                "Espera el resultado e inténtalo de nuevo." % codigo,
+                                COLOR_AMBAR)
         elif _carrera_suspendida_para_ticket(
                 _carrera_viva(ticket) or {},
                 (_carrera_viva(ticket) or {}).get("track_codigo", ""),
@@ -19018,10 +19082,9 @@ class DataManagerMixin:
                            "combinaciones que quedaron vivas.")
             # Sin más letra chica: que ya lleva el incentivo y que es el dividendo
             # oficial se sobreentiende. Al cajero solo le importa cuánto pagar.
-            _mb.showinfo("Cobro exitoso",
-                         f"Ticket {codigo} COBRADO.\n"
-                         f"PAGAR AL APOSTADOR: {formato_monto(premio_final)}"
-                         + _motivo)
+            self._ventana_cobro(
+                "Pagar al apostador", formato_monto(premio_final),
+                ("Ticket %s · COBRADO" % codigo) + _motivo, COLOR_VERDE)
 
 
     # --- _buscar_anulacion ---
