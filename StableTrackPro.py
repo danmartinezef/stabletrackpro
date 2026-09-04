@@ -19265,26 +19265,37 @@ class PagoManagerMixin:
 
 class DataManagerMixin:
     # --- _buscar_cobro ---
-    def _ventana_cobro(self, titulo, cifra, detalle="", color=None):
-        """El resultado de meter un PIN: cuanto pagar, o que el ticket perdio.
+    def _ventana_cobro(self, titulo, cifra, detalle="", color=None,
+                       ticket=None, boton="CERRAR"):
+        """El resultado de meter un PIN: cuanto pagar, con TODOS los datos de la
+        apuesta delante.
 
-        Danny (3 sep 2026): "La ventanita que sale cuando metes el pin y dice lo
-        que debes pagar o si un ticket perdio debe ser mas grande y poner la cifra
-        un poco mas grande, actualmente es demasiado pequeño todo, tampoco debe ser
-        gigante porque... no queremos que un chismoso pueda estar viendo hacia la
-        pantalla".
+        Danny (3 sep 2026): "la cifra a pagar... debe ser mas grande, actualmente
+        es demasiado pequeño todo, tampoco debe ser gigante porque... no queremos
+        que un chismoso pueda estar viendo hacia la pantalla".
+
+        Y (4 sep 2026): "no quiero que tenga el mismo tono de verde que todo lo
+        demas porque no se diferencia, le faltan datos, debe decir todos los datos
+        de la apuesta y poner la cantidad en grande pero hazlo ligeramente mas
+        pequeño... debe cerrarse si yo puyo enter de nuevo y debe tener un boton
+        tambien para cerrarlo manualmente que diga cerrar o pagado o algo asi".
 
         Antes eran messagebox.showinfo(), la ventanita gris de Windows: tamaño
-        fijo, letra del sistema y la cifra perdida en medio de una frase. El cajero
-        tiene que leer de un vistazo CUANTO PAGAR mientras el apostador espera.
+        fijo, letra del sistema y la cifra perdida en medio de una frase.
 
-        La cifra va en 24 puntos: casi el triple que la letra del sistema que habia
-        antes (~9), asi que se lee de un vistazo de pie frente a la caja — pero no
-        desde el otro lado del local. Es el mismo criterio que en el resumen del
-        historial y por el mismo motivo. Si hace falta moverlo, es este numero.
+        LA CIFRA VA EN 22 PUNTOS. Se leia de pie frente a la caja a 24, pero es un
+        numero de dinero en una pantalla que ve quien pase: 22 sigue siendo el
+        doble largo de la letra normal y llama menos la atencion desde lejos.
+
+        EL COLOR NO ES EL VERDE DE SIEMPRE. El del programa (COLOR_VERDE) esta en
+        botones, estados y avisos por todas partes, asi que esta ventana no se
+        distinguia de nada. Aca se usa un verde mas oscuro y saturado, reservado
+        para esto: el cajero levanta la vista y sabe que es una orden de pago.
         """
         T = self.T
-        col = color or COLOR_VERDE
+        # Verdes propios de esta ventana. No se reutilizan en ningun otro sitio.
+        VERDE_PAGO = "#047857"
+        col = color or VERDE_PAGO
         win = tk.Toplevel(self.root)
         win.title(titulo)
         win.configure(bg=T["panel"])
@@ -19296,24 +19307,71 @@ class DataManagerMixin:
                  font=("Segoe UI", 13, "bold"), pady=10).pack(fill="x")
 
         cuerpo = tk.Frame(win, bg=T["panel"])
-        cuerpo.pack(fill="both", expand=True, padx=30, pady=(20, 10))
+        cuerpo.pack(fill="both", expand=True, padx=26, pady=(16, 8))
         if cifra:
             tk.Label(cuerpo, text=cifra, bg=T["panel"], fg=col,
-                     font=("Segoe UI", 24, "bold")).pack()
+                     font=("Segoe UI", 22, "bold")).pack()
+
+        # ── TODOS LOS DATOS DE LA APUESTA ────────────────────────────────────
+        # Antes solo salia "Ticket ABC123 · COBRADO". El cajero tiene delante a
+        # alguien cobrando: necesita poder confirmar EN LA PANTALLA que ese papel
+        # es ese ticket —hipodromo, carrera, tipo, caballos y lo que jugo— sin
+        # tener que ir a buscarlo al historial.
+        if ticket:
+            _sep = tk.Frame(cuerpo, bg=T["borde"], height=1)
+            _sep.pack(fill="x", pady=(12, 8))
+            _datos = [("Ticket", ticket.get("codigo", "—")),
+                      ("Hipódromo", ticket.get("hipodromo", "—") or "—"),
+                      ("Carrera", texto_carrera_ticket(ticket) or "—"),
+                      ("Apuesta", ticket.get("tipo", "—") or "—"),
+                      ("Caballos", _caballos_nums(ticket) or "—")]
+            _jug = ticket.get("jugadas", 1) or 1
+            if _jug > 1:
+                _datos.append(("Jugadas", "%d × %s = %s" % (
+                    _jug, formato_monto(ticket.get("apuesta_unitaria",
+                                                   ticket.get("monto", 0))),
+                    formato_monto(ticket.get("total_apuesta",
+                                             ticket.get("monto", 0))))))
+            else:
+                _datos.append(("Jugó", formato_monto(
+                    ticket.get("total_apuesta", ticket.get("monto", 0)))))
+            _datos.append(("Fecha", str(ticket.get("fecha", ""))[:19] or "—"))
+            for _et, _v in _datos:
+                _f = tk.Frame(cuerpo, bg=T["panel"]); _f.pack(fill="x", pady=1)
+                tk.Label(_f, text=_et, bg=T["panel"], fg=T["texto_sec"],
+                         font=("Segoe UI", 10), width=11,
+                         anchor="w").pack(side="left")
+                tk.Label(_f, text=str(_v), bg=T["panel"], fg=T["texto"],
+                         font=("Segoe UI", 10, "bold"), anchor="w",
+                         justify="left", wraplength=300).pack(side="left")
+
         if detalle:
             tk.Label(cuerpo, text=detalle, bg=T["panel"], fg=T["texto_sec"],
-                     font=("Segoe UI", 11), justify="center",
-                     wraplength=420).pack(pady=(10, 0))
+                     font=("Segoe UI", 10), justify="center",
+                     wraplength=380).pack(pady=(10, 0))
 
-        b = RoundedButton(win, text="ENTENDIDO  [Enter]", font=self.f_normal_bold,
+        b = RoundedButton(win, text="%s  [Enter]" % boton, font=self.f_normal_bold,
                           bg=col, fg="white", app_bg=T["panel"],
-                          padx=20, pady=10, cursor="hand2",
+                          padx=20, pady=9, cursor="hand2",
                           command=win.destroy)
-        b.pack(pady=(6, 18))
-        win.bind("<Return>", lambda e: (win.destroy(), "break")[1])
-        win.bind("<Escape>", lambda e: win.destroy())
+        b.pack(pady=(6, 16))
+
+        # ENTER CIERRA, venga de donde venga. Se ata a la ventana Y al boton: si el
+        # foco se queda en otro sitio, el Enter de la ventana no llegaba y parecia
+        # que no respondia. "break" para que no siga viajando y reabra algo.
+        def _cerrar(_e=None):
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
+            return "break"
+        win.bind("<Return>", _cerrar)
+        win.bind("<KP_Enter>", _cerrar)
+        b.bind("<Return>", _cerrar)
+        win.bind("<Escape>", _cerrar)
         b.focus_set()
-        ajustar_a_contenido(win, 460, 300)
+        win.focus_force()
+        ajustar_a_contenido(win, 430, 260)
         # Centrada sobre la ventana principal, no en una esquina.
         win.update_idletasks()
         _x = self.root.winfo_x() + (self.root.winfo_width() - win.winfo_width()) // 2
@@ -19421,9 +19479,8 @@ class DataManagerMixin:
                                     "Ticket %s" % codigo, COLOR_AZUL)
         elif ticket.get("resultado") != "ganador":
             self._ventana_cobro("Todavía sin resultado", "",
-                                "Ticket %s: la carrera no ha cerrado.\n"
-                                "Espera el resultado e inténtalo de nuevo." % codigo,
-                                COLOR_AMBAR)
+                                "La carrera no ha cerrado. Espera el resultado e "
+                                "inténtalo de nuevo.", COLOR_AMBAR, ticket=ticket)
         elif _carrera_suspendida_para_ticket(
                 _carrera_viva(ticket) or {},
                 (_carrera_viva(ticket) or {}).get("track_codigo", ""),
