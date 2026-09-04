@@ -17020,9 +17020,23 @@ class UIManagerMixin:
         """Actualiza los contadores de la barra inferior."""
         if hasattr(self, "lbl_emitidos") and hasattr(self, "tickets") and self.tickets is not None:
             hoy = datetime.now().strftime("%Y-%m-%d")
-            tickets_hoy = [t for t in self.tickets if t.get("fecha", "").startswith(hoy)]
-            if hasattr(self, "local_actual") and self.local_actual:
-                tickets_hoy = [t for t in tickets_hoy if t.get("local_id") == self.local_actual["id"]]
+            # DE ESTA CAJA. Los tickets son de quien los emite.
+            #
+            # Danny (4 sep 2026): "emiti 4 tickets con CAJNORTE y se le cuenta a
+            # CAJ001, no en el historial pero en el resumen que sale afuera justo
+            # abajo de donde se mete el pin... los tickets son INDIVIDUALES".
+            #
+            # El filtro miraba `local_actual`, que en el Cajero NO EXISTE —el
+            # cajero tiene `local_id`—, asi que ese `if` no entraba nunca y no
+            # filtraba NADA: los tres contadores sumaban todos los tickets del
+            # cliente, de cualquier caja y de cualquier local.
+            #
+            # El historial de al lado si filtraba bien (por caja_id) y por eso ahi
+            # salia correcto. Dos sitios preguntando lo mismo de forma distinta:
+            # ahora los dos usan la caja, que es de quien es el ticket.
+            tickets_hoy = [t for t in self.tickets
+                           if t.get("fecha", "").startswith(hoy)
+                           and t.get("caja_id") == self.caja_id]
             emitidos = len(tickets_hoy)
             anulados = sum(1 for t in tickets_hoy if t.get("anulado"))
             pagados = sum(1 for t in tickets_hoy if t.get("cobrado"))

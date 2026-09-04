@@ -998,6 +998,83 @@ def bloque_solo_mirar():
     return fallos
 
 
+def bloque_entorno():
+    """Lo que el programa NECESITA de la maquina para poder guardar datos.
+
+    Esto existe por un reclamo de Danny (4 sep 2026), y es justo: "Con eso del
+    daemon hay otro error que tu no notaste sino hasta que yo te lo dije... Tus
+    auditorias no sirven para nada entonces".
+
+    Tenia razon. La base llevaba DOCE DIAS sin guardar una sola carrera y ninguna
+    auditoria lo dijo, porque todas miraban el CODIGO y el fallo estaba en el
+    ENTORNO: faltaba el paquete tzdata, asi que zoneinfo no encontraba
+    America/New_York, el orquestador reventaba al calcular hora_utc, y las
+    carreras no se escribian. 500 excepciones al dia en su log y cero avisos en
+    pantalla.
+
+    Un fallo que no da error visible y solo se nota semanas despues —cuando los
+    tickets no se resuelven— es exactamente el que hay que cazar aqui.
+    """
+    fallos = []
+    print("")
+    print("4a) ENTORNO - la maquina tiene lo que el programa necesita?")
+
+    # 1. Las zonas horarias. Sin esto NO SE GUARDA NI UNA CARRERA.
+    import zoneinfo
+    faltan = []
+    for z in ("America/New_York", "America/Bogota", "America/Los_Angeles"):
+        try:
+            zoneinfo.ZoneInfo(z)
+        except Exception:
+            faltan.append(z)
+    if faltan:
+        fallos.append("zonas horarias")
+        print("   %sFALLA%s  no se encuentran %d zona(s) horaria(s): %s"
+              % (ROJO, FIN, len(faltan), ", ".join(faltan)))
+        print("           Sin ellas el orquestador NO PUEDE GUARDAR CARRERAS.")
+        print("           Se arregla con:  .venv\\Scripts\\python.exe -m pip install tzdata")
+    else:
+        _ok(True, "las zonas horarias resuelven (sin esto no se guardan carreras).")
+
+    # 2. Lo que pide requirements.txt, instalado de verdad.
+    import os as _os
+    req = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "requirements.txt")
+    if _os.path.exists(req):
+        import importlib.util as _iu
+        # El nombre del PAQUETE no es el del MODULO. Sin esta tabla el chequeo
+        # gritaba en falso siete veces, y un verificador que grita en falso se
+        # aprende a ignorar — que es peor que no tenerlo.
+        alias = {"pillow": "PIL", "python-jose": "jose", "pywin32": "win32print",
+                 "python-multipart": "multipart", "beautifulsoup4": "bs4",
+                 "markdown-it-py": "markdown_it", "pygments": "pygments",
+                 "pysocks": "socks", "python-dotenv": "dotenv",
+                 "pywebview": "webview", "pyyaml": "yaml",
+                 "websocket-client": "websocket", "typing-extensions": "typing_extensions",
+                 "python-dateutil": "dateutil", "attrs": "attr",
+                 "ifaddr": "ifaddr", "mdurl": "mdurl"}
+        alta = []
+        for ln in io.open(req, encoding="utf-8", errors="replace"):
+            nom = ln.split("#")[0].strip()
+            for sep in ("==", ">=", "<=", "~=", "["):
+                nom = nom.split(sep)[0]
+            nom = nom.strip()
+            if not nom:
+                continue
+            mod = alias.get(nom.lower(), nom.replace("-", "_").lower())
+            try:
+                if _iu.find_spec(mod) is None:
+                    alta.append(nom)
+            except Exception:
+                alta.append(nom)
+        if alta:
+            fallos.append("dependencias")
+            print("   %sFALLA%s  %d de requirements.txt no estan instaladas: %s"
+                  % (ROJO, FIN, len(alta), ", ".join(alta[:8])))
+        else:
+            _ok(True, "todo lo de requirements.txt esta instalado.")
+    return fallos
+
+
 def bloque_salud():
     """El semaforo, ¿dice la verdad o dice verde porque el proceso respira?
 
@@ -1427,6 +1504,7 @@ def main():
         print("")
         print("6) PAGOS - cada forma de apuesta paga lo que manda la regla?")
         fallos.extend(bloque_pagos())
+        fallos.extend(bloque_entorno())
         fallos.extend(bloque_salud())
         fallos.extend(bloque_avisos())
         fallos.extend(bloque_solo_mirar())
