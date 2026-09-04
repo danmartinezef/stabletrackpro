@@ -5313,6 +5313,37 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
     return dif, abs(dif) <= tolerancia_cuadre(cliente_id)
 
 
+def cuadre_de_hoy(cliente_id, local_id, caja_id):
+    """El cierre que ESA caja ya hizo HOY, o None. El original del dia.
+
+    Danny (3 sep 2026): "los cierres de caja no deben poder sacarse mas de uno
+    original por dia, todos los demas de ese mismo dia deben ser copias... porque
+    no puedes hacer dos cierres en un mismo dia desde una misma caja".
+
+    Y no era teoria: en la base habia DOS cierres de CAJ001 el 15 de agosto, uno
+    diciendo que debia haber $2.257.955 y el otro $2.507.955. Dos papeles
+    oficiales del mismo turno con cifras distintas, y ninguna forma de saber cual
+    vale. registrar_cuadre() hacia un INSERT sin mirar si ya habia uno.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        hoy = datetime.now().strftime("%Y-%m-%d")
+        if local_id:
+            r = conn.execute(
+                "SELECT * FROM cuadres_caja WHERE cliente_id=? AND local_id=? "
+                "AND caja_id=? AND substr(fecha,1,10)=? ORDER BY fecha LIMIT 1",
+                (cliente_id, local_id, caja_id, hoy)).fetchone()
+        else:
+            r = conn.execute(
+                "SELECT * FROM cuadres_caja WHERE cliente_id=? AND caja_id=? "
+                "AND substr(fecha,1,10)=? ORDER BY fecha LIMIT 1",
+                (cliente_id, caja_id, hoy)).fetchone()
+        conn.close()
+        return dict(r) if r else None
+    except Exception:
+        return None
+
+
 def listar_cuadres(cliente_id, local_id=None, limite=200):
     """Los cuadres guardados, del más nuevo al más viejo. Con `local_id`, solo los
     de ese local. Es lo que deja ver el PATRÓN de un cajero, que es lo que de
@@ -19414,13 +19445,28 @@ class DataManagerMixin:
         f_rap.pack(fill="x", padx=8, pady=(6, 2))
         tk.Label(f_rap, text="Período:", bg=T["suave"], fg=T["texto_sec"],
                  font=self.f_normal_bold).pack(side="left", padx=(0, 8))
+        # SE VE CUAL ESTA PUESTO, Y ARRANCA EN HOY.
+        #
+        # Danny (3 sep 2026): "Descargue un corte y el corte salio desde el 28 de
+        # agosto ¿Por que paso eso si el periodo estaba puesto solo de hoy?".
+        #
+        # Porque no lo estaba. Los cinco botones se veian IGUAL —todos azules, sin
+        # marcar cual mandaba— y el historial abria SIN filtro, o sea con todos los
+        # tickets. Con eso, creer que estaba en "hoy" es lo normal.
+        #
+        # Ahora el activo va en verde y los demas apagados, y al abrir se aplica
+        # HOY, que es lo que un cajero mira el 99% de las veces. Para ver mas atras
+        # hay que pulsarlo a proposito.
+        self._hist_periodo = tk.StringVar(value="hoy")
+        self._btns_periodo = {}
         for lbl, periodo in [("Hoy", "hoy"), ("Ayer", "ayer"),
                               ("Esta semana", "semana"), ("Este mes", "mes"), ("Todos", "todos")]:
-            RoundedButton(f_rap, text=lbl, font=self.f_pequena,
+            _b = RoundedButton(f_rap, text=lbl, font=self.f_pequena,
                       bg=COLOR_AZUL, fg="white", app_bg=T["suave"],
                       padx=10, pady=3, cursor="hand2",
-                      command=lambda p=periodo: self._set_filtro_fecha_rapido(p)
-                      ).pack(side="left", padx=2)
+                      command=lambda p=periodo: self._set_filtro_fecha_rapido(p))
+            _b.pack(side="left", padx=2)
+            self._btns_periodo[periodo] = _b
 
         # Fila 2: rango fechas + estado
         f_rng = tk.Frame(f_filtros, bg=T["suave"])
@@ -19591,6 +19637,12 @@ class DataManagerMixin:
         # Rueda del mouse, touchpad y flechas: sin esto solo se podía bajar
         # arrastrando la barra.
         activar_scroll(self._tree_hist, vent)
+
+        # SE APLICA "HOY" DE VERDAD, no solo se marca el boton.
+        # Marcar el botón sin fijar Desde/Hasta dejaba el filtro vacío —o sea
+        # TODOS los tickets— con el boton de "Hoy" en verde. Es justo el engaño
+        # que hizo que un corte saliera desde el 28 de agosto.
+        self._set_filtro_fecha_rapido("hoy")
 
         # ── Botones de acción (anclados abajo, ANTES que la lista) ────────────
         f_btns = tk.Frame(vent, bg=T["panel"])
@@ -19903,6 +19955,13 @@ class DataManagerMixin:
         """Establece Desde/Hasta en los entries según un período predefinido."""
         if not hasattr(self, "_var_hist_desde"):
             return
+        # Que se VEA cual esta puesto: el activo en verde, los demas en azul.
+        try:
+            self._hist_periodo.set(periodo)
+            for _p, _b in (getattr(self, "_btns_periodo", None) or {}).items():
+                _b.configure(bg=(COLOR_VERDE if _p == periodo else COLOR_AZUL))
+        except Exception:
+            pass
         ahora = datetime.now()
         if periodo == "hoy":
             desde = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -20439,6 +20498,40 @@ class DataManagerMixin:
         sin querer y ensuciar el historial.
         """
         from tkinter import messagebox as _mb, ttk
+
+        # UN SOLO CIERRE ORIGINAL POR CAJA Y POR DIA.
+        #
+        # Si esta caja ya cerro hoy, NO se hace otro: se vuelve a sacar el de la
+        # mañana, marcado COPIA. El cierre es el papel de contabilidad del turno;
+        # dos originales del mismo dia con cifras distintas —que es lo que ya
+        # habia en la base— no se pueden conciliar contra el efectivo.
+        _ya = cuadre_de_hoy(self.cliente_id, getattr(self, "local_id", None),
+                            self.caja_id)
+        if _ya:
+            _texto, _veces = texto_para_reimprimir(_ya["id"])
+            if _texto:
+                if _veces < 1:
+                    _texto = "[C]COPIA\n" + _texto
+                self._ventana_papel(
+                    "Cierre de hoy (COPIA)", _texto,
+                    [t for t in (self.tickets or [])
+                     if (t.get("fecha") or "").startswith(
+                         (_ya.get("fecha") or "")[:10])
+                     and t.get("caja_id") == self.caja_id],
+                    (_ya.get("fecha") or "")[:10], titulo_pdf="CIERRE DE CAJA",
+                    nombre_archivo=nombre_pdf_cierre(
+                        (_ya.get("fecha") or "")[:10], _ya.get("caja_id"),
+                        _ya.get("caja_num"),
+                        (_ya.get("fecha") or "")[11:16].replace(":", "") or "0000"))
+            else:
+                _mb.showinfo(
+                    "Ya cerraste hoy",
+                    "Esta caja ya hizo su cierre hoy a las %s.\n\n"
+                    "Solo se hace UN cierre por caja y por dia. Lo que salga "
+                    "despues es una copia, y se saca desde Historial de cortes."
+                    % (_ya.get("fecha") or "")[11:16], parent=self.root)
+            return
+
         tickets = self._tickets_filtrados()
         if not tickets:
             self._mostrar_aviso("No hay tickets para el cierre")
@@ -20811,10 +20904,21 @@ class DataManagerMixin:
         if not tickets:
             self._mostrar_aviso("No hay tickets con esos filtros")
             return
+        # EL PERIODO, CON SUS FECHAS. Antes decia "LO FILTRADO", que no dice nada:
+        # el papel tiene que poder leerse solo, sin saber que habia en pantalla.
+        _dias_t = sorted({(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")})
+        if len(_dias_t) > 1:
+            _per = "%s a %s" % (_dias_t[0], _dias_t[-1])
+        elif _dias_t:
+            _per = _dias_t[0]
+        else:
+            _per = "sin fecha"
         try:
-            _per = (self._hist_periodo.get() or "").upper() if hasattr(self, "_hist_periodo") else ""
+            _et = (self._hist_periodo.get() or "") if hasattr(self, "_hist_periodo") else ""
+            if _et:
+                _per = "%s  (%s)" % (_per, _et.upper())
         except Exception:
-            _per = ""
+            pass
         # ¿Todo lo filtrado es de HOY? Se mira la FECHA DE LOS TICKETS, no la
         # etiqueta del filtro: es el dato que de verdad decide si esa plata puede
         # seguir en el cajon o si ya paso por otras manos.
@@ -20823,8 +20927,7 @@ class DataManagerMixin:
         _solo_hoy = (_dias == {_hoy})
         texto = texto_consolidado(tickets, self._estado_ticket_display,
                                   self.cliente_id, titulo="CORTE POR PERIODO",
-                                  periodo=_per or "LO FILTRADO",
-                                  solo_hoy=_solo_hoy)
+                                  periodo=_per, solo_hoy=_solo_hoy)
         texto = ("[C]* * *  P A R C I A L  * * *\n"
                  "[C]No es el cierre de caja\n") + texto
         _fechas = sorted({(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")})
@@ -25537,8 +25640,15 @@ class DueñoApp:
                 if p.y < p.MARGIN + 40:
                     p.new_page()
                     _cabecera()
+                # UNA LINEA BAJO CADA TICKET.
+                #
+                # Danny (3 sep 2026): "No me sigue gustando la lista de tickets
+                # porque no tienen una separacion clara con lineas". El sombreado
+                # alterno solo no basta en papel: impreso en blanco y negro los dos
+                # tonos se parecen y las filas se juntan.
                 if idx % 2 == 0:
                     p.rect(MG, p.y - 3, W, p.FILA - 4, fill_rgb=F0)
+                p.rect(MG, p.y - 4, W, 0.4, fill_rgb=(214, 222, 236))
                 est = (self._estado_ticket_display(t)[0]
                        if hasattr(self, "_estado_ticket_display") else "")
                 vals = [t.get("codigo", ""), str(t.get("fecha", ""))[11:19],
