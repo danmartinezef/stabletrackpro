@@ -27146,8 +27146,10 @@ class DueñoApp:
 
         tk.Label(win, text="🏇 Hipódromos permitidos", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=10).pack(fill="x")
-        tk.Label(win, text="Verde = se aceptan apuestas.  Gris = desactivado.  Toca un hipódromo "
-                 "para prender/apagar. Están agrupados por país.",
+        tk.Label(win, text="Cada hipódromo es un INTERRUPTOR:  ✓ verde relleno = se aceptan "
+                 "apuestas   ·   ○ hueco = desactivado   ·   ◑ ámbar = solo para algunos "
+                 "cajeros.  Tócalo para prenderlo o apagarlo. Los botones de las barras "
+                 "son ACCIONES, no estados. Están agrupados por país.",
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
                  wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(8, 4))
         # Acceso a los TOPES DE POOL por hipódromo desde la propia sección de hipódromos.
@@ -27206,13 +27208,35 @@ class DueñoApp:
         ORDEN = ["Estados Unidos", "Canadá", "Resto del mundo"]
         NCOL = 3
 
+        # COLORES RESERVADOS AL ESTADO DE UN HIPODROMO.
+        #
+        # Danny (4 sep 2026): "todos los botones son del mismo color y los botones
+        # que definen que un hipodromo esta activo o no no tiene una diferenciacion
+        # clara con los demas botones".
+        #
+        # Tenia razon y el problema era de fondo: los 286 interruptores usaban
+        # COLOR_VERDE y T["suave"], exactamente los mismos que "Guardar cambios",
+        # "Activar todos" y "Cerrar". Todo en la pantalla era una pildora verde o
+        # gris, asi que no habia forma de saber que se pulsa y que solo se mira.
+        #
+        # La diferencia ya no es de tono, es de FORMA:
+        #   - un ESTADO lleva marca (✓ ○ ◑) y, si esta apagado, se queda HUECO;
+        #   - una ACCION es una barra sin marca.
+        # Y el verde del interruptor es mas oscuro que el del programa, para que ni
+        # de reojo se confunda un hipodromo encendido con el boton de guardar.
+        VERDE_HIP = "#15803D"     # encendido
+        AMBAR_HIP = "#B45309"     # restringido a algun cajero
+
         def _color(sv):
+            """(relleno, borde, letra, marca) del interruptor segun su estado."""
             s = sv.get()
             if s == "ninguno":
-                return (T["suave"], T["texto_sec"])
+                # APAGADO = HUECO. Antes era gris relleno, o sea igual que el boton
+                # "Cerrar": parecia pulsable en vez de apagado.
+                return (T["app"], T["borde"], T["texto_sec"], "○")
             if s == "parcial":
-                return (COLOR_AMBAR, "white")
-            return (COLOR_VERDE, "white")
+                return (T["app"], AMBAR_HIP, AMBAR_HIP, "◑")
+            return (VERDE_HIP, VERDE_HIP, "white", "✓")
 
         def _round_rect(cv, x1, y1, x2, y2, r, **kw):
             pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
@@ -27227,9 +27251,14 @@ class DueñoApp:
             def _repaint(*_):
                 pill.delete("all")
                 w = pill.winfo_width() or 220
-                bg, fg = _color(sv)
-                _round_rect(pill, 2, 2, w - 2, 33, 11, fill=bg, outline=bg)
-                pill.create_text(14, 18, text=text, fill=fg, anchor="w", font=self.f_normal_bold)
+                bg, bd, fg, marca = _color(sv)
+                # Borde de 2px SIEMPRE: es lo que sostiene la pildora cuando esta
+                # apagada y no tiene relleno que la dibuje.
+                _round_rect(pill, 2, 2, w - 2, 33, 11, fill=bg, outline=bd, width=2)
+                pill.create_text(17, 18, text=marca, fill=fg, anchor="center",
+                                 font=("Segoe UI", 12, "bold"))
+                pill.create_text(32, 18, text=text, fill=fg, anchor="w",
+                                 font=self.f_normal_bold)
 
             def _click(e=None):
                 sv.set("ninguno" if sv.get() != "ninguno" else "todos")
@@ -27272,12 +27301,16 @@ class DueñoApp:
                             _v.set(estado)
                     _pintar()
 
-                RoundedButton(_cab, text="Apagar todos", bg=T["suave"], fg=T["texto"],
+                # EN BLANCO Y HUECOS, sobre el azul de la cabecera. Eran verde y
+                # gris rellenos: identicos a un hipodromo encendido y a uno
+                # apagado, pero puestos en la fila del pais. Ahora se leen como lo
+                # que son, dos acciones que afectan al grupo entero.
+                RoundedButton(_cab, text="Apagar todo el país", bg="white", outline=True,
                               app_bg=COLOR_AZUL, font=self.f_mini, padx=10, pady=2,
                               cursor="hand2",
                               command=lambda i=items: _todos_del_pais("ninguno", i)
                               ).pack(side="right", padx=(4, 8))
-                RoundedButton(_cab, text="Activar todos", bg=COLOR_VERDE, fg="white",
+                RoundedButton(_cab, text="Activar todo el país", bg="white", outline=True,
                               app_bg=COLOR_AZUL, font=self.f_mini, padx=10, pady=2,
                               cursor="hand2",
                               command=lambda i=items: _todos_del_pais("todos", i)
