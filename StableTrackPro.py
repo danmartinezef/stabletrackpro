@@ -21310,11 +21310,22 @@ class DataManagerMixin:
             for _n, _w, _a in _COLS:
                 _X.append(_acc); _acc += _w
 
-            p.rect(MG, p.y - 14, W, 14, fill_rgb=HDR)
+            # SIN BARRA DE COLOR: los titulos y una linea debajo.
+            #
+            # Danny (3 sep 2026): "hay una barra azul que no tiene nada que hacer
+            # ahi, en todo caso ahi deberia haber es una linea que separe de la
+            # lista como tal y ya".
+            #
+            # Tenia razon: ese relleno azul no significaba nada —no marcaba una
+            # seccion ni un total— y encima pegaba los titulos contra la primera
+            # fila. Una linea hace el trabajo entero: separar la cabecera de la
+            # lista.
             p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
                           for i in range(len(_COLS))],
                          size=8, bold=True, fg_rgb=HDRT)
-            p.y -= 2
+            p.y += 2
+            p.hline(rgb=(150, 168, 200), w=0.8)
+            p.y -= 8
 
             for idx, t in enumerate(sorted(ts, key=lambda x: x.get("fecha", ""))):
                 p.check(14)
@@ -25702,18 +25713,34 @@ class DueñoApp:
             p.seccion("Detalle de tickets (%d)" % len(tickets))
             # Los mismos anchos que el cierre, y por el mismo motivo: que la ultima
             # columna quepa en la hoja. Suman el ancho util exacto.
-            COLS = [("CODIGO", 78, "l"), ("HORA", 46, "l"), ("HIPODROMO", 92, "l"),
-                    ("CARRERA", 70, "l"), ("TIPO", 72, "l"), ("MONTO", 69, "r"),
-                    ("ESTADO", 68, "l")]
+            # LA COLUMNA CAJA APARECE SOLA cuando el documento mezcla varias.
+            #
+            # Un cierre consolidado del Dueño junta todos los locales y todos los
+            # cajeros: sin decir de que caja es cada ticket, la lista no se puede
+            # leer ni cuadrar contra nadie. En el corte de UNA caja esa columna
+            # sobraria —seria la misma palabra 200 veces— asi que solo se pone si
+            # de verdad hay mas de una.
+            _cajas = {str(t.get("caja_id") or "") for t in tickets}
+            _multi = len(_cajas - {""}) > 1
+            if _multi:
+                COLS = [("CODIGO", 68, "l"), ("HORA", 40, "l"), ("CAJA", 55, "l"),
+                        ("HIPODROMO", 78, "l"), ("CARRERA", 58, "l"), ("TIPO", 62, "l"),
+                        ("MONTO", 64, "r"), ("ESTADO", 70, "l")]
+            else:
+                COLS = [("CODIGO", 78, "l"), ("HORA", 46, "l"), ("HIPODROMO", 92, "l"),
+                        ("CARRERA", 70, "l"), ("TIPO", 72, "l"), ("MONTO", 69, "r"),
+                        ("ESTADO", 68, "l")]
             X, acc = [], MG
             for _n, _w, _a in COLS:
                 X.append(acc); acc += _w
 
             def _cabecera():
-                p.rect(MG, p.y - 13, W, 15, fill_rgb=HDR)
+                # Igual que el cierre: titulos y una linea, sin barra de color.
                 p.fila_tabla([(X[i], COLS[i][1], COLS[i][0], COLS[i][2])
                               for i in range(len(COLS))], size=8, bold=True, fg_rgb=NEG)
-                p.y -= 3
+                p.y += 2
+                p.hline(rgb=(150, 168, 200), w=0.8)
+                p.y -= 8
 
             _cabecera()
             for idx, t in enumerate(sorted(tickets, key=lambda x: str(x.get("fecha", "")))):
@@ -25733,10 +25760,12 @@ class DueñoApp:
                 p.rect(MG, p.y - 4, W, 0.4, fill_rgb=(214, 222, 236))
                 est = (self._estado_ticket_display(t)[0]
                        if hasattr(self, "_estado_ticket_display") else "")
-                vals = [t.get("codigo", ""), str(t.get("fecha", ""))[11:19],
-                        t.get("hipodromo", ""), texto_carrera_ticket(t) or "—",
-                        t.get("tipo", ""),
-                        formato_monto(t.get("total_apuesta", t.get("monto", 0))), est]
+                vals = [t.get("codigo", ""), str(t.get("fecha", ""))[11:19]]
+                if _multi:
+                    vals.append(t.get("caja_id") or "—")
+                vals += [t.get("hipodromo", ""), texto_carrera_ticket(t) or "—",
+                         t.get("tipo", ""),
+                         formato_monto(t.get("total_apuesta", t.get("monto", 0))), est]
                 p.fila_tabla([(X[i], COLS[i][1], vals[i], COLS[i][2])
                               for i in range(len(COLS))], size=8)
 
