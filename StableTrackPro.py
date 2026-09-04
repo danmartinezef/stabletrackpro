@@ -91,6 +91,55 @@ def _ruta_datos(nombre: str) -> str:
     return os.path.join(_APP_DATA, nombre if nombre.startswith(".") else "." + nombre)
 
 
+def nombre_pdf(base, tickets, cuando=None):
+    """El nombre del PDF, que tiene que decir QUE trae dentro.
+
+    Danny (3 sep 2026): "Cuando se descarga un log, el nombre debe decir entre que
+    fecha y que fecha incluye, y si es de un solo dia, debe decir en el nombre la
+    hora en que se creo".
+
+    Tiene razon: en la carpeta de Descargas se acumulan decenas y "log_2026-09-03"
+    no distingue el de las 10 del de las 7. Y un corte de la semana no dice que
+    semana.
+
+        varios dias -> corte_2026-08-28_a_2026-09-03.pdf
+        un solo dia -> corte_2026-09-03_1912.pdf   (la hora en que se saco)
+
+    `cuando` fuerza la parte de la fecha (lo usa el cierre, que la calcula aparte).
+    """
+    if cuando:
+        cuerpo = str(cuando).replace(" a ", "_a_").replace("/", "-").replace(" ", "_")
+    else:
+        dias = sorted({str(t.get("fecha") or "")[:10] for t in (tickets or [])
+                       if t.get("fecha")})
+        if len(dias) > 1:
+            cuerpo = "%s_a_%s" % (dias[0], dias[-1])
+        elif dias:
+            # Un solo dia: la HORA distingue un corte de otro del mismo dia.
+            cuerpo = "%s_%s" % (dias[0], datetime.now().strftime("%H%M"))
+        else:
+            cuerpo = datetime.now().strftime("%Y-%m-%d_%H%M")
+    return "%s_%s.pdf" % (base, cuerpo)
+
+
+def nombre_pdf_cierre(cuando, caja_id, caja_num, hora):
+    """El nombre del PDF de un cierre. UNA sola receta, usada en los dos sitios.
+
+    La escribe quien archiva el cierre y la vuelve a armar quien lo saca otra vez
+    desde el historial. Si cada uno lo hiciera por su lado —que es lo que pasaba—
+    el mismo papel acaba con dos nombres y no hay forma de saber cual es el bueno.
+
+    Todo lo que necesita sale del propio cuadre guardado (fecha, caja y numero de
+    caja), asi que se reconstruye identico meses despues.
+
+        cierre_2026-09-03_CAJ001_id2783_1912.pdf
+    """
+    _limpio = lambda x: re.sub(r"[^\w-]+", "", str(x or "")) or "x"
+    return "cierre_%s_%s_id%s_%s.pdf" % (
+        str(cuando or "").replace(" a ", "_a_").replace("/", "-").replace(" ", "_"),
+        _limpio(caja_id), _limpio("%04d" % int(caja_num or 0)), _limpio(hora))
+
+
 def carpeta_cierres():
     """Donde se archivan los PDF de los cierres: DESCARGAS del usuario, por mes.
 
@@ -7926,6 +7975,79 @@ class _PDFWriter:
             px = x if ali != "r" else (x + w - 4 - self.ancho(t, size, bold))
             self.text(px, self.y, t, size, bold, fg_rgb)
         self.y -= size * 1.4
+
+    # ── Maquetacion: las piezas de las que se arman los documentos ───────────
+    #
+    # Danny (3 sep 2026): "No me gusta NADA el diseño ni de los logs ni de los
+    # cierres en pdf, estan super desordenados, con cuadros de colores sin sentido
+    # que son de dimensiones ilogicas, ademas cada linea o seccion debe estar
+    # debidamente separada de la anterior como en los historiales del programa".
+    #
+    # El problema de fondo era que cada documento se maquetaba a mano: bandas de
+    # color de 52 pt con el texto puesto en "p.y - 14" a ojo, cabeceras de seccion
+    # en cajas rellenas donde la letra no quedaba centrada, y separaciones
+    # distintas en cada sitio. Con piezas compartidas, todo el documento respira
+    # igual y no hay numeros magicos sueltos.
+    AIRE = 14        # el aire ANTES de cada seccion. Uno solo, en todo el archivo.
+    FILA = 15        # el alto de una fila de tabla o de un par clave/valor.
+
+    def titulo_doc(self, titulo, subtitulo="", derecha=""):
+        """La cabecera del documento. Sin banda de color: una linea gruesa basta.
+
+        La banda azul de 52 pt no aportaba nada y obligaba a colocar el texto por
+        tanteo dentro de ella. Un titulo grande y una regla debajo se leen igual de
+        bien y no se descuadran nunca.
+        """
+        AZL, GRS = (30, 58, 138), (110, 110, 110)
+        y0 = self.y
+        self.text(self.MARGIN, y0 - 14, "StableTrack Pro", size=17, bold=True, rgb=AZL)
+        if derecha:
+            w = self.ancho(derecha, 9)
+            self.text(self.PAGE_W - self.MARGIN - w, y0 - 12, derecha, size=9, rgb=GRS)
+        self.y = y0 - 32
+        self.text(self.MARGIN, self.y, titulo, size=12, bold=True, rgb=(20, 20, 20))
+        self.y -= 15
+        if subtitulo:
+            self.text(self.MARGIN, self.y, subtitulo, size=9, rgb=GRS)
+            self.y -= 13
+        self.y -= 4
+        self.hline(rgb=AZL, w=1.2)
+        self.y -= self.AIRE
+
+    def seccion(self, titulo):
+        """Titulo de seccion: mayusculas discretas y una regla fina debajo.
+
+        Antes era un rectangulo azul relleno con el texto encajado a mano. Se veia
+        pesado y cada uno tenia un alto distinto.
+        """
+        AZL = (30, 58, 138)
+        self.check(40)
+        self.text(self.MARGIN, self.y, titulo.upper(), size=9, bold=True, rgb=AZL)
+        self.y -= 5
+        self.hline(rgb=(200, 214, 238), w=0.7)
+        self.y -= 12
+
+    def kv(self, pares, por_fila=2, size=9):
+        """Pares clave/valor reparties en columnas iguales, con el valor a la
+        derecha de SU columna. Asi los numeros quedan alineados entre si."""
+        GRS, NEG = (110, 110, 110), (20, 20, 20)
+        if not pares:
+            return
+        ancho_util = self.PAGE_W - 2 * self.MARGIN
+        col_w = ancho_util / max(por_fila, 1)
+        for i in range(0, len(pares), por_fila):
+            self.check(self.FILA + 4)
+            for j, (k, v) in enumerate(pares[i:i + por_fila]):
+                x = self.MARGIN + j * col_w
+                self.text(x, self.y, str(k), size=size, rgb=GRS)
+                vt = self.recortar(str(v), col_w - 16, size, True)
+                self.text(x + col_w - 12 - self.ancho(vt, size, True), self.y,
+                          vt, size=size, bold=True, rgb=NEG)
+            self.y -= self.FILA
+
+    def cierra_seccion(self):
+        """El aire de despues de una seccion. Uno solo, siempre igual."""
+        self.y -= self.AIRE - 4
 
     def rect(self, x, y_bottom, w, h,
              fill_rgb=None, stroke_rgb=None, lw=0.5):
@@ -20490,20 +20612,11 @@ class DataManagerMixin:
                 else:
                     _cuando = datetime.now().strftime("%Y-%m-%d")
 
-                def _limpio(x):
-                    return re.sub(r"[^\w]+", "_", str(x or "")).strip("_")
-
-                # Local, cajero, caja y número de caja: con eso el archivo se
-                # identifica solo, sin tener que abrirlo.
-                _arch = "_".join(x for x in (
-                    "cierre",
-                    _cuando,
-                    _limpio(self._nombre_local_actual()),
-                    _limpio(self.usuario_actual.get("nombre")),
-                    _limpio(self.usuario_actual.get("login")),
-                    f"id{int(getattr(self, 'caja_num', 0) or 0):04d}",
-                    datetime.now().strftime("%H%M"),
-                ) if x) + ".pdf"
+                # La MISMA receta que usa el historial para volver a sacarlo.
+                _arch = nombre_pdf_cierre(
+                    _cuando, self.usuario_actual.get("login"),
+                    getattr(self, "caja_num", 0),
+                    datetime.now().strftime("%H%M"))
                 self._exportar_cierre_caja_pdf(ruta=os.path.join(carpeta, _arch),
                                                filtrados=tickets)
             except Exception:
@@ -20547,7 +20660,7 @@ class DataManagerMixin:
 
     # --- _ventana_papel ---
     def _ventana_papel(self, titulo, texto, tickets, dia, titulo_pdf=None,
-                       solo_hoy=None):
+                       solo_hoy=None, nombre_archivo=None):
         """La ventana que abren los tres botones: se ve lo que va a salir y se
         elige la salida.
 
@@ -20616,11 +20729,26 @@ class DataManagerMixin:
             if not tickets:
                 _mb.showinfo(titulo, "No hay tickets para el PDF.", parent=win)
                 return
-            _base = re.sub(r"[^\w]+", "_", titulo).strip("_").lower()
+            # EL MISMO NOMBRE QUE EL ORIGINAL cuando esto es un cierre que se
+            # vuelve a sacar.
+            #
+            # Danny (3 sep 2026): "el archivo que descarga cuando pongo para
+            # descargar de nuevo el pdf de un cierre, lo descarga con otro nombre
+            # totalmente diferente y eso es incorrecto, tendria que tener el mismo
+            # nombre del archivo original".
+            #
+            # Tenia razon: el nombre salia del TITULO DE LA VENTANA ("Cierre del
+            # 2026-09-03 19:12"), que no se parece en nada al del archivo que se
+            # archivo al cerrar la caja. Dos nombres para el mismo papel es la
+            # forma mas facil de acabar con dos versiones y no saber cual vale.
+            if nombre_archivo:
+                _sug = nombre_archivo
+            else:
+                _base = re.sub(r"[^\w]+", "_", titulo).strip("_").lower()
+                _sug = nombre_pdf(_base, tickets, cuando=dia)
             ruta = filedialog.asksaveasfilename(
                 parent=win, defaultextension=".pdf",
-                filetypes=[("PDF", "*.pdf")],
-                initialfile="%s_%s.pdf" % (_base, (dia or "").replace("/", "-")))
+                filetypes=[("PDF", "*.pdf")], initialfile=_sug)
             if not ruta:
                 return
             _res = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
@@ -20799,8 +20927,13 @@ class DataManagerMixin:
             _tk = [t for t in (self.tickets or [])
                    if (t.get("fecha") or "").startswith(_dia)
                    and (not _caja or t.get("caja_id") == _caja)]
+            # El MISMO nombre que tuvo al archivarse: se reconstruye del cuadre.
+            _hora = (_c.get("fecha") or "")[11:16].replace(":", "") or "0000"
+            _nom = nombre_pdf_cierre(_dia, _c.get("caja_id"),
+                                     _c.get("caja_num"), _hora)
             self._ventana_papel("Cierre del %s" % (_c.get("fecha") or _dia),
-                                texto, _tk, _dia, titulo_pdf="CIERRE DE CAJA")
+                                texto, _tk, _dia, titulo_pdf="CIERRE DE CAJA",
+                                nombre_archivo=_nom)
 
         pie = tk.Frame(win, bg=T["app"]); pie.pack(fill="x", padx=14, pady=(0, 12))
         RoundedButton(pie, text="👁  VER ESTE CIERRE", font=self.f_normal_bold,
@@ -20911,91 +21044,68 @@ class DataManagerMixin:
             utilidad = _r["en_caja"]
             u_rgb    = VRD if utilidad >= 0 else RJO
 
-            # ═══════════════════════════════════════════════════════════════════
-            # 1. ENCABEZADO
-            # ═══════════════════════════════════════════════════════════════════
-            band_h = 52
-            p.rect(MG, p.y - band_h, W, band_h, fill_rgb=AZL)
-            p.text(MG + 10, p.y - 14, "StableTrack Pro",
-                   size=16, bold=True, rgb=BLC)
-            p.text(MG + 10, p.y - 33, "CIERRE DE CAJA" + (f" — {local_nombre}" if local_nombre else ""),
-                   size=11, rgb=(180, 210, 255))
-            # número de día en esquina derecha
-            p.text(MG + W - 70, p.y - 14, dia, size=9, rgb=(180, 210, 255))
-            p.y -= band_h + 8
+            # ── Cabecera y datos del cierre ────────────────────────────────
+            #
+            # REHECHO EL 3 SEP 2026. Antes habia una banda azul de 52 px con el
+            # texto colocado a tanteo dentro ("p.y - 14", "p.y - 33"), y los datos
+            # en cuatro columnas fijas (LX/LV/RX/RV) que se pisaban en cuanto un
+            # nombre de sede era largo. Danny: "cuadros de colores sin sentido que
+            # son de dimensiones ilogicas".
+            p.titulo_doc(
+                "CIERRE DE CAJA" + (" — %s" % local_nombre if local_nombre else ""),
+                "Fecha del cierre: %s" % dia,
+                derecha="Generado " + datetime.now().strftime("%Y-%m-%d %H:%M"))
 
-            # Metadata: fecha/hora, sede, cajero
-            now_str = datetime.now().strftime("%H:%M:%S")
-            LX = MG;       LV = MG + 140
-            RX = MG + 265; RV = MG + 370
-            p.text(LX, p.y, "Fecha del cierre:", size=9, rgb=GRS)
-            p.text(LV, p.y, dia,                  size=9, bold=True)
-            p.text(RX, p.y, "Hora de generacion:", size=9, rgb=GRS)
-            p.text(RV, p.y, now_str,               size=9, bold=True)
-            p.y -= 13
-            p.text(LX, p.y, "Sede:",   size=9, rgb=GRS)
-            p.text(LV, p.y, local_nombre or ("_" * 30), size=9, bold=bool(local_nombre))
-            p.text(RX, p.y, "Cajero:", size=9, rgb=GRS)
-            p.text(RV, p.y, "_" * 30,  size=9)
-            p.y -= 10
-            p.gap(4)
-            p.hline(rgb=AZL, w=1.5)
+            p.seccion("Datos del cierre")
+            p.kv([("Sede", local_nombre or "—"),
+                  ("Caja", str(getattr(self, "caja_num", "") or "—")),
+                  ("Cajero", (self.usuario_actual or {}).get("nombre") or "—"),
+                  ("Usuario", (self.usuario_actual or {}).get("login") or "—")],
+                 por_fila=2)
+            p.cierra_seccion()
 
-            # ═══════════════════════════════════════════════════════════════════
-            # 2. RESUMEN DEL DÍA
-            # ═══════════════════════════════════════════════════════════════════
-            p.gap(4)
-            sec_h = 14
-            p.rect(MG, p.y - sec_h, W, sec_h, fill_rgb=AZL)
-            p.text(MG + 6, p.y - 11, "RESUMEN DEL DIA",
-                   size=10, bold=True, rgb=BLC)
-            p.y -= sec_h + 8
-
-            # Dos columnas de KV
-            kv_izq = [
-                ("Tickets emitidos", str(emitidos)),
-                ("Cobrados",         str(cobrados)),
-                ("Reembolsados",     str(reembols)),
-                ("Por reembolsar",   str(por_reem)),
-                ("Pendientes",       str(pendient)),
-                ("Perdedores",       str(perdedor)),
-                ("No reclamados",    str(vencidos)),
-                ("Anulados",         str(anulados)),
-            ]
-            kv_der = [
-                ("Total apostado",   formato_monto(apostado)),
-                ("Monto anulado",    formato_monto(monto_an)),
-                ("Total pagado",     formato_monto(pagado)),
-                ("Total reembolsado", formato_monto(devuelto)),
-                ("Por pagar aun",    formato_monto(_r["por_pagar"] + _r["por_devolver"])),
-                ("EN CAJA",          fmt_movimiento(utilidad)),
-            ]
-            y0 = p.y
-            KX1, KV1 = MG, MG + 110
-            KX2, KV2 = MG + 260, MG + 385
-            for etq, val in kv_izq:
-                p.text(KX1, p.y, f"{etq}:", size=9, rgb=GRS)
-                p.text(KV1, p.y, val, size=9, bold=True)
+            # ── El resumen del dia ─────────────────────────────────────────────
+            # Los mismos renglones que el papel termico y que la pantalla: si cada
+            # uno contara por su lado, tarde o temprano se contradicen.
+            p.seccion("Resumen del dia")
+            p.kv([("Tickets emitidos", str(emitidos)),
+                  ("Total apostado", formato_monto(apostado)),
+                  ("Cobrados", str(cobrados)),
+                  ("Pagado en premios", formato_monto(pagado)),
+                  ("Perdedores", str(perdedor)),
+                  ("Reembolsado", formato_monto(devuelto)),
+                  ("Reembolsados", str(reembols)),
+                  ("Monto anulado", formato_monto(monto_an)),
+                  ("Por reembolsar", str(por_reem)),
+                  ("Anulados", str(anulados)),
+                  ("Pendientes", str(pendient)),
+                  ("No reclamados", str(vencidos))],
+                 por_fila=2)
+            p.y -= 4
+            p.hline(rgb=(200, 214, 238), w=0.7)
+            p.y -= 14
+            # La cifra que se cuenta contra el efectivo, sola y en grande: es la
+            # unica de toda la hoja que el cajero busca con el dinero en la mano.
+            _et = "DEBE HABER EN CAJA"
+            p.text(MG, p.y, _et, size=11, bold=True, rgb=(20, 20, 20))
+            _v = fmt_movimiento(utilidad)
+            p.text(MG + W - p.ancho(_v, 14, True), p.y - 2, _v,
+                   size=14, bold=True, rgb=u_rgb)
+            p.y -= 20
+            if _r["por_pagar"]:
+                p.text(MG, p.y, "Puede salir aun (premios sin cobrar)",
+                       size=9, rgb=GRS)
+                _pv = formato_monto(_r["por_pagar"])
+                p.text(MG + W - p.ancho(_pv, 9, True), p.y, _pv,
+                       size=9, bold=True, rgb=GRS)
                 p.y -= 14
-            y_izq_fin = p.y
-            p.y = y0
-            for etq, val in kv_der:
-                col_rgb = u_rgb if etq == "Utilidad del dia" else (0, 0, 0)
-                p.text(KX2, p.y, f"{etq}:", size=9, rgb=GRS)
-                p.text(KV2, p.y, val, size=9, bold=True, rgb=col_rgb)
-                p.y -= 14
-            p.y = min(p.y, y_izq_fin)
-            p.gap(6)
-            p.hline(rgb=AZL, w=1)
+            p.cierra_seccion()
 
-            # ═══════════════════════════════════════════════════════════════════
-            # 3. DETALLE DE TICKETS
-            # ═══════════════════════════════════════════════════════════════════
-            p.gap(2)
-            p.rect(MG, p.y - sec_h, W, sec_h, fill_rgb=AZL)
-            p.text(MG + 6, p.y - 11, "DETALLE DE TICKETS",
-                   size=10, bold=True, rgb=BLC)
-            p.y -= sec_h + 6
+            # ── Detalle de tickets ─────────────────────────────────────────────
+            # La misma cabecera de seccion que las de arriba. Antes era otro
+            # rectangulo azul relleno con la letra encajada a mano, y de un alto
+            # distinto al de las demas.
+            p.seccion("Detalle de tickets (%d)" % emitidos)
 
             # ANCHOS QUE SUMAN EL ANCHO DE LA PAGINA, NI UNO MAS.
             #
@@ -25375,34 +25485,73 @@ class DueñoApp:
         RoundedButton(sel_win, text="GENERAR PDF", bg=COLOR_VERDE, fg="white", font=self.f_normal_bold, padx=20, pady=8, cursor="hand2", command=_confirmar).pack(pady=10)
 
     def _generar_pdf(self, tickets, dia, ruta, titulo="CIERRE DE CAJA", resumen=None):
-        # Usa el generador de PDF INTERNO (_PDFWriter) — sin dependencias externas.
-        # Antes usaba reportlab, que no está instalado, y por eso los cierres fallaban.
+        """El PDF de los cortes y de los cierres que se vuelven a sacar.
+
+        REHECHO EL 3 SEP 2026. Danny: "No me gusta NADA el diseño ni de los logs ni
+        de los cierres en pdf, estan super desordenados, con cuadros de colores sin
+        sentido que son de dimensiones ilogicas, ademas cada linea o seccion debe
+        estar debidamente separada de la anterior como en los historiales del
+        programa".
+
+        Tenia razon en las tres. Antes esto ponia el resumen con los valores a
+        170 pt fijos del margen —se solapaban con la etiqueta en cuanto la cifra
+        crecia—, la tabla en cuatro columnas a ojo, y ninguna separacion entre
+        bloques. Ahora usa las piezas compartidas (titulo_doc, seccion, kv,
+        fila_tabla), asi que todo el documento respira igual y las cifras van
+        alineadas a la derecha para poder compararlas.
+        """
         from tkinter import messagebox
-        AZL = (30, 58, 138); GRS = (110, 110, 110); NEG = (20, 20, 20)
+        GRS = (110, 110, 110); NEG = (20, 20, 20)
+        HDR = (232, 238, 250); F0 = (246, 248, 252)
         MG = _PDFWriter.MARGIN
+        W = _PDFWriter.PAGE_W - 2 * MG
         try:
             p = _PDFWriter()
-            p.row("StableTrack Pro", size=18, bold=True, rgb=AZL)
-            p.row(titulo, size=12, bold=True, rgb=NEG)
-            p.row(f"Fecha: {dia}", size=10, rgb=GRS)
-            p.gap(4); p.hline(); p.gap(6)
+            p.titulo_doc(titulo, "Periodo: %s" % (dia or "—"),
+                         derecha="Generado " + datetime.now().strftime("%Y-%m-%d %H:%M"))
+
             if resumen:
-                for k, v in resumen.items():
-                    p.cols([(MG, f"{k}:"), (MG + 170, str(v))], size=11, bold=True, fg_rgb=NEG)
-                p.gap(4); p.hline(); p.gap(6)
-            p.row("Detalle de tickets", size=11, bold=True, rgb=AZL)
-            p.cols([(MG, "Código"), (MG + 150, "Tipo"), (MG + 300, "Monto"), (MG + 400, "Estado")],
-                   size=9, bold=True, fg_rgb=GRS)
-            p.gap(2)
-            for t in tickets:
-                p.check(24)
-                estado = ("ANULADO" if t.get("anulado") else
-                          "COBRADO" if t.get("cobrado") else
-                          str(t.get("resultado", "pendiente")))
-                p.cols([(MG, str(t.get("codigo", ""))[:20]),
-                        (MG + 150, str(t.get("tipo", ""))[:18]),
-                        (MG + 300, formato_monto(t.get("monto", 0))),
-                        (MG + 400, estado)], size=9, fg_rgb=NEG)
+                p.seccion("Resumen")
+                p.kv(list(resumen.items()), por_fila=2)
+                p.cierra_seccion()
+
+            p.seccion("Detalle de tickets (%d)" % len(tickets))
+            # Los mismos anchos que el cierre, y por el mismo motivo: que la ultima
+            # columna quepa en la hoja. Suman el ancho util exacto.
+            COLS = [("CODIGO", 85, "l"), ("HORA", 52, "l"), ("HIPODROMO", 118, "l"),
+                    ("TIPO", 78, "l"), ("MONTO", 78, "r"), ("ESTADO", 84, "l")]
+            X, acc = [], MG
+            for _n, _w, _a in COLS:
+                X.append(acc); acc += _w
+
+            def _cabecera():
+                p.rect(MG, p.y - 13, W, 15, fill_rgb=HDR)
+                p.fila_tabla([(X[i], COLS[i][1], COLS[i][0], COLS[i][2])
+                              for i in range(len(COLS))], size=8, bold=True, fg_rgb=NEG)
+                p.y -= 3
+
+            _cabecera()
+            for idx, t in enumerate(sorted(tickets, key=lambda x: str(x.get("fecha", "")))):
+                # Si la fila no cabe, pagina nueva Y la cabecera otra vez: una tabla
+                # que sigue en la hoja siguiente sin titulos no se puede leer.
+                if p.y < p.MARGIN + 40:
+                    p.new_page()
+                    _cabecera()
+                if idx % 2 == 0:
+                    p.rect(MG, p.y - 3, W, p.FILA - 4, fill_rgb=F0)
+                est = (self._estado_ticket_display(t)[0]
+                       if hasattr(self, "_estado_ticket_display") else "")
+                vals = [t.get("codigo", ""), str(t.get("fecha", ""))[11:19],
+                        t.get("hipodromo", ""), t.get("tipo", ""),
+                        formato_monto(t.get("total_apuesta", t.get("monto", 0))), est]
+                p.fila_tabla([(X[i], COLS[i][1], vals[i], COLS[i][2])
+                              for i in range(len(COLS))], size=8)
+
+            p.cierra_seccion()
+            p.hline(rgb=(200, 214, 238), w=0.7)
+            p.y -= 12
+            p.text(MG, p.y, "%d ticket(s) en el periodo" % len(tickets), size=8, rgb=GRS)
+
             p.save(ruta)
             messagebox.showinfo("PDF generado", f"PDF guardado en:\n{ruta}", parent=self.root)
         except Exception as e:
