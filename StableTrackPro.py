@@ -10506,6 +10506,97 @@ def _matar_servidor_movil():
         pass
 
 
+_ENTORNO_REPARADO = {"zonas": 0}      # epoch del ultimo intento, para no insistir
+
+
+def reparar_entorno(avisar=True) -> list:
+    """Comprueba lo que el programa NECESITA de la maquina y lo ARREGLA si puede.
+
+    Danny (4 sep 2026): "no podemos permitir que pase de nuevo que se desconecte
+    algo y no busque el mismo sistema arreglarlo, lo de telegram en salud del
+    sistema hacia mi debe ser solo para avisarme pero debe poder solucionar solo en
+    lo posible".
+
+    Tiene toda la razon, y esto existe por un caso concreto y caro: faltaba el
+    paquete `tzdata`, asi que zoneinfo no encontraba America/New_York, el
+    orquestador reventaba al calcular la hora UTC y LA BASE ESTUVO DOCE DIAS SIN
+    GUARDAR UNA SOLA CARRERA. Con 500 excepciones diarias en un log que nadie abre
+    y cero avisos en pantalla.
+
+    Un fallo asi no se puede quedar esperando a que alguien lo note. Aca se detecta
+    y se instala solo; el aviso a Telegram es para ENTERARSE, no para tener que ir
+    a arreglarlo a mano.
+
+    Devuelve la lista de problemas que NO se pudieron arreglar.
+    """
+    import time as _t
+    pendientes = []
+
+    # ── Zonas horarias ───────────────────────────────────────────────────────
+    def _faltan_zonas():
+        import zoneinfo
+        malas = []
+        for z in ("America/New_York", "America/Bogota"):
+            try:
+                zoneinfo.ZoneInfo(z)
+            except Exception:
+                malas.append(z)
+        return malas
+
+    malas_antes = _faltan_zonas()
+    if malas_antes:
+        # No insistir mas de una vez por hora: si no se pudo instalar (sin
+        # internet, por ejemplo), reintentarlo cada minuto solo hace ruido.
+        if _t.time() - _ENTORNO_REPARADO["zonas"] > 3600:
+            _ENTORNO_REPARADO["zonas"] = _t.time()
+            print("[ENTORNO] faltan zonas horarias (%s): instalando tzdata..."
+                  % ", ".join(malas_antes), flush=True)
+            try:
+                import subprocess
+                _r = subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "tzdata"],
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    capture_output=True, timeout=180)
+                # SOLO SE RECARGA SI EL PIP DIJO QUE SI. Recargar pase lo que pase
+                # puede hacer que la comprobacion de despues parezca buena por el
+                # propio reload, y entonces se anuncia un arreglo que no ocurrio.
+                if getattr(_r, "returncode", 1) == 0:
+                    import importlib, zoneinfo as _zi
+                    importlib.reload(_zi)
+                    _zi.reset_tzpath()
+                else:
+                    print("[ENTORNO] pip devolvio %s: tzdata NO se instalo"
+                          % getattr(_r, "returncode", "?"), flush=True)
+            except Exception as e:
+                print("[ENTORNO] no se pudo instalar tzdata: %r" % (e,), flush=True)
+
+        # SE VUELVE A MIRAR, y el aviso sale de ESA comprobacion — no de haberlo
+        # intentado. La primera version decia "se arreglo solo" con solo haber
+        # lanzado el pip, aunque el pip fallara: habria cantado victoria mientras
+        # la base seguia sin guardar carreras. Lo caza el propio test de esto.
+        if not _faltan_zonas():
+            if avisar:
+                try:
+                    _equipo_tg_push(
+                        "🔧 Faltaban las zonas horarias (tzdata) y se reinstalaron "
+                        "SOLAS. El catálogo de carreras vuelve a guardarse.")
+                except Exception:
+                    pass
+        else:
+            pendientes.append(
+                "Faltan las zonas horarias (%s) y NO se pudieron instalar solas. "
+                "SIN ESTO NO SE GUARDA NI UNA CARRERA. Se arregla con: "
+                "pip install tzdata" % ", ".join(malas_antes))
+
+    if pendientes and avisar:
+        try:
+            _equipo_tg_push("🚨 PROBLEMA DE ENTORNO que no se pudo arreglar solo:\n\n"
+                          + "\n".join("· " + p for p in pendientes))
+        except Exception:
+            pass
+    return pendientes
+
+
 def _iniciar_daemon_resultados(forzar_reinicio: bool = False):
     """Arranca run_daemon.bat. Si forzar_reinicio=True, mata el proceso previo primero."""
     import subprocess
@@ -17673,6 +17764,13 @@ class CarreraManagerMixin:
         # principal, y duplicarlos es justo lo que el candado evita.
         if MODO_SEGUNDA_VENTANA:
             return
+        # ANTES QUE NADA, EL ENTORNO. De poco sirve relanzar el orquestador si la
+        # maquina no tiene con que calcular una hora: arrancaria y volveria a
+        # reventar, como estuvo haciendo doce dias.
+        try:
+            reparar_entorno()
+        except Exception:
+            pass
         try:
             _iniciar_daemon_twinspires()
         except Exception:
@@ -22231,8 +22329,37 @@ class DueñoApp:
             # «Acciones del local» se quitó: esas mismas opciones (Cierres/Cajeros/
             # Hipódromos/Historial/Cerrar carrera) ya salen en el sidebar al abrir el local.
         else:
-            # Resumen GENERAL: solo el gráfico y la deuda general (los cajeros van dentro
-            # de cada local; con varios locales saldrían todos mezclados).
+            # Resumen GENERAL: el gráfico, la deuda general y —lo nuevo— la entrada
+            # para ver TODO el negocio junto.
+            #
+            # Danny (4 sep 2026): "necesito que a Dueño en version escritorio le
+            # agregues una seccion en el resumen general que le permita ver los
+            # tickets de todos los locales y cajeros al mismo tiempo, y que ahi el
+            # pueda sacar un cierre en pdf que incluya todo lo que el decida con
+            # los filtros".
+            #
+            # Los cajeros siguen sin listarse aqui a proposito —con varios locales
+            # saldrian mezclados— pero los TICKETS si se pueden cruzar, y es justo
+            # lo que hacia falta para cuadrar el negocio entero.
+            # Sin borde: son 2 px arriba y 2 abajo, y era justo lo que faltaba para
+            # caber en 768. El bloque se distingue igual por su sitio y su boton.
+            _tg = tk.Frame(self._cont, bg=T["panel"])
+            _tg.pack(fill="x", padx=6, pady=(0, 2))
+            # COMPACTA A PROPOSITO: la primera version pedia 116 px de alto de mas
+            # y el panel del Dueño ya no cabia en una pantalla de 768. Lo caza
+            # verificar_pantalla.py, que por eso existe.
+            # UNA SOLA LINEA. Con titulo y descripcion apilados pedia 39 px de mas
+            # y el panel no cabia en 768. La explicacion vive dentro de la propia
+            # ventana, que es donde hace falta.
+            _fil = tk.Frame(_tg, bg=T["panel"]); _fil.pack(fill="x", padx=10, pady=3)
+            tk.Label(_fil, text="Todos los tickets del negocio  ·  todos los locales y cajas",
+                     bg=T["panel"], fg=T["texto"], font=self.f_normal_bold,
+                     anchor="w").pack(side="left", fill="x", expand=True)
+            RoundedButton(_fil, text="📋  VER TODOS", bg=COLOR_AZUL, fg="white",
+                          app_bg=T["panel"], font=self.f_normal_bold,
+                          padx=10, pady=3, cursor="hand2",
+                          command=self._ver_historial).pack(side="right", padx=(8, 0))
+
             self._panel_deuda(self._cont)
 
     def _vista_cajeros(self):
@@ -26497,13 +26624,40 @@ class DueñoApp:
         opciones_caja = ["Todos"] + [f"{login} — {(d.get('nombre',login) if isinstance(d,dict) else str(d))}" for login, d in cajeros.items()]
         var_caja = StringVar(value="Todos")
         cb_caja = ttk.Combobox(row2, textvariable=var_caja, values=opciones_caja,
-                               state="readonly", width=28, font=self.f_normal)
+                               state="readonly", width=20, font=self.f_normal)
         cb_caja.pack(side="left", padx=4)
+
+        # FILTRO DE LOCAL — el que faltaba para poder verlo TODO junto.
+        #
+        # Danny (4 sep 2026): "necesito que a Dueño... le agregues una seccion en el
+        # resumen general que le permita ver los tickets de todos los locales y
+        # cajeros al mismo tiempo... podria ver solo todos los tickets de todos los
+        # cajeros de todos los locales en un hipodromo especifico y asi".
+        #
+        # Antes el historial se limitaba al local abierto y no habia forma de
+        # cruzarlos. Ahora el local es UN FILTRO MAS: arranca en el local en el que
+        # estas —que es lo que esperas al abrirlo desde dentro de un local— y en
+        # "Todos los locales" se ve el negocio entero.
+        tk.Label(row2, text="Local:", bg=self.T["panel"], fg=self.T["texto"],
+                 font=self.f_normal).pack(side="left", padx=(10, 4))
+        # Etiquetas cortas: con el nombre completo la fila de filtros se salia 98 px
+        # de una pantalla de 1600. El id va delante para poder leerlo de vuelta.
+        _op_local = ["Todos los locales"] + [
+            "%s — %s" % (l["id"], (l.get("nombre", "") or "")[:14])
+            for l in listar_locales(self.cliente_id)]
+        _actual = next((o for o in _op_local
+                        if self.local_seleccionado
+                        and o.startswith("%s — " % self.local_seleccionado)),
+                       "Todos los locales")
+        var_local = StringVar(value=_actual)
+        ttk.Combobox(row2, textvariable=var_local, values=_op_local,
+                     state="readonly", width=17, font=self.f_normal
+                     ).pack(side="left", padx=4)
 
         tk.Label(row2, text="Buscar:", bg=self.T["panel"], fg=self.T["texto"],
                  font=self.f_normal).pack(side="left", padx=(10, 4))
         busqueda_var = StringVar()
-        tk.Entry(row2, textvariable=busqueda_var, font=self.f_normal, width=18, relief="flat"
+        tk.Entry(row2, textvariable=busqueda_var, font=self.f_normal, width=14, relief="flat"
                  ).pack(side="left", padx=4, ipady=2)
 
         # Resumen (barra con acento azul)
@@ -26612,12 +26766,11 @@ class DueñoApp:
         tree.tag_configure("par",   background="#FFF2E0")
         tree.tag_configure("impar", background="#FCD9A8")
 
-        local = self.local_seleccionado
+        # LA BASE SON TODOS LOS TICKETS DEL CLIENTE. El local ya no recorta aqui:
+        # lo hace el filtro de arriba, que arranca en el local abierto. Asi el mismo
+        # historial sirve para mirar un local o el negocio entero, y el PDF sale con
+        # lo que se este viendo.
         tickets_base = [t for t in self.tickets if t.get("cliente_id", 1) == self.cliente_id]
-        if local:
-            # Incluye tickets sin local_id asignado (None): pertenecen al local del
-            # cliente. Si no, el historial sale vacío y no se puede abrir un ticket.
-            tickets_base = [t for t in tickets_base if t.get("local_id") in (local, None)]
 
         def _aplicar_filtros():
             tree.delete(*tree.get_children())
@@ -26626,11 +26779,24 @@ class DueñoApp:
             tipo_f = tipo_var.get()
             hip_f = var_hip.get()
             caja_f = var_caja.get()
+            _loc_sel = var_local.get()
+            _loc_id = None
+            if _loc_sel and not _loc_sel.startswith("Todos"):
+                try:
+                    _loc_id = int(_loc_sel.split(" — ")[0])
+                except (ValueError, IndexError):
+                    _loc_id = None
             busqueda = busqueda_var.get().strip().lower()
             login_sel = caja_f.split(" — ")[0] if " — " in caja_f else None
             ahora = datetime.now()
             filtrados = []
             for t in tickets_base:
+                # El local, primero: es el corte mas grande.
+                # Los tickets sin local (None) pertenecen al local del cliente, asi
+                # que entran cuando se pide ese local — si no, no habria forma de
+                # abrirlos desde ningun sitio.
+                if _loc_id is not None and t.get("local_id") not in (_loc_id, None):
+                    continue
                 dt = self._parse_fecha(t.get("fecha", ""))
                 if dt == datetime.min:
                     continue
@@ -26759,19 +26925,49 @@ class DueñoApp:
                 messagebox.showinfo("Sin datos", "No hay tickets para el filtro seleccionado.", parent=win)
                 return
             fecha_str = datetime.now().strftime("%Y-%m-%d")
-            nombre = f"historial_{fecha_str}.pdf"
+            # El nombre dice el periodo, igual que los cortes del Cajero.
+            nombre = nombre_pdf("historial", filtrados)
             ruta = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")], initialfile=nombre, title="Guardar Historial (PDF)", parent=win)
             if ruta:
-                apostado = sum(t["monto"] for t in filtrados)
-                pagado = sum(t["premio"] for t in filtrados if t.get("cobrado"))
-                utilidad = apostado - pagado
+                # LA MISMA CUENTA QUE EL RESTO DEL PROGRAMA. Antes este PDF sumaba
+                # por su cuenta ("utilidad = apostado - pagado") y no descontaba
+                # reembolsos ni anulados, asi que podia no coincidir con el
+                # historial que se estaba mirando.
+                _r = resumen_historial(filas_resumen(filtrados, self._estado_ticket_display))
+                # Y QUE DIGA QUE FILTROS LLEVA. Un PDF de "todos los locales" y uno
+                # de un hipodromo suelto se parecen demasiado: sin decirlo, dentro
+                # de un mes nadie sabe cual es cual.
+                _puestos = []
+                if var_local.get() and not var_local.get().startswith("Todos"):
+                    _puestos.append("Local: %s" % var_local.get().split(" — ")[-1])
+                else:
+                    _puestos.append("Todos los locales")
+                if var_caja.get() and var_caja.get() != "Todos":
+                    _puestos.append("Cajero: %s" % var_caja.get())
+                else:
+                    _puestos.append("Todas las cajas")
+                for _et, _vv in (("Hipódromo", var_hip.get()), ("Tipo", tipo_var.get()),
+                                 ("Estado", estado_var.get())):
+                    if _vv and _vv != "Todos":
+                        _puestos.append("%s: %s" % (_et, _vv))
+                if busqueda_var.get().strip():
+                    _puestos.append("Busca: %s" % busqueda_var.get().strip())
+                _dias = sorted({(t.get("fecha") or "")[:10] for t in filtrados if t.get("fecha")})
+                _per = ("%s a %s" % (_dias[0], _dias[-1]) if len(_dias) > 1
+                        else (_dias[0] if _dias else fecha_str))
                 resumen = {
-                    "Tickets": str(len(filtrados)),
-                    "Apostado": formato_monto(apostado),
-                    "Pagado": formato_monto(pagado),
-                    "Utilidad": formato_monto(utilidad),
+                    "Filtros": " · ".join(_puestos[:2]),
+                    "Periodo": _per,
+                    "Tickets": str(_r["n"]),
+                    "Apostado": formato_monto(_r["apostado"]),
+                    "Pagado": formato_monto(_r["pagado"]),
+                    "Reembolsado": formato_monto(_r["devuelto"]),
+                    "Resultado del periodo": fmt_movimiento(_r["en_caja"]),
                 }
-                self._generar_pdf(filtrados, fecha_str, ruta, titulo="HISTORIAL DE TICKETS", resumen=resumen)
+                if len(_puestos) > 2:
+                    resumen["Además"] = " · ".join(_puestos[2:])
+                self._generar_pdf(filtrados, _per, ruta,
+                                  titulo="HISTORIAL DE TICKETS", resumen=resumen)
 
         def _abrir_detalle_ticket(event):
             item = tree.selection()
@@ -26791,7 +26987,8 @@ class DueñoApp:
         self._hist_refrescar = _aplicar_filtros
 
         # Filtros EN VIVO: cualquier cambio repinta al instante (sin botón "Aplicar").
-        for _v in (periodo_var, estado_var, tipo_var, var_hip, var_caja, busqueda_var):
+        for _v in (periodo_var, estado_var, tipo_var, var_hip, var_caja,
+                   var_local, busqueda_var):
             _v.trace_add("write", al_dejar_de_escribir(
                 self.root, "filtros_tk", _aplicar_filtros))
 
