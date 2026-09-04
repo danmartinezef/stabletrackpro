@@ -18595,8 +18595,29 @@ class TicketManagerMixin:
         if tipo in TIPOS_PICK:
             n_slots = PICK_CARRERAS[tipo]
             primera_carrera = self._pick_selecciones.get(0, {}).get("carrera") or {}
-            _carrera_nombre = (f"#{primera_carrera.get('numero','')} "
-                               f"{primera_carrera.get('nombre','')}") if primera_carrera else "—"
+            # EL TRAMO ENTERO, NO SOLO LA PRIMERA.
+            #
+            # Danny (3 sep 2026): "cuando se hace un daily double a pick 6 solo dice
+            # el numero de la primera carrera escogida y no la de todas o al menos
+            # decir cual es la primera que incluye y la ultima que incluye".
+            #
+            # Se armaba con `primera_carrera` y ya: un Pick 6 de la 3 a la 8 salia
+            # como "#3" en el ticket y en el historial, igual que una apuesta simple
+            # a la carrera 3. En el papel del apostador eso es grave — no hay forma
+            # de saber que carreras cubre lo que compro.
+            #
+            # Las patas son SEGUIDAS (lo obliga _crear_vista_pick), asi que con la
+            # primera y la ultima queda dicho todo: "#3 a #8".
+            _nums_legs = [ (self._pick_selecciones.get(_s, {}).get("carrera") or {}).get("numero")
+                           for _s in range(n_slots) ]
+            _nums_legs = [x for x in _nums_legs if x not in (None, "")]
+            if _nums_legs:
+                _carrera_nombre = ("#%s a #%s · %s"
+                                   % (_nums_legs[0], _nums_legs[-1], tipo)
+                                   if len(_nums_legs) > 1
+                                   else "#%s · %s" % (_nums_legs[0], tipo))
+            else:
+                _carrera_nombre = "—"
             legs = []
             for slot in range(n_slots):
                 sel  = self._pick_selecciones.get(slot, {})
@@ -20854,6 +20875,18 @@ class DataManagerMixin:
                 filetypes=[("PDF", "*.pdf")], initialfile=_sug)
             if not ruta:
                 return
+            # SE USA _exportar_cierre_caja_pdf, NO _generar_pdf.
+            #
+            # Danny (3 sep 2026): "pongo para descargar el pdf, lo guardo y no
+            # aparece por ningun lado".
+            #
+            # Y era literal: _generar_pdf NO EXISTE en CajeroApp —vive en la clase
+            # del Dueño/Superadmin—, asi que el boton lanzaba un AttributeError que
+            # Tk se traga dentro del callback. Ni PDF, ni error, ni nada.
+            #
+            # El del cierre si lo tiene el Cajero, ya lista los tickets uno a uno y
+            # es el que se rehizo con la maqueta nueva. Con un titulo, sirve para
+            # los dos documentos.
             _res = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
             # La misma regla que el papel: "debe haber en caja" solo si es de HOY.
             # En un PDF de la semana ese numero es el RESULTADO del periodo, no
@@ -20870,9 +20903,9 @@ class DataManagerMixin:
             }
             _resumen["Debe haber en caja" if _sh else "Resultado del periodo"] = \
                 formato_monto(_res["en_caja"])
-            self._generar_pdf(tickets, dia, ruta,
-                              titulo=(titulo_pdf or titulo).upper(),
-                              resumen=_resumen)
+            self._exportar_cierre_caja_pdf(
+                ruta=ruta, filtrados=tickets, abrir=True,
+                titulo=(titulo_pdf or titulo).upper())
 
         def _imprimir():
             try:
@@ -21083,7 +21116,8 @@ class DataManagerMixin:
         except Exception as e:
             self._mostrar_aviso(f"No se pudo imprimir: {e}")
 
-    def _exportar_cierre_caja_pdf(self, ruta=None, filtrados=None, abrir=None):
+    def _exportar_cierre_caja_pdf(self, ruta=None, filtrados=None, abrir=None,
+                                  titulo="CIERRE DE CAJA"):
         """Genera PDF profesional de cierre de caja con lista detallada de tickets.
 
         Con `ruta`, lo guarda ahi SIN preguntar: eso lo usa el cierre de caja, que
@@ -21165,7 +21199,7 @@ class DataManagerMixin:
             # nombre de sede era largo. Danny: "cuadros de colores sin sentido que
             # son de dimensiones ilogicas".
             p.titulo_doc(
-                "CIERRE DE CAJA" + (" — %s" % local_nombre if local_nombre else ""),
+                titulo + (" — %s" % local_nombre if local_nombre else ""),
                 "Fecha del cierre: %s" % dia,
                 derecha="Generado " + datetime.now().strftime("%Y-%m-%d %H:%M"))
 
