@@ -5374,7 +5374,7 @@ def desglose_por_cajero(tickets, estado_fn):
 
 
 def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLIDADO",
-                      periodo="", copia=False):
+                      periodo="", copia=False, solo_hoy=True):
     """El consolidado PARA IMPRIMIR, agrupado POR LOCAL.
 
     Cada local va con su nombre encima y debajo sus cajas, una por una, con su
@@ -5437,7 +5437,18 @@ def texto_consolidado(tickets, estado_fn, cliente_id, ancho=32, titulo="CONSOLID
             L.append(fila("  Pagado en premios", "-" + formato_monto(f["pagado"])))
             if f["devuelto"]:
                 L.append(fila("  Reembolsado", "-" + formato_monto(f["devuelto"])))
-            L.append(f"[B]{fila('  DEBE HABER EN CAJA', formato_monto(f['en_caja']))}")
+            # "DEBE HABER EN CAJA" SOLO SI EL PERIODO ES DE HOY.
+            #
+            # Danny (3 sep 2026): "si el periodo que estoy queriendo ver es de
+            # varios dias o de ayer, no debe decir debe haber en caja porque como
+            # sabes si no se gasto eso ya o alguna parte?".
+            #
+            # Tiene razon y es una frase peligrosa: en un corte de ayer o de la
+            # semana ese numero NO es plata que este en el cajon —ya se entrego, se
+            # gasto o se cuadro—, es el resultado del periodo. Decirle "debe haber"
+            # a alguien que esta contando billetes lo manda a buscar un descuadre
+            # que no existe.
+            L.append(f"[B]{fila('  DEBE HABER EN CAJA' if solo_hoy else '  RESULTADO DEL PERIODO', formato_monto(f['en_caja']))}")
             if f["por_pagar"]:
                 L.append(fila("  Puede salir aun", formato_monto(f["por_pagar"])))
             L.append("")
@@ -20138,10 +20149,18 @@ class DataManagerMixin:
         esperado = r["en_caja"]
         texto = self._texto_cierre_caja(tickets)
 
-        dlg = tk.Toplevel(self.root)
+        # Colgado del historial por lo mismo: si va sobre la principal, tapa el
+        # historial y parece que se cerro.
+        _padre = getattr(self, "_ventana_historial", None)
+        try:
+            if _padre is None or not _padre.winfo_exists():
+                _padre = self.root
+        except Exception:
+            _padre = self.root
+        dlg = tk.Toplevel(_padre)
         dlg.title("Cierre de caja")
         dlg.configure(bg=T["app"])
-        dlg.transient(self.root)
+        dlg.transient(_padre)
         dlg.grab_set()
 
         tk.Label(dlg, text="CIERRE DE CAJA", bg=COLOR_AZUL, fg="white",
@@ -20316,6 +20335,31 @@ class DataManagerMixin:
             except Exception as e:
                 self._mostrar_aviso(f"Cierre guardado, pero no se pudo imprimir: {e}")
 
+            # Y AHORA SI, EL PDF — DESPUES de imprimir, no antes.
+            #
+            # Danny (3 sep 2026): "El cierre de caja no deja descargarlo en pdf
+            # tambien, aunque pensandolo mejor deberia ser que despues de
+            # imprimirlo salga el boton ahi diciendo que si quieres guardarlo en
+            # pdf tambien".
+            #
+            # Se abre la misma ventana de siempre con el papel ya definitivo: ahi
+            # esta "DESCARGAR EN PDF", y ese PDF lleva los tickets uno a uno.
+            # El cierre ya quedo guardado e impreso pase lo que pase con esto.
+            try:
+                _f = sorted({(t.get("fecha") or "")[:10] for t in tickets
+                             if t.get("fecha")})
+                _d = (_f[0] if len(_f) == 1
+                      else ("%s a %s" % (_f[0], _f[-1]) if _f
+                            else datetime.now().strftime("%Y-%m-%d")))
+                _v = self._ventana_papel("Cierre de caja", final, tickets, _d,
+                                         titulo_pdf="CIERRE DE CAJA")
+                tk.Label(_v, text="El cierre ya se imprimió y quedó archivado. "
+                                  "Si además lo quieres en PDF, descárgalo aquí.",
+                         bg=self.T["app"], fg=COLOR_VERDE,
+                         font=self.f_pequena).pack(padx=14, pady=(0, 8))
+            except Exception:
+                pass
+
 
         f_btn = tk.Frame(pie, bg=T["app"]); f_btn.pack(fill="x", pady=(12, 0))
         RoundedButton(f_btn, text="CERRAR CAJA E IMPRIMIR", font=self.f_normal_bold,
@@ -20333,7 +20377,8 @@ class DataManagerMixin:
         e_cont.focus_set()
 
     # --- _ventana_papel ---
-    def _ventana_papel(self, titulo, texto, tickets, dia, titulo_pdf=None):
+    def _ventana_papel(self, titulo, texto, tickets, dia, titulo_pdf=None,
+                       solo_hoy=None):
         """La ventana que abren los tres botones: se ve lo que va a salir y se
         elige la salida.
 
@@ -20353,10 +20398,25 @@ class DataManagerMixin:
         """
         from tkinter import ttk, filedialog, messagebox as _mb
         T = self.T
-        win = tk.Toplevel(self.root)
+        # HIJA DEL HISTORIAL, NO DE LA VENTANA PRINCIPAL.
+        #
+        # Danny (3 sep 2026): "Cuando puyas alguno de los botones, el historial se
+        # cierra y eso no debe pasar, es una ventana extra no un substituto".
+        #
+        # No se cerraba: se iba AL FONDO. Declarada `transient(self.root)`, esta
+        # ventana flota sobre la principal, y el historial —que esta maximizado—
+        # quedaba tapado detras. Colgandola del historial se queda encima de EL y
+        # el historial sigue ahi, que es lo que se espera de una ventana extra.
+        _padre = getattr(self, "_ventana_historial", None)
+        try:
+            if _padre is None or not _padre.winfo_exists():
+                _padre = self.root
+        except Exception:
+            _padre = self.root
+        win = tk.Toplevel(_padre)
         win.title(titulo)
         win.configure(bg=T["app"])
-        win.transient(self.root)
+        win.transient(_padre)
         tk.Label(win, text=titulo.upper(), bg=COLOR_AZUL, fg="white",
                  font=self.f_titulo, pady=8).pack(fill="x")
 
@@ -20395,15 +20455,24 @@ class DataManagerMixin:
             if not ruta:
                 return
             _res = resumen_historial(filas_resumen(tickets, self._estado_ticket_display))
+            # La misma regla que el papel: "debe haber en caja" solo si es de HOY.
+            # En un PDF de la semana ese numero es el RESULTADO del periodo, no
+            # plata que este en el cajon.
+            _sh = solo_hoy
+            if _sh is None:
+                _d = {(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")}
+                _sh = (_d == {datetime.now().strftime("%Y-%m-%d")})
+            _resumen = {
+                "Tickets": str(_res["n"]),
+                "Apostado": formato_monto(_res["apostado"]),
+                "Pagado": formato_monto(_res["pagado"]),
+                "Reembolsado": formato_monto(_res["devuelto"]),
+            }
+            _resumen["Debe haber en caja" if _sh else "Resultado del periodo"] = \
+                formato_monto(_res["en_caja"])
             self._generar_pdf(tickets, dia, ruta,
                               titulo=(titulo_pdf or titulo).upper(),
-                              resumen={
-                                  "Tickets": str(_res["n"]),
-                                  "Apostado": formato_monto(_res["apostado"]),
-                                  "Pagado": formato_monto(_res["pagado"]),
-                                  "Reembolsado": formato_monto(_res["devuelto"]),
-                                  "Debe haber en caja": formato_monto(_res["en_caja"]),
-                              })
+                              resumen=_resumen)
 
         def _imprimir():
             try:
@@ -20449,9 +20518,16 @@ class DataManagerMixin:
             _per = (self._hist_periodo.get() or "").upper() if hasattr(self, "_hist_periodo") else ""
         except Exception:
             _per = ""
+        # ¿Todo lo filtrado es de HOY? Se mira la FECHA DE LOS TICKETS, no la
+        # etiqueta del filtro: es el dato que de verdad decide si esa plata puede
+        # seguir en el cajon o si ya paso por otras manos.
+        _hoy = datetime.now().strftime("%Y-%m-%d")
+        _dias = {(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")}
+        _solo_hoy = (_dias == {_hoy})
         texto = texto_consolidado(tickets, self._estado_ticket_display,
                                   self.cliente_id, titulo="CORTE POR PERIODO",
-                                  periodo=_per or "LO FILTRADO")
+                                  periodo=_per or "LO FILTRADO",
+                                  solo_hoy=_solo_hoy)
         texto = ("[C]* * *  P A R C I A L  * * *\n"
                  "[C]No es el cierre de caja\n") + texto
         _fechas = sorted({(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")})
