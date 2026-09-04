@@ -91,6 +91,50 @@ def _ruta_datos(nombre: str) -> str:
     return os.path.join(_APP_DATA, nombre if nombre.startswith(".") else "." + nombre)
 
 
+def carpeta_cierres():
+    """Donde se archivan los PDF de los cierres: DESCARGAS del usuario, por mes.
+
+    Danny (3 sep 2026): "se guarda automaticamente en Cierre ahorita pero como
+    funcionaria en la computadora del cliente? porque creo que lo ideal es que
+    simplemente vaya a descargas".
+
+    Tenia razon y era un problema de verdad. Antes iba a <carpeta del programa>/
+    Cierres, y en el equipo del cliente esa carpeta puede estar dentro de Archivos
+    de programa —o, si algun dia se empaqueta mal, en una carpeta temporal que
+    Windows borra—. El cierre es el papel de contabilidad: tiene que quedar donde
+    el dueño lo encuentre sin que nadie le explique donde buscar.
+
+    Descargas lo conoce todo el mundo. Y dentro va una subcarpeta por MES, porque
+    un local saca un cierre por caja y por turno: en un año son cientos de PDF y
+    sueltos en Descargas no los encuentra nadie.
+
+        Descargas/Cierres StableTrack/2026-09/cierre_...pdf
+
+    Si por lo que sea no existe Descargas (o no se puede escribir), se cae a la
+    carpeta del programa como hasta ahora: perder el archivo no es opcion.
+    """
+    _base = None
+    for _cand in ("Downloads", "Descargas"):
+        _r = os.path.join(os.path.expanduser("~"), _cand)
+        if os.path.isdir(_r):
+            _base = _r
+            break
+    if not _base:
+        _base = _DIR
+    ruta = os.path.join(_base, "Cierres StableTrack",
+                        datetime.now().strftime("%Y-%m"))
+    try:
+        os.makedirs(ruta, exist_ok=True)
+        return ruta
+    except Exception:
+        _alt = os.path.join(_DIR, "Cierres")
+        try:
+            os.makedirs(_alt, exist_ok=True)
+        except Exception:
+            pass
+        return _alt
+
+
 # config.json ahora vive en la carpeta de datos (oculta). Migra el que estuviera
 # junto al ejecutable para no perder la configuración de instalaciones previas.
 CONFIG_PATH = _ruta_datos("config.json")
@@ -7830,6 +7874,59 @@ class _PDFWriter:
             self.text(x, self.y, str(s), size, bold, fg_rgb)
         self.y -= size * 1.4
 
+    # Anchos de Helvetica, aproximados por familias de caracteres. No hace falta
+    # la tabla exacta de la fuente: sobra con no pasarse, que es lo que rompia la
+    # tabla del cierre.
+    _ANCHO_ESTRECHO = set("iljItf.,;:'`|!()[]{}-")
+    _ANCHO_ANCHO = set("mwMW@%")
+
+    def ancho(self, s, size=10, bold=False):
+        """Cuanto ocupa ese texto, en puntos. Aproximado y CONSERVADOR."""
+        t = 0.0
+        for c in str(s):
+            if c in self._ANCHO_ESTRECHO:
+                t += 0.30
+            elif c in self._ANCHO_ANCHO:
+                t += 0.90
+            elif c == " ":
+                t += 0.28
+            elif c.isupper() or c.isdigit():
+                t += 0.60
+            else:
+                t += 0.52
+        return t * size * (1.06 if bold else 1.0)
+
+    def recortar(self, s, ancho_max, size=10, bold=False):
+        """El texto que quepa en `ancho_max`, con … si hubo que cortar.
+
+        Antes se cortaba por NUMERO DE LETRAS (`[:16]`), y eso no mide nada: en
+        Helvetica dieciseis "W" ocupan el triple que dieciseis "i". Por eso un
+        hipodromo de nombre ancho se metia encima de la columna siguiente.
+        """
+        s = str(s)
+        if self.ancho(s, size, bold) <= ancho_max:
+            return s
+        pts = self.ancho("...", size, bold)
+        out = ""
+        for c in s:
+            if self.ancho(out + c, size, bold) + pts > ancho_max:
+                break
+            out += c
+        return (out.rstrip() + "...") if out else ""
+
+    def fila_tabla(self, celdas, size=8, bold=False, fg_rgb=(0, 0, 0)):
+        """Una fila de tabla que RESPETA el ancho de cada columna.
+
+        `celdas` = [(x, ancho, texto, alineacion), ...] con alineacion "l" o "r".
+        Lo que no cabe se recorta con …; lo alineado a la derecha se pega al borde
+        derecho de SU columna, que es como se comparan cifras de un vistazo.
+        """
+        for x, w, txt, ali in celdas:
+            t = self.recortar(txt, w - 4, size, bold)
+            px = x if ali != "r" else (x + w - 4 - self.ancho(t, size, bold))
+            self.text(px, self.y, t, size, bold, fg_rgb)
+        self.y -= size * 1.4
+
     def rect(self, x, y_bottom, w, h,
              fill_rgb=None, stroke_rgb=None, lw=0.5):
         """Rectángulo relleno y/o con borde. No mueve self.y."""
@@ -14964,9 +15061,23 @@ class UIManagerMixin:
         """
         T = self.T
         car = self.carrera_actual
+        # TRES CASOS DISTINTOS, Y NO SE PUEDEN DECIR IGUAL.
+        #
+        # Danny (3 sep 2026): "cuando una carrera arranca sale un anuncio de carrera
+        # cerrada pero miente al decir que este local no acepta mas apuestas y que
+        # otro local puede que si, si una carrera cierra ningun local acepta mas
+        # apuestas".
+        #
+        # Tenia razon y el fallo era mio. carrera_cerrada_para_local() devuelve True
+        # TAMBIEN cuando la carrera cerro para todo el mundo —su primera linea es
+        # `if estado_carrera(carrera) == "finished"`— y yo pintaba siempre el mensaje
+        # del cierre POR LOCAL. O sea que al arrancar una carrera se le decia al
+        # cajero que otros locales podian seguir vendiendola. Falso, y de lo peor
+        # que puede decir esta pantalla: manda a mirar a otro lado.
+        _global = (estado_carrera(car) != "open")
         try:
             clave = "%s|%d" % (_clave_carrera(car), int(getattr(self, "local_id", 0) or 0))
-            suspendida = clave in _cargar_suspendidas_locales()
+            suspendida = (not _global) and clave in _cargar_suspendidas_locales()
         except Exception:
             suspendida = False
 
@@ -14985,12 +15096,18 @@ class UIManagerMixin:
                                             self.hipodromo_actual.get("nombre", "")
                                             if self.hipodromo_actual else ""),
                  bg=T["panel"], fg=T["texto"], font=("Segoe UI", 13)).pack()
-        tk.Label(centro,
-                 text=("Se suspendió en este local y los tickets ya vendidos se "
-                       "reembolsan.\nNo se puede apostar."
-                       if suspendida else
-                       "Este local ya no toma apuestas en esta carrera.\n"
-                       "Otros locales pueden seguir aceptándola."),
+        if suspendida:
+            _detalle = ("Se suspendió en este local y los tickets ya vendidos se "
+                        "reembolsan.\nNo se puede apostar.")
+        elif _global:
+            # La carrera arrancó, o la cerraron para todos: NINGÚN local vende ya.
+            _detalle = ("Ya cerró para todos los locales.\n"
+                        "Nadie puede seguir apostando en esta carrera.")
+        else:
+            # Solo aquí es cierto que los demás locales siguen aceptándola.
+            _detalle = ("Este local ya no toma apuestas en esta carrera.\n"
+                        "Otros locales pueden seguir aceptándola.")
+        tk.Label(centro, text=_detalle,
                  bg=T["panel"], fg=T["texto_sec"], font=("Segoe UI", 12),
                  justify="center").pack(pady=(10, 0))
 
@@ -20356,7 +20473,7 @@ class DataManagerMixin:
             #    se borra con el calor (el térmico se borra), tiene que quedar el
             #    archivo. El corte de lectura NO se guarda: ese es solo para mirar.
             try:
-                carpeta = os.path.join(_DIR, "Cierres")
+                carpeta = carpeta_cierres()
                 os.makedirs(carpeta, exist_ok=True)
 
                 # LA FECHA DEL TURNO, no la de ahora. Un turno que arranca a las
@@ -20398,30 +20515,19 @@ class DataManagerMixin:
             except Exception as e:
                 self._mostrar_aviso(f"Cierre guardado, pero no se pudo imprimir: {e}")
 
-            # Y AHORA SI, EL PDF — DESPUES de imprimir, no antes.
+            # NO SE ABRE NINGUNA VENTANA MAS. El PDF ya quedo guardado solo en la
+            # carpeta Cierres, unas lineas mas arriba.
             #
-            # Danny (3 sep 2026): "El cierre de caja no deja descargarlo en pdf
-            # tambien, aunque pensandolo mejor deberia ser que despues de
-            # imprimirlo salga el boton ahi diciendo que si quieres guardarlo en
-            # pdf tambien".
+            # Danny (3 sep 2026): "al imprimir el cierre el automaticamente abre el
+            # pdf... en todo caso creo que deberia guardarlo de una vez. eliminamos
+            # la ventana que sale despues de imprimir y si quieren imprimirlo de
+            # nuevo (COPIA) o necesitan de nuevo el pdf, que tengan que ir al
+            # historial de cierres".
             #
-            # Se abre la misma ventana de siempre con el papel ya definitivo: ahi
-            # esta "DESCARGAR EN PDF", y ese PDF lleva los tickets uno a uno.
-            # El cierre ya quedo guardado e impreso pase lo que pase con esto.
-            try:
-                _f = sorted({(t.get("fecha") or "")[:10] for t in tickets
-                             if t.get("fecha")})
-                _d = (_f[0] if len(_f) == 1
-                      else ("%s a %s" % (_f[0], _f[-1]) if _f
-                            else datetime.now().strftime("%Y-%m-%d")))
-                _v = self._ventana_papel("Cierre de caja", final, tickets, _d,
-                                         titulo_pdf="CIERRE DE CAJA")
-                tk.Label(_v, text="El cierre ya se imprimió y quedó archivado. "
-                                  "Si además lo quieres en PDF, descárgalo aquí.",
-                         bg=self.T["app"], fg=COLOR_VERDE,
-                         font=self.f_pequena).pack(padx=14, pady=(0, 8))
-            except Exception:
-                pass
+            # Tiene razon: cerrar la caja es un acto que termina, no una pantalla
+            # que invita a hacer mas cosas. Y la reimpresion tiene su sitio —el
+            # historial— donde ademas sale marcada COPIA, que es justo lo que evita
+            # que dos papeles iguales cuenten dos veces la misma plata.
 
 
         f_btn = tk.Frame(pie, bg=T["app"]); f_btn.pack(fill="x", pady=(12, 0))
@@ -20731,7 +20837,7 @@ class DataManagerMixin:
         except Exception as e:
             self._mostrar_aviso(f"No se pudo imprimir: {e}")
 
-    def _exportar_cierre_caja_pdf(self, ruta=None, filtrados=None):
+    def _exportar_cierre_caja_pdf(self, ruta=None, filtrados=None, abrir=None):
         """Genera PDF profesional de cierre de caja con lista detallada de tickets.
 
         Con `ruta`, lo guarda ahi SIN preguntar: eso lo usa el cierre de caja, que
@@ -20891,10 +20997,29 @@ class DataManagerMixin:
                    size=10, bold=True, rgb=BLC)
             p.y -= sec_h + 6
 
-            C = [MG, MG + 95, MG + 195, MG + 300, MG + 380, MG + 455]
+            # ANCHOS QUE SUMAN EL ANCHO DE LA PAGINA, NI UNO MAS.
+            #
+            # Danny (3 sep 2026): "El cierre en pdf esta un poco descuadrado y con
+            # ciertas cosas raras".
+            #
+            # Estaban puestos a ojo y el ultimo se salia del papel: ESTADO
+            # arrancaba en MG+455 y el margen derecho esta en MG+495, o sea 40 pt
+            # para escribir "POR REEMBOLSAR". Ademas los montos iban pegados a la
+            # izquierda, asi que las cifras no se podian comparar de un vistazo.
+            #
+            # Ahora cada columna dice cuanto mide, la suma da 495 exactos, el texto
+            # que no cabe se recorta MIDIENDOLO (no contando letras) y el monto va
+            # a la derecha.
+            _COLS = [("CODIGO", 85, "l"), ("HORA", 52, "l"), ("HIPODROMO", 118, "l"),
+                     ("TIPO", 78, "l"), ("MONTO", 78, "r"), ("ESTADO", 84, "l")]
+            _X, _acc = [], MG
+            for _n, _w, _a in _COLS:
+                _X.append(_acc); _acc += _w
+
             p.rect(MG, p.y - 14, W, 14, fill_rgb=HDR)
-            p.cols(list(zip(C, ["CODIGO", "HORA", "HIPODROMO", "TIPO", "MONTO", "ESTADO"])),
-                   size=8, bold=True, fg_rgb=HDRT)
+            p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
+                          for i in range(len(_COLS))],
+                         size=8, bold=True, fg_rgb=HDRT)
             p.y -= 2
 
             for idx, t in enumerate(sorted(ts, key=lambda x: x.get("fecha", ""))):
@@ -20902,20 +21027,29 @@ class DataManagerMixin:
                 if idx % 2 == 0:
                     p.rect(MG, p.y - 12, W, 13, fill_rgb=F0)
                 estado_txt, _ = self._estado_ticket_display(t)
-                p.cols(list(zip(C, [
-                    t["codigo"], t.get("fecha", "")[11:19], t.get("hipodromo", "")[:16],
-                    t["tipo"][:10], formato_monto(t["monto"]), estado_txt,
-                ])), size=8)
+                _vals = [t["codigo"], t.get("fecha", "")[11:19], t.get("hipodromo", ""),
+                         t["tipo"], formato_monto(t.get("total_apuesta", t["monto"])),
+                         estado_txt]
+                p.fila_tabla([(_X[i], _COLS[i][1], _vals[i], _COLS[i][2])
+                              for i in range(len(_COLS))], size=8)
 
             p.gap(6)
             p.hline(rgb=AZL, w=1)
             p.row(f"Total del dia: {emitidos} ticket(s)", size=8, rgb=GRS)
 
         p.save(ruta)
-        try:
-            os.startfile(ruta)
-        except Exception:
-            pass
+        # SE ABRE SOLO SI LO PIDIO UNA PERSONA.
+        #
+        # Con `ruta` ya puesta, esto es el ARCHIVADO AUTOMATICO del cierre: guardar
+        # y callarse. Antes abria el visor de PDF encima del cajero justo despues de
+        # imprimir, sin que nadie lo pidiera. Danny (3 sep 2026): "al imprimir el
+        # cierre el automaticamente abre el pdf... deberia guardarlo de una vez".
+        _abrir = (ruta is None) if abrir is None else abrir
+        if _abrir:
+            try:
+                os.startfile(ruta)
+            except Exception:
+                pass
         self._mostrar_toast(f"✓ PDF generado: {os.path.basename(ruta)}")
 
 
