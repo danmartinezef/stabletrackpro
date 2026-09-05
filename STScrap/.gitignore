@@ -1,6 +1,21 @@
+# Lo que el scraper GENERA no se versiona. Se regenera solo en cada pasada, y
+# tenerlo rastreado ensuciaba el repositorio: 993 JSON de carteleras y varios
+# logs de decenas de MB aparecian como "modificados" todos los dias, y el
+# arreglo de verdad se perdia entre ellos.
 __pycache__/
 *.pyc
+data/
+logs/
 *.log
+*.log.[0-9]
 *.hb
 *.lock
 chromedriver*
+
+# La base de datos vive en la carpeta del programa, no aca. Esta es una copia
+# vieja de junio que no usa nadie.
+stabletrack.db
+
+# Volcados de HTML de una depuracion de junio.
+lrl_raw.html
+lrl_results_hrn.html
