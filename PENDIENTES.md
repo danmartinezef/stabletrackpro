@@ -10,47 +10,42 @@ hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
 ## Por hacer
 
-### 1. El Pick 5 de CAJNORTE quedo como `perdedor` sin explicacion
-Ticket `CAJ003-0005`. Segun el codigo deberia estar ABIERTO: hay un solo sitio que
-escribe "perdedor" y exige que las cinco patas tengan resultado; la 8 y la 9 no
-habian corrido. **No se ha encontrado la linea que lo escribio.**
+### 1. Reparar los 18 tickets de Pick mal marcados
+Los DOS daemons que los marcaban `perdedor` a ciegas ya estan arreglados
+(`d48ee16`), pero **los 18 tickets siguen mal en la base**: 18 de 18 Pick de toda
+la historia figuran como perdedor, cero ganadores.
 
-Ademas sus patas se perdieron (se vendio antes de que existiera la columna
-`pick_legs`). Se pueden reconstruir a mano —Penn National 5 a 9, los cinco
-caballos estan en el ticket— y devolverlo a pendiente. **Falta que Danny lo
-autorice**, porque es tocar un ticket.
+Hay que volver a resolverlos con la logica buena. Se puede: `carrera_nombre`
+guarda el tramo ("#5 a #9 - Pick 5") y `caballos` guarda un caballo por pata en
+orden, asi que las patas se reconstruyen aunque se vendieran antes de que
+existiera la columna `pick_legs`.
 
-### 2. La regla de los Pick con patas anuladas no es la de los hipodromos
-Hoy: 1 o 2 patas anuladas -> se dan por acertadas; 3 o mas -> reembolso total.
+**Falta que Danny lo autorice**: es tocar tickets, y alguno puede pasar a ganador
+y haber que pagarlo. Se hara con respaldo previo y con la lista exacta de que
+cambia en cada uno, antes de escribir nada.
 
-La parte de "cuenta como acertada" si es la convencion real (*all win*). El
-umbral de 3 es invencion nuestra: en los hipodromos la decision depende de **si
-la secuencia ya habia arrancado**, no de cuantas patas se cayeron. Con la regla
-actual, dos patas caidas antes de empezar pagan un pick que en el hipodromo se
-habria devuelto. **Decision de negocio: la toma Danny.**
-
-### 3. Repasar el texto de los avisos que quedan
+### 2. Repasar el texto de los avisos que quedan
 Los 25 tipos de aviso ya entran con titulo (emoji + categoria + negocio) y con el
 detalle separado. Falta repasar el TEXTO de cada uno: los de suspension se
 limpiaron, los demas conservan la redaccion que tenian y alguno puede quedar con
 el emoji repetido o con una frase poco clara. Repasarlos viendo mensajes reales.
 
-### 4. El plegado del movil no esta probado a dedo
+### 3. El plegado del movil no esta probado a dedo
 La lista de cerrar/suspender plegada en el movil (Dueno y Admin/Superadmin) se
 valido cargando el `app.js` en un navegador —parsea entero— y revisando el
 codigo, pero no se pudo pulsar de verdad como el de escritorio.
 
-### 5. Feed de datos con licencia
+### 4. Feed de datos con licencia
 Depender de raspar el sitio de otro es un riesgo estructural para un sistema que
 mueve dinero: hoy es una IP bloqueada, manana un cambio de formato silencioso.
 Ya paso con `tzdata` (doce dias sin guardar una carrera) y con las horas de
 Hoosier. El daemon ya no martillea, pero eso solo evita empeorarlo.
 
-### 6. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
+### 5. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
 Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
 cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
 
-### 7. Faltan chats de Telegram
+### 6. Faltan chats de Telegram
 Los Admin Luis Vega (`luisvg`) y Valentina Ochoa (`valocho`) no tienen chat de
 Telegram: no les llega **nada**. Lo avisa el verificador.
 
@@ -58,6 +53,10 @@ Telegram: no les llega **nada**. Lo avisa el verificador.
 
 ## Cerrado hoy (4 sep 2026)
 
+- TODOS los Pick se marcaban PERDEDOR al correr su primera pata: micro_pulso no
+  tenia rama para ellos y "perdedor" era el valor por defecto. 18 de 18. — `d48ee16`
+- Regla nueva: una pata anulada DEVUELVE el ticket (antes: comodin). Es lo que
+  menos le cuesta al local. Deshace la decision del 19 ago. — `02db70d`
 - TwinSpires: el daemon relanzaba Chrome cada 2 min para siempre y se ganaba el
   bloqueo de IP. Ahora reconoce el bloqueo y espera (30 min a 4 h). — `631bf40`
 - El aviso decia "suspendida DESPUES DE CORRER" sin pruebas: leia `cierre`, que
