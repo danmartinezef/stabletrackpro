@@ -22,28 +22,22 @@ apostador reclama, se comprueba a mano contra los resultados oficiales de
 Albuquerque del 13 de agosto, carreras 6 a 9. Se puede volver a correr la
 auditoria con `revisar_picks.py`.
 
-### 2. Repasar el texto de los avisos que quedan
-Los 25 tipos de aviso ya entran con titulo (emoji + categoria + negocio) y con el
-detalle separado. Falta repasar el TEXTO de cada uno: los de suspension se
-limpiaron, los demas conservan la redaccion que tenian y alguno puede quedar con
-el emoji repetido o con una frase poco clara. Repasarlos viendo mensajes reales.
-
-### 3. El plegado del movil no esta probado a dedo
+### 2. El plegado del movil no esta probado a dedo
 La lista de cerrar/suspender plegada en el movil (Dueno y Admin/Superadmin) se
 valido cargando el `app.js` en un navegador —parsea entero— y revisando el
 codigo, pero no se pudo pulsar de verdad como el de escritorio.
 
-### 4. Feed de datos con licencia
+### 3. Feed de datos con licencia
 Depender de raspar el sitio de otro es un riesgo estructural para un sistema que
 mueve dinero: hoy es una IP bloqueada, manana un cambio de formato silencioso.
 Ya paso con `tzdata` (doce dias sin guardar una carrera) y con las horas de
 Hoosier. El daemon ya no martillea, pero eso solo evita empeorarlo.
 
-### 5. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
+### 4. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
 Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
 cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
 
-### 6. Faltan chats de Telegram
+### 5. Faltan chats de Telegram
 Los Admin Luis Vega (`luisvg`) y Valentina Ochoa (`valocho`) no tienen chat de
 Telegram: no les llega **nada**. Lo avisa el verificador.
 
@@ -51,6 +45,10 @@ Telegram: no les llega **nada**. Lo avisa el verificador.
 
 ## Cerrado hoy (4 sep 2026)
 
+- Repasado el texto de los 20 avisos: sin emoji repetido, sin repetir la
+  categoria ni el negocio. Dos titulos que mentian en la mitad de sus casos
+  ("SOLICITUD RESUELTA" cuando se rechazaba, "FUENTE CAIDA" cuando ya habia
+  vuelto) ahora sirven para los dos. — `70660ca`
 - Auditados los 18 Pick mal marcados: 17 habian perdido de verdad, 0 ganadores,
   1 sin determinar. No hubo que corregir ni pagar nada. (`revisar_picks.py`)
 - TODOS los Pick se marcaban PERDEDOR al correr su primera pata: micro_pulso no
