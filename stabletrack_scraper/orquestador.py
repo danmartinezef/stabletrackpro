@@ -267,19 +267,43 @@ def _cartelera_coherente(carreras) -> tuple[bool, str]:
     a las 7:25 PM ese mismo dia, y era correcto).
 
     Las carreras sin hora no cuentan: faltar un dato no es lo mismo que tenerlo mal.
+
+    SE COMPARAN INSTANTES, NO HORAS DEL RELOJ. Esto miraba solo `hora` —un texto
+    como "11:55 PM"— y se le caia la fecha. Una jornada que cruza la medianoche
+    (11:55 PM la 1, 12:36 AM la 2) parecia entonces imposible, y la pista entera
+    se descartaba SIN GUARDAR NI UNA CARRERA. El 5 sep 2026 eran 26 pistas en un
+    dia —Japon, Australia, Hong Kong, Suecia, casi todas las de afuera— dando
+    vueltas en el log cada dos minutos sin que nadie las viera en la base.
+
+    Con `hora_utc` (que trae el instante completo) eso deja de pasar. El texto
+    solo se usa cuando no hay `hora_utc`, que es el caso de la fuente USTA.
     """
     from datetime import datetime as _dt
     vistos = []
     for c in sorted(carreras, key=lambda x: int(x.get("numero_carrera") or 0)):
+        num = int(c.get("numero_carrera") or 0)
+        crudo = (c.get("hora_utc") or "").strip()
+        if crudo:
+            try:
+                vistos.append((num, _dt.fromisoformat(crudo.replace("Z", "+00:00")),
+                               (c.get("hora") or crudo)))
+                continue
+            except ValueError:
+                pass
         h = (c.get("hora") or "").strip()
         if not h:
             continue
         for fmt in ("%I:%M %p", "%I:%M%p", "%H:%M"):
             try:
-                vistos.append((int(c.get("numero_carrera") or 0), _dt.strptime(h, fmt), h))
+                vistos.append((num, _dt.strptime(h, fmt), h))
                 break
             except ValueError:
                 continue
+    # Los dos formatos no se pueden comparar entre si (uno lleva huso y el otro
+    # no). Si en la misma cartelera aparecen mezclados, no se juzga: no hay con
+    # que, y descartar por no poder comprobar es justo el error que se arreglo.
+    if len({t.tzinfo is None for _n, t, _h in vistos}) > 1:
+        return True, ""
     for (n1, t1, h1), (n2, t2, h2) in zip(vistos, vistos[1:]):
         if t2 < t1:
             return False, "la carrera %d (%s) sale ANTES que la %d (%s)" % (n2, h2, n1, h1)
@@ -290,9 +314,21 @@ def _upsert_carrera(
     conn: sqlite3.Connection,
     id_hip: int, fecha: str, numero: int,
     hora: str, distancia: str, superficie: str,
-    codigo: str = "",
+    codigo: str = "", hora_utc_fuente: str = "",
 ) -> int:
-    hora_utc = _calcular_hora_utc(fecha, hora, codigo)
+    # SI LA FUENTE YA SABE EL INSTANTE, SE USA TAL CUAL.
+    #
+    # `_calcular_hora_utc` lee el TEXTO de `hora` y lo interpreta como la hora
+    # local del hipodromo. Eso vale para USTA, que publica en la hora de la
+    # pista; NO vale para TVG, cuyo `hora` ya viene en hora de COLOMBIA — y como
+    # TVG es hoy la fuente de casi todo, casi toda la base quedaba con la
+    # `hora_utc` corrida (ver el comentario largo en scraper_tvg._hora_utc).
+    #
+    # Adivinar el huso a partir de un texto es fragil hasta cuando acierta:
+    # depende de que el codigo este en TIMEZONE_HIPODROMOS, y lo que no este cae
+    # en New York por defecto sin decir nada. Cuando la fuente puede dar el
+    # instante exacto, no hay nada que adivinar.
+    hora_utc = (hora_utc_fuente or "").strip() or _calcular_hora_utc(fecha, hora, codigo)
     conn.execute(
         """INSERT OR IGNORE INTO carreras
            (id_hipodromo, fecha, numero, hora, hora_utc, distancia, superficie)
@@ -417,9 +453,11 @@ def carga_diaria(fecha: str | None = None) -> dict:
             # como contesto algo, el respaldo -que tenia el dato bueno- ni se
             # consulto. Responder no es lo mismo que responder bien.
             _ok, _motivo = _cartelera_coherente(carreras)
+            _descartadas = []
             if carreras and not _ok:
                 log.warning("   TVG dio una cartelera imposible para %s: %s "
                             "— se descarta y se prueba el respaldo.", codigo, _motivo)
+                _descartadas = carreras
                 carreras = []
             # HRN estaba aca como respaldo y devolvia siempre 0: era una peticion
             # de mas por pista, en cada corrida, para no traer nada.
@@ -433,6 +471,22 @@ def carga_diaria(fecha: str | None = None) -> dict:
                     # falto — esto lo tuvo que ver Danny en pantalla.
                     log.error("   NINGUNA fuente dio una cartelera coherente para "
                               "%s: %s — se guarda, pero REVISAR.", codigo, _motivo)
+            # LA MISMA REGLA PARA TVG, QUE ES DONDE FALTABA.
+            #
+            # Descartar la cartelera de TVG solo tiene sentido si hay otra que
+            # ponga en su lugar. Cuando no la hay —y no la hay para ninguna pista
+            # fuera de USTA— la pista se quedaba SIN UNA SOLA CARRERA: no sale en
+            # la lista, no se puede cerrar a mano, y ningun ticket se enlaza. Se
+            # cambiaba una hora dudosa por un hipodromo entero desaparecido.
+            #
+            # Es la misma decision que ya estaba escrita tres lineas mas arriba
+            # para USTA ("quedarse sin carreras es peor"), solo que ahi si se
+            # aplicaba. Aca se guarda igual y queda gritado en el log.
+            if not carreras and _descartadas:
+                log.error("   NINGUN respaldo para %s: se guarda la cartelera de "
+                          "TVG tal como vino (%s). REVISAR esa pista.",
+                          codigo, _motivo)
+                carreras = _descartadas
             if not carreras:
                 log.warning("   Sin carreras para %s en %s", codigo, fecha)
                 time.sleep(DELAY_ENTRE_PETICIONES)
@@ -485,6 +539,7 @@ def carga_diaria(fecha: str | None = None) -> dict:
                     carrera.get("distancia", ""),
                     carrera.get("superficie", ""),
                     codigo,
+                    carrera.get("hora_utc", ""),
                 )
 
                 # Combinar mercados: betfair base + OTB + wager_types de HRN para esta carrera

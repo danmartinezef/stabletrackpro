@@ -10,8 +10,8 @@ usa el orquestador, devolviendo exactamente la misma forma que `scraper_hrn`:
 
     get_tracks()               -> [{"codigo", "nombre", "pais"}]
     get_entries(fecha, codigo) -> [{"numero_carrera", "hora", "hora_raw",
-                                    "distancia", "superficie", "caballos",
-                                    "wager_types"}]
+                                    "hora_utc", "distancia", "superficie",
+                                    "caballos", "wager_types"}]
 
 Así se puede sumar a la cadena de fuentes sin tocar a las demás: ninguna se pisa
 con otra, y el orquestador se queda con la primera que responda.
@@ -105,6 +105,32 @@ def get_tracks() -> list[dict]:
     return salida
 
 
+def _hora_utc(carrera: dict) -> str:
+    """El instante EXACTO de salida de esa carrera, en UTC e ISO-8601.
+
+    El nucleo guarda `cierre` como un datetime SIN huso pegado pero en hora de
+    COLOMBIA. Aca se le pega el huso y se pasa a UTC. Se prefiere
+    `_cierre_original` —la hora pautada, que no la pisa nadie— sobre `cierre`,
+    que el programa sobrescribe con "ahora" en cuanto una fuente da la carrera
+    por cerrada.
+
+    Devuelve "" si no se puede: el orquestador cae entonces a su calculo de
+    siempre, que es lo que habia antes de esto.
+    """
+    core = _nucleo()
+    if core is None:
+        return ""
+    cierre = carrera.get("_cierre_original") or carrera.get("cierre")
+    if not isinstance(cierre, _dt.datetime):
+        return ""
+    try:
+        if cierre.tzinfo is None:
+            cierre = cierre.replace(tzinfo=core.ZONA_COLOMBIA)
+        return cierre.astimezone(_dt.timezone.utc).isoformat()
+    except Exception:
+        return ""
+
+
 def get_entries(fecha: str, codigo_hipodromo: str) -> list[dict]:
     """La cartelera de un hipódromo, en la forma que espera el orquestador.
 
@@ -134,6 +160,30 @@ def get_entries(fecha: str, codigo_hipodromo: str) -> list[dict]:
             "numero_carrera": c.get("numero"),
             "hora":        c.get("hora") or "",
             "hora_raw":    c.get("hora") or "",
+            # LA HORA UTC VIAJA HECHA, NO SE DEDUCE DEL TEXTO.
+            #
+            # `hora` sale de `_hora_12(cierre)` y `cierre` YA ESTA EN HORA DE
+            # COLOMBIA (lo convierte `_tvg_posttime_local`). El orquestador, sin
+            # saberlo, leia ese texto y lo volvia a convertir como si fuera la
+            # hora LOCAL DEL HIPODROMO —o New York por defecto, para el que no
+            # estuviera en TIMEZONE_HIPODROMOS—, asi que `hora_utc` quedaba
+            # corrida por la diferencia entre Colombia y ese huso:
+            #
+            #     Eastern y todo lo que caia en el "por defecto"   60 min ANTES
+            #     Los Angeles / Phoenix                           120 min DESPUES
+            #     Chicago                                          bien, de pura casualidad
+            #
+            # Y `hora_utc` es la que manda de verdad: con ella se decide si una
+            # carrera sigue abierta (hora_utc + 25 min) y en que orden salen las
+            # pistas. O sea que la mayoria se daba por corrida 35 minutos ANTES
+            # de largar, las de California seguian abiertas 2 horas DESPUES, y la
+            # lista salia revuelta porque cada pista arrastraba un error distinto.
+            # Comprobado el 5 sep 2026: Pocono Downs carrera 8 arranco a las 2:19
+            # PM y en la base figuraba a la 1:14 PM.
+            #
+            # Aca se manda el instante exacto, tomado del datetime que ya trae la
+            # carrera. Sin texto de por medio no hay nada que reinterpretar.
+            "hora_utc":    _hora_utc(c),
             "distancia":   c.get("distancia") or "",
             "superficie":  c.get("superficie") or "",
             "caballos":    caballos,
