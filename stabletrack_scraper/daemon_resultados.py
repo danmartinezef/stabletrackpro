@@ -1164,6 +1164,13 @@ def _hilo_pasados():
                        date(t.fecha) as fecha_t
                   FROM tickets t
                  WHERE t.anulado = 0 AND t.cobrado = 0
+                   -- LOS PICK NO. Las tres salidas de este bucle escriben
+                   -- 'perdedor' sin mirar el resultado: por tiempo, porque el
+                   -- hipodromo no esta, o porque no aparece la carrera. El
+                   -- carrera_id de un Pick es solo su PRIMERA pata, asi que
+                   -- ninguna de esas tres razones dice nada sobre si el Pick
+                   -- gano. Quien sabe resolverlos es _resultado_pick.
+                   AND t.tipo NOT IN ('Daily Double','Pick 3','Pick 4','Pick 5','Pick 6')
                    AND (t.resultado IS NULL OR t.resultado = '' OR t.resultado = 'pendiente')
                    AND date(t.fecha) < ?
                    AND date(t.fecha) >= date(?, '-14 days')

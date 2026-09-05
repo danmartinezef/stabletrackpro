@@ -424,6 +424,27 @@ def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
 
         tipo_up = (tipo or "").upper()
 
+        # LOS PICK NO SE TOCAN AQUI.
+        #
+        # El `carrera_id` de un Pick apunta a su PRIMERA pata, asi que entra en
+        # esta lista en cuanto esa carrera da resultado. Pero abajo no hay ni una
+        # rama para Daily Double ni Pick 3-6: el ticket caia por todos los elif,
+        # `ganador` se quedaba en False y se escribia PERDEDOR.
+        #
+        # Resultado medido el 4 sep 2026: 18 de 18 Pick de la base marcados
+        # perdedor, cero ganadores, uno de ellos con premio 259.200.600 anotado.
+        # Un Pick 6 que acertara las seis quedaba perdedor al terminar la primera
+        # carrera y no se pagaba nunca.
+        #
+        # Resolverlos necesita saber de patas, de comodines por suspension y de
+        # sustitucion por el favorito de post-time. Eso vive en StableTrackPro
+        # (_resultado_pick) y no se puede aproximar desde aca.
+        #
+        # La regla de fondo: "perdedor" NO puede ser el valor por defecto de algo
+        # que no se entendio. Sin resolver se queda PENDIENTE, que es la verdad.
+        if tipo_up in ("DAILY DOUBLE", "PICK 3", "PICK 4", "PICK 5", "PICK 6"):
+            continue
+
         if tipo_up in ("WIN", "GANADOR", "WIN/PLACE/SHOW"):
             if ganador_num and ganador_num in nums:
                 ganador = True
