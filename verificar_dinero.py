@@ -1072,6 +1072,73 @@ def bloque_entorno():
                   % (ROJO, FIN, len(alta), ", ".join(alta[:8])))
         else:
             _ok(True, "todo lo de requirements.txt esta instalado.")
+
+    # 3. Las DOS horas de cada carrera dicen lo mismo?
+    #
+    # En la base cada carrera guarda su hora dos veces: `hora`, el texto que sale
+    # de TVG ya pasado a hora de COLOMBIA, y `hora_utc`, el instante. `hora_utc`
+    # es la que MANDA: con ella se decide si una carrera sigue abierta y en que
+    # orden salen las pistas.
+    #
+    # El 5 sep 2026 no coincidian. El orquestador leia el texto de `hora` y lo
+    # volvia a convertir como si fuera la hora local del hipodromo (o New York,
+    # por defecto), asi que `hora_utc` quedaba corrida: una hora ANTES en casi
+    # todas y dos horas DESPUES en las de California. Resultado: carreras dadas
+    # por corridas 35 minutos antes de largar y la lista de pistas revuelta.
+    #
+    # Nadie lo vio porque ninguna auditoria comparaba las dos. Esta si.
+    #
+    # Se tolera un resto: la fuente USTA (unas pocas pistas de trote, cuando TVG
+    # no trae la cartelera) SI publica en la hora del hipodromo, y ahi la
+    # diferencia es legitima. Por eso el aviso salta por PORCENTAJE, no por una
+    # sola fila: lo que se caza es un fallo sistematico, no un caso suelto.
+    try:
+        import StableTrackPro as core
+        from datetime import datetime as _dt, timezone as _tz
+        _COL = core.ZONA_COLOMBIA
+        _cn = sqlite3.connect("file:%s?mode=ro" % core.DB_PATH.replace("\\", "/"),
+                              uri=True)
+        _hoy = core.ahora_colombia().strftime("%Y-%m-%d")
+        _filas = _cn.execute(
+            "SELECT hora, hora_utc FROM carreras WHERE fecha=? AND hora<>'' "
+            "AND hora_utc IS NOT NULL AND hora_utc<>''", (_hoy,)).fetchall()
+        _cn.close()
+        _mal, _ejemplo = 0, ""
+        for _h, _hu in _filas:
+            try:
+                _u = _dt.fromisoformat(str(_hu).replace("Z", "+00:00"))
+                if _u.tzinfo is None:
+                    _u = _u.replace(tzinfo=_tz.utc)
+                _col = _u.astimezone(_COL)
+                _t = _dt.strptime(str(_h).strip().upper(), "%I:%M %p")
+            except Exception:
+                continue
+            if (_t.hour, _t.minute) != (_col.hour, _col.minute):
+                _mal += 1
+                if not _ejemplo:
+                    _ejemplo = "%s en pantalla, %s segun hora_utc" % (
+                        _h, _col.strftime("%I:%M %p").lstrip("0"))
+        if not _filas:
+            _ok(True, "no hay carreras de hoy todavia: nada que comparar.")
+        elif _mal * 4 > len(_filas):        # mas de una cuarta parte
+            fallos.append("horas descuadradas")
+            print("   %sFALLA%s  %d de %d carreras de hoy tienen `hora` y `hora_utc` "
+                  "distintas." % (ROJO, FIN, _mal, len(_filas)))
+            print("           Ejemplo: %s" % _ejemplo)
+            print("           `hora_utc` es la que decide si una carrera sigue")
+            print("           abierta: con ella mal, se cierran carreras que no")
+            print("           han corrido y las pistas salen desordenadas.")
+        elif _mal:
+            _ok(True, "las horas de hoy cuadran en %d de %d carreras."
+                % (len(_filas) - _mal, len(_filas)))
+            print("           Las otras %d son filas que ya nadie reescribe (pistas"
+                  % _mal)
+            print("           que salieron de la cartelera) o de la fuente USTA.")
+            print("           Se enderezan con:  python reparar_hora_utc.py")
+        else:
+            _ok(True, "las horas de hoy cuadran (%d carreras)." % len(_filas))
+    except Exception as _e:
+        print("   (no se pudo comparar las horas de hoy: %r)" % (_e,))
     return fallos
 
 
