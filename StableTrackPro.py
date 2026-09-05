@@ -3636,12 +3636,13 @@ def _resultado_pick(ticket):
     legs = ticket.get("pick_legs") or []
     if not legs:
         return None, False
-    # REGLA DEL COMODÍN (Danny, 19 ago 2026). Sustituye a la de antes, que
-    # devolvia el ticket entero apenas UNA pata se suspendia:
-    #   · 1 o 2 patas anuladas -> esas se dan por ACERTADAS y el pick sigue vivo.
-    #   · 3 o mas             -> ya no queda apuesta: REEMBOLSO TOTAL.
-    # Ojo: esto le CUESTA al local frente a la regla anterior, porque paga picks
-    # que antes devolvia. Es una decision de negocio, no un arreglo.
+    # UNA PATA ANULADA DEVUELVE EL TICKET (Danny, 4 sep 2026).
+    #
+    # Historia corta: hasta el 19 ago se devolvia; ese dia se cambio a "comodin"
+    # (1 o 2 anuladas se daban por acertadas, 3 o mas devolvian) sabiendo que le
+    # costaba mas al local. El 4 sep Danny pidio la forma que mas le conviene al
+    # local y se volvio a devolver. El razonamiento completo esta abajo, donde se
+    # decide.
     _anuladas = set()
     # LA SUSPENSION DEL LOCAL TAMBIEN CUENTA.
     #
@@ -3657,17 +3658,33 @@ def _resultado_pick(ticket):
         if _c and _carrera_suspendida_para_ticket(_c, _c.get("track_codigo", ""),
                                                   _c.get("numero"), _lid):
             _anuladas.add(_i)
-    if len(_anuladas) >= 3:
-        print("[PICK] %s: %d patas anuladas de %d -> REEMBOLSO TOTAL"
+    if _anuladas:
+        # CUALQUIER pata anulada devuelve el ticket entero.
+        #
+        # Antes: 1 o 2 anuladas se daban por acertadas (comodin) y solo con 3 o
+        # mas se devolvia. Danny (4 sep 2026) pidio la forma que menos le cuesta
+        # al local, y es esta.
+        #
+        # El comodin imita el "all win" de los hipodromos, pero alli es barato
+        # porque el dividendo se DESPLOMA: el mismo pozo se reparte entre muchos
+        # mas ganadores. Aca no hay pozo — el local paga el dividendo PUBLICADO
+        # por lo apostado, y ese numero no lo mueve nada de lo que haga el local.
+        #
+        # El caso malo de verdad: la carrera CORRIO en el hipodromo y solo la
+        # suspendimos nosotros en un local. El dividendo sale normal, y con el
+        # comodin el apostador se lleva una pata regalada Y cobra entero. Eso no
+        # lo hace ningun hipodromo, porque alli esa situacion no puede darse.
+        #
+        # Devolver cuesta exactamente lo apostado: cerrado y conocido. El comodin
+        # cuesta un dividendo que el local no controla.
+        print("[PICK] %s: %d pata(s) anulada(s) de %d -> DEVOLUCION"
               % (ticket.get("codigo", "?"), len(_anuladas), len(legs)), flush=True)
         return -1, True
-    if _anuladas:
-        print("[PICK] %s: %d pata(s) anulada(s) de %d -> se dan por acertadas (comodin)"
-              % (ticket.get("codigo", "?"), len(_anuladas), len(legs)), flush=True)
 
     gano_todas = True
     for _idx, leg in enumerate(legs):
-        # Pata anulada: comodin, cuenta como acertada y no se mira nada mas.
+        # Si hubiera alguna pata anulada, el ticket ya se devolvio arriba: llegar
+        # hasta aca significa que las patas estan todas vivas.
         if _idx in _anuladas:
             continue
         car = _carrera_viva({"db_carrera_id": leg.get("db_carrera_id"),
