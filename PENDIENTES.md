@@ -33,6 +33,30 @@ mueve dinero: hoy es una IP bloqueada, manana un cambio de formato silencioso.
 Ya paso con `tzdata` (doce dias sin guardar una carrera) y con las horas de
 Hoosier. El daemon ya no martillea, pero eso solo evita empeorarlo.
 
+Danny pidio en su lugar ver como saltarse la proteccion anti-bot de TwinSpires.
+Eso no se va a hacer (evadir un control de seguridad de un tercero que ya
+bloqueo dos IPs). Queda pendiente decidir entre pagar un feed o exprimir mas las
+fuentes gratis que ya hay (ver punto 3b).
+
+### 3b. Investigacion sin cerrar: Stake esta vivo, pero Salud no lo refleja bien
+Medido el 4 sep por la tarde: `stake_cerradas.json` tenia 114 cierres, el ultimo
+de hace 1.7 h — Stake SI esta leyendo. Lo que lleva congelado desde el 21 ago es
+solo `stake_latido.json` (el heartbeat), que es una señal aparte pensada nada
+mas para que el vigilante sepa si reiniciar el daemon.
+
+`_stake_salud()` (la que alimenta la pantalla de Salud) ya sabe distinguir esto
+—mira si HUBO LECTURA (`stake_pistas.json` / cierres reales), no solo el latido—
+asi que en teoria Stake deberia salir bien igual. Quedo sin terminar de
+confirmar en pantalla real por que Danny no lo estaba viendo asi, y sin revisar
+si el propio latido muerto le importa a algo mas (el vigilante que reinicia el
+daemon si usa esa fecha).
+
+Danny tambien pidio, y sigue pendiente:
+  - usar mas pistas por Stake (fuente propia, nadie la bloquea)
+  - revisar por que TVG es lento y si hay una fuente mas rapida que TVG para
+    cerrar las pistas que Stake NO cubre (TwinSpires es la unica hoy, y esa es
+    justo la que se bloquea)
+
 ### 4. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
 Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
 cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.

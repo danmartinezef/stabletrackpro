@@ -4845,8 +4845,7 @@ _MARCE_FAQ = [
       "busco un ticket"],
      "Para buscar un ticket: ve a «Historial» y usa el buscador (por código) o los filtros por día/fecha."),
     (["limite", "tope", "maximo", "minimo", "pool", "exposicion", "cuanto pueden apostar"],
-     "Los límites por ticket (mínimo/máximo) los pones en «Configuración». Los topes por hipódromo "
-     "(pool) están en «Topes de pool y exposición»."),
+     "Los límites por ticket (mínimo/máximo) los pones en «Configuración»."),
     (["hipodromo", "restring", "permitir", "habilitar", "pista", "quitar un hipodromo", "prender"],
      "En «Hipódromos permitidos» prendes o apagas cada uno (verde = se aceptan apuestas). También "
      "puedes restringir hipódromos por cajero desde esa ventana."),
@@ -25461,7 +25460,7 @@ class DueñoApp:
         win.configure(bg=T["app"]); geom(win, 470, 540); win.grab_set()
         tk.Label(win, text="🔔 Notificaciones", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=10).pack(fill="x")
-        tk.Label(win, text="Avisos que pueden necesitar tu atención (topes de pool, cajeros, conexión).",
+        tk.Label(win, text="Avisos que pueden necesitar tu atención (cajeros, conexión).",
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena, wraplength=440,
                  justify="left").pack(fill="x", padx=14, pady=(8, 0))
         cont = tk.Frame(win, bg=T["app"]); cont.pack(fill="both", expand=True, padx=12, pady=10)
@@ -27536,12 +27535,16 @@ class DueñoApp:
                  "son ACCIONES, no estados. Están agrupados por país.",
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
                  wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(8, 4))
-        # Acceso a los TOPES DE POOL por hipódromo desde la propia sección de hipódromos.
-        RoundedButton(win, text="📊  Topes de pool y exposición por hipódromo",
-                  bg=COLOR_AZUL, fg="white", font=self.f_pequena, app_bg=T["app"],
-                  padx=12, pady=7, cursor="hand2",
-                  command=lambda: self._panel_topes_pool(win)
-                  ).pack(anchor="w", padx=14, pady=(0, 6))
+        # TOPES DE POOL: retirado de la vista.
+        #
+        # Danny (5 sep 2026): "Vamos a eliminar por completo toda la seccion de
+        # topes de pool, esa funcion es complicada y la verdad nadie la usa".
+        #
+        # Se quita el boton que abria el panel, que es la unica puerta de entrada.
+        # El calculo (_panel_topes_pool, _exposicion_hipodromos, _guardar_topes)
+        # se deja en el archivo sin llamar: arrancarlo de raiz toca 30 sitios y no
+        # aporta nada mas que lo que ya consigue esconder la puerta. Cuando haya
+        # que hacer limpieza de verdad, el hilo empieza aca.
 
         cfg = _cargar_config()
         permitidos = set(cfg.get("hipodromos_permitidos") or [])
