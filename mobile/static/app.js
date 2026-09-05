@@ -1069,6 +1069,11 @@ async function vistaCarreras() {
   const selLocal = document.getElementById("carreras-local");
   if (selLocal) selLocal.addEventListener("change", () => { localSel = selLocal.value; cargar(); });
   let hipsCache = [];
+  // Que pistas estan DESPLEGADAS. Arranca vacio: se ve la lista de pistas y las
+  // carreras aparecen al tocar la que interesa. En el telefono importa mas que en
+  // el escritorio: 50 pistas por 8-14 carreras es un scroll interminable, con
+  // botones de Cerrar y Suspender a un dedo de distancia todo el camino.
+  const desplegadas = new Set();
 
   function pintar() {
     const q = document.getElementById("carreras-buscar").value.trim().toLowerCase();
@@ -1081,6 +1086,9 @@ async function vistaCarreras() {
           ? h.carreras
           : h.carreras.filter(c => String(c.numero).includes(q)),
       })).filter(h => h.carreras.length);
+      // Buscaste su nombre: la abrimos sola. Volver a tocar para ver lo que
+      // acabas de pedir no tiene sentido.
+      hips.forEach(h => { if (h.nombre.toLowerCase().includes(q)) desplegadas.add(h.codigo); });
     }
     if (!hips.length) {
       lista.innerHTML = q
@@ -1090,8 +1098,10 @@ async function vistaCarreras() {
     }
     lista.innerHTML = hips.map(h => `
       <div class="hip-card">
-        <div class="hip-card-head">
-          <div class="hip-card-nombre">${h.nombre}</div>
+        <div class="hip-card-head" data-abrir="${h.codigo}" style="cursor:pointer">
+          <div class="hip-card-nombre">${desplegadas.has(h.codigo) ? "\u25be" : "\u25b8"} ${h.nombre}
+            <span style="font-weight:400;opacity:.7"> \u00b7 ${h.carreras.length} abiertas</span>
+          </div>
           <!-- TODA LA PISTA DE UNA VEZ. En el escritorio existian desde hace
                tiempo; aqui habia que ir carrera por carrera, y es justo fuera del
                local donde hace falta: si se cae una fuente o el hipodromo suspende
@@ -1106,7 +1116,7 @@ async function vistaCarreras() {
                     data-n="${h.carreras.length}">Cerrar todas</button>
           </div>
         </div>
-        ${h.carreras.map(c => `
+        ${!desplegadas.has(h.codigo) ? "" : h.carreras.map(c => `
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
             <div class="carrera-fila-info">Carrera ${c.numero}${
               c.hora_utc ? " · " + horaLocal(c.hora_utc) : ""}${
@@ -1121,6 +1131,17 @@ async function vistaCarreras() {
         `).join("")}
       </div>
     `).join("");
+    // Abrir/cerrar la pista al tocar su fila. Los botones de "Cerrar todas" y
+    // "Suspender todas" viven DENTRO de la cabecera, asi que hay que dejarlos
+    // pasar: si el toque cayo en un boton, no se despliega nada.
+    lista.querySelectorAll("[data-abrir]").forEach(cab => {
+      cab.addEventListener("click", (ev) => {
+        if (ev.target.closest("button")) return;
+        const cod = cab.dataset.abrir;
+        if (desplegadas.has(cod)) desplegadas.delete(cod); else desplegadas.add(cod);
+        pintar();
+      });
+    });
     lista.querySelectorAll("button[data-accion]").forEach(btn => {
       btn.addEventListener("click", () => accionarCarrera(btn.dataset, localSel, cargar));
     });
@@ -1221,6 +1242,11 @@ async function vistaStaffCarreras() {
     <div id="sc-lista"><div class="cargando">Cargando\u2026</div></div>`;
 
   let hips = [];
+  // Que pistas estan DESPLEGADAS. Arranca vacio: se ve la lista de pistas y las
+  // carreras aparecen al tocar la que interesa. En el telefono importa mas que en
+  // el escritorio: 50 pistas por 8-14 carreras es un scroll interminable, con
+  // botones de Cerrar y Suspender a un dedo de distancia todo el camino.
+  const desplegadasSC = new Set();
 
   function pintar() {
     const q = document.getElementById("sc-buscar").value.trim().toLowerCase();
@@ -1233,6 +1259,7 @@ async function vistaStaffCarreras() {
           ? h.carreras
           : h.carreras.filter(c => String(c.numero).includes(q)),
       })).filter(h => h.carreras.length);
+      vistas.forEach(h => { if (h.nombre.toLowerCase().includes(q)) desplegadasSC.add(h.codigo); });
     }
     if (!vistas.length) {
       lista.innerHTML = q
@@ -1242,8 +1269,12 @@ async function vistaStaffCarreras() {
     }
     lista.innerHTML = vistas.map(h => `
       <div class="hip-card">
-        <div class="hip-card-head"><div class="hip-card-nombre">${esc(h.nombre)}</div></div>
-        ${h.carreras.map(c => `
+        <div class="hip-card-head" data-abrir="${esc(h.codigo || "")}" style="cursor:pointer">
+          <div class="hip-card-nombre">${desplegadasSC.has(h.codigo) ? "\u25be" : "\u25b8"} ${esc(h.nombre)}
+            <span style="font-weight:400;opacity:.7"> \u00b7 ${h.carreras.length} abiertas</span>
+          </div>
+        </div>
+        ${!desplegadasSC.has(h.codigo) ? "" : h.carreras.map(c => `
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
             <div class="carrera-fila-info">Carrera ${c.numero}${
               c.hora_utc ? " \u00b7 " + horaLocal(c.hora_utc) : ""}${
@@ -1258,6 +1289,14 @@ async function vistaStaffCarreras() {
             </div>
           </div>`).join("")}
       </div>`).join("");
+    lista.querySelectorAll("[data-abrir]").forEach(cab => {
+      cab.addEventListener("click", (ev) => {
+        if (ev.target.closest("button")) return;
+        const cod = cab.dataset.abrir;
+        if (desplegadasSC.has(cod)) desplegadasSC.delete(cod); else desplegadasSC.add(cod);
+        pintar();
+      });
+    });
     lista.querySelectorAll("button[data-accion]").forEach(btn =>
       btn.addEventListener("click", () => accionarCarreraStaff(btn.dataset, cargar)));
   }
