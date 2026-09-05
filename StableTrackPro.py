@@ -10963,6 +10963,44 @@ RUTEO_NOTIFICACIONES = {
 }
 
 
+# TITULO DE CADA TIPO DE AVISO.
+#
+# Danny (4 sep 2026): "los mensajes son un poco confusos porque no tienen titulos
+# claros o emojis para ayudarse".
+#
+# Cada aviso se escribia entero en su sitio de origen, asi que cada uno salia con
+# una forma distinta y habia que leerlo entero para saber de que iba. El emoji y
+# la categoria se ponen aca, en el punto unico de salida, para que TODOS entren
+# igual y se distingan de un vistazo en la lista del telefono.
+TITULO_EVENTO = {
+    "accion_cajero":        "\U0001F9FE ACCIÓN DEL CAJERO",
+    "accion_dueno":         "\U0001F6E0 ACCIÓN DEL DUEÑO",
+    "alerta_negocio":       "\U0001F4CA ALERTA DEL NEGOCIO",
+    "solicitud_eliminar":   "\U0001F5D1 SOLICITUD · BORRAR TICKET",
+    "solicitud_reset":      "\U0001F511 SOLICITUD · RESTABLECER CLAVE",
+    "solicitud_resuelta":   "\u2705 SOLICITUD RESUELTA",
+    "soporte_escalado":     "\U0001F198 SOPORTE",
+    "cobro_manana":         "\U0001F4B0 MAÑANA TOCA COBRAR",
+    "pago_registrado":      "\U0001F4B5 PAGO REGISTRADO",
+    "pago_reportado":       "\U0001F4B5 PAGO REPORTADO",
+    "pago_confirmado":      "\u2705 PAGO CONFIRMADO",
+    "pago_rechazado":       "\u274C PAGO RECHAZADO",
+    "entrega_declarada":    "\U0001F4B5 ENTREGA DECLARADA",
+    "descuadre_dinero":     "\U0001F6A8 LAS CUENTAS NO CUADRAN",
+    "vendedor_reasignado":  "\U0001F504 VENDEDOR REASIGNADO",
+    "cliente_nuevo":        "\U0001F389 CLIENTE NUEVO",
+    "cliente_transferido":  "\U0001F504 CLIENTE TRANSFERIDO",
+    "cliente_deuda_alta":   "\u26A0 DEUDA ALTA",
+    "cliente_estado":       "\U0001F514 CAMBIO DE ESTADO DEL CLIENTE",
+    "fuente_caida":         "\U0001F4E1 FUENTE CAÍDA",
+    "carrera_suspendida":   "\u26D4 CARRERA SUSPENDIDA",
+    "hipodromo_suspendido": "\u26D4 HIPÓDROMO SUSPENDIDO",
+    "carrera_demorada":     "\U0001F550 CARRERA DEMORADA",
+    "caballo_retirado":     "\U0001F40E CABALLO RETIRADO",
+    "sistema":              "\u2699 SISTEMA",
+}
+
+
 def _tg_enviar(chat_id, texto):
     """Envío crudo a un chat de Telegram con el bot del proveedor."""
     tok, _ = _equipo_tg_cfg()
@@ -11043,7 +11081,27 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     """Punto ÚNICO de salida de notificaciones. Decide a quién le toca según
     RUTEO_NOTIFICACIONES y manda solo a esos destinos."""
     destinos = RUTEO_NOTIFICACIONES.get(evento, ("avisos",))
-    cuerpo = texto if not detalle else f"{texto}" + chr(10) + f"{detalle}"
+    # LA FORMA DEL MENSAJE, IGUAL PARA TODOS.
+    #
+    #   <emoji> CATEGORÍA · Negocio
+    #   ──────────────────
+    #   de qué se trata
+    #
+    #   el detalle
+    #
+    # Antes era `texto + salto + detalle` y nada mas: todo pegado, sin titulo, y
+    # con la forma que hubiera elegido quien escribio ese aviso en concreto.
+    _titulo = TITULO_EVENTO.get(evento)
+    _neg_tit = _nombre_negocio(cliente_id) if cliente_id else ""
+    _partes = []
+    if _titulo:
+        _partes.append(_titulo + (" \u00b7 " + _neg_tit if _neg_tit else ""))
+        _partes.append("\u2500" * 18)
+    _partes.append(texto)
+    if detalle:
+        _partes.append("")          # linea en blanco: el detalle se lee aparte
+        _partes.append(detalle)
+    cuerpo = chr(10).join(_partes)
     # La cabecera dice DE QUIEN es el aviso, y solo si hace falta.
     #
     # Antes ponia siempre "Grupo Majestic (cliente 1)" delante de un texto que ya
@@ -11051,7 +11109,9 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     # interno, que a una persona no le dice nada. Danny lo vio en su telefono el
     # 20 ago 2026: "no se entienden mucho, las notificaciones tienen que estar
     # mejor escritas".
-    _neg = _nombre_negocio(cliente_id) if cliente_id else ""
+    # El nombre del negocio ya viaja en el titulo cuando hay titulo; esta
+    # etiqueta solo hace falta para los avisos que no lo tienen.
+    _neg = "" if _titulo else (_nombre_negocio(cliente_id) if cliente_id else "")
     etiqueta = ("%s:%s" % (_neg, chr(10))) if (_neg and _neg.lower() not in cuerpo.lower()) else ""
 
     if "dueno" in destinos and cliente_id:
@@ -13605,11 +13665,49 @@ def _suspension_despues_de_correr(codigo, numero):
         except Exception:
             cobrados = 0
 
-    ya_corrio = con_resultado
+    # ── ¿YA HABIA CORRIDO? Hace falta PRUEBA, no una corazonada ──────────────
+    #
+    # Danny (4 sep 2026): "Llego un mensaje a telegram erroneo diciendo que las
+    # carreras de del mar suspendidas las suspendi despues de correr... las
+    # suspendi antes y eso es un error tambien".
+    #
+    # Tenia razon: las 6, 7 y 8 de Del Mar no tenian resultado y salian a las
+    # 6:40, 7:11 y 7:43 PM, todas por delante.
+    #
+    # Esto miraba `_cierre_original` y, si faltaba, se caia a `cierre`. Ahi estaba
+    # el fallo: `cierre` significa DOS cosas segun el momento —la hora pautada al
+    # construir la carrera, y el INSTANTE EN QUE SE CERRO despues— porque hay seis
+    # sitios en estado_carrera que hacen `carrera["cierre"] = ahora`. En cuanto
+    # una fuente cierra la carrera, "now() > cierre" da True siempre. La carrera
+    # no corrio: solo la cerraron.
+    #
+    # Y la propia rama de suspension pone `cierre = cierre or ahora` justo antes
+    # de avisar, asi que una carrera sin hora conocida se acusaba sola.
+    ya_corrio = con_resultado          # 1) prueba directa: tiene resultado
     if not ya_corrio:
+        # 2) la hora PAUTADA, buscada solo donde nadie la pisa.
+        _pautada = car.get("_cierre_original")
+        if _pautada is None and dbid:
+            # La hora del orquestador. Ningun cierre la toca.
+            try:
+                conn = sqlite3.connect(DB_PATH, timeout=15)
+                _fila = conn.execute(
+                    "SELECT hora_utc FROM carreras WHERE id=?", (dbid,)).fetchone()
+                conn.close()
+                if _fila and _fila[0]:
+                    _utc = datetime.fromisoformat(_fila[0])
+                    # Margen de 3 min: suspender una carrera justo a la hora de
+                    # salida no es suspenderla despues de que corriera.
+                    return (datetime.now(_dt_timezone.utc) > _utc + timedelta(minutes=3),
+                            con_resultado, int(cobrados))
+            except Exception:
+                pass
+        # 3) Si no hay hora pautada de fiar, NO se acusa. Un aviso que dice que
+        #    hiciste algo que no hiciste es peor que no avisar.
+        if _pautada is None:
+            return False, con_resultado, int(cobrados)
         try:
-            _pautada = car.get("_cierre_original") or car.get("cierre")
-            ya_corrio = bool(_pautada and datetime.now() > _pautada)
+            ya_corrio = datetime.now() > _pautada + timedelta(minutes=3)
         except Exception:
             ya_corrio = False
     return ya_corrio, con_resultado, int(cobrados)
@@ -13670,8 +13768,8 @@ def _avisar_suspendida(codigo, numero, key):
                      % (chr(10), _cobrados))
         notificar_evento_async(
             "hipodromo_suspendido",
-            ("⛔ HIPÓDROMO suspendido DESPUÉS DE CORRER: %s" % nombre) if _corridas
-            else ("⛔ HIPÓDROMO suspendido: %s" % nombre),
+            ("%s: se cayó la jornada entera DESPUÉS DE CORRER" % nombre) if _corridas
+            else ("%s: se cayó la jornada entera" % nombre),
             _cliente_avisable(codigo), _det)
         return
 
@@ -13679,9 +13777,10 @@ def _avisar_suspendida(codigo, numero, key):
     # ANTES o DESPUES de correr: no es lo mismo y el mensaje tiene que decirlo.
     _corrio, _con_res, _cob = _suspension_despues_de_correr(codigo, numero)
     if _corrio:
-        _cab = "⛔ Carrera suspendida DESPUÉS DE CORRER: %s · carrera %s" % (nombre, numero)
-        _det = ("La carrera ya había corrido%s y la anularon. Sus tickets quedan "
-                "POR REEMBOLSAR." % (" y tenía resultados" if _con_res else ""))
+        _cab = "%s · carrera %s — DESPUÉS DE CORRER" % (nombre, numero)
+        _det = ("Ya había corrido%s cuando la anularon. Sus tickets quedan "
+                "POR REEMBOLSAR."
+                % (", con resultados publicados," if _con_res else ""))
         if _cob:
             # ESTO NO DEBERIA PODER PASAR. Danny: las carreras se suspenden AL DAR
             # LOS RESULTADOS, o sea que la suspension ES el resultado y nunca llega
@@ -13692,9 +13791,59 @@ def _avisar_suspendida(codigo, numero, key):
                      "COBRADOS. Eso no debería poder pasar — revísalo."
                      % (chr(10), _cob))
     else:
-        _cab = "⛔ Carrera SUSPENDIDA: %s · carrera %s" % (nombre, numero)
+        _cab = "%s · carrera %s" % (nombre, numero)
         _det = "Se suspendió antes de correr. Los tickets quedan POR REEMBOLSAR."
     notificar_evento_async("carrera_suspendida", _cab, _cliente_avisable(codigo), _det)
+
+
+def _marcar_pista_avisada(codigo, numeros):
+    """Da por avisadas TODAS esas carreras antes de suspenderlas.
+
+    Hay que llamarlo ANTES de tocarlas: en cuanto la suspension esta escrita,
+    el siguiente repintado pasa por estado_carrera, ve la carrera suspendida y
+    manda su aviso. Marcandolas antes, ninguna manda el suyo y queda solo el
+    mensaje unico de la pista.
+    """
+    _avisado_hipodromo.add(codigo)
+    for _n in numeros:
+        _avisado_suspendida.add((codigo, _n))
+
+
+def _avisar_pista_suspendida(codigo, nombre, numeros):
+    """UN SOLO mensaje cuando se suspende la pista entera de una vez.
+
+    Danny (4 sep 2026): "me parece absurdo que te mande una por una si las
+    suspendes todas a la vez, deberia decir que se suspenden todas y ya".
+
+    Ya habia una regla de "jornada caida" que mandaba uno solo, pero se decidia
+    ADIVINANDO y el criterio estaba mal: exigia que estuvieran suspendidas TODAS
+    las carreras del dia, incluidas las que ya corrieron hace horas. Y "Suspender
+    todo" solo suspende las que siguen ABIERTAS. Con Del Mar —8 carreras, se
+    suspendieron las 3 que quedaban— nunca se cumplia, y salian tres mensajes.
+
+    Adivinar sobra: quien pulsa "Suspender todo" sabe lo que esta haciendo. Esta
+    funcion es esa accion diciendolo.
+    """
+    if not numeros:
+        return
+    _corridas = _cobrados = 0
+    for _n in numeros:
+        _c1, _c2, _c3 = _suspension_despues_de_correr(codigo, _n)
+        if _c1:
+            _corridas += 1
+        _cobrados += _c3
+    _det = ("Se suspendieron de una vez las %d carreras que seguían abiertas. "
+            "Todos sus tickets quedan POR REEMBOLSAR." % len(numeros))
+    if _corridas:
+        _det += ("%s%d de ellas YA HABÍAN CORRIDO." % (chr(10), _corridas))
+    if _cobrados:
+        _det += ("%s\u26A0 ANOMALÍA: %d ticket(s) figuran como COBRADOS. Eso no "
+                 "debería poder pasar — revísalo." % (chr(10), _cobrados))
+    notificar_evento_async(
+        "hipodromo_suspendido",
+        ("%s: se suspendió la jornada (%d carreras)" % (nombre, len(numeros)))
+        + (" DESPUÉS DE CORRER" if _corridas else ""),
+        _cliente_avisable(codigo), _det)
 
 
 def _avisar_demorada(codigo, numero, key, minutos):
@@ -26618,8 +26767,15 @@ class DueñoApp:
                        donde, NL),
                     parent=win):
                 return
+            # UN SOLO AVISO, no uno por carrera. Se marcan ANTES de suspenderlas:
+            # en cuanto la suspension esta escrita, el siguiente repintado pasa
+            # por estado_carrera y cada carrera manda el suyo.
+            _nums = [c.get("numero") for c in abiertas]
+            _cod_h = h.get("codigo")
+            _marcar_pista_avisada(_cod_h, _nums)
             for c in abiertas:
-                _suspender_carrera_manual_local(c, _nom, self._cc_local, h.get("codigo"))
+                _suspender_carrera_manual_local(c, _nom, self._cc_local, _cod_h)
+            _avisar_pista_suspendida(_cod_h, _nom, _nums)
             _avisar_local_bg(self.cliente_id, self._cc_local, _nom,
                              len(abiertas), True, "el Dueño")
             self._log_accion_dueno("SUSPENSION HIPODROMO",

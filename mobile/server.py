@@ -1212,6 +1212,14 @@ def dueno_suspender_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_d
     if not abiertas:
         return {"ok": True, "n": 0, "mensaje": "No hay carreras abiertas en esa pista."}
     _nom = datos.hipodromo_nombre or (h or {}).get("nombre", datos.track_codigo)
+    # UN SOLO AVISO, igual que en el escritorio. Se marcan ANTES de tocarlas: en
+    # cuanto la suspension esta escrita, el primer repintado que pase por
+    # estado_carrera hace que cada carrera mande el suyo.
+    _nums = [c.get("numero") for c in abiertas]
+    try:
+        core._marcar_pista_avisada(datos.track_codigo, _nums)
+    except Exception:
+        pass
     n = 0
     for c in abiertas:
         try:
@@ -1220,6 +1228,10 @@ def dueno_suspender_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_d
             n += 1
         except Exception:
             continue
+    try:
+        core._avisar_pista_suspendida(datos.track_codigo, _nom, _nums)
+    except Exception:
+        pass
     donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
     _log_accion_dueno(cid, "SUSPENSION HIPODROMO COMPLETO (móvil)",
                        {"codigo": f"{_nom} · {n} carreras [{donde}]", "id": 0}, 0)
