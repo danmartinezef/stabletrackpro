@@ -256,6 +256,36 @@ def _calcular_hora_utc(fecha: str, hora_str: str, codigo: str = "") -> str | Non
     return dt_utc.isoformat() if dt_utc is not None else None
 
 
+def _cartelera_coherente(carreras) -> tuple[bool, str]:
+    """(va_bien, motivo). Las horas de una jornada SUBEN con el numero de carrera.
+
+    La 7 no puede arrancar antes que la 6. Parece obvio, pero nadie lo comprobaba:
+    el 4 sep 2026 Hoosier Park quedo guardado con la 6 a las 6:37 PM y la 7 a las
+    5:36 PM, y con eso el programa dio por cerradas carreras que no habian corrido.
+
+    Empates SI valen: dos carreras pueden compartir post time (Hoosier tenia dos
+    a las 7:25 PM ese mismo dia, y era correcto).
+
+    Las carreras sin hora no cuentan: faltar un dato no es lo mismo que tenerlo mal.
+    """
+    from datetime import datetime as _dt
+    vistos = []
+    for c in sorted(carreras, key=lambda x: int(x.get("numero_carrera") or 0)):
+        h = (c.get("hora") or "").strip()
+        if not h:
+            continue
+        for fmt in ("%I:%M %p", "%I:%M%p", "%H:%M"):
+            try:
+                vistos.append((int(c.get("numero_carrera") or 0), _dt.strptime(h, fmt), h))
+                break
+            except ValueError:
+                continue
+    for (n1, t1, h1), (n2, t2, h2) in zip(vistos, vistos[1:]):
+        if t2 < t1:
+            return False, "la carrera %d (%s) sale ANTES que la %d (%s)" % (n2, h2, n1, h1)
+    return True, ""
+
+
 def _upsert_carrera(
     conn: sqlite3.Connection,
     id_hip: int, fecha: str, numero: int,
@@ -379,11 +409,30 @@ def carga_diaria(fecha: str | None = None) -> dict:
             # dividendos salen del hipodromo, asi que las fuentes no se
             # contradicen: no hay que elegir una "mejor", solo la que conteste.
             carreras = tvg.get_entries(fecha, codigo)
+            # UNA CARTELERA CON LAS HORAS AL REVES NO SE GUARDA.
+            #
+            # "Gana la primera fuente que responda" estaba bien mientras las dos
+            # respondieran cosas sensatas. El 4 sep 2026 la primera contesto una
+            # cartelera de Hoosier con la carrera 7 una hora ANTES que la 6, y
+            # como contesto algo, el respaldo -que tenia el dato bueno- ni se
+            # consulto. Responder no es lo mismo que responder bien.
+            _ok, _motivo = _cartelera_coherente(carreras)
+            if carreras and not _ok:
+                log.warning("   TVG dio una cartelera imposible para %s: %s "
+                            "— se descarta y se prueba el respaldo.", codigo, _motivo)
+                carreras = []
             # HRN estaba aca como respaldo y devolvia siempre 0: era una peticion
             # de mas por pista, en cada corrida, para no traer nada.
             if not carreras and codigo in harness.NUESTRO_A_USTA:
                 log.info("   TVG sin entries para %s, probando USTA harness...", codigo)
                 carreras = harness.get_entries(fecha, codigo)
+                _ok, _motivo = _cartelera_coherente(carreras)
+                if carreras and not _ok:
+                    # Se guarda igual: quedarse sin carreras es peor que tenerlas
+                    # con una hora dudosa. Pero queda dicho, que es justo lo que
+                    # falto — esto lo tuvo que ver Danny en pantalla.
+                    log.error("   NINGUNA fuente dio una cartelera coherente para "
+                              "%s: %s — se guarda, pero REVISAR.", codigo, _motivo)
             if not carreras:
                 log.warning("   Sin carreras para %s en %s", codigo, fecha)
                 time.sleep(DELAY_ENTRE_PETICIONES)
