@@ -833,7 +833,8 @@ def dueno_solicitar_eliminacion(datos: TicketAccionIn, u: dict = Depends(solo_du
     core.crear_solicitud("eliminar_ticket", cid, t.get("codigo", ""), detalle)
     # Va por el MISMO ruteo que el escritorio: al ENCARGADO DIRECTO del cliente,
     # no a un chat compartido donde lo ve todo el equipo.
-    core.notificar_evento_async("solicitud_eliminar", "🗑 SOLICITUD DE ELIMINACIÓN DE TICKET",
+    core.notificar_evento_async("solicitud_eliminar",
+                                "El dueño pide borrar un ticket (desde el teléfono).",
                                 cid, detalle)
     _log_accion_dueno(cid, "SOLICITUD ELIMINACION (móvil)", t, 0)
     return {"ok": True,
@@ -1113,7 +1114,7 @@ def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
     quien = "un Admin" if u.get("rol") == "admin" else "el Superadmin"
     core.notificar_evento_async(
         "carrera_suspendida" if datos.suspender else "accion_dueno",
-        "\U0001F3C1 Carrera %s a mano: %s #%s" % (que, datos.hipodromo_nombre, datos.numero),
+        "%s #%s: carrera %s a mano" % (datos.hipodromo_nombre, datos.numero, que),
         None, "Lo hizo %s desde el telefono, para todos los clientes." % quien)
     return {"ok": True, "mensaje": "%s #%s: %s para todos los clientes."
                                    % (datos.hipodromo_nombre, datos.numero, hecho)}

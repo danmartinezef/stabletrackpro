@@ -2633,7 +2633,7 @@ def set_cliente_habilitado(cliente_id, habilitado: bool):
     except Exception:
         pass
     notificar_evento_async("cliente_estado",
-                           "✅ Cliente habilitado" if habilitado else "🚫 Cliente inhabilitado",
+                           "Ahora está HABILITADO." if habilitado else "Ahora está INHABILITADO.",
                            cliente_id)
 
 
@@ -4176,8 +4176,8 @@ def consumir_codigo_reset(cliente_id, codigo, password_nueva):
     ok, motivo = actualizar_cliente(cliente_id, password=password_nueva)
     if not ok:
         return False, motivo or "No se pudo cambiar la contraseña."
-    notificar_evento_async("accion_dueno", "🔑 Tu contraseña se cambió con un código de recuperación. "
-                           "Si no fuiste vos, avisale a tu proveedor ya mismo.", cliente_id)
+    notificar_evento_async("accion_dueno", "Tu contraseña se cambió con un código de recuperación. "
+                           "Si no fuiste tú, avísale a tu proveedor ya mismo.", cliente_id)
     return True, ""
 
 
@@ -4250,8 +4250,8 @@ def resolver_solicitud(sid, estado="resuelta"):
                       }.get(_tipo, "tu solicitud")
             notificar_evento_async(
                 "solicitud_resuelta",
-                ("✅ Resolvieron " + _texto) if estado == "resuelta"
-                else ("⚠ No aprobaron " + _texto),
+                ("Resolvieron " + _texto) if estado == "resuelta"
+                else ("NO aprobaron " + _texto),
                 _cid, "")
         return True
     except Exception:
@@ -5894,8 +5894,7 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
         if nota:
             _detalle += chr(10) + nota
         notificar_evento_async("pago_registrado",
-                               "💵 %s pagó %s" % (_nombre_negocio(cliente_id),
-                                                          formato_monto(monto)),
+                               "Pagó %s." % formato_monto(monto),
                                cliente_id, _detalle)
         auditar_dinero(cliente_id, "cobro al cliente", forzar=True)
         return True
@@ -6018,7 +6017,7 @@ def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
     if sid:
         # Va al ENCARGADO del cliente, igual que las solicitudes de eliminación:
         # es plata de ESE cliente, no un aviso para todo el equipo.
-        notificar_evento_async("pago_reportado", "💵 PAGO REPORTADO POR EL DUEÑO",
+        notificar_evento_async("pago_reportado", "Lo reportó el dueño. Falta confirmarlo.",
                                cliente_id, detalle)
     return sid
 
@@ -6146,7 +6145,8 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_re
     # habían confirmado ni de cómo le quedó la deuda.
     notificar_evento_async(
         "pago_confirmado",
-        ("✅ Confirmaron tu pago" if not dif else "⚠ EL PAGO CONFIRMADO NO COINCIDE"),
+        ("Confirmaron tu pago." if not dif
+         else "OJO: lo que confirmaron NO coincide con lo que reportaste."),
         rep["cliente_id"], f"{cabeza} {cola}")
     return True, f"{cabeza} {cola}"
 
@@ -6158,7 +6158,7 @@ def rechazar_pago_reportado(sid, motivo=""):
         return False
     resolver_solicitud(sid, "rechazada")
     # El dueño tiene que enterarse: para él ese pago estaba hecho.
-    notificar_evento_async("pago_rechazado", "⚠ PAGO REPORTADO NO RECONOCIDO",
+    notificar_evento_async("pago_rechazado", "No reconocen el pago que reportaste.",
                            rep["cliente_id"],
                            f"{formato_monto(rep['monto'])} del {rep['fecha_pago']}"
                            + (f" · {motivo}" if motivo else ""))
@@ -6597,7 +6597,7 @@ def auditar_dinero(cliente_id, donde="", local_id=None, forzar=False):
             _ultimo_aviso_descuadre[cliente_id] = ahora
             notificar_evento_async(
                 "descuadre_dinero",
-                "⚠ Revisar las cuentas de %s" % _nombre_negocio(cliente_id),
+                "Hay que revisar las cuentas de este cliente.",
                 cliente_id,
                 chr(10).join(problemas) + chr(10) +
                 "Es un fallo del programa, no algo que el cliente pueda arreglar. "
@@ -7009,7 +7009,7 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
                     _det += " Viene con %s de deuda." % formato_monto(_d)
             except Exception:
                 pass
-            notificar_evento_async("cliente_nuevo", "🏇 Cliente nuevo en tu cartera",
+            notificar_evento_async("cliente_nuevo", "Se agregó a tu cartera.",
                                    cliente_id, _det)
         except Exception:
             pass
@@ -7082,8 +7082,8 @@ def avisar_cierre_manual(hip_nombre, numero, suspender, quien, codigo=""):
     grupo de cada uno de sus locales — que es donde esta el encargado que va a
     tener que responderle a la gente en el mostrador.
     """
-    _tit = ("⛔ Carrera SUSPENDIDA a mano" if suspender
-            else "🏁 Carrera CERRADA a mano")
+    _tit = ("Carrera SUSPENDIDA a mano" if suspender
+            else "Carrera CERRADA a mano")
     _lin = ["%s · carrera %s" % (hip_nombre, numero)]
     _lin.append("Los tickets de esa carrera se REEMBOLSAN." if suspender
                 else "Deja de aceptar apuestas. Los tickets siguen su curso normal.")
@@ -7283,7 +7283,7 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
     _de = _de if _de.lower() != "el" else "el Superadmin"
     _a = _a if _a.lower() != "el" else "el Superadmin"
     _cuerpo = "%s: %s → %s" % (antes["nombre"], _de, _a)
-    notificar_evento_async("cliente_transferido", "🔄 Cliente transferido",
+    notificar_evento_async("cliente_transferido", "Cambió de responsable.",
                            cliente_id, _cuerpo)
 
     # AVISO A LOS DOS ENCARGADOS, el que lo pierde y el que lo recibe.
@@ -7813,7 +7813,7 @@ def declarar_entrega(vendedor_id, monto, medio_pago="", nota="", fecha=None):
             (vendedor_id, float(monto), fecha or datetime.now().strftime("%Y-%m-%d"),
              medio_pago, nota))
         conn.commit(); eid = cur.lastrowid; conn.close()
-        notificar_evento_async("entrega_declarada", "💸 Declaró una entrega: " + (_nombre_vendedor(vendedor_id) or "un vendedor"),
+        notificar_evento_async("entrega_declarada", "Declaró una entrega: " + (_nombre_vendedor(vendedor_id) or "un vendedor"),
                                None, f"{_nombre_vendedor(vendedor_id)}: {formato_monto(monto)}"
                                      + (f" · {medio_pago}" if medio_pago else ""))
         return eid
@@ -10993,9 +10993,11 @@ TITULO_EVENTO = {
     "accion_cajero":        "\U0001F9FE ACCIÓN DEL CAJERO",
     "accion_dueno":         "\U0001F6E0 ACCIÓN DEL DUEÑO",
     "alerta_negocio":       "\U0001F4CA ALERTA DEL NEGOCIO",
-    "solicitud_eliminar":   "\U0001F5D1 SOLICITUD · BORRAR TICKET",
-    "solicitud_reset":      "\U0001F511 SOLICITUD · RESTABLECER CLAVE",
-    "solicitud_resuelta":   "\u2705 SOLICITUD RESUELTA",
+    "solicitud_eliminar":   "\U0001F5D1 SOLICITUD DE BORRADO",
+    "solicitud_reset":      "\U0001F511 SOLICITUD DE CLAVE NUEVA",
+    # Sirve para las dos: aprobada y rechazada. Antes decia "RESUELTA" incluso
+    # cuando la respuesta era que NO.
+    "solicitud_resuelta":   "\U0001F4CC RESPUESTA A TU SOLICITUD",
     "soporte_escalado":     "\U0001F198 SOPORTE",
     "cobro_manana":         "\U0001F4B0 MAÑANA TOCA COBRAR",
     "pago_registrado":      "\U0001F4B5 PAGO REGISTRADO",
@@ -11009,7 +11011,9 @@ TITULO_EVENTO = {
     "cliente_transferido":  "\U0001F504 CLIENTE TRANSFERIDO",
     "cliente_deuda_alta":   "\u26A0 DEUDA ALTA",
     "cliente_estado":       "\U0001F514 CAMBIO DE ESTADO DEL CLIENTE",
-    "fuente_caida":         "\U0001F4E1 FUENTE CAÍDA",
+    # Sirve para las dos: cuando se cae y cuando vuelve. Antes decia "CAIDA"
+    # encima del mensaje que anunciaba que ya habia vuelto.
+    "fuente_caida":         "\U0001F4E1 ESTADO DE LAS FUENTES",
     "carrera_suspendida":   "\u26D4 CARRERA SUSPENDIDA",
     "hipodromo_suspendido": "\u26D4 HIPÓDROMO SUSPENDIDO",
     "carrera_demorada":     "\U0001F550 CARRERA DEMORADA",
@@ -11376,10 +11380,10 @@ def _chequear_caidas_fuentes():
                         "por el tope de cierre. Hay que arreglarlo: revisa si "
                         "el VPN está puesto y si la ventana de Chrome de Stake pide "
                         "iniciar sesión.")
-        notificar_evento_async("fuente_caida", "🚨 Fuente caída: " + ", ".join(avisos),
+        notificar_evento_async("fuente_caida", "Se cayó: " + ", ".join(avisos),
                                None, _detalle + chr(10) + chr(10) + texto_salud_fuentes())
     if vueltas:
-        notificar_evento_async("fuente_caida", "✅ Ya volvió: " + ", ".join(vueltas),
+        notificar_evento_async("fuente_caida", "Ya volvió: " + ", ".join(vueltas),
                                None, texto_salud_fuentes())
 
 
@@ -11822,7 +11826,7 @@ def _chequear_caballos_retirados(cliente_id, tickets):
         _avisado_retirado.add(clave)
         notificar_evento_async(
             "caballo_retirado",
-            "🚫 Retiraron un caballo con apuestas abiertas",
+            "Lo retiraron y hay apuestas abiertas en esa carrera.",
             _cliente_avisable(d["codigo"]),
             "%s · carrera %s%s%d ticket(s) afectado(s) por %s%s" % (
                 d["pista"], d["carrera"], chr(10), d["n"], formato_monto(d["monto"]),
@@ -13879,7 +13883,7 @@ def _avisar_demorada(codigo, numero, key, minutos):
     # el UNICO de los avisos de pista que no usaba _cliente_avisable.
     notificar_evento_async(
         "carrera_demorada",
-        f"⏱ Carrera RETRASADA: {nombre} · carrera {numero} ({minutos} min)",
+        f"{nombre} · carrera {numero} — lleva {minutos} min de retraso",
         _cliente_avisable(codigo),
         "Las apuestas siguen abiertas mientras la fuente la vea abierta.")
 
@@ -26585,7 +26589,7 @@ class DueñoApp:
         # 1) Guardar en la BANDEJA del superadmin (siempre, aunque Telegram no esté configurado).
         crear_solicitud("eliminar_ticket", self.cliente_id, ticket.get("codigo", ""), detalle)
         # 2) Avisar por Telegram al chat de ACCIONES (el ruteo decide los destinos).
-        notificar_evento_async("solicitud_eliminar", "🗑 SOLICITUD DE ELIMINACIÓN DE TICKET",
+        notificar_evento_async("solicitud_eliminar", "El dueño pide borrar un ticket.",
                                self.cliente_id, detalle)
         self._log_accion_dueno("SOLICITUD ELIMINACION", ticket, 0)
         messagebox.showinfo(
@@ -33097,7 +33101,8 @@ def _pantalla_login(root: tk.Tk):
             detalle = f"El cajero «{nombre}» ({login}) olvidó su contraseña y pide que se la restablezcas."
             crear_alerta(cid, "cajero_olvido_clave", "🔑 Un cajero olvidó su contraseña",
                          detalle, referencia=login)
-            notificar_evento_async("accion_dueno", "🔑 Un cajero olvidó su contraseña", cid, detalle)
+            notificar_evento_async("accion_dueno", "Un cajero olvidó su contraseña.",
+                                   cid, detalle)
             messagebox.showinfo("Aviso enviado",
                 f"Le avisamos al dueño para que te restablezca la contraseña.\n\n"
                 "Él puede hacerlo en el momento desde su panel — no hay que esperar a nadie más.",
@@ -33156,7 +33161,7 @@ def _pantalla_login(root: tk.Tk):
             detalle = "%s%s" % (_quien, _local)
             crear_solicitud("reset_clave", _cid, u, detalle)
             # Va al chat de ACCIONES (no al de avisos): alguien tiene que resolverlo.
-            notificar_evento_async("solicitud_reset", "🔑 Olvidó su contraseña",
+            notificar_evento_async("solicitud_reset", "Pide que le restablezcan la clave.",
                                    _cid, detalle)
             messagebox.showinfo("Aviso enviado",
                 "Le avisamos a tu proveedor. Escríbele para que te pase tu código.",
