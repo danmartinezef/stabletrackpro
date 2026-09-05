@@ -1724,7 +1724,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.0.0"
 
-ESQUEMA_VERSION = 7   # 7: indices de tickets(pin,caja) y carreras(fecha)
+ESQUEMA_VERSION = 8   # 8: tickets.pick_legs (un Pick releido no se podia resolver)
 # 6: el pais sale del nombre de la pista y queda como dato
 #
 # SUBIR ESTE NUMERO ES LO QUE HACE QUE UNA MIGRACION LLEGUE A LAS INSTALACIONES QUE
@@ -1852,7 +1852,14 @@ def init_db():
                       # MULTI-CLIENTE: a qué cliente (dueño) pertenece el ticket.
                       ("cliente_id",          "INTEGER DEFAULT 1"),
                       # Número identificador ALEATORIO de la caja (va antes del PIN).
-                      ("caja_num",            "INTEGER DEFAULT 0")]:
+                      ("caja_num",            "INTEGER DEFAULT 0"),
+                      # LAS PATAS DE UN PICK. Qué carrera es cada una, con qué
+                      # caballos y con qué db_carrera_id. Vivía solo en la memoria
+                      # del cajero que vendió el ticket: al releerlo de la base
+                      # salía sin patas, y un Pick sin patas NO SE RESUELVE NUNCA
+                      # —_resultado_pick devuelve "todavía no se sabe" para
+                      # siempre—, así que un Pick ganador se perdía al reiniciar.
+                      ("pick_legs",           "TEXT    DEFAULT ''")]:
         if col not in cols:
             conn.execute(f"ALTER TABLE tickets ADD COLUMN {col} {defn}")
 
@@ -3080,8 +3087,8 @@ def save_ticket(ticket):
              tipo, caballos, monto, premio, anulado, cobrado,
              caja_id, cajero_nombre, num_caja, resultado,
              caballos_por_puesto, total_apuesta, reembolso_monto, db_carrera_id, cliente_id, caja_num,
-             local_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             local_id, pick_legs)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         ticket["id"],
         ticket["codigo"],
@@ -3111,6 +3118,9 @@ def save_ticket(ticket):
         # y en el panel del Superadmin salían bajo "Sin local asignado" aunque el
         # cajero tuviera su local de siempre.
         ticket.get("local_id"),
+        # LAS PATAS DEL PICK. Sin esto el ticket no se puede volver a resolver
+        # desde ningún otro proceso ni después de reiniciar.
+        json.dumps(ticket.get("pick_legs") or [], ensure_ascii=False),
     ))
     conn.commit()
     conn.close()
@@ -3158,6 +3168,13 @@ def load_tickets(cliente_id=None):
             cpp = json.loads(r["caballos_por_puesto"] or "{}")
         except (json.JSONDecodeError, TypeError):
             cpp = {}
+        # Las patas del Pick. Los tickets vendidos ANTES de que esta columna
+        # existiera salen con la lista vacía: esos siguen sin poder resolverse
+        # solos y hay que pagarlos a mano, pero ya no se suman más.
+        try:
+            _legs = json.loads(r["pick_legs"] or "[]") if "pick_legs" in r.keys() else []
+        except (json.JSONDecodeError, TypeError):
+            _legs = []
         monto = r["monto"]
         tickets.append({
             "id":               r["id"],
@@ -3189,6 +3206,7 @@ def load_tickets(cliente_id=None):
             "caja_id":          (r["caja_id"] or ""),
             "cajero_nombre":    (r["cajero_nombre"] or ""),
             "num_caja":         (r["num_caja"] or 0),
+            "pick_legs":        _legs,
         })
     return tickets
 
@@ -3625,10 +3643,19 @@ def _resultado_pick(ticket):
     # Ojo: esto le CUESTA al local frente a la regla anterior, porque paga picks
     # que antes devolvia. Es una decision de negocio, no un arreglo.
     _anuladas = set()
+    # LA SUSPENSION DEL LOCAL TAMBIEN CUENTA.
+    #
+    # Esto preguntaba `_carrera_suspendida(...)`, que solo mira las suspensiones
+    # GLOBALES. Si el Dueno suspendia una carrera en UN local, esa pata no entraba
+    # como anulada: el Pick se seguia juzgando contra una carrera cuyo dinero ese
+    # local ya habia devuelto. Ahora se usa la misma comprobacion que el cobro,
+    # que suma la global y la del local del ticket.
+    _lid = ticket.get("local_id")
     for _i, _leg in enumerate(legs):
         _c = _carrera_viva({"db_carrera_id": _leg.get("db_carrera_id"),
                             "carrera_id": _leg.get("carrera_id")})
-        if _c and _carrera_suspendida(_c.get("track_codigo", ""), _c.get("numero")):
+        if _c and _carrera_suspendida_para_ticket(_c, _c.get("track_codigo", ""),
+                                                  _c.get("numero"), _lid):
             _anuladas.add(_i)
     if len(_anuladas) >= 3:
         print("[PICK] %s: %d patas anuladas de %d -> REEMBOLSO TOTAL"
@@ -8191,6 +8218,24 @@ COLOR_RETIRADO       = "#B45B5B"
 # y porque el tamaño se ajusta a ojo: es un dato de uso, no de código.
 CHECK_FONT           = ("Segoe UI", 22)
 COLOR_AMBAR          = "#B45309"
+
+# PALETA RESERVADA A LA VENTANA QUE SALE AL METER UN PIN.
+#
+# Danny: "no quiero que tenga el mismo tono de verde que todo lo demas porque no
+# se diferencia". El problema no era solo el verde: los cinco desenlaces usaban
+# los colores generales del programa, que estan en botones, estados y avisos por
+# todas partes. Una orden de pago no puede parecerse a un boton.
+#
+# Estos cinco tonos son mas oscuros y saturados y NO se usan en ningun otro
+# sitio: cuando el cajero levanta la vista y ve uno de estos, sabe que le esta
+# hablando el cobro.
+COLORES_COBRO = {
+    "pago":      "#047857",   # hay que entregar plata
+    "reembolso": "#1D4ED8",   # se devuelve lo apostado
+    "perdedor":  "#B91C1C",   # no hay pago
+    "espera":    "#A16207",   # todavia no se sabe
+    "anulado":   "#4B5563",   # el ticket no vale
+}
 COLOR_MORADO         = "#7C3AED"
 
 # Colores del ESTADO específicos para las TABLAS de historial (fondo naranja fijo,
@@ -12111,31 +12156,44 @@ def _pistas_que_ve_stake():
     avisaba al grupo cada 5 minutos. Ahora, si el daemon no está, se usa lo que el
     userscript viene reportando.
     """
-    del_daemon = None
+    # LOS DOS CAMINOS SE SUMAN, no compiten.
+    #
+    # Antes era una cascada: si el archivo del daemon estaba fresco se devolvia
+    # ESO y no se miraba nada mas. El 4 sep 2026 el daemon estaba medio trabado y
+    # reportaba UNA pista mientras el userscript recibia cierres de SIETE; la
+    # lista corta gano, y para Del Mar, Hoosier y Penn National el programa creyo
+    # que Stake no las cubria. Danny lo vio como "cierran como si Stake no
+    # existiera", que es literalmente lo que pasaba: sin Stake, cierran por
+    # TwinSpires, por TVG o por el reloj.
+    #
+    # Una pista de la que llego un "Closed" hace un minuto ESTA en Stake. Es un
+    # hecho, no una suposicion, y no se puede descartar porque el otro camino no
+    # la mencione.
+    pistas = set()
+
+    # 1) El daemon con su propio Chrome (daemon_stake.py), o el inventario
+    #    completo que manda el userscript: los dos escriben este archivo.
     try:
         edad = _time_mod.time() - os.path.getmtime(STAKE_PISTAS_PATH)
         if edad <= _STAKE_PISTAS_TTL:
             with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
                 d = json.load(f) or {}
-            del_daemon = {_norm_pista(p) for p in (d.get("pistas") or []) if p} or None
+            pistas |= {_norm_pista(p) for p in (d.get("pistas") or []) if p}
     except Exception:
-        del_daemon = None
-    if del_daemon:
-        return del_daemon
+        pass
 
-    # Sin daemon: las pistas de las que el userscript mandó algo hoy. No es la
-    # lista completa (una pista sin ningún cierre todavía no aparece), pero es
-    # muchísimo mejor que dar todo por caído — que era lo que pasaba.
-    if _stake_userscript_vivo():
-        try:
-            hace_poco = _time_mod.time() - _STAKE_PISTAS_TTL
-            vistas = {sn for (sn, _n), ts in _leer_stake_cerradas().items()
-                      if ts >= hace_poco}
-            if vistas:
-                return vistas
-        except Exception:
-            pass
-    return None
+    # 2) Las pistas de las que el userscript mando un cierre hace poco. No es la
+    #    lista completa —una pista sin ningun cierre todavia no aparece— pero
+    #    cada una de estas esta comprobada.
+    try:
+        hace_poco = _time_mod.time() - _STAKE_PISTAS_TTL
+        pistas |= {sn for (sn, _n), ts in _leer_stake_cerradas().items()
+                   if ts >= hace_poco and sn}
+    except Exception:
+        pass
+
+    pistas = {p for p in pistas if p}
+    return pistas or None
 
 
 def _stake_guardar_inventario(pistas) -> int:
@@ -19293,9 +19351,7 @@ class DataManagerMixin:
         para esto: el cajero levanta la vista y sabe que es una orden de pago.
         """
         T = self.T
-        # Verdes propios de esta ventana. No se reutilizan en ningun otro sitio.
-        VERDE_PAGO = "#047857"
-        col = color or VERDE_PAGO
+        col = color or COLORES_COBRO["pago"]
         win = tk.Toplevel(self.root)
         win.title(titulo)
         win.configure(bg=T["panel"])
@@ -19414,9 +19470,11 @@ class DataManagerMixin:
                     and not ticket.get("cobrado")):
                 self.lbl_res_cobrar.configure(text="")
                 self.var_pin_cobrar.set("")
-                _mb.showinfo("Ticket no reclamado a tiempo",
-                             f"Ticket {ticket['codigo']}: pasaron más de {horas_cobro / 24:g} día(s) "
-                             f"desde su emisión.\nEl plazo de cobro venció — no se paga; queda para el local.")
+                self._ventana_cobro(
+                    "Ticket vencido", "NO HAY PAGO",
+                    "Pasaron más de %g día(s) desde que se emitió. El plazo de "
+                    "cobro venció: no se paga, queda para el local."
+                    % (horas_cobro / 24), COLORES_COBRO["anulado"], ticket=ticket)
                 return
         except Exception:
             pass
@@ -19426,10 +19484,11 @@ class DataManagerMixin:
         if ticket["anulado"]:
             self._ventana_cobro("Ticket anulado", "SIN PAGO",
                                 "Ticket %s está anulado." % codigo,
-                                self.T["texto_sec"])
+                                COLORES_COBRO["anulado"], ticket=ticket)
         elif ticket.get("cobrado"):
             self._ventana_cobro("Ya fue cobrado", "SIN PAGO",
-                                "Ticket %s ya se pagó antes." % codigo, COLOR_AMBAR)
+                                "Ticket %s ya se pagó antes." % codigo,
+                                COLORES_COBRO["espera"], ticket=ticket)
         elif ticket.get("resultado") in ("reembolso", "suspendida"):
             # Reembolso: retiro de caballo (scratch) o CARRERA SUSPENDIDA. Se devuelve el monto.
             _susp = ticket.get("resultado") == "suspendida"
@@ -19441,14 +19500,19 @@ class DataManagerMixin:
             update_ticket_premio(ticket["id"], monto_reemb)
             self._actualizar_contadores()
             self._refrescar_ventana_historial()
-            _mb.showinfo("Carrera suspendida" if _susp else "Reembolso por retiro",
-                         (f"Ticket {codigo}: la CARRERA fue SUSPENDIDA.\n\n" if _susp else
-                          f"Ticket {codigo}: el caballo fue RETIRADO (scratch).\n\n")
-                         + f"REEMBOLSAR AL APOSTADOR: {monto_str}\n"
-                         + f"(apuesta total: {formato_monto(ticket.get('total_apuesta') or ticket.get('monto',0))})")
+            # Era un showinfo gris de Windows: el unico desenlace del PIN que
+            # seguia siendo la ventanita del sistema, y justo uno en el que hay
+            # que entregar dinero.
+            self._ventana_cobro(
+                "Carrera suspendida" if _susp else "Reembolso por retiro",
+                monto_str,
+                ("La CARRERA fue SUSPENDIDA: se devuelve lo apostado."
+                 if _susp else
+                 "El caballo fue RETIRADO (scratch): se devuelve lo apostado."),
+                COLORES_COBRO["reembolso"], ticket=ticket, boton="REEMBOLSADO")
         elif ticket.get("resultado") == "perdedor":
-            self._ventana_cobro("Ticket perdedor", "NO HAY PAGO",
-                                "Ticket %s" % codigo, COLOR_ROJO)
+            self._ventana_cobro("Ticket perdedor", "NO HAY PAGO", "",
+                                COLORES_COBRO["perdedor"], ticket=ticket)
         elif ticket.get("resultado") == "pendiente" and self._ticket_tiene_caballo_retirado(ticket):
             # Caballo retirado → reembolso con el monto EXACTO (parcial en box).
             monto_reemb, es_total = self._monto_reembolso(ticket)
@@ -19475,12 +19539,14 @@ class DataManagerMixin:
                     update_ticket_resultado(ticket["id"], "reembolso")
                 self._actualizar_contadores()
                 self._refrescar_ventana_historial()
-                self._ventana_cobro("Reembolsar al apostador", monto_str,
-                                    "Ticket %s" % codigo, COLOR_AZUL)
+                self._ventana_cobro("Reembolsar al apostador", monto_str, "",
+                                    COLORES_COBRO["reembolso"], ticket=ticket,
+                                    boton="REEMBOLSADO")
         elif ticket.get("resultado") != "ganador":
             self._ventana_cobro("Todavía sin resultado", "",
                                 "La carrera no ha cerrado. Espera el resultado e "
-                                "inténtalo de nuevo.", COLOR_AMBAR, ticket=ticket)
+                                "inténtalo de nuevo.", COLORES_COBRO["espera"],
+                                ticket=ticket)
         elif _carrera_suspendida_para_ticket(
                 _carrera_viva(ticket) or {},
                 (_carrera_viva(ticket) or {}).get("track_codigo", ""),
@@ -19570,9 +19636,12 @@ class DataManagerMixin:
                            "combinaciones que quedaron vivas.")
             # Sin más letra chica: que ya lleva el incentivo y que es el dividendo
             # oficial se sobreentiende. Al cajero solo le importa cuánto pagar.
+            # SIN color explicito: asi cae en COLORES_COBRO["pago"], el verde
+            # reservado. Antes se le pasaba COLOR_VERDE, el generico del programa,
+            # y por eso la ventana no se distinguia de un boton cualquiera.
             self._ventana_cobro(
                 "Pagar al apostador", formato_monto(premio_final),
-                ("Ticket %s · COBRADO" % codigo) + _motivo, COLOR_VERDE)
+                _motivo.strip(), ticket=ticket, boton="PAGADO")
 
 
     # --- _buscar_anulacion ---
@@ -26317,8 +26386,23 @@ class DueñoApp:
         for _l in _locales_cc:
             _cc_opciones[_l["nombre"]] = _l["id"]
         self._cc_local_var = tk.StringVar(value="Todos los locales")
+        # AVISO DEL ALCANCE, al lado del desplegable. Rojo mientras valga para
+        # todos los locales: es la opcion por defecto y la que devuelve dinero de
+        # cajas que no tienen nada que ver.
+        lbl_alc = tk.Label(alc, text="", bg=T["app"], fg=COLOR_ROJO,
+                           font=self.f_normal_bold)
+
+        def _pintar_alcance():
+            if self._cc_local:
+                lbl_alc.configure(text="  ▸ solo %s" % self._cc_local_var.get(),
+                                  fg=COLOR_AZUL)
+            else:
+                lbl_alc.configure(text="  ⚠ AFECTA A TODOS LOS LOCALES",
+                                  fg=COLOR_ROJO)
+
         def _cc_set_local(*_a):
             self._cc_local = _cc_opciones.get(self._cc_local_var.get())
+            _pintar_alcance()
             _pintar()
         from tkinter import ttk
         om = ttk.Combobox(alc, textvariable=self._cc_local_var,
@@ -26326,8 +26410,8 @@ class DueñoApp:
                           width=22, font=self.f_normal)
         om.pack(side="left", ipady=2)
         om.bind("<<ComboboxSelected>>", _cc_set_local)
-        tk.Label(alc, text="  (dónde deja de aceptarse la carrera)", bg=T["app"],
-                 fg=T["texto_sec"], font=self.f_pequena).pack(side="left")
+        lbl_alc.pack(side="left")
+        _pintar_alcance()
 
         _PH = "Buscar hipódromo o número de carrera..."
         self._cc_buscar = tk.StringVar(value=_PH)
@@ -26390,6 +26474,7 @@ class DueñoApp:
             if not self._pedir_clave_dueno(win, f"cerrar la carrera #{car.get('numero','?')}"):
                 return
             if not messagebox.askyesno("Cerrar carrera",
+                    f"ALCANCE: {donde.upper()}\n\n"
                     f"¿Cerrar la carrera #{car.get('numero','?')} de {hip_nombre}?\n\n"
                     f"Dejará de aceptar apuestas en: {donde}.", parent=win):
                 return
@@ -26411,6 +26496,7 @@ class DueñoApp:
             if not self._pedir_clave_dueno(win, f"cerrar TODO {h.get('nombre','')}"):
                 return
             if not messagebox.askyesno("Cerrar hipódromo completo",
+                    f"ALCANCE: {donde.upper()}\n\n"
                     f"¿Cerrar las {len(abiertas)} carreras abiertas de {h.get('nombre','')}?\n\n"
                     f"Dejará de aceptar apuestas en: {donde}.", parent=win):
                 return
@@ -26442,10 +26528,12 @@ class DueñoApp:
                 return
             if not messagebox.askyesno(
                     "Suspender hipodromo completo",
+                    "ALCANCE: %s%s"
                     "Marcar SUSPENDIDAS las %d carreras abiertas de %s?%s"
                     "Se DEVUELVE el dinero (reembolso) de sus tickets en: %s.%s"
                     "Usalo cuando se cancela la jornada entera."
-                    % (len(abiertas), _nom, NL_DOBLE, donde, NL),
+                    % (donde.upper(), NL_DOBLE, len(abiertas), _nom, NL_DOBLE,
+                       donde, NL),
                     parent=win):
                 return
             for c in abiertas:
@@ -26463,6 +26551,7 @@ class DueñoApp:
             if not self._pedir_clave_dueno(win, f"SUSPENDER la carrera #{car.get('numero','?')}"):
                 return
             if not messagebox.askyesno("Suspender carrera",
+                    f"ALCANCE: {donde.upper()}\n\n"
                     f"¿Marcar SUSPENDIDA la carrera #{car.get('numero','?')} de {hip_nombre}?\n\n"
                     f"Se DEVUELVE el dinero (reembolso) de los tickets en: {donde}. "
                     "Deja de aceptar apuestas ahí. Úsalo cuando la carrera se "
@@ -26494,9 +26583,15 @@ class DueñoApp:
             tk.Frame(head, bg=COLOR_AZUL, width=4, height=22).pack(side="left", padx=(0, 8))
             tk.Label(head, text=nombre, bg=T["panel"], fg=COLOR_AZUL,
                      font=self.f_subtitulo, anchor="w").pack(side="left")
-            _btn_rojo(head, "Cerrar todo",
+            # EL ALCANCE, EN EL PROPIO BOTON. Estaba solo en el desplegable de
+            # arriba y en un parrafo del cuadro de confirmacion; al pulsar aca,
+            # que es donde se decide, no habia nada que lo recordara.
+            _alc_txt = ("TODOS los locales" if not self._cc_local
+                        else self._cc_local_var.get())
+            _btn_rojo(head, "Cerrar todo  (%s)" % _alc_txt,
                       lambda hh=h: _cerrar_hipodromo(hh)).pack(side="right")
-            RoundedButton(head, text="Suspender todo", bg=COLOR_AMBAR, fg="white",
+            RoundedButton(head, text="Suspender todo  (%s)" % _alc_txt,
+                          bg=COLOR_AMBAR, fg="white",
                           font=self.f_pequena, padx=14, pady=5, cursor="hand2",
                           app_bg=T["panel"],
                           command=lambda hh=h: _suspender_hipodromo(hh)
