@@ -416,6 +416,12 @@ def _leer_estados_http():
         r = ses.get("https://www.twinspires.com" + API, timeout=20,
                     headers={"accept": "application/json",
                              "referer": "https://www.twinspires.com/bet/todays-races"})
+        if r.status_code in (401, 403, 429):
+            # Denegado o "vas muy rápido". Igual que arriba: apartarse, no insistir.
+            _BLOQUEO["visto"] = True
+            log.error("HTTP %d: TwinSpires está rechazando las peticiones.",
+                      r.status_code)
+            return None
         if r.status_code != 200:
             return None
         crudo = r.json()
@@ -441,6 +447,25 @@ def _leer_estados_http():
     return pistas or None
 
 
+# BLOQUEADOS SI / NO. Recibir HTML donde tiene que venir JSON no es un fallo de
+# red que se arregle reintentando: es el sitio diciendo que no. Se marca aparte
+# para que el bucle sepa que tiene que APARTARSE, no insistir.
+_BLOQUEO = {"visto": False}
+
+
+def _parece_bloqueo(texto: str) -> bool:
+    """True si la respuesta es una pagina de bloqueo en vez del feed.
+
+    El sintoma real del 4 sep 2026, tal cual salia en el log:
+        Unexpected token '<', "<HTML><HEA"... is not valid JSON
+    O sea que en lugar del JSON llego HTML — el aviso de "acceso denegado".
+    """
+    t = (texto or "").lower()
+    return ("<html" in t or "unexpected token '<'" in t
+            or "access denied" in t or "forbidden" in t
+            or "blocked" in t or "rate limit" in t)
+
+
 def _leer_estados(drv):
     """Lee los estados POR CHROME. Es el respaldo: el camino normal es
     `_leer_estados_http()`, que el bucle prueba antes de tocar el navegador."""
@@ -459,6 +484,12 @@ def _leer_estados(drv):
         # El error REAL del fetch dentro de la página (antes se perdía y solo
         # decía "fetch falló").
         log.error("[fetch] error dentro de la página: %s", raw[4:200])
+        if _parece_bloqueo(raw):
+            # No es un fallo: es una puerta cerrada. El bucle tiene que apartarse.
+            _BLOQUEO["visto"] = True
+            log.error("[fetch] esto NO es un fallo de red: TwinSpires está "
+                      "devolviendo su página de bloqueo. Hay que dejar de "
+                      "insistir — seguir pidiendo es lo que lo vuelve permanente.")
         return None
     data = json.loads(raw)
 
@@ -668,6 +699,11 @@ def main():
     drv = None
     fallos = 0
     fallos_http = 0
+    # CICLOS SEGUIDOS SIN CONSEGUIR NADA. De esto sale cuanto hay que esperar
+    # antes de volver a intentarlo. Se pone a cero en cuanto una lectura sale
+    # bien. Antes no existia: la rama de "demasiados fallos" reiniciaba Chrome y
+    # seguia de largo, sin dormir ni un segundo.
+    ciclos_secos = 0
     RECICLAR_SEG = 1800      # refrescar Chrome cada 30 min (evita fugas/creep)
     nacido = 0.0
     _ultima_iter = time.time()
@@ -711,6 +747,8 @@ def main():
                     _matar_chrome_previo()
                     drv = None; nacido = 0.0
                 fallos_http = 0
+                ciclos_secos = 0        # volvio a leer: se olvida el castigo
+                _BLOQUEO["visto"] = False
                 _escribir(pistas)
                 _latido(True)
                 _n_off = sum(1 for x in pistas.values() for st in x.values() if st == "Off")
@@ -790,15 +828,39 @@ def main():
                     except Exception:
                         pass
                 if fallos >= 3:
-                    log.warning("Demasiados fallos: reiniciando Chrome.")
                     try: drv.quit()
                     except Exception: pass
                     _matar_chrome_previo()
                     drv = None
                     fallos = 0
+                    ciclos_secos += 1
+                    # ESPERAR ANTES DE VOLVER. Aca no habia ninguna espera: se
+                    # mataba Chrome y en la vuelta siguiente se levantaba otro,
+                    # o sea un Chrome nuevo cada dos minutos, para siempre. Eso
+                    # es lo que costo dos IPs.
+                    if _BLOQUEO["visto"]:
+                        # Nos estan bloqueando: apartarse de verdad. Media hora
+                        # el primero y doblando hasta cuatro horas.
+                        _espera = min(1800 * (2 ** (ciclos_secos - 1)), 14400)
+                        log.error("BLOQUEADOS por TwinSpires. Sin Chrome y sin "
+                                  "pedir nada durante %d min. Insistir es lo que "
+                                  "convierte un bloqueo temporal en definitivo.",
+                                  _espera // 60)
+                        _latido(False, "TwinSpires nos bloqueó; esperando %d min"
+                                       % (_espera // 60))
+                        _BLOQUEO["visto"] = False   # se vuelve a mirar al reintentar
+                    else:
+                        # Fallo normal: 1, 2, 4, 8... minutos, tope 2 horas.
+                        _espera = min(60 * (2 ** (ciclos_secos - 1)), 7200)
+                        log.warning("Demasiados fallos (%d ciclos seguidos): "
+                                    "se reintenta en %d min.",
+                                    ciclos_secos, max(_espera // 60, 1))
+                    time.sleep(_espera)
                 continue
 
             fallos = 0
+            ciclos_secos = 0        # volvio a leer: se olvida el castigo
+            _BLOQUEO["visto"] = False
             _escribir(pistas)
             _latido(True)
             n_off = sum(1 for p in pistas.values() for s in p.values() if s == "Off")
