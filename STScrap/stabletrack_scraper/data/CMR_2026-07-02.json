@@ -1,0 +1,441 @@
+[
+  {
+    "numero_carrera": 2,
+    "hora": "14:10",
+    "distancia": "7 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Dialithic",
+        "jinete": "Samuel Cardona",
+        "entrenador": "Giovanni Merced",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sarai",
+        "jinete": "Javier Santiago",
+        "entrenador": "Daniel Encarnacion",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Marabina",
+        "jinete": "Juan C. Diaz",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mama Lou",
+        "jinete": "Jorge I. Velez",
+        "entrenador": "Samuel Diaz",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "99",
+        "nombre": "Yumyum Eat Em Up",
+        "jinete": "Omix Y. Adorno",
+        "entrenador": "Josue Medina",
+        "peso": "",
+        "odds": "",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "14:35",
+    "distancia": "1 m",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "The Blue Wave",
+        "jinete": "Engel Pastrana",
+        "entrenador": "Jorge J. Perez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Norma'S Sons",
+        "jinete": "Juan J. Esquilin",
+        "entrenador": "Moises Diaz Garcia",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Koko Couto",
+        "jinete": "Samuel Cardona",
+        "entrenador": "Giovanni Merced",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Tio Pepe G",
+        "jinete": "Juanell Ramos",
+        "entrenador": "Francisco Valdez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Stargell",
+        "jinete": "J.C. Diaz, Jr.",
+        "entrenador": "Carlos J. Ayala",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "15:00",
+    "distancia": "1 m",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Cabo Interino",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Rey De La Paz",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Tremezzo",
+        "jinete": "Joshua Rodriguez",
+        "entrenador": "Daniel Ramos Matos",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "El Elegido",
+        "jinete": "Juan C. Diaz",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "One For Sammy",
+        "jinete": "Christopher Hernandez",
+        "entrenador": "Ernesto Torres",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "My Brother",
+        "jinete": "Carlos J. Rodriguez",
+        "entrenador": "Ricardo Negron",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "15:30",
+    "distancia": "6 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Yulimar",
+        "jinete": "Juanell Ramos",
+        "entrenador": "Emil Carrillo",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Frisky Skull",
+        "jinete": "Jorge G. Robles",
+        "entrenador": "Giovanni Merced",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Entidad",
+        "jinete": "Jadiel Zambrana",
+        "entrenador": "Jerry J. Diaz",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Columnista",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Ramon Morales",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Lively Creed",
+        "jinete": "Luis F. Rivera",
+        "entrenador": "Alexis Rivera",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Banda Blanca",
+        "jinete": "Christopher Hernandez",
+        "entrenador": "Victor Garcia Orozco",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Pura Bachata",
+        "jinete": "Juan J. Esquilin",
+        "entrenador": "Giovanni Merced",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Frivola",
+        "jinete": "Juan C. Diaz",
+        "entrenador": "Jose Antonio Rodriguez",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "16:00",
+    "distancia": "7 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Adonai V.",
+        "jinete": "Omix Y. Adorno",
+        "entrenador": "Ricardo Negron",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Mr Fortunato R",
+        "jinete": "Carlos J. Rodriguez",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "El Apostol",
+        "jinete": "Jomar Garcia",
+        "entrenador": "Edwin Texidor, Jr.",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sudden Moon",
+        "jinete": "Luis F. Rivera",
+        "entrenador": "Alexis Rivera",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Another Conquest",
+        "jinete": "Jorge I. Velez",
+        "entrenador": "Julio Martinez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Leyenda Viva",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Raymond Morales",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Don Keddriel",
+        "jinete": "J.C. Diaz, Jr.",
+        "entrenador": "Eric A. Betancourt",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "99",
+        "nombre": "Shiroi Kao",
+        "jinete": "J.C. Diaz, Jr.",
+        "entrenador": "Eric A. Betancourt",
+        "peso": "",
+        "odds": "",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "16:30",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Tiz A Ten I See",
+        "jinete": "J.C. Diaz, Jr.",
+        "entrenador": "Jose D. Velez",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Nice And Shiny",
+        "jinete": "Joshua Navarro",
+        "entrenador": "Rey De La Paz",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Trip To Ocala",
+        "jinete": "Jorge I. Velez",
+        "entrenador": "Teddy Morales",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Crush",
+        "jinete": "Manuel A. Rosario",
+        "entrenador": "Salvador Correa",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Gold Apple",
+        "jinete": "Juan C. Diaz",
+        "entrenador": "Raymond Morales",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Happymayleidy",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Miguel A. Fernandez",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  }
+]

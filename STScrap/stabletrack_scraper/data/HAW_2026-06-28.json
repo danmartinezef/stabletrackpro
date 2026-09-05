@@ -1,0 +1,562 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "14:41",
+    "distancia": "1 m",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Another Mystery",
+        "jinete": "Frank Reyes",
+        "entrenador": "Chris M. Block",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Coach Jimi D",
+        "jinete": "Olaf Hernandez",
+        "entrenador": "James P. Divito",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Journey",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "Michele Boyce",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Not Falling Back",
+        "jinete": "Luis H. Colon",
+        "entrenador": "Chris M. Block",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Protonic Power",
+        "jinete": "Julio E. Felix",
+        "entrenador": "Armando Hernandez",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "15:17",
+    "distancia": "7 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Ciao Tommaso",
+        "jinete": "Olaf Hernandez",
+        "entrenador": "Brian Cook",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ketchum",
+        "jinete": "Luis H. Colon",
+        "entrenador": "Chris M. Block",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Storm Back",
+        "jinete": "Javier Tavares",
+        "entrenador": "Heriberto Villalobos",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Cash App Mike",
+        "jinete": "E. T. Baird",
+        "entrenador": "Manny Perez",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Jock Frost",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "Christopher Davis",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Man On Attack",
+        "jinete": "Angel Ortega Stanley",
+        "entrenador": "Shane Childers",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Dynamis",
+        "jinete": "E. T. Baird",
+        "entrenador": "John Haran",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "15:49",
+    "distancia": "1 1/16M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Line To Gain",
+        "jinete": "Victor Lara",
+        "entrenador": "Heriberto Villalobos",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "New Year Surprise",
+        "jinete": "Javier Tavares",
+        "entrenador": "Heriberto Villalobos",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Coni'S Coup",
+        "jinete": "Olaf Hernandez",
+        "entrenador": "Chris M. Block",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "People Force",
+        "jinete": "Luis H. Colon",
+        "entrenador": "Francisco Villa",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Hard To Fathom",
+        "jinete": "E. T. Baird",
+        "entrenador": "Manny Perez",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "16:22",
+    "distancia": "5 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Rockfest",
+        "jinete": "Olaf Hernandez",
+        "entrenador": "James P. Divito",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Rocky Raccoon",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "James P. Divito",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "This Beau Knows",
+        "jinete": "Luis H. Colon",
+        "entrenador": "Chris M. Block",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Thiever",
+        "jinete": "Frank Reyes",
+        "entrenador": "Armando Hernandez",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Mischievous Richie",
+        "jinete": "E. T. Baird",
+        "entrenador": "Larry Rivelli",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Stormystormynight",
+        "jinete": "Angel Ortega Stanley",
+        "entrenador": "Jessica Jelinski",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "16:52",
+    "distancia": "5 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Shake Up",
+        "jinete": "Frank Reyes",
+        "entrenador": "Joel Berndt",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Nagy And Da Bears",
+        "jinete": "Ademar Santos",
+        "entrenador": "Omar Razvi",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Gunny Sack",
+        "jinete": "Victor Lara",
+        "entrenador": "Frank J. Kirby",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sawyer Fox",
+        "jinete": "E. T. Baird",
+        "entrenador": "Wayne M. Catalano",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "We Miss Arlington",
+        "jinete": "Javier Tavares",
+        "entrenador": "Eduardo Rodriguez",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Even The Wind",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "Chris M. Block",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mr. Sweets",
+        "jinete": "Luis H. Colon",
+        "entrenador": "Joel Campbell",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Racarino",
+        "jinete": "Assael Espinoza",
+        "entrenador": "Armando Hernandez",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Bernie Lomax",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "Maximino Quinonez",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Strange Arrange",
+        "jinete": "Johanis Aranguren",
+        "entrenador": "Eduardo Rodriguez",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "17:20",
+    "distancia": "1 1/16M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Wolf Hunter",
+        "jinete": "Luis H. Colon",
+        "entrenador": "Manny Perez",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Moonrise Drive",
+        "jinete": "Frank Reyes",
+        "entrenador": "Cheryl Winebaugh",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Best Dressed Man",
+        "jinete": "Angel Ortega Stanley",
+        "entrenador": "Shane Childers",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Game Santa",
+        "jinete": "Victor Lara",
+        "entrenador": "Manny Perez",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Cantarito",
+        "jinete": "Javier Tavares",
+        "entrenador": "Heriberto Villalobos",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Lucky Destiny",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "Scott Becker",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Howard'S Grit",
+        "jinete": "Johanis Aranguren",
+        "entrenador": "Rigo Rosas",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "17:48",
+    "distancia": "7 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Roaring Vixen",
+        "jinete": "Julio E. Felix",
+        "entrenador": "Mark J. Cristel",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ballybay Beauty",
+        "jinete": "Javier Tavares",
+        "entrenador": "Ruben Cruz, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "April'S Gem",
+        "jinete": "Ademar Santos",
+        "entrenador": "Rigo Rosas",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Shakrevenge",
+        "jinete": "E. T. Baird",
+        "entrenador": "Joel Campbell",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Culture Shock",
+        "jinete": "Olaf Hernandez",
+        "entrenador": "Michele Boyce",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Peacock Road",
+        "jinete": "Luis H. Colon",
+        "entrenador": "David R. Reid",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Floribunda",
+        "jinete": "Frank Reyes",
+        "entrenador": "Joel Berndt",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Royally Sassy",
+        "jinete": "Alexander Bendezu",
+        "entrenador": "Christopher Davis",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  }
+]

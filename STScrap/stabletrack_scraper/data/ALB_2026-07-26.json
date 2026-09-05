@@ -1,0 +1,965 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "19:30",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Low Rollin",
+        "jinete": "Aldo Arboleda",
+        "entrenador": "Greg Green",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Tinaja",
+        "jinete": "Francisco Zamora",
+        "entrenador": "Alberto Amparan",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Fire Up Lute",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Arturo Chavez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Air Sport One",
+        "jinete": "Jose L. Torres",
+        "entrenador": "Roberto Fournier",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "D C Call Me George",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Hermenegildo G. Aldavaz",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Twist 'N Sport",
+        "jinete": "Tracy J. Hebert",
+        "entrenador": "Joy I. Marlin",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "I'M Just Playing",
+        "jinete": "Francisco Amparan",
+        "entrenador": "Simon J. Buechler",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Pow Now",
+        "jinete": "Alejandro Medellin",
+        "entrenador": "Gary W. Cross",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "19:55",
+    "distancia": "6 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Thrilling Ride",
+        "jinete": "Alfredo J. Juarez, Jr.",
+        "entrenador": "Todd W. Fincher",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Fast Pay",
+        "jinete": "Miguel A. Perez",
+        "entrenador": "Jeff D. Hudson",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Cross Temper",
+        "jinete": "Alejandro Medellin",
+        "entrenador": "Karina Aldavaz",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Practical Seven",
+        "jinete": "Jose L. Torres",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Will Ta Rock",
+        "jinete": "Erick Medellin",
+        "entrenador": "Jeff D. Hudson",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Candyscape",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Bart G. Hone",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Supercalifragilist",
+        "jinete": "Kelsi Purcell",
+        "entrenador": "Roberto Fournier",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Runnin Politician",
+        "jinete": "Gabriel Medrano",
+        "entrenador": "Simon J. Buechler",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "20:20",
+    "distancia": "6 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Crossrighthands",
+        "jinete": "Francisco Amparan",
+        "entrenador": "Sherry Armstrong",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Khantaro D'Oro",
+        "jinete": "Miguel A. Perez",
+        "entrenador": "Dick Cappellucci",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Holland",
+        "jinete": "Oscar Ceballos",
+        "entrenador": "Luis C. Rojero",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lewis Bere (Fr)",
+        "jinete": "James A. Flores",
+        "entrenador": "Sebedeo R. Chacon",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Captain Fabulous",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Raymond G. Valerio",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Vinniebob",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Filiberto Quiroz",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Holcombe",
+        "jinete": "Larry Marquez",
+        "entrenador": "Juan Muniz, Jr.",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Rocket Sanders",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Martin Manuel Valdez-Cabral",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Rio Cutie",
+        "jinete": "Aldo Arboleda",
+        "entrenador": "Jose A. Gonzalez",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Nabers",
+        "jinete": "Jose L. Torres",
+        "entrenador": "Robert James Gherardi",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "20:45",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Shenanigans Storm",
+        "jinete": "Oscar Ceballos",
+        "entrenador": "Luis C. Rojero",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Rain The Taotavo",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Tony E. Sedillo",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Golden Gato",
+        "jinete": "Alfredo Sigala",
+        "entrenador": "Larry O. Henry",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mighty Money",
+        "jinete": "Alfredo J. Juarez, Jr.",
+        "entrenador": "Dick Cappellucci",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Icee Move",
+        "jinete": "Kelsi Purcell",
+        "entrenador": "Roberto Fournier",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Cano",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Jose A. Gonzalez",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Hes High Oh Silver",
+        "jinete": "Francisco Zamora",
+        "entrenador": "Salvador R. Soto",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Awsome Charlie",
+        "jinete": "Gabriel Medrano",
+        "entrenador": "Casey T. Lambert",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "21:10",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Ruby'S Hot Lips",
+        "jinete": "James A. Flores",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Hurricane Saylor",
+        "jinete": "Francisco Amparan",
+        "entrenador": "Sherry Armstrong",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "I Win Lika Girl",
+        "jinete": "Gabriel Medrano",
+        "entrenador": "Edgar Moreno",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lucky Vegas",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Sherry Armstrong",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Maga Kai",
+        "jinete": "Aldo Arboleda",
+        "entrenador": "Raymond G. Valerio",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Jolie Candy",
+        "jinete": "Alfredo Sigala",
+        "entrenador": "Jim Bob Arrington",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "In Spite Of It",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Albert Valles",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "21:35",
+    "distancia": "5 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Marquis Lights",
+        "jinete": "Aldo Arboleda",
+        "entrenador": "Greg Green",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Annie Get Ur Guns",
+        "jinete": "Jose L. Torres",
+        "entrenador": "Arturo Chavez",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Sheza Goin Comfort",
+        "jinete": "Alfredo J. Juarez, Jr.",
+        "entrenador": "Jose R. Gonzalez, Jr.",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Pretty Peppy",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Filiberto Quiroz",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Shell Game",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Edgar Moreno",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Pop'S Party",
+        "jinete": "Kelsi Purcell",
+        "entrenador": "Sherry Armstrong",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "American Cherub",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Greg Green",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Stormy Dame",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Adam Archuleta",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Street Mark",
+        "jinete": "Francisco Amparan",
+        "entrenador": "Martin Manuel Valdez-Cabral",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Indian Excellence",
+        "jinete": "Gabriel Medrano",
+        "entrenador": "Martin Manuel Valdez-Cabral",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "22:00",
+    "distancia": "6 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Trafficstorm",
+        "jinete": "Alejandro Medellin",
+        "entrenador": "Andres Gonzalez",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Eyecandothisallday",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Jmark",
+        "jinete": "Miguel A. Perez",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Shame On Sam",
+        "jinete": "Kelsi Purcell",
+        "entrenador": "Roberto Fournier",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "M L'S Sportscaster",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Joel H. Marr",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Stand Up Guy",
+        "jinete": "Alfredo J. Juarez, Jr.",
+        "entrenador": "Todd W. Fincher",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Waning Crecent",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Bennie L. Woolley, Jr.",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "C Jack",
+        "jinete": "James A. Flores",
+        "entrenador": "Joel H. Marr",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "22:25",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Drum Bunny",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Raymond G. Valerio",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ham Sandwich",
+        "jinete": "Alfredo J. Juarez, Jr.",
+        "entrenador": "Carlos C. Gonzalez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Ohhh Daddy",
+        "jinete": "Aldo Arboleda",
+        "entrenador": "Luis C. Rojero",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Magical Mark",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Runningintherain",
+        "jinete": "Alejandro Medellin",
+        "entrenador": "Gary W. Cross",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Fact Or Fiction",
+        "jinete": "Miguel A. Perez",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Dance Man",
+        "jinete": "James A. Flores",
+        "entrenador": "Sebedeo R. Chacon",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Blazing To Gold",
+        "jinete": "Erick Medellin",
+        "entrenador": "Jeffrey J. Trujillo",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Ten Figures",
+        "jinete": "Kelsi Purcell",
+        "entrenador": "Danny Morales",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Plane Talk",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Tony E. Sedillo",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Don'T Hit Me Bash",
+        "jinete": "Gabriel Medrano",
+        "entrenador": "Andres Gonzalez",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "22:50",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Hold My Scotch",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Casey T. Lambert",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Reads Artful Run",
+        "jinete": "Francisco Amparan",
+        "entrenador": "Edgar Moreno",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Driving Money",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Dick Cappellucci",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Silver Twilight",
+        "jinete": "Alejandro Medellin",
+        "entrenador": "Danny Morales",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Speed Merchant",
+        "jinete": "Alfredo J. Juarez, Jr.",
+        "entrenador": "Todd W. Fincher",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Vanishing Money",
+        "jinete": "Miguel A. Perez",
+        "entrenador": "Dick Cappellucci",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "23:15",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Tensas Bolt",
+        "jinete": "Francisco Amparan",
+        "entrenador": "Alberto Amparan",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Kentucky Gold",
+        "jinete": "Gabriel Medrano",
+        "entrenador": "Simon J. Buechler",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Girls Don'T Cry",
+        "jinete": "Jose L. Torres",
+        "entrenador": "Martin Manuel Valdez-Cabral",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "All Marked Up",
+        "jinete": "Francisco Zamora",
+        "entrenador": "Alberto Amparan",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Jawdropper",
+        "jinete": "Rodolfo Guerra",
+        "entrenador": "Casey T. Lambert",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Michiga",
+        "jinete": "Oscar Ceballos",
+        "entrenador": "Casey T. Lambert",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Reswift",
+        "jinete": "Enrique Portillo Gomez",
+        "entrenador": "Jose R. Gonzalez, Jr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Flaquita",
+        "jinete": "Luis Ramon Rodriguez",
+        "entrenador": "Danny Morales",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Attila Style",
+        "jinete": "Oscar Andrade, Jr.",
+        "entrenador": "Martin Manuel Valdez-Cabral",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Wild Steel",
+        "jinete": "Alejandro Medellin",
+        "entrenador": "Sherry Armstrong",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Bonified Wildcat",
+        "jinete": "Aldo Arboleda",
+        "entrenador": "Jose A. Gonzalez",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Debbie Z",
+        "jinete": "James A. Flores",
+        "entrenador": "Daniel Hernandez",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      }
+    ]
+  }
+]

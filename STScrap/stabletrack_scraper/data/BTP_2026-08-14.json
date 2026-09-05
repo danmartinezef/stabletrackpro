@@ -1,0 +1,643 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "11:37 AM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "A Cab On The Rocks",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Peripoli",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Hey Batter Batter",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "29/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Durable",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sierra Power",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "14/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:07 PM",
+    "distancia": "8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sweet Star",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Market Of Stocks",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "47/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Memphis Cash Queen",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Peaches Point",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Morning Line News",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "39/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sonho De Verao",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "12:37 PM",
+    "distancia": "8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Valiant Strike",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sweet Kylie",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lightning Speed",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ringthatbell",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Music Jewel",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Smooth Whiskey",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "1:05 PM",
+    "distancia": "8.3f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Hulah Jay",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lady Lancer",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Cachaceira",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": true
+      },
+      {
+        "numero": 4,
+        "nombre": "Shakrevenge",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": true
+      },
+      {
+        "numero": 5,
+        "nombre": "Pharaoh's Favorite",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": true
+      },
+      {
+        "numero": 6,
+        "nombre": "Always In Vogue",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Swigert",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 8,
+        "nombre": "Seventeensevitysix",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "1:37 PM",
+    "distancia": "8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Moon Charger",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "Last Chance Luis",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Creek",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": true
+      },
+      {
+        "numero": 4,
+        "nombre": "Race Day Rebal",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fire Wire",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Snow King",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/5",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "God Of Wine",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "2:07 PM",
+    "distancia": "8.3f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Galahad",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "Haute Allure",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Kessel Run",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Bonavista Boyz",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Lumpster",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lakeville Love",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": true
+      },
+      {
+        "numero": 7,
+        "nombre": "Thunder Town",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Line Astern",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "2:38 PM",
+    "distancia": "6f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Kozy K",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Heidi N Seek",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Two Twenty Two",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Buckeye Mike",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "He Is Dynamic",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "50/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Haley's Dante",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sheltowees Bling",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "3:07 PM",
+    "distancia": "8.3f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Cause Ima Rose",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "36/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Zeliha",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "21/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lady Virago",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Sassy Allie",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mckinzie River",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Positive Carry (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Egyptian Candy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "My Wish",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Lady Lithesome",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": true
+      }
+    ]
+  }
+]

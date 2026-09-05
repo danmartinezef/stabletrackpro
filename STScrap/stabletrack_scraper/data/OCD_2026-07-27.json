@@ -1,0 +1,764 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "6:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fast Pass",
+        "jockey": "Russell FosterMichael Kimelman",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "He`s Got Talent",
+        "jockey": "Eric DavisRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Brooks Got Talent",
+        "jockey": "Corey Braden",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Margarita Wish",
+        "jockey": "Jared Moyer",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Cool Hand Nuke",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rowdy Dude",
+        "jockey": "Jonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Tasteofthetown",
+        "jockey": "Tim Deaton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "U S Heir",
+        "jockey": "Frank Milby",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "7:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Hustlenomics",
+        "jockey": "Frank MilbyRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Whitesville Mr Aw",
+        "jockey": "Eric Davis",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Portnoy",
+        "jockey": "Jared Moyer",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Not For Moni",
+        "jockey": "Jonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Lizzy Lauxmont",
+        "jockey": "Russell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Excalibur Bi",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Quiksilvr Bluechip",
+        "jockey": "William Carter",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "7:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "K J Dash",
+        "jockey": "Jared Moyer",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Struttin` Yankee",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lindsey`s Pride",
+        "jockey": "Roger Plante Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Secret Jet",
+        "jockey": "Jonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "I Cant Refuse",
+        "jockey": "Russell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Cash Hudson",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Batten First",
+        "jockey": "Corey Braden",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Lmc Mass Gem",
+        "jockey": "Jacob RoglitzRoss Wolfenden",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "7:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "I`m Early Hanover",
+        "jockey": "William CarterCorey BradenRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Priti Noor",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Just A Sheila",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Bayside Cue",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Prairie Nugget",
+        "jockey": "Russell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Nina Hanover",
+        "jockey": "Shane Griffith",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Hats And Horns",
+        "jockey": "Jonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Lucky Pancake",
+        "jockey": "Frank Milby",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "8:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Legal Power",
+        "jockey": "Russell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ena Happyman",
+        "jockey": "Mark Shahan Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Captaingiddyupngo",
+        "jockey": "Brandon GivensShane GriffithRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Benevolence",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Think Big",
+        "jockey": "Corey Braden",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Wash The Dragon",
+        "jockey": "Shane GriffithBrandon GivensRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Captain Max Henry",
+        "jockey": "Jonathan RobertsRussell FosterJared Moyer",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Alex Tye",
+        "jockey": "Tim Deaton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "8:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Cheyenne Ryan Lee",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dp Royal Tea",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Riot",
+        "jockey": "Justin Vincent",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rockin Redbull",
+        "jockey": "Russell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Illini Fable",
+        "jockey": "Jacob Roglitz",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Johnny Badlands",
+        "jockey": "Frank Milby",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Double Bags",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Redwood Again",
+        "jockey": "Mackenzie Kiel",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "8:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Wicked Dancer",
+        "jockey": "Frank MilbyBrandon GivensRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Panther`s Pinot",
+        "jockey": "Rick Still",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Saulsbrook Hero",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Youaremyrock",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Gaitway Guy",
+        "jockey": "Brandon GivensRussell FosterFrank Milby",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Everything B Cool",
+        "jockey": "Eric Davis",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Starship",
+        "jockey": "Jonathan RobertsJason ThompsonEric Davis",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Winbak Willy",
+        "jockey": "Tim Deaton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "9:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Top Genius",
+        "jockey": "Frank Milby",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lucky Streak",
+        "jockey": "Brandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Captain Mikey",
+        "jockey": "Jared Moyer",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Esteem",
+        "jockey": "Corey Braden",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Brooksforreal",
+        "jockey": "Shane Griffith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bodega Bay",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Derby Dog Hanover",
+        "jockey": "Mackenzie Kiel",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Shakas Pride",
+        "jockey": "Eric Davis",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "9:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Creekside Pete",
+        "jockey": "Frank Milby",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Baby Bob",
+        "jockey": "Ross Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dinky Winky",
+        "jockey": "Deshawn Sample",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Sevecheetah",
+        "jockey": "Brandon GivensJonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Senor Fantastic",
+        "jockey": "Russell FosterRoss Wolfenden",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "All Wrapped Up",
+        "jockey": "Anthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Yall Just Love Me",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Timestorm",
+        "jockey": "Corey Braden",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "9:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Hilarious Hank",
+        "jockey": "Brandon GivensWilliam Carter",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Big Truss",
+        "jockey": "Russell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Skyline Indy",
+        "jockey": "Eric DavisBrandon Givens",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fast Chat",
+        "jockey": "Jared MoyerEric Davis",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Walden Woods",
+        "jockey": "William CarterAnthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Danger Zone",
+        "jockey": "Roger Plante JrEric DavisFrank Milby",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Virgin Boy",
+        "jockey": "Jonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Taragon",
+        "jockey": "Kyle Walters",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "10:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Twin B Loudacris",
+        "jockey": "William CarterAnthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Country Courtesy",
+        "jockey": "Anthony MorganRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Master Splinter",
+        "jockey": "Brandon GivensRussell Foster",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Unison",
+        "jockey": "Frank Milby",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tony Babe",
+        "jockey": "Shane Griffith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Shady`s Shark Bait",
+        "jockey": "Justin Vincent",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Lenda Hand Man",
+        "jockey": "Corey Braden",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tru Lou",
+        "jockey": "Tim Deaton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "10:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Swordfromthestone",
+        "jockey": "Russell FosterJared Moyer",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Swift Operator",
+        "jockey": "Eric Davis",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Rose Run Zoar",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Manaccount",
+        "jockey": "Jonathan Roberts",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mittnite Delight",
+        "jockey": "Roger Plante JrAnthony Morgan",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Mom`s Little World",
+        "jockey": "Shane Griffith",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Fox Valley Jericho",
+        "jockey": "Tim Deaton",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Illini Hank",
+        "jockey": "Kyle Walters",
+        "retirado": false
+      }
+    ]
+  }
+]

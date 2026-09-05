@@ -1,0 +1,643 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "11:55",
+    "distancia": "330Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Fate Zoominpeighnt Your Fate",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Shakenlook At Magics Form",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Fire Hot Stuffchilitos",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Phil Jeffersonroyal Ligigation",
+        "jinete": "Max Badal",
+        "entrenador": "Paul Garrison",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Rr Illbeurhuckleberycoronado Cartel",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Oppyfreighttrain B",
+        "jinete": "J. B. Botello",
+        "entrenador": "Ruth Barbour",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Relentless Bettyhes Relentless",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:21",
+    "distancia": "250Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Sugesugarman Perry",
+        "jinete": "Jose Nabor Cruz",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Specialflyingcowgirlflying Cowboy 123",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Caraways Angels Airdashair",
+        "jinete": "Tony Phillips",
+        "entrenador": "Wayne Procter",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Rushn Spicerushago",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Done In Chromecold Hard Dash",
+        "jinete": "Corry Beland",
+        "entrenador": "Corey Illman",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Stolin Secretscaviar And Corona",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "12:47",
+    "distancia": "300Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Perryokiesugarman Perry",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Bob Broadstock",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Runaway Fatepeighnt Your Fate",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Ivy League Sugarbabysugarman Perry",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Maryland Magicpyc Paint Your Wagon",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Leanintoimperialhintimperial Hint",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Rushn In The Rainrushago",
+        "jinete": "Corry Beland",
+        "entrenador": "Amber Archibald",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "13:13",
+    "distancia": "110Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Money Mouffly Thru The Fire",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Brooke Sisson",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Tragically Rippedmr Jess Tex",
+        "jinete": "D I Benitez",
+        "entrenador": "Brooke Sisson",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Srt The Final Cutone Famous Eagle",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Goodlookingperrymr Piloto",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Trip Coronanight Trips Z",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Lil Phylerlittle Pyc",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Quicksipofcoronacaviar And Corona",
+        "jinete": "Tony Phillips",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "13:39",
+    "distancia": "250Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Runawey Perrysugarman Perry",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Bob Broadstock",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Gin Xpresssugarman Perry",
+        "jinete": "Brian Bell",
+        "entrenador": "Amber Archibald",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Leaninto This Momentflying Cowboy 123",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Favorite Interestseperate Interest",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Hours To Flyspecial Fly Bye",
+        "jinete": "D I Benitez",
+        "entrenador": "Dan Giles",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Magic Guitarmaryland Magic",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Chantelle Bourgeois",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Especially Temptingmakin An Effort",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Run Away Sugarmansugarman Perry",
+        "jinete": "Corry Beland",
+        "entrenador": "Corey Illman",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "14:05",
+    "distancia": "110Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Chasing Butterfliesdashair",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "Richard W. Kennedy",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Game Favoritetarzanito",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Ruth Barbour",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Cg Mega Spyspy For The Senate",
+        "jinete": "Jesus Ambrocio Medina",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "My Royal Prizemy Royal Wagon",
+        "jinete": "Corry Beland",
+        "entrenador": "Brooke Sisson",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "A Shades Of Coldcold Hard Dash",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Jjjohnnypopperel Night Shift",
+        "jinete": "Max Badal",
+        "entrenador": "Daniel G. Stevenson",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "14:31",
+    "distancia": "300Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Had To Be Fabulousone Fabulous Eagle",
+        "jinete": "Ismael Eluid Mosqueira",
+        "entrenador": "Bryn Robertson",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Kissin Ellakiss My Hocks",
+        "jinete": "Brian Bell",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "The Batmanncaviar And Corona",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Snow Mooseseperate Interest",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Queen Charlotteone Fabulous Eagle",
+        "jinete": "Corry Beland",
+        "entrenador": "James Bogar",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bodhicorona Cartel",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Nick Guy Mileni, Jr.",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Spy For The Senatelouisiana Senator",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "14:57",
+    "distancia": "330Y",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "My Royal Swingermy Royal Wagon",
+        "jinete": "Corry Beland",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Keep Them In Coronacorona Cartel",
+        "jinete": "Helen Marie Vanek",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Thirty Ought Sixbolt Of Fire",
+        "jinete": "Cristian Benitez",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Hesmagicalydeliciousmaryland Magic",
+        "jinete": "Ramiro Sanchez Castillo",
+        "entrenador": "Bob Broadstock",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Chamacas Rocketprospect To The Top",
+        "jinete": "J. B. Botello",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Sixes Royal Maidenmy Royal Wagon",
+        "jinete": "Jesus Ambrocio Medina",
+        "entrenador": "Jason Pascoe",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Tell Him No Secretshez Our Secret",
+        "jinete": "Brian Bell",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Royal Zanbomy Royal Wagon",
+        "jinete": "D I Benitez",
+        "entrenador": "Brooke Sisson",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Arichea Royal Jess",
+        "jinete": "Jose Nabor Cruz",
+        "entrenador": "Joe Tavares",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Haaave You Met Karmamakin An Effort",
+        "jinete": "Cassandra Jeschke",
+        "entrenador": "Scott Reid",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  }
+]

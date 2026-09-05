@@ -1,0 +1,192 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "10:35 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Windrush",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Fight To Theend",
+        "jockey": "Case Bateson",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Johnnie`s Dragon",
+        "jockey": "James Dodson",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mccaptain",
+        "jockey": "Dean Collins",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Pistorius",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "10:45 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Another Round",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Master Swan",
+        "jockey": "Case Bateson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Evangelista",
+        "jockey": "James Dodson",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Glowing Acceptance",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Rising Interest",
+        "jockey": "Brad Burke",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "10:55 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Priscill`s Filly",
+        "jockey": "Christian Myers",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Vaquera",
+        "jockey": "Scott Betts",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Incognito Hanover",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Dig Deep Hanover",
+        "jockey": "Jesse Barnard",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bootin N Scootin",
+        "jockey": "Case Bateson",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Thinkwerealonenow",
+        "jockey": "Brad Burke",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "11:05 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 6,
+        "nombre": "Nickelback",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Always B Kris",
+        "jockey": "Christian Myers",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Frosty Morning Blu",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Who Ya Foolin",
+        "jockey": "Case Bateson",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Touchback",
+        "jockey": "Brad Burke",
+        "retirado": false
+      }
+    ]
+  }
+]

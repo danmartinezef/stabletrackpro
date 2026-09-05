@@ -1,0 +1,626 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "9:00 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Current Events2, Heston Blue Chip-Counterparty Risk",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Takes Courage2, American Courage-Norinoro Hanover",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Smoke And Ashes2, Always B Miki-Storm Point",
+        "jockey": "Wesley Auker",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Bavaro2, Perfect Sting-Warrawee Sunshine",
+        "jockey": "Ray Schnittker",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Salazar Returns2, Papi Rob Hanover-The Show Returns",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "9:14 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Barefoot Papi2, Papi Rob Hanover-Barefoot`npregnant",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Skyway To Heaven2, Captain Nemo-Skyway For Real",
+        "jockey": "Ray Schnittker",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dave Spadaro2, Tall Dark Stranger-Imonabeach Hanover",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Primacy Station2, American Ideal-Preeminence",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Brookie Cookie2, Heston Blue Chip-Squeaky",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "9:28 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Splash Page2, Chapter Seven-An Ocean Away",
+        "jockey": "Braxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Greenmoni Hanover2, International Moni-Grits` N Seven",
+        "jockey": "Kevin Wallis",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Aedans Express2, Muscle Mass-Richesse Oblige",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Extra Anejo2, Walner-Bella Glos",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Wild Surmise2, Greenshoe-Luisella",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Neck Beads2, Back Of The Neck-Pay For Soup",
+        "jockey": "Braxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Two Two Top2, Chapter Seven-Dicentra",
+        "jockey": "James Kennedy",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "What The Neck2, Back Of The Neck-Habanero Honey",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "9:42 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Velvet Ditch2, Perfect Sting-Daut Full",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Harbaugh2, Downbytheseaside-Hometown Blues",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Babylon Blue Chip2, Huntsville-Onassis Blue Chip",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Riverranch Miki2, Always B Miki-Talbot Chanel",
+        "jockey": "Braxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Quick Look2, Huntsville-Glancewithme",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "9:56 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dudeisadelight2, Dude`s The Man-Shesjustadelight",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hestonite2, Heston Blue Chip-Lyons Softassilk",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Bastonata Bluechip2, American Courage-Ascending",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Blackfoot Bluechip2, Huntsville-Peppermint Patti",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Last Cowboy2, So Surreal-Wild West Show",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "10:10 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "April Kemp2, Ecurie D Dk-The Right Thing",
+        "jockey": "Dana Weaver",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Azura Soleil2, Greenshoe-Dominica",
+        "jockey": "Todd Schadel",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Kandy Bar2, Kandy Korn-Sarah Gator",
+        "jockey": "Kevin Wallis",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Solar Queen2, Met`s Hall-Supreme Seven",
+        "jockey": "Rob Harmon",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Stir The Pot2, Captain Corey-Swizzle Sticks",
+        "jockey": "Braxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tough But Fair2, International Moni-Test Match",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Vari Black2, Back Of The Neck-Vari Forgetful",
+        "jockey": "James Kennedy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "10:24 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Keegan Hanover2, Bettor`s Wish-Key West",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wise Weaver2, Heston Blue Chip-Aims Whisper",
+        "jockey": "Timothy Lancaster",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Bills Mafia2, Huntsville-Southwind Siren",
+        "jockey": "Jared Bako",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Call For Courage2, American Courage-I Said Please",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dapper Station2, Captain Crunch-Dandy`s Sweetness",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "10:38 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Buckle Up Bluechip2, American Courage-Frontierpan",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Donovans Express2, Bettor`s Wish-Love And Honor",
+        "jockey": "Todd Schadel",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Pretty Crunchie2, Captain Crunch-Pretty Katherine",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Southwind Utah2, American Ideal-Uf Dragon`s Queen",
+        "jockey": "Braxten BoydMatt KakaleyJason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sublime Hanover2, Stay Hungry-So Perfect",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "10:52 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Robber Baron",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Arizona Lightning3, Stay Hungry-Bijou Dancer",
+        "jockey": "James Kennedy",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Santafe`s Hungry3, Stay Hungry-Thesantafe Express",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Vanderbilt",
+        "jockey": "Ron Cushing",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Long Shore3, American Ideal-Butchie Beach",
+        "jockey": "Matt KakaleyJason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Friskie All Nite",
+        "jockey": "Tyler ButerMatt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Ragnar Lothbrok NFOR: 8 0-3-2 $4829",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "11:06 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Massive Cue3, Cue Hall-Blathin",
+        "jockey": "Braxten Boyd",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Life Coach",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mortlach",
+        "jockey": "James Kennedy",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Pine Bush Miracle",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "No Drama Llama3, Greenshoe-Imbossible",
+        "jockey": "Tom Jackson",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Las Vegas Journey",
+        "jockey": "Jim Pantaleano",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Craigieburn",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "11:20 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Grazia3, Huntsville-Ramalama",
+        "jockey": "Jason BartlettMatt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Odds On Commandeer3, Bettor`s Wish-Odds On Clearwater",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Bikini Miki",
+        "jockey": "Rob Harmon",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cruiser Cancelled",
+        "jockey": "Tyler ButerMatt KakaleyJames Kennedy",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Captain Amore NFOR: 8 1-3-2 $7911",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "South Point",
+        "jockey": "Deborah Daguet",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Boom",
+        "jockey": "Anthony Napolitano",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "11:34 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dynamo3, Walner-Marion Missamerica",
+        "jockey": "Jim Pantaleano",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Carouser",
+        "jockey": "James Kennedy",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Churchill3, Father Patrick-With Me Always",
+        "jockey": "Tyler Buter",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fave Guy",
+        "jockey": "Matt Kakaley",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Eugenio Rl It",
+        "jockey": "Herbert Lux III",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Fashion Ken",
+        "jockey": "Mahlon Schmucker",
+        "retirado": false
+      }
+    ]
+  }
+]

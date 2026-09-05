@@ -1,0 +1,996 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "11:36 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Tom Collins",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Kurt",
+        "jockey": "Dave Palone",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fast Getaway",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Pa Lincoln",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Noa`s Redemption",
+        "jockey": "Cory Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Papi Joe",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Surreal Ideal",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Women Layer",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "American Fling",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fly High Cruiser",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Birthday",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Timeisonmyside",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Night Hawk",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Southwind Petyr",
+        "jockey": "Dave Palone",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "12:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Summer Nights",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Tymal Kryptonite",
+        "jockey": "Shawn Johnston",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Hamlet Hall",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Captain Vodka",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Jackie Jann",
+        "jockey": "Wilbur Yoder",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Cindy Loo Goo",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Clark",
+        "jockey": "Brady Brown",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "12:46 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Stingman",
+        "jockey": "Dave Palone",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Easy Breeze",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Blue Indigo",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Mchungry",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Southwind Spencer",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Gonnabelegendary",
+        "jockey": "Jeremy Indof",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Dancing Stranger",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sinatra Hanover",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Watchmaker",
+        "jockey": "Justin Walters",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "1:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 6,
+        "nombre": "Mascarpone",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Stonebridge Blitz",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Hard Four",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Crunchstyle",
+        "jockey": "Ridge Warren",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Brookie Cookie",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Jk Lmnop",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "American Lou",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "1:35 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Blue Eyed Stranger",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sassinator",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Grandline Station",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fast Crunch",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Keystone Carnegie",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Country Record",
+        "jockey": "Cory Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Nice N Hungry",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "1:58 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Starstruck Dreamer",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Atomix Hanover",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hungry Marco",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Midwind Buxton",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Eastie Boy",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tricky Hill",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Dujoe",
+        "jockey": "Dave Palone",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "2:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 2,
+        "nombre": "Sometime Somewhere",
+        "jockey": "Dave Palone",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Buckeyebollinger",
+        "jockey": "Brady Brown",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lou`s Albano",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Lettuce Nipya",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Rocked N Loaded",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Watch My Warrior",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Mantador",
+        "jockey": "Case Bateson",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Odds On Blockchain",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dark Soul",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "2:52 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Allnight Kid",
+        "jockey": "Dave Palone",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Complete Unknown",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sweet Mate",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fine Line",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Slinky Dawg",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Darkest Truth",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "All American Trump",
+        "jockey": "Jeremy Indof",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "3:11 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Five Alarm Fire",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Sting Blue Chip",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Dapper Station",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Caribbean Miki",
+        "jockey": "Justin Walters",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Gilligan Hanover",
+        "jockey": "Jeremy Indof",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Loutonomous",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Atreides",
+        "jockey": "Cory Stratton",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "3:39 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Shalom Hanover",
+        "jockey": "Louis Roy",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lounado",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Captain Kangaroo",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Scorecard Hounddog",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Celtic Wave",
+        "jockey": "Colin Kelly",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Loud Luxury",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Miki`s Big Bang",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Eloun Musk",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "3:57 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Chestnut Kelly",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Wendalyn Hanover",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Skyline Salty Girl",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lady Tessie Marie",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Avianna Hanover",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Misty Rose Hanover",
+        "jockey": "Brian Zendt",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Intisaar Mil",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Honolugoo",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "4:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Gold Impact",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Blinkoneeightylou",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Jamie And The Jets",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Thats Faith",
+        "jockey": "Brady Brown",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Good Thing",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Too Sweet",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Black Crunch",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Loved Up",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "4:44 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Shacarri",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Miss Jum Jabber",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Topville Lucky",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Spoon Fed",
+        "jockey": "Dave Palone",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Real Fast",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Robins Song",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Say Goodnight",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Seaside Shuffle",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 15,
+    "hora": "5:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 6,
+        "nombre": "Be Perfect Bg",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "I`m A Lou Lou",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Perfect Thought",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Barbuda Belle",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "She`s A Rich Girl",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Laude Da",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Naughty Beauty",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Make It Right",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 16,
+    "hora": "5:42 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Al Papi",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Melillo",
+        "jockey": "Ronnie Wrenn Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Odds On Mr Mamba",
+        "jockey": "James Macdonald",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Frantic Hanover",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sweet Lovin Lou",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Toast Of The Town",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Loua Dipa",
+        "jockey": "Mike Wilder",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Treacherous Lou",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Another C Note",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      }
+    ]
+  }
+]

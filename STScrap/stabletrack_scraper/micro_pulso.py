@@ -1,0 +1,625 @@
+"""
+Micro-pulso — detección de scratches y resultados cada 10 minutos.
+
+Escribe en la DB de StableTrack Pro:
+  - participantes.retirado  → scratches
+  - pagos_carrera           → resultados y pagos oficiales
+  - tickets.resultado       → ganador/perdedor según resultado real
+  - tickets.premio          → pago real basado en pagos_carrera
+"""
+
+import logging
+import logging.handlers
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+    _TZ_BOGOTA = ZoneInfo("America/Bogota")
+except Exception:
+    _TZ_BOGOTA = None  # En Windows puede faltar tzdata: pip install tzdata
+
+
+def _ahora_bogota() -> datetime:
+    """Hora actual SIEMPRE en zona horaria de Bogotá, sin depender del reloj
+    de esta máquina (importante para VPS)."""
+    if _TZ_BOGOTA is not None:
+        return datetime.now(_TZ_BOGOTA).replace(tzinfo=None)
+    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=5)
+
+
+def _hoy_bogota() -> str:
+    return _ahora_bogota().date().isoformat()
+
+
+def _hoy_bogota() -> str:
+    return _ahora_bogota().date().isoformat()
+
+
+def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None:
+    """
+    Convierte fecha+hora (hora LOCAL real del track, según TIMEZONE_HIPODROMOS
+    en config.py) a un datetime UTC real, usando zoneinfo — maneja horario de
+    verano automáticamente, sin aproximaciones manuales.
+    """
+    if not hora_str:
+        return None
+    hora_str = hora_str.strip()
+    dt_naive = None
+    for fmt in ("%Y-%m-%d %I:%M %p", "%Y-%m-%d %H:%M"):
+        try:
+            dt_naive = datetime.strptime(f"{fecha} {hora_str}", fmt)
+            break
+        except ValueError:
+            continue
+    if dt_naive is None:
+        return None
+    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo, "America/New_York")
+    try:
+        tz_track = ZoneInfo(tz_nombre)
+    except Exception:
+        tz_track = ZoneInfo("America/New_York")
+    return dt_naive.replace(tzinfo=tz_track).astimezone(timezone.utc)
+
+
+from pathlib import Path
+
+import scraper_hrn as hrn
+from config import DB_NAME, LOG_SCRATCHES, LOG_MICROPULSO, LISTA_HIPODROMOS, TIMEZONE_HIPODROMOS
+
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+def _setup_logging() -> logging.Logger:
+    fmt = logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    logger = logging.getLogger("micro_pulso")
+    logger.setLevel(logging.DEBUG)
+
+    ch = logging.StreamHandler()
+    ch.setLevel(logging.INFO)
+    ch.setFormatter(fmt)
+    logger.addHandler(ch)
+
+    fh = logging.handlers.RotatingFileHandler(
+        LOG_MICROPULSO, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+    )
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(fmt)
+    logger.addHandler(fh)
+
+    return logger
+
+
+log = _setup_logging()
+
+
+# ── Lógica principal ──────────────────────────────────────────────────────────
+
+def _id_participante(conn: sqlite3.Connection, codigo_hip: str,
+                     numero_carrera, numero_caballo: str, fecha: str) -> int | None:
+    """Localiza el id del participante cruzando hipodromo + carrera + caballo."""
+    cur = conn.execute(
+        """
+        SELECT p.id, p.retirado
+          FROM participantes p
+          JOIN carreras      c ON p.id_carrera   = c.id
+          JOIN hipodromos    h ON c.id_hipodromo = h.id
+         WHERE h.codigo         = ?
+           AND c.numero         = ?
+           AND p.numero_caballo = ?
+           AND c.fecha          = ?
+        """,
+        (codigo_hip, numero_carrera, str(numero_caballo), fecha),
+    )
+    row = cur.fetchone()
+    return row if row else None
+
+
+def _marcar_retirado(conn: sqlite3.Connection, participante_id: int) -> bool:
+    """Marca como retirado. Devuelve True si el estado cambió."""
+    conn.execute(
+        "UPDATE participantes SET retirado = 1 WHERE id = ? AND retirado = 0",
+        (participante_id,),
+    )
+    conn.commit()
+    return conn.total_changes > 0
+
+
+def _append_scratch_log(entries: list[dict]) -> None:
+    ts = _ahora_bogota().strftime("%Y-%m-%d %H:%M:%S")
+    with Path(LOG_SCRATCHES).open("a", encoding="utf-8") as f:
+        for e in entries:
+            linea = (
+                f"[{ts}] SCRATCH NUEVO — "
+                f"{e.get('codigo_hipodromo', '?'):4s} "
+                f"Carrera {str(e.get('numero_carrera', '?')):>2s} "
+                f"#{str(e.get('numero_caballo', '?')):>2s} "
+                f"{e.get('nombre_caballo', '')}\n"
+            )
+            f.write(linea)
+
+
+def ejecutar_pulso() -> int:
+    """
+    Consulta scratches del día y actualiza la DB.
+    Devuelve número de scratches NUEVOS marcados.
+    """
+    fecha = _hoy_bogota()
+    log.info("Micro-pulso iniciado — %s", fecha)
+
+    scratches = hrn.get_scratches(fecha)
+    log.debug("Scratches totales encontrados en fuente: %d", len(scratches))
+
+    if not scratches:
+        log.info("Micro-pulso: 0 scratches detectados (fuente vacía)")
+        return 0
+
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.execute("PRAGMA foreign_keys=ON")
+    except Exception as exc:
+        log.error("No se pudo abrir la DB: %s", exc)
+        return 0
+
+    nuevos = []
+    for scratch in scratches:
+        codigo   = scratch.get("codigo_hipodromo", "")
+        num_car  = scratch.get("numero_carrera")
+        num_cab  = scratch.get("numero_caballo", "")
+        nombre   = scratch.get("nombre_caballo", "")
+
+        row = _id_participante(conn, codigo, num_car, num_cab, fecha)
+        if row is None:
+            log.debug("Participante no encontrado en DB: %s c%s #%s", codigo, num_car, num_cab)
+            continue
+
+        pid, ya_retirado = row
+        if ya_retirado:
+            log.debug("Ya marcado como retirado: %s c%s #%s %s", codigo, num_car, num_cab, nombre)
+            continue
+
+        if _marcar_retirado(conn, pid):
+            nuevos.append(scratch)
+            log.info("SCRATCH NUEVO → %s Carrera %s #%s %s", codigo, num_car, num_cab, nombre)
+
+    conn.close()
+
+    if nuevos:
+        _append_scratch_log(nuevos)
+
+    log.info(
+        "Micro-pulso finalizado: %d scratches NUEVOS (de %d totales en fuente)",
+        len(nuevos), len(scratches),
+    )
+    return len(nuevos)
+
+
+# ── Resultados y pagos ────────────────────────────────────────────────────────
+
+def _init_pagos_table(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS pagos_carrera (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_carrera          INTEGER NOT NULL UNIQUE REFERENCES carreras(id),
+            ganador_num         TEXT,
+            ganador_nombre      TEXT,
+            segundo_num         TEXT,
+            tercero_num         TEXT,
+            cuarto_num          TEXT,
+            pago_win            REAL DEFAULT 0,
+            pago_place          REAL DEFAULT 0,
+            pago_show           REAL DEFAULT 0,
+            exacta_nums         TEXT DEFAULT '',
+            pago_exacta         REAL DEFAULT 0,
+            trifecta_nums       TEXT DEFAULT '',
+            pago_trifecta       REAL DEFAULT 0,
+            superfecta_nums     TEXT DEFAULT '',
+            pago_superfecta     REAL DEFAULT 0,
+            fecha_resultado     TEXT
+        )
+    """)
+    conn.commit()
+
+
+def _id_carrera(conn: sqlite3.Connection, codigo_hip: str,
+                numero_carrera: int, fecha: str) -> int | None:
+    cur = conn.execute(
+        """SELECT c.id FROM carreras c
+             JOIN hipodromos h ON c.id_hipodromo = h.id
+            WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?""",
+        (codigo_hip, numero_carrera, fecha),
+    )
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
+_TIPO_A_COL = {
+    "Ganador":      "win",
+    "Place":        "place",
+    "Show":         "show",
+    "Exacta":       "exacta",
+    "Trifecta":     "trifecta",
+    "Superfecta":   "superfecta",
+    "Daily Double": "daily_double",
+    "Pick 3":       "pick3",
+    "Pick 4":       "pick4",
+    "Pick 5":       "pick5",
+    "Pick 6":       "pick6",
+}
+
+
+def _actualizar_mercados_desde_dividendos(
+    conn: sqlite3.Connection, id_carrera: int, res: dict
+) -> None:
+    """
+    Actualiza la tabla mercados con los tipos de apuesta reales detectados
+    en los dividendos de esta carrera ya finalizada.
+    Solo activa columnas — nunca desactiva las que ya estaban en 1.
+    """
+    try:
+        from scraper_otb import _BET_MAP as _BM
+    except ImportError:
+        return
+
+    tipos_presentes: set[str] = set()
+
+    # WIN/PLACE/SHOW siempre disponibles si hay resultado
+    if res.get("ganador_num"):
+        tipos_presentes.update(["Ganador", "Place", "Show"])
+
+    # Exacta/Trifecta/Superfecta desde los campos de resultado
+    if res.get("pago_exacta"):
+        tipos_presentes.add("Exacta")
+    if res.get("pago_trifecta"):
+        tipos_presentes.add("Trifecta")
+    if res.get("pago_superfecta"):
+        tipos_presentes.add("Superfecta")
+
+    # Tipos adicionales desde el campo extra "bet_types" que puede venir de OTB
+    for tipo_nombre in res.get("bet_types", []):
+        if tipo_nombre in _TIPO_A_COL:
+            tipos_presentes.add(tipo_nombre)
+
+    if not tipos_presentes:
+        return
+
+    cols_a_activar = [_TIPO_A_COL[t] for t in tipos_presentes if t in _TIPO_A_COL]
+    if not cols_a_activar:
+        return
+
+    set_clause = ", ".join(f"{col} = 1" for col in cols_a_activar)
+    try:
+        conn.execute(
+            f"UPDATE mercados SET {set_clause} WHERE id_carrera = ?",
+            (id_carrera,),
+        )
+        conn.commit()
+    except Exception as exc:
+        log.debug("_actualizar_mercados_desde_dividendos: %s", exc)
+
+
+def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) -> bool:
+    """Guarda el resultado en pagos_carrera. Devuelve True si fue nuevo.
+    También actualiza mercados con los tipos detectados en los dividendos."""
+    existing = conn.execute(
+        "SELECT id FROM pagos_carrera WHERE id_carrera = ?", (id_carrera,)
+    ).fetchone()
+    if existing:
+        # Aunque ya exista, actualizamos mercados por si los dividendos
+        # dan tipos nuevos que no estaban al cargar el día
+        _actualizar_mercados_desde_dividendos(conn, id_carrera, res)
+        return False
+    conn.execute(
+        """INSERT OR IGNORE INTO pagos_carrera
+           (id_carrera, ganador_num, ganador_nombre, segundo_num, tercero_num, cuarto_num,
+            pago_win, pago_place, pago_show,
+            exacta_nums, pago_exacta, trifecta_nums, pago_trifecta,
+            superfecta_nums, pago_superfecta, fecha_resultado)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (id_carrera,
+         res.get("ganador_num",""), res.get("ganador_nombre",""),
+         res.get("segundo_num",""), res.get("tercero_num",""), res.get("cuarto_num",""),
+         res.get("pago_win",0), res.get("pago_place",0), res.get("pago_show",0),
+         res.get("exacta_nums",""), res.get("pago_exacta",0),
+         res.get("trifecta_nums",""), res.get("pago_trifecta",0),
+         res.get("superfecta_nums",""), res.get("pago_superfecta",0),
+         _ahora_bogota().isoformat()),
+    )
+    conn.commit()
+    _actualizar_mercados_desde_dividendos(conn, id_carrera, res)
+    return conn.total_changes > 0
+
+
+def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
+                        codigo_hip: str = "", num_carrera: int = 0,
+                        fecha_carrera: str = "") -> int:
+    """
+    Actualiza tickets.resultado y tickets.premio para la carrera dada.
+    Usa los datos reales de pagos_carrera.
+    Devuelve número de tickets actualizados.
+
+    Busca tickets por carrera_id exacto primero; si no encuentra,
+    hace fallback por nombre de hipódromo + número de carrera (para tickets
+    creados con IDs de una sesión anterior del DB).
+    """
+    ganador_num  = res.get("ganador_num", "")
+    segundo_num  = res.get("segundo_num", "")
+    tercero_num  = res.get("tercero_num", "")
+    exacta_nums  = res.get("exacta_nums", "")
+    trifecta_nums = res.get("trifecta_nums", "")
+    superfecta_nums = res.get("superfecta_nums", "")
+
+    pago_win   = res.get("pago_win",   0.0)
+    pago_place = res.get("pago_place", 0.0)
+    pago_show  = res.get("pago_show",  0.0)
+    pago_ex    = res.get("pago_exacta",   0.0)
+    pago_tri   = res.get("pago_trifecta", 0.0)
+    pago_sup   = res.get("pago_superfecta", 0.0)
+
+    rows = conn.execute(
+        """SELECT id, tipo, caballos, monto, resultado
+             FROM tickets WHERE carrera_id = ? AND anulado = 0""",
+        (id_carrera,),
+    ).fetchall()
+
+    # Fallback: buscar por nombre de hipódromo + número de carrera
+    # (tickets creados con IDs de una sesión anterior del DB)
+    if not rows and codigo_hip and num_carrera:
+        nombre_hip = conn.execute(
+            "SELECT nombre FROM hipodromos WHERE codigo = ?", (codigo_hip,)
+        ).fetchone()
+        if nombre_hip:
+            nombre_hip = nombre_hip[0]
+            # Filtrar por fecha si se provee, para no cruzar tickets de distintos días
+            if fecha_carrera:
+                rows = conn.execute(
+                    """SELECT id, tipo, caballos, monto, resultado
+                         FROM tickets
+                        WHERE hipodromo = ?
+                          AND carrera_nombre LIKE ?
+                          AND fecha LIKE ?
+                          AND anulado = 0
+                          AND (resultado IS NULL OR resultado NOT IN ('ganador','perdedor'))""",
+                    (nombre_hip, f"#{num_carrera} %", f"{fecha_carrera}%"),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT id, tipo, caballos, monto, resultado
+                         FROM tickets
+                        WHERE hipodromo = ?
+                          AND carrera_nombre LIKE ?
+                          AND anulado = 0
+                          AND (resultado IS NULL OR resultado NOT IN ('ganador','perdedor'))""",
+                    (nombre_hip, f"#{num_carrera} %"),
+                ).fetchall()
+            if rows:
+                # Actualizar carrera_id para que futuras búsquedas sean directas
+                for row in rows:
+                    conn.execute(
+                        "UPDATE tickets SET carrera_id = ? WHERE id = ?",
+                        (id_carrera, row[0]),
+                    )
+                conn.commit()
+                log.debug("[TICKETS] Corregidos carrera_id para %d tickets de %s C%s",
+                          len(rows), codigo_hip, num_carrera)
+
+    actualizados = 0
+    import json as _json
+
+    for row in rows:
+        tid, tipo, caballos_json, monto, resultado_actual = row
+        if resultado_actual in ("ganador", "perdedor"):
+            continue
+        try:
+            caballos = _json.loads(caballos_json)
+        except Exception:
+            caballos = []
+        nums = [str(c.get("num","")) for c in caballos]
+
+        ganador = False
+        premio  = 0
+
+        tipo_up = (tipo or "").upper()
+
+        # LOS PICK NO SE TOCAN AQUI.
+        #
+        # El `carrera_id` de un Pick apunta a su PRIMERA pata, asi que entra en
+        # esta lista en cuanto esa carrera da resultado. Pero abajo no hay ni una
+        # rama para Daily Double ni Pick 3-6: el ticket caia por todos los elif,
+        # `ganador` se quedaba en False y se escribia PERDEDOR.
+        #
+        # Resultado medido el 4 sep 2026: 18 de 18 Pick de la base marcados
+        # perdedor, cero ganadores, uno de ellos con premio 259.200.600 anotado.
+        # Un Pick 6 que acertara las seis quedaba perdedor al terminar la primera
+        # carrera y no se pagaba nunca.
+        #
+        # Resolverlos necesita saber de patas, de comodines por suspension y de
+        # sustitucion por el favorito de post-time. Eso vive en StableTrackPro
+        # (_resultado_pick) y no se puede aproximar desde aca.
+        #
+        # La regla de fondo: "perdedor" NO puede ser el valor por defecto de algo
+        # que no se entendio. Sin resolver se queda PENDIENTE, que es la verdad.
+        if tipo_up in ("DAILY DOUBLE", "PICK 3", "PICK 4", "PICK 5", "PICK 6"):
+            continue
+
+        if tipo_up in ("WIN", "GANADOR", "WIN/PLACE/SHOW"):
+            if ganador_num and ganador_num in nums:
+                ganador = True
+                premio  = int(monto * pago_win)
+            elif tipo_up == "WIN/PLACE/SHOW":
+                if segundo_num and segundo_num in nums:
+                    ganador = True
+                    premio  = int(monto * pago_place)
+                elif tercero_num and tercero_num in nums:
+                    ganador = True
+                    premio  = int(monto * pago_show)
+
+        elif tipo_up == "PLACE":
+            if ganador_num in nums or (segundo_num and segundo_num in nums):
+                ganador = True
+                premio  = int(monto * pago_place)
+
+        elif tipo_up == "SHOW":
+            if any(n in nums for n in [ganador_num, segundo_num, tercero_num] if n):
+                ganador = True
+                premio  = int(monto * pago_show)
+
+        elif tipo_up == "EXACTA":
+            if exacta_nums:
+                w = set(exacta_nums.split("-"))
+                if "-".join(nums[:2]) == exacta_nums:
+                    ganador = True
+                    premio  = int(monto * pago_ex)
+                elif len(nums) >= 2 and w == set(nums):  # box
+                    ganador = True
+                    premio  = int(monto * pago_ex)
+
+        elif tipo_up == "TRIFECTA":
+            if trifecta_nums:
+                w = set(trifecta_nums.split("-"))
+                if "-".join(nums[:3]) == trifecta_nums:
+                    ganador = True
+                    premio  = int(monto * pago_tri)
+                elif len(nums) >= 3 and w == set(nums):  # box
+                    ganador = True
+                    premio  = int(monto * pago_tri)
+
+        elif tipo_up == "SUPERFECTA":
+            if superfecta_nums:
+                w = set(superfecta_nums.split("-"))
+                if "-".join(nums[:4]) == superfecta_nums:
+                    ganador = True
+                    premio  = int(monto * pago_sup)
+                elif len(nums) >= 4 and w == set(nums):  # box
+                    ganador = True
+                    premio  = int(monto * pago_sup)
+
+        nuevo_resultado = "ganador" if ganador else "perdedor"
+        conn.execute(
+            "UPDATE tickets SET resultado = ?, premio = ? WHERE id = ?",
+            (nuevo_resultado, premio if ganador else 0, tid),
+        )
+        actualizados += 1
+
+    conn.commit()
+    return actualizados
+
+
+def ejecutar_resultados(fecha: str | None = None) -> dict:
+    """
+    Consulta resultados de carreras ya finalizadas y actualiza DB.
+    Procesa hoy Y fechas anteriores que tengan tickets pendientes (hasta 14 días).
+
+    Returns: {"carreras_procesadas": int, "tickets_actualizados": int}
+    """
+    if fecha is None:
+        fecha = _hoy_bogota()
+
+    ahora = _ahora_bogota()
+
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.execute("PRAGMA foreign_keys=ON")
+        _init_pagos_table(conn)
+    except Exception as exc:
+        log.error("DB error: %s", exc)
+        return {"carreras_procesadas": 0, "tickets_actualizados": 0}
+
+    # Fechas a procesar: hoy + cualquier fecha anterior con tickets pendientes
+    fechas_pendientes = conn.execute(
+        """SELECT DISTINCT c.fecha
+             FROM tickets t
+             JOIN hipodromos h ON h.nombre = t.hipodromo
+             JOIN carreras c ON c.id_hipodromo = h.id
+               AND t.carrera_nombre LIKE '#' || c.numero || ' %'
+            WHERE t.anulado = 0
+              AND t.resultado NOT IN ('ganador','perdedor')
+              AND c.fecha < ?
+              AND c.fecha >= date(?, '-14 days')
+            ORDER BY c.fecha""",
+        (fecha, fecha),
+    ).fetchall()
+    fechas_a_procesar = [r[0] for r in fechas_pendientes] + [fecha]
+
+    carreras_procesadas = 0
+    tickets_actualizados = 0
+
+    for fecha_proc in fechas_a_procesar:
+        es_pasado = (fecha_proc < fecha)
+        if es_pasado:
+            log.info("Procesando tickets pendientes de fecha anterior: %s…", fecha_proc)
+        else:
+            log.info("Procesando resultados para %s…", fecha_proc)
+
+        # Carreras de esta fecha con tickets pendientes o sin resultado
+        carreras_db = conn.execute(
+            """SELECT c.id, h.codigo, c.numero, c.hora
+                 FROM carreras c
+                 JOIN hipodromos h ON c.id_hipodromo = h.id
+                WHERE c.fecha = ?
+                  AND (
+                    c.id NOT IN (SELECT id_carrera FROM pagos_carrera)
+                    OR EXISTS (
+                        SELECT 1 FROM tickets t
+                        WHERE t.hipodromo = h.nombre
+                          AND t.carrera_nombre LIKE '#' || c.numero || ' %'
+                          AND t.anulado = 0
+                          AND t.resultado NOT IN ('ganador','perdedor')
+                          AND c.id IN (SELECT id_carrera FROM pagos_carrera)
+                    )
+                  )
+                ORDER BY h.codigo, c.numero""",
+            (fecha_proc,),
+        ).fetchall()
+
+        codigos_vistos: dict[str, list] = {}
+
+        for id_car, codigo, num_car, hora_str in carreras_db:
+            # Para fechas pasadas, no verificar hora (ya terminaron todas)
+            if not es_pasado and hora_str:
+                hora_dt_utc = _hora_track_a_utc(fecha_proc, hora_str, codigo)
+                if hora_dt_utc is not None and hora_dt_utc > datetime.now(timezone.utc):
+                    continue  # Carrera aún no corrida (hora real del track)
+
+            # Obtener resultados del track (una sola vez por track/fecha)
+            if codigo not in codigos_vistos:
+                try:
+                    codigos_vistos[codigo] = hrn.get_results(fecha_proc, codigo)
+                    log.debug("[RESULTS] %s %s: %d carreras", codigo, fecha_proc, len(codigos_vistos[codigo]))
+                except Exception as exc:
+                    log.warning("[RESULTS] Error %s %s: %s", codigo, fecha_proc, exc)
+                    codigos_vistos[codigo] = []
+
+            resultados = codigos_vistos.get(codigo, [])
+            res_carrera = next((r for r in resultados if r["numero_carrera"] == num_car), None)
+            if not res_carrera or not res_carrera.get("ganador_num"):
+                continue
+
+            if _guardar_pago_carrera(conn, id_car, res_carrera):
+                log.info("RESULTADO %s c%s (%s): ganador #%s %s — win $%.2f",
+                         codigo, num_car, fecha_proc, res_carrera["ganador_num"],
+                         res_carrera.get("ganador_nombre", ""), res_carrera.get("pago_win", 0))
+                carreras_procesadas += 1
+
+            n_upd = _actualizar_tickets(conn, id_car, res_carrera, codigo, num_car, fecha_proc)
+            tickets_actualizados += n_upd
+            if n_upd:
+                log.info("  → %d ticket(s) actualizados para %s c%s (%s)",
+                         n_upd, codigo, num_car, fecha_proc)
+
+    conn.close()
+    log.info("Resultados: %d carreras procesadas, %d tickets actualizados",
+             carreras_procesadas, tickets_actualizados)
+    return {"carreras_procesadas": carreras_procesadas, "tickets_actualizados": tickets_actualizados}
+
+
+if __name__ == "__main__":
+    n = ejecutar_pulso()
+    r = ejecutar_resultados()
+    print(f"\nMicro-pulso finalizado — {n} scratches nuevos marcados en DB")
+    print(f"Resultados — {r['carreras_procesadas']} carreras, {r['tickets_actualizados']} tickets actualizados")
+    print(f"Log: {LOG_MICROPULSO}")
+    print(f"DB:  {DB_NAME}")

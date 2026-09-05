@@ -1,0 +1,941 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:20 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Karbon Brick",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Epicure U.S.",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Promise'em",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "17/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Må Briljant",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "35/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Nice Birthday",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "57/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Victory Moon",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "50/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Fantastiskosåfin",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "91/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "High Latitude",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Babish",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Waka Waka L.A.",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "14/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Majestic Royal",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Isolde Brick",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "51/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "5:43 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bäckeld",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "69/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Philo",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "41/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Deviljas Dunder",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Williolli",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "74/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Tekno Boris",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tore Pirat",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "53/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bjarte Kiro",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Wild Jasmine",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Guldhagens Qiwi",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "52/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Hög Fara",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Polle Gnisten",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Hu Så Hemskt",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 13,
+        "nombre": "Guli Rasmus",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 14,
+        "nombre": "Risåmoa",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "76/1",
+        "retirado": false
+      },
+      {
+        "numero": 15,
+        "nombre": "Hallsta Ludde",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:04 AM",
+    "distancia": "1640mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Livin High Sisu",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Nightwish River",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/5",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Chocliq Bishop",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Fantastic Godiva",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "39/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bold Silver",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "27/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Donna As",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "57/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Trailblazer F.I.",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "89/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Black Bourbon",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Sensitive Tile",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "True Exception",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "41/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Kill Posin",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "71/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Hjalmar Xpress",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "47/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "6:26 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Merillion",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Enjoy Beaufort",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "36/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Express Silvio",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Vibora",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Conrads Jessica",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Urban Cowboy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "34/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Global Formidable",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Hero Godiva",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Global Excellence",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "27/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Play That Song",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Charlton Heston",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 12,
+        "nombre": "Face To Face",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "18/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:05 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Hildur",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "B.W.Lexie",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Blädingeås Bruttan",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "70/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Pärle Borka",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Chili Kiro",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Wild Isabelle",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Höstbo Astrid",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "50/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Pyret",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Guli Iris",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Höngry Heidi",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "70/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Snabba Fötter",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "22/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Mån Teddy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": 13,
+        "nombre": "Liator",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "40/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:28 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Born Duke Boko",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Domenik Broline",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "La Grande Evasion",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "44/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Forget Me Not",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Abelha Frö",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Litas Viking",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Explosive Star",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "48/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Federer Broline",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Longstreet",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "7:48 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Deliver",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "32/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Every Day Elegant",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Lozano",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Global Delayed",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "19/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Zorro Swing",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "41/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "The Bald Eagle",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Last Dying Breath",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "King Of Djazz",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:07 AM",
+    "distancia": "2140mtr",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Vertigo Bellina",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "Olsims Hanna",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "17/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Vejmo Ullrik",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "29/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Torwald Rock",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sjövoll Rubina",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "17/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Liatua",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Edes Jänta",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Slotts Berit",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Tekla Pirat",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  }
+]

@@ -1,0 +1,501 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "16:45",
+    "distancia": "5F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Winning Play",
+        "jinete": "Jomar Torres",
+        "entrenador": "Kathleen A. Demasi",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Made To Hustle",
+        "jinete": "Maicol J. Inirio",
+        "entrenador": "Ronald W. Rogers",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Humoresque",
+        "jinete": "Angel Cruz",
+        "entrenador": "Cathal A. Lynch",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Parametric",
+        "jinete": "Julio A. Hernandez",
+        "entrenador": "Cathal A. Lynch",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Honorable Chill",
+        "jinete": "Andrew Wolfsont",
+        "entrenador": "Bernard G. Dunham",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Imperio Azteca",
+        "jinete": "Luis M. Ocasio",
+        "entrenador": "James E. Nicholson, Jr.",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Avatude",
+        "jinete": "Andy Hernandez",
+        "entrenador": "Ernesto Padilla-Preciado",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "17:14",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Beau Hill",
+        "jinete": "Julio A. Hernandez",
+        "entrenador": "Paulina Sinnefia",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Dancing Deanna",
+        "jinete": "Jordano Tunon",
+        "entrenador": "Alisa Brooke Sarson",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Darrens Delight",
+        "jinete": "Vladimir Diaz",
+        "entrenador": "Alisa Brooke Sarson",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Abbey Jean",
+        "jinete": "Jorge L. Vargas, Jr.",
+        "entrenador": "Kevin J. Fields",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Holy Fit",
+        "jinete": "Jomar Torres",
+        "entrenador": "Mark V. Salvaggio",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Hop To It",
+        "jinete": "David Cora",
+        "entrenador": "Tim Woolley",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "17:43",
+    "distancia": "1M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lien On Her",
+        "jinete": "Julio A. Hernandez",
+        "entrenador": "Hugh I. Mcmahon",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Gold Lady",
+        "jinete": "Angel Cruz",
+        "entrenador": "Timothy C. Kreiser",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Blame The Banker",
+        "jinete": "Angel R. Rodriguez",
+        "entrenador": "Brandon L. Kulp",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Sonic Sass",
+        "jinete": "Jorge Ruiz",
+        "entrenador": "Jonathan Maldonado",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Mega Changer",
+        "jinete": "Carlos Eduardo Lopez",
+        "entrenador": "Paulina Sinnefia",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Unbounded Movement",
+        "jinete": "Kevin Gomez",
+        "entrenador": "William Dowling",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Like A Dream",
+        "jinete": "Martin Chuan",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Song To Remember",
+        "jinete": "David Cora",
+        "entrenador": "Bruce M. Kravets",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "18:12",
+    "distancia": "1M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Shallus",
+        "jinete": "Abner Adorno",
+        "entrenador": "Scott A. Lake",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Lino'S Fire",
+        "jinete": "Sara Hess",
+        "entrenador": "Chris R. Harting",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Leonidas Stand",
+        "jinete": "Angel R. Rodriguez",
+        "entrenador": "Brandon L. Kulp",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Coach Kriv",
+        "jinete": "Jomar Torres",
+        "entrenador": "Brandon L. Kulp",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "If I Can Dream",
+        "jinete": "Dexter Haddock",
+        "entrenador": "Michael V. Pino",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "18:41",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Booster Shot",
+        "jinete": "Wilfredo Corujo",
+        "entrenador": "Sandee D. Martin",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Ollie Boy",
+        "jinete": "Emilio Flores",
+        "entrenador": "Charles A. Demario",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Wizardofez",
+        "jinete": "Jomar Torres",
+        "entrenador": "Ron Rozell",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Cove Bay Boy",
+        "jinete": "Leonardo Corujo",
+        "entrenador": "George R. Albright",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Purecrazigroove",
+        "jinete": "David Cora",
+        "entrenador": "Konstantinos Harigeorgiou",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "19:10",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Sparkling Ruby",
+        "jinete": "Emilio Flores",
+        "entrenador": "David W. Geist",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Warrior'S Miss",
+        "jinete": "Manuel Aguilar",
+        "entrenador": "Konstantinos Harigeorgiou",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Hidden Quarry",
+        "jinete": "Inoel Beato",
+        "entrenador": "Erin C. Mcclellan",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Western Woman",
+        "jinete": "Angel R. Rodriguez",
+        "entrenador": "Steven Krebs",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Kylie'S Kiss",
+        "jinete": "Maicol J. Inirio",
+        "entrenador": "Flint W. Stites",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Blo By The Field",
+        "jinete": "Jomar Torres",
+        "entrenador": "Mark V. Salvaggio",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "19:39",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Qualified Hire",
+        "jinete": "Wilfredo Corujo",
+        "entrenador": "Cody Beattie",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Extremely Gruntled",
+        "jinete": "Yabriel O. Ramos",
+        "entrenador": "Todd M. Beattie",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Moon Fleet",
+        "jinete": "Luis M. Ocasio",
+        "entrenador": "James E. Nicholson, Jr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "She Makes A Point",
+        "jinete": "Tais Lyapustina",
+        "entrenador": "Gina Perri",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Prussian Blue",
+        "jinete": "Manuel Aguilar",
+        "entrenador": "Konstantinos Harigeorgiou",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "My Boss Lady",
+        "jinete": "David Cora",
+        "entrenador": "Carl J. O'Callaghan",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      }
+    ]
+  }
+]

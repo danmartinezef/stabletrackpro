@@ -1,0 +1,947 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "12:10",
+    "distancia": "1 m",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mortal Lock",
+        "jinete": "Manuel Franco",
+        "entrenador": "George Weaver",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Chester Boy",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Cederberg",
+        "jinete": "Flavien Prat",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Rebalancing",
+        "jinete": "Dylan Davis",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Executive",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Horacio De Paz",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Fateful Lightning",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Gustavo Rodriguez",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Chess Match",
+        "jinete": "Katie Davis",
+        "entrenador": "Edward J. Delauro",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:38",
+    "distancia": "1 m",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Expensive Cut",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Mertkan Kantarmaci",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sagamore Mischief",
+        "jinete": "Manuel Franco",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Shipsational",
+        "jinete": "Silvestre Gonzalez",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Quiet Wisdom",
+        "jinete": "Javier Castellano",
+        "entrenador": "Wayne Potts",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "War Master",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Michael E. Gorham",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Smilensaycheese",
+        "jinete": "Katie Davis",
+        "entrenador": "Edward J. Delauro",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Hours In A Day",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "13:06",
+    "distancia": "7 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Fever Night",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Farm Team",
+        "jinete": "Flavien Prat",
+        "entrenador": "Mertkan Kantarmaci",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Golden Symphony",
+        "jinete": "Manuel Franco",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Master Freud",
+        "jinete": "Dalila A. Rivera",
+        "entrenador": "Antonio Arriaga",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Gypsy Dreaming",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Patrick J. Quick",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Cocktailsnkringle",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Steven I. Schauer",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Awesome Empire",
+        "jinete": "Dylan Davis",
+        "entrenador": "Joe Sharp",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "13:36",
+    "distancia": "6 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "True Adirondacker",
+        "jinete": "Javier Castellano",
+        "entrenador": "Wayne Potts",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Easemyworriedmind",
+        "jinete": "Flavien Prat",
+        "entrenador": "Mark A. Hennig",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Sunshine Bobalou",
+        "jinete": "Omar Hernandez Moreno",
+        "entrenador": "Amira Chichakly",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Speightful Storm",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "H. James Bond",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Start The Day",
+        "jinete": "Dylan Davis",
+        "entrenador": "David G. Donk",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Aristide Maillol",
+        "jinete": "Jose Lezcano",
+        "entrenador": "William I. Mott",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Chris'S Song",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Richies Love",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Michael Miceli",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Keep 'Em Honest",
+        "jinete": "Reylu Gutierrez",
+        "entrenador": "Michael Miceli",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "14:07",
+    "distancia": "1 3/16 m",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "British Invasion (Ire)",
+        "jinete": "Manuel Franco",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Duty",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Donegal Time",
+        "jinete": "John R. Velazquez",
+        "entrenador": "Steven Hampson",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Iron Sight",
+        "jinete": "Flavien Prat",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Orgonite",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "David G. Donk",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Protect And Defend",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Claude R. Mcgaughey Iii",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Languid",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Richard E. Dutrow, Jr.",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Gold Sovereign",
+        "jinete": "Dylan Davis",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "14:39",
+    "distancia": "1 1/16M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Blue Pill",
+        "jinete": "Favinho Villa Pino",
+        "entrenador": "James W. Ferraro",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Inspeightofcharlie",
+        "jinete": "Manuel Franco",
+        "entrenador": "Barclay Tagg",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Joe West",
+        "jinete": "Reylu Gutierrez",
+        "entrenador": "James Bentley Begg",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "English Castle",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Horacio De Paz",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Willpowered",
+        "jinete": "Flavien Prat",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Six Fortyfive",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Michael Dini",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Oat Coutour",
+        "jinete": "Jose Lezcano",
+        "entrenador": "Chris J. Englehart",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Newlyn",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "George Weaver",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Tough Critic",
+        "jinete": "Dylan Davis",
+        "entrenador": "George Weaver",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Corvus",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Hey Toby",
+        "jinete": "Kendrick Carmouche",
+        "entrenador": "Jeremiah C. Englehart",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "15:11",
+    "distancia": "6 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Nantz",
+        "jinete": "Flavien Prat",
+        "entrenador": "Mertkan Kantarmaci",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Airborne Elite",
+        "jinete": "Javier Castellano",
+        "entrenador": "Wayne Potts",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Executive Order",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Lisa Bartkowski",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Epitaph",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Wayne Potts",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Manhattan Chrome",
+        "jinete": "Manuel Franco",
+        "entrenador": "Brad H. Cox",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Typhoon Fury",
+        "jinete": "Reylu Gutierrez",
+        "entrenador": "Gregory E. Charlerie",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Math Tutor",
+        "jinete": "Christopher Elliott",
+        "entrenador": "Jena M. Antonucci",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Enduring Spirit",
+        "jinete": "Dylan Davis",
+        "entrenador": "Carlos R. Figueroa, Jr.",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Sebastianthe First",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Jose H. Delgado",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "15:43",
+    "distancia": "1 3/16 m",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Salt Spartan",
+        "jinete": "John R. Velazquez",
+        "entrenador": "David G. Donk",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "American Grant",
+        "jinete": "Edgard J. Zayas",
+        "entrenador": "Bruce R. Brown",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Hard Circle",
+        "jinete": "Javier Castellano",
+        "entrenador": "Mertkan Kantarmaci",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Carc Brothers",
+        "jinete": "Manuel Franco",
+        "entrenador": "Rob Atras",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Rules Of The Road",
+        "jinete": "Dylan Davis",
+        "entrenador": "Michael J. Maker",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Outsource",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "Thomas Morley",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "War Officer",
+        "jinete": "Flavien Prat",
+        "entrenador": "Saffie A. Joseph, Jr.",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Final Denile",
+        "jinete": "Christopher Elliott",
+        "entrenador": "Horacio De Paz",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Vintage Vino",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Linda Rice",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Dreams Of Rome",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Horacio De Paz",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Register",
+        "jinete": "Silvestre Gonzalez",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Egyptian",
+        "jinete": "Rider Tba",
+        "entrenador": "Richard E. Dutrow, Jr.",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "13",
+        "nombre": "Into The Light",
+        "jinete": "Rider Tba",
+        "entrenador": "Richard E. Dutrow, Jr.",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "14",
+        "nombre": "Run Quiet Run Fast",
+        "jinete": "Rider Tba",
+        "entrenador": "Thomas Morley",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "15",
+        "nombre": "Apalta",
+        "jinete": "Manuel Franco",
+        "entrenador": "Ilkay Kantarmaci",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "16:14",
+    "distancia": "1 1/16M",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true,
+      "pick4": true,
+      "pick6": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Savvylicious",
+        "jinete": "Jaime Rodriguez",
+        "entrenador": "Miguel Clement",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Money Tour",
+        "jinete": "Cesar Gonzalez",
+        "entrenador": "Douglas J. Seyler",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Levi Warrior",
+        "jinete": "John R. Velazquez",
+        "entrenador": "Mark A. Hennig",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Foto",
+        "jinete": "Javier Castellano",
+        "entrenador": "David P. Duggan",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Tail Risk",
+        "jinete": "Christopher Elliott",
+        "entrenador": "John P. Terranova Ii",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Go Dharma",
+        "jinete": "Omar Hernandez Moreno",
+        "entrenador": "Naipaul Chatterpaul",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "War Anthem",
+        "jinete": "Ruben Silvera",
+        "entrenador": "Michelle Nevin",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Teutonic",
+        "jinete": "Manuel Franco",
+        "entrenador": "Chad C. Brown",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Urgency",
+        "jinete": "Flavien Prat",
+        "entrenador": "Richard E. Dutrow, Jr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Baby Meanie",
+        "jinete": "Ricardo Santana, Jr.",
+        "entrenador": "James W. Ferraro",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Bootsy'S A Rascal",
+        "jinete": "Rider Tba",
+        "entrenador": "Domenick L. Schettino",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  }
+]

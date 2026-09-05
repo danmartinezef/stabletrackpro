@@ -1,0 +1,536 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "10:08 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "A Poet Iknow It",
+        "jockey": "Elson Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Reflection As",
+        "jockey": "Tony Hall",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Heart Of Pj",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Skyway Rocco",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Millennium Falcon",
+        "jockey": "Luke Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Odds On Amsterdam",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bear Heart",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "10:19 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Sliding Into Dms",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Oh Me Oh My",
+        "jockey": "Chris Presley",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Let It Slide",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "First Of All",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Jalapeno Biz",
+        "jockey": "David Myers",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Fortunes Rocks",
+        "jockey": "Hugh Beatty",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Country Kohlie",
+        "jockey": "David Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "10:42 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Odds On Lollygag",
+        "jockey": "Chris Page",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Odds On Momma",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Miks No Words",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Best Of Them All",
+        "jockey": "Nick Turley",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Perfect Philly",
+        "jockey": "Brian Brown",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Odds On Capricorn",
+        "jockey": "Dee Sanders",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wookiee X Design",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "10:52 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Jackson",
+        "jockey": "Andre Nared",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Blue Strip",
+        "jockey": "Christopher Beaver",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dispense",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Where It Ends",
+        "jockey": "Tony Hall",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ronald Debut",
+        "jockey": "Dylan Fagan",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Ready To Live",
+        "jockey": "Don Pfister",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Cowboy Tom",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fior Muscle",
+        "jockey": "Hugh Beatty",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "11:02 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 4,
+        "nombre": "Odds On Wonderful",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Audry Xo Hanover",
+        "jockey": "Nick Turley",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Sydney`s Angel",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "A Shore Thing Miki",
+        "jockey": "Chris Presley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Papilicious",
+        "jockey": "Dee Sanders",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Laughin By The Sea",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Erase My Scars",
+        "jockey": "Tony Hall",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "11:14 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 6,
+        "nombre": "Fear Danie",
+        "jockey": "David Myers",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Odds On Catherine",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Panzera",
+        "jockey": "Nick Turley",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Pumpkin Skin",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Dancin Dandy",
+        "jockey": "Luke Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Bitofatown",
+        "jockey": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "11:25 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 8,
+        "nombre": "Global Sensation",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "You And Me As",
+        "jockey": "Tony Hall",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Victory`s Gunner",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Long To B Withu",
+        "jockey": "Nick Turley",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Aesthetically",
+        "jockey": "Dylan Fagan",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Cobra Legacy",
+        "jockey": "Chris Presley",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "B Three Fats",
+        "jockey": "Hugh Beatty",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Mettle",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Richly Done",
+        "jockey": "Marc St Louis Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "11:37 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 3,
+        "nombre": "Higher Ground",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Endoverend",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Southern Rockfest",
+        "jockey": "Dylan Fagan",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Odds On Hialeah",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Fly Charley Fly",
+        "jockey": "Luke Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Shiny Black Beamer",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Serious Colt",
+        "jockey": "Nick Turley",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "11:47 AM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Asian Zing",
+        "jockey": "Chris Presley",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "King Of The World",
+        "jockey": "Tony Hall",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Long Ridge",
+        "jockey": "Luke Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Long Tom Jess",
+        "jockey": "Austin Hanners",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Double Down",
+        "jockey": "Hugh Beatty",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Nickel And Dime",
+        "jockey": "David Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hot Rara Charlie",
+        "jockey": "Trevor Smith",
+        "retirado": false
+      }
+    ]
+  }
+]

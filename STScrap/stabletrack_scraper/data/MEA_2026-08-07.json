@@ -1,0 +1,970 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "7:53 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "The Last Chapter",
+        "jockey": "Victoria Stratton",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Crystal Fashion",
+        "jockey": "Anthony Verruso",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Melissa",
+        "jockey": "John Calabrese",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Certify",
+        "jockey": "Mike Polansky",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Classic Pickle",
+        "jockey": "Annie Stoebe",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Mamy Wata",
+        "jockey": "Paul Minore",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Green Zone",
+        "jockey": "Peter Gerry",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Snowman Hanover",
+        "jockey": "Vanessa Karlewicz",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Brave By Design",
+        "jockey": "Bruce Baker",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Velociraptor",
+        "jockey": "Robert Krivelin",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "8:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Jk Simcha",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Real Choice",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Midwind Mercedes",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Glittering",
+        "jockey": "Patrick Ryder",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Gift Of Faith",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lite The Tunnel",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Hl Bad Hunny",
+        "jockey": "Harry Landy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "8:29 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 2,
+        "nombre": "Aintmyfirstro Deo",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Velvet Ditch",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "We Want Eazy",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Whodouthinkuriam",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Jerzy George",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "8:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 2,
+        "nombre": "Athena`s Girl",
+        "jockey": "Mattias Melander",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Love`s Passion",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Sip Away",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Oneiromancer",
+        "jockey": "Johnathan Ahle",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tactical Beauty",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Salt Water Taffy",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "I`m A Hugger",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Special Orchid",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Blondie Hanover",
+        "jockey": "Jim Campbell",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Hl Kapara",
+        "jockey": "Harry Landy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "9:08 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Day One Dandy",
+        "jockey": "Johnathan Ahle",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Olbia",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Emotica",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Chica Bonita",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mrs Rattigan",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Ruth`s Kalila",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Fashion Diva",
+        "jockey": "Niko Karna",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Declan Shea",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Whoopdedoo Hanover",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "9:27 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Crossover",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Sparks",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Diamond Bay",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sugar Packet",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Concise",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Chant",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Nightcap Mearas",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "My Philomene",
+        "jockey": "Trond Smedshammer",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "9:51 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 7,
+        "nombre": "Wyoming",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Maxman",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Jazzy Blues",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Chalooch",
+        "jockey": "Andy Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Joseph The Great",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Muscleaid",
+        "jockey": "Trond Smedshammer",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mackinac Isle",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Aston Kemp",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Delta",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "10:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Lincoln Kronos",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bentley Blue Chip",
+        "jockey": "Ake Svanstedt",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Seven Pledges",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Reverence",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Charge The Hill",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "New Hope",
+        "jockey": "Trond Smedshammer",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Barolo",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Southern Hanover",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Ice Wall",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "10:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 5,
+        "nombre": "Mother`s Moni",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ajax Blue Chip",
+        "jockey": "Daniel Dube",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wolfpack Crown",
+        "jockey": "Troy Beyer",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Highball Hanover",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Captain Jordan",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Julius Spirit",
+        "jockey": "Trond Smedshammer",
+        "retirado": false
+      },
+      {
+        "numero": 1,
+        "nombre": "Mega Shark",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Gustav",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "10:05 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Perfect Kiss",
+        "jockey": "Todd McCarthy",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sterl The Pearl",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Good Tides",
+        "jockey": "Yannick Gingras",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Butterfly Effect",
+        "jockey": "Jason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Odds On Greenback",
+        "jockey": "Tim Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Wendy J Stings",
+        "jockey": "Dexter Dunn",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Ana Carolina",
+        "jockey": "Scott Zeron",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Perfect Body",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Perfect Hope Deo",
+        "jockey": "Andrew McCarthy",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "10:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Blue Collar Man",
+        "jockey": "Roberto Michelotto",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Seize Control",
+        "jockey": "Neil Glasser",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lunatic Fringe",
+        "jockey": "John James Urbanski",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Shady Lane Luck",
+        "jockey": "Jacob Fox",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Meet The Creeper",
+        "jockey": "Bruno Chiodo",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Uilliam",
+        "jockey": "Otello Zorzetto",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Control Group",
+        "jockey": "William Harrison",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Lew Hauber",
+        "jockey": "Maurizio Biasuzzi",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Try Line",
+        "jockey": "Bruce Baker",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Rockabilly Charm",
+        "jockey": "Stefano De Lena",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "10:55 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Gallie Getaway",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Miki Ray",
+        "jockey": "Darran Cassar",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Captain Up",
+        "jockey": "Johnathan Ahle",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lou On The Beach",
+        "jockey": "Ivan Llopez",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Idiosyncratic",
+        "jockey": "Jason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Nevada Vacation",
+        "jockey": "Patrick Ryder",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "J M Mandamin",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Uncle Dd",
+        "jockey": "Anibal Borjas",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Curbside Pickup",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Chalk Hanover",
+        "jockey": "Daniel Dube",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "11:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "American Mercury",
+        "jockey": "Maurizio Biasuzzi",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Urban Renewal",
+        "jockey": "David Glasser",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Master Miki",
+        "jockey": "Stefano De Lena",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rock On Line",
+        "jockey": "Anthony Verruso",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Yer So Bad",
+        "jockey": "Otello Zorzetto",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Warrawee Yankee",
+        "jockey": "Mark Silva",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Marshall Zhukov",
+        "jockey": "Neil Glasser",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bugaboo Lou",
+        "jockey": "Richard Johnson",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Roma Amor",
+        "jockey": "Roberto Michelotto",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "A Little Kick",
+        "jockey": "Bruce Baker",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "11:45 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sevenshadesofgrey",
+        "jockey": "Patrick Ryder",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Benny",
+        "jockey": "Anibal Borjas",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Farah Trio It",
+        "jockey": "Brett Beckwith",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Incantation",
+        "jockey": "Pat Lachance",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Meetmeatthebar",
+        "jockey": "Daniel Dube",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Clear For Landing",
+        "jockey": "Jason Bartlett",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Champagne Problems",
+        "jockey": "Joe Bongiorno",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Greenma",
+        "jockey": "Trond Smedshammer",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Double Account",
+        "jockey": "William Carter",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Outside The Fire",
+        "jockey": "Johnathan Ahle",
+        "retirado": false
+      }
+    ]
+  }
+]

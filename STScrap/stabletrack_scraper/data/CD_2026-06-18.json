@@ -1,0 +1,826 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:00 PM",
+    "distancia": "",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Baytown Da Vinci",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Paul Mcentee",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Smoke Trail",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "John Ennis",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Generational",
+        "jinete": "Keith J. Asmussen",
+        "entrenador": "Steven M. Asmussen",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Ez Pal",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "Wesley A. Ward",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Good To Be King",
+        "jinete": "Brian Joseph Hernandez, Jr.",
+        "entrenador": "George R. Arnold Ii",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Get Your Steps In",
+        "jinete": "Luis Saez",
+        "entrenador": "Albert M. Stall, Jr.",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Randie'S Rascal (Gb)",
+        "jinete": "Luan Machado",
+        "entrenador": "Ben Colebrook",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "August",
+        "jinete": "Jose L. Ortiz",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "P V Panther Pride",
+        "jinete": "Jane Elliott",
+        "entrenador": "Chris A. Hartman",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Epic Roll",
+        "jinete": "Ben Curtis",
+        "entrenador": "Kinnon Larose",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Wartime",
+        "jinete": "Erik Asmussen",
+        "entrenador": "Steven M. Asmussen",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Go Victory",
+        "jinete": "Corey J. Lanerie",
+        "entrenador": "Lonnie Briley",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "13",
+        "nombre": "Locus",
+        "jinete": "James Graham",
+        "entrenador": "J. Keith Desormeaux",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "14",
+        "nombre": "Tic Tic Tic",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "Michael J. Maker",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "15",
+        "nombre": "Baytown Theo",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Paul Mcentee",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "16",
+        "nombre": "Pride Rock",
+        "jinete": "Jose L. Ortiz",
+        "entrenador": "Mark E. Casse",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "5:29 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Catamount",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Anna M. Meah",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Be Here",
+        "jinete": "Jaime A. Torres",
+        "entrenador": "Denis W. Roberson",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Derby Date",
+        "jinete": "Emmanuel Esquivel",
+        "entrenador": "Armando Hernandez",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Illini",
+        "jinete": "Abel Cedillo",
+        "entrenador": "Brittany A. Vanden Berg",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Furious Anger",
+        "jinete": "Javier Padron-Barcenas",
+        "entrenador": "Marcelino Salas",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Global Sensation",
+        "jinete": "James Graham",
+        "entrenador": "J. Keith Desormeaux",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Fifty Cent Dollars",
+        "jinete": "Edgar Morales",
+        "entrenador": "Chris A. Hartman",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "5:58 PM",
+    "distancia": "1/16M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Prince Day",
+        "jinete": "Gerardo Corrales",
+        "entrenador": "Larry Rivelli",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "C F V Bullet",
+        "jinete": "Keith J. Asmussen",
+        "entrenador": "Steven M. Asmussen",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Runwithheart",
+        "jinete": "Rocco Bowen",
+        "entrenador": "Justin Radosevich",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "My Noble Knight",
+        "jinete": "Jose L. Ortiz",
+        "entrenador": "Joe Sharp",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Fountain Run",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Anna M. Meah",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Gewurztraminer",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "Kinnon Larose",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mowins",
+        "jinete": "Rafael Bejarano",
+        "entrenador": "Michael E. Lauer",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Underdressed",
+        "jinete": "Erik Asmussen",
+        "entrenador": "Steven M. Asmussen",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Military Road",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "David Jacobson",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "6:27 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lasting Quality",
+        "jinete": "Axel Concepcion",
+        "entrenador": "Albert M. Stall, Jr.",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Kuch",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "Brendan P. Walsh",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Hamlet",
+        "jinete": "Brian Joseph Hernandez, Jr.",
+        "entrenador": "Paul J. Mcgee",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Hellacious",
+        "jinete": "Gabriel Saez",
+        "entrenador": "Niccolo Troiani",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Susan'S Boy",
+        "jinete": "Dylan Machado",
+        "entrenador": "Ben Colebrook",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Nyttime Story",
+        "jinete": "Joseph C. Bealmear",
+        "entrenador": "Brian D. Michael",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Soho Jimmy",
+        "jinete": "Victor R. Carrasco",
+        "entrenador": "Tommy Humphries",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Stoic Sage",
+        "jinete": "Edgar Morales",
+        "entrenador": "Chris Richard",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "6:56 PM",
+    "distancia": "",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Coming In Hot",
+        "jinete": "Javier Padron-Barcenas",
+        "entrenador": "Marcelino Salas",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Invulnerable",
+        "jinete": "Johan Rosado",
+        "entrenador": "J. Kent Sweezey",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Otto The Conqueror",
+        "jinete": "Edgar Morales",
+        "entrenador": "Chris A. Hartman",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Normandy Coast",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "Joe Sharp",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Exploration",
+        "jinete": "Luan Machado",
+        "entrenador": "David Jacobson",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Scat Free",
+        "jinete": "Jane Elliott",
+        "entrenador": "Michael Shane Warpool",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Step Forward",
+        "jinete": "Florent Geroux",
+        "entrenador": "Michael J. Maker",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Chiseler",
+        "jinete": "Abel Cedillo",
+        "entrenador": "Brittany A. Vanden Berg",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Mister Mmmmm",
+        "jinete": "Gerardo Corrales",
+        "entrenador": "Sergio Donjuan",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "B D Valeski",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "Gregory D. Foley",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Dark Vintage (Ire)",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "Scott Becker",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Three Zero",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "Carlos A. David",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "13",
+        "nombre": "Swill",
+        "jinete": "Gabriel Saez",
+        "entrenador": "Eric N. Foster",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "14",
+        "nombre": "Launch Control",
+        "jinete": "Luis Saez",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "15",
+        "nombre": "The Minkster",
+        "jinete": "Jaime A. Torres",
+        "entrenador": "Caio Caramori",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:25 PM",
+    "distancia": "1/16M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Good Sal",
+        "jinete": "William Antongeorgi Iii",
+        "entrenador": "Troy S. Wismer",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Paired",
+        "jinete": "Summer Pauly",
+        "entrenador": "David Jacobson",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Bourbon Rage",
+        "jinete": "Luan Machado",
+        "entrenador": "Darrin Miller",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Whatever",
+        "jinete": "Rafael Bejarano",
+        "entrenador": "Paul J. Mcgee",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Big Fuzz",
+        "jinete": "Gabriel Saez",
+        "entrenador": "Eric N. Foster",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Old Trace",
+        "jinete": "Jane Elliott",
+        "entrenador": "Michael Shane Warpool",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Big Rog",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Barry L. King",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Both Sides Of Bad",
+        "jinete": "Jaime A. Torres",
+        "entrenador": "Helen Pitts",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Fitzgerald",
+        "jinete": "Keith J. Asmussen",
+        "entrenador": "Ron Moquett",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "The Reinbow Factor",
+        "jinete": "Adam Beschizza",
+        "entrenador": "Michael R. Thompson",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "7:54 PM",
+    "distancia": "",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Baytown Bruiser",
+        "jinete": "Adam Beschizza",
+        "entrenador": "Barry L. King",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Sharons Beach",
+        "jinete": "Luis Saez",
+        "entrenador": "Jonathan Thomas",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Attersee",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "Norm W. Casse",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Social Hour",
+        "jinete": "Luan Machado",
+        "entrenador": "David Jacobson",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Bourbon'S Fault",
+        "jinete": "Florent Geroux",
+        "entrenador": "Chris A. Hartman",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Palacios",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "William Walden",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Easy Dial",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Anna M. Meah",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Speedstorm",
+        "jinete": "Rafael Bejarano",
+        "entrenador": "Ron Moquett",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Big Gain",
+        "jinete": "Jose L. Ortiz",
+        "entrenador": "Norm W. Casse",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Bebedouro",
+        "jinete": "Jaime A. Torres",
+        "entrenador": "Genaro Garcia",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:23 PM",
+    "distancia": "",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Telescopic",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "Victoria H. Oliver",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Demetrius",
+        "jinete": "Carlos Erieltun Franca",
+        "entrenador": "Matt Frazier",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Rapoport",
+        "jinete": "Edgar Morales",
+        "entrenador": "Michael J. Maker",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Mary'S Boy Bolt",
+        "jinete": "Danny Sheehy",
+        "entrenador": "Chris A. Hartman",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Supercharger",
+        "jinete": "Jose L. Ortiz",
+        "entrenador": "Cherie Devaux",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "King Of Ashes",
+        "jinete": "Declan Cannon",
+        "entrenador": "Brendan P. Walsh",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Rothschild",
+        "jinete": "Luis Saez",
+        "entrenador": "Norm W. Casse",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "My Boy Tony",
+        "jinete": "Irad Ortiz, Jr.",
+        "entrenador": "Eddie Kenneally",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Taunting",
+        "jinete": "Adam Beschizza",
+        "entrenador": "James E. Baker",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Blast Furnace",
+        "jinete": "Axel Concepcion",
+        "entrenador": "Keri Brion",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Discreet Dancer",
+        "jinete": "Jaime A. Torres",
+        "entrenador": "Antonio Sano",
+        "peso": "",
+        "retirado": false
+      },
+      {
+        "numero": "12",
+        "nombre": "Lazlo",
+        "jinete": "Tyler Gaffalione",
+        "entrenador": "Michael J. Maker",
+        "peso": "",
+        "retirado": false
+      }
+    ]
+  }
+]

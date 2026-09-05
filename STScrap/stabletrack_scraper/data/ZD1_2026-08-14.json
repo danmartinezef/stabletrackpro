@@ -1,0 +1,874 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "12:14 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Royal Ahearn",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Terry Webster",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Origin",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Alotoftrouble",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": true
+      },
+      {
+        "numero": 5,
+        "nombre": "Snooowgood",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/4",
+        "retirado": true
+      },
+      {
+        "numero": 6,
+        "nombre": "Neil William",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Paige",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bullet",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "12:41 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bella Ciao",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Rosa Shard",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/4",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Hinemoana",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1000/1",
+        "retirado": true
+      },
+      {
+        "numero": 4,
+        "nombre": "Victory March",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Zip Ya Lip",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1000/1",
+        "retirado": true
+      },
+      {
+        "numero": 6,
+        "nombre": "Miss Woodville",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Nansana",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bettabe Lou",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Take A Chance On Me",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "250/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Ellie Rose",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "1:13 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Ridge",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Hoof It Hagrid",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Waihemo Hannah",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rachmaninov",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "B D Hall",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "One El",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Brother Love",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "18/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "1:42 AM",
+    "distancia": "12.9f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Remission",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1000/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "Zeus",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/2",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Royal Belle",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Art Jordan",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Country Gold",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/2",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Louis",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "40/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Melton Magnate",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Melton Enforcer",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "100/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Tallandfast",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Enya Franco",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "2:07 AM",
+    "distancia": "9.9f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Port Pegasus",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Premium Player",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Paris Prince",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "George Eliot",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/4",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "The Royal Gamble",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/8",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tyron Eros",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Helloveamoment",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "2:35 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Franco Lomu",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/2",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Auntie Deb",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "40/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Warrior Chief",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Black Mach",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "40/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "John Stewart",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Song Sung Blue",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Malakai",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Always A Porsche",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/11",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Trump Card",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "3:04 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Smoother The Bettor",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "66/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Itz Kurtus Maximus",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Aardie's Ideal",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/4",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Flying Holme",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Harry's Gold",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "18/1",
+        "retirado": true
+      },
+      {
+        "numero": 6,
+        "nombre": "Lilacs Locarno",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "The Visionary",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Chilli Gold",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "3:34 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Easton Doll",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Whyamihere",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Artful Bromac",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Princess Renee",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Asymmetric Return",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Putere Boy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1000/1",
+        "retirado": true
+      },
+      {
+        "numero": 7,
+        "nombre": "Taumutu Lad",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": true
+      },
+      {
+        "numero": 8,
+        "nombre": "Unico Realta",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Monkee Major",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "33/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "3:59 AM",
+    "distancia": "9.8f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bord De La Mer",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Nikolai Ray",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Franco Ankara",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/2",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lookin Snazzy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "60/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "B J Hunnicutt",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "125/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Razor Horizon",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Tee Ball",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Rakero Maximus",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1000/1",
+        "retirado": true
+      },
+      {
+        "numero": 9,
+        "nombre": "Ashley Frank",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Stumblin In",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/2",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "St Paddy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Sunsoutgunsout",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      }
+    ]
+  }
+]

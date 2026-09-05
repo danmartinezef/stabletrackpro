@@ -1,0 +1,557 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "18:45",
+    "distancia": "6 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Caribbean Gal",
+        "jinete": "Andy Hernandez Sanchez",
+        "entrenador": "Cristian Diaz",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Gold Apple",
+        "jinete": "Juan C. Diaz",
+        "entrenador": "Raymond Morales",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Nice And Shiny",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Rey De La Paz",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "La Pasionaria",
+        "jinete": "Nicky Figueroa",
+        "entrenador": "Guillermo Rodriguez",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "19:10",
+    "distancia": "5 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick6": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "La Pionera",
+        "jinete": "Erik Ramirez",
+        "entrenador": "Raymond Morales",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Escapista",
+        "jinete": "Luis F. Rivera",
+        "entrenador": "Pinero I. Jose",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Fama",
+        "jinete": "Nicky Figueroa",
+        "entrenador": "Eric A. Betancourt",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Aurelia My Love",
+        "jinete": "Jorge L. Gonzalez Sanchez",
+        "entrenador": "Edwin Ramos",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Indiscreta",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Pinero I. Jose",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "19:35",
+    "distancia": "1 1/16M",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Orysokio",
+        "jinete": "Ismael Cruz",
+        "entrenador": "Alexis Rivera",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Gatubela",
+        "jinete": "Juan C. Diaz",
+        "entrenador": "Eric A. Betancourt",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Vero Rocks",
+        "jinete": "Luis F. Rivera",
+        "entrenador": "Alexis Rivera",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Marabina",
+        "jinete": "Jorge L. Gonzalez Sanchez",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Valiant Kiss",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Eduardo Falcon",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "20:00",
+    "distancia": "5 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "daily_double": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Radiance Gold",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Rey De La Paz",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Pura Verdad",
+        "jinete": "J.C. Diaz, Jr.",
+        "entrenador": "Eliasib Nunez",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Reyes Maria",
+        "jinete": "Nicky Figueroa",
+        "entrenador": "Alexis Rivera",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Principessa D'Oro",
+        "jinete": "Isis Rivera Cruz",
+        "entrenador": "Osvaldo Osorio",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Destello",
+        "jinete": "Jorge L. Gonzalez Sanchez",
+        "entrenador": "Edwin Ramos",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "99",
+        "nombre": "La Predilecta",
+        "jinete": "Christopher Hernandez",
+        "entrenador": "Jerry J. Diaz",
+        "peso": "",
+        "odds": "",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "20:30",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lady Azabache",
+        "jinete": "Erik Ramirez",
+        "entrenador": "Ghislaine Henriquez",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Attractiff C",
+        "jinete": "Luis D. Perez",
+        "entrenador": "Jason Lisboa",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Pretty Sharp",
+        "jinete": "Juan J. Esquilin",
+        "entrenador": "Ricardo Negron",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Lucky Talent",
+        "jinete": "Jadiel Zambrana",
+        "entrenador": "Raymond Morales",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Millenium Lady",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Alexis Rivera",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Clam Beach",
+        "jinete": "Jorge L. Gonzalez Sanchez",
+        "entrenador": "Moises Diaz",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Made Birdie",
+        "jinete": "Isis Rivera Cruz",
+        "entrenador": "Salvador Correa",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "My Love Puchu",
+        "jinete": "Engel Pastrana",
+        "entrenador": "Jorge J. Perez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Lady Runner",
+        "jinete": "Juanell Ramos",
+        "entrenador": "Jorge J. Perez",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "10",
+        "nombre": "Dialy B",
+        "jinete": "Dante J. Bermudez",
+        "entrenador": "Raymond Morales",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "11",
+        "nombre": "Another Okairy M",
+        "jinete": "Sebastian Ortiz",
+        "entrenador": "Marie Maldonado",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "21:00",
+    "distancia": "5 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "daily_double": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Mr. Conmovedor",
+        "jinete": "Juan J. Esquilin",
+        "entrenador": "Jose M. Lozano",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "He'S So Fine",
+        "jinete": "Nicky Figueroa",
+        "entrenador": "Edwin Texidor, Jr.",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Diputado",
+        "jinete": "Anardis Rodriguez",
+        "entrenador": "Ricardo Negron",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Crazy Javy",
+        "jinete": "Miguel A. Sanchez",
+        "entrenador": "Eddie Llanos",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Sol De Mar",
+        "jinete": "Bryan Rivera",
+        "entrenador": "Julio A. Suarez",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Don Hito",
+        "jinete": "Juanell Ramos",
+        "entrenador": "Norbel Lebron",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Cardenalito",
+        "jinete": "Manuel A. Rosario",
+        "entrenador": "Luis A. Rosario",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Rey Gaspar",
+        "jinete": "Jorge L. Gonzalez Sanchez",
+        "entrenador": "Victor Garcia Orozco",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Takings Clause",
+        "jinete": "Jorge G. Robles",
+        "entrenador": "Arturo Rondon",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "21:30",
+    "distancia": "6 f",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Principe Jordan",
+        "jinete": "Steven Monserrate",
+        "entrenador": "Norbel Lebron",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Bonaro",
+        "jinete": "Andy Hernandez Sanchez",
+        "entrenador": "Jose D. Velez",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Mr Making Money",
+        "jinete": "Omix Y. Adorno",
+        "entrenador": "Sully Diaz",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Princess Natalie",
+        "jinete": "Jomar Garcia",
+        "entrenador": "Gilberto Escobar",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Papito E.",
+        "jinete": "Jorge G. Robles",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Don Chente",
+        "jinete": "Juanell Ramos",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "99",
+        "nombre": "Diogo",
+        "jinete": "Miguel Fernandez",
+        "entrenador": "Angel L. Calderon",
+        "peso": "",
+        "odds": "",
+        "retirado": true
+      },
+      {
+        "numero": "99",
+        "nombre": "Elemento E",
+        "jinete": "Omix Y. Adorno",
+        "entrenador": "",
+        "peso": "",
+        "odds": "",
+        "retirado": true
+      }
+    ]
+  }
+]

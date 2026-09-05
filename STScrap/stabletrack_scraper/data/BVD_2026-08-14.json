@@ -1,0 +1,593 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "8:15 AM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Not My Type",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Classyfied",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "41/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Empress Princess (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Flower Youmzain (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "32/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Queen Of Tears (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "39/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "What A Girl Wants (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "8:46 AM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Concert Pitch (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/5",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Enemy Action (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "23/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mrs Mole (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mardy Bum (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "46/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Lairy Mary",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Kaiulani Spirit",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Johns Power",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Targa (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "18/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Good Fighter",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "47/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Articulate",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "49/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "9:16 AM",
+    "distancia": "7.3f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Ariane Sky (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "State Of Gold (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Amantha (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Claret And Blues",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": true
+      },
+      {
+        "numero": 5,
+        "nombre": "Court Legend",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sovereign Beach (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Bonjour Belle",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "34/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Farndale",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "39/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Wells Fargo Stage",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "44/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Yorkshire Dream (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Whisper Angel (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "74/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "9:45 AM",
+    "distancia": "5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Call To Action (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Holbache",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Castan",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "American Bay",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Good Earth (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "24/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Ingleby Archie (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "15/2",
+        "retirado": true
+      },
+      {
+        "numero": 7,
+        "nombre": "Ventura Express",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Squealer (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 9,
+        "nombre": "Shazani (Fr)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Infinity Blue (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "54/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Jojo Rabbit",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "13/1",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Opal Storm",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "28/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "10:15 AM",
+    "distancia": "12.1f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Return With Gold (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "32/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sisterandbrother",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Grey Fable (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Wardlaw (Usa)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/5",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "That Darn Cantor",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Mr Moonshine (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "10:45 AM",
+    "distancia": "8.5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dumfries",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "11/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Amarachi (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Saxon Grace (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "4/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Back From Dubai (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Copper And Five",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Ten Sixty Six (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "19/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sweet Cicely",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Aurora's Doublesix (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Royal Sizzler",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Harswell River (Ire)",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      }
+    ]
+  }
+]

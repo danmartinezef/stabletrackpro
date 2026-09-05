@@ -1,0 +1,962 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "6:00 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bait A Hook",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Tyler Albert",
+        "jockey": "Wyatt Farmer",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Dreaminallthetime",
+        "jockey": "Kurt SuggJustin IrvineChris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Ys Cheddar Wheel",
+        "jockey": "Aaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fred`s Nightmare",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Dancin Everywhere",
+        "jockey": "Dalson Cotrell",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Rose Run Xiled",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Betterdealmein",
+        "jockey": "Logan EbersoleBraiden RhoadesJustin Irvine",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "6:22 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Triumphant`s Chip",
+        "jockey": "Wyatt Farmer",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Mikel Lou",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Esteso",
+        "jockey": "Keith Kash Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Jeffersin",
+        "jockey": "Keith Crawford",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Mister Sweet",
+        "jockey": "Aaron MerrimanJustin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tt`s Magnum Force",
+        "jockey": "Greg Grismore",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sweet Rose`",
+        "jockey": "Chris LemsAaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Trump The Warrior",
+        "jockey": "Eli Swartzentruber",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:44 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Iam Erik",
+        "jockey": "Ryan DeatonLogan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ithaca Hanover",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Senor Soldado",
+        "jockey": "Eric Tharps Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Takemetothelmit Gb",
+        "jockey": "Aaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Spirt And Heart",
+        "jockey": "Wyatt Farmer",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Ranger Alert",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Locamotion Fred",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Daenerys Dream",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "7:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Oh Yes",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wisco Taxcollector",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Cosabella",
+        "jockey": "Emanuel Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rubys Creme Brulee",
+        "jockey": "Aaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Sizzlin Shanae",
+        "jockey": "Crist Hershberger",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Flavortown",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Oh No Six",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Little Brindle",
+        "jockey": "Mario Wilson",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:28 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Thisladysacatch",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Waffles Again Sbgr",
+        "jockey": "Chris LemsTyler Angus",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Fulltime Power",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Dancin After Dark",
+        "jockey": "Aaron MerrimanBraiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Serious Colt",
+        "jockey": "Kurt SuggAaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Faithful Journey",
+        "jockey": "Braiden RhoadesJustin IrvineChris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Hong Kong Phooey",
+        "jockey": "Eric Tharps Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Another Trick",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:50 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Sweet Misery",
+        "jockey": "Tyler AngusAnthony MacdonaldLauren Harmon",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Zina Kemp",
+        "jockey": "Kurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Whats Shakin",
+        "jockey": "Keith Kash Jr",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Miss Side Gig",
+        "jockey": "Chris LemsKurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Whip It",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Flashy Hill",
+        "jockey": "Keith Crawford",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Don`t Tell Ur Mom",
+        "jockey": "Aaron MerrimanChris LemsKurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Sweet And Savvy",
+        "jockey": "James Day",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "8:12 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Kire Chap",
+        "jockey": "Joey Mapes",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lady Vintage",
+        "jockey": "Aaron MerrimanBraiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lyons Goodrow",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Rose Run Balance",
+        "jockey": "Braiden RhoadesJames Day",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Brett The Jet",
+        "jockey": "Crist Hershberger",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Catching Up",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Charlie Olives",
+        "jockey": "Eric Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Always B Bettor",
+        "jockey": "Eric Tharps Jr.",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:34 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Happiest Place",
+        "jockey": "Aaron MerrimanChris LemsKurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sod Buster",
+        "jockey": "Emanuel Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Finalist",
+        "jockey": "James DayEmanuel Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Annadella",
+        "jockey": "Justin IrvineChris LemsBrian J Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "The Ghost Doctor",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Mack Cheese",
+        "jockey": "Christina Johnson",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Well Dressed Swan",
+        "jockey": "Kurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Al Be Seeing You",
+        "jockey": "Joseph Kramp",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "8:56 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Beauty Desires",
+        "jockey": "Keith Kash Jr",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Riskapippa",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Mansai",
+        "jockey": "Emanuel Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Record Machine",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Outlaw Aceofspades",
+        "jockey": "Aaron MerrimanKurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Prince John",
+        "jockey": "Jacob Pantaleano",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Escapetothebeach",
+        "jockey": "Cameron Kina",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Beach Master Keene",
+        "jockey": "Harvey Hershberger",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "9:18 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Dublins Ace",
+        "jockey": "Tyler Angus",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "All Ripped",
+        "jockey": "Wyatt Farmer",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Donywhy",
+        "jockey": "Emanuel Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Heza Fearles Peter",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Goals Achiever",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hp Fashionista",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Midnight Ace",
+        "jockey": "Kurt SuggChris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Hetalkstoangels",
+        "jockey": "Eric Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "9:40 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Momma Knows",
+        "jockey": "James DayChris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wowhesarockstar",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Tellitlikesonny",
+        "jockey": "Aaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Petipou",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Obiwon Kobi",
+        "jockey": "Wyatt Farmer",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Jk`s Champ",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Nassau Desire",
+        "jockey": "Tyler Angus",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Old Town Road",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "10:02 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Moon Time Moni",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Vanellope",
+        "jockey": "Kurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Deadly Sting",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Unclejohnnyssecret",
+        "jockey": "Keith Kash Jr",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "King Of Cash",
+        "jockey": "Wyatt Farmer",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Mazoyeres",
+        "jockey": "Aaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Markemup",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Helpspaythebills",
+        "jockey": "Greg Grismore",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "10:24 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Deciding Factor",
+        "jockey": "Emanuel Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Sporty Deal",
+        "jockey": "Keith Kash Jr",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Extra Crunchy",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Music Is Art",
+        "jockey": "James Day",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Pocket Of Terror",
+        "jockey": "Aaron MerrimanTyler Angus",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Lovin On The Beach",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Noble Dale",
+        "jockey": "Greg Grismore",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dcrockinmoondancer",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "10:46 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Enforce The Law",
+        "jockey": "Joseph Kramp",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Zin",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Long Tom Jess",
+        "jockey": "Justin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Smashingoodmatch",
+        "jockey": "Jason ThompsonLogan EbersoleMarc St Louis Jr.",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Supreme Rockette",
+        "jockey": "Chris Lems",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Shady Maple Alstar",
+        "jockey": "Kurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Impressive View",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Flight Number One",
+        "jockey": "Aaron MerrimanJustin Irvine",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 15,
+    "hora": "11:08 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Johnny Sack",
+        "jockey": "Aaron Merriman",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Yankee Sparkle",
+        "jockey": "Logan Ebersole",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Let`snotforget",
+        "jockey": "Greg Grismore",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "So So De Vie",
+        "jockey": "Kurt Sugg",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Expresso Joe",
+        "jockey": "Braiden Rhoades",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Medoland Uncle",
+        "jockey": "Mario Wilson",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Tell`s Victory",
+        "jockey": "Chris LemsJustin Irvine",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dragons R Real",
+        "jockey": "Sean Smithpeters",
+        "retirado": false
+      }
+    ]
+  }
+]

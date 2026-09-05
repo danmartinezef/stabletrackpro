@@ -1,0 +1,375 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "12:30 PM",
+    "distancia": "7.5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Uncommon",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Firestreak",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Reppazz",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Paraiba Blue",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "99/1",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Voluntary",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Burnsbrighter",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": true
+      },
+      {
+        "numero": 7,
+        "nombre": "Catch Me A Catch",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 8,
+        "nombre": "Blushing Princess",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "16/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Ivey My Love",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "53/1",
+        "retirado": false
+      },
+      {
+        "numero": 10,
+        "nombre": "Sister T",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "63/1",
+        "retirado": false
+      },
+      {
+        "numero": 11,
+        "nombre": "Pasoria",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 12,
+        "nombre": "Stephanie's Rose",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "2:05 PM",
+    "distancia": "8.3f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fiveclocksomewhere",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": true
+      },
+      {
+        "numero": 2,
+        "nombre": "Southern Lady",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Saucy Six",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Tailored For Joy",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "No Need To Ask",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "1/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Aibell",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "7/1",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Roberta",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "41/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Cocoa Mills",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Sterling Cat",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "49/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "3:12 PM",
+    "distancia": "8.5f",
+    "superficie": "",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Carentan",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Consolidated",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": true
+      },
+      {
+        "numero": 3,
+        "nombre": "Honor Mags",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "17/1",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Silver Front",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Falcon Cove",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "53/1",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Straight Arrow",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Chuck Adams",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "71/1",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Hold The Salsa",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": true
+      },
+      {
+        "numero": 9,
+        "nombre": "Tifosi",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": true
+      },
+      {
+        "numero": 10,
+        "nombre": "Win Street",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": true
+      },
+      {
+        "numero": 11,
+        "nombre": "Rigel",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": 12,
+        "nombre": "Leo's Foo",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "82/1",
+        "retirado": false
+      },
+      {
+        "numero": 13,
+        "nombre": "Ennis Town",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": 14,
+        "nombre": "Orator",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "45/1",
+        "retirado": false
+      },
+      {
+        "numero": 15,
+        "nombre": "Noble One",
+        "jinete": "",
+        "entrenador": "",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": true
+      }
+    ]
+  }
+]

@@ -1,0 +1,880 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "5:30 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Drama Critic",
+        "jockey": "Trace TetrickJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Ashlees Silver Guy",
+        "jockey": "Brandon BatesJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Chust Luke",
+        "jockey": "Jordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "In A Minute",
+        "jockey": "Marcus MillerAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Crescentroller",
+        "jockey": "Matt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Dontspankchecky",
+        "jockey": "Cristian Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Sierra Shooter",
+        "jockey": "John De LongJordan Ross",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "5:53 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Squeez`e",
+        "jockey": "Marcus MillerAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Lady Wonder",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Magic Cat",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Midnight Tigress",
+        "jockey": "Robert Taylor",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Gimmee Da Gelt",
+        "jockey": "Daryl Bontrager",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rks Party",
+        "jockey": "Atlee BenderMarcus MillerTravis Seekman",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Blazen Special",
+        "jockey": "Matt Krueger",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Red Rock Ruby",
+        "jockey": "Anthony Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "6:16 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "One Lucky Dude",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Acoustic",
+        "jockey": "Jordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Baby Be Better",
+        "jockey": "Ronald Burks",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Salty Robyn",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fox Valley Boxer",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Bold And Brassy",
+        "jockey": "Ross Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Straightsierrablue",
+        "jockey": "Cristian Pacheco",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Southside Kid",
+        "jockey": "Kyle WilfongJohn De Long",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Chesapeake Sunrise",
+        "jockey": "Atlee BenderKyle WilfongBrandon Bates",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "6:39 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Fastlane Colton",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Blessed With Help",
+        "jockey": "Kevin LambrightJordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Power N Steam",
+        "jockey": "Kyle WilfongMarcus MillerAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Good To Know You",
+        "jockey": "Jay Cross",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "I `too Volo",
+        "jockey": "Rick Plano",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Woodside Julius",
+        "jockey": "Lewayne MillerMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Tuggin Thomas",
+        "jockey": "Ricky Macomber Jr",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "7:02 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Deja Frou",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Fox Valley Cougar",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Brookview Gold",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Mustang Danny",
+        "jockey": "Trace TetrickKyle WilfongMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Great Commission",
+        "jockey": "Atlee BenderTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Wiggy Hill",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Pony Chrome",
+        "jockey": "Lamar Wingard",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Mysticalmagical",
+        "jockey": "Kyle Husted",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "7:25 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Haliburton",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Wiggins",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Shady Maple Chick",
+        "jockey": "Brandon BatesTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Captain Naughty",
+        "jockey": "Jordan RossAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Fox Valley Snapper",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Unhynged Cadeau",
+        "jockey": "John De LongKyle WilfongMarcus Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "7:48 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Swan Affect",
+        "jockey": "Marcus MillerBrandon BatesAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Inverness Ave",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "San Patricio",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Dan D Man Can",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Bravo Alpha",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "August Salazar",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Kousin Karl",
+        "jockey": "Brandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Bianco Doppio",
+        "jockey": "Patrizio Ancora",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Premier Bluebird",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 8,
+    "hora": "8:11 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bluebird Atomic",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Yearoffear",
+        "jockey": "Kyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Littleknownexpress",
+        "jockey": "Lavern Hostetler",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Swan Jayden",
+        "jockey": "Jordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Swan`s Masterpiece",
+        "jockey": "Dan Shetler",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Hawt Yoga",
+        "jockey": "Marcus MillerTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Nighthawk Zette",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 9,
+    "hora": "8:34 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Captain Wonderful",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Quantum",
+        "jockey": "Kyle WilfongTravis Seekman",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Leiter",
+        "jockey": "Rick Plano",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Port Royal Hanover",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Hungry To Win",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Martz Jak",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Tl Thunder Bolt",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Dapper Design",
+        "jockey": "Brandon BatesJordan RossMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Gallant Attribute",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 10,
+    "hora": "8:57 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Canttouchmethere",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Don`t Cuss Russ",
+        "jockey": "Jordan RossJohn De LongAtlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Maximus Warrior",
+        "jockey": "Marcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "El Jute",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Click Clack",
+        "jockey": "Brandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Midnight Prince",
+        "jockey": "Mike Micallef",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Flaming Ace",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Assistant Coach",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Coopersville",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 11,
+    "hora": "9:20 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "American Fashion",
+        "jockey": "Jordan Ross",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Meadowbrook Mark",
+        "jockey": "Atlee BenderJohn De Long",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Lighthouse Jesse",
+        "jockey": "Brandon BatesJordan RossKyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Timon As",
+        "jockey": "Kyle Husted",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Ponda Bear",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Rock Party",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 12,
+    "hora": "9:43 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Pilots Legacy",
+        "jockey": "Jordan RossTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Surf Scoter",
+        "jockey": "Lewayne Miller",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Ponda Swan",
+        "jockey": "Marcus MillerKyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Lanzador",
+        "jockey": "Atlee BenderTrace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Compatible",
+        "jockey": "Ross Leonard",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Foolish Pride",
+        "jockey": "Trace TetrickKevin LambrightBrandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Dontcallmeangel",
+        "jockey": "Joel Smith",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 13,
+    "hora": "10:06 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Chaser`s Diamond",
+        "jockey": "Trace Tetrick",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "It Liz Again",
+        "jockey": "Lewayne MillerKyle Wilfong",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Seeyousomewhere",
+        "jockey": "Cordarius Stewart",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Evening Slippers",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "Gina Romantica",
+        "jockey": "Atlee BenderMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Sallysmokingun",
+        "jockey": "Brandon Bates",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Rockinwitdaodds",
+        "jockey": "John De LongMike Peterson",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Flouzzy",
+        "jockey": "Marcus MillerJohn De LongTrace Tetrick",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 14,
+    "hora": "10:29 PM",
+    "distancia": "",
+    "superficie": "Harness",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": false
+    },
+    "caballos": [
+      {
+        "numero": 1,
+        "nombre": "Bombs Away Captain",
+        "jockey": "Travis Seekman",
+        "retirado": false
+      },
+      {
+        "numero": 2,
+        "nombre": "Tell Blue Photo",
+        "jockey": "Brad Ferguson",
+        "retirado": false
+      },
+      {
+        "numero": 3,
+        "nombre": "Brandon`s Gal",
+        "jockey": "Lavern Hostetler",
+        "retirado": false
+      },
+      {
+        "numero": 4,
+        "nombre": "Thundercash",
+        "jockey": "Brandon BatesKyle WilfongMarcus Miller",
+        "retirado": false
+      },
+      {
+        "numero": 5,
+        "nombre": "All Rumors",
+        "jockey": "John De Long",
+        "retirado": false
+      },
+      {
+        "numero": 6,
+        "nombre": "Tell`s In The Game",
+        "jockey": "Atlee Bender",
+        "retirado": false
+      },
+      {
+        "numero": 7,
+        "nombre": "Jk`s Spirit",
+        "jockey": "Dan Shetler",
+        "retirado": false
+      },
+      {
+        "numero": 8,
+        "nombre": "Tl Champaign Rocks",
+        "jockey": "Kyle Husted",
+        "retirado": false
+      },
+      {
+        "numero": 9,
+        "nombre": "Ishtar",
+        "jockey": "Kevin Lambright",
+        "retirado": false
+      }
+    ]
+  }
+]

@@ -1,0 +1,598 @@
+[
+  {
+    "numero_carrera": 1,
+    "hora": "19:30",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Girl From De Bayou",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Elton Dickey",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "I Am Mila",
+        "jinete": "Christopher Roy Mamdeen",
+        "entrenador": "Jennifer Jordan",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Apple Fest",
+        "jinete": "Rachaad Knights",
+        "entrenador": "Brent Hrymak",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "My Anticipation",
+        "jinete": "Mathew Bennett",
+        "entrenador": "Eugene Burns",
+        "peso": "",
+        "odds": "7/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Foothills Blvd.",
+        "jinete": "Roger Hewitt",
+        "entrenador": "Ralph Zaft",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Mystic Song",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Carl Norman Anderson",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 2,
+    "hora": "20:00",
+    "distancia": "6F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Donnas Final Word",
+        "jinete": "Devante Prescod",
+        "entrenador": "Terry James Cole",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Jersey Lillie",
+        "jinete": "Christopher Roy Mamdeen",
+        "entrenador": "Robert Maybin",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Miss Z",
+        "jinete": "Rachaad Knights",
+        "entrenador": "J. Douglas Mustard",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Cressons Lil Charm",
+        "jinete": "Sven Balroop",
+        "entrenador": "Elton Dickey",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Compressed Energy",
+        "jinete": "Shavon Townsend",
+        "entrenador": "Carman Mustard",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Phunk",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "4/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Jj'S American Diva",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Jared Brown",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 3,
+    "hora": "20:25",
+    "distancia": "7 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick5": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Acknowledge",
+        "jinete": "Tyrone Nelson",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Complete Overhaul",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Maria Stanford",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "War Is Hell",
+        "jinete": "Renaldo Cumberbatch",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Acquire",
+        "jinete": "Shavon Townsend",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "8/5",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Preachers Secret",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Ready For Anything",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Keith Pedersen",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 4,
+    "hora": "20:50",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true,
+      "pick4": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Big Tippa",
+        "jinete": "Devante Prescod",
+        "entrenador": "Tom Gardipy, Jr.",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Cymbal Court",
+        "jinete": "Sven Balroop",
+        "entrenador": "Steven Gaskin",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Arikara",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Robert Maybin",
+        "peso": "",
+        "odds": "9/2",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Distinctive Deb",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Mike Taphorn",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "East Coast Cowgirl",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Judy Hunter",
+        "peso": "",
+        "odds": "5/2",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Kate'S Princess",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Maria Stanford",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Cumberland Falls",
+        "jinete": "Sheldon Chickeness",
+        "entrenador": "Tom Gardipy, Jr.",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 5,
+    "hora": "21:15",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true,
+      "pick3": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Bromeo",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "Lise Pruitt",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Silver Spiced",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Jared Brown",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Silvercreek Annie",
+        "jinete": "Devante Prescod",
+        "entrenador": "Mike Taphorn",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Brown Lite",
+        "jinete": "Rashawn Brewster",
+        "entrenador": "Devon Gittens",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Mighty Mikee",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Mike Taphorn",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Ifurnotearlyurlate",
+        "jinete": "Damario Bynoe",
+        "entrenador": "Tiffany Husbands",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Clippity Cop",
+        "jinete": "Sven Balroop",
+        "entrenador": "Michael Nault",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Emerald Blaze",
+        "jinete": "Renaldo Cumberbatch",
+        "entrenador": "Lise Pruitt",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Rise Again",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Michael Nault",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 6,
+    "hora": "21:40",
+    "distancia": "7 1/2F",
+    "superficie": "Turf",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Secret Potion",
+        "jinete": "Tyrone Nelson",
+        "entrenador": "Rick A. Wise",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Taillights",
+        "jinete": "Damario Bynoe",
+        "entrenador": "Steve Keplin, Jr.",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Frosty Blue",
+        "jinete": "Sven Balroop",
+        "entrenador": "Rick A. Wise",
+        "peso": "",
+        "odds": "5/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Wico (Ire)",
+        "jinete": "Kerron Khelawan",
+        "entrenador": "Jared Brown",
+        "peso": "",
+        "odds": "7/2",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Corredor",
+        "jinete": "Sheldon Chickeness",
+        "entrenador": "Norbert Keshane",
+        "peso": "",
+        "odds": "40/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Chief Brady",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "2/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "The Ronald",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Jason Homer",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Lab Rat",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Jared Brown",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Nu Soup For Baby",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Brian Phillips",
+        "peso": "",
+        "odds": "30/1",
+        "retirado": false
+      }
+    ]
+  },
+  {
+    "numero_carrera": 7,
+    "hora": "22:05",
+    "distancia": "5 1/2F",
+    "superficie": "Dirt",
+    "mercados": {
+      "win": true,
+      "place": true,
+      "show": true,
+      "exacta": true,
+      "trifecta": true,
+      "superfecta": true
+    },
+    "caballos": [
+      {
+        "numero": "1",
+        "nombre": "Lovely Sassicaia",
+        "jinete": "Damario Bynoe",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "6/1",
+        "retirado": false
+      },
+      {
+        "numero": "2",
+        "nombre": "Big Ticket",
+        "jinete": "Devante Prescod",
+        "entrenador": "Sherri Leanne Laing",
+        "peso": "",
+        "odds": "25/1",
+        "retirado": false
+      },
+      {
+        "numero": "3",
+        "nombre": "Lt. Norm",
+        "jinete": "Antonio Whitehall",
+        "entrenador": "Elton Dickey",
+        "peso": "",
+        "odds": "8/1",
+        "retirado": false
+      },
+      {
+        "numero": "4",
+        "nombre": "Prints Money",
+        "jinete": "Sven Balroop",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "3/1",
+        "retirado": false
+      },
+      {
+        "numero": "5",
+        "nombre": "Buzzinga Karma",
+        "jinete": "Christopher Roy Mamdeen",
+        "entrenador": "Jessica Bell",
+        "peso": "",
+        "odds": "20/1",
+        "retirado": false
+      },
+      {
+        "numero": "6",
+        "nombre": "Bling Bling Bling",
+        "jinete": "Neville Stephenson",
+        "entrenador": "Terry James Cole",
+        "peso": "",
+        "odds": "12/1",
+        "retirado": false
+      },
+      {
+        "numero": "7",
+        "nombre": "Mr. Dazzle",
+        "jinete": "Ciera Pruitt",
+        "entrenador": "Victoria Morse",
+        "peso": "",
+        "odds": "15/1",
+        "retirado": false
+      },
+      {
+        "numero": "8",
+        "nombre": "Rockets Red Flair",
+        "jinete": "Dario Dalrymple",
+        "entrenador": "Jerry Gourneau",
+        "peso": "",
+        "odds": "9/5",
+        "retirado": false
+      },
+      {
+        "numero": "9",
+        "nombre": "Paco'S Pico",
+        "jinete": "Javaniel R. Patterson",
+        "entrenador": "Wendy Anderson",
+        "peso": "",
+        "odds": "10/1",
+        "retirado": false
+      }
+    ]
+  }
+]
