@@ -26454,6 +26454,10 @@ class DueñoApp:
                   font=("Segoe UI", 15), cursor="hand2", activebackground=T["app"],
                   activeforeground=T["texto"], command=win.destroy).pack(side="right")
 
+        # Que pistas estan DESPLEGADAS. Arranca vacio: se ve la lista de pistas y
+        # las carreras aparecen al tocar la que interesa.
+        self._cc_abiertos = set()
+
         # ── Alcance del cierre: TODOS los locales (por defecto) o uno específico ──
         self._cc_local = None
         _locales_cc = listar_locales(self.cliente_id)
@@ -26659,8 +26663,29 @@ class DueñoApp:
             head = tk.Frame(card.inner, bg=T["panel"]); head.pack(fill="x")
             # Barra de acento azul + nombre en azul (menos gris, más contraste).
             tk.Frame(head, bg=COLOR_AZUL, width=4, height=22).pack(side="left", padx=(0, 8))
-            tk.Label(head, text=nombre, bg=T["panel"], fg=COLOR_AZUL,
-                     font=self.f_subtitulo, anchor="w").pack(side="left")
+            _cod = h.get("codigo")
+            _abierta = _cod in self._cc_abiertos
+            # LA CABECERA SE PULSA PARA ABRIR/CERRAR. El triangulo dice como esta,
+            # y el contador dice cuantas carreras hay dentro sin tener que abrirla.
+            lbl_nom = tk.Label(
+                head, text="%s  %s" % ("▾" if _abierta else "▸", nombre),
+                bg=T["panel"], fg=COLOR_AZUL, font=self.f_subtitulo,
+                anchor="w", cursor="hand2")
+            lbl_nom.pack(side="left")
+            lbl_n = tk.Label(head, text="   %d abiertas" % len(abiertas),
+                             bg=T["panel"], fg=T["texto_sec"],
+                             font=self.f_pequena, cursor="hand2")
+            lbl_n.pack(side="left")
+
+            def _alternar(_e=None, _c=_cod):
+                if _c in self._cc_abiertos:
+                    self._cc_abiertos.discard(_c)
+                else:
+                    self._cc_abiertos.add(_c)
+                _pintar()
+
+            for _w in (head, lbl_nom, lbl_n):
+                _w.bind("<Button-1>", _alternar)
             # EL ALCANCE, EN EL PROPIO BOTON. Estaba solo en el desplegable de
             # arriba y en un parrafo del cuadro de confirmacion; al pulsar aca,
             # que es donde se decide, no habia nada que lo recordara.
@@ -26674,6 +26699,11 @@ class DueñoApp:
                           app_bg=T["panel"],
                           command=lambda hh=h: _suspender_hipodromo(hh)
                           ).pack(side="right", padx=(0, 8))
+            # PLEGADA: aqui se acaba la tarjeta. Antes se pintaban SIEMPRE las
+            # ocho o catorce carreras de cada una de las 50 pistas —cientos de
+            # filas con dos botones cada una— para llegar a la que interesaba.
+            if not _abierta:
+                return
             tk.Frame(card.inner, bg=T["app"], height=8).pack(fill="x")
             for c in sorted(abiertas, key=lambda x: x.get("numero", 0)):
                 fila = tk.Frame(card.inner, bg=T["suave"]); fila.pack(fill="x", pady=4, ipady=6)
@@ -26729,6 +26759,10 @@ class DueñoApp:
                     abiertas = [c for c in abiertas if q in str(c.get("numero", "")).lower()]
                     if not abiertas:
                         continue
+                # Buscaste su nombre: la abrimos sola. Volver a hacer clic para
+                # ver lo que acabas de pedir no tiene sentido.
+                if q and q in nombre.lower():
+                    self._cc_abiertos.add(h.get("codigo"))
                 pendientes.append((h, nombre, abiertas))
             if not pendientes:
                 empty = RoundedFrame(lista, radius=14, bg=T["panel"], bordecolor=T["borde"],
