@@ -8,81 +8,49 @@ hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
 ---
 
-## En curso
-
-### 1. TwinSpires: bloqueo de IP por martillar
-**Qué pasa.** El daemon relanza Chrome cada ~2 minutos, 24/7, dejando 6-8 Chrome
-huérfanos cada vuelta. Su log: HTTP falla 3 veces → arranca Chrome → pasa Kasada
-→ la petición devuelve HTML de bloqueo en vez de JSON → 3 fallos → reinicia. Ese
-bucle es lo que convierte un bloqueo blando en una lista negra. Van dos IPs.
-
-**Qué hacer.** Espera creciente en vez de reintento fijo; al detectar bloqueo,
-pausa larga (horas, no segundos); matar los Chrome huérfanos. **No** rotar IPs ni
-mejorar el disfraz: eso es lo que agrava el bloqueo.
-
-**Pendiente de fondo:** conseguir un feed con licencia. Depender de raspar el
-sitio de otro es un riesgo estructural para un sistema que mueve dinero — hoy es
-una IP bloqueada, mañana un cambio de formato silencioso (ya pasó con `tzdata` y
-con las horas de Hoosier).
-
----
-
 ## Por hacer
 
-### 2. Telegram: dijo "suspendida DESPUÉS de correr" y no era verdad
-> "Llegó un mensaje a telegram erróneo diciendo que las carreras de del mar
-> suspendidas las suspendí después de correr... las suspendí antes y eso es un
-> error también."
-
-Mirar `_suspension_despues_de_correr`: está decidiendo mal si la carrera ya había
-corrido. Un aviso que acusa de algo que no pasó es peor que no avisar.
-
-### 3. Telegram: un mensaje por carrera al suspender la pista entera
-> "me parece absurdo que te mande una por una si las suspendes todas a la vez,
-> debería decir que se suspenden todas y ya."
-
-Ya existe una regla de "jornada caída" que manda UN solo mensaje
-(`_avisar_suspendida`), pero no se está aplicando cuando la suspensión es manual
-desde el Dueño. Averiguar por qué y hacer que un "suspender todo" mande uno solo.
-
-### 4. Telegram: los mensajes no se entienden de un vistazo
-> "los mensajes son un poco confusos porque no tienen títulos claros o emojis
-> para ayudarse."
-
-Revisar TODOS los avisos: título corto y claro arriba, emoji que diga de qué tipo
-es, y el detalle debajo. Que se sepa qué pasó sin leer el párrafo entero.
-
-### 5. El Pick 5 de CAJNORTE quedó como `perdedor` sin explicación
-Ticket `CAJ003-0005`. Según el código debería estar ABIERTO: hay un solo sitio que
+### 1. El Pick 5 de CAJNORTE quedo como `perdedor` sin explicacion
+Ticket `CAJ003-0005`. Segun el codigo deberia estar ABIERTO: hay un solo sitio que
 escribe "perdedor" y exige que las cinco patas tengan resultado; la 8 y la 9 no
-han corrido. **No se ha encontrado la línea que lo escribió.**
+habian corrido. **No se ha encontrado la linea que lo escribio.**
 
-Además sus patas se perdieron (se vendió antes de que existiera la columna
+Ademas sus patas se perdieron (se vendio antes de que existiera la columna
 `pick_legs`). Se pueden reconstruir a mano —Penn National 5 a 9, los cinco
-caballos están en el ticket— y devolverlo a pendiente. **Falta que Danny lo
+caballos estan en el ticket— y devolverlo a pendiente. **Falta que Danny lo
 autorice**, porque es tocar un ticket.
 
-### 6. La regla de los Pick con patas anuladas no es la de los hipódromos
-Hoy: 1 o 2 patas anuladas → se dan por acertadas; 3 o más → reembolso total.
+### 2. La regla de los Pick con patas anuladas no es la de los hipodromos
+Hoy: 1 o 2 patas anuladas -> se dan por acertadas; 3 o mas -> reembolso total.
 
-La parte de "cuenta como acertada" sí es la convención real (*all win*). El
-umbral de 3 es invención nuestra: en los hipódromos la decisión depende de **si
-la secuencia ya había arrancado**, no de cuántas patas se cayeron. Con la regla
-actual, dos patas caídas antes de empezar pagan un pick que en el hipódromo se
-habría devuelto. **Decisión de negocio: la toma Danny.**
+La parte de "cuenta como acertada" si es la convencion real (*all win*). El
+umbral de 3 es invencion nuestra: en los hipodromos la decision depende de **si
+la secuencia ya habia arrancado**, no de cuantas patas se cayeron. Con la regla
+actual, dos patas caidas antes de empezar pagan un pick que en el hipodromo se
+habria devuelto. **Decision de negocio: la toma Danny.**
 
-### 7. El plegado del móvil no está probado a dedo
-La lista de cerrar/suspender plegada en el móvil (Dueño y Admin/Superadmin) se
-validó cargando el `app.js` en un navegador —parsea entero— y revisando el
-código, pero no se pudo pulsar de verdad como el de escritorio. Confirmar al
-probarlo.
+### 3. Repasar el texto de los avisos que quedan
+Los 25 tipos de aviso ya entran con titulo (emoji + categoria + negocio) y con el
+detalle separado. Falta repasar el TEXTO de cada uno: los de suspension se
+limpiaron, los demas conservan la redaccion que tenian y alguno puede quedar con
+el emoji repetido o con una frase poco clara. Repasarlos viendo mensajes reales.
 
-### 8. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
-Hoy está en `False` a propósito para poder probar sin impresora. En `False` el
-cajero puede sacar tickets que nadie se lleva. El verificador lo avisa en cada
-corrida.
+### 4. El plegado del movil no esta probado a dedo
+La lista de cerrar/suspender plegada en el movil (Dueno y Admin/Superadmin) se
+valido cargando el `app.js` en un navegador —parsea entero— y revisando el
+codigo, pero no se pudo pulsar de verdad como el de escritorio.
 
-### 9. Faltan chats de Telegram
+### 5. Feed de datos con licencia
+Depender de raspar el sitio de otro es un riesgo estructural para un sistema que
+mueve dinero: hoy es una IP bloqueada, manana un cambio de formato silencioso.
+Ya paso con `tzdata` (doce dias sin guardar una carrera) y con las horas de
+Hoosier. El daemon ya no martillea, pero eso solo evita empeorarlo.
+
+### 6. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
+Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
+cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
+
+### 7. Faltan chats de Telegram
 Los Admin Luis Vega (`luisvg`) y Valentina Ochoa (`valocho`) no tienen chat de
 Telegram: no les llega **nada**. Lo avisa el verificador.
 
@@ -90,6 +58,12 @@ Telegram: no les llega **nada**. Lo avisa el verificador.
 
 ## Cerrado hoy (4 sep 2026)
 
+- TwinSpires: el daemon relanzaba Chrome cada 2 min para siempre y se ganaba el
+  bloqueo de IP. Ahora reconoce el bloqueo y espera (30 min a 4 h). — `631bf40`
+- El aviso decia "suspendida DESPUES DE CORRER" sin pruebas: leia `cierre`, que
+  seis sitios pisan con "ahora". — `1a4ae1f`
+- Un mensaje por carrera al suspender la pista entera: ahora va uno solo. — `1a4ae1f`
+- Los avisos no tenian titulo: los 25 tipos entran con emoji + categoria. — `1a4ae1f`
 - Stake se ignoraba en casi todas las pistas (lista del daemon pisaba la del
   userscript; 1 pista en vez de 7). — `d034aa0`
 - Un Pick releído de la base no se podía resolver nunca: `pick_legs` no se
