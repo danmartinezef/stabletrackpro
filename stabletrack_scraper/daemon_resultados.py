@@ -1337,9 +1337,20 @@ def _actualizar_horas_harness(fecha: str):
             hora_nueva = car.get("hora", "")
             if not hora_nueva:
                 continue
+            # HORA_UTC TAMBIEN. Esto actualizaba solo `hora` -lo que se lee en
+            # pantalla- y dejaba `hora_utc` -lo que decide si la carrera esta
+            # abierta o cerrada- con el valor viejo. Las dos se separaban y la
+            # pista quedaba mostrando una hora y cerrando por otra: es lo que
+            # Danny vio en Hoosier Park el 4 sep 2026, "todas las carreras como
+            # cerradas, desordenadas y con horas erroneas".
+            #
+            # Se usa la MISMA funcion del orquestador para no tener dos maneras
+            # distintas de calcular lo mismo.
+            hora_utc = orq._calcular_hora_utc(fecha, hora_nueva, codigo)
             conn.execute(
-                "UPDATE carreras SET hora=? WHERE id_hipodromo=? AND fecha=? AND numero=?",
-                (hora_nueva, hip["id"], fecha, car["numero_carrera"])
+                "UPDATE carreras SET hora=?, hora_utc=COALESCE(?, hora_utc) "
+                "WHERE id_hipodromo=? AND fecha=? AND numero=?",
+                (hora_nueva, hora_utc, hip["id"], fecha, car["numero_carrera"])
             )
             actualizados += 1
         conn.commit()
