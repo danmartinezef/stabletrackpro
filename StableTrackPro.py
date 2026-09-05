@@ -13424,11 +13424,89 @@ def _iniciar_receptor_stake():
 
 
 # Avisos ya mandados, para no repetir el mismo cada vez que se repinta la pantalla
-# (esto corre varias veces por segundo). Se guardan en memoria: si se reinicia la
-# app y una carrera sigue suspendida, se vuelve a avisar una vez, que es correcto.
-_avisado_suspendida: set = set()
-_avisado_demorada: set = set()
-_avisado_hipodromo: set = set()
+# (esto corre varias veces por segundo).
+#
+# EN DISCO, NO EN MEMORIA. Antes eran sets normales y el comentario de aca decia
+# que volver a avisar tras un reinicio "es correcto". No lo es:
+#
+#   Danny (4 sep 2026): "cuando abri el cajero a telegram me volvieron a llegar
+#   las notificaciones de las carreras que suspendi... eso esta amarrado a abrir
+#   la caja? no entiendo por que si eso es algo que afecta una sola vez".
+#
+# Estaba amarrado a abrir la caja porque cada proceso arrancaba con su lista
+# vacia. Con la ventana principal, la segunda ventana y el servidor movil son
+# TRES procesos avisando de lo mismo, mas otro juego completo por cada reinicio.
+# Una suspension pasa una vez y se avisa una vez.
+_AVISADOS_PATH = os.path.join(_DIR, "avisos_suspendidas.json")
+_AVISADOS_TTL = 48 * 3600      # pasado eso la carrera es de otro dia
+_avisado_demorada: set = set()  # este si es de sesion: el atraso cambia solo
+
+
+class _AvisadosEnDisco:
+    """set() que vive en un archivo, para que lo compartan todos los procesos.
+
+    Solo necesita `in` y `.add()`, que es lo unico que usaba el codigo, asi que
+    desde fuera se sigue usando igual que antes.
+    """
+
+    def __init__(self, seccion):
+        self._sec = seccion
+        self._cache = {}
+        self._mtime = None
+
+    def _leer(self):
+        try:
+            m = os.path.getmtime(_AVISADOS_PATH)
+        except OSError:
+            self._cache, self._mtime = {}, None
+            return self._cache
+        if m != self._mtime:
+            try:
+                with open(_AVISADOS_PATH, encoding="utf-8") as f:
+                    self._cache = json.load(f) or {}
+            except Exception:
+                self._cache = {}
+            self._mtime = m
+        return self._cache
+
+    @staticmethod
+    def _clave(k):
+        # La clave puede ser una tupla (codigo, numero) o un texto suelto.
+        return "|".join(str(x) for x in k) if isinstance(k, tuple) else str(k)
+
+    def __contains__(self, k):
+        d = self._leer().get(self._sec) or {}
+        ts = d.get(self._clave(k))
+        return ts is not None and (_time_mod.time() - ts) < _AVISADOS_TTL
+
+    def add(self, k):
+        d = self._leer()
+        # Releer justo antes de escribir: otro proceso pudo anotar lo suyo.
+        try:
+            if os.path.exists(_AVISADOS_PATH):
+                with open(_AVISADOS_PATH, encoding="utf-8") as f:
+                    d = json.load(f) or {}
+        except Exception:
+            d = {}
+        ahora = _time_mod.time()
+        # Limpieza: lo de hace mas de 48 h ya no le sirve a nadie.
+        for _s in list(d):
+            if isinstance(d[_s], dict):
+                d[_s] = {kk: vv for kk, vv in d[_s].items()
+                         if ahora - vv < _AVISADOS_TTL}
+        d.setdefault(self._sec, {})[self._clave(k)] = ahora
+        try:
+            tmp = _AVISADOS_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(tmp, _AVISADOS_PATH)
+        except Exception:
+            pass
+        self._cache, self._mtime = d, None
+
+
+_avisado_suspendida = _AvisadosEnDisco("carreras")
+_avisado_hipodromo = _AvisadosEnDisco("hipodromos")
 MIN_ATRASO_AVISO = 15
 # A partir de cuantos minutos de atraso se le pone la palabra "retrasada" DEBAJO
 # del circulo amarillo en el cajero. Antes de eso solo va el contador: que una
