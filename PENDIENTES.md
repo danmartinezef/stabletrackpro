@@ -10,19 +10,17 @@ hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
 ## Por hacer
 
-### 1. Reparar los 18 tickets de Pick mal marcados
-Los DOS daemons que los marcaban `perdedor` a ciegas ya estan arreglados
-(`d48ee16`), pero **los 18 tickets siguen mal en la base**: 18 de 18 Pick de toda
-la historia figuran como perdedor, cero ganadores.
+### 1. Un Pick de $72.000 que no se puede resolver
+`CAJ001-0094` · Pick 4 · Downs at Albuquerque · 13 ago 2026 · carreras 6 a 9.
 
-Hay que volver a resolverlos con la logica buena. Se puede: `carrera_nombre`
-guarda el tramo ("#5 a #9 - Pick 5") y `caballos` guarda un caballo por pata en
-orden, asi que las patas se reconstruyen aunque se vendieran antes de que
-existiera la columna `pick_legs`.
+De los 18 Pick mal marcados, 17 se comprobaron y habian perdido de verdad. Este
+es el unico que **no se puede determinar**: de esa pista no quedo guardada ni una
+carrera de ese dia, asi que no hay con que comprobarlo.
 
-**Falta que Danny lo autorice**: es tocar tickets, y alguno puede pasar a ganador
-y haber que pagarlo. Se hara con respaldo previo y con la lista exacta de que
-cambia en cada uno, antes de escribir nada.
+Los datos del ticket estan completos (19 caballos elegidos, en orden). Si el
+apostador reclama, se comprueba a mano contra los resultados oficiales de
+Albuquerque del 13 de agosto, carreras 6 a 9. Se puede volver a correr la
+auditoria con `revisar_picks.py`.
 
 ### 2. Repasar el texto de los avisos que quedan
 Los 25 tipos de aviso ya entran con titulo (emoji + categoria + negocio) y con el
@@ -53,6 +51,8 @@ Telegram: no les llega **nada**. Lo avisa el verificador.
 
 ## Cerrado hoy (4 sep 2026)
 
+- Auditados los 18 Pick mal marcados: 17 habian perdido de verdad, 0 ganadores,
+  1 sin determinar. No hubo que corregir ni pagar nada. (`revisar_picks.py`)
 - TODOS los Pick se marcaban PERDEDOR al correr su primera pata: micro_pulso no
   tenia rama para ellos y "perdedor" era el valor por defecto. 18 de 18. — `d48ee16`
 - Regla nueva: una pata anulada DEVUELVE el ticket (antes: comodin). Es lo que
