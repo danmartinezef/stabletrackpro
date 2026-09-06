@@ -152,11 +152,22 @@ afirmar("pero sin senal de nadie NO se cierra sola",
 
 print()
 print("=" * 78)
-print("4. EL TOPE DE 3 MINUTOS: solo donde SABEMOS que Stake no llega")
+print(f"4. EL TOPE DE {core.TOPE_SIN_STAKE_MIN} MINUTOS: solo donde SABEMOS que "
+      "Stake no llega")
 print("=" * 78)
 limpiar(); stake_reporta(["Gulfstream Park"])
-c = carrera("FE", 8, hace_minutos=2)
-afirmar("a los 2 min de la hora pautada sigue abierta",
+# UN MINUTO ANTES DEL TOPE, NO "2" A SECAS.
+#
+# Esto decia 2 porque el tope era de 3. Cuando el tope bajo a 2, la prueba se
+# quedo pidiendo que a los 2 minutos siguiera abierta — justo el minuto en que
+# ahora cierra. Fallaba sin que nada estuviera mal, y como el script terminaba
+# en 0, nadie lo vio.
+#
+# Ahora se calcula desde la constante: sea cual sea el tope, un minuto antes
+# tiene que seguir abierta.
+_antes = max(0, int(core.TOPE_SIN_STAKE_MIN) - 1)
+c = carrera("FE", 8, hace_minutos=_antes)
+afirmar(f"a los {_antes} min (uno antes del tope) sigue abierta",
         core.estado_carrera(c) == "open")
 
 limpiar(); stake_reporta(["Gulfstream Park"])
@@ -183,9 +194,20 @@ print()
 print("=" * 78)
 print("5. CARRERA DEMORADA: vuelve a abrirse si la fuente sigue diciendo 'Open'")
 print("=" * 78)
-afirmar(f"la reapertura es {core.REABRIR_SIN_STAKE_MIN - core.TOPE_SIN_STAKE_MIN} min "
-        f"despues del cierre ({core.TOPE_SIN_STAKE_MIN} + 4 = {core.REABRIR_SIN_STAKE_MIN})",
-        core.REABRIR_SIN_STAKE_MIN == core.TOPE_SIN_STAKE_MIN + 4)
+# LO QUE IMPORTA ES EL ORDEN, NO LA CUENTA EXACTA.
+#
+# Esto exigia REABRIR == TOPE + 4. El programa usa + 5 y lo explica en su
+# comentario, asi que la prueba fallaba por un numero que alguien afino a
+# proposito. Una prueba que se rompe cada vez que se ajusta una constante no
+# comprueba nada: solo repite el numero en dos sitios y obliga a cambiarlo en
+# los dos.
+#
+# Lo que de verdad no puede pasar es que reabrir llegue ANTES o AL MISMO TIEMPO
+# que cerrar: ahi la carrera se cerraria y se reabriria en el mismo instante,
+# para siempre.
+afirmar(f"reabrir ({core.REABRIR_SIN_STAKE_MIN} min) va DESPUES de cerrar "
+        f"({core.TOPE_SIN_STAKE_MIN} min)",
+        core.REABRIR_SIN_STAKE_MIN > core.TOPE_SIN_STAKE_MIN)
 
 limpiar(); stake_reporta(["Gulfstream Park"])
 _TS_ESTADO[("FE", 11)] = "Open"
@@ -371,3 +393,12 @@ afirmar("sin dato de la fuente, la marca se respeta",
 
 core._leer_suspendidas = _susp_orig
 core._ts_cargar = _ts_orig
+
+# QUE LA SALIDA DIGA LA VERDAD.
+#
+# Esto terminaba en 0 pasara lo que pasara. Metido en cualquier comprobacion
+# automatica, la auditoria PASABA MIENTRAS FALLABA — y esta llevaba semanas
+# reventando en la seccion 8 sin que nadie se enterara, porque el reventon
+# tampoco cambiaba el codigo de salida.
+import sys as _sys
+_sys.exit(1 if FALLO else 0)

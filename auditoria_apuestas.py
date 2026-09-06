@@ -236,3 +236,12 @@ print("=" * 78)
 print(f"{_bien} comprobaciones bien · {_mal} mal")
 print("=" * 78)
 root.destroy()
+
+# QUE LA SALIDA DIGA LA VERDAD.
+#
+# Esto terminaba en 0 pasara lo que pasara. Metido en cualquier comprobacion
+# automatica —el hook de pre-commit, por ejemplo— la auditoria PASABA MIENTRAS
+# FALLABA. El 6 sep 2026 cinco de las siete estaban asi, y varias llevaban
+# semanas reventando a mitad sin que nadie se enterara.
+import sys as _sys
+_sys.exit(1 if _mal else 0)

@@ -199,7 +199,19 @@ def main():
     caidas = [f["fuente"] for f in filas if f["estado"] == "NO LLEGO"]
     if caidas:
         print("NO SE LLEGA a:", ", ".join(caidas))
+    return 1 if caidas else 0
 
 
 if __name__ == "__main__":
-    main()
+    # QUE LA SALIDA DIGA LA VERDAD.
+    #
+    # Esto terminaba en 0 pasara lo que pasara. Metido en cualquier comprobacion
+    # automatica —el hook de pre-commit, por ejemplo— la auditoria PASABA MIENTRAS
+    # FALLABA. El 6 sep 2026 cinco de las siete estaban asi, y varias llevaban
+    # semanas reventando a mitad sin que nadie se enterara.
+    try:
+        sys.exit(main() or 0)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        sys.exit(2)

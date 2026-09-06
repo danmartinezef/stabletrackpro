@@ -369,3 +369,12 @@ print("  ", "BIEN — ningún caballo queda fuera del alcance del cajero"
       if not _malos else f"MAL en: {_malos}")
 root4.destroy()
 _tk_borron_y_cuenta_nueva(tk, core)
+
+# QUE LA SALIDA DIGA LA VERDAD.
+#
+# Esto terminaba en 0 pasara lo que pasara. Metido en cualquier comprobacion
+# automatica —el hook de pre-commit, por ejemplo— la auditoria PASABA MIENTRAS
+# FALLABA. El 6 sep 2026 cinco de las siete estaban asi, y varias llevaban
+# semanas reventando a mitad sin que nadie se enterara.
+import sys as _sys
+_sys.exit(1 if _malos else 0)

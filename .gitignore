@@ -56,6 +56,9 @@ multi_fuente_off.json
 carreras_suspendidas.json
 cierres_locales.json
 cierres_manuales.json
+# Memoria de que avisos ya se mandaron. Es estado vivo, como sus vecinos de
+# arriba, y estaba sin ignorar: aparecia como archivo nuevo en cada 'git status'.
+avisos_suspendidas.json
 alertas_fuentes_caidas.json
 Tickets/
 

@@ -234,3 +234,12 @@ for ok, nombre, det in R:
     print(f"{nombre[:47]:<48}{'OK   ' if ok else 'FALLA'}  {det}")
 print("-" * 92)
 print(f"{len(R)} pruebas · {fallos} fallaron")
+
+# QUE LA SALIDA DIGA LA VERDAD.
+#
+# Esto terminaba en 0 pasara lo que pasara. Metido en cualquier comprobacion
+# automatica —el hook de pre-commit, por ejemplo— la auditoria PASABA MIENTRAS
+# FALLABA. El 6 sep 2026 cinco de las siete estaban asi, y varias llevaban
+# semanas reventando a mitad sin que nadie se enterara.
+import sys as _sys
+_sys.exit(1 if fallos else 0)

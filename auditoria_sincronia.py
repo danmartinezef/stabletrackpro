@@ -135,11 +135,33 @@ def main():
 
     # ── Un pago ──────────────────────────────────────────────────────────────
     def pago_movil_a_pc():
-        antes = core.calcular_deuda_cliente(cid)
+        # SE MIRA QUE EL PAGO LLEGUE, NO QUE LA DEUDA BAJE.
+        #
+        # Esto exigia que la deuda bajara 100 al pagar 100. Con el cliente en
+        # deuda 0 —que es lo normal en una base recien copiada— no hay nada que
+        # bajar: el pago se registra igual y la deuda se queda en 0, porque nadie
+        # puede deber menos que nada. La prueba fallaba por eso, no porque algo
+        # estuviera roto, y encima nunca se veia: el informe reventaba justo en
+        # esta fila, por la flecha del texto.
+        #
+        # Lo que esta prueba tiene que comprobar es SINCRONIA: que un pago hecho
+        # desde el telefono lo vea la computadora. Eso vale con deuda o sin ella.
+        antes_n = len(core.listar_pagos(cid))
+        antes_deuda = core.calcular_deuda_cliente(cid)
         CL.post(f"/api/superadmin/clientes/{cid}/pago",
                 json={"monto": 100, "medio_pago": "Prueba", "fecha": ""}, headers=sa)
-        despues = core.calcular_deuda_cliente(cid)
-        return abs((antes - despues) - 100) < 1, f"{antes:.0f} → {despues:.0f}"
+        despues = core.listar_pagos(cid)
+        despues_deuda = core.calcular_deuda_cliente(cid)
+        llego = len(despues) > antes_n
+        # Y si HABIA deuda, ademas tiene que haber bajado lo que se pago (o
+        # haberse quedado en cero, si se pago de mas).
+        baja_ok = True
+        if antes_deuda > 0:
+            esperado = max(0.0, antes_deuda - 100)
+            baja_ok = abs(despues_deuda - esperado) < 1
+        return (llego and baja_ok), \
+            (f"la computadora ve {len(despues)} pago(s); deuda {antes_deuda:.0f} -> "
+             f"{despues_deuda:.0f}")
 
     def pago_pc_a_movil():
         core.registrar_pago(cid, 50, nota="[sincronia]", medio_pago="Prueba")
