@@ -1,0 +1,380 @@
+# -*- coding: utf-8 -*-
+"""PULSA CADA BOTON DE CADA PERFIL, UNO POR UNO, Y DICE CUALES REVIENTAN.
+
+Danny (6 sep 2026): "¿puedes hacer una auditoria completa probando cada funcion
+una a una, cada boton, cada accion...?".
+
+Se puede, y no hace falta la contrasena de nadie: los perfiles se construyen
+directamente —`CajeroApp(ventana, usuario={...})`— con un usuario inventado, que
+es lo que ya hacia `verificar_pantalla.py` para medirlos. Y un boton de Tk se
+dispara por codigo igual que con el raton.
+
+QUE SE PULSA
+  · Los `RoundedButton` (el boton propio del programa), por su `_click()`, que es
+    exactamente el camino del raton — incluido el respeto al estado desactivado.
+  · Los `Button` y `ttk.Button` de siempre, por su `.invoke()`.
+  · Y despues de cada pulsacion, si se abrio una ventana, se entra y se pulsan
+    tambien los suyos, hasta dos niveles.
+
+DONDE SE PULSA: NUNCA EN LA BASE DE VERDAD
+  Se trabaja sobre una COPIA. Pulsar "eliminar cliente" lo elimina, y "abrir
+  turno" manda un mensaje al grupo — eso ya paso de verdad el 22 ago 2026 con el
+  verificador. Aca la base es una copia y los avisos estan amordazados.
+
+LOS FALLOS SE CONFIRMAN ANTES DE ACUSAR
+  Pulsar cien botones seguidos cambia el estado: el fallo del numero cuarenta
+  puede ser culpa del treinta y nueve. Por eso, cada boton que revienta se vuelve
+  a probar SOLO, sobre un perfil recien construido. Si ahi tambien revienta, es
+  suyo. Si no, se dice que depende de lo que se hizo antes, que es un dato
+  distinto y tambien util.
+
+    python auditoria_botones.py              los cuatro perfiles
+    python auditoria_botones.py Cajero       solo uno
+"""
+import io
+import os
+import sys
+import traceback
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+VERDE, ROJO, AMAR, FIN = "\033[92m", "\033[91m", "\033[93m", "\033[0m"
+if os.name == "nt" and not os.environ.get("WT_SESSION"):
+    VERDE = ROJO = AMAR = FIN = ""
+
+# Botones que se dejan para el final: cierran la sesion o la ventana, y con eso
+# se acaba el recorrido. Se pulsan igual, pero de ultimos.
+AL_FINAL = ("salir", "cerrar sesion", "cerrar sesión", "cerrar", "volver", "atras",
+            "atrás", "apagar", "reiniciar", "×", "✕", "x")
+
+
+def _texto(w) -> str:
+    for atajo in ("_text",):
+        v = getattr(w, atajo, None)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    try:
+        v = w.cget("text")
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    except Exception:
+        pass
+    return w.__class__.__name__
+
+
+def _recorrer(w):
+    yield w
+    try:
+        for h in w.winfo_children():
+            yield from _recorrer(h)
+    except Exception:
+        return
+
+
+def _clicables(raiz, tk):
+    """[(etiqueta, pulsar)] de todo lo que se puede pulsar dentro de `raiz`."""
+    salida = []
+    for w in _recorrer(raiz):
+        try:
+            if not w.winfo_exists():
+                continue
+        except Exception:
+            continue
+        cls = w.__class__.__name__
+        if cls == "RoundedButton":
+            if getattr(w, "_cmd", None) is None:
+                continue
+            if getattr(w, "_state", "normal") == "disabled":
+                continue
+            salida.append((_texto(w), (lambda w=w: w._click())))
+        elif isinstance(w, tk.Button) or cls in ("Button", "TButton"):
+            try:
+                if str(w.cget("state")) == "disabled":
+                    continue
+            except Exception:
+                pass
+            salida.append((_texto(w), (lambda w=w: w.invoke())))
+    return salida
+
+
+def _orden(par):
+    return 1 if par[0].strip().lower() in AL_FINAL else 0
+
+
+def auditar(nombre_perfil):
+    import tkinter as tk
+    import shutil
+    import tempfile
+    import StableTrackPro as core
+
+    # ── La base: una COPIA, y la boca cerrada ────────────────────────────────
+    if not os.path.exists(core.DB_PATH):
+        print("::SALTO|no hay base de datos; se salta.")
+        return 0
+    tmp = os.path.join(tempfile.gettempdir(), "stabletrack_botones.db")
+    shutil.copy(core.DB_PATH, tmp)
+    core.DB_PATH = tmp
+    core._tg_enviar = lambda *a, **k: None
+    core.notificar_evento = lambda *a, **k: None
+    core.notificar_evento_async = lambda *a, **k: None
+
+    try:
+        raiz = tk.Tk()
+        raiz.withdraw()
+    except Exception as e:
+        print("::SALTO|no hay entorno grafico (%r)" % (e,))
+        return 0
+
+    # ── Nada puede quedarse esperando un clic humano ────────────────────────
+    tk.Misc.wait_window = lambda self, w=None: None
+    tk.Misc.grab_set = lambda self: None
+    tk.Misc.grab_set_global = lambda self: None
+    try:
+        from tkinter import messagebox as _mb, simpledialog as _sd, filedialog as _fd
+        for _n in ("showinfo", "showwarning", "showerror"):
+            setattr(_mb, _n, lambda *a, **k: "ok")
+        for _n in ("askyesno", "askokcancel", "askretrycancel"):
+            setattr(_mb, _n, lambda *a, **k: False)
+        _mb.askquestion = lambda *a, **k: "no"
+        for _n in ("askstring", "askinteger", "askfloat"):
+            setattr(_sd, _n, lambda *a, **k: None)
+        for _n in ("askopenfilename", "asksaveasfilename", "askdirectory"):
+            setattr(_fd, _n, lambda *a, **k: "")
+    except Exception:
+        pass
+
+    # LA JORNADA, ANTES DE CONSTRUIR NADA.
+    #
+    # Sin `HIPODROMOS` cargado, el Cajero se dibuja VACIO: no hay pista que
+    # elegir, no hay carrera, y por tanto no existe el panel de apuestas. La
+    # primera corrida encontro 25 botones y ninguna ventana de adentro — estaba
+    # auditando una pantalla en blanco. Con la jornada puesta salen los tipos de
+    # apuesta, los caballos y todo lo que de verdad toca dinero.
+    try:
+        _hips, _est = core._cargar_cartelera()
+        core.HIPODROMOS = _hips or []
+        print("::INFO|jornada cargada: %d pistas (%s)" % (len(core.HIPODROMOS), _est))
+    except Exception as e:
+        print("::INFO|sin jornada (%r): se prueba lo que haya" % (e,))
+
+    cli = (core.listar_clientes() or [{}])[0]
+    cid = cli.get("id", 1)
+    PERFILES = {
+        "Cajero":     ("CajeroApp", {"rol": "cajero", "cliente_id": cid, "usuario": "CAJ001",
+                                     "nombre": "Cajero", "caja_num": 1, "local_id": 1, "id": 1}),
+        "Dueno":      ("Due" + chr(0xF1) + "oApp", {"rol": "due" + chr(0xF1) + "o",
+                                                    "cliente_id": cid, "usuario": "DUENO", "id": cid}),
+        "Superadmin": ("SuperAdminApp", {"rol": "superadmin", "usuario": "SUPERADMIN", "id": 0}),
+        "Admin":      ("SuperAdminApp", {"rol": "admin", "usuario": "ADM", "id": 1, "es_admin": True}),
+    }
+    if nombre_perfil not in PERFILES:
+        print("::SALTO|perfil desconocido: %s" % nombre_perfil)
+        return 0
+    clase, usuario = PERFILES[nombre_perfil]
+
+    def construir():
+        v = tk.Toplevel(raiz)
+        v.geometry("1600x900+0+0")
+        app = getattr(core, clase)(v, usuario=dict(usuario))
+        for _ in range(3):
+            raiz.update(); raiz.update_idletasks()
+        # Y se entra en una carrera. Muchos botones solo existen con una carrera
+        # elegida: los tipos de apuesta, los caballos, el boton de emitir. Sin
+        # esto se audita el vestibulo y no la taquilla.
+        try:
+            if getattr(app, "_seleccionar_carrera", None) and core.HIPODROMOS:
+                _h = core.HIPODROMOS[0]
+                if getattr(app, "_seleccionar_hipodromo", None):
+                    app._seleccionar_hipodromo(_h)
+                    for _ in range(2):
+                        raiz.update(); raiz.update_idletasks()
+                _cs = _h.get("carreras") or []
+                if _cs:
+                    app._seleccionar_carrera(_cs[0])
+                    for _ in range(2):
+                        raiz.update(); raiz.update_idletasks()
+        except Exception:
+            pass
+        return v, app
+
+    def respirar(n=3):
+        for _ in range(n):
+            try:
+                raiz.update(); raiz.update_idletasks()
+            except Exception:
+                return
+
+    def ventanas_de(v):
+        """Las ventanas que se abrieron y todavia estan.
+
+        Se busca en TODO el arbol, no solo en los hijos directos de la raiz: una
+        ventana que abre el perfil cuelga del perfil, no de la raiz. Mirando solo
+        la raiz salian cero, y con cero no se probaba ni un boton de adentro —
+        que es justo donde estan las acciones que mueven dinero.
+        """
+        vistas = []
+        try:
+            for w in _recorrer(raiz):
+                if isinstance(w, tk.Toplevel) and w is not v and w is not raiz:
+                    try:
+                        if w.winfo_exists():
+                            vistas.append(w)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        return vistas
+
+    try:
+        ventana, _app = construir()
+    except Exception as e:
+        print("::FALLA|%s no se pudo construir: %r" % (nombre_perfil, e))
+        return 1
+    print("::INFO|%s construido" % nombre_perfil)
+
+    # ── Primera pasada: pulsar todo ─────────────────────────────────────────
+    botones = sorted(_clicables(ventana, tk), key=_orden)
+    print("::INFO|%d botones a la vista" % len(botones))
+    sospechosos = []
+    dentro = 0
+    for etiqueta, pulsar in botones:
+        try:
+            pulsar()
+            respirar()
+        except Exception:
+            sospechosos.append((etiqueta, traceback.format_exc(limit=6)))
+            continue
+        # Si se abrio una ventana, se entra y se pulsa lo suyo tambien.
+        for sub in ventanas_de(ventana):
+            titulo = ""
+            try:
+                titulo = sub.title()
+            except Exception:
+                pass
+            for et2, pul2 in sorted(_clicables(sub, tk), key=_orden):
+                dentro += 1
+                try:
+                    pul2()
+                    respirar(2)
+                except Exception:
+                    sospechosos.append(("%s > %s" % (titulo or etiqueta, et2),
+                                        traceback.format_exc(limit=6)))
+            try:
+                sub.destroy()
+            except Exception:
+                pass
+            respirar(1)
+    print("::INFO|%d botones de ventanas de adentro" % dentro)
+
+    if not sospechosos:
+        print("::OK|%s: los %d botones responden sin reventar (y %d de adentro)"
+              % (nombre_perfil, len(botones), dentro))
+        return 0
+
+    # ── Segunda pasada: confirmar cada fallo sobre un perfil RECIEN hecho ────
+    print("::INFO|%d sospechosos; se confirman uno a uno sobre un perfil nuevo"
+          % len(sospechosos))
+    for etiqueta, rastro in sospechosos:
+        solo = etiqueta.split(" > ")[0]
+        try:
+            ventana.destroy()
+        except Exception:
+            pass
+        respirar(2)
+        try:
+            ventana, _app = construir()
+        except Exception:
+            print("::FALLA|%s > %s revienta: %s" % (nombre_perfil, etiqueta,
+                                                    rastro.strip().splitlines()[-1]))
+            continue
+        de_nuevo = None
+        for et, pulsar in _clicables(ventana, tk):
+            if et != solo:
+                continue
+            try:
+                pulsar(); respirar()
+            except Exception:
+                de_nuevo = traceback.format_exc(limit=6)
+            break
+        if de_nuevo:
+            print("::FALLA|%s > %s revienta el solo: %s"
+                  % (nombre_perfil, etiqueta, de_nuevo.strip().splitlines()[-1]))
+        else:
+            print("::AVISO|%s > %s solo revienta DESPUES de otras pulsaciones: %s"
+                  % (nombre_perfil, etiqueta, rastro.strip().splitlines()[-1]))
+    return 1
+
+
+def main():
+    import subprocess
+    perfiles = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if not perfiles:
+        perfiles = ["Cajero", "Dueno", "Superadmin", "Admin"]
+
+    print("=" * 74)
+    print("  AUDITORIA DE BOTONES — se pulsa cada uno y se mira si revienta")
+    print("=" * 74)
+
+    fallos, avisos = [], []
+    for p in perfiles:
+        print("")
+        print("── %s " % p + "─" * (68 - len(p)))
+        try:
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), p, "--hijo"],
+                               capture_output=True, text=True, timeout=900,
+                               encoding="utf-8", errors="replace")
+        except Exception as e:
+            print("   %sFALLA%s  no se pudo probar: %r" % (ROJO, FIN, e))
+            fallos.append("%s: no se pudo probar" % p)
+            continue
+        hubo = False
+        for linea in (r.stdout or "").splitlines():
+            if not linea.startswith("::"):
+                continue
+            hubo = True
+            estado, texto = linea[2:].split("|", 1)
+            if estado == "OK":
+                print("   %sOK   %s  %s" % (VERDE, FIN, texto))
+            elif estado == "INFO":
+                print("          %s" % texto)
+            elif estado == "SALTO":
+                print("   %saviso%s  %s" % (AMAR, FIN, texto))
+            elif estado == "AVISO":
+                print("   %saviso%s  %s" % (AMAR, FIN, texto))
+                avisos.append(texto)
+            else:
+                print("   %sFALLA%s  %s" % (ROJO, FIN, texto))
+                fallos.append(texto)
+        if not hubo:
+            print("   %sFALLA%s  no dijo nada (codigo %s)" % (ROJO, FIN, r.returncode))
+            for l in (r.stderr or "").strip().splitlines()[-4:]:
+                print("      %s" % l)
+            fallos.append("%s: sin respuesta" % p)
+
+    print("")
+    print("=" * 74)
+    if not fallos and not avisos:
+        print("  NINGUN BOTON REVIENTA.")
+        print("=" * 74)
+        return 0
+    if fallos:
+        print("  %d BOTON(ES) QUE REVIENTAN:" % len(fallos))
+        for f in fallos:
+            print("    · %s" % f)
+    if avisos:
+        print("  %d que solo fallan despues de otras pulsaciones (mirar, pero no urgente):"
+              % len(avisos))
+        for a in avisos:
+            print("    · %s" % a)
+    print("=" * 74)
+    return 1 if fallos else 0
+
+
+if __name__ == "__main__":
+    if "--hijo" in sys.argv:
+        sys.exit(auditar([a for a in sys.argv[1:] if not a.startswith("--")][0]))
+    sys.exit(main())
