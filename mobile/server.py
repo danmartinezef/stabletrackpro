@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import threading  # noqa: E402  — el candado de la cache de la cartelera
 import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
 
 from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request
@@ -306,6 +307,111 @@ def _version_publicada():
         return mejor[1], mejor[2], os.path.getsize(ruta)
     except Exception:
         return None
+
+
+
+# ── La jornada, UNA VEZ para todas las cajas ─────────────────────────────────
+#
+# Danny (5 sep 2026): "ese servidor central es el que envia la informacion a
+# TODOS los clientes".
+#
+# Hasta ahora el servidor recogia los datos pero no los repartia: cada caja abria
+# su propia conexion a TVG al arrancar un perfil. Con cinco cajas son cinco
+# consultas identicas de ~4,6 s cada una. El lado del cliente ya estaba escrito
+# —`_cargar_cartelera()` en la app pide esto desde hace tiempo— pero el endpoint
+# no existia, asi que caia siempre a TVG y nadie lo notaba.
+_CARTELERA = {"t": 0.0, "hips": None, "estado": ""}
+_CARTELERA_TTL = 60          # s que vale una jornada ya traida
+_CARTELERA_LOCK = threading.Lock()
+
+# LAS HORAS SON OBJETOS datetime, NO TEXTO, y en JSON no caben.
+#
+# `cierre` es con lo que se decide si una carrera sigue abierta. Si viajara como
+# texto y llegara como texto, la comparacion `ahora >= carrera["cierre"]` no
+# fallaria a gritos: reventaria dentro de un `except` de los que hay por todos
+# lados, y el resultado seria que ninguna carrera se cierra. Justo el tipo de
+# fallo silencioso que costo doce dias con tzdata.
+#
+# Por eso viajan en ISO y el nombre de los campos VIAJA CON ELLAS: asi el que
+# recibe sabe cuales revivir sin tener que adivinarlo, y el dia que se agregue
+# otra hora basta con nombrarla aca.
+CAMPOS_HORA = ("cierre", "apertura", "_cierre_original")
+
+
+def _cartelera_al_dia():
+    """(hipodromos, estado) de hoy, recien traidos o de la cache."""
+    import time as _t
+    with _CARTELERA_LOCK:
+        if _CARTELERA["hips"] is not None and (_t.time() - _CARTELERA["t"]) < _CARTELERA_TTL:
+            return _CARTELERA["hips"], _CARTELERA["estado"]
+        try:
+            hips, estado = core._cargar_desde_tvg()
+        except Exception as e:
+            _log_movil.warning("No se pudo traer la jornada: %r", e)
+            return None, "red"
+        # Solo se cachea lo que sirve. Una jornada vacia no se guarda: si TVG
+        # todavia no la publico, la proxima caja que pregunte vuelve a probar en
+        # vez de comerse un minuto de nada.
+        if hips:
+            _CARTELERA["hips"], _CARTELERA["estado"], _CARTELERA["t"] = hips, estado, _t.time()
+        return hips, estado
+
+
+def _cartelera_serializable(hips):
+    """La jornada con las horas pasadas a texto ISO, lista para el JSON."""
+    from datetime import datetime as _dt
+    salida = []
+    for h in hips or []:
+        hh = dict(h)
+        carreras = []
+        for c in h.get("carreras") or []:
+            cc = dict(c)
+            for k in CAMPOS_HORA:
+                v = cc.get(k)
+                if isinstance(v, _dt):
+                    cc[k] = v.isoformat()
+            carreras.append(cc)
+        hh["carreras"] = carreras
+        salida.append(hh)
+    return salida
+
+
+def _token_central_ok(cabecera: str) -> bool:
+    """¿Trae el permiso para pedir la jornada?
+
+    Si no hay token configurado, se deja pasar: en una red local esto es la
+    cartelera publica de TVG, y exigir un secreto que nadie puso solo conseguiria
+    que las cajas no arrancaran. Si SI lo hay, se exige — y se compara en tiempo
+    constante, que es lo que corresponde con un secreto.
+    """
+    import hmac
+    try:
+        esperado = (core._cargar_config().get("servidor_central_token") or "").strip()
+    except Exception:
+        esperado = ""
+    if not esperado:
+        return True
+    dado = (cabecera or "").strip()
+    if dado.lower().startswith("bearer "):
+        dado = dado[7:].strip()
+    return hmac.compare_digest(dado, esperado)
+
+
+@app.get("/api/cartelera")
+def api_cartelera(authorization: str = Header(default="")):
+    """La jornada de hoy: hipodromos, carreras y caballos.
+
+    Lo que NO va aca es el estado de cada carrera. Esa regla ya estaba definida y
+    este endpoint no la cambia: si el hipodromo esta en Stake cierra por Stake, y
+    si no, por el metodo de los 3 minutos + 4. Cada caja lo resuelve con lo que
+    ve, porque una suspension puede ser solo de un local.
+    """
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    hips, estado = _cartelera_al_dia()
+    return {"hipodromos": _cartelera_serializable(hips),
+            "estado": estado,
+            "campos_hora": list(CAMPOS_HORA)}
 
 
 @app.get("/api/version")

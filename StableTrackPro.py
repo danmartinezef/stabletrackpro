@@ -10062,6 +10062,30 @@ def _cargar_cartelera():
         hips = datos.get("hipodromos") or []
         if not hips:
             return _cargar_desde_tvg()
+        # LAS HORAS VUELVEN A SER HORAS. En el JSON viajan como texto ISO, y
+        # `cierre` es con lo que se decide si una carrera sigue abierta: dejarlo
+        # en texto no daria un error a gritos, reventaria dentro de alguno de los
+        # `except` que hay por el camino y el resultado seria que NINGUNA carrera
+        # se cierra. El servidor dice cuales son los campos de hora para no
+        # tenerlos escritos en dos sitios que puedan separarse.
+        _campos = datos.get("campos_hora") or ("cierre", "apertura", "_cierre_original")
+        for _h in hips:
+            for _c in _h.get("carreras") or []:
+                for _k in _campos:
+                    _v = _c.get(_k)
+                    if isinstance(_v, str) and _v:
+                        try:
+                            _c[_k] = datetime.fromisoformat(_v)
+                        except ValueError:
+                            pass
+        # Y SE COMPRUEBA QUE HAYAN VUELTO BIEN. Si una sola carrera se quedo sin
+        # su hora de cierre, esta jornada no sirve y se baja de TVG como siempre.
+        # Vender con una cartelera a medias es peor que tardar cuatro segundos.
+        if any(not isinstance(_c.get("cierre"), datetime)
+               for _h in hips for _c in (_h.get("carreras") or [])):
+            print("[CENTRAL] la jornada del servidor vino con horas ilegibles: "
+                  "se baja de TVG", flush=True)
+            return _cargar_desde_tvg()
         # El cierre NO se toca: si el hipodromo esta en Stake cierra por Stake, y
         # si no esta, por el metodo de los 3 minutos + 4. Esa regla ya estaba
         # definida y el servidor central no la cambia — de aca solo salen los
