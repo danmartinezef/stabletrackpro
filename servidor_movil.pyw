@@ -128,8 +128,16 @@ def main():
             colgado = (not murio) and (not arrancando) and (not contesta())
             if murio or colgado:
                 fallos += 1
-                motivo = "el proceso murió" if murio else "vivo pero no contesta"
-                apuntar("caído (%s) — intento %d" % (motivo, fallos))
+                # ARRANCAR NO ES CAERSE. En la primera vuelta no hay proceso
+                # todavia, y esto anotaba "caído (el proceso murió) — intento 1"
+                # como si algo hubiera fallado. Este registro existe para saber
+                # POR QUÉ se cayó el servidor: si la primera línea de cada
+                # arranque dice que se cayó, deja de servir para eso.
+                if proc is None:
+                    apuntar("el servidor no estaba corriendo: se levanta")
+                else:
+                    motivo = "el proceso murió" if murio else "vivo pero no contesta"
+                    apuntar("caído (%s) — intento %d" % (motivo, fallos))
                 if colgado:
                     matar(proc)
                 espera = ESPERA_MIN
