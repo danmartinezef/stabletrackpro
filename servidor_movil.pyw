@@ -112,6 +112,24 @@ def matar(proc):
 
 
 def main():
+    # UN SOLO VIGILANTE. Dos se pelearian a muerte: cada uno vigila el mismo
+    # puerto, ve el servidor del otro, lo mata por "colgado" y levanta el suyo,
+    # que el otro mata a su vez. Un bucle de reinicios hace mas dano que la
+    # caida que se intenta evitar — ya paso con el vigilante de TwinSpires, 37
+    # intentos en una noche.
+    #
+    # Hace falta ahora de verdad: desde el 6 sep 2026 esto lo arranca una tarea
+    # programada al iniciar sesion, y mientras se termina de mudar el arranque
+    # tambien puede lanzarlo la app. El candado es lo unico que impide que
+    # coincidan. Los daemons ya lo tenian; este no.
+    try:
+        sys.path.insert(0, DIR)
+        from instancia_unica import solo_una_copia
+        if not solo_una_copia("servidor_movil"):
+            apuntar("ya habia otro vigilante corriendo: este se retira")
+            return
+    except Exception as e:
+        apuntar("no se pudo poner el candado (%r); se sigue igual" % (e,))
     apuntar("vigilante arrancado")
     proc = None
     fallos = 0
