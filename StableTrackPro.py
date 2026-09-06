@@ -275,6 +275,11 @@ TVG_HB_PATH = os.path.join(_DIR, "tvg_poll.hb")
 DEBUG_FINO = (os.environ.get("STABLETRACK_DEBUG", "").strip().lower()
               in ("1", "si", "sí", "true"))
 
+# Retiros ya anunciados, para no repetir el mismo en cada lectura. Se vacia solo
+# al cambiar de dia: los numeros de carrera se reciclan.
+_retiros_contados: set = set()
+_retiros_dia = ""
+
 TVG_OFF_PATH = os.path.join(_DIR, "tvg_off.json")
 _tvg_off_desde: dict = {}          # {"CODIGO|num": epoch del primer RO/SK}
 _tvg_off_guardado = 0.0            # ultima escritura, para no tocar el disco cada vuelta
@@ -10244,6 +10249,14 @@ def _cargar_desde_tvg():
     convertido a local — sin ambigüedad AM/PM. Enlaza cada carrera con su fila
     de la DB (db_carrera_id) cuando existe, para conservar el cobro por resultados.
     Devuelve (hipodromos, estado_led) o (None, "red") si TVG no responde."""
+    # Al cambiar de dia se olvida lo anunciado: los numeros de carrera se
+    # reciclan y si no, un retiro de hoy se tomaria por el de ayer.
+    global _retiros_dia
+    _hoy_ret = ahora_colombia().strftime("%Y-%m-%d")
+    if _hoy_ret != _retiros_dia:
+        _retiros_dia = _hoy_ret
+        _retiros_contados.clear()
+
     session, es_curl = _tvg_crear_sesion()
     if session is None:
         return None, "red"
@@ -10369,9 +10382,22 @@ def _cargar_desde_tvg():
             }
             if rn.get("scratched"):
                 cab["retirado"] = True
-                print("[RETIRO] %s c%s caballo #%s %s -> la tarjeta del dia lo trae scratched"
-                      % (codigo, rc.get("raceNumber", "?"), bn,
-                         rn.get("horseName") or "?"), flush=True)
+                # UN RETIRO SE ANUNCIA UNA VEZ, NO EN CADA LECTURA.
+                #
+                # Esto se imprimia cada vez que se bajaba la cartelera. Con la
+                # cache caliente eso es cada minuto, o sea el mismo caballo
+                # retirado 1.440 veces al dia. Despues de apagar el resto del
+                # ruido, ESTO SOLO seguia escribiendo 103 MB diarios.
+                #
+                # Que un caballo aparezca retirado si es noticia — hay apuestas
+                # que dependen de eso — pero la primera vez. Se recuerda cual ya
+                # se conto, igual que hace el daemon de TwinSpires con los "Off".
+                _kret = (codigo, rc.get("raceNumber", "?"), bn)
+                if _kret not in _retiros_contados:
+                    _retiros_contados.add(_kret)
+                    print("[RETIRO] %s c%s caballo #%s %s -> la tarjeta del dia lo trae scratched"
+                          % (codigo, rc.get("raceNumber", "?"), bn,
+                             rn.get("horseName") or "?"), flush=True)
             caballos.append(cab)
             if DEBUG_FINO:
                 print(f"[CABALLO_TVG] #{bn} {cab['nombre']}: "
