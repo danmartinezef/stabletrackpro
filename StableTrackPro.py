@@ -10057,7 +10057,13 @@ def _cargar_cartelera():
         pedido = urllib.request.Request(f"{url}/api/cartelera")
         if token:
             pedido.add_header("Authorization", "Bearer " + token)
-        with urllib.request.urlopen(pedido, timeout=6) as r:
+        # 20 s, no 6. El servidor contesta en dos decimas con la jornada ya
+        # hecha, pero si le toca bajarla de TVG tarda ~4,6 s — y con 6 s de
+        # espera eso se pasaba con nada que el servidor estuviera ocupado. Al
+        # pasarse, la caja se cae a TVG sin decir nada y hace por su cuenta lo
+        # que el servidor existe para evitar. Esperar unos segundos de mas una
+        # vez al dia es mas barato que eso.
+        with urllib.request.urlopen(pedido, timeout=20) as r:
             datos = json.loads(r.read().decode("utf-8"))
         hips = datos.get("hipodromos") or []
         if not hips:

@@ -321,7 +321,11 @@ def _version_publicada():
 # —`_cargar_cartelera()` en la app pide esto desde hace tiempo— pero el endpoint
 # no existia, asi que caia siempre a TVG y nadie lo notaba.
 _CARTELERA = {"t": 0.0, "hips": None, "estado": ""}
-_CARTELERA_TTL = 60          # s que vale una jornada ya traida
+_CARTELERA_TTL = 90          # s que vale una jornada ya traida
+#                            (mas que los 60 s del refresco de fondo: si
+#                             fueran iguales, cada refresco llegaria justo
+#                             cuando acaba de vencer y habria momentos con
+#                             la cache fria)
 _CARTELERA_LOCK = threading.Lock()
 
 # LAS HORAS SON OBJETOS datetime, NO TEXTO, y en JSON no caben.
@@ -4081,6 +4085,19 @@ def _iniciar_colectores():
                     except Exception as e:
                         _log_movil.warning("No se pudo levantar el lector de %s: %r",
                                            nombre, e)
+                # Y DE PASO, LA CARTELERA CALIENTE.
+                #
+                # Si la cache esta fria cuando pregunta una caja, la peticion se
+                # queda esperando los ~4,6 s que tarda bajar la jornada de TVG — y
+                # la caja espera 6 s como mucho. Demasiado justo: con el servidor
+                # ocupado se pasa, y entonces la caja se cae a TVG SIN DECIR NADA
+                # y hace por su cuenta justo lo que este servidor existe para
+                # evitar. Refrescandola aca, la peticion siempre encuentra algo
+                # hecho y contesta en dos decimas.
+                try:
+                    _cartelera_al_dia()
+                except Exception:
+                    pass
                 if primera:
                     _log_movil.info("Colectores al aire: TwinSpires, Stake y resultados.")
                     primera = False
