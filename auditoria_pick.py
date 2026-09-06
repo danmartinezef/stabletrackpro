@@ -9,6 +9,36 @@ from datetime import datetime, timedelta
 _LEJOS = datetime.now() + timedelta(hours=6)   # que ninguna carrera de prueba salga cerrada
 
 core.init_db()
+
+def _tk_borron_y_cuenta_nueva(tk, core):
+    """Deja a tkinter listo para una raiz NUEVA despues de destruir la anterior.
+
+    POR QUE HACE FALTA. `_fuente_para_medir` guarda los objetos de fuente en una
+    cache de modulo para no crearlos mil veces (57 botones pasan de 143 a 111 ms).
+    Esos objetos quedan atados AL INTERPRETE de Tk que existia cuando se
+    crearon. Al destruir una raiz y abrir otra, la cache sigue apuntando al
+    interprete muerto, y el primer RoundedButton revienta con:
+
+        TclError: can't invoke "font" command: application has been destroyed
+
+    Eso es lo que tumbaba estas dos auditorias — y como terminaban en 0, parecia
+    que habian pasado.
+
+    NO ES UN FALLO DEL PROGRAMA: la app crea UNA sola raiz en toda su vida
+    (StableTrackPro.py:33504) y al cerrar sesion destruye las ventanas, no la
+    raiz. La cache nunca se queda huerfana ahi. Es cosa de las pruebas, que
+    encadenan varias raices, y por eso se arregla aca y no alla.
+    """
+    try:
+        core._FUENTES_MEDIDA.clear()
+    except Exception:
+        pass
+    try:
+        tk._default_root = None
+    except Exception:
+        pass
+
+
 root = tk.Tk(); root.withdraw()
 cid = core.listar_clientes()[0]["id"]
 app = core.CajeroApp(tk.Toplevel(root),
@@ -136,6 +166,7 @@ app._pick_chk[(2, 1)].set(True); app._pick_marcado(2)
 print("  con las 3 patas  ->", app._validar_apuesta(), " (None = se puede emitir)")
 
 root.destroy()
+_tk_borron_y_cuenta_nueva(tk, core)
 
 
 # ── Lo que se pidió después: rótulos cortos, casillas grandes, rojo y monto al pie
@@ -220,6 +251,7 @@ print("  campo de monto en la barra combinada:", len(ents2))
 print("  ya no dice 'monto en panel derecho':",
       not any("panel derecho" in t for t, _f, _fo in _textos(app2.frame_posiciones)))
 root2.destroy()
+_tk_borron_y_cuenta_nueva(tk, core)
 
 
 print()
@@ -268,6 +300,7 @@ print(f"   casillas marcables: {_cajas3} (deben ser 20: 21 menos el retirado)")
 print("  ", "BIEN" if (len(_filas3) == 9 and _rayas3 == 6 and _rets3 == 1 and _cajas3 == 20)
       else "MAL")
 root3.destroy()
+_tk_borron_y_cuenta_nueva(tk, core)
 
 
 print()
@@ -335,3 +368,4 @@ for _n_cab in (5, 8, 12, 16, 20):
 print("  ", "BIEN — ningún caballo queda fuera del alcance del cajero"
       if not _malos else f"MAL en: {_malos}")
 root4.destroy()
+_tk_borron_y_cuenta_nueva(tk, core)

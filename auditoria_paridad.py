@@ -69,11 +69,49 @@ def _limpiar(t):
     return re.sub(r"\s+", " ", t)
 
 
+def _tk_borron_y_cuenta_nueva(tk, core):
+    """Deja a tkinter listo para una raiz NUEVA despues de destruir la anterior.
+
+    POR QUE HACE FALTA. `_fuente_para_medir` guarda los objetos de fuente en una
+    cache de modulo para no crearlos mil veces (57 botones pasan de 143 a 111 ms).
+    Esos objetos quedan atados AL INTERPRETE de Tk que existia cuando se
+    crearon. Al destruir una raiz y abrir otra, la cache sigue apuntando al
+    interprete muerto, y el primer RoundedButton revienta con:
+
+        TclError: can't invoke "font" command: application has been destroyed
+
+    Eso es lo que tumbaba estas dos auditorias — y como terminaban en 0, parecia
+    que habian pasado.
+
+    NO ES UN FALLO DEL PROGRAMA: la app crea UNA sola raiz en toda su vida
+    (StableTrackPro.py:33504) y al cerrar sesion destruye las ventanas, no la
+    raiz. La cache nunca se queda huerfana ahi. Es cosa de las pruebas, que
+    encadenan varias raices, y por eso se arregla aca y no alla.
+    """
+    try:
+        core._FUENTES_MEDIDA.clear()
+    except Exception:
+        pass
+    try:
+        tk._default_root = None
+    except Exception:
+        pass
+
+
 def botones_escritorio(construir):
     """Textos de todos los botones de un perfil, construyéndolo de verdad."""
     root = tk.Tk()
     root.withdraw()
-    core.HIPODROMOS = []
+    # LA JORNADA, PUESTA. Esto ponia `HIPODROMOS = []`, o sea que comparaba el
+    # telefono contra un escritorio VACIO: sin pistas no hay panel de apuestas, ni
+    # tipos, ni caballos, ni boton de emitir. Todo eso salia como "lo tiene el
+    # telefono y no el escritorio", que es justo al reves.
+    if not getattr(core, "HIPODROMOS", None):
+        try:
+            _h, _e = core._cargar_cartelera()
+            core.HIPODROMOS = _h or []
+        except Exception:
+            core.HIPODROMOS = []
     core._configurar_scrollbars(root)
     encontrados = set()
     try:
@@ -103,6 +141,7 @@ def botones_escritorio(construir):
             root.destroy()
         except Exception:
             pass
+        _tk_borron_y_cuenta_nueva(tk, core)
     return {t for t in encontrados if t}
 
 
@@ -180,7 +219,15 @@ def main():
     print(f"TOTAL A REVISAR: {len(faltantes_total)}")
     for perfil, b in faltantes_total:
         print(f"  {perfil:<12} {b}")
+    return 1 if faltantes_total else 0
 
 
 if __name__ == "__main__":
-    main()
+    # DEVOLVER 1 SI HAY ALGO A REVISAR. Antes terminaba en 0 pasara lo que
+    # pasara, incluso sin haber podido construir un perfil entero.
+    try:
+        sys.exit(main())
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        sys.exit(2)

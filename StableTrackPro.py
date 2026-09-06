@@ -11853,7 +11853,10 @@ def _chequear_min_caballos(cliente_id):
                     continue
                 _min_caballos_visto.pop(clave_alerta, None)
 
-                _suspender_carrera_manual_local(c, nombre, lid)
+                _suspender_carrera_manual_local(
+                    c, nombre, lid,
+                    motivo=("Quedó con %d caballo(s) en pista y el mínimo de "
+                            "este local es %d." % (activos, minimo)))
                 texto = ("🐎 Carrera suspendida sola en %s: %s #%s quedó con "
                          "%d caballo(s) en pista y ahí el mínimo es %d. Se reembolsan "
                          "los tickets de ESE local; los demás locales siguen igual."
@@ -12996,10 +12999,22 @@ def _cargar_suspendidas_locales() -> set:
     return _susp_locales_cache["claves"]
 
 
-def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None):
+def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
+                                    motivo=""):
     """Suspende (reembolso total) una carrera SOLO para un local: los tickets de
     OTROS locales del mismo cliente NO se tocan. Si local_id es falsy, cae a la
-    suspensión GLOBAL de siempre (_stake_suspender), que reembolsa a todos."""
+    suspensión GLOBAL de siempre (_stake_suspender), que reembolsa a todos.
+
+    `motivo`: por qué se suspendió, en una frase, para poder decírselo al cajero.
+
+    Danny (6 sep 2026): "cuando una carrera es suspendida, en el cartel que le
+    sale al cajero debe decir la razón... ahorita la carrera 8 de Kentucky Downs
+    está suspendida pero no sé el porqué".
+
+    Tenía razón y no había forma de saberlo: aquí solo se guardaba la FECHA. El
+    cajero veía "CARRERA SUSPENDIDA" y nada más, así que no podía explicarle nada
+    al apostador que viene a preguntar por su dinero.
+    """
     if not local_id:
         # CON EL CODIGO: la clave por codigo se compara exacta y no depende de la
         # lista viva de hipodromos, que en el panel del Superadmin esta vacia.
@@ -13015,7 +13030,11 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None):
                 data = {}
     except Exception:
         data = {}
-    data[clave] = datetime.now().isoformat(timespec="seconds")
+    # SE GUARDA CUANDO Y POR QUE. Antes era solo la fecha, en texto suelto. Las
+    # entradas viejas siguen siendo ese texto y se leen igual (ver
+    # `motivo_suspension`): no hay que convertir nada ni se pierde ninguna.
+    data[clave] = {"cuando": datetime.now().isoformat(timespec="seconds"),
+                   "motivo": (motivo or "").strip()}
     tmp = _SUSPENDIDAS_LOCALES_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
@@ -13377,6 +13396,73 @@ def _stake_suspender(slug, numero, codigo=None, manual=False):
         pass
 
 
+_MOTIVO_A_MANO = "La suspendió a mano el dueño del negocio (o un administrador)."
+
+
+def motivo_suspension(carrera, local_id=None) -> str:
+    """POR QUE está suspendida esta carrera, en una frase para el cajero.
+
+    Danny (6 sep 2026): "debe decir la razón: por ejemplo si es porque hay 3
+    caballos o menos, si fue que la suspendieron desde el hipódromo o si fue que
+    el dueño, admin o superadmin la suspendió manualmente".
+
+    Se mira en este orden, que es el de mayor a menor detalle:
+
+      1. La suspensión DE ESTE LOCAL, que es la única que guarda el motivo
+         escrito (el mínimo de caballos lo deja ahí con los números exactos).
+      2. La global marcada `man:`, que significa que la decidió una PERSONA.
+      3. La global sin marcar: la mandó la fuente, o sea el hipódromo.
+
+    Devuelve "" si no está suspendida o no se puede saber. Nunca inventa: si no
+    hay dato, el cartel dice que no consta el motivo, que es la verdad y es mejor
+    que una explicación adivinada.
+    """
+    numero = carrera.get("numero")
+    codigo = carrera.get("track_codigo") or ""
+    # 1. Lo del local
+    if local_id:
+        try:
+            clave = "%s|%d" % (_clave_carrera(carrera), int(local_id))
+            data = {}
+            if os.path.exists(_SUSPENDIDAS_LOCALES_PATH):
+                with open(_SUSPENDIDAS_LOCALES_PATH, encoding="utf-8") as f:
+                    data = json.load(f) or {}
+            v = data.get(clave)
+            if isinstance(v, dict):
+                if (v.get("motivo") or "").strip():
+                    return v["motivo"].strip()
+                return "Se suspendió en este local."
+            if v:                     # entrada vieja: solo la fecha
+                return "Se suspendió en este local."
+        except Exception:
+            pass
+    # 2 y 3. Lo global: `man:` es una persona; sin marca, la fuente.
+    try:
+        nombre = next((h.get("nombre", "") for h in HIPODROMOS
+                       if h.get("codigo") == codigo), "")
+        nn = _norm_pista(nombre)
+        cod = str(codigo).strip().upper()
+        d = {}
+        if os.path.exists(_SUSP_ARCHIVO):
+            with open(_SUSP_ARCHIVO, encoding="utf-8") as f:
+                d = json.load(f) or {}
+        for clave in d:
+            _man = clave.startswith("man:")
+            _k = clave[4:] if _man else clave
+            if not _k.endswith("|%s" % numero):
+                continue
+            _quien = _k.rsplit("|", 1)[0]
+            casa = (_quien == "cod:%s" % cod) or (nn and len(_quien) >= 6
+                                                  and (_quien in nn or nn in _quien))
+            if not casa:
+                continue
+            return (_MOTIVO_A_MANO if _man
+                    else "La canceló el hipódromo (así lo informa la fuente).")
+    except Exception:
+        pass
+    return ""
+
+
 def _carrera_suspendida(codigo, numero):
     """True si la carrera está marcada como suspendida por CUALQUIER fuente.
 
@@ -13610,8 +13696,16 @@ _avisado_demorada: set = set()  # este si es de sesion: el atraso cambia solo
 class _AvisadosEnDisco:
     """set() que vive en un archivo, para que lo compartan todos los procesos.
 
-    Solo necesita `in` y `.add()`, que es lo unico que usaba el codigo, asi que
-    desde fuera se sigue usando igual que antes.
+    Desde fuera se usa igual que el set() que reemplazo: `in`, `.add()` y
+    `.clear()`.
+
+    `clear()` no estaba, y eso rompio `auditoria_cierre.py`: para probar los
+    avisos hay que empezar con la memoria en blanco, y esa auditoria hacia
+    `_avisado_suspendida.clear()` como cuando era un set de verdad. Reventaba con
+    AttributeError en la seccion 8 —"LOS AVISOS AL GRUPO: suspendida, hipodromo
+    caido y retraso largo"— asi que esa parte llevaba sin comprobarse desde que
+    esto dejo de ser un set. Y encima el script terminaba en 0, o sea que parecia
+    que habia pasado.
     """
 
     def __init__(self, seccion):
@@ -13660,6 +13754,31 @@ class _AvisadosEnDisco:
                 d[_s] = {kk: vv for kk, vv in d[_s].items()
                          if ahora - vv < _AVISADOS_TTL}
         d.setdefault(self._sec, {})[self._clave(k)] = ahora
+        try:
+            tmp = _AVISADOS_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(tmp, _AVISADOS_PATH)
+        except Exception:
+            pass
+        self._cache, self._mtime = d, None
+
+    def clear(self):
+        """Olvida lo anotado en ESTA seccion. Las demas no se tocan.
+
+        Lo usan las auditorias para partir de cero. Borrar el archivo entero
+        seria mas simple y estaria mal: ahi viven tambien los avisos de los
+        hipodromos caidos, y una prueba de carreras no tiene por que hacer que se
+        repita un aviso que ya se mando.
+        """
+        d = {}
+        try:
+            if os.path.exists(_AVISADOS_PATH):
+                with open(_AVISADOS_PATH, encoding="utf-8") as f:
+                    d = json.load(f) or {}
+        except Exception:
+            d = {}
+        d[self._sec] = {}
         try:
             tmp = _AVISADOS_PATH + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -15690,7 +15809,24 @@ class UIManagerMixin:
         f = tk.Frame(self.frame_caballos, bg=T["panel"])
         f.pack(fill="both", expand=True, padx=6, pady=6)
         tk.Label(f, text="🚫 CARRERA SUSPENDIDA", bg=T["panel"], fg=COLOR_NARANJA,
-                 font=("Segoe UI", 18, "bold")).pack(pady=(50, 10))
+                 font=("Segoe UI", 18, "bold")).pack(pady=(50, 4))
+        # EL PORQUE, ANTES QUE NADA.
+        #
+        # Danny (6 sep 2026): "cuando una carrera es suspendida, en el cartel que
+        # le sale al cajero debe decir la razon... ahorita la carrera 8 de
+        # Kentucky Downs esta suspendida pero no se el porque".
+        #
+        # El cajero es quien le da la cara al apostador que viene a preguntar por
+        # su dinero. Decirle solo "SUSPENDIDA" lo deja sin nada que responder.
+        try:
+            _pq = motivo_suspension(getattr(self, "carrera_actual", None) or {},
+                                    getattr(self, "local_id", None))
+        except Exception:
+            _pq = ""
+        tk.Label(f, text=(_pq or "No consta el motivo."),
+                 bg=T["panel"], fg=T["texto"],
+                 font=("Segoe UI", 12, "bold" if _pq else "normal"),
+                 wraplength=560, justify="center").pack(pady=(0, 12))
         # El cartel decia "se devuelve el dinero de TODOS sus tickets", y para
         # los PICKS eso es falso desde la regla del comodin: con 1 o 2 patas
         # anuladas el pick sigue vivo y se paga si acerto las demas. Decirle
@@ -15759,8 +15895,15 @@ class UIManagerMixin:
                                             if self.hipodromo_actual else ""),
                  bg=T["panel"], fg=T["texto"], font=("Segoe UI", 13)).pack()
         if suspendida:
-            _detalle = ("Se suspendió en este local y los tickets ya vendidos se "
-                        "reembolsan.\nNo se puede apostar.")
+            # Igual que en _render_suspendida: el motivo primero, porque es lo
+            # que le van a preguntar al cajero.
+            try:
+                _pq = motivo_suspension(car or {}, getattr(self, "local_id", None))
+            except Exception:
+                _pq = ""
+            _detalle = ((_pq if _pq else "No consta el motivo.") + "\n\n"
+                        + "Los tickets ya vendidos se reembolsan.\n"
+                          "No se puede apostar.")
         elif _global:
             # La carrera arrancó, o la cerraron para todos: NINGÚN local vende ya.
             _detalle = ("Ya cerró para todos los locales.\n"
@@ -26870,7 +27013,8 @@ class DueñoApp:
             _cod_h = h.get("codigo")
             _marcar_pista_avisada(_cod_h, _nums)
             for c in abiertas:
-                _suspender_carrera_manual_local(c, _nom, self._cc_local, _cod_h)
+                _suspender_carrera_manual_local(c, _nom, self._cc_local, _cod_h,
+                                                motivo=_MOTIVO_A_MANO)
             _avisar_pista_suspendida(_cod_h, _nom, _nums)
             _avisar_local_bg(self.cliente_id, self._cc_local, _nom,
                              len(abiertas), True, "el Dueño")
@@ -26894,7 +27038,8 @@ class DueñoApp:
             # CON EL CODIGO: la marca por codigo se compara exacta y no depende
             # de que los nombres casen entre fuentes.
             _suspender_carrera_manual_local(car, hip_nombre, self._cc_local,
-                                            car.get("track_codigo"))
+                                            car.get("track_codigo"),
+                                            motivo=_MOTIVO_A_MANO)
             _avisar_local_bg(self.cliente_id, self._cc_local, hip_nombre, 1, True,
                              "el Dueño", car.get("numero"))
             self._log_accion_dueno("SUSPENSION CARRERA",

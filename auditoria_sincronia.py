@@ -19,6 +19,18 @@ import shutil
 import sys
 import tempfile
 
+# LA CONSOLA DE WINDOWS VIENE EN cp1252 Y NO SABE ESCRIBIR UNA FLECHA.
+#
+# El informe final revienta con UnicodeEncodeError en la fila del pago, que trae
+# un "→". Y como revienta A MITAD de la tabla, las filas que van despues NO SE
+# IMPRIMEN NUNCA: "Cambiar el margen del vendedor" y "Crear un cliente" llevaban
+# sin verse quien sabe cuanto. Una auditoria que se calla justo las ultimas
+# pruebas es peor que no tenerla.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RAIZ)
 sys.path.insert(0, os.path.join(RAIZ, "mobile"))
@@ -89,12 +101,28 @@ def main():
     caso("Cambiar la clave del superadmin", "computadora", "teléfono", clave_pc_a_movil)
 
     # ── Datos de un cliente ──────────────────────────────────────────────────
+    #
+    # DESDE EL TELEFONO NO SE EDITA UN CLIENTE, Y ESO ES LO CORRECTO.
+    #
+    # Esta prueba comprobaba que editarlo desde el telefono se viera en la
+    # computadora. Pero el 16 ago 2026 Danny pidio lo contrario —"para crear un
+    # nuevo cliente u otra cosa todo tiene que ser por la version de escritorio"—
+    # y `PUT /api/superadmin/clientes/{id}` entro en SOLO_DESDE_LA_COMPUTADORA.
+    #
+    # La prueba no se actualizo, y como tampoco miraba el codigo de respuesta,
+    # llevaba desde entonces acusando al programa de no sincronizar cuando lo que
+    # pasaba es que la regla funcionaba. Eso es peor que un fallo: una auditoria
+    # que acusa en falso se aprende a ignorar. Ahora comprueba lo que debe.
     def cliente_movil_a_pc():
-        CL.put(f"/api/superadmin/clientes/{cid}",
-               json={"contacto": "SINCRO-111", "dia_cobro": 3}, headers=sa)
+        antes = next(x for x in core.listar_clientes() if x["id"] == cid)
+        r = CL.put(f"/api/superadmin/clientes/{cid}",
+                   json={"contacto": "SINCRO-111", "dia_cobro": 3}, headers=sa)
         c = next(x for x in core.listar_clientes() if x["id"] == cid)
-        return (c.get("contacto") == "SINCRO-111" and int(c.get("dia_cobro", -1)) == 3), \
-               f"contacto={c.get('contacto')} dia={c.get('dia_cobro')}"
+        sin_tocar = (c.get("contacto") == antes.get("contacto")
+                     and c.get("dia_cobro") == antes.get("dia_cobro"))
+        return (r.status_code == 403 and sin_tocar), \
+               f"responde {r.status_code} y no cambio nada" if sin_tocar \
+               else f"responde {r.status_code} pero CAMBIO el cliente"
 
     def cliente_pc_a_movil():
         core.actualizar_cliente(cid, contacto="SINCRO-222", dia_cobro=5)
@@ -102,7 +130,7 @@ def main():
         return (j.get("contacto") == "SINCRO-222" and j.get("dia_cobro") == 5), \
                f"contacto={j.get('contacto')} dia={j.get('dia_cobro')}"
 
-    caso("Editar los datos de un cliente", "teléfono", "computadora", cliente_movil_a_pc)
+    caso("Editar un cliente: el teléfono NO puede", "teléfono", "—", cliente_movil_a_pc)
     caso("Editar los datos de un cliente", "computadora", "teléfono", cliente_pc_a_movil)
 
     # ── Un pago ──────────────────────────────────────────────────────────────
@@ -164,17 +192,21 @@ def main():
             caso("Cambiar el margen del vendedor", "computadora", "teléfono", margen_pc_a_movil)
 
     # ── Crear un cliente ─────────────────────────────────────────────────────
+    #
+    # Igual que editar: `POST /api/superadmin/clientes` esta cerrado al telefono
+    # desde el 16 ago 2026. Esta prueba esperaba un 200 y daba por fallo el 403,
+    # que es la respuesta correcta. Ademas nunca se veia: el informe reventaba
+    # dos filas antes, en la del pago.
     def crear_movil_a_pc():
         r = CL.post("/api/superadmin/clientes",
                     json={"usuario": "sincro_test", "password": "1234",
                           "nombre_negocio": "SINCRO Prueba", "dia_cobro": 2}, headers=sa)
-        if r.status_code != 200:
-            return False, f"no se creó ({r.status_code})"
         nuevo = next((c for c in core.listar_clientes()
                       if c["usuario"] == "sincro_test"), None)
-        return nuevo is not None, ("la computadora lo ve" if nuevo else "no aparece")
+        return (r.status_code == 403 and nuevo is None), \
+               f"responde {r.status_code}" + (" pero LO CREO" if nuevo else " y no creo nada")
 
-    caso("Crear un cliente", "teléfono", "computadora", crear_movil_a_pc)
+    caso("Crear un cliente: el teléfono NO puede", "teléfono", "—", crear_movil_a_pc)
 
     # ── Informe ──────────────────────────────────────────────────────────────
     print()
@@ -190,7 +222,17 @@ def main():
     print(f"{len(RESULTADOS)} pruebas · {fallos} fallaron")
     if not fallos:
         print("Todo lo que se cambia en una versión se ve en la otra.")
+    return 1 if fallos else 0
 
 
 if __name__ == "__main__":
-    main()
+    # DEVOLVER 1 SI ALGO FALLA. Antes `main()` no devolvia nada y el proceso
+    # terminaba en 0 pasara lo que pasara — incluso reventando a mitad del
+    # informe. Metida en cualquier comprobacion automatica, esta auditoria
+    # pasaba mientras fallaba.
+    try:
+        sys.exit(main())
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        sys.exit(2)

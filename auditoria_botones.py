@@ -76,7 +76,11 @@ def _recorrer(w):
 
 
 def _clicables(raiz, tk):
-    """[(etiqueta, pulsar)] de todo lo que se puede pulsar dentro de `raiz`."""
+    """[(etiqueta, pulsar, widget)] de todo lo que se puede pulsar dentro de `raiz`.
+
+    El widget viaja tambien para poder comprobar, antes de cada pulsacion, que
+    siga existiendo: pulsar uno puede cerrar la ventana y llevarse los demas.
+    """
     salida = []
     for w in _recorrer(raiz):
         try:
@@ -90,14 +94,14 @@ def _clicables(raiz, tk):
                 continue
             if getattr(w, "_state", "normal") == "disabled":
                 continue
-            salida.append((_texto(w), (lambda w=w: w._click())))
+            salida.append((_texto(w), (lambda w=w: w._click()), w))
         elif isinstance(w, tk.Button) or cls in ("Button", "TButton"):
             try:
                 if str(w.cget("state")) == "disabled":
                     continue
             except Exception:
                 pass
-            salida.append((_texto(w), (lambda w=w: w.invoke())))
+            salida.append((_texto(w), (lambda w=w: w.invoke()), w))
     return salida
 
 
@@ -121,6 +125,34 @@ def auditar(nombre_perfil):
     core._tg_enviar = lambda *a, **k: None
     core.notificar_evento = lambda *a, **k: None
     core.notificar_evento_async = lambda *a, **k: None
+
+    # ── Y LOS ARCHIVOS DE ESTADO, A UNA CARPETA DE MENTIRA ───────────────────
+    #
+    # Copiar la base NO ALCANZA. Las suspensiones, los cierres manuales y los
+    # avisos ya mandados no viven en la base: viven en archivos JSON al lado del
+    # programa. Al pulsar "Suspender carrera" en esta auditoria se escribio en el
+    # archivo DE VERDAD, y Kentucky Downs carrera 8 quedo suspendida en el sistema
+    # real el 6 sep 2026 a las 14:38. Danny lo vio en pantalla y pregunto por que.
+    #
+    # Es el mismo fallo que verificar_pantalla.py tenia con Telegram, en la misma
+    # tarde. La leccion es que "no toca nada" hay que comprobarlo archivo por
+    # archivo, no darlo por hecho porque se copio la base.
+    _corral = os.path.join(tempfile.gettempdir(), "stabletrack_auditoria_botones")
+    os.makedirs(_corral, exist_ok=True)
+    for _nombre in ("_SUSPENDIDAS_LOCALES_PATH", "_CIERRES_LOCALES_PATH",
+                    "_CIERRES_MANUALES_PATH", "_AVISADOS_PATH",
+                    "_CAIDAS_FUENTES_PATH", "MULTI_FUENTE_OFF_PATH",
+                    "STAKE_FUTURAS_PATH", "STAKE_MUESTRA_PATH",
+                    "STAKE_ESPERA_PATH"):
+        _v = getattr(core, _nombre, None)
+        if isinstance(_v, str):
+            setattr(core, _nombre, os.path.join(_corral, os.path.basename(_v)))
+    # Los objetos que ya se hicieron con la ruta vieja, tambien.
+    for _nombre in ("_avisado_suspendida", "_avisado_hipodromo"):
+        _o = getattr(core, _nombre, None)
+        if _o is not None and hasattr(_o, "_cache"):
+            _o._cache, _o._mtime = {}, None
+    print("::INFO|los archivos de estado apuntan a %s" % _corral)
 
     try:
         raiz = tk.Tk()
@@ -169,7 +201,16 @@ def auditar(nombre_perfil):
         "Dueno":      ("Due" + chr(0xF1) + "oApp", {"rol": "due" + chr(0xF1) + "o",
                                                     "cliente_id": cid, "usuario": "DUENO", "id": cid}),
         "Superadmin": ("SuperAdminApp", {"rol": "superadmin", "usuario": "SUPERADMIN", "id": 0}),
-        "Admin":      ("SuperAdminApp", {"rol": "admin", "usuario": "ADM", "id": 1, "es_admin": True}),
+        # OJO CON `admin_id`. Un login de verdad lo devuelve (StableTrackPro:4005) y
+        # el perfil lo lee como `self.actor_id`. Sin el, "Mis avisos > Guardar"
+        # revienta con int(None) — un fallo que NO existe en la realidad, porque
+        # ningun Admin llega ahi sin admin_id. Auditar con un usuario incompleto
+        # es auditar un estado imposible: da falsos fallos y, peor, esconde los de
+        # verdad detras del ruido. verificar_pantalla.py tiene el mismo Admin a
+        # medias desde el 29 ago 2026.
+        "Admin":      ("SuperAdminApp", {"rol": "admin", "usuario": "ADM", "id": 1,
+                                         "es_admin": True, "admin_id": 1,
+                                         "login": "ADM", "nombre": "Admin"}),
     }
     if nombre_perfil not in PERFILES:
         print("::SALTO|perfil desconocido: %s" % nombre_perfil)
@@ -237,11 +278,40 @@ def auditar(nombre_perfil):
     print("::INFO|%s construido" % nombre_perfil)
 
     # ── Primera pasada: pulsar todo ─────────────────────────────────────────
-    botones = sorted(_clicables(ventana, tk), key=_orden)
-    print("::INFO|%d botones a la vista" % len(botones))
+    # LA LISTA SE VUELVE A MIRAR DESPUES DE CADA PULSACION.
+    #
+    # Un boton puede hacer que el perfil se redibuje entero, y ahi los widgets que
+    # se habian apuntado dejan de existir. Recorriendo una lista tomada al
+    # principio pasaba una de dos cosas: o reventaba con "invalid command name"
+    # —242 falsos fallos en la primera corrida— o, al saltarme los muertos, me
+    # saltaba TODO lo que venia despues del primer redibujado: el Dueno paso de 17
+    # botones de ventanas de adentro a 0 sin que nadie lo hubiera roto.
+    #
+    # Asi que se lleva la cuenta por ETIQUETA, no por widget: se mira quien hay
+    # ahora mismo, se pulsa el primero que no se haya pulsado, y se vuelve a
+    # mirar. Sobrevive a los redibujados y no repite.
+    pulsados = set()
+    primeros = sorted(_clicables(ventana, tk), key=_orden)
+    print("::INFO|%d botones a la vista" % len(primeros))
     sospechosos = []
     dentro = 0
-    for etiqueta, pulsar in botones:
+    for _vuelta in range(400):          # tope, por si algo repinta sin parar
+        try:
+            if not ventana.winfo_exists():
+                break
+        except Exception:
+            break
+        pendientes = [(e, p, w) for e, p, w in sorted(_clicables(ventana, tk), key=_orden)
+                      if e not in pulsados]
+        if not pendientes:
+            break
+        etiqueta, pulsar, w = pendientes[0]
+        pulsados.add(etiqueta)
+        try:
+            if not w.winfo_exists():
+                continue
+        except Exception:
+            continue
         try:
             pulsar()
             respirar()
@@ -255,13 +325,24 @@ def auditar(nombre_perfil):
                 titulo = sub.title()
             except Exception:
                 pass
-            for et2, pul2 in sorted(_clicables(sub, tk), key=_orden):
+            for et2, pul2, w2 in sorted(_clicables(sub, tk), key=_orden):
+                # SI LA VENTANA YA SE CERRO, NO SE SIGUE PULSANDO.
+                #
+                # El calendario se cierra al elegir un dia, y los otros 29 dias
+                # dejan de existir. Sin esta comprobacion salian 242 "fallos" que
+                # eran del arnes, no del programa — y con ese ruido encima, el
+                # unico aviso de verdad se perdia en la lista.
+                try:
+                    if not sub.winfo_exists() or not w2.winfo_exists():
+                        break
+                except Exception:
+                    break
                 dentro += 1
                 try:
                     pul2()
                     respirar(2)
                 except Exception:
-                    sospechosos.append(("%s > %s" % (titulo or etiqueta, et2),
+                    sospechosos.append(("%s > %s" % (etiqueta, et2),
                                         traceback.format_exc(limit=6)))
             try:
                 sub.destroy()
@@ -291,8 +372,15 @@ def auditar(nombre_perfil):
             print("::FALLA|%s > %s revienta: %s" % (nombre_perfil, etiqueta,
                                                     rastro.strip().splitlines()[-1]))
             continue
+        # SE REHACE EL CAMINO ENTERO, no solo el primer paso.
+        #
+        # Antes se volvia a pulsar unicamente el boton de fuera. Para un fallo de
+        # una ventana de adentro eso solo abria la ventana y nunca llegaba a
+        # pulsar el boton culpable, asi que SIEMPRE salia "no revienta el solo" —
+        # y cualquier fallo de adentro quedaba rebajado a sospecha.
+        dentro_de = etiqueta.split(" > ")[1] if " > " in etiqueta else None
         de_nuevo = None
-        for et, pulsar in _clicables(ventana, tk):
+        for et, pulsar, _w in _clicables(ventana, tk):
             if et != solo:
                 continue
             try:
@@ -300,6 +388,18 @@ def auditar(nombre_perfil):
             except Exception:
                 de_nuevo = traceback.format_exc(limit=6)
             break
+        if dentro_de and not de_nuevo:
+            for sub in ventanas_de(ventana):
+                for et2, pul2, w2 in _clicables(sub, tk):
+                    if et2 != dentro_de:
+                        continue
+                    try:
+                        pul2(); respirar()
+                    except Exception:
+                        de_nuevo = traceback.format_exc(limit=6)
+                    break
+                if de_nuevo:
+                    break
         if de_nuevo:
             print("::FALLA|%s > %s revienta el solo: %s"
                   % (nombre_perfil, etiqueta, de_nuevo.strip().splitlines()[-1]))

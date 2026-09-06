@@ -1249,7 +1249,8 @@ def dueno_suspender_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno
     if not _verificar_clave_dueno(cid, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     carrera = {"db_carrera_id": datos.db_id, "track_codigo": datos.track_codigo, "numero": datos.numero}
-    core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, datos.local_id)
+    core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, datos.local_id,
+                                        motivo=core._MOTIVO_A_MANO)
     donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
     _log_accion_dueno(cid, "SUSPENSION CARRERA (móvil)",
                        {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]", "id": datos.db_id}, 0)
@@ -1335,7 +1336,8 @@ def dueno_suspender_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_d
     for c in abiertas:
         try:
             core._suspender_carrera_manual_local(c, _nom, datos.local_id,
-                                                 datos.track_codigo)
+                                                 datos.track_codigo,
+                                                 motivo=core._MOTIVO_A_MANO)
             n += 1
         except Exception:
             continue
