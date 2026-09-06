@@ -22,10 +22,20 @@ apostador reclama, se comprueba a mano contra los resultados oficiales de
 Albuquerque del 13 de agosto, carreras 6 a 9. Se puede volver a correr la
 auditoria con `revisar_picks.py`.
 
-### 2. El plegado del movil no esta probado a dedo
-La lista de cerrar/suspender plegada en el movil (Dueno y Admin/Superadmin) se
-valido cargando el `app.js` en un navegador —parsea entero— y revisando el
-codigo, pero no se pudo pulsar de verdad como el de escritorio.
+### 2. Las PANTALLAS del telefono no se han probado a dedo
+Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
+`auditoria_seguridad` le pega por HTTP, `auditoria_sincronia` comprueba que lo
+que se cambia en un lado se vea en el otro, y `bloque_solo_mirar` verifica que
+desde el teléfono no se pueda crear ni editar.
+
+Lo que **no** está probado son las pantallas (`mobile/static/app.js`): sólo se
+cargaron en un navegador para ver que el archivo parsea. Nadie ha pulsado un
+botón ahí, ni ha visto si la lista plegada se despliega, ni si un cobro se ve
+bien. Es el agujero más grande que queda.
+
+La caja de escritorio **sí** se probó a mano (Danny, en otra conversación). Que
+eso no estuviera escrito en ninguna parte hizo que se diera por no probada: las
+pruebas manuales conviene anotarlas aquí, o se pierden entre conversaciones.
 
 ### 3. Feed de datos con licencia
 Depender de raspar el sitio de otro es un riesgo estructural para un sistema que
@@ -109,6 +119,58 @@ cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
 ### 5. Faltan chats de Telegram
 Los Admin Luis Vega (`luisvg`) y Valentina Ochoa (`valocho`) no tienen chat de
 Telegram: no les llega **nada**. Lo avisa el verificador.
+
+---
+
+## Cerrado el 6 de septiembre de 2026 (tarde) — la auditoría
+
+- **Se pulsó cada botón de cada perfil.** 1.129 en total entre los cuatro,
+  contando los de las ventanas de dentro. **Ninguno revienta.** El arnés
+  (`auditoria_botones.py`) construye los perfiles sin login, sobre una copia de
+  la base y con los avisos y los archivos de estado desviados a una carpeta
+  temporal.
+
+- **`/api/cartelera`**: el servidor central ya reparte la jornada. 4,6 s la
+  primera vez, 0,23 s despues. Falta encenderlo en Configuración → "Servidor
+  central" = `http://127.0.0.1:8100`.
+
+- **El cartel de carrera suspendida dice POR QUÉ** (mínimo de caballos con los
+  números, a mano por una persona, o la canceló el hipódromo).
+
+- **Un ticket con la fecha ilegible desaparecía del historial y del PDF.** Hoy
+  no pasa —los 313 tickets usan el mismo formato— pero ahora falla al revés:
+  se muestra igual y queda anotado. Y `auditoria_informes.py` comprueba lo que
+  Danny pidió: los dos días del rango van completos, no falta ninguno, y el PDF
+  sale de la misma lista que la pantalla.
+
+- **LAS SIETE AUDITORÍAS VOLVIERON A SERVIR.** Este es el hallazgo de fondo:
+  cinco de siete reventaban a mitad **y terminaban en 0**, así que pasaban
+  mientras fallaban. Por eso el error de las horas vivió semanas con las
+  auditorías en verde apuntándole.
+
+  · `cierre`    — reventaba en la sección de los avisos (un `set` que dejó de
+                  serlo). Y su resultado **cambiaba con la hora del día**:
+                  simulaba "Stake caído" tapando sólo uno de los dos caminos por
+                  los que el programa se entera de que Stake está vivo.
+  · `pick`      — encadenaba cuatro raíces de Tk; la caché de fuentes queda
+                  atada a la primera. No era fallo del programa: la app crea una
+                  sola raíz en toda su vida.
+  · `paridad`   — moría en Admin, comparaba contra un escritorio vacío, y
+                  reportaba cinco huecos que no eran: crear está prohibido en el
+                  teléfono a propósito, "w play norte" es el nombre de un local,
+                  y "alertas" allí se llama "Avisos".
+  · `sincronia` — acusaba al programa de no sincronizar lo que está prohibido
+                  sincronizar, y su informe reventaba en la fila del pago, así
+                  que las dos últimas pruebas no se veían nunca.
+  · y todas     — devuelven 1 cuando fallan.
+
+  Estado final, contra el sistema en marcha: **las siete en verde**.
+
+- **Y dos defectos de los propios verificadores**, uno serio:
+  `verificar_pantalla.py` abría el Cajero contra la base viva y sin amordazar
+  Telegram — el reclamo del 22 ago, arreglado en un sitio y no en el otro. Y al
+  guardar desde un worktree no se verificaba nada: cinco bloques se saltaban y
+  el commit pasaba igual.
 
 ---
 
