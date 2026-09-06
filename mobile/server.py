@@ -3918,6 +3918,73 @@ def _correr_orquestador_una_vez():
         return False, repr(e)[:120]
 
 
+
+_hilo_colectores = None
+
+
+def _iniciar_colectores():
+    """Levanta y mantiene vivos los lectores de fuentes: TwinSpires, Stake y el
+    daemon de resultados.
+
+    POR QUE VIVE ACA. Danny (5 sep 2026): "los scrapers deben ir es dentro del
+    servidor principal, no deben tener nada que ver con los perfiles como tal
+    porque no estan atados a que alguien inicie sesion sino a que el servidor
+    este prendido".
+
+    Tiene razon, y es el mismo argumento por el que el orquestador se bajo del
+    Cajero el 2 de septiembre. Estos tres se quedaron colgando de los perfiles:
+    los arrancaba el Cajero al abrir (a los 25 y 30 segundos) y el vigilante del
+    Dueno los mantenia vivos. O sea que sin nadie con sesion abierta, NADIE cierra
+    una carrera — y con cinco cajas abiertas, cinco procesos haciendo lo mismo.
+
+    Son PROCESOS APARTE que escriben archivos compartidos (twinspires_off.json,
+    stake_cerradas.json), asi que uno solo sirve para todas las cajas. Distinto
+    del sondeo de TVG, que SI es de cada caja: ese vive dentro de su proceso y
+    mantiene su propia pantalla al dia.
+
+    No duplica nada: los tres lanzadores comprueban su archivo de bloqueo y si el
+    proceso sigue vivo antes de relanzar, asi que da igual que el vigilante de la
+    app tambien lo intente mientras se termina de mudar.
+    """
+    global _hilo_colectores
+    # `threading` solo queda definido cuando esto corre como programa; se importa
+    # aca para que tambien valga si alguien llama a esto con el modulo importado
+    # (el verificador importa server.py entero).
+    import threading
+    if _hilo_colectores and _hilo_colectores.is_alive():
+        return
+
+    def _bucle():
+        import time as _t
+        primera = True
+        while True:
+            try:
+                # ANTES QUE NADA, EL ENTORNO. De poco sirve levantar un lector si
+                # la maquina no tiene con que calcular una hora: arrancaria y
+                # volveria a reventar, como estuvo haciendo doce dias por faltar
+                # tzdata. Se avisa solo la primera vez para no repetir el mensaje.
+                try:
+                    core.reparar_entorno(avisar=primera)
+                except Exception:
+                    pass
+                for nombre, arranca in (("TwinSpires", core._iniciar_daemon_twinspires),
+                                        ("Stake", core._iniciar_daemon_stake),
+                                        ("resultados", core._iniciar_daemon_resultados)):
+                    try:
+                        arranca()
+                    except Exception as e:
+                        _log_movil.warning("No se pudo levantar el lector de %s: %r",
+                                           nombre, e)
+                if primera:
+                    _log_movil.info("Colectores al aire: TwinSpires, Stake y resultados.")
+                    primera = False
+            except Exception:
+                pass          # nunca puede tumbar el servidor
+            _t.sleep(60)      # el mismo ritmo que tenia el vigilante de la app
+
+    _hilo_colectores = threading.Thread(target=_bucle, daemon=True)
+    _hilo_colectores.start()
+
 def _iniciar_orquestador():
     global _hilo_orquestador
     if _hilo_orquestador and _hilo_orquestador.is_alive():
@@ -4061,6 +4128,12 @@ if __name__ == "__main__":
             # las cajas. Va antes de ponerse a servir, en su propio hilo.
             try:
                 _iniciar_orquestador()
+            except Exception:
+                pass
+            # Y los lectores de fuentes, por lo mismo: no dependen de que alguien
+            # inicie sesion, sino de que el servidor este prendido.
+            try:
+                _iniciar_colectores()
             except Exception:
                 pass
 
