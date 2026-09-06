@@ -4,7 +4,7 @@ Lo que falta por arreglar, en orden. Se va tachando a medida que se cierra.
 Cada punto dice **qué pasó** (con las palabras de Danny cuando las hay) y **qué
 hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
-Última actualización: 5 de septiembre de 2026.
+Última actualización: 6 de septiembre de 2026, de madrugada.
 
 ---
 
@@ -57,27 +57,57 @@ Danny tambien pidio, y sigue pendiente:
     cerrar las pistas que Stake NO cubre (TwinSpires es la unica hoy, y esa es
     justo la que se bloquea)
 
-### 3c. El scraper no está en git, y ahí vivía el error de las horas
-`orquestador.py`, `scraper_tvg.py`, `config.py` y los demás viven en
-`Desktop/STScrap/stabletrack_scraper`, FUERA del repositorio. Son los que
-escriben la cartelera en la base — o sea que la mitad del sistema que decide a
-qué hora corre cada carrera no tiene historial, no se revisa y no viaja con las
-actualizaciones.
+### 3c. Los colectores dependen de que alguien abra un perfil
+Danny (5 sep 2026): "los scrapers deben ir es dentro del servidor principal, no
+deben tener nada que ver con los perfiles como tal porque no estan atados a que
+alguien inicie sesion sino a que el servidor este prendido".
 
-El fallo de las horas del 5 sep estaba justo ahí y llevaba semanas. Hay que
-decidir si esa carpeta entra al repositorio (lo sensato) o si se documenta por
-qué no. Mientras tanto, los arreglos de ese día quedaron guardados a mano en
-`orquestador.py.antes_hora_utc` y `scraper_tvg.py.antes_hora_utc`.
+Tiene razón, y el propio código ya se lo dio una vez: el 2 de septiembre se sacó
+el orquestador del arranque del Cajero por ese mismo motivo
+(`StableTrackPro.py`, junto a `_iniciar_daemon_stake`). Pero quedó a medias. Hoy
+siguen colgando de los perfiles:
+
+| Qué                  | Lo arranca                        |
+|----------------------|-----------------------------------|
+| `tvg_poll`           | Cajero, Dueño y un tercer perfil  |
+| `daemon_resultados`  | Cajero y Dueño                    |
+| `daemon_twinspires`  | Cajero, a los 25 s                |
+| `daemon_stake`       | Cajero, a los 30 s                |
+| **el servidor móvil**| Cajero y Dueño                    |
+
+Lo último es lo más gordo: `_iniciar_servidor_movil()` se llama desde los
+perfiles, así que **el servidor central es hijo de la app**. Se vio en el árbol
+de procesos — el servidor y los tres daemons colgaban todos de una ventana de
+StableTrackPro ya cerrada.
+
+Falta darle la vuelta:
+  1. que el servidor arranque solo al encender Windows (ya existe el vigilante
+     `servidor_movil.pyw`; sólo no lo lanza nadie). Es el equivalente local del
+     `stabletrack-movil.service` del VPS, y se traduce 1 a 1 cuando se monte.
+  2. que sea `mobile/server.py` quien levante twinspires/stake/resultados —ya
+     levanta el orquestador— y quitar esas llamadas de Cajero y Dueño.
+  3. escribir `/api/cartelera`, que NO EXISTE. El lado del cliente ya está hecho
+     (`_cargar_cartelera()` lo llama) y `servidor_central` ni siquiera aparece en
+     `config.json`, así que hoy cada caja sale a TVG por su cuenta. Ese es el
+     punto donde el servidor central deja de ser una idea.
 
 ### 3d. Las carreras huérfanas se quedan con la hora vieja
 Cuando TVG saca una pista de la cartelera del día (o le quita una carrera), esa
 fila ya no la vuelve a tocar nadie: se queda con la `hora_utc` que tuviera. El 5
-sep eran 155 carreras de 22 pistas. Se enderezan con:
-
-    python reparar_hora_utc.py            (simulación)
-    python reparar_hora_utc.py --aplicar
+sep eran 147 carreras de 22 pistas; se corrigieron con `reparar_hora_utc.py`.
 
 Falta decidir si eso debe correr solo una vez al día en vez de a mano.
+
+### 3e. Ninguna copia del historial sale de este disco
+El repositorio no tiene remoto. Todo el historial —el de la app y ahora también
+el del scraper— vive únicamente en `C:\Users\valen05\Desktop\stabletrack`. Un
+disco muerto se lleva las dos cosas.
+
+### 3f. El hook de pre-commit no está versionado
+Vive en `.git/hooks/pre-commit`, que git no guarda. Es el que corre las dos
+verificaciones antes de cada guardado, o sea la red de seguridad entera, y no
+viaja con el repositorio: en un clon nuevo no existe. Habría que moverlo a una
+carpeta versionada y apuntarle con `core.hooksPath`.
 
 ### 4. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
 Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
@@ -89,7 +119,7 @@ Telegram: no les llega **nada**. Lo avisa el verificador.
 
 ---
 
-## Cerrado hoy (5 sep 2026)
+## Cerrado el 5 de septiembre de 2026
 
 - **Las horas de casi toda la base estaban corridas.** Danny: "a veces algunos
   hipodromos se ponen con horas que no son, se cierran carreras que no han
@@ -136,7 +166,49 @@ Telegram: no les llega **nada**. Lo avisa el verificador.
   `hora_utc` dejan de decir lo mismo.
 
 - `reparar_hora_utc.py`: endereza las filas viejas que ya nadie va a reescribir
-  (ver pendiente 3d).
+  (ver pendiente 3d). Corrido: 147 carreras de 22 pistas.
+
+- **El scraper entra al repositorio.** Vivía en `Desktop/STScrap`, carpeta
+  hermana **con su propio repositorio git** — no estaba sin historial, como se
+  dijo primero, sino en un historial aparte. Eso explicaba una rareza: los
+  hashes que cita este documento (`f311771`, `c1c2ad3`, `d48ee16`) no existían
+  en el repositorio de la app y quien los buscara no los encontraba.
+
+  Se injertó entero con `git subtree`, así que su historial completo ya resuelve
+  desde aquí. STScrap pasa de hermana a hija de `stabletrack/`, y con eso se
+  ajustaron quince rutas relativas que además dejaron de depender de que la
+  carpeta se llame "stabletrack" — suben niveles, no nombres. Eso es lo que hace
+  falta para el VPS, donde será `/opt/stabletrack`.
+
+  De paso, de 1141 archivos rastreados a 142: 993 JSON de carteleras y varios
+  logs de decenas de MB salieron de seguimiento. Ese ruido era la razón de fondo
+  de que un arreglo de verdad pasara desapercibido — `git status` mostraba 708
+  archivos sin rastrear y 42 modificados, de los cuales sólo DOS eran código.
+
+- **Los verificadores mentían de tres formas distintas**, y las tres salieron a
+  la luz al intentar guardar lo anterior:
+
+  · El hook buscaba el `.venv` relativo al directorio actual. Al guardar desde un
+    worktree no lo encuentra y caía a `python` a secas —el del sistema, sin
+    librerías— y entonces reportaba zonas horarias faltantes y una base que no
+    abre. Dos fallos inventados, que bloquearon un guardado bueno.
+  · `bloque_avisos()` y `bloque_solo_mirar()` copiaban la base sin comprobar que
+    existiera y reventaban con `FileNotFoundError`, que salía como "las pantallas
+    reventaron". Los demás bloques ya se saltaban solos cuando no hay base.
+  · `verificar_pantalla.py` abría el Cajero, el Dueño, el Superadmin y el Admin
+    **contra la base viva y sin amordazar los avisos** — exactamente el reclamo
+    del 22 ago ("ha llegado TRES VECES el mensaje de Abrió su turno"), que se
+    arregló en `verificar_dinero` y nunca aquí. Y como la base estaba ocupada,
+    las cuatro pantallas reventaban con "database is locked" y esos reventones se
+    contaban **como defectos de dimensiones**: bloqueó el guardado diciendo "son
+    12 más de los 0 que había".
+
+- **Y el hueco de fondo: al guardar desde un worktree no se verificaba nada.**
+  Cinco bloques decían "no hay base de datos; se salta" y el commit pasaba igual.
+  Un verificador que se salta lo importante y aun así deja pasar es peor que uno
+  que grita en falso, porque el falso al menos se nota. Ahora los dos
+  verificadores buscan la base en la copia principal del repositorio y dicen en
+  voz alta con cuál están trabajando.
 
 ---
 

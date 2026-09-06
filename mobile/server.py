@@ -3896,7 +3896,7 @@ def _correr_orquestador_una_vez():
     global _orq_avisado
     import subprocess
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _dir = os.path.normpath(os.path.join(_base, "..", "STScrap", "stabletrack_scraper"))
+    _dir = os.path.normpath(os.path.join(_base, "STScrap", "stabletrack_scraper"))
     _arch = os.path.join(_dir, "orquestador.py")
     if not os.path.isfile(_arch):
         if not _orq_avisado:

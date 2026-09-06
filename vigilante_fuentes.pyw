@@ -30,7 +30,7 @@ if _DIR not in sys.path:
 
 # Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): stabletrack\ y STScrap\
 # son hermanas, así que esto vale en cualquier computador.
-SCRAP = os.path.normpath(os.path.join(_DIR, "..", "STScrap"))
+SCRAP = os.path.normpath(os.path.join(_DIR, "STScrap"))
 PY = os.path.join(_DIR, ".venv", "Scripts", "pythonw.exe")
 LOG = os.path.join(_DIR, "vigilante_fuentes.log")
 

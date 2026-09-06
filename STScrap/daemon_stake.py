@@ -20,10 +20,12 @@ guardan y en los siguientes arranques ya entra directo (oculto).
 import os, sys, time, json, re, subprocess, tempfile, traceback
 
 # La app (StableTrackPro) vive aquí y lee los archivos desde su propia carpeta.
-# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y stabletrack\
-# son hermanas, así que esto vale en cualquier computador.
+# La carpeta del programa es la de ARRIBA: desde el 5 sep 2026 STScrap/ vive
+# DENTRO de stabletrack/, no al lado. Ya no depende de como se llame esa
+# carpeta -- subir un nivel da siempre con el programa, se llame como se llame
+# en el VPS.
 APP_DIR    = os.path.normpath(os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "stabletrack"))
+    os.path.dirname(os.path.abspath(__file__)), ".."))
 OFF_PATH   = os.path.join(APP_DIR, "stake_cerradas.json")        # Closed  → cerrar
 SUSP_PATH  = os.path.join(APP_DIR, "carreras_suspendidas.json")  # Abandoned → reembolsar
 LOCK_PATH  = os.path.join(APP_DIR, "stake_daemon.lock")          # PID para el watchdog

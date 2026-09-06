@@ -48,10 +48,12 @@ def _setup_log() -> logging.Logger:
 log = _setup_log()
 
 # La app (StableTrackPro) vive aquí y lee el archivo desde su propia carpeta.
-# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y stabletrack\
-# son hermanas, así que esto vale en cualquier computador.
+# La carpeta del programa es la de ARRIBA: desde el 5 sep 2026 STScrap/ vive
+# DENTRO de stabletrack/, no al lado. Ya no depende de como se llame esa
+# carpeta -- subir un nivel da siempre con el programa, se llame como se llame
+# en el VPS.
 APP_DIR   = os.path.normpath(os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "stabletrack"))
+    os.path.dirname(os.path.abspath(__file__)), ".."))
 OUT_PATH  = os.path.join(APP_DIR, "twinspires_off.json")
 LOCK_PATH = os.path.join(APP_DIR, "twinspires_daemon.lock")  # PID para guard sin wmic
 URL       = "https://www.twinspires.com/bet/todays-races"

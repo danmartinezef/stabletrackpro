@@ -74,7 +74,7 @@ def probar_hrn():
         # stabletrack\ y STScrap\ son hermanas.
         sys.path.insert(0, os.path.normpath(os.path.join(
             os.path.dirname(os.path.abspath(__file__)),
-            "..", "STScrap", "stabletrack_scraper")))
+            "STScrap", "stabletrack_scraper")))
         import scraper_hrn as hrn
         tracks = hrn.get_tracks()
     except Exception as e:

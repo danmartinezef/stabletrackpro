@@ -14,9 +14,14 @@ Dos carpetas y nada más:
 `APP_DIR` se deduce sola: es la carpeta de este archivo. `SCRAP_DIR` se busca en
 este orden, y el primero que exista gana:
 
-    1. la variable de entorno STABLETRACK_SCRAP   (lo que se usará en el VPS)
-    2. una carpeta "STScrap" al lado de esta       (como está hoy)
-    3. una carpeta "STScrap" dentro de esta        (si algún día se juntan)
+    1. la variable de entorno STABLETRACK_SCRAP   (por si hace falta moverla)
+    2. una carpeta "STScrap" DENTRO de esta        (como está desde el 5 sep 2026)
+    3. una carpeta "STScrap" al lado de esta       (como estaba antes)
+
+El 3 se deja solo para no romper una instalación vieja que todavía la tenga
+afuera. Iba primero, y eso era un peligro: si quedaba la carpeta antigua sin
+borrar, ganaba ella y los daemons seguían leyendo el código viejo sin que nadie
+lo notara.
 
 Para el VPS basta con definir la variable antes de arrancar los procesos:
 
@@ -33,8 +38,8 @@ def _buscar_scrap() -> str:
     if env and os.path.isdir(env):
         return env
     candidatos = (
-        os.path.join(os.path.dirname(APP_DIR), "STScrap"),   # al lado
-        os.path.join(APP_DIR, "STScrap"),                    # dentro
+        os.path.join(APP_DIR, "STScrap"),                    # dentro (lo de hoy)
+        os.path.join(os.path.dirname(APP_DIR), "STScrap"),   # al lado (lo de antes)
     )
     for c in candidatos:
         if os.path.isdir(c):

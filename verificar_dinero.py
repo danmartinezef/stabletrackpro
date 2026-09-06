@@ -71,6 +71,54 @@ if os.name == "nt" and not os.environ.get("WT_SESSION"):
 fallos = []
 
 
+def _raiz_principal(desde):
+    """La copia de trabajo PRINCIPAL del repositorio, vista desde `desde`.
+
+    Al guardar desde un WORKTREE —una copia de trabajo aparte— la base de datos
+    no esta ahi: vive en la carpeta principal. Sin esto, el verificador decia "no
+    hay base de datos; se salta" en CINCO bloques seguidos y el commit pasaba sin
+    haber comprobado ni el dinero ni las pantallas.
+
+    Y eso es lo peor que puede hacer un verificador: saltarse lo importante y aun
+    asi dejar pasar. Peor que gritar en falso, porque al menos el falso se nota.
+    """
+    import subprocess
+    try:
+        r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=desde,
+                           capture_output=True, text=True, timeout=10)
+        comun = (r.stdout or "").strip()
+        if not comun:
+            return desde
+        if not os.path.isabs(comun):
+            comun = os.path.join(desde, comun)
+        return os.path.dirname(os.path.abspath(comun))
+    except Exception:
+        return desde
+
+
+def _base_de_pruebas(*candidatas):
+    """La primera de esas bases que tenga datos DE VERDAD, o "" si ninguna.
+
+    NO BASTA CON QUE EL ARCHIVO EXISTA. Importar el programa CREA una base vacia
+    cuando no la encuentra, asi que preguntar por el archivo siempre contesta que
+    si — y despues las pantallas revientan con "no such table" y eso se cuenta
+    como un defecto que no existe.
+    """
+    for ruta in candidatas:
+        if not ruta or not os.path.exists(ruta):
+            continue
+        try:
+            cn = sqlite3.connect(ruta, timeout=5)
+            n = cn.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+            cn.close()
+        except Exception:
+            continue
+        if n:
+            return ruta
+    return ""
+
+
+
 def _funcion_de(lineas, i):
     """De qué función es la línea i (mirando hacia arriba por el `def`)."""
     for j in range(i, -1, -1):
@@ -602,6 +650,13 @@ def bloque_avisos():
     print()
     print("4c) AVISOS - los interruptores apagan de verdad?")
     fallos = []
+    # SIN BASE NO SE PUEDE, Y NO PASA NADA. Los demas bloques ya se saltan solos
+    # cuando no la hay; este no, y reventaba con un FileNotFoundError que salia
+    # como "las pantallas reventaron". Pasa al commitear desde un worktree, donde
+    # la base no esta — y ahi bloqueaba el guardado por algo que no es un error.
+    if not os.path.exists(core.DB_PATH):
+        print("   aviso  no hay base de datos; se salta esta parte.")
+        return fallos
     tmp = os.path.join(tempfile.mkdtemp(), "av.db")
     shutil.copy(core.DB_PATH, tmp)
     _db_real, _av_real = core.DB_PATH, core._AVISO_COBRO_PATH
@@ -933,6 +988,11 @@ def bloque_solo_mirar():
     print()
     print("5b) EL TELEFONO NO CREA NADA")
     fallos = []
+    # Sin base no se puede, y no pasa nada: igual que los demas bloques. Sin esto
+    # reventaba con FileNotFoundError al commitear desde un worktree.
+    if not os.path.exists(core.DB_PATH):
+        print("   aviso  no hay base de datos; se salta esta parte.")
+        return fallos
     tmp = os.path.join(tempfile.mkdtemp(), "sm.db")
     shutil.copy(core.DB_PATH, tmp)
     _db_real = core.DB_PATH
@@ -1096,6 +1156,9 @@ def bloque_entorno():
         import StableTrackPro as core
         from datetime import datetime as _dt, timezone as _tz
         _COL = core.ZONA_COLOMBIA
+        if not os.path.exists(core.DB_PATH):
+            print("   aviso  no hay base de datos; se salta esta parte.")
+            return fallos
         _cn = sqlite3.connect("file:%s?mode=ro" % core.DB_PATH.replace("\\", "/"),
                               uri=True)
         _hoy = core.ahora_colombia().strftime("%Y-%m-%d")
@@ -1225,6 +1288,11 @@ import StableTrackPro as core
 core._tg_enviar = lambda *a, **k: None
 core.notificar_evento = lambda *a, **k: None
 core.notificar_evento_async = lambda *a, **k: None
+# La base la elige quien lanza esto (ver _base_de_pruebas en el padre). Corriendo
+# desde un worktree, la de aca esta vacia y la buena es la de la copia principal.
+_elegida = os.environ.get("STABLETRACK_DB_PRUEBA") or ""
+if _elegida and os.path.exists(_elegida):
+    core.DB_PATH = _elegida
 if not os.path.exists(core.DB_PATH):
     print("::SALTO|no hay base de datos; se salta."); sys.exit(0)
 tmp = os.path.join(tempfile.gettempdir(), "stabletrack_pantallas.db")
@@ -1552,6 +1620,25 @@ def main():
     print("=" * 66)
     print("  VERIFICACIÓN DEL DINERO — StableTrack Pro")
     print("=" * 66)
+    # CON QUE BASE SE VERIFICA, y se dice en voz alta. Si esto se salta, cinco
+    # bloques se saltan con el, y el commit pasa sin haber comprobado nada.
+    try:
+        import StableTrackPro as _core
+        _aqui = _core.DB_PATH
+        _alla = os.path.join(_raiz_principal(RAIZ), "stabletrack.db")
+        _db = _base_de_pruebas(_aqui, _alla)
+        if _db and os.path.abspath(_db) != os.path.abspath(_aqui):
+            _core.DB_PATH = _db
+            # El bloque de pantallas corre en OTRO proceso y vuelve a importar el
+            # programa, asi que no hereda esto por memoria: se le pasa por el
+            # entorno.
+            os.environ["STABLETRACK_DB_PRUEBA"] = _db
+            print("  base de pruebas: %s" % _db)
+        elif not _db:
+            print("  %saviso%s  no se hallo ninguna base con datos: varios bloques"
+                  " se van a saltar." % (AMAR, FIN))
+    except Exception as _e:
+        print("  (no se pudo elegir la base de pruebas: %r)" % (_e,))
     banderas()
     centinela()
     nombres()

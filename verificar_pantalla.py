@@ -88,6 +88,56 @@ APROVECHAMIENTO_MINIMO = 0.72
 # dinero.
 PROBLEMAS_ACEPTADOS = 0
 
+import sqlite3
+
+
+def _raiz_principal(desde):
+    """La copia de trabajo PRINCIPAL del repositorio, vista desde `desde`.
+
+    Al guardar desde un WORKTREE —una copia de trabajo aparte— la base de datos
+    no esta ahi: vive en la carpeta principal. Sin esto, el verificador decia "no
+    hay base de datos; se salta" en CINCO bloques seguidos y el commit pasaba sin
+    haber comprobado ni el dinero ni las pantallas.
+
+    Y eso es lo peor que puede hacer un verificador: saltarse lo importante y aun
+    asi dejar pasar. Peor que gritar en falso, porque al menos el falso se nota.
+    """
+    import subprocess
+    try:
+        r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=desde,
+                           capture_output=True, text=True, timeout=10)
+        comun = (r.stdout or "").strip()
+        if not comun:
+            return desde
+        if not os.path.isabs(comun):
+            comun = os.path.join(desde, comun)
+        return os.path.dirname(os.path.abspath(comun))
+    except Exception:
+        return desde
+
+
+def _base_de_pruebas(*candidatas):
+    """La primera de esas bases que tenga datos DE VERDAD, o "" si ninguna.
+
+    NO BASTA CON QUE EL ARCHIVO EXISTA. Importar el programa CREA una base vacia
+    cuando no la encuentra, asi que preguntar por el archivo siempre contesta que
+    si — y despues las pantallas revientan con "no such table" y eso se cuenta
+    como un defecto que no existe.
+    """
+    for ruta in candidatas:
+        if not ruta or not os.path.exists(ruta):
+            continue
+        try:
+            cn = sqlite3.connect(ruta, timeout=5)
+            n = cn.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+            cn.close()
+        except Exception:
+            continue
+        if n:
+            return ruta
+    return ""
+
+
 fallos = []
 
 GUION = r'''
@@ -99,6 +149,7 @@ RAIZ = sys.argv[1]
 ANCHO, ALTO = int(sys.argv[2]), int(sys.argv[3])
 os.chdir(RAIZ); sys.path.insert(0, RAIZ)
 
+import sqlite3
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -106,6 +157,47 @@ try:
     import StableTrackPro as core
 except Exception as e:
     print("::SALTO|no se pudo cargar el programa (%r)" % (e,)); sys.exit(0)
+
+# NI LA BASE VIVA NI UN SOLO MENSAJE. Esto abre el Cajero, el Dueno, el
+# Superadmin y el Admin DE VERDAD, cuatro veces por resolucion.
+#
+# Iba directo contra la base de produccion y sin tapar la boca de los avisos.
+# Es exactamente lo que Danny reclamo el 22 ago 2026 —"ha llegado TRES VECES el
+# mensaje de Abrio su turno... Valentina no ha abierto su perfil"— y que se
+# arreglo en verificar_dinero.pantallas(). Aca nunca se hizo: este guion es de
+# una semana despues y nacio sin la mordaza.
+#
+# Y ademas no funcionaba: con el programa abierto, la base esta ocupada y las
+# cuatro pantallas reventaban con "database is locked". Esos reventones se
+# contaban como DEFECTOS DE DIMENSIONES, que es lo que bloqueo un guardado bueno
+# el 5 sep 2026 diciendo "son 12 mas de los 0 que habia".
+import shutil, tempfile
+core._tg_enviar = lambda *a, **k: None
+core.notificar_evento = lambda *a, **k: None
+core.notificar_evento_async = lambda *a, **k: None
+# NO BASTA CON QUE EL ARCHIVO EXISTA. Importar el programa CREA una base vacia
+# si no la encuentra, asi que preguntar por el archivo siempre dice que si. Se
+# comprueba que tenga datos de verdad: sin clientes no hay nada que dibujar y las
+# cuatro pantallas revientan por eso, no por como miden.
+# La base la elige quien lanza esto. Desde un worktree la de aca esta vacia
+# —importar el programa crea una— y la buena es la de la copia principal.
+_elegida = os.environ.get("STABLETRACK_DB_PRUEBA") or ""
+if _elegida and os.path.exists(_elegida):
+    core.DB_PATH = _elegida
+try:
+    _cn = sqlite3.connect(core.DB_PATH, timeout=5)
+    _hay = _cn.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+    _cn.close()
+except Exception:
+    _hay = 0
+if not _hay:
+    print("::SALTO|la base no tiene datos (o no esta); se salta."); sys.exit(0)
+try:
+    _tmp = os.path.join(tempfile.gettempdir(), "stabletrack_dimensiones_%d.db" % ALTO)
+    shutil.copy(core.DB_PATH, _tmp)
+    core.DB_PATH = _tmp
+except Exception as e:
+    print("::SALTO|no se pudo copiar la base (%r)" % (e,)); sys.exit(0)
 
 ALTO_MINIMO_TEXTO = int(sys.argv[4])
 APROV_MIN = float(sys.argv[5])
@@ -196,7 +288,12 @@ for etiqueta, clase, usuario in PERFILES:
             raiz.update(); raiz.update_idletasks()
             v.geometry("%dx%d+0+0" % (ANCHO, ALTO))
     except Exception as e:
-        salida.append("::FALLA|%s revienta al construirse: %r" % (etiqueta, e))
+        # Un problema de BASE no es un defecto de dimensiones. Se avisa, pero no
+        # cuenta: si contara, cualquier tropiezo del entorno bloquearia el
+        # guardado diciendo que se empeoraron las pantallas, que es mentira.
+        # Un reventon de VERDAD —un fallo en el codigo de la ventana— si cuenta.
+        _clase = "SALTO" if isinstance(e, sqlite3.Error) else "FALLA"
+        salida.append("::%s|%s revienta al construirse: %r" % (_clase, etiqueta, e))
         continue
 
     # ¿Se pudo simular de verdad esta resolucion?
@@ -377,6 +474,16 @@ def main():
     _lista = RESOLUCIONES_RAPIDO if rapido else RESOLUCIONES
     if rapido:
         print("  MODO RAPIDO: solo los dos extremos. Antes de guardar, correlo entero.")
+
+    # CON QUE BASE. Igual que en verificar_dinero: desde un worktree la de aca
+    # esta vacia, y sin esto las cuatro pantallas reventaban por falta de datos y
+    # esos reventones se contaban como defectos de dimensiones. El 5 sep 2026 eso
+    # bloqueo un guardado bueno diciendo "son 12 mas de los 0 que habia".
+    _db = _base_de_pruebas(os.path.join(RAIZ, "stabletrack.db"),
+                           os.path.join(_raiz_principal(RAIZ), "stabletrack.db"))
+    if _db:
+        os.environ["STABLETRACK_DB_PRUEBA"] = _db
+        print("  base de pruebas: %s" % _db)
 
     guion = os.path.join(tempfile.gettempdir(), "stabletrack_verificar_pantalla.py")
     io.open(guion, "w", encoding="utf-8").write(GUION)

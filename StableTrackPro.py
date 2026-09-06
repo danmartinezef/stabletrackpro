@@ -10664,7 +10664,7 @@ def _iniciar_daemon_resultados(forzar_reinicio: bool = False):
 
     bat = os.path.normpath(os.path.join(
         os.path.dirname(__file__),
-        "..", "STScrap", "stabletrack_scraper", "run_daemon.bat"
+        "STScrap", "stabletrack_scraper", "run_daemon.bat"
     ))
 
     if not os.path.exists(bat):
@@ -10744,7 +10744,7 @@ def _iniciar_daemon_twinspires():
     import subprocess
 
     script = os.path.normpath(os.path.join(
-        os.path.dirname(__file__), "..", "STScrap", "daemon_twinspires.py"))
+        os.path.dirname(__file__), "STScrap", "daemon_twinspires.py"))
     py = os.path.normpath(os.path.join(
         os.path.dirname(__file__), ".venv", "Scripts", "pythonw.exe"))
     if not os.path.exists(script):
@@ -10802,7 +10802,7 @@ def _iniciar_daemon_stake():
     if not os.path.exists(STAKE_URL_FILE):
         return
     script = os.path.normpath(os.path.join(
-        os.path.dirname(__file__), "..", "STScrap", "daemon_stake.py"))
+        os.path.dirname(__file__), "STScrap", "daemon_stake.py"))
     py = os.path.normpath(os.path.join(
         os.path.dirname(__file__), ".venv", "Scripts", "pythonw.exe"))
     if not os.path.exists(script):
@@ -20601,7 +20601,7 @@ class DataManagerMixin:
         # carpetas (StableTrackPro/ y STScrap/ como hermanas), no resuelve
         # todavía dónde vive python.exe una vez empaquetado con PyInstaller.
         orq_dir  = os.path.normpath(os.path.join(
-            os.path.dirname(__file__), "..", "STScrap", "stabletrack_scraper"))
+            os.path.dirname(__file__), "STScrap", "stabletrack_scraper"))
         orq_file = os.path.join(orq_dir, "orquestador.py")
 
         _candidatos = [
@@ -21854,7 +21854,7 @@ class NetworkManagerMixin:
         # Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...), igual que en
         # _correr_orquestador_bg: StableTrackPro/ y STScrap/ son hermanas.
         orq_dir  = os.path.normpath(os.path.join(
-            os.path.dirname(__file__), "..", "STScrap", "stabletrack_scraper"))
+            os.path.dirname(__file__), "STScrap", "stabletrack_scraper"))
         mp_file  = os.path.join(orq_dir, "micro_pulso.py")
         _candidatos = [
             sys.executable,

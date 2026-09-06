@@ -31,10 +31,11 @@ import sys
 
 log = logging.getLogger(__name__)
 
-# Ruta RELATIVA (antes hardcodeada a C:\Users\ASUS\...): STScrap\ y stabletrack\
-# son hermanas, así que esto vale en cualquier computador.
+# La carpeta del programa son DOS niveles arriba: desde el 5 sep 2026 STScrap/
+# vive DENTRO de stabletrack/, no al lado. Ya no depende de como se llame esa
+# carpeta -- subir dos niveles da siempre con el programa.
 APP_DIR = os.path.normpath(os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "..", "stabletrack"))
+    os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 _core = None
 _cache: dict = {"fecha": None, "hips": None}
 
