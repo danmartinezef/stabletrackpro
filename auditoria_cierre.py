@@ -56,6 +56,23 @@ core.HIPODROMOS = [
 ]
 core.STAKE_PISTAS_PATH = os.path.join(tempfile.gettempdir(), "stake_pistas_audit.json")
 
+# STAKE LLEGA POR DOS CAMINOS Y HAY QUE TAPAR LOS DOS.
+#
+# `_pistas_que_ve_stake()` suma dos fuentes: el inventario de pistas
+# (STAKE_PISTAS_PATH, que ya se desvia arriba) y LAS PISTAS DE LAS QUE LLEGO UN
+# CIERRE HACE POCO, que salen de stake_cerradas.json — el archivo VIVO.
+#
+# Al desviar solo el primero, "Stake caido" no era Stake caido: el segundo
+# camino seguia devolviendo las pistas reales del daemon, asi que la premisa de
+# tres pruebas era falsa y el resultado dependia de la hora del dia y de si el
+# daemon habia registrado cierres. Contra el sistema vivo daban 3 mal; en una
+# copia sin ese archivo, 0. Una auditoria cuyo resultado cambia con la hora no
+# sirve para decidir nada.
+core._STAKE_ARCHIVO = os.path.join(tempfile.gettempdir(), "stake_cerradas_audit.json")
+if os.path.exists(core._STAKE_ARCHIVO):
+    os.remove(core._STAKE_ARCHIVO)
+core._stake_cache, core._stake_cache_ts = {}, 0.0
+
 core._stake_esta_cerrada = lambda c, n: (c, n) in _STAKE_CERRADAS
 core._ts_esta_off = lambda c, n: (c, n) in _TS_OFF
 core._ts_estado = lambda c, n: _TS_ESTADO.get((c, n))
@@ -68,14 +85,22 @@ core._cargar_cierres_manuales = lambda: set()
 
 
 def stake_reporta(pistas):
-    """Simula lo que Stake está mostrando. `None` = Stake caído."""
+    """Simula lo que Stake está mostrando. `None` = Stake caído.
+
+    Se tocan LOS DOS caminos por los que el programa se entera de que Stake
+    esta vivo (ver la nota de arriba): el inventario de pistas y los cierres
+    recientes. Tapar uno solo dejaba a Stake medio vivo.
+    """
     if pistas is None:
         if os.path.exists(core.STAKE_PISTAS_PATH):
             os.remove(core.STAKE_PISTAS_PATH)
+        if os.path.exists(core._STAKE_ARCHIVO):
+            os.remove(core._STAKE_ARCHIVO)
     else:
         with open(core.STAKE_PISTAS_PATH, "w", encoding="utf-8") as f:
             json.dump({"ts": time.time(), "pistas": pistas}, f)
     core._sin_stake_cache["ts"] = 0.0
+    core._stake_cache, core._stake_cache_ts = {}, 0.0
 
 
 def carrera(codigo, numero, hace_minutos=0, con_hora_tvg=True):
