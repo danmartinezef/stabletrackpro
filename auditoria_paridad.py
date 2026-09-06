@@ -45,6 +45,14 @@ FUERA_DE_ALCANCE = {
     "copiar": "utilidad de escritorio",
     "actualizar": "el teléfono recarga solo",
     "refrescar": "el teléfono recarga solo",
+    # CREAR NO SE HACE DESDE EL TELEFONO, Y ESO ES LA REGLA, NO UN HUECO.
+    #
+    # Danny (16 ago 2026): "para crear un nuevo cliente u otra cosa todo tiene
+    # que ser por la version de escritorio". Esas rutas estan cerradas a proposito
+    # en el servidor (SOLO_DESDE_LA_COMPUTADORA en mobile/server.py) y responden
+    # 403. Reportarlas como "falta en el telefono" era acusar al programa de
+    # cumplir su propia regla.
+    "agregar": "crear se hace solo desde la computadora (regla del 16 ago 2026)",
 }
 
 
@@ -57,6 +65,9 @@ EQUIVALENCIAS = {
     "rango": "Historial → los dos campos de fecha (Desde / Hasta)",
     "w play": "no es un botón: es el nombre de un local del cliente",
     "eliminacion pedida": "Avisos → la solicitud aparece ahí para aprobar o rechazar",
+    # Comprobado en app.js: la seccion se llama "Avisos", el boton "Guardar
+    # avisos" y la ruta /api/dueno/avisos. Es la misma funcion con otra palabra.
+    "alertas": "en el móvil se llama «Avisos» (Mi cuenta → Avisos)",
 }
 
 
@@ -187,8 +198,35 @@ def main():
             print(f"### {nombre}: no se pudo construir ({type(e).__name__}: {e})\n")
             continue
 
+        # LOS NOMBRES DE LOS DATOS NO SON FUNCIONES.
+        #
+        # Al recoger el texto de los botones entran tambien los que llevan el
+        # nombre de un local o de un cliente — "w play norte", por ejemplo. Eso no
+        # es una funcion que le falte al telefono: es un dato. Habia una linea
+        # suelta en EQUIVALENCIAS para "w play", pero se comparaba EXACTO y el
+        # boton se llama "w play norte", asi que se escapaba. Y los locales
+        # cambian de nombre, o sea que listarlos a mano no aguanta.
+        #
+        # Se leen de la base y se descartan solos.
+        nombres_datos = set()
+        try:
+            for _c in (core.listar_clientes() or []):
+                for _k in ("nombre_negocio", "usuario", "nombre"):
+                    _v = _limpiar(str(_c.get(_k) or ""))
+                    if len(_v) >= 4:
+                        nombres_datos.add(_v)
+                for _l in (core.listar_locales(_c.get("id")) or []):
+                    _v = _limpiar(str(_l.get("nombre") or ""))
+                    if len(_v) >= 4:
+                        nombres_datos.add(_v)
+        except Exception:
+            pass
+
         faltan, fuera = [], []
         for b in sorted(btns):
+            if b in nombres_datos:
+                fuera.append((b, "no es un botón: es el nombre de un local o cliente"))
+                continue
             motivo = next((m for clave, m in FUERA_DE_ALCANCE.items() if clave in b), None)
             if motivo:
                 fuera.append((b, motivo))
