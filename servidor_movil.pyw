@@ -34,6 +34,20 @@ ESPERA_MIN = 2         # cuánto se espera antes de volver a levantarlo
 ESPERA_MAX = 60        # tope, para no machacar si algo está roto de verdad
 FALLOS_PARA_FRENAR = 3 # a partir de acá, la espera crece
 
+# ARRANCAR TARDA, Y ESO NO ES ESTAR COLGADO.
+#
+# El servidor importa StableTrackPro entero antes de abrir el puerto, y eso lleva
+# entre quince y treinta segundos. El vigilante esperaba DOS y, si no contestaba,
+# en la vuelta siguiente lo daba por colgado y lo mataba. O sea que mataba
+# sistemáticamente un servidor sano que solo estaba arrancando, y volvía a
+# lanzarlo para matarlo otra vez.
+#
+# Se vio el 6 sep 2026 al ponerlo en marcha: dos muertes seguidas —"el proceso
+# murió" y "vivo pero no contesta"— antes de quedarse quieto. Y cada muerte
+# dejaba un orquestador huérfano corriendo, porque el servidor ya levanta a los
+# colectores y a nadie se le mataba con él.
+GRACIA_ARRANQUE = 90   # s de margen tras lanzarlo, antes de juzgarlo
+
 
 def apuntar(texto):
     try:
@@ -72,25 +86,52 @@ def levantar():
         stderr=open(os.path.join(DIR, "_srv_err.txt"), "a", encoding="utf-8", errors="replace"))
 
 
+def matar(proc):
+    """Mata el servidor Y TODO LO QUE COLGABA DE ÉL.
+
+    `proc.kill()` a secas se lleva solo al padre. Desde que el servidor levanta a
+    los colectores y al orquestador, eso dejaba hijos sueltos corriendo sin nadie
+    que los vigilara — y al arrancar el servidor nuevo se sumaban a los viejos.
+    Con /T se va el árbol entero.
+    """
+    if not proc:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.call(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=15,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            proc.kill()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 def main():
     apuntar("vigilante arrancado")
     proc = None
     fallos = 0
+    lanzado = 0.0          # cuándo se lanzó el que está corriendo
     while True:
         try:
             murio = proc is None or proc.poll() is not None
             # Colgado cuenta como caído: un proceso vivo que no contesta es peor
             # que uno muerto, porque nadie se entera hasta que alguien lo usa.
-            colgado = (not murio) and (not contesta())
+            #
+            # PERO SOLO PASADA LA GRACIA. Un servidor recién lanzado que todavía
+            # no contesta no está colgado: está arrancando. Ver GRACIA_ARRANQUE.
+            arrancando = (time.time() - lanzado) < GRACIA_ARRANQUE
+            colgado = (not murio) and (not arrancando) and (not contesta())
             if murio or colgado:
                 fallos += 1
                 motivo = "el proceso murió" if murio else "vivo pero no contesta"
                 apuntar("caído (%s) — intento %d" % (motivo, fallos))
                 if colgado:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
+                    matar(proc)
                 espera = ESPERA_MIN
                 if fallos > FALLOS_PARA_FRENAR:
                     espera = min(ESPERA_MIN * 2 ** (fallos - FALLOS_PARA_FRENAR), ESPERA_MAX)
@@ -98,10 +139,24 @@ def main():
                             % (fallos, espera))
                 time.sleep(espera)
                 proc = levantar()
-                time.sleep(ESPERA_MIN)
-                if contesta():
-                    apuntar("levantado y contestando")
-                    fallos = 0
+                lanzado = time.time()
+                # Se le espera DE VERDAD, comprobando cada dos segundos hasta que
+                # conteste o se acabe la gracia. Antes se miraba una sola vez a
+                # los dos segundos: nunca daba tiempo, así que nunca se anotaba
+                # "levantado y contestando" y el contador de fallos no se
+                # reiniciaba — con lo que la espera entre intentos iba creciendo
+                # aunque el servidor estuviera perfecto.
+                while (time.time() - lanzado) < GRACIA_ARRANQUE:
+                    if proc.poll() is not None:
+                        break                     # se murió solo; se ve arriba
+                    if contesta():
+                        apuntar("levantado y contestando (%ds)"
+                                % int(time.time() - lanzado))
+                        fallos = 0
+                        break
+                    time.sleep(ESPERA_MIN)
+                else:
+                    apuntar("lanzado, pero no contestó en %ds" % GRACIA_ARRANQUE)
             else:
                 fallos = 0
             time.sleep(ESPERA_OK)
@@ -110,11 +165,7 @@ def main():
         except Exception as e:
             apuntar("el propio vigilante falló: %r" % (e,))
             time.sleep(ESPERA_MAX)
-    try:
-        if proc:
-            proc.kill()
-    except Exception:
-        pass
+    matar(proc)
     apuntar("vigilante detenido")
 
 
