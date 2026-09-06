@@ -2713,6 +2713,31 @@ async function vistaSAPagos() {
   await vistaHistorialGlobal("Pagos");
 }
 
+// El hueco donde `activarMisAvisos()` pinta la lista de avisos que uno quiere
+// recibir por Telegram.
+//
+// ESTA FUNCION FALTABA. Se llamaba desde dos sitios —la pantalla "Mi cuenta" del
+// Superadmin y la del Admin— y no existia en ninguna parte, asi que "Mi cuenta"
+// no se dibujaba: la pantalla entera moria con «tarjetaMisAvisosHtml is not
+// defined» y en su lugar salia el triangulito de error.
+//
+// Todo lo demas ya estaba: `activarMisAvisos()` rellena este hueco, y el
+// servidor tiene sus dos rutas (/api/equipo/mis_avisos, GET y POST). Faltaba
+// unicamente el cascaron.
+//
+// Lo encontro la prueba a dedo del telefono del 6 sep 2026, recorriendo las
+// nueve secciones una por una. Ningun analisis del codigo lo habia visto, porque
+// el archivo parsea perfecto: el fallo solo aparece al ABRIR esa pantalla.
+function tarjetaMisAvisosHtml() {
+  return `<div class="card">
+    <div class="card-titulo">🔔 Qué avisos quiero recibir</div>
+    <div class="card-sub">Llegan a tu Telegram. Lo que desmarques deja de
+      llegarte a vos; a los demás les sigue llegando igual.</div>
+    <div id="ma-lista"><div class="cargando">Cargando…</div></div>
+  </div>`;
+}
+
+
 async function activarMisAvisos() {
   const slot = document.getElementById("ma-lista");
   if (!slot) return;
