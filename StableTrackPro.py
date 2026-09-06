@@ -10487,44 +10487,80 @@ def _matar_daemon_resultados():
                 break
 
 
-_movil_relaunch_ts = 0.0
+
+_central_caida_desde = 0.0     # cuando se vio caido por primera vez
+_central_aviso_ts    = 0.0     # ultimo aviso, para no repetirlo cada minuto
+
+PUERTO_CENTRAL = 8100          # el que abre mobile/server.py
+CENTRAL_GRACIA = 180           # s caido antes de dar la alarma y rescatarlo
 
 
-def _iniciar_servidor_movil():
-    """Levanta el servidor del telefono si no esta corriendo.
+def _central_contesta(timeout=1.5) -> bool:
+    """True si el servidor central responde en su puerto."""
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", PUERTO_CENTRAL), timeout=timeout):
+            return True
+    except Exception:
+        return False
 
-    Danny (21 ago 2026): "El servidor de movil OTRA VEZ esta caido". Nadie lo
-    relanzaba: se abria a mano y si el proceso moria, el telefono quedaba sin
-    servicio hasta que alguien se diera cuenta. Ahora entra al mismo watchdog
-    que los demas daemons.
 
-    Se juzga por si RESPONDE, no por si el proceso existe: uvicorn puede quedar
-    vivo con el puerto trabado, y ahi el telefono tampoco funciona. Si el puerto
-    contesta, no se toca nada.
+def _asegurar_servidor_central():
+    """Comprueba que el servidor central este arriba y, si no, lo rescata AVISANDO.
+
+    QUE CAMBIO Y POR QUE. Danny (5 sep 2026): "los scrapers deben ir es dentro
+    del servidor principal, no deben tener nada que ver con los perfiles como tal
+    porque no estan atados a que alguien inicie sesion sino a que el servidor este
+    prendido".
+
+    Hasta hoy era al reves: el Cajero levantaba el servidor y los tres lectores al
+    abrir, y el vigilante del Dueno los mantenia. En el arbol de procesos, el
+    servidor central colgaba de una ventana de StableTrackPro. Sin nadie con
+    sesion abierta no se recogia un dato ni se cerraba una carrera; con cinco
+    cajas abiertas, cinco procesos haciendo lo mismo. Y se comprobo en vivo: entre
+    las 00:15 y las 13:14 del 6 sep el orquestador no corrio ni una vez, porque
+    nadie habia entrado.
+
+    Ahora el servidor lo arranca la MAQUINA —una tarea programada al iniciar
+    sesion lanza servidor_movil.pyw, igual que systemd hace en el VPS— y es el
+    servidor quien levanta el orquestador y los lectores.
+
+    Los perfiles ya no levantan nada. Solo comprueban, y si el servidor no esta:
+
+      1. NO se calla. Se avisa al equipo, porque un sistema que se arregla solo en
+         silencio esconde que la tarea programada dejo de funcionar, y eso hay que
+         saberlo. Danny (4 sep 2026): "debe ser solo para avisarme pero debe poder
+         solucionar solo en lo posible".
+      2. Se levanta el VIGILANTE, no el servidor pelado. El vigilante sobrevive a
+         que se cierre la app y lo mantiene vivo; lanzar el servidor a secas
+         volveria a colgarlo de la ventana, que es lo que se acaba de quitar.
+
+    Y no se alarma a la primera: el servidor tarda hasta medio minuto en abrir el
+    puerto, y su vigilante puede estar reiniciandolo justo ahora. Se espera a que
+    lleve CENTRAL_GRACIA segundos sin contestar.
     """
     import subprocess
-    import socket
     import time as _t
+    global _central_caida_desde, _central_aviso_ts
 
-    PUERTO_MOVIL = 8100     # el mismo que abre mobile/server.py
-
-    script = os.path.normpath(os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "mobile", "server.py"))
-    if not os.path.exists(script):
+    if _central_contesta():
+        _central_caida_desde = 0.0
         return
 
-    # Gracia de arranque: uvicorn tarda unos segundos en abrir el puerto. Sin
-    # esto se lanzarian varios encima, y el segundo muere por el puerto tomado.
-    if (_t.time() - _movil_relaunch_ts) < 60:
+    ahora = _t.time()
+    if not _central_caida_desde:
+        _central_caida_desde = ahora        # primera vez que se ve caido
         return
-    try:
-        with socket.create_connection(("127.0.0.1", PUERTO_MOVIL), timeout=1.5):
-            return          # contesta: esta sano
-    except Exception:
-        pass
+    if (ahora - _central_caida_desde) < CENTRAL_GRACIA:
+        return                              # dale tiempo: puede estar arrancando
 
-    # No contesta. Si quedo un proceso zombi con el puerto, se mata antes de
-    # relanzar: si no, el nuevo no puede abrirlo y esto se repite para siempre.
+    vigilante = os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "servidor_movil.pyw"))
+    if not os.path.exists(vigilante):
+        return
+
+    # Un zombi con el puerto tomado impide que el nuevo lo abra, y esto se
+    # repetiria para siempre.
     try:
         _matar_servidor_movil()
     except Exception:
@@ -10534,15 +10570,34 @@ def _iniciar_servidor_movil():
                            ".venv", "Scripts", "pythonw.exe")
         if not os.path.exists(_py):
             _py = "pythonw.exe"
-        _dir = os.path.dirname(script)
+        # El vigilante tiene candado de instancia unica: si ya hay otro, este se
+        # retira solo. Por eso se puede lanzar sin miedo desde varios perfiles.
         subprocess.Popen(
-            [_py, script], cwd=_dir,
-            stdout=open(os.path.join(_dir, "_srv_out.txt"), "a", encoding="utf-8"),
-            stderr=open(os.path.join(_dir, "_srv_err.txt"), "a", encoding="utf-8"),
+            [_py, vigilante],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        globals()["_movil_relaunch_ts"] = _t.time()
-    except Exception:
-        pass
+        print("[CENTRAL] el servidor central no estaba arriba: se relanzo su vigilante",
+              flush=True)
+    except Exception as e:
+        print("[CENTRAL] no se pudo relanzar el vigilante: %r" % (e,), flush=True)
+
+    # Un aviso por hora como mucho. Que el sistema se arregle solo no quita que
+    # haya que enterarse: si esto llega seguido, la tarea programada no esta
+    # haciendo su trabajo y eso es lo que hay que mirar.
+    if (ahora - _central_aviso_ts) > 3600:
+        _central_aviso_ts = ahora
+        try:
+            _equipo_tg_push(
+                "\u26a0\ufe0f SERVIDOR CENTRAL CAIDO\n\n"
+                "Llevaba %d minutos sin responder en el puerto %d. Se relanzo su "
+                "vigilante desde la app.\n\n"
+                "El servidor deberia arrancar SOLO con el equipo (tarea programada "
+                "\"StableTrack - servidor central\"). Si este aviso se repite, esa "
+                "tarea dejo de funcionar: sin servidor no se guarda la cartelera ni "
+                "se cierran carreras cuando no hay nadie con sesion abierta."
+                % (int((ahora - _central_caida_desde) / 60), PUERTO_CENTRAL))
+        except Exception:
+            pass
 
 
 def _matar_servidor_movil():
@@ -18076,20 +18131,12 @@ class CarreraManagerMixin:
             reparar_entorno()
         except Exception:
             pass
+        # LOS LECTORES YA NO SE LEVANTAN DESDE ACA. Los levanta y los mantiene el
+        # servidor central (ver _asegurar_servidor_central). Aca solo se comprueba
+        # que ese servidor este arriba, porque si no lo esta no hay quien los
+        # cuide — y eso se avisa, no se tapa.
         try:
-            _iniciar_daemon_twinspires()
-        except Exception:
-            pass
-        try:
-            _iniciar_daemon_stake()
-        except Exception:
-            pass
-        try:
-            _iniciar_daemon_resultados()
-        except Exception:
-            pass
-        try:
-            _iniciar_servidor_movil()
+            _asegurar_servidor_central()
         except Exception:
             pass
         try:
@@ -22147,23 +22194,26 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         # Intentar conectar a la API en segundo plano
         t = threading.Thread(target=self._conectar_api_bg, daemon=True)
         t.start()
-        # Polling TVG en vivo para cerrar carreras al instante
+        # Polling TVG en vivo para cerrar carreras al instante. ESTE SI ES DE LA
+        # CAJA: vive dentro de este proceso y mantiene ESTA pantalla al dia. No
+        # tiene nada que ver con los lectores de fuentes, que son procesos aparte.
         _iniciar_tvg_poll()
-        # Daemon de resultados (liquida tickets en tiempo real). Se lanza EN UN HILO:
-        # arrancarlo consulta procesos con PowerShell (varios segundos) y hace un
-        # sleep — si se corre en el hilo principal, la ventana del Cajero se queda
-        # PEGADA al abrir. En hilo aparte, la UI abre al instante y el daemon arranca
-        # en segundo plano (igual que TwinSpires/Stake más abajo).
-        threading.Thread(target=_iniciar_daemon_resultados, daemon=True).start()
-        # Daemon TwinSpires: se lanza RETRASADO 25s para que NO compita con la
-        # carga inicial de TVG (el arranque de Chrome+Kasada es muy pesado y, si
-        # coincide con la carga, ahoga el hilo de TVG y la app se queda en
-        # "Verificando"). El watchdog igual lo mantiene vivo después.
-        self.root.after(25_000, lambda: threading.Thread(
-            target=_iniciar_daemon_twinspires, daemon=True).start())
-        # Daemon Stake (cierre por su propio Chrome oculto; solo si hay stake_url.txt).
-        self.root.after(30_000, lambda: threading.Thread(
-            target=_iniciar_daemon_stake, daemon=True).start())
+        # ABRIR UNA CAJA YA NO LEVANTA NINGUN LECTOR.
+        #
+        # Aca se lanzaban el daemon de resultados, el de TwinSpires (a los 25 s) y
+        # el de Stake (a los 30 s). Danny (5 sep 2026): "los scrapers deben ir es
+        # dentro del servidor principal, no deben tener nada que ver con los
+        # perfiles como tal porque no estan atados a que alguien inicie sesion sino
+        # a que el servidor este prendido".
+        #
+        # Es el mismo argumento por el que el orquestador se bajo de aca el 2 de
+        # septiembre, y por dos motivos mas: son procesos APARTE que escriben
+        # archivos compartidos, asi que uno solo sirve para todas las cajas —con
+        # cinco cajas eran cinco haciendo lo mismo—, y abrir una caja tiene que ser
+        # instantaneo.
+        #
+        # Ahora los levanta el servidor central, que arranca con la maquina. Si no
+        # estuviera arriba, el vigilante de mas abajo lo dice y lo rescata.
         # EL ORQUESTADOR NO SE LANZA DESDE ACA, A PROPOSITO.
         #
         # Lo colgue del arranque del Cajero y estaba MAL. Danny (2 sep 2026): "el
@@ -26112,8 +26162,8 @@ class DueñoApp:
             # terminaba. No hay nada que dibujar con esto, así que va aparte.
             try: _iniciar_tvg_poll()
             except Exception: pass
-            try: _iniciar_daemon_resultados()
-            except Exception: pass
+            # El daemon de resultados ya no se levanta aca: lo mantiene el
+            # servidor central. Ver _asegurar_servidor_central.
             try: _iniciar_avisos_cobro()
             except Exception: pass
             try: _iniciar_respaldo_automatico()
@@ -26146,13 +26196,9 @@ class DueñoApp:
         self._wd_tick = getattr(self, "_wd_tick", 0) + 1
         if self._wd_tick % 4 == 0:
             def _wd():
-                try: _iniciar_daemon_twinspires()
-                except Exception: pass
-                try: _iniciar_daemon_stake()
-                except Exception: pass
-                try: _iniciar_daemon_resultados()
-                except Exception: pass
-                try: _iniciar_servidor_movil()
+                # Igual que en el Cajero: los lectores los mantiene el servidor
+                # central. Aca solo se comprueba que ese servidor este arriba.
+                try: _asegurar_servidor_central()
                 except Exception: pass
                 try: _chequear_caidas_fuentes()
                 except Exception: pass
