@@ -236,6 +236,80 @@ _resultados_relaunch_ts = 0.0
 # avisos, así que es peor que no avisar. Visto el 28 ago 2026.
 TVG_HB_PATH = os.path.join(_DIR, "tvg_poll.hb")
 
+# CUANDO VIO TVG CERRADA CADA CARRERA, por primera vez.
+#
+# Danny (6 sep 2026): "toma los hipodromos que salen en stake y compara con el
+# cierre en tvg y twinspires para medir la diferencia de tiempo en cambiar el
+# estado de una carrera".
+#
+# Para medir eso hacen falta los tres instantes, y solo habia dos: Stake guarda
+# el epoch de cada cierre en stake_cerradas.json y TwinSpires el del primer "Off"
+# en twinspires_off.json (off_desde). TVG no dejaba nada: su estado vivia solo en
+# la memoria del proceso, asi que al comparar faltaba una pata.
+#
+# El registro de cierres que ya existia (_registrar_cierre) no sirve para esto:
+# anota UNA sola vez, la de la fuente que gano. Justamente lo que hay que medir
+# es cuanto tardaron las OTRAS.
+#
+# No se hace ni una peticion de mas: lo escribe el mismo sondeo que ya corre cada
+# 12 segundos. Montar un segundo lector de TVG seria pedirle otro bloqueo de IP,
+# y ya llevamos dos.
+# EL DIAGNOSTICO FINO, APAGADO SALVO QUE SE PIDA.
+#
+# Danny (6 sep 2026): "los archivos que dejan se borren despues de pasado un
+# tiempo, porque no puede ser que llenen tanta memoria tan rapido de cosas que
+# realmente son inutiles".
+#
+# Tenia razon y el numero asusta: `mobile/_srv_out.txt` llego a 1.028 MB EN UN
+# DIA. La causa era una linea por CADA CABALLO de CADA carrera en cada lectura de
+# la cartelera —unas 4.500 por vuelta— y encima la cartelera paso a leerse cada
+# minuto (la cache caliente que se puso esa misma tarde), asi que se multiplico
+# por veinte.
+#
+# Eso no es diagnostico: es un caballo diciendo que no esta retirado, seis
+# millones de veces al dia. Lo que SI importa —que un caballo aparezca retirado—
+# se sigue imprimiendo siempre.
+#
+# Se enciende con la variable de entorno STABLETRACK_DEBUG=1 cuando haga falta
+# mirar algo de verdad.
+DEBUG_FINO = (os.environ.get("STABLETRACK_DEBUG", "").strip().lower()
+              in ("1", "si", "sí", "true"))
+
+TVG_OFF_PATH = os.path.join(_DIR, "tvg_off.json")
+_tvg_off_desde: dict = {}          # {"CODIGO|num": epoch del primer RO/SK}
+_tvg_off_guardado = 0.0            # ultima escritura, para no tocar el disco cada vuelta
+
+
+def _tvg_anotar_cierres(cerradas):
+    """Anota el PRIMER instante en que TVG dio por cerrada cada carrera.
+
+    Solo la primera vez de cada una: si se sobrescribiera en cada vuelta, el dato
+    dejaria de ser "cuando se entero TVG" y pasaria a ser "la ultima vez que lo
+    repitio", que no mide nada.
+    """
+    global _tvg_off_guardado
+    ahora = _time_mod.time()
+    nuevas = 0
+    for _track, _nums in (cerradas or {}).items():
+        for _n in _nums:
+            _k = "%s|%s" % (_track, _n)
+            if _k not in _tvg_off_desde:
+                _tvg_off_desde[_k] = ahora
+                nuevas += 1
+    # A disco como mucho cada 30 s, y solo si hubo algo nuevo.
+    if nuevas and (ahora - _tvg_off_guardado) > 30:
+        _tvg_off_guardado = ahora
+        try:
+            # Lo de hace mas de 24 h no le sirve a nadie y el archivo no crece.
+            _viejo = ahora - 86400
+            _d = {k: v for k, v in _tvg_off_desde.items() if v > _viejo}
+            _tmp = TVG_OFF_PATH + ".tmp"
+            with open(_tmp, "w", encoding="utf-8") as _f:
+                json.dump({"ts": ahora, "off_desde": _d}, _f)
+            os.replace(_tmp, TVG_OFF_PATH)
+        except Exception:
+            pass
+
 # ── Usuario dueño (hardcodeado — los cajeros se gestionan en config.json) ─────
 USUARIO_DUEÑO = {"rol": "dueño", "nombre": "Propietario"}
 
@@ -9517,10 +9591,11 @@ def _aplicar_posttime_tvg(races: list):
         carrera["_tvg_hora"] = True
         actualizadas.add((track, int(num)))
 
-        print(f"[TVG_DEBUG] {track} carrera {num}: "
-              f"original={original.strftime('%H:%M') if original else '?'}, "
-              f"nueva={loc.strftime('%H:%M')}, "
-              f"retraso={delta.total_seconds()/60:.1f}min")
+        if DEBUG_FINO:
+            print(f"[TVG_DEBUG] {track} carrera {num}: "
+                  f"original={original.strftime('%H:%M') if original else '?'}, "
+                  f"nueva={loc.strftime('%H:%M')}, "
+                  f"retraso={delta.total_seconds()/60:.1f}min")
 
     # 3. Propagar retraso acumulativo a las carreras siguientes
     for h in HIPODROMOS:
@@ -9535,8 +9610,9 @@ def _aplicar_posttime_tvg(races: list):
                 # Esta carrera trajo postTime de TVG: recalcular retraso acumulado
                 original = c.get("_cierre_original") or c.get("cierre")
                 retraso_acum = max(timedelta(0), c["cierre"] - original)
-                print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
-                      f"POSTTIME TVG, retraso_acum={retraso_acum.total_seconds()/60:.1f}min")
+                if DEBUG_FINO:
+                    print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
+                          f"POSTTIME TVG, retraso_acum={retraso_acum.total_seconds()/60:.1f}min")
             else:
                 # Esta carrera NO trajo postTime: ajustar por retraso acumulado
                 if retraso_acum > timedelta(0):
@@ -9545,9 +9621,10 @@ def _aplicar_posttime_tvg(races: list):
                     c["cierre"]   = nueva_hora
                     c["hora"]     = _hora_12(nueva_hora)
                     c["apertura"] = nueva_hora - timedelta(minutes=5)
-                    print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
-                          f"PROPAGADA retraso_acum={retraso_acum.total_seconds()/60:.1f}min, "
-                          f"nueva={nueva_hora.strftime('%H:%M')}")
+                    if DEBUG_FINO:
+                        print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
+                              f"PROPAGADA retraso_acum={retraso_acum.total_seconds()/60:.1f}min, "
+                              f"nueva={nueva_hora.strftime('%H:%M')}")
 
         # 4. Reordenar la lista completa por hora cronológica (más temprana primero)
         carreras.sort(key=lambda c: c["cierre"])
@@ -9758,6 +9835,12 @@ def _tvg_poll_loop():
                 # trae todas las carreras del día, incluidas las terminadas (RO),
                 # así que reemplazar es seguro y evita que queden marcadas como
                 # cerradas carreras de un día anterior (mismo código+número).
+                # Antes de reemplazar el estado, se anota quien es NUEVA. Va
+                # aca y no dentro del lock porque escribe a disco.
+                try:
+                    _tvg_anotar_cierres(cerradas)
+                except Exception:
+                    pass
                 with _tvg_lock:
                     _tvg_cerradas.clear()
                     _tvg_cerradas.update(cerradas)
@@ -10290,7 +10373,9 @@ def _cargar_desde_tvg():
                       % (codigo, rc.get("raceNumber", "?"), bn,
                          rn.get("horseName") or "?"), flush=True)
             caballos.append(cab)
-            print(f"[CABALLO_TVG] #{bn} {cab['nombre']}: retirado={bool(cab.get('retirado'))} (fuente: TVG bettingInterests)")
+            if DEBUG_FINO:
+                print(f"[CABALLO_TVG] #{bn} {cab['nombre']}: "
+                      f"retirado={bool(cab.get('retirado'))} (fuente: TVG bettingInterests)")
         caballos.sort(key=lambda c: c["num"])
 
         # Tipos de apuesta desde wagerTypes de TVG
