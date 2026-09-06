@@ -4,7 +4,7 @@ Lo que falta por arreglar, en orden. Se va tachando a medida que se cierra.
 Cada punto dice **qué pasó** (con las palabras de Danny cuando las hay) y **qué
 hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
-Última actualización: 6 de septiembre de 2026, de madrugada.
+Última actualización: 6 de septiembre de 2026.
 
 ---
 
@@ -57,39 +57,24 @@ Danny tambien pidio, y sigue pendiente:
     cerrar las pistas que Stake NO cubre (TwinSpires es la unica hoy, y esa es
     justo la que se bloquea)
 
-### 3c. Los colectores dependen de que alguien abra un perfil
-Danny (5 sep 2026): "los scrapers deben ir es dentro del servidor principal, no
-deben tener nada que ver con los perfiles como tal porque no estan atados a que
-alguien inicie sesion sino a que el servidor este prendido".
+### 3c. Falta `/api/cartelera`: cada caja sigue saliendo a TVG por su cuenta
+El servidor central ya existe, arranca solo y levanta los colectores (ver
+"Cerrado el 6 de septiembre"). Lo que todavía **no** hace es servir la cartelera.
 
-Tiene razón, y el propio código ya se lo dio una vez: el 2 de septiembre se sacó
-el orquestador del arranque del Cajero por ese mismo motivo
-(`StableTrackPro.py`, junto a `_iniciar_daemon_stake`). Pero quedó a medias. Hoy
-siguen colgando de los perfiles:
+`_cargar_cartelera()` en la app ya está escrito para pedírsela a
+`{servidor_central}/api/cartelera`, pero **ese endpoint no existe** en
+`mobile/server.py`, y `servidor_central` ni siquiera aparece en `config.json`. Así
+que hoy cada caja abre su propia conexión a TVG: cinco cajas, cinco consultas
+idénticas, 4,6 s cada una al abrir. El servidor ya lo resuelve una vez para todas
+y contesta en ~84 ms.
 
-| Qué                  | Lo arranca                        |
-|----------------------|-----------------------------------|
-| `tvg_poll`           | Cajero, Dueño y un tercer perfil  |
-| `daemon_resultados`  | Cajero y Dueño                    |
-| `daemon_twinspires`  | Cajero, a los 25 s                |
-| `daemon_stake`       | Cajero, a los 30 s                |
-| **el servidor móvil**| Cajero y Dueño                    |
+Ese es el punto donde el servidor central deja de ser sólo el que recoge datos y
+pasa a ser el que **los reparte**, que es lo que Danny pidió: "ese servidor
+central es el que envía la información a TODOS los clientes".
 
-Lo último es lo más gordo: `_iniciar_servidor_movil()` se llama desde los
-perfiles, así que **el servidor central es hijo de la app**. Se vio en el árbol
-de procesos — el servidor y los tres daemons colgaban todos de una ventana de
-StableTrackPro ya cerrada.
-
-Falta darle la vuelta:
-  1. que el servidor arranque solo al encender Windows (ya existe el vigilante
-     `servidor_movil.pyw`; sólo no lo lanza nadie). Es el equivalente local del
-     `stabletrack-movil.service` del VPS, y se traduce 1 a 1 cuando se monte.
-  2. que sea `mobile/server.py` quien levante twinspires/stake/resultados —ya
-     levanta el orquestador— y quitar esas llamadas de Cajero y Dueño.
-  3. escribir `/api/cartelera`, que NO EXISTE. El lado del cliente ya está hecho
-     (`_cargar_cartelera()` lo llama) y `servidor_central` ni siquiera aparece en
-     `config.json`, así que hoy cada caja sale a TVG por su cuenta. Ese es el
-     punto donde el servidor central deja de ser una idea.
+Hay que escribir el endpoint, poner `servidor_central` en la configuración y
+comprobar que la caja cae a TVG sola si el servidor no contesta (eso último ya
+está hecho en `_cargar_cartelera`).
 
 ### 3d. Las carreras huérfanas se quedan con la hora vieja
 Cuando TVG saca una pista de la cartelera del día (o le quita una carrera), esa
@@ -97,6 +82,14 @@ fila ya no la vuelve a tocar nadie: se queda con la `hora_utc` que tuviera. El 5
 sep eran 147 carreras de 22 pistas; se corrigieron con `reparar_hora_utc.py`.
 
 Falta decidir si eso debe correr solo una vez al día en vez de a mano.
+
+### 3e-bis. El VPS todavía no despliega los scrapers
+`MONTAR_VPS.md` sólo lleva la app y `mobile/` a `/opt/stabletrack`, y el
+`stabletrack-movil.service` sólo levanta `server.py`. Ahora que STScrap está
+dentro del repositorio y que el servidor es quien levanta los colectores, el
+despliegue debería arrastrarlo solo — pero hay que comprobarlo y actualizar el
+documento. Ojo con Chrome: TwinSpires y Stake necesitan navegador, y en un VPS
+Linux eso hay que resolverlo aparte.
 
 ### 3e. Ninguna copia del historial sale de este disco
 El repositorio no tiene remoto. Todo el historial —el de la app y ahora también
@@ -116,6 +109,60 @@ cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
 ### 5. Faltan chats de Telegram
 Los Admin Luis Vega (`luisvg`) y Valentina Ochoa (`valocho`) no tienen chat de
 Telegram: no les llega **nada**. Lo avisa el verificador.
+
+---
+
+## Cerrado el 6 de septiembre de 2026
+
+- **Abrir un perfil ya no prende el sistema; lo prende la máquina.** Danny: "los
+  scrapers deben ir es dentro del servidor principal, no deben tener nada que ver
+  con los perfiles como tal porque no estan atados a que alguien inicie sesion
+  sino a que el servidor este prendido".
+
+  Era al revés: el Cajero levantaba al abrir el daemon de resultados, el de
+  TwinSpires (a los 25 s), el de Stake (a los 30 s) y el propio servidor móvil. En
+  el árbol de procesos, el servidor central colgaba de una ventana de
+  StableTrackPro. Se comprobó en vivo lo que eso cuesta: entre las 00:15 y las
+  13:14 el orquestador no corrió **ni una vez**, porque nadie había entrado.
+
+  Ahora:
+
+      tarea programada (al iniciar sesión)
+        └── servidor_movil.pyw          vigilante
+              └── mobile/server.py      servidor central
+                    ├── orquestador.py
+                    ├── daemon_twinspires.py
+                    ├── daemon_stake.py
+                    └── daemon_resultados.py
+
+  Es la misma forma que tendrá en el VPS, donde systemd hace de vigilante sobre
+  ese mismo `server.py`.
+
+  El sondeo de TVG **no** se movió: ese sí es de cada caja, vive dentro de su
+  proceso y mantiene su propia pantalla al día.
+
+  Y los perfiles no se quedan callados: si el servidor lleva tres minutos sin
+  contestar, la app relanza **su vigilante** y avisa al equipo (uno por hora como
+  mucho). Arreglarlo en silencio escondería que la tarea programada dejó de
+  funcionar.
+
+- **Tres defectos del vigilante del servidor**, que había que arreglar antes de
+  hacerlo cimiento de nada:
+
+  · Mataba al servidor **mientras arrancaba**. Esperaba 2 segundos y el servidor
+    tarda hasta 30 en importar el programa y abrir el puerto; en la vuelta
+    siguiente lo daba por colgado y lo mataba. Y como sólo comprobaba una vez,
+    nunca anotaba "levantado y contestando", así que el contador de caídas no se
+    reiniciaba nunca y la espera entre intentos crecía sola. Ahora hay 90 s de
+    gracia y se le pregunta cada dos segundos.
+  · `proc.kill()` mataba sólo al padre. Desde que el servidor levanta a los
+    colectores, eso dejaba hijos huérfanos corriendo — quedaron dos orquestadores
+    sueltos en la primera prueba. Ahora se mata el árbol.
+  · No tenía candado de instancia única. Dos vigilantes se matan el servidor
+    mutuamente en bucle (ya pasó con el de TwinSpires: 37 intentos en una noche).
+    Los daemons ya lo tenían; éste no.
+  · Y su primera línea de registro mentía: decía "caído (el proceso murió)" en
+    cada arranque, cuando simplemente todavía no había nada corriendo.
 
 ---
 
