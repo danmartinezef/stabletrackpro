@@ -20556,8 +20556,12 @@ class DataManagerMixin:
             pago_str = fmt_movimiento(movimiento_caja(
                 estado_txt, t.get("total_apuesta", t["monto"]), t.get("premio")))
             dt_t      = self._parse_fecha_ticket(t["fecha"])
-            fecha_str = dt_t.strftime("%Y-%m-%d") if dt_t != datetime.min else "—"
-            hora_str  = dt_t.strftime("%H:%M:%S") if dt_t != datetime.min else "—"
+            # `dt_t` puede ser None si la fecha no se pudo leer (ver
+            # _parse_fecha_ticket). Antes eso era datetime.min; ahora es None, y
+            # el ticket se sigue mostrando con la fecha en blanco en vez de
+            # desaparecer.
+            fecha_str = dt_t.strftime("%Y-%m-%d") if dt_t else "—"
+            hora_str  = dt_t.strftime("%H:%M:%S") if dt_t else "—"
             _tag = "par" if idx % 2 else "impar"
             _est_tag = f"est_{estado_txt}"
             numero_c = _num_carrera_ticket(t)
@@ -20630,12 +20634,33 @@ class DataManagerMixin:
 
     # --- _parse_fecha_ticket ---
     def _parse_fecha_ticket(fecha_str):
-        for fmt in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S"):
+        """La fecha de un ticket. `None` si no se puede leer.
+
+        ANTES DEVOLVIA datetime.min, Y ESO ESCONDIA TICKETS.
+
+        Con `datetime.min`, el filtro "desde" (fecha >= desde) daba False y el
+        ticket DESAPARECIA del historial — y del PDF, que sale de la misma
+        lista. Sin aviso, sin rastro: para el que mira la pantalla, ese ticket
+        no existe. En un sistema de dinero, un ticket invisible es lo peor que
+        puede pasar; mas vale uno de mas que uno de menos.
+
+        Ahora devuelve None y quien filtra lo DEJA PASAR siempre (ver
+        `_tickets_filtrados`): si algun dia llega una fecha rara, el ticket se
+        ve —fuera de rango, pero se ve— y alguien puede notarlo. Hoy los 313
+        tickets de la base usan el mismo formato, asi que esto es una red, no un
+        arreglo de algo que este fallando.
+        """
+        if not fecha_str:
+            return None
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S",
+                    "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M", "%Y-%m-%d"):
             try:
-                return datetime.strptime(fecha_str, fmt)
+                return datetime.strptime(str(fecha_str).strip(), fmt)
             except (ValueError, TypeError):
                 pass
-        return datetime.min
+        print("[HISTORIAL] fecha de ticket que no se pudo leer: %r "
+              "(el ticket se muestra igual)" % (fecha_str,), flush=True)
+        return None
 
 
     # --- _tickets_filtrados ---
@@ -20660,8 +20685,11 @@ class DataManagerMixin:
         if d_str:
             try:
                 desde = datetime.strptime(d_str, "%d/%m/%Y")
+                # El `is None` va DELANTE a proposito: un ticket cuya fecha no se
+                # pudo leer se muestra igual, en vez de desaparecer.
                 tickets = [t for t in tickets
-                           if self._parse_fecha_ticket(t["fecha"]) >= desde]
+                           if (self._parse_fecha_ticket(t["fecha"]) is None
+                               or self._parse_fecha_ticket(t["fecha"]) >= desde)]
             except ValueError:
                 pass
 
@@ -20672,7 +20700,8 @@ class DataManagerMixin:
             try:
                 hasta = datetime.strptime(h_str, "%d/%m/%Y") + timedelta(days=1)
                 tickets = [t for t in tickets
-                           if self._parse_fecha_ticket(t["fecha"]) < hasta]
+                           if (self._parse_fecha_ticket(t["fecha"]) is None
+                               or self._parse_fecha_ticket(t["fecha"]) < hasta)]
             except ValueError:
                 pass
 
@@ -20703,7 +20732,11 @@ class DataManagerMixin:
         if hip_f and hip_f != "Todos":
             tickets = [t for t in tickets if t.get("hipodromo") == hip_f]
 
-        tickets.sort(key=lambda t: (self._parse_fecha_ticket(t.get("fecha", "")), t.get("id", 0)), reverse=True)
+        # Ordenar NO puede esconder nada, asi que a los que no tienen fecha
+        # legible se les da la mas antigua posible y se van al final. Sin el
+        # `or datetime.min` esto reventaria comparando None con una fecha.
+        tickets.sort(key=lambda t: (self._parse_fecha_ticket(t.get("fecha", ""))
+                                    or datetime.min, t.get("id", 0)), reverse=True)
         return tickets
 
 
@@ -21871,7 +21904,7 @@ class DataManagerMixin:
         por_dia = {}
         for t in filtrados:
             dt  = self._parse_fecha_ticket(t["fecha"])
-            dia = dt.strftime("%Y-%m-%d") if dt != datetime.min else "Sin fecha"
+            dia = dt.strftime("%Y-%m-%d") if dt else "Sin fecha"
             por_dia.setdefault(dia, []).append(t)
 
         # Paleta
