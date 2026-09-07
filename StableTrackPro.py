@@ -541,9 +541,36 @@ def _desocultar_ruta(ruta):
 
 
 def _guardar_config(cfg: dict):
+    """Guarda la configuracion SIN borrar lo que no venga en `cfg`.
+
+    ANTES ESCRIBIA EL DICCIONARIO TAL CUAL, y eso perdia ajustes.
+
+    El 6 sep 2026 se puso `servidor_central` y 68 segundos despues habia
+    desaparecido: el archivo paso de 20 claves a 17. La causa es que varias
+    pantallas guardan un diccionario que cargaron AL ABRIRSE — una foto vieja— y
+    al escribirla completa se llevan por delante todo lo que haya cambiado
+    despues, aunque no tenga nada que ver con lo que esa pantalla toca.
+
+    Es el problema clasico de dos que escriben el mismo archivo: gana el ultimo,
+    y el otro cambio desaparece sin dejar rastro ni error.
+
+    Ahora se relee el archivo justo antes de escribir y se FUSIONA: lo que venga
+    en `cfg` manda, y lo que solo este en disco se conserva. Una pantalla ya no
+    puede borrar un ajuste que no conoce.
+    """
+    base = {}
+    try:
+        if os.path.exists(CONFIG_PATH):
+            with open(CONFIG_PATH, encoding="utf-8") as f:
+                base = json.load(f) or {}
+        if not isinstance(base, dict):
+            base = {}
+    except Exception:
+        base = {}
+    base.update(cfg or {})
     _desocultar_ruta(CONFIG_PATH)   # Windows: no deja truncar un archivo oculto
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+        json.dump(base, f, ensure_ascii=False, indent=2)
     _ocultar_ruta(CONFIG_PATH)
 
 
@@ -17351,13 +17378,27 @@ class UIManagerMixin:
                  justify="left").grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         def _guardar():
-            self.config_app["sede"]   = var_sede.get().strip() or "Sede Principal"
-            self.config_app["cajero"] = var_cajero.get().strip() or "Cajero"
-            # La direccion se limpia de la barra final: "http://x:8100/" y
-            # "http://x:8100" tienen que valer lo mismo, porque nadie se acuerda.
-            self.config_app["servidor_central"] = var_srv.get().strip().rstrip("/")
-            self.config_app["servidor_central_token"] = var_srv_tok.get().strip()
-            _guardar_config(self.config_app)
+            # SOLO LOS CUATRO CAMPOS DE ESTA VENTANA, sobre lo que hay AHORA.
+            #
+            # Esto escribia `self.config_app`, el diccionario cargado cuando se
+            # abrio el perfil. Si entre medias cambiaba algo —otro perfil, otra
+            # pantalla, o alguien editando el archivo— al guardar aqui se perdia.
+            # Peor: los campos se rellenan al ABRIR la ventana, asi que si el
+            # servidor central estaba vacio en ese momento, guardar escribia vacio
+            # aunque ya no lo estuviera.
+            #
+            # Ahora se manda solo lo que esta ventana de verdad edita, y
+            # `_guardar_config` lo fusiona con el resto.
+            _mio = {
+                "sede":   var_sede.get().strip() or "Sede Principal",
+                "cajero": var_cajero.get().strip() or "Cajero",
+                # La direccion se limpia de la barra final: "http://x:8100/" y
+                # "http://x:8100" tienen que valer lo mismo, porque nadie se acuerda.
+                "servidor_central":       var_srv.get().strip().rstrip("/"),
+                "servidor_central_token": var_srv_tok.get().strip(),
+            }
+            _guardar_config(_mio)
+            self.config_app = _cargar_config()
             self.lbl_sede_cajero.configure(
                 text=f"  {self.config_app['sede']}  ·  {self.config_app['cajero']}")
             win.destroy()
