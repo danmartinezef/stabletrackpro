@@ -28,10 +28,14 @@ Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
 que se cambia en un lado se vea en el otro, y `bloque_solo_mirar` verifica que
 desde el teléfono no se pueda crear ni editar.
 
-Lo que **no** está probado son las pantallas (`mobile/static/app.js`): sólo se
-cargaron en un navegador para ver que el archivo parsea. Nadie ha pulsado un
-botón ahí, ni ha visto si la lista plegada se despliega, ni si un cobro se ve
-bien. Es el agujero más grande que queda.
+De las pantallas (`mobile/static/app.js`) se probó **el perfil Superadmin, a
+dedo, sus nueve secciones** (6 sep). Ahí apareció que «Mi cuenta» no se dibujaba
+—faltaba una función entera— y que la lista plegada de cerrar carreras sí
+funciona. Las dos cosas, arregladas y comprobadas.
+
+Faltan **Dueño, Admin y Cajero en el teléfono**. Se prueban con
+`probar_telefono.pyw`, que levanta un servidor aparte contra una copia de la
+base y da un pase de sesión para entrar sin contraseña.
 
 La caja de escritorio **sí** se probó a mano (Danny, en otra conversación). Que
 eso no estuviera escrito en ninguna parte hizo que se diera por no probada: las
@@ -67,25 +71,6 @@ Danny tambien pidio, y sigue pendiente:
     cerrar las pistas que Stake NO cubre (TwinSpires es la unica hoy, y esa es
     justo la que se bloquea)
 
-### 3c. Falta `/api/cartelera`: cada caja sigue saliendo a TVG por su cuenta
-El servidor central ya existe, arranca solo y levanta los colectores (ver
-"Cerrado el 6 de septiembre"). Lo que todavía **no** hace es servir la cartelera.
-
-`_cargar_cartelera()` en la app ya está escrito para pedírsela a
-`{servidor_central}/api/cartelera`, pero **ese endpoint no existe** en
-`mobile/server.py`, y `servidor_central` ni siquiera aparece en `config.json`. Así
-que hoy cada caja abre su propia conexión a TVG: cinco cajas, cinco consultas
-idénticas, 4,6 s cada una al abrir. El servidor ya lo resuelve una vez para todas
-y contesta en ~84 ms.
-
-Ese es el punto donde el servidor central deja de ser sólo el que recoge datos y
-pasa a ser el que **los reparte**, que es lo que Danny pidió: "ese servidor
-central es el que envía la información a TODOS los clientes".
-
-Hay que escribir el endpoint, poner `servidor_central` en la configuración y
-comprobar que la caja cae a TVG sola si el servidor no contesta (eso último ya
-está hecho en `_cargar_cartelera`).
-
 ### 3d. Las carreras huérfanas se quedan con la hora vieja
 Cuando TVG saca una pista de la cartelera del día (o le quita una carrera), esa
 fila ya no la vuelve a tocar nadie: se queda con la `hora_utc` que tuviera. El 5
@@ -119,6 +104,36 @@ cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
 ### 5. Faltan chats de Telegram
 Los Admin Luis Vega (`luisvg`) y Valentina Ochoa (`valocho`) no tienen chat de
 Telegram: no les llega **nada**. Lo avisa el verificador.
+
+---
+
+## Cerrado el 11 de septiembre de 2026
+
+- **Confirmado lo de los retrasos.** Danny: "necesito que me confirmes que los
+  horarios se actualizan como en las fuentes cuando hay carreras muy muy
+  retrasadas". Sí se actualizan: probado con 20 minutos, 2 horas y 6 horas, y en
+  los tres casos se adopta la hora nueva, se recalcula la apertura, la hora que
+  se VE cambia, el retraso se propaga a las carreras siguientes y la carrera
+  sigue ABIERTA. No hay tope que corte. Un adelanto también se recoge, y el orden
+  de la cartelera no se rompe. `auditoria_retrasos.py`, 17 comprobaciones.
+
+- **El arreglo del ruido aguantó cinco días**: 34 MB en total (7 MB/día) frente
+  al gigabyte diario de antes.
+
+- **La arquitectura aguantó sola cinco días.** La tarea programada levantó el
+  vigilante, y el vigilante mantuvo vivo el servidor y sus colectores sin que
+  nadie abriera un perfil. Es exactamente lo que se buscaba.
+
+- **`medir_fuentes.py` rehecho.** Danny: "no entiendo qué tan difícil puede ser
+  simplemente ponerle un timestamp a cuando cada uno cambia de estado". Tenía
+  razón. Ahora no usa ninguna marca ajena: mira los tres archivos cada segundo y
+  apunta su propio reloj. Falta correrlo con una caja abierta y carreras
+  cerrando — sin app abierta no hay dato de TVG, porque su sondeo vive en el
+  proceso de la caja.
+
+- El arreglo de la configuración (que se borraba sola) **llevaba cinco días sin
+  llegar a master**: estaba sólo en la rama. Por eso `servidor_central` volvió a
+  aparecer vacío. Ya está mergeado y puesto.
 
 ---
 
