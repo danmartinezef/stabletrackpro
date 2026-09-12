@@ -59,6 +59,9 @@ cierres_manuales.json
 # Memoria de que avisos ya se mandaron. Es estado vivo, como sus vecinos de
 # arriba, y estaba sin ignorar: aparecia como archivo nuevo en cada 'git status'.
 avisos_suspendidas.json
+# Cuando vio TVG cerrada cada carrera. Estado vivo, como sus vecinos: lo
+# escribe el sondeo y se rehace solo cada dia.
+tvg_off.json
 alertas_fuentes_caidas.json
 Tickets/
 
