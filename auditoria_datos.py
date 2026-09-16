@@ -238,6 +238,59 @@ def revisar(con):
     else:
         bien("ningun perdedor figura cobrado")
 
+    _veredictos(con)
+
+
+def _veredictos(con):
+    """7. ¿El veredicto de cada ticket cuadra con el resultado oficial?
+
+    Es la revision que no existia. `_resolver_tickets` solo mira los tickets en
+    "pendiente": una vez decidido, nadie vuelve a mirarlo. Seis tickets ganadores
+    estuvieron marcados perdedor casi un mes —$2.859.420— y el programa no se
+    entero. Ahora el servidor los revisa cada 10 minutos
+    (`_revisar_veredictos_decididos`); esto lo comprueba tambien desde fuera.
+    """
+    print("\n7. Veredictos que no cuadran con el resultado oficial")
+    import json as _json
+    try:
+        sys.path.insert(0, RAIZ)
+        import StableTrackPro as core
+    except Exception as e:
+        avisar("REVISAR", "no se pudo cargar el programa para revisar veredictos: %s" % e)
+        return
+    core.DB_PATH = _ruta_db()
+    mal = []
+    q = """SELECT * FROM tickets WHERE COALESCE(anulado,0)=0
+             AND db_carrera_id IS NOT NULL AND db_carrera_id<>''
+             AND resultado IN ('ganador','perdedor')
+             AND EXISTS (SELECT 1 FROM pagos_carrera p WHERE p.id_carrera=tickets.db_carrera_id)"""
+    for row in con.execute(q):
+        t = dict(row)
+        for col, vacio in (("caballos", "[]"), ("caballos_por_puesto", "{}"), ("pick_legs", "[]")):
+            try:
+                t[col] = _json.loads(row[col] or vacio)
+            except Exception:
+                t[col] = _json.loads(vacio)
+        if t.get("pick_legs") or (t.get("tipo") or "") in getattr(core, "TIPOS_PICK", ()):
+            continue
+        try:
+            premio = core._leer_premio_real(t) or 0
+        except Exception:
+            continue
+        debia = "ganador" if premio > 0 else "perdedor"
+        if debia != (row["resultado"] or ""):
+            mal.append("%s  %s  %s  dice %s y gano/perdio al reves (premio %s)%s"
+                       % (row["codigo"], (row["fecha"] or "")[:10],
+                          (row["hipodromo"] or "")[:20], row["resultado"], premio,
+                          "  YA COBRADO" if row["cobrado"] else ""))
+    if mal:
+        avisar("GRAVE", "%d tickets con el veredicto al reves" % len(mal),
+               "\n".join(mal[:10]) + "\n"
+               "Se corrigen con corregir_veredictos.py --aplicar (solo los que\n"
+               "GANARON y dicen perdedor; quitar un premio se mira a mano).")
+    else:
+        bien("todos los veredictos cuadran con el resultado oficial")
+
 
 def _caballos(con, hid, fecha, num):
     q = """SELECT p.nombre_caballo FROM participantes p JOIN carreras c ON p.id_carrera = c.id

@@ -4154,6 +4154,20 @@ def _iniciar_colectores():
                 except Exception:
                     pass
 
+                # VOLVER A MIRAR LO YA DECIDIDO.
+                #
+                # `_resolver_tickets` solo mira los tickets en "pendiente": una
+                # vez que uno queda en ganador o perdedor, nadie lo revisa nunca
+                # mas. Seis tickets ganadores estuvieron marcados perdedor
+                # durante casi un mes sin que el programa se enterara.
+                #
+                # Se lleva su propio reloj (10 min), asi que llamarla cada minuto
+                # no la corre cada minuto.
+                try:
+                    core._revisar_veredictos_decididos()
+                except Exception:
+                    pass
+
                 if primera:
                     _log_movil.info("Colectores al aire: TwinSpires, Stake, resultados "
                                     "y el sondeo de TVG. Vigilando las fuentes.")

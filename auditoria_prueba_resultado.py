@@ -209,6 +209,61 @@ tk_viejo = {"carrera_id": 90999, "tipo": "Ganador", "monto": 1000,
 ok(core._carrera_viva(tk_viejo) is otra,
    "un ticket sin id estable sigue usando el volatil (es lo unico que tiene)")
 
+# ---------------------------------------------------------------------------
+print("=" * 74)
+print("  8. alguien vuelve a mirar los tickets YA decididos")
+print("=" * 74)
+# Tres tickets sobre la carrera 999002, donde gano el 4 (ya insertada arriba en
+# pagos_carrera). El primero jugo el 4 y esta marcado PERDEDOR: eso es lo que
+# paso de verdad con CAJ001-0264. El segundo jugo el 9 y esta marcado GANADOR.
+# El tercero jugo el 9, esta marcado ganador y YA ESTA COBRADO.
+def _mete(cod, num, resultado, cobrado=0):
+    tid = core._max_ticket_id() + 1
+    core.save_ticket({
+        "id": tid, "codigo": cod, "pin": "9999%02d" % (tid % 100),
+        "fecha": core.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "hipodromo": "Mountaineer", "carrera_id": 2, "carrera_nombre": "#7 Carrera 7",
+        "tipo": "Ganador", "caballos": [{"num": num, "nombre": "X"}],
+        "monto": 1000, "premio": 0, "db_carrera_id": 999002, "cliente_id": 1,
+        "total_apuesta": 1000, "caja_id": "CAJ001", "num_caja": tid, "caja_num": tid})
+    con.execute("UPDATE tickets SET resultado=?, cobrado=? WHERE id=?", (resultado, cobrado, tid))
+    con.commit()
+    return tid
+
+id_mal   = _mete("PRB-0010", 4, "perdedor")        # gano y dice que perdio
+id_alrev = _mete("PRB-0011", 9, "ganador")         # perdio y dice que gano
+id_cobr  = _mete("PRB-0012", 9, "ganador", 1)      # idem, pero ya cobrado
+
+avisados = []
+core.notificar_evento = lambda t, m="", *a, **k: avisados.append("%s %s" % (t, m))
+core._ultima_revision_veredictos = 0.0
+n = core._revisar_veredictos_decididos(intervalo=0)
+
+def _res(tid):
+    return con.execute("SELECT resultado, premio, prueba_resultado FROM tickets WHERE id=?",
+                       (tid,)).fetchone()
+
+r_mal = _res(id_mal)
+ok(r_mal[0] == "ganador", "el que habia GANADO y decia perdedor: corregido")
+ok(r_mal[1] == int(1000 * 5.4), "con su premio bien puesto (1000 x 5.4 = 5400, dio %s)" % r_mal[1])
+ok(bool(r_mal[2]), "y queda escrita la prueba de la correccion")
+ok(_res(id_alrev)[0] == "ganador",
+   "el que decia ganador y habia perdido: NO se toca solo (quitar un premio no lo hace un programa)")
+ok(_res(id_cobr)[0] == "ganador", "el ya COBRADO no se toca")
+ok(any("PRB-0011" in a for a in avisados), "pero avisa del que dice ganador y perdio")
+ok(any("PRB-0012" in a for a in avisados), "y avisa del cobrado")
+ok(n == 1, "corrige uno solo, no los tres (corrigio %d)" % n)
+
+core._ultima_revision_veredictos = 0.0
+antes = len(avisados)
+core._revisar_veredictos_decididos(intervalo=0)
+ok(_res(id_mal)[0] == "ganador", "al repasar otra vez no deshace lo ya corregido")
+
+import time as _t
+core._ultima_revision_veredictos = _t.time()
+ok(core._revisar_veredictos_decididos(intervalo=600) == 0,
+   "y no se repite antes de tiempo: lleva su propio reloj")
+
 print("=" * 74)
 if fallos:
     print("  FALLARON %d:" % len(fallos))

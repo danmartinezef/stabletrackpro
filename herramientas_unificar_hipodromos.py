@@ -10,16 +10,40 @@ import sqlite3
 import sys
 import time
 
-sys.path.insert(0, r"C:\Users\ASUS\Desktop\stabletrack")
-os.chdir(r"C:\Users\ASUS\Desktop\stabletrack")
+# LA RUTA SALE DE DONDE ESTA ESTE ARCHIVO. Estaba clavada a
+# C:\Users\ASUS\Desktop\stabletrack — la computadora VIEJA, de antes de migrar el
+# 22 de agosto de 2026. En esta maquina no existe: la herramienta apuntaba a la
+# nada.
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _AQUI)
+os.chdir(_AQUI)
 
 import StableTrackPro as core
 
 SOLO_MIRAR = "--aplicar" not in sys.argv
 
 # (que se queda, que se va)
+#
+# ABQ <- ALB: "Downs at Albuquerque" y "Albuquerque Downs" son LA MISMA pista,
+# renombrada el 14 ago 2026. No se decidio por el parecido del nombre sino por
+# los CABALLOS: 20 carreras del mismo dia y numero con los mismos caballos, y
+# ninguna con caballos distintos. Se queda ABQ, que es el codigo que el scraper
+# escribe ahora.
+#
+# OJO con decidir estas parejas por el nombre. "Emerald Downs" (EE.UU.) y
+# "Emerald" (Australia) se parecen igual de bien y son pistas DISTINTAS: 14
+# carreras del mismo dia y numero, ni un caballo en comun. Juntarlas habria
+# mezclado dos pistas reales y su plata. Comprobar con auditoria_datos.py antes
+# de agregar una pareja aqui.
+# AU2 <- S36 (Mildura) NO tiene la prueba de los caballos: las dos filas no
+# comparten ni un dia, asi que no hay nada que comparar. Lo que hay: Mildura solo
+# existe en Australia —no hay otra en el mundo—, y el unico dia de S36 (4 sep) es
+# justo un HUECO en el calendario de AU2. Es la misma pista vista por dos
+# fuentes. El "pais USA" de S36 es un error: el pais se deduce del nombre.
+# Se deja dicho para que nadie la cite despues como si estuviera comprobada.
 PARES = [("BTV", "BAT"), ("CNM", "CML"), ("FRT", "FE"),
-         ("MED", "MEA"), ("AU2", "S36"), ("O1N", "ORU")]
+         ("MED", "MEA"), ("AU2", "S36"), ("O1N", "ORU"),
+         ("ABQ", "ALB")]
 
 if not SOLO_MIRAR:
     copia = core.DB_PATH + ".antes_de_unificar_%s" % time.strftime("%Y%m%d_%H%M%S")
@@ -30,15 +54,36 @@ if not SOLO_MIRAR:
 con = sqlite3.connect(core.DB_PATH, timeout=30)
 con.row_factory = sqlite3.Row
 
-# Nadie puede tener tickets colgando: se vuelve a comprobar aca, no se confia en
-# lo que se miro antes. Es la base de verdad.
+# NINGUN TICKET PUEDE QUEDARSE SIN SU CARRERA. Se vuelve a comprobar aca contra
+# la base, no se confia en lo que se miro antes.
+#
+# La guarda mira lo que DE VERDAD hace dano. Antes rechazaba si la pista que se
+# va tenia cualquier ticket enlazado, y eso era demasiado grueso: las carreras
+# que se MUEVEN conservan su id, asi que el `db_carrera_id` del ticket sigue
+# valiendo y el ticket no se entera de nada. Con esa guarda, ABQ<-ALB no se podia
+# hacer por UN ticket —el Pick de $72.000— que la fusion no tocaba siquiera.
+#
+# Lo que si rompe un ticket es que su carrera se BORRE, y solo se borran las que
+# CHOCAN: misma fecha y mismo numero en las dos pistas, o sea la misma carrera
+# cargada dos veces. Eso es lo que se revisa.
 for queda, se_va in PARES:
-    n = con.execute("""SELECT COUNT(*) FROM tickets t
-                         JOIN carreras ca ON ca.id = t.db_carrera_id
-                         JOIN hipodromos h ON h.id = ca.id_hipodromo
-                        WHERE h.codigo = ?""", (se_va,)).fetchone()[0]
+    a = con.execute("SELECT id FROM hipodromos WHERE codigo=?", (queda,)).fetchone()
+    b = con.execute("SELECT id FROM hipodromos WHERE codigo=?", (se_va,)).fetchone()
+    if not a or not b:
+        continue
+    n = con.execute(
+        """SELECT COUNT(*) FROM tickets t
+            WHERE t.db_carrera_id IN (
+                  SELECT c2.id FROM carreras c2
+                   WHERE c2.id_hipodromo = ?
+                     AND EXISTS (SELECT 1 FROM carreras c1
+                                  WHERE c1.id_hipodromo = ?
+                                    AND c1.fecha = c2.fecha
+                                    AND c1.numero = c2.numero))""",
+        (b["id"], a["id"])).fetchone()[0]
     if n:
-        print("*** %s tiene %d ticket(s) enlazados. NO SE TOCA NADA. ***" % (se_va, n))
+        print("*** %s: %d ticket(s) cuelgan de carreras que se borrarian. "
+              "NO SE TOCA NADA. ***" % (se_va, n))
         sys.exit(1)
 
 total_movidas = total_borradas = 0
