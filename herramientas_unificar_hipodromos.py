@@ -35,14 +35,31 @@ SOLO_MIRAR = "--aplicar" not in sys.argv
 # carreras del mismo dia y numero, ni un caballo en comun. Juntarlas habria
 # mezclado dos pistas reales y su plata. Comprobar con auditoria_datos.py antes
 # de agregar una pareja aqui.
-# AU2 <- S36 (Mildura) NO tiene la prueba de los caballos: las dos filas no
-# comparten ni un dia, asi que no hay nada que comparar. Lo que hay: Mildura solo
-# existe en Australia —no hay otra en el mundo—, y el unico dia de S36 (4 sep) es
-# justo un HUECO en el calendario de AU2. Es la misma pista vista por dos
-# fuentes. El "pais USA" de S36 es un error: el pais se deduce del nombre.
-# Se deja dicho para que nadie la cite despues como si estuviera comprobada.
+# AU2 <- S36 (Mildura) ESTUVO AQUI Y SE SACO. Se fusiono el 16 sep 2026 y se
+# deshizo el mismo dia (`deshacer_mildura.py`), porque Danny pregunto lo unico
+# que habia que preguntar: "¿y como estas tu tan seguro de que son el mismo
+# hipodromo?".
+#
+# No lo estaba. Lo habia puesto por el nombre, porque solo hay una Mildura en el
+# mundo y porque el unico dia de S36 (4 sep) cae en un hueco del calendario de
+# AU2. Eso es circunstancial. La prueba buena es la de los caballos, y dice lo
+# contrario de lo que yo asumi:
+#
+#     ABQ / ALB : 20 carreras del mismo dia y numero con los MISMOS caballos,
+#                 y 540 caballos compartidos en toda su historia.
+#     AU2 / S36 : 0 carreras en comun, 403 caballos en una y 90 en la otra,
+#                 CERO compartidos.
+#
+# Con el 4 de septiembre entre el 20 de agosto y el 6 de septiembre, algun
+# caballo tendria que repetir. Ninguno repite. No prueba que sean distintas,
+# pero deja la fusion sin fundamento, y una fusion sin fundamento no se deja
+# puesta: si estan mal juntadas, la historia de dos pistas queda mezclada para
+# siempre y nadie se entera.
+#
+# PARA VOLVER A METERLA hace falta la prueba de los caballos, no un parecido de
+# nombre. Es la misma leccion que Emerald Downs (EE.UU.) y Emerald (Australia).
 PARES = [("BTV", "BAT"), ("CNM", "CML"), ("FRT", "FE"),
-         ("MED", "MEA"), ("AU2", "S36"), ("O1N", "ORU"),
+         ("MED", "MEA"), ("O1N", "ORU"),
          ("ABQ", "ALB")]
 
 if not SOLO_MIRAR:
