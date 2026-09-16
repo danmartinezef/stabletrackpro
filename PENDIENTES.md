@@ -22,7 +22,7 @@ apostador reclama, se comprueba a mano contra los resultados oficiales de
 Albuquerque del 13 de agosto, carreras 6 a 9. Se puede volver a correr la
 auditoria con `revisar_picks.py`.
 
-### 2. El teléfono, probado — queda el Cajero de escritorio a dedo
+### 2. ~~Las pantallas sin probar a dedo~~ — CERRADO
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
 `auditoria_seguridad` le pega por HTTP, `auditoria_sincronia` comprueba que lo
 que se cambia en un lado se vea en el otro, y `bloque_solo_mirar` verifica que
@@ -45,9 +45,13 @@ No hay Cajero en el teléfono: la caja vende desde el escritorio.
 Se vuelve a probar con `probar_telefono.pyw`, que levanta un servidor aparte
 contra una copia de la base y da un pase de sesión para entrar sin contraseña.
 
-La caja de escritorio **sí** se probó a mano (Danny, en otra conversación). Que
-eso no estuviera escrito en ninguna parte hizo que se diera por no probada: las
-pruebas manuales conviene anotarlas aquí, o se pierden entre conversaciones.
+La caja de escritorio **sí** se probó a mano (Danny, en otra conversación), y
+además `auditoria_botones.py` pulsa sus 1.129 botones en los cuatro perfiles sin
+que reviente ninguno. Así que este punto queda cerrado.
+
+Que la prueba manual de Danny no estuviera escrita en ninguna parte hizo que se
+diera por no probada durante días: **las pruebas a mano conviene anotarlas aquí**,
+o se pierden entre conversaciones.
 
 ### 3. Feed de datos con licencia
 Depender de raspar el sitio de otro es un riesgo estructural para un sistema que
