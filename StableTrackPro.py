@@ -4160,6 +4160,118 @@ def _resolver_tickets(tickets):
     return cambios
 
 
+_ultima_revision_veredictos = 0.0
+
+
+def _revisar_veredictos_decididos(intervalo=600, dias=30):
+    """Vuelve a mirar los tickets YA DECIDIDOS y los contrasta con el resultado
+    oficial. Corre en el servidor, cada `intervalo` segundos.
+
+    POR QUE EXISTE. `_resolver_tickets` solo mira los que estan en "pendiente" o
+    "reembolso": en cuanto un ticket queda en ganador o perdedor, nadie vuelve a
+    mirarlo NUNCA. Si se decidio mal, ahi se queda para siempre y en silencio.
+
+    Y se decidia mal. Hasta el 16 sep 2026 `_carrera_viva` caia al `carrera_id`
+    volatil cuando la carrera del ticket no estaba cargada, y el ticket se
+    juzgaba contra OTRA carrera. Seis tickets ganadores quedaron marcados
+    perdedor —$2.859.420— y no lo encontro el programa: lo encontre revisando la
+    base a mano, semanas despues. Esa es la parte que no puede volver a pasar.
+
+    QUE HACE Y QUE NO. La correccion es de un solo sentido, a proposito:
+
+      · marcado PERDEDOR y el resultado oficial dice que gano -> SE CORRIGE.
+        No paga nada solo: el cajero sigue cobrando con su PIN. Lo unico que
+        cambia es que el ticket deja de mentirle al cliente.
+
+      · marcado GANADOR y el resultado oficial dice que perdio -> SOLO AVISA.
+        Quitarle un premio a alguien de forma automatica no lo hace un programa.
+        Eso se mira a mano.
+
+      · ya cobrado -> no se toca, solo avisa. Ahi ya se movio plata.
+
+    Compara con `_leer_premio_real` sobre la carrera ENLAZADA (db_carrera_id),
+    nunca por el id volatil, y solo si esa carrera tiene resultado oficial. Sin
+    prueba no se cambia nada.
+    """
+    global _ultima_revision_veredictos
+    import time as _t          # `time` no esta importado a nivel de modulo aqui
+    ahora = _t.time()
+    if ahora - _ultima_revision_veredictos < intervalo:
+        return 0
+    _ultima_revision_veredictos = ahora
+    corregidos, avisos = 0, []
+    try:
+        desde = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            """SELECT * FROM tickets
+                WHERE COALESCE(anulado,0) = 0
+                  AND db_carrera_id IS NOT NULL AND db_carrera_id <> ''
+                  AND resultado IN ('ganador','perdedor')
+                  AND fecha >= ?
+                  AND EXISTS (SELECT 1 FROM pagos_carrera p
+                              WHERE p.id_carrera = tickets.db_carrera_id)""",
+            (desde,)).fetchall()
+        conn.close()
+    except Exception:
+        return 0
+
+    for r in filas:
+        t = dict(r)
+        for col, vacio in (("caballos", "[]"), ("caballos_por_puesto", "{}"),
+                           ("pick_legs", "[]")):
+            try:
+                t[col] = json.loads(r[col] or vacio)
+            except Exception:
+                t[col] = json.loads(vacio)
+        # Los picks tienen su propia logica de patas: no se juzgan con esto.
+        if t.get("pick_legs") or (t.get("tipo") or "") in TIPOS_PICK:
+            continue
+        try:
+            premio = _leer_premio_real(t) or 0
+        except Exception:
+            continue
+        debia = "ganador" if premio > 0 else "perdedor"
+        if debia == (r["resultado"] or ""):
+            continue
+        if r["cobrado"]:
+            avisos.append("%s ya COBRADO dice %s y el resultado oficial dice %s"
+                          % (r["codigo"], r["resultado"], debia))
+            continue
+        if debia == "perdedor":
+            avisos.append("%s dice ganador y el resultado oficial dice perdedor "
+                          "(no se toca: revisar a mano)" % r["codigo"])
+            continue
+        try:
+            update_ticket_resultado(r["id"], "ganador")
+            update_ticket_premio(r["id"], premio)
+            prueba = _prueba_de_carrera(r["db_carrera_id"], None)
+            if prueba:
+                conn = sqlite3.connect(DB_PATH, timeout=15)
+                conn.execute("UPDATE tickets SET prueba_resultado=? WHERE id=?",
+                             (json.dumps({"cuando": datetime.now(ZONA_COLOMBIA)
+                                          .isoformat(timespec="seconds"),
+                                          "antes": r["resultado"], "premio": premio,
+                                          "carrera": prueba}, ensure_ascii=False), r["id"]))
+                conn.commit()
+                conn.close()
+            corregidos += 1
+            avisos.append("%s estaba PERDEDOR y habia GANADO: %s" % (r["codigo"], premio))
+        except Exception:
+            pass
+
+    if avisos:
+        texto = ("Revision de veredictos: %d ticket(s) mal marcados.\n%s"
+                 % (len(avisos), "\n".join(avisos[:10])))
+        print("[VEREDICTOS] " + texto.replace("\n", " | "), flush=True)
+        try:
+            notificar_evento("Tickets mal marcados", texto)
+        except Exception:
+            pass
+    return corregidos
+
+
 def update_ticket_status(ticket_id, *, anulado=None, cobrado=None):
     conn = sqlite3.connect(DB_PATH, timeout=15)
     if anulado is not None:
