@@ -32924,6 +32924,88 @@ def hacer_respaldo():
                 pass
 
 
+def _carpeta_fuera_del_disco():
+    """Dónde dejar la SEGUNDA copia del respaldo, fuera de este disco.
+
+    Danny (16 sep 2026): "no quiero ni puedo hacer que sea algo fisico". Y tiene
+    razon en otra cosa mas: un respaldo que vive en el mismo disco que la base no
+    es un respaldo. Son 30 dias de copias que se pierden con el disco que copian.
+
+    Se usa OneDrive, que ya viene con Windows y ya esta en esta maquina: la
+    carpeta se sincroniza sola contra los servidores de Microsoft, asi que la
+    copia sale de aqui sin conectar nada ni instalar nada. Si un dia no esta, se
+    devuelve None y el respaldo local se hace igual — nunca al reves.
+
+    Se puede fijar otra carpeta con `respaldo_fuera` en la configuracion, por si
+    manana se prefiere otra cosa (una unidad de red, el VPS montado, lo que sea).
+    """
+    try:
+        elegida = _cargar_config().get("respaldo_fuera")
+    except Exception:
+        elegida = None
+    if elegida:
+        try:
+            os.makedirs(elegida, exist_ok=True)
+            return elegida
+        except Exception:
+            return None
+    base = os.environ.get("OneDrive") or os.environ.get("OneDriveConsumer")
+    if not base:
+        perfil = os.environ.get("USERPROFILE") or ""
+        cand = os.path.join(perfil, "OneDrive")
+        base = cand if os.path.isdir(cand) else None
+    if not base or not os.path.isdir(base):
+        return None
+    destino = os.path.join(base, "StableTrack respaldos")
+    try:
+        os.makedirs(destino, exist_ok=True)
+        return destino
+    except Exception:
+        return None
+
+
+def copiar_respaldo_fuera(ruta_gz):
+    """Deja una copia del respaldo fuera de este disco. Devuelve la ruta o None.
+
+    No repite la del dia y no revienta nunca: si falla, el respaldo local ya
+    quedo hecho y eso es lo que importa. Poda igual que el local, para no llenar
+    la nube de copias viejas.
+    """
+    if not ruta_gz or not os.path.exists(ruta_gz):
+        return None
+    fuera = _carpeta_fuera_del_disco()
+    if not fuera:
+        return None
+    destino = os.path.join(fuera, os.path.basename(ruta_gz))
+    try:
+        if os.path.exists(destino) and os.path.getsize(destino) == os.path.getsize(ruta_gz):
+            return destino
+        import shutil
+        parcial = destino + ".parcial"
+        shutil.copyfile(ruta_gz, parcial)
+        os.replace(parcial, destino)
+    except Exception:
+        return None
+    # Podar las viejas de alla tambien.
+    try:
+        limite = datetime.now() - timedelta(days=RESPALDO_DIAS)
+        for n in os.listdir(fuera):
+            if not n.startswith("stabletrack_") or not n.endswith(".db.gz"):
+                continue
+            try:
+                f = datetime.strptime(n[len("stabletrack_"):-len(".db.gz")], "%Y-%m-%d")
+            except Exception:
+                continue
+            if f < limite:
+                try:
+                    os.remove(os.path.join(fuera, n))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return destino
+
+
 def limpiar_respaldos_viejos(dias=None):
     """Borra los respaldos de más de `dias`. Devuelve cuántos borró."""
     dias = RESPALDO_DIAS if dias is None else dias
@@ -32958,10 +33040,29 @@ def _iniciar_respaldo_automatico():
         return
     def _bucle():
         import time as _t
+        avisado = [False]
         while True:
             try:
-                hacer_respaldo()
+                r = hacer_respaldo()
                 limpiar_respaldos_viejos()
+                # Y FUERA DE ESTE DISCO. Un respaldo al lado de la base no
+                # protege de lo unico de lo que tiene que proteger: que el disco
+                # se muera.
+                fuera = copiar_respaldo_fuera(r)
+                if not fuera and not avisado[0]:
+                    avisado[0] = True
+                    print("[RESPALDO] No hay donde dejar la copia FUERA del disco. "
+                          "El respaldo local se hizo igual.", flush=True)
+                    try:
+                        notificar_evento(
+                            "El respaldo no sale de este disco",
+                            "La copia diaria de la base se esta guardando, pero solo "
+                            "en el mismo disco donde vive la base. Si ese disco falla "
+                            "se pierden las dos cosas.\n\nSe esperaba usar OneDrive. "
+                            "Se puede fijar otra carpeta con `respaldo_fuera` en la "
+                            "configuracion.")
+                    except Exception:
+                        pass
             except Exception:
                 pass          # el respaldo nunca debe tumbar el programa
             _t.sleep(3600)
