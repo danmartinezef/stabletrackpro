@@ -4079,9 +4079,30 @@ def _iniciar_colectores():
                     core.reparar_entorno(avisar=primera)
                 except Exception:
                     pass
+                # EL SONDEO DE TVG TAMBIEN VA AQUI.
+                #
+                # Danny (15 sep 2026): "¿que tiene que ver que la app este cerrada?
+                # ¿no se supone que eso fue lo que hicimos antes, que no necesite
+                # tener eso abierto para funcionar sino con que la computadora este
+                # prendida?".
+                #
+                # Tiene razon, y era un hueco. Las tres fuentes NO eran iguales:
+                # Stake y TwinSpires tienen daemons que escriben ARCHIVOS, asi que
+                # funcionan solos. TVG no — su estado de carreras vive unicamente en
+                # la memoria del proceso que sondea, y ese sondeo lo arrancaba un
+                # perfil. Con la app cerrada, TVG no aportaba nada.
+                #
+                # Y TVG no es un adorno: es la fuente de RESPALDO para cerrar las
+                # pistas que Stake no cubre. Dejarla atada a que alguien abra una
+                # ventana era dejar a medias justo lo que se arreglo el 6 de
+                # septiembre.
+                #
+                # Es idempotente por proceso, asi que llamarlo cada minuto no
+                # levanta un sondeo nuevo: el primero se queda.
                 for nombre, arranca in (("TwinSpires", core._iniciar_daemon_twinspires),
                                         ("Stake", core._iniciar_daemon_stake),
-                                        ("resultados", core._iniciar_daemon_resultados)):
+                                        ("resultados", core._iniciar_daemon_resultados),
+                                        ("sondeo de TVG", core._iniciar_tvg_poll)):
                     try:
                         arranca()
                     except Exception as e:
@@ -4122,8 +4143,8 @@ def _iniciar_colectores():
                     pass
 
                 if primera:
-                    _log_movil.info("Colectores al aire: TwinSpires, Stake y resultados. "
-                                    "Vigilando las fuentes.")
+                    _log_movil.info("Colectores al aire: TwinSpires, Stake, resultados "
+                                    "y el sondeo de TVG. Vigilando las fuentes.")
                     primera = False
             except Exception:
                 pass          # nunca puede tumbar el servidor
