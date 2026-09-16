@@ -4022,9 +4022,29 @@ def _correr_orquestador_una_vez():
         _py = os.path.normpath(os.path.join(_base, ".venv", "bin", "python"))
     if not os.path.isfile(_py):
         _py = sys.executable
+    # EN SU PROPIO GRUPO DE PROCESOS.
+    #
+    # Sin esto el hijo comparte la consola del servidor, y cualquier Ctrl+C o
+    # cierre de consola que le llegue al padre se lo lleva por delante. El
+    # sintoma era exacto: el orquestador moria ~1 segundo despues de arrancar y
+    # el servidor anotaba "codigo 3221225786", que es 0xC000013A =
+    # STATUS_CONTROL_C_EXIT. Asi estuvo fallando cada 20 minutos desde el 15 sep
+    # 2026 a las 22:18.
+    #
+    # Se comprobo que el orquestador NO estaba roto: lanzado a mano desde una
+    # consola normal, con el mismo python y los mismos argumentos, llego sin
+    # problema a la pista 35 de 46. Lo que fallaba era la forma de lanzarlo.
+    #
+    # CREATE_NEW_PROCESS_GROUP lo saca del grupo del padre —ya no le llegan sus
+    # eventos de consola— y CREATE_NO_WINDOW evita que abra una ventana negra en
+    # la cara del cajero. Las dos banderas solo existen en Windows.
+    _flags = 0
+    if os.name == "nt":
+        _flags = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                  | getattr(subprocess, "CREATE_NO_WINDOW", 0))
     try:
         r = subprocess.run([_py, _arch], cwd=_dir, capture_output=True, text=True,
-                           timeout=1800)
+                           timeout=1800, creationflags=_flags)
         return (r.returncode == 0), ("codigo %s" % r.returncode)
     except Exception as e:
         return False, repr(e)[:120]
