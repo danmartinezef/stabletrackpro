@@ -22,20 +22,28 @@ apostador reclama, se comprueba a mano contra los resultados oficiales de
 Albuquerque del 13 de agosto, carreras 6 a 9. Se puede volver a correr la
 auditoria con `revisar_picks.py`.
 
-### 2. Las PANTALLAS del telefono no se han probado a dedo
+### 2. El teléfono, probado — queda el Cajero de escritorio a dedo
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
 `auditoria_seguridad` le pega por HTTP, `auditoria_sincronia` comprueba que lo
 que se cambia en un lado se vea en el otro, y `bloque_solo_mirar` verifica que
 desde el teléfono no se pueda crear ni editar.
 
-De las pantallas (`mobile/static/app.js`) se probó **el perfil Superadmin, a
-dedo, sus nueve secciones** (6 sep). Ahí apareció que «Mi cuenta» no se dibujaba
-—faltaba una función entera— y que la lista plegada de cerrar carreras sí
-funciona. Las dos cosas, arregladas y comprobadas.
+**Probado a dedo, los tres perfiles que existen en el teléfono:**
 
-Faltan **Dueño, Admin y Cajero en el teléfono**. Se prueban con
-`probar_telefono.pyw`, que levanta un servidor aparte contra una copia de la
-base y da un pase de sesión para entrar sin contraseña.
+| Perfil | Secciones | Botones de dentro | Resultado |
+|---|---|---|---|
+| Superadmin | 9 | 13 | apareció que «Mi cuenta» no se dibujaba |
+| Dueño | 6 | 19 | sin errores |
+| Admin | 8 | 13 | sin errores |
+
+El fallo del Superadmin —`tarjetaMisAvisosHtml` no existía, y con eso la pantalla
+entera moría— se arregló y se comprobó en los dos perfiles que la usan. La lista
+plegada de cerrar carreras también se probó desplegándola de verdad.
+
+No hay Cajero en el teléfono: la caja vende desde el escritorio.
+
+Se vuelve a probar con `probar_telefono.pyw`, que levanta un servidor aparte
+contra una copia de la base y da un pase de sesión para entrar sin contraseña.
 
 La caja de escritorio **sí** se probó a mano (Danny, en otra conversación). Que
 eso no estuviera escrito en ninguna parte hizo que se diera por no probada: las

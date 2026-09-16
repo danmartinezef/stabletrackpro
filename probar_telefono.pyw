@@ -87,7 +87,11 @@ def _sesion(rol):
     cli = (core.listar_clientes() or [{}])[0]
     cid = cli.get("id", 1)
     if rol == "dueno":
-        datos = {"sub": cli.get("usuario", "dueno"), "rol": "dueno", "cliente_id": cid}
+        # EL ROL LLEVA ENE. El servidor compara `u.get("rol") != "dueño"` con la
+        # letra, y un login de verdad devuelve "dueño" (server.py:557). Poniendo
+        # "dueno" a secas el pase se firma bien pero el servidor contesta 403 y la
+        # pantalla vuelve al login — parece un fallo del programa y es del arnes.
+        datos = {"sub": cli.get("usuario", "dueno"), "rol": "dueño", "cliente_id": cid}
         nombre = cli.get("nombre_negocio") or "Dueño"
     else:
         datos = {"sub": "SUPERADMIN", "rol": "superadmin"}
