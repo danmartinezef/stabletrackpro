@@ -38,3 +38,24 @@ hook bloqueó un guardado y resultó que **el equivocado era él** — buscaba e
 caía a un Python del sistema sin librerías, inventándose dos fallos. Un
 verificador que grita en falso se aprende a ignorar, y ése es el peor final
 posible para un control.
+
+## La copia vieja de `.git/hooks/pre-commit`
+
+Sigue ahí, con el mismo contenido. **Ya no es la que manda** en la copia
+principal: desde que `core.hooksPath` apunta aquí, git usa ésta.
+
+Conviene borrarla, por dos motivos:
+
+1. Quien la edite creyendo que arregla algo estará editando un archivo muerto.
+2. Tener el mismo control en dos sitios es como no saber cuál corre.
+
+    rm .git/hooks/pre-commit
+
+Un matiz antes de borrarla: los **worktrees** (las copias de trabajo que se
+crean aparte) traen su propia configuración apuntando a `.git/hooks`, así que
+un commit hecho desde uno de ellos se quedaría sin verificar. Si se trabaja con
+worktrees, o se les pone también `core.hooksPath .githooks`, o se deja en
+`.git/hooks/pre-commit` un puente de dos líneas:
+
+    #!/bin/sh
+    exec "$(git rev-parse --show-toplevel)/.githooks/pre-commit" "$@"
