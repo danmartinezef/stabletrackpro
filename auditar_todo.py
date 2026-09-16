@@ -150,6 +150,79 @@ def _esta_vivo():
     return out
 
 
+def _lista_de_entrega():
+    """LO QUE FALTA ANTES DEL PRIMER TICKET DE VERDAD.
+
+    Danny (16 sep 2026): "¿podemos arreglar eso que dices que puede esperar? ¿o
+    que necesita? ¿necesitan del VPS a juro?".
+
+    Ninguna de estas es un fallo: el programa funciona con todas asi. Son cosas
+    que HOY estan bien —porque esto son pruebas— y que el dia que entre plata de
+    verdad dejan de estarlo. Por eso no cuentan para el veredicto, pero salen
+    siempre: lo que no se ve, se olvida, y estas se olvidan justo el dia que mas
+    caro sale.
+
+    De todas ellas SOLO UNA necesita el VPS, y conviene tenerlo claro para no
+    usar el VPS como excusa para aplazar las otras seis.
+    """
+    import sqlite3
+    proyecto = os.path.dirname(os.path.dirname(os.path.dirname(RAIZ)))
+    if not os.path.isdir(os.path.join(proyecto, "mobile")):
+        proyecto = RAIZ
+    faltan = []
+
+    # 1. La impresora. En False el cajero puede sacar un ticket que nadie se
+    #    lleva: registrado por el sistema, invisible para el apostador.
+    try:
+        with open(os.path.join(RAIZ, "StableTrackPro.py"), encoding="utf-8") as f:
+            codigo = f.read(40000)
+        if "EXIGIR_IMPRESORA = False" in codigo:
+            faltan.append(("EXIGIR_IMPRESORA esta en False",
+                           "sin impresora se emite igual; el apostador se queda sin papel",
+                           "no"))
+    except Exception:
+        pass
+
+    # 2. Admins sin Telegram: no se enteran de nada.
+    try:
+        import sys as _s
+        _s.path.insert(0, RAIZ)
+        import StableTrackPro as core
+        core.DB_PATH = os.path.join(proyecto, "stabletrack.db")
+        sin_tg = [v.get("usuario") for v in (core.listar_vendedores() or [])
+                  if not core.vendedor_tg_chat(v.get("id"))]
+        if sin_tg:
+            faltan.append(("%d Admin(s) sin Telegram: %s" % (len(sin_tg), ", ".join(sin_tg)),
+                           "no les llega NADA: ni suspensiones ni cajas descuadradas",
+                           "no"))
+        # 3. El respaldo que no sale del disco.
+        if core._carpeta_fuera_del_disco() is None:
+            faltan.append(("el respaldo no sale de este disco",
+                           "30 dias de copias que se pierden con el disco que copian",
+                           "no (el VPS lo resuelve, pero vale cualquier sitio fuera)"))
+    except Exception:
+        pass
+
+    # 4. El envio al servidor central: la unica que SI necesita el VPS.
+    try:
+        db = os.path.join(proyecto, "stabletrack.db")
+        con = sqlite3.connect(db, timeout=10)
+        n_cola = con.execute("SELECT COUNT(*) FROM cola_sincronizacion").fetchone()[0]
+        con.close()
+    except Exception:
+        n_cola = 0
+    try:
+        with open(os.path.join(RAIZ, "StableTrackPro.py"), encoding="utf-8") as f:
+            todo = f.read()
+        if "STUB: todav" in todo and "_enviar_ticket_central" in todo:
+            faltan.append(("los tickets no salen de esta maquina (%d en cola)" % n_cola,
+                           "si se muere el disco de un local, se mueren sus tickets",
+                           "SI"))
+    except Exception:
+        pass
+    return faltan
+
+
 def correr(titulo, cmd, segundos, grupo, red):
     print("  %s%-12s%s %-52s " % (G, grupo, X, titulo[:52]), end="", flush=True)
     t0 = time.time()
@@ -195,6 +268,16 @@ def main():
     for que, ok in vivos:
         print("     %-56s %s" % (que, (V + "SI" + X) if ok else (R + "NO" + X)))
     apagado = [q for q, ok in vivos if not ok]
+
+    entrega = _lista_de_entrega()
+    if entrega:
+        print()
+        print("  %sENTREGA%s      lo que falta antes del PRIMER TICKET DE VERDAD" % (G, X))
+        print("               (no son fallos: hoy esto son pruebas)")
+        for que, porque, vps in entrega:
+            print("     %s%s%s" % (A, que, X))
+            print("        %s" % porque)
+            print("        ¿necesita el VPS?  %s" % vps)
 
     print()
     print("=" * 78)
