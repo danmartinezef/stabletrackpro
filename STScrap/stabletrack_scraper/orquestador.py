@@ -11,6 +11,7 @@ Reglas:
 
 import json
 import logging
+import os          # el cerrojo de la carga diaria vive en un archivo
 import logging.handlers
 import sqlite3
 import time
@@ -403,10 +404,81 @@ def _upsert_mercados(conn: sqlite3.Connection, id_carrera: int, m: dict) -> None
 
 # ── Carga diaria ──────────────────────────────────────────────────────────────
 
+_CERROJO = os.path.join(DATA_DIR, "orquestador.corriendo")
+_CERROJO_VIEJO = 45 * 60          # 45 min: mas que cualquier carga normal
+
+
+def _tomar_cerrojo() -> bool:
+    """True si esta carga puede correr; False si ya hay otra en marcha.
+
+    HACE FALTA PORQUE HAY DOS PROGRAMADORES lanzando el mismo trabajo, por
+    caminos distintos:
+
+      · `mobile/server.py` corre `orquestador.py` como SUBPROCESO cada 20 min.
+      · `daemon_resultados.py` llama a `carga_diaria()` DENTRO de su proceso,
+        a las 10:00 y a las 14:00.
+
+    Ninguno sabe del otro. El 16 sep 2026, al reiniciar el sistema, llegaron a
+    correr CUATRO cargas a la vez sobre la misma base. No se corrompe nada —todo
+    es INSERT OR IGNORE— pero se pelean por el disco, y en el registro llevaba
+    desde el 15 sep 22:18 fallando cada 20 minutos con el codigo 3221225786
+    (0xC000013A en Windows: el proceso lo mataron desde fuera).
+
+    El cerrojo va AQUI y no en quien llama, porque es el unico punto por el que
+    pasan los dos caminos. Uno puesto en el servidor no sabria nada del daemon.
+
+    Se crea el archivo con O_EXCL, que es atomico: si ya existe, gana el otro. Un
+    cerrojo de mas de 45 minutos se considera abandonado —el proceso murio sin
+    soltarlo— y se lo queda el nuevo, para que un cuelgue no deje el sistema sin
+    carteleras para siempre.
+    """
+    try:
+        os.makedirs(os.path.dirname(_CERROJO), exist_ok=True)
+    except Exception:
+        pass
+    try:
+        fd = os.open(_CERROJO, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        pass
+    except Exception:
+        return True          # si el cerrojo falla, mejor cargar que no cargar
+    try:
+        edad = time.time() - os.path.getmtime(_CERROJO)
+    except Exception:
+        return True
+    if edad > _CERROJO_VIEJO:
+        log.warning("Habia un cerrojo de hace %.0f min: el que lo tomo murio sin "
+                    "soltarlo. Se lo queda esta carga.", edad / 60)
+        try:
+            os.remove(_CERROJO)
+            fd = os.open(_CERROJO, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            return True
+        except Exception:
+            return False
+    log.info("Ya hay otra carga diaria corriendo (hace %.0f min). Esta se salta.",
+             edad / 60)
+    return False
+
+
+def _soltar_cerrojo():
+    try:
+        os.remove(_CERROJO)
+    except Exception:
+        pass
+
+
 def carga_diaria(fecha: str | None = None) -> dict:
     """
     Ejecuta la carga completa del día para todos los hipódromos.
     Seguro de ejecutar varias veces: solo inserta/actualiza, nunca borra.
+
+    Si ya hay otra carga en marcha, ESTA NO CORRE y devuelve
+    {"saltada": True, ...}. Ver `_tomar_cerrojo`.
 
     Returns:
         {"fecha": str, "hipodromos": int, "carreras": int, "caballos": int,
@@ -414,6 +486,17 @@ def carga_diaria(fecha: str | None = None) -> dict:
     """
     if fecha is None:
         fecha = _hoy_bogota()
+
+    if not _tomar_cerrojo():
+        return {"fecha": fecha, "hipodromos": 0, "carreras": 0, "caballos": 0,
+                "errores": 0, "saltada": True}
+    try:
+        return _carga_diaria_real(fecha)
+    finally:
+        _soltar_cerrojo()
+
+
+def _carga_diaria_real(fecha: str) -> dict:
 
     sep = "=" * 65
     log.info(sep)
