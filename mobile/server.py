@@ -4190,6 +4190,64 @@ def _iniciar_colectores():
     _hilo_colectores = threading.Thread(target=_bucle, daemon=True)
     _hilo_colectores.start()
 
+_orq_fallos = 0            # fallos seguidos del orquestador
+_ORQ_AVISAR_TRAS = 3       # avisar a la tercera: una hora sin cartelera nueva
+
+
+def _anotar_orquestador(ok, det):
+    """Anota como fue la carga y AVISA si lleva varias fallando seguidas.
+
+    Vive aparte del bucle —y no dentro— para que se pueda probar sin esperar los
+    20 minutos que el bucle duerme entre intento e intento. Una regla sobre
+    cuando avisar que no se puede probar es una regla que nadie comprueba.
+
+    POR QUE AVISAR. Esto era una linea de `warning` y nada mas, y asi el
+    orquestador estuvo fallando cada 20 minutos desde el 15 sep 2026 a las 22:18
+    hasta el 16 a las 13:01 —un dia entero— sin que nadie se enterara. El
+    orquestador es el que trae la cartelera y el que le pone a cada carrera su id
+    ESTABLE; sin el, los tickets nacen sin enlace y no se resuelven nunca.
+
+    POR QUE NO A LA PRIMERA. Un fallo suelto es normal: la fuente se cae un rato
+    y al siguiente intento ya carga. Avisar de cada uno convierte el aviso en
+    ruido, y un aviso que suena siempre se aprende a ignorar — que es la unica
+    forma de que un aviso no sirva para nada. Se avisa a la TERCERA seguida (una
+    hora) y UNA sola vez por racha; cuando vuelve a cargar, avisa de la mejoria.
+
+    Devuelve True si aviso, para poder comprobarlo.
+    """
+    global _orq_fallos
+    if ok:
+        _log_movil.info("Orquestador: jornada actualizada.")
+        hubo = _orq_fallos >= _ORQ_AVISAR_TRAS
+        _orq_fallos = 0
+        if hubo:
+            try:
+                core.notificar_evento("La cartelera vuelve a cargarse",
+                                      "El orquestador volvio a terminar bien.")
+            except Exception:
+                pass
+        return hubo
+    if det == "no esta":
+        return False
+    _orq_fallos += 1
+    _log_movil.warning("Orquestador fallo (%d seguidas): %s", _orq_fallos, det)
+    if _orq_fallos != _ORQ_AVISAR_TRAS:
+        return False
+    detalle = str(det)
+    if "3221225786" in detalle:
+        detalle += "  (0xC000013A: a ese proceso lo mataron desde fuera)"
+    try:
+        core.notificar_evento(
+            "La cartelera no se esta actualizando",
+            "El orquestador fallo %d veces seguidas (unos %d minutos).\n"
+            "Ultimo: %s\n\n"
+            "Sin el no llegan las carreras nuevas y los tickets nacen sin enlace "
+            "a su carrera." % (_orq_fallos, _orq_fallos * 20, detalle))
+    except Exception:
+        pass
+    return True
+
+
 def _iniciar_orquestador():
     global _hilo_orquestador
     if _hilo_orquestador and _hilo_orquestador.is_alive():
@@ -4197,6 +4255,7 @@ def _iniciar_orquestador():
 
     def _bucle():
         import time as _t
+        global _orq_fallos
         while True:
             try:
                 # Primero los huerfanos: un ticket sin enlace no se resuelve nunca,
@@ -4207,10 +4266,7 @@ def _iniciar_orquestador():
                 except Exception:
                     pass
                 ok, det = _correr_orquestador_una_vez()
-                if ok:
-                    _log_movil.info("Orquestador: jornada actualizada.")
-                elif det != "no esta":
-                    _log_movil.warning("Orquestador fallo: %s", det)
+                _anotar_orquestador(ok, det)
             except Exception:
                 pass      # nunca puede tumbar el servidor
             _t.sleep(1200)          # 20 minutos
