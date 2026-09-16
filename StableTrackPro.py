@@ -32949,19 +32949,36 @@ def _carpeta_fuera_del_disco():
             return elegida
         except Exception:
             return None
-    base = os.environ.get("OneDrive") or os.environ.get("OneDriveConsumer")
-    if not base:
-        perfil = os.environ.get("USERPROFILE") or ""
-        cand = os.path.join(perfil, "OneDrive")
-        base = cand if os.path.isdir(cand) else None
-    if not base or not os.path.isdir(base):
-        return None
-    destino = os.path.join(base, "StableTrack respaldos")
+    # SIN CARPETA FIJADA, NO SE INVENTA NINGUNA.
+    #
+    # Aqui hubo un intento de usar OneDrive "porque ya viene con Windows".
+    # Estaba mal y Danny lo cazo: "onedrive lo tenia en la otra maquina no en
+    # esta". La carpeta OneDrive EXISTE en cualquier Windows, pero si nadie
+    # inicio sesion no sincroniza con nada: es una carpeta normal, en el MISMO
+    # disco. Comprobar que la carpeta existe no comprueba absolutamente nada —
+    # se comprobo despues: OneDrive.exe ni siquiera estaba corriendo y la
+    # cuenta estaba vacia.
+    #
+    # Un respaldo que dice estar afuera y no lo esta es PEOR que no tenerlo,
+    # porque se confia en el. Asi que sin `respaldo_fuera` puesto a mano esto
+    # devuelve None y el programa avisa de que la copia no sale del disco.
+    #
+    # Donde va a ir de verdad: al VPS. Danny (16 sep 2026): "a mi solo darme el
+    # respaldo dentro del vps y listo, el vps que voy a comprar ademas viene con
+    # respaldo". Es lo correcto, y ahi `respaldo_fuera` apunta a la carpeta del
+    # VPS montada — o el propio VPS se encarga y esto sobra.
+    return None
+
+
+def _mismo_disco(a, b) -> bool:
+    """True si las dos rutas estan en la misma unidad. Un respaldo ahi no
+    protege de lo unico de lo que tiene que proteger: que ese disco se muera."""
     try:
-        os.makedirs(destino, exist_ok=True)
-        return destino
+        ua = os.path.splitdrive(os.path.abspath(a))[0].upper()
+        ub = os.path.splitdrive(os.path.abspath(b))[0].upper()
+        return bool(ua) and ua == ub
     except Exception:
-        return None
+        return False
 
 
 def copiar_respaldo_fuera(ruta_gz):
@@ -32975,6 +32992,12 @@ def copiar_respaldo_fuera(ruta_gz):
         return None
     fuera = _carpeta_fuera_del_disco()
     if not fuera:
+        return None
+    if _mismo_disco(fuera, DB_PATH):
+        # La carpeta elegida esta en el mismo disco que la base: copiar ahi no
+        # es un respaldo, es un duplicado. Se dice y no se hace.
+        print("[RESPALDO] `respaldo_fuera` (%s) esta en el MISMO disco que la "
+              "base. Eso no protege de nada." % fuera, flush=True)
         return None
     destino = os.path.join(fuera, os.path.basename(ruta_gz))
     try:
@@ -33058,9 +33081,9 @@ def _iniciar_respaldo_automatico():
                             "El respaldo no sale de este disco",
                             "La copia diaria de la base se esta guardando, pero solo "
                             "en el mismo disco donde vive la base. Si ese disco falla "
-                            "se pierden las dos cosas.\n\nSe esperaba usar OneDrive. "
-                            "Se puede fijar otra carpeta con `respaldo_fuera` en la "
-                            "configuracion.")
+                            "se pierden las dos cosas.\n\nPara arreglarlo, poner "
+                            "`respaldo_fuera` en la configuracion, apuntando a una "
+                            "carpeta en OTRA unidad o en el VPS.")
                     except Exception:
                         pass
             except Exception:
