@@ -1830,7 +1830,8 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.0.0"
 
-ESQUEMA_VERSION = 8   # 8: tickets.pick_legs (un Pick releido no se podia resolver)
+ESQUEMA_VERSION = 9   # 9: tickets.prueba_resultado (con que se decidio que gano o perdio)
+# 8: tickets.pick_legs (un Pick releido no se podia resolver)
 # 6: el pais sale del nombre de la pista y queda como dato
 #
 # SUBIR ESTE NUMERO ES LO QUE HACE QUE UNA MIGRACION LLEGUE A LAS INSTALACIONES QUE
@@ -1965,7 +1966,17 @@ def init_db():
                       # salía sin patas, y un Pick sin patas NO SE RESUELVE NUNCA
                       # —_resultado_pick devuelve "todavía no se sabe" para
                       # siempre—, así que un Pick ganador se perdía al reiniciar.
-                      ("pick_legs",           "TEXT    DEFAULT ''")]:
+                      ("pick_legs",           "TEXT    DEFAULT ''"),
+                      # LA PRUEBA de por que este ticket gano o perdio: el orden
+                      # de llegada y los dividendos con los que se decidio.
+                      # Sin esto no queda RASTRO. El resultado se lee del feed
+                      # vivo de TVG, que vive en la memoria del proceso y se
+                      # esfuma al cerrar la app. Los tickets CAJ001-0279/80/81
+                      # del 2 de septiembre —$72.000— quedaron "perdedor" sobre
+                      # una carrera que en la base no tiene ni caballos ni hora,
+                      # y hoy no hay forma de comprobar si estan bien. Si un
+                      # cliente reclama, la respuesta no puede ser "confia en mi".
+                      ("prueba_resultado",    "TEXT    DEFAULT ''")]:
         if col not in cols:
             conn.execute(f"ALTER TABLE tickets ADD COLUMN {col} {defn}")
 
@@ -3313,6 +3324,8 @@ def load_tickets(cliente_id=None):
             "cajero_nombre":    (r["cajero_nombre"] or ""),
             "num_caja":         (r["num_caja"] or 0),
             "pick_legs":        _legs,
+            "prueba_resultado": (r["prueba_resultado"]
+                                 if "prueba_resultado" in r.keys() else ""),
         })
     return tickets
 
@@ -3337,6 +3350,110 @@ def update_ticket_premio(ticket_id, premio: int):
     conn.execute("UPDATE tickets SET premio = ? WHERE id = ?", (premio, ticket_id))
     conn.commit()
     conn.close()
+
+
+def update_ticket_prueba(ticket_id, prueba: str):
+    """Deja escrita la prueba del resultado junto al ticket. Solo la primera vez:
+    lo que se guarda es lo que se vio AL DECIDIR, y eso no se reescribe."""
+    if not prueba:
+        return
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        conn.execute("UPDATE tickets SET prueba_resultado = ? "
+                     "WHERE id = ? AND COALESCE(prueba_resultado,'') = ''",
+                     (prueba, ticket_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _prueba_de_carrera(dbid, car=None):
+    """Lo que se sabe del resultado de UNA carrera, en corto: orden de llegada y
+    dividendos. Primero del feed vivo; si ahi no hay, de pagos_carrera."""
+    d = {}
+    res = (car or {}).get("_resultado")
+    if res:
+        d["fuente"] = "tvg-vivo"
+        d["llegada"] = [{"num": str(x.get("num", "")), "pos": x.get("pos"),
+                         "win": x.get("win"), "place": x.get("place"),
+                         "show": x.get("show")}
+                        for x in res if (x.get("pos") or 99) <= 4]
+    pay = (car or {}).get("_payoffs")
+    if pay:
+        d["pagos"] = {k: {"sel": v.get("sel"), "div": v.get("div")}
+                      for k, v in pay.items() if isinstance(v, dict) and v.get("sel")}
+    if not d.get("llegada") and dbid:
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            conn.row_factory = sqlite3.Row
+            r = conn.execute("SELECT * FROM pagos_carrera WHERE id_carrera = ? "
+                             "ORDER BY id DESC LIMIT 1", (dbid,)).fetchone()
+            conn.close()
+        except Exception:
+            r = None
+        if r:
+            d["fuente"] = "pagos_carrera"
+            d["llegada"] = [{"num": str(r[c]), "pos": p}
+                            for p, c in ((1, "ganador_num"), (2, "segundo_num"),
+                                         (3, "tercero_num"), (4, "cuarto_num"))
+                            if r[c]]
+            for nom, sel, div in (("EXACTA", "exacta_nums", "pago_exacta"),
+                                  ("TRIFECTA", "trifecta_nums", "pago_trifecta"),
+                                  ("SUPERFECTA", "superfecta_nums", "pago_superfecta")):
+                if r[sel]:
+                    d.setdefault("pagos", {})[nom] = {"sel": r[sel], "div": r[div]}
+    if dbid:
+        d["carrera"] = dbid
+    return d if (d.get("llegada") or d.get("pagos")) else {}
+
+
+def _prueba_de_resultado(ticket, premio):
+    """LA PRUEBA de por que este ticket gano o perdio, lista para guardar.
+
+    Hace falta porque el resultado se decide con el feed EN VIVO de TVG
+    (`_premio_wps_poll` lee `carrera["_resultado"]`), y ese feed vive en la
+    MEMORIA del proceso: al cerrar la app no queda nada. De 283 tickets ya
+    resueltos, 105 no tienen el resultado guardado en ningun lado — entre ellos
+    tres de $72.000 sobre una carrera de "Mountaineer" que en la base no tiene ni
+    un caballo. Estan marcados perdedor y no hay como comprobarlo.
+
+    Un sistema que decide sobre plata tiene que poder mostrar por que decidio.
+    Esto no cambia ninguna decision: solo la deja escrita, en el instante en que
+    se toma, junto al ticket al que afecta.
+    """
+    car = _carrera_viva(ticket)
+    dbid = ticket.get("db_carrera_id") or ((car or {}).get("db_carrera_id"))
+    prueba = {"cuando": datetime.now(ZONA_COLOMBIA).isoformat(timespec="seconds"),
+              "premio": premio}
+    princ = _prueba_de_carrera(dbid, car)
+    if princ:
+        prueba["carrera"] = princ
+    patas = []
+    for leg in (ticket.get("pick_legs") or []):
+        if not isinstance(leg, dict):
+            continue
+        ldb = leg.get("db_carrera_id")
+        lcar = None
+        if ldb:
+            for h in HIPODROMOS:
+                for c in h.get("carreras", []):
+                    if c.get("db_carrera_id") == ldb:
+                        lcar = c
+                        break
+                if lcar:
+                    break
+        p = _prueba_de_carrera(ldb, lcar)
+        if p:
+            p["pata"] = leg.get("numero") or leg.get("num")
+            patas.append(p)
+    if patas:
+        prueba["patas"] = patas
+    if not princ and not patas:
+        return ""
+    try:
+        return json.dumps(prueba, ensure_ascii=False)
+    except Exception:
+        return ""
 
 
 def update_ticket_reembolso(ticket_id, monto: int):
@@ -3966,6 +4083,19 @@ def _resolver_tickets(tickets):
         premio, hay = _resultado_ticket(t)
         if not hay:
             continue
+        # Antes de tocar el ticket se guarda CON QUE se decidio. Ver
+        # _prueba_de_resultado: el resultado sale del feed vivo, que no sobrevive
+        # al cierre de la app, y sin esto no hay forma de comprobar nada despues.
+        try:
+            _prueba = _prueba_de_resultado(t, premio)
+        except Exception:
+            _prueba = ""
+        if _prueba:
+            t["prueba_resultado"] = _prueba
+            try:
+                update_ticket_prueba(t["id"], _prueba)
+            except Exception:
+                pass
         # Al rescatar un reembolso, limpiar el monto de reembolso para que el cobro
         # no lo trate como devolución.
         if estado == "reembolso":

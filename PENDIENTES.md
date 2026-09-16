@@ -28,15 +28,56 @@ exacto— no las encontraba. Ahora compara las PALABRAS del nombre, y si más de
 pista encaja y las dos corrieron ese día, no elige: deja el ticket dudoso. Aquí se
 decide si se le paga a alguien, y ante la duda no se adivina.
 
-### 1b. La misma pista guardada dos veces
-Lo de arriba destapó esto, y no está arreglado: cuando la fuente le cambia el
-nombre a una pista, el programa **crea un hipódromo nuevo** en vez de reconocerla,
-y parte su historia en dos. Albuquerque es un caso comprobado; puede haber más.
+### 1b. La misma pista guardada dos veces — COMPROBADO cuáles
+De los 394 hipódromos, 8 grupos tienen el mismo nombre. **No son todos
+duplicados**, y confundirlos habría sido peor que dejarlos:
 
-Consecuencias: los tickets viejos no encuentran sus carreras, y cualquier cuenta
-por pista sale partida. Existe `herramientas_unificar_hipodromos.py` para juntar
-dos, pero hay que decidir **cuáles** y comprobarlo antes — mover carreras entre
-hipódromos toca datos de dinero.
+| pista | veredicto | prueba |
+|---|---|---|
+| Albuquerque `ALB`/`ABQ` | **la misma** | 20 carreras del mismo día y número con **los mismos caballos**, 0 distintas |
+| Emerald `EMD`/`A47` | **distintas** | 14 carreras del mismo día y número, **ni un caballo en común** — Emerald Downs (EE.UU.) y Emerald (Australia) |
+| Newcastle `E2D`/`L05` | distintas | una en Inglaterra, otra en Australia |
+| Belmont `BEL`/`A12` | distintas | EE.UU. vs Australia; horas UTC incompatibles |
+| Hastings `HAS`/`HTN` | distintas | Canadá vs Nueva Zelanda |
+| Canterbury `CBY`/`A22` | sin decidir | Canterbury Park (Minnesota) vs Canterbury; no comparten día |
+| Mildura `AU2`/`S36` | probables | sólo existe una Mildura, pero no comparten día: sin prueba |
+| Mountaineer `MNR`/(sin código) | probables | la segunda tiene 1 carrera y ni un caballo |
+
+**Sólo Albuquerque está probada.** Juntarlas con
+`herramientas_unificar_hipodromos.py` mueve carreras entre hipódromos —datos
+ligados a dinero— así que espera tu visto bueno.
+
+Y el fondo sigue abierto: cuando la fuente le cambia el nombre a una pista, el
+programa **crea un hipódromo nuevo** en vez de reconocerla, y le parte la
+historia en dos. Lo que NO se puede hacer es juntarlas por parecido de nombre:
+Emerald es la prueba de que eso habría mezclado dos pistas reales.
+
+### 1c. Se decidía sobre plata sin dejar prueba — ARREGLADO el 16 de septiembre
+El resultado de un ticket se lee del feed **en vivo** de TVG
+(`_premio_wps_poll` → `carrera["_resultado"]`), que vive en la memoria del
+proceso. Al cerrar la app, se esfuma.
+
+De 283 tickets ya resueltos, **105 no tenían el resultado guardado en ningún
+lado**. Entre ellos `CAJ001-0279/0280/0281`, $72.000 del 2 de septiembre, sobre
+una carrera de "Mountaineer" que en la base **no tiene ni un caballo ni una
+hora**. Están marcados perdedor y no había forma de comprobarlo.
+
+Arreglado: nueva columna `tickets.prueba_resultado`. En el instante en que se
+decide se guarda el orden de llegada, los dividendos, de qué fuente salieron y
+cuándo. No cambia ninguna decisión; la deja demostrable. Se escribe una sola
+vez: lo que se vio al decidir no se reescribe.
+
+Lo comprueba `auditoria_prueba_resultado.py` (13 comprobaciones, sobre una copia
+de la base).
+
+**Ojo con esto para el futuro**: la columna no aparecía aunque estuviera en la
+lista de migraciones. `init_db()` se salta todas si `PRAGMA user_version`
+coincide. Hay que subir `ESQUEMA_VERSION` (ahora 9) o la migración no llega a
+ninguna instalación que ya exista. El propio código lo advierte desde el 30 de
+agosto.
+
+Queda sin resolver, y no es de programación: los 105 tickets viejos **no se
+pueden reconstruir**. La prueba de esos no existe. Empieza a haberla desde hoy.
 
 ### 2. ~~Las pantallas sin probar a dedo~~ — CERRADO
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
