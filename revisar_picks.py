@@ -57,6 +57,53 @@ def _nom(x):
 
 gano, perdio, dudoso = [], [], []
 
+
+# ── La misma pista con dos nombres ──────────────────────────────────────────
+#
+# Una pista puede estar guardada DOS VECES, con dos nombres y dos codigos, si la
+# fuente le cambio el nombre: el programa creo un hipodromo nuevo en vez de
+# reconocerla. Pasa de verdad —
+#
+#     id=12     ALB  "Albuquerque Downs"    263 carreras, 19 jun a 16 ago
+#     id=59872  ABQ  "Downs at Albuquerque" 107 carreras, 14 ago a 11 sep
+#
+# — y con eso el Pick CAJ001-0094, de $72.000, llevaba desde el 4 de septiembre
+# como "no se puede determinar": el ticket dice "Downs at Albuquerque" y sus
+# carreras del 13 de agosto estan guardadas bajo el otro nombre.
+#
+# Buscar por subcadena NO sirve aqui: "albuquerquedowns" y "downsatalbuquerque"
+# no se contienen. Se comparan las PALABRAS, sin las cortas ("at", "the"), que es
+# lo que de verdad identifica la pista aunque le den la vuelta al nombre.
+#
+# CON UNA REGLA DURA: si mas de una pista encaja y las dos corrieron ese dia, NO
+# se elige ninguna y el ticket se queda dudoso. Hay pistas distintas que se
+# llaman igual —Newcastle de Inglaterra y Newcastle de Australia— y aqui se esta
+# decidiendo si se le paga a alguien: ante la duda, no se adivina.
+_CORTAS = {"at", "de", "del", "the", "of", "la", "el", "los", "las", "y", "and"}
+
+
+def _palabras(nombre):
+    import re as _re
+    return frozenset(p for p in _re.findall(r"[a-z0-9]+", str(nombre or "").lower())
+                     if len(p) >= 3 and p not in _CORTAS)
+
+
+def _hipodromos_de(nombre_ticket, fecha, con):
+    """Los id de hipodromo que pueden ser esta pista y corrieron ESE dia."""
+    objetivo = _palabras(nombre_ticket)
+    if not objetivo:
+        return []
+    salida = []
+    for h in con.execute("SELECT id, nombre FROM hipodromos"):
+        if _palabras(h["nombre"]) != objetivo:
+            continue
+        n = con.execute("SELECT COUNT(*) FROM carreras WHERE id_hipodromo=? AND fecha=?",
+                        (h["id"], fecha)).fetchone()[0]
+        if n:
+            salida.append(h["id"])
+    return salida
+
+
 for t in filas:
     n_patas = PATAS[t["tipo"]]
     cab = json.loads(t["caballos"] or "[]")
@@ -65,10 +112,33 @@ for t in filas:
     m = re.match(r"#(\d+)", t["carrera_nombre"] or "")
     fecha = (t["fecha"] or "")[:10]
     hip = con.execute("SELECT id FROM hipodromos WHERE nombre=?", (t["hipodromo"],)).fetchone()
+    hip_ids = [hip["id"]] if hip else []
 
-    if not m or not hip:
-        dudoso.append((t, "falta el numero de carrera o el hipodromo ya no esta", []))
+    if not m:
+        dudoso.append((t, "falta el numero de carrera", []))
         continue
+
+    # Si por el nombre exacto no hay carreras ese dia, puede ser una pista
+    # renombrada: se buscan las que tengan las MISMAS palabras y corrieran ese
+    # dia. Ver la nota de arriba.
+    _fecha_tmp = (t["fecha"] or "")[:10]
+    _hay = 0
+    if hip_ids:
+        _hay = con.execute("SELECT COUNT(*) FROM carreras WHERE id_hipodromo=? AND fecha=?",
+                           (hip_ids[0], _fecha_tmp)).fetchone()[0]
+    if not _hay:
+        _otros = _hipodromos_de(t["hipodromo"], _fecha_tmp, con)
+        if len(_otros) == 1:
+            hip_ids = _otros
+        elif len(_otros) > 1:
+            dudoso.append((t, "hay %d pistas con ese nombre que corrieron ese dia; "
+                              "no se elige a ciegas" % len(_otros), []))
+            continue
+
+    if not hip_ids:
+        dudoso.append((t, "el hipodromo ya no esta", []))
+        continue
+    hip = {"id": hip_ids[0]}
 
     n0 = int(m.group(1))
     det, perdida_segura, patas_ok, incompleto = [], None, 0, None
