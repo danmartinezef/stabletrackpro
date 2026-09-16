@@ -117,32 +117,55 @@ Y `reparar_tickets_huerfanos.py` vuelve a enlazar los tickets viejos con su
 carrera: 76 de 94, y de esos 73 ya se pudieron comprobar (70 bien, 3 mal — tres
 de los seis de arriba).
 
-### 1e. El orquestador llevaba un día entero fallando, y nadie se enteró
-En `mobile/movil_api.log`, cada 20 minutos desde el 15 sep 22:18:
+### 1e. ~~El orquestador fallaba hace un día y nadie se enteraba~~ — ARREGLADO el 16 de septiembre
+En `mobile/movil_api.log`, cada 20 minutos desde el 15 sep a las 22:18:
 
     [WARNING] Orquestador fallo: codigo 3221225786
 
-`3221225786` es `0xC000013A` en Windows: **el proceso lo mataron desde fuera**.
-No es un error del orquestador — algo lo está terminando. Tras el reinicio del
-16 sep terminó bien por primera vez (`13:01:12 Orquestador: jornada
-actualizada`), así que puede haber sido un proceso viejo atascado.
+`3221225786` es `0xC000013A` = `STATUS_CONTROL_C_EXIT`: al proceso lo mataron con
+un evento de consola. Moría **un segundo** después de arrancar — alcanzaba a
+escribir "INICIO CARGA DIARIA" y ahí se quedaba.
 
-Queda por mirar, y tiene pinta de ser la causa: **hay DOS programadores
-lanzando el mismo trabajo**.
+**La causa: compartía la consola del servidor.** `subprocess.run` sin banderas
+deja al hijo en el grupo de procesos del padre, así que cualquier Ctrl+C o cierre
+de consola que le llegue al servidor se lo lleva por delante — y el vigilante
+mata árboles con `taskkill /T`.
 
-- `mobile/server.py` lo corre cada 20 minutos (`_iniciar_orquestador`).
-- `STScrap/stabletrack_scraper/daemon_resultados.py:1288` lo corre además a las
-  10:00 y a las 14:00.
+Se comprobó **antes** de tocar nada: lanzado a mano desde una consola normal, con
+el mismo python y el mismo archivo, llegó a la pista 35 de 46 y terminó con
+código 0. El orquestador nunca estuvo roto; lo que fallaba era cómo se lanzaba.
 
-Como `_correr_orquestador_una_vez` no comprueba si ya hay uno andando, se
-solapan sobre la misma base SQLite. Justo al reiniciar llegó a haber **cuatro a
-la vez**. No corrompe datos (el orquestador usa `INSERT OR IGNORE`), pero se
-pelean por el disco y es la explicación más probable de que uno muera.
+Arreglado con `CREATE_NEW_PROCESS_GROUP` (lo saca del grupo del padre) y
+`CREATE_NO_WINDOW` (sin ventana negra en la cara del cajero). Comprobado
+**después**: tras reiniciar, el orquestador del servidor pasó de morir al segundo
+a ir por la pista 6 de 46 sin un solo aviso de fallo.
 
-Lo que falta: un cerrojo para que sólo corra uno, y decidir cuál de los dos
-programadores manda. Y que un fallo repetido del orquestador **avise**, en vez
-de quedarse en una línea de registro que nadie lee — que es lo que pasó durante
-un día entero.
+Eso explica además los solapados: el servidor lo daba por muerto, esperaba 20
+minutos y lanzaba otro mientras el anterior seguía trabajando.
+
+**Y las dos mitades del blindaje, para que no vuelva a pasar callado:**
+
+1. **Cerrojo en el propio orquestador** (`_tomar_cerrojo`, dentro de
+   `carga_diaria`). Va ahí y no en quien lo llama, porque es el único punto por
+   el que pasan los **dos** programadores que existen: el servidor cada 20
+   minutos, y `daemon_resultados.py:1288` a las 10:00 y 14:00. Si ya hay una
+   carga andando, la segunda se salta.
+
+   Y si el dueño del cerrojo murió de golpe, el nuevo se lo queda **enseguida**:
+   esperar 45 minutos por un cerrojo de un muerto es dejar el sistema sin
+   cartelera para nada. (Ojo: para preguntar si un proceso vive **no** se usa
+   `os.kill(pid, 0)` — en Windows eso no pregunta, *mata*.)
+
+2. **Un fallo repetido avisa** (`_anotar_orquestador`). A la tercera seguida —una
+   hora—, una sola vez por racha, y otro aviso al recuperarse. No a la primera:
+   las fuentes se caen un rato todos los días y un aviso que suena siempre se
+   aprende a ignorar en una semana.
+
+Lo comprueba `auditoria_avisos.py` (16 comprobaciones): las dos formas de que un
+aviso no sirva —no sonar y sonar siempre— y que dos cargas no se pisen.
+
+Los dos programadores se quedan a propósito: con el cerrojo ya no se estorban, y
+si uno se cae el otro sigue trayendo la cartelera.
 
 ### 2. ~~Las pantallas sin probar a dedo~~ — CERRADO
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
