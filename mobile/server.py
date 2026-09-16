@@ -4199,6 +4199,17 @@ def _iniciar_colectores():
                 except Exception:
                     pass
 
+                # ¿SE VOLVIERON A CORRER LAS HORAS?
+                #
+                # Vigila, no corrige: en las pistas de trote por USTA la
+                # diferencia entre las dos horas es legitima, y un reparador
+                # automatico les pisaria la hora buena todos los dias sin que
+                # nadie se entere. Corregir lo decide una persona.
+                try:
+                    core._vigilar_horas_corridas()
+                except Exception:
+                    pass
+
                 if primera:
                     _log_movil.info("Colectores al aire: TwinSpires, Stake, resultados "
                                     "y el sondeo de TVG. Vigilando las fuentes.")

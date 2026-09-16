@@ -4321,6 +4321,82 @@ def _caballos_de(conn, id_hipodromo, fecha, numero):
             (id_hipodromo, fecha, numero)) if r[0])
 
 
+_ultima_revision_horas = 0.0
+
+
+def _vigilar_horas_corridas(intervalo=6 * 3600):
+    """Avisa si la `hora` que se ve en pantalla y la `hora_utc` que MANDA dejan de
+    decir lo mismo.
+
+    Danny (16 sep 2026), sobre correr el reparador solo una vez al dia. Lo que se
+    automatiza es la VIGILANCIA, no la correccion, y la diferencia importa: el
+    propio `reparar_hora_utc.py` avisa de que en las pistas de TROTE por USTA la
+    diferencia entre las dos horas es LEGITIMA —la hora real de salida llega
+    despues de que la carrera corre—. Un reparador automatico les pisaria la hora
+    buena con una inventada, todos los dias, sin que nadie se entere. Eso seria
+    peor que el problema.
+
+    Asi que esto mira y avisa; corregir lo decide una persona, con
+    `reparar_hora_utc.py --aplicar`, mirando si la pista es de trote.
+
+    El origen ya esta arreglado: `scraper_tvg` manda el instante hecho y el
+    orquestador lo usa tal cual, asi que hoy esto no encuentra nada (607 carreras
+    comprobadas el 16 sep, cero desfases). Existe para el dia en que eso deje de
+    ser verdad — que fue exactamente lo que paso en agosto y nadie lo vio hasta
+    que las carreras empezaron a cerrarse antes de correr.
+    """
+    global _ultima_revision_horas
+    import time as _t
+    ahora = _t.time()
+    if ahora - _ultima_revision_horas < intervalo:
+        return 0
+    _ultima_revision_horas = ahora
+    hoy = datetime.now(ZONA_COLOMBIA).strftime("%Y-%m-%d")
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            """SELECT c.hora, c.hora_utc, h.codigo, h.nombre
+                 FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo
+                WHERE c.fecha = ? AND c.hora <> ''
+                  AND c.hora_utc IS NOT NULL AND c.hora_utc <> ''""", (hoy,)).fetchall()
+        conn.close()
+    except Exception:
+        return 0
+
+    por_pista = {}
+    for f in filas:
+        try:
+            utc = datetime.fromisoformat(str(f["hora_utc"]).replace("Z", "+00:00"))
+            if utc.tzinfo is None:
+                utc = utc.replace(tzinfo=timezone.utc)
+            visto = utc.astimezone(ZONA_COLOMBIA)
+            txt = datetime.strptime("%s %s" % (hoy, f["hora"].strip()), "%Y-%m-%d %I:%M %p")
+        except Exception:
+            continue
+        d = round((txt - visto.replace(tzinfo=None)).total_seconds() / 60.0)
+        if abs(d) < 2:                 # menos de dos minutos es redondeo, no desfase
+            continue
+        k = (f["codigo"] or "?", (f["nombre"] or "")[:28])
+        p = por_pista.setdefault(k, {"n": 0, "min": d})
+        p["n"] += 1
+
+    if not por_pista:
+        return 0
+    lineas = ["%s (%s): %d carreras, %+d min" % (n, c, p["n"], p["min"])
+              for (c, n), p in sorted(por_pista.items(), key=lambda x: -x[1]["n"])]
+    texto = ("La hora que se ve y la hora que manda no dicen lo mismo en %d pista(s):\n%s"
+             "\n\nSi la pista es de TROTE (USTA) la diferencia puede ser normal: la "
+             "hora real de salida llega despues de que corre. Si no, se corrige con "
+             "reparar_hora_utc.py --aplicar." % (len(por_pista), "\n".join(lineas[:10])))
+    print("[HORAS] " + texto.replace("\n", " | "), flush=True)
+    try:
+        notificar_evento("Horas corridas en la cartelera", texto)
+    except Exception:
+        pass
+    return len(por_pista)
+
+
 _ultima_revision_veredictos = 0.0
 
 
