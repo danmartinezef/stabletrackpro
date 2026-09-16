@@ -1,0 +1,76 @@
+#!/bin/sh
+# Antes de guardar cambios que toquen el dinero, se corre la verificación.
+# Si alguna pantalla quedó calculando distinto a las demás, el guardado se
+# detiene y dice dónde. Solo se activa si cambió el código del dinero.
+#
+# Para saltárselo una vez (solo si sabes lo que haces):  git commit --no-verify
+
+cambiados=$(git diff --cached --name-only)
+case "$cambiados" in
+  *StableTrackPro.py*|*mobile/server.py*) ;;
+  *) exit 0 ;;
+esac
+
+# EL .venv VIVE EN LA CARPETA PRINCIPAL, NO EN LA COPIA DESDE LA QUE SE COMMITEA.
+#
+# Esto buscaba ".venv/Scripts/python.exe" relativo al directorio actual. Al
+# commitear desde un worktree (una copia de trabajo aparte) ahí no hay ningún
+# .venv, así que caía a `python` a secas — el Python del SISTEMA, sin las
+# librerías del proyecto. Y entonces el verificador reportaba que faltaban las
+# zonas horarias y que la base no abría: DOS FALLOS INVENTADOS, que el 5 sep 2026
+# bloquearon un guardado que estaba bien.
+#
+# Un verificador que grita en falso se aprende a ignorar, y el día que grite de
+# verdad nadie le hará caso. Así que ahora el .venv se busca donde de verdad
+# está —la carpeta principal del repositorio, que `git rev-parse` sabe encontrar
+# desde cualquier worktree— y si no aparece se dice y no se verifica, en vez de
+# verificar con la herramienta equivocada.
+COMUN=$(git rev-parse --git-common-dir 2>/dev/null)
+case "$COMUN" in
+  /*|[A-Za-z]:[/\\]*) ;;                 # ya viene absoluta
+  *) COMUN="$(pwd)/$COMUN" ;;
+esac
+RAIZ=$(dirname "$COMUN")
+
+PY=""
+for cand in "$RAIZ/.venv/Scripts/python.exe" "$RAIZ/.venv/bin/python" \
+            ".venv/Scripts/python.exe" ".venv/bin/python"; do
+  if [ -x "$cand" ]; then PY="$cand"; break; fi
+done
+
+if [ -z "$PY" ]; then
+  echo ""
+  echo "  AVISO: no se encontro el .venv del proyecto (busque en $RAIZ/.venv)."
+  echo "         NO SE VERIFICO NADA. El commit sigue, pero corre esto a mano:"
+  echo "           .venv/Scripts/python.exe verificar_dinero.py"
+  echo ""
+  exit 0
+fi
+
+echo ""
+"$PY" verificar_dinero.py
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "  >>> NO SE GUARDO NADA. Arregla lo de arriba y vuelve a intentar."
+  echo "      (si de verdad hace falta guardar asi: git commit --no-verify)"
+  echo ""
+  exit 1
+fi
+
+# Y las DIMENSIONES. Se agrego el 29 ago 2026, despues de montar el programa en una
+# pantalla mas chica y encontrar el login cortado, el historial naciendo 638 px
+# estrecho y el Dueno pidiendo 495 px mas de los que hay.
+#
+# No bloquea por los defectos que YA existian —son varios y arreglarlos lleva
+# tiempo— pero si por cualquiera nuevo. El numero va bajando en
+# verificar_pantalla.py a medida que se arreglan.
+echo ""
+"$PY" verificar_pantalla.py
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "  >>> NO SE GUARDO NADA: este cambio empeora las dimensiones."
+  echo "      (si de verdad hace falta guardar asi: git commit --no-verify)"
+  echo ""
+  exit 1
+fi
+exit 0

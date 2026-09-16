@@ -103,12 +103,6 @@ El repositorio no tiene remoto. Todo el historial —el de la app y ahora tambi�
 el del scraper— vive únicamente en `C:\Users\valen05\Desktop\stabletrack`. Un
 disco muerto se lleva las dos cosas.
 
-### 3f. El hook de pre-commit no está versionado
-Vive en `.git/hooks/pre-commit`, que git no guarda. Es el que corre las dos
-verificaciones antes de cada guardado, o sea la red de seguridad entera, y no
-viaja con el repositorio: en un clon nuevo no existe. Habría que moverlo a una
-carpeta versionada y apuntarle con `core.hooksPath`.
-
 ### 4. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
 Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
 cajero puede sacar tickets que nadie se lleva. El verificador lo avisa siempre.
