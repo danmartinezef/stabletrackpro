@@ -4210,6 +4210,22 @@ def _iniciar_colectores():
                 except Exception:
                     pass
 
+                # EL RESPALDO DE LA BASE.
+                #
+                # Lo lanzaba SOLO la app, en dos sitios de los perfiles. Como el
+                # sistema corre con la maquina y Danny no abre el Cajero, el
+                # ultimo respaldo era del 6 de septiembre: DIEZ DIAS sin una sola
+                # copia de la base, sin que nada lo dijera. Es el mismo fallo que
+                # tenian los colectores y el sondeo de TVG, y en el sitio donde
+                # mas caro sale.
+                #
+                # Es idempotente: no repite el del dia, asi que llamarlo cada
+                # minuto no cuesta nada.
+                try:
+                    core._iniciar_respaldo_automatico()
+                except Exception:
+                    pass
+
                 if primera:
                     _log_movil.info("Colectores al aire: TwinSpires, Stake, resultados "
                                     "y el sondeo de TVG. Vigilando las fuentes.")
