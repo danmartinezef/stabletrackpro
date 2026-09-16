@@ -57,6 +57,48 @@ avisos.clear()
 srv._orq_fallos = 0
 for _ in range(5): srv._anotar_orquestador(False, "no esta")
 ok(not avisos and srv._orq_fallos == 0, "si el orquestador no esta instalado, no avisa")
+# ── El cerrojo: que no corran dos cargas a la vez ───────────────────────────
+print()
+print("EL CERROJO DEL ORQUESTADOR")
+sys.path.insert(0, os.path.join(RAIZ, "STScrap", "stabletrack_scraper"))
+_antes = os.getcwd()
+os.chdir(os.path.join(RAIZ, "STScrap", "stabletrack_scraper"))
+try:
+    import orquestador as orq
+    c = orq._CERROJO
+    try:
+        os.remove(c)
+    except Exception:
+        pass
+    ok(orq._tomar_cerrojo(), "una carga toma el cerrojo")
+    ok(not orq._tomar_cerrojo(), "la segunda NO corre mientras la primera trabaja")
+    ok(orq._proceso_vivo(os.getpid()), "sabe que un proceso vivo esta vivo")
+    orq._soltar_cerrojo()
+    ok(orq._tomar_cerrojo(), "al soltarlo, la siguiente ya puede")
+    orq._soltar_cerrojo()
+
+    # Un cerrojo cuyo dueño murio de golpe no puede bloquear 45 minutos.
+    fd = os.open(c, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    os.write(fd, b"999998")
+    os.close(fd)
+    ok(not orq._proceso_vivo(999998), "sabe que un proceso muerto esta muerto")
+    ok(orq._tomar_cerrojo(), "un cerrojo huerfano se toma ENSEGUIDA, sin esperar")
+    orq._soltar_cerrojo()
+    ok(not os.path.exists(c), "y al terminar no deja el cerrojo puesto")
+
+    # carga_diaria completa: si no puede tomarlo, devuelve saltada y no trabaja.
+    fd = os.open(c, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    os.write(fd, str(os.getpid()).encode())
+    os.close(fd)
+    r_ = orq.carga_diaria()
+    ok(r_.get("saltada") is True and r_.get("carreras") == 0,
+       "carga_diaria se salta de verdad cuando el cerrojo esta puesto")
+    orq._soltar_cerrojo()
+except Exception as e:
+    ok(False, "el cerrojo reventó: %s" % e)
+finally:
+    os.chdir(_antes)
+
 print("=" * 60)
 print("FALLARON: %d" % len(fallos) if fallos else "TODO BIEN")
 sys.exit(1 if fallos else 0)

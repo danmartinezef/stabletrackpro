@@ -9,6 +9,7 @@ Reglas:
   - Guarda logs completos en logs/orquestador.log
 """
 
+import io
 import json
 import logging
 import os          # el cerrojo de la carga diaria vive en un archivo
@@ -408,6 +409,49 @@ _CERROJO = os.path.join(DATA_DIR, "orquestador.corriendo")
 _CERROJO_VIEJO = 45 * 60          # 45 min: mas que cualquier carga normal
 
 
+def _duenio_del_cerrojo():
+    """El PID que anoto el cerrojo, o None si no se puede leer."""
+    try:
+        return int(io.open(_CERROJO, encoding="utf-8").read().strip())
+    except Exception:
+        return None
+
+
+def _proceso_vivo(pid) -> bool:
+    """¿Existe ese proceso? SIN tocarlo.
+
+    Nada de `os.kill(pid, 0)`: en Windows `os.kill` no manda una señal, llama a
+    TerminateProcess — o sea que el "¿estas vivo?" MATARIA el proceso. En un
+    sistema que carga carteleras eso seria un desastre silencioso.
+
+    En Windows se pregunta con OpenProcess y permiso de solo consulta; en lo
+    demas, con la señal 0, que ahi si es una pregunta de verdad.
+
+    Ante la duda devuelve True: preferimos esperar de mas a pisar una carga que
+    si esta corriendo.
+    """
+    if not pid:
+        return False
+    try:
+        if os.name == "nt":
+            import ctypes
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            h = ctypes.windll.kernel32.OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not h:
+                return False
+            codigo = ctypes.c_ulong()
+            ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(codigo))
+            ctypes.windll.kernel32.CloseHandle(h)
+            return codigo.value == 259        # STILL_ACTIVE
+        os.kill(int(pid), 0)
+        return True
+    except (ProcessLookupError, ValueError, TypeError):
+        return False
+    except Exception:
+        return True
+
+
 def _tomar_cerrojo() -> bool:
     """True si esta carga puede correr; False si ya hay otra en marcha.
 
@@ -449,9 +493,18 @@ def _tomar_cerrojo() -> bool:
         edad = time.time() - os.path.getmtime(_CERROJO)
     except Exception:
         return True
-    if edad > _CERROJO_VIEJO:
-        log.warning("Habia un cerrojo de hace %.0f min: el que lo tomo murio sin "
-                    "soltarlo. Se lo queda esta carga.", edad / 60)
+    # ¿EL QUE LO TOMO SIGUE VIVO? Si murio de golpe —lo mataron, se corto la
+    # luz— nunca llego a soltarlo, y esperar 45 minutos por un cerrojo de un
+    # muerto es dejar al sistema sin cartelera para nada. Paso el mismo dia que
+    # se escribio esto: el PID 8764 murio y su cerrojo quedo puesto.
+    huerfano = not _proceso_vivo(_duenio_del_cerrojo())
+    if huerfano:
+        log.warning("El cerrojo era del proceso %s, que ya no existe: murio sin "
+                    "soltarlo. Se lo queda esta carga.", _duenio_del_cerrojo())
+    elif edad > _CERROJO_VIEJO:
+        log.warning("El cerrojo lleva %.0f min puesto y su dueño sigue vivo pero "
+                    "colgado. Se lo queda esta carga.", edad / 60)
+    if huerfano or edad > _CERROJO_VIEJO:
         try:
             os.remove(_CERROJO)
             fd = os.open(_CERROJO, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
