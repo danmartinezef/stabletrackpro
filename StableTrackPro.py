@@ -4365,11 +4365,18 @@ def _vigilar_horas_corridas(intervalo=6 * 3600):
         return 0
 
     por_pista = {}
+    # `timezone` NO existe en este archivo: datetime se importa como
+    # `from datetime import datetime, timedelta` y el huso entra mas abajo con
+    # otro nombre. Escrito asi, esta funcion reventaba con NameError... y el
+    # `except Exception: continue` de dos lineas mas abajo se lo tragaba, o sea
+    # que la vigilancia no habria detectado NADA nunca, sin una sola queja.
+    # Lo cazó verificar_dinero.py en su paso de "nombres que reventarian".
+    from datetime import timezone as _tz
     for f in filas:
         try:
             utc = datetime.fromisoformat(str(f["hora_utc"]).replace("Z", "+00:00"))
             if utc.tzinfo is None:
-                utc = utc.replace(tzinfo=timezone.utc)
+                utc = utc.replace(tzinfo=_tz.utc)
             visto = utc.astimezone(ZONA_COLOMBIA)
             txt = datetime.strptime("%s %s" % (hoy, f["hora"].strip()), "%Y-%m-%d %I:%M %p")
         except Exception:
