@@ -99,6 +99,58 @@ except Exception as e:
 finally:
     os.chdir(_antes)
 
+# ── Las horas corridas: vigila, pero NO corrige ────────────────────────────
+print()
+print("LA VIGILANCIA DE LAS HORAS")
+# Corregir automaticamente seria peor que el problema: en las pistas de TROTE
+# por USTA la diferencia entre la hora que se ve y la hora que manda es
+# LEGITIMA, y un reparador diario les pisaria la hora buena sin que nadie se
+# entere. Por eso avisa y ya.
+import shutil as _sh, tempfile as _tmp, sqlite3 as _sq
+_corral = os.path.join(_tmp.gettempdir(), "st_aud_horas")
+_sh.rmtree(_corral, ignore_errors=True)
+os.makedirs(_corral)
+_db = os.path.join(_corral, "s.db")
+_sh.copy(srv.core.DB_PATH, _db)
+_orig_db = srv.core.DB_PATH
+srv.core.DB_PATH = _db
+try:
+    srv.core.init_db()
+    con = _sq.connect(_db)
+    hoy = srv.core.datetime.now(srv.core.ZONA_COLOMBIA).strftime("%Y-%m-%d")
+    con.execute("DELETE FROM carreras WHERE fecha=?", (hoy,))
+    con.execute("INSERT INTO hipodromos (codigo,nombre,pais) VALUES ('ZZH','Pista de Prueba','USA')")
+    hid = con.execute("SELECT id FROM hipodromos WHERE codigo='ZZH'").fetchone()[0]
+    
+    def mete(hora_txt, utc_iso, num):
+        con.execute("INSERT INTO carreras (id_hipodromo,fecha,numero,hora,hora_utc) VALUES (?,?,?,?,?)",
+                    (hid, hoy, num, hora_txt, utc_iso))
+    
+    # 2:00 PM Colombia = 19:00 UTC. Coherente.
+    mete("2:00 PM", hoy + "T19:00:00+00:00", 1)
+    con.commit()
+    avisos = []
+    srv.core.notificar_evento = lambda t, m="", *a, **k: avisos.append(m)
+    srv.core._ultima_revision_horas = 0.0
+    n = srv.core._vigilar_horas_corridas(intervalo=0)
+    ok(n == 0 and not avisos, "con las dos horas coherentes NO avisa")
+    
+    # Ahora una corrida 60 minutos, que es justo el error de agosto.
+    mete("3:00 PM", hoy + "T19:00:00+00:00", 2)
+    mete("3:30 PM", hoy + "T19:30:00+00:00", 3)
+    con.commit()
+    srv.core._ultima_revision_horas = 0.0
+    n = srv.core._vigilar_horas_corridas(intervalo=0)
+    ok(n == 1, "detecta la pista con las horas corridas (detecto %d)" % n)
+    ok(avisos and "60 min" in avisos[0], "y dice cuantos minutos (%s)" % (avisos[0][:60] if avisos else "—"))
+    ok(avisos and "TROTE" in avisos[0], "y avisa de que en trote puede ser legitimo")
+    
+    srv.core._ultima_revision_horas = __import__("time").time()
+    ok(srv.core._vigilar_horas_corridas(intervalo=600) == 0, "lleva su propio reloj")
+    con.close()
+finally:
+    srv.core.DB_PATH = _orig_db
+
 print("=" * 60)
 print("FALLARON: %d" % len(fallos) if fallos else "TODO BIEN")
 sys.exit(1 if fallos else 0)
