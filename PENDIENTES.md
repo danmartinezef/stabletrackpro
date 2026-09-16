@@ -79,7 +79,7 @@ agosto.
 Queda sin resolver, y no es de programación: los 105 tickets viejos **no se
 pueden reconstruir**. La prueba de esos no existe. Empieza a haberla desde hoy.
 
-### 1d. SEIS TICKETS GANADORES ESTAN MARCADOS PERDEDOR — esperan tu decisión
+### 1d. ~~Seis tickets ganadores marcados perdedor~~ — CORREGIDOS el 16 de septiembre
 Comprobados uno a uno contra el resultado guardado y a mano:
 
 | ticket | fecha | carrera | jugó | ganó | debía pagar |
@@ -95,9 +95,12 @@ Comprobados uno a uno contra el resultado guardado y a mano:
 no hay nadie esperando su plata — pero el camino por el que se marcaron mal era
 el de verdad.
 
-**La causa está arreglada** (ver abajo). Lo que falta es decidir qué hacer con
-estos seis: no les toco el veredicto, porque cambiar a mano el resultado de un
-ticket es mover plata y eso lo decides tú.
+Danny (16 sep): *"ESTE PROGRAMA NO ESTA FUNCIONANDO TODAVIA, TODO SON PRUEBAS...
+CORRE EL REPARADOR Y ASEGURATE COMO SEA DE QUE ESTAS COSAS NO VUELVAN A PASAR"*.
+
+**Los seis están corregidos** (`corregir_veredictos.py --aplicar`, con copia de
+seguridad antes). Ninguno estaba cobrado. Y ya no dependen de que alguien mire:
+el servidor repasa los veredictos cada 10 minutos.
 
 **La causa**: `_carrera_viva` caía al `carrera_id` volátil cuando el ticket sí
 sabía su `db_carrera_id` pero esa carrera no estaba cargada en memoria. El id
