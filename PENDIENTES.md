@@ -10,17 +10,33 @@ hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
 ## Por hacer
 
-### 1. Un Pick de $72.000 que no se puede resolver
+### 1. ~~El Pick de $72.000~~ — RESUELTO el 15 de septiembre
 `CAJ001-0094` · Pick 4 · Downs at Albuquerque · 13 ago 2026 · carreras 6 a 9.
 
-De los 18 Pick mal marcados, 17 se comprobaron y habian perdido de verdad. Este
-es el unico que **no se puede determinar**: de esa pista no quedo guardada ni una
-carrera de ese dia, asi que no hay con que comprobarlo.
+**Perdió de verdad**: en la carrera 7 se jugó el caballo 3 y ganó el 1. El
+resultado "perdedor" era correcto y no hay nada que pagar. Con eso, los 18 Pick
+mal marcados quedan comprobados: 0 ganaron, 18 perdieron, 0 dudosos.
 
-Los datos del ticket estan completos (19 caballos elegidos, en orden). Si el
-apostador reclama, se comprueba a mano contra los resultados oficiales de
-Albuquerque del 13 de agosto, carreras 6 a 9. Se puede volver a correr la
-auditoria con `revisar_picks.py`.
+Por qué no se pudo el 4 de septiembre: **la pista estaba guardada dos veces**.
+
+    id=12     ALB  "Albuquerque Downs"     263 carreras, 19 jun → 16 ago
+    id=59872  ABQ  "Downs at Albuquerque"  107 carreras, 14 ago → 11 sep
+
+Es la misma, renombrada el 14 de agosto. El ticket apunta al nombre nuevo y sus
+carreras están bajo el viejo, así que `revisar_picks.py` —que buscaba por nombre
+exacto— no las encontraba. Ahora compara las PALABRAS del nombre, y si más de una
+pista encaja y las dos corrieron ese día, no elige: deja el ticket dudoso. Aquí se
+decide si se le paga a alguien, y ante la duda no se adivina.
+
+### 1b. La misma pista guardada dos veces
+Lo de arriba destapó esto, y no está arreglado: cuando la fuente le cambia el
+nombre a una pista, el programa **crea un hipódromo nuevo** en vez de reconocerla,
+y parte su historia en dos. Albuquerque es un caso comprobado; puede haber más.
+
+Consecuencias: los tickets viejos no encuentran sus carreras, y cualquier cuenta
+por pista sale partida. Existe `herramientas_unificar_hipodromos.py` para juntar
+dos, pero hay que decidir **cuáles** y comprobarlo antes — mover carreras entre
+hipódromos toca datos de dinero.
 
 ### 2. ~~Las pantallas sin probar a dedo~~ — CERRADO
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
