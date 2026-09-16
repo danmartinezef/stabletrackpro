@@ -117,6 +117,33 @@ Y `reparar_tickets_huerfanos.py` vuelve a enlazar los tickets viejos con su
 carrera: 76 de 94, y de esos 73 ya se pudieron comprobar (70 bien, 3 mal — tres
 de los seis de arriba).
 
+### 1e. El orquestador llevaba un día entero fallando, y nadie se enteró
+En `mobile/movil_api.log`, cada 20 minutos desde el 15 sep 22:18:
+
+    [WARNING] Orquestador fallo: codigo 3221225786
+
+`3221225786` es `0xC000013A` en Windows: **el proceso lo mataron desde fuera**.
+No es un error del orquestador — algo lo está terminando. Tras el reinicio del
+16 sep terminó bien por primera vez (`13:01:12 Orquestador: jornada
+actualizada`), así que puede haber sido un proceso viejo atascado.
+
+Queda por mirar, y tiene pinta de ser la causa: **hay DOS programadores
+lanzando el mismo trabajo**.
+
+- `mobile/server.py` lo corre cada 20 minutos (`_iniciar_orquestador`).
+- `STScrap/stabletrack_scraper/daemon_resultados.py:1288` lo corre además a las
+  10:00 y a las 14:00.
+
+Como `_correr_orquestador_una_vez` no comprueba si ya hay uno andando, se
+solapan sobre la misma base SQLite. Justo al reiniciar llegó a haber **cuatro a
+la vez**. No corrompe datos (el orquestador usa `INSERT OR IGNORE`), pero se
+pelean por el disco y es la explicación más probable de que uno muera.
+
+Lo que falta: un cerrojo para que sólo corra uno, y decidir cuál de los dos
+programadores manda. Y que un fallo repetido del orquestador **avise**, en vez
+de quedarse en una línea de registro que nadie lee — que es lo que pasó durante
+un día entero.
+
 ### 2. ~~Las pantallas sin probar a dedo~~ — CERRADO
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
 `auditoria_seguridad` le pega por HTTP, `auditoria_sincronia` comprueba que lo
