@@ -171,6 +171,44 @@ try:
 except Exception as e:
     ok(False, "load_tickets fallo: %s" % e)
 
+# ---------------------------------------------------------------------------
+print("=" * 74)
+print("  7. un ticket NO se juzga contra otra carrera")
+print("=" * 74)
+# El ticket sabe su carrera (999003) pero esa carrera NO esta cargada. En memoria
+# hay OTRA con el mismo carrera_id volatil (90999) — que es justo lo que pasa: el
+# id volatil se reasigna en cada recarga. Si el programa cae a ese id, juzga el
+# ticket contra una carrera ajena y lo marca perdedor. Paso de verdad con
+# CAJ001-0264, 0265 y 0078.
+otra = {"id": 90999, "db_carrera_id": 999001, "numero": 3, "estado": "finished",
+        "caballos": [{"num": 9, "nombre": "Otro Caballo", "odds": 2.0}],
+        "_resultado": [{"num": "9", "pos": 1, "win": 5.0, "place": 2.0, "show": 1.5}]}
+core.HIPODROMOS = [{"nombre": "Otra Pista", "carreras": [otra]}]
+tk_falso = {"db_carrera_id": 999003, "carrera_id": 90999,
+            "tipo": "Ganador", "monto": 5000,
+            "caballos": [{"num": 4, "nombre": "El Mio"}]}
+ok(core._carrera_viva(tk_falso) is None,
+   "sabiendo su carrera y no estando cargada, no agarra otra")
+premio, hay = core._resultado_ticket(tk_falso)
+ok(not hay, "sin resultado de SU carrera, se queda pendiente en vez de perdedor")
+
+# Y con el resultado de SU carrera guardado, se resuelve bien: no se pierde nada.
+con.execute("""INSERT INTO pagos_carrera (id_carrera, ganador_num, ganador_nombre,
+               segundo_num, tercero_num, pago_win, pago_place, pago_show, fecha_resultado)
+               VALUES (999003,'4','El Mio','1','2',4.37,2.1,1.6,'2026-09-16T11:00:00')""")
+con.commit()
+core._olvidar_resultados_cacheados()
+premio, hay = core._resultado_ticket(tk_falso)
+ok(hay and premio == int(5000 * 4.37),
+   "con el resultado de su carrera gana: 5000 x 4.37 = %d (dio %s)" % (int(5000*4.37), premio))
+
+# Un ticket VIEJO sin id estable si puede seguir usando el volatil: es lo unico
+# que tiene.
+tk_viejo = {"carrera_id": 90999, "tipo": "Ganador", "monto": 1000,
+            "caballos": [{"num": 9, "nombre": "Otro Caballo"}]}
+ok(core._carrera_viva(tk_viejo) is otra,
+   "un ticket sin id estable sigue usando el volatil (es lo unico que tiene)")
+
 print("=" * 74)
 if fallos:
     print("  FALLARON %d:" % len(fallos))

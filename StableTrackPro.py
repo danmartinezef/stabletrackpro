@@ -3742,13 +3742,41 @@ def _premio_wps_poll(ticket, carrera):
 def _carrera_viva(ticket):
     """Devuelve el objeto carrera VIVO (con _resultado del poll) del ticket. Empareja
     por db_carrera_id (id ESTABLE de la DB) — NO por carrera_id en memoria, que es
-    volátil y cambia en cada recarga de la tarjeta. Cae a carrera_id si hace falta."""
+    volátil y cambia en cada recarga de la tarjeta.
+
+    SI EL TICKET SABE SU CARRERA Y NO ESTÁ CARGADA, DEVUELVE None. No cae al
+    carrera_id volátil, y ésa es la corrección del 16 sep 2026.
+
+    Antes caía. Y el id volátil (90xxx) se REASIGNA en cada recarga: el 90123 de
+    anteayer hoy es otra carrera cualquiera — de otra pista, de otro día. Esa
+    carrera sí tiene resultado, así que `_resultado_ticket` contestaba
+    "hay resultado" con toda seguridad, no encontraba el caballo del ticket en
+    ella, y devolvía 0: PERDEDOR. Un ticket ganador marcado perdedor, en
+    silencio, sin que nada quedara escrito.
+
+    Pasó de verdad, y se comprobó a mano:
+
+        CAJ001-0264 y 0265  Saratoga c11, 22 ago — jugaron el 4; ganó el 4
+                            (My Gun's Loaded, pagó 4.37). Marcados perdedor.
+        CAJ001-0078         Evangeline c5, 13 ago — exacta 2 con 5-6; salió 2-6
+                            (pagó 15.6). Marcado perdedor.
+
+    Devolver None NO deja el ticket sin resolver: `_resultado_ticket` sigue con
+    `_hay_resultado_oficial(db_carrera_id)` y lo resuelve desde pagos_carrera,
+    que es el resultado oficial de SU carrera. Se pierde la vía rápida del feed
+    vivo y se gana no equivocarse de carrera.
+
+    El respaldo al carrera_id se queda SOLO para los tickets que no tienen id
+    estable —los viejos, de antes de que el orquestador lo escribiera—, porque
+    para ésos es lo único que hay.
+    """
     dbid = ticket.get("db_carrera_id")
     if dbid:
         for h in HIPODROMOS:
             for c in h.get("carreras", []):
                 if c.get("db_carrera_id") == dbid:
                     return c
+        return None
     return buscar_carrera(ticket.get("carrera_id"))
 
 

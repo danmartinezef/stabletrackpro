@@ -79,6 +79,41 @@ agosto.
 Queda sin resolver, y no es de programación: los 105 tickets viejos **no se
 pueden reconstruir**. La prueba de esos no existe. Empieza a haberla desde hoy.
 
+### 1d. SEIS TICKETS GANADORES ESTAN MARCADOS PERDEDOR — esperan tu decisión
+Comprobados uno a uno contra el resultado guardado y a mano:
+
+| ticket | fecha | carrera | jugó | ganó | debía pagar |
+|---|---|---|---|---|---|
+| `CAJ001-0183` | 20 ago | Evangeline Downs c8 | el 2 | **el 2** | $238.000 |
+| `CAJ001-0185` | 20 ago | Evangeline Downs c8 | el 2 | **el 2** | $119.000 |
+| `CAJ001-0187` | 20 ago | Evangeline Downs c8 | el 2 | **el 2** | $2.380.000 |
+| `CAJ001-0078` | 13 ago | Evangeline Downs c5 | exacta 2 con 5-6 | **2-6** | $15.600 |
+| `CAJ001-0264` | 22 ago | Saratoga c11 | el 4 | **el 4** | $87.400 |
+| `CAJ001-0265` | 22 ago | Saratoga c11 | el 4 | **el 4** | $19.420 |
+
+**$2.859.420 en total.** Son tickets de tus pruebas (caja de Valentina), así que
+no hay nadie esperando su plata — pero el camino por el que se marcaron mal era
+el de verdad.
+
+**La causa está arreglada** (ver abajo). Lo que falta es decidir qué hacer con
+estos seis: no les toco el veredicto, porque cambiar a mano el resultado de un
+ticket es mover plata y eso lo decides tú.
+
+**La causa**: `_carrera_viva` caía al `carrera_id` volátil cuando el ticket sí
+sabía su `db_carrera_id` pero esa carrera no estaba cargada en memoria. El id
+volátil (90xxx) se reasigna en cada recarga, así que apuntaba a **otra carrera
+cualquiera** — que sí tenía resultado. El programa contestaba "hay resultado" con
+toda seguridad, no encontraba el caballo del ticket ahí, y ponía perdedor. En
+silencio y sin dejar rastro.
+
+Ahora, si el ticket sabe su carrera y no está cargada, devuelve `None` y el
+resultado sale de `pagos_carrera`, que es el oficial **de su carrera**. Lo
+comprueba la prueba 7 de `auditoria_prueba_resultado.py`.
+
+Y `reparar_tickets_huerfanos.py` vuelve a enlazar los tickets viejos con su
+carrera: 76 de 94, y de esos 73 ya se pudieron comprobar (70 bien, 3 mal — tres
+de los seis de arriba).
+
 ### 2. ~~Las pantallas sin probar a dedo~~ — CERRADO
 Lo que responde al telefono (`mobile/server.py`) sí está bien cubierto:
 `auditoria_seguridad` le pega por HTTP, `auditoria_sincronia` comprueba que lo
