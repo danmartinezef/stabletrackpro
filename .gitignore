@@ -62,6 +62,10 @@ avisos_suspendidas.json
 # Cuando vio TVG cerrada cada carrera. Estado vivo, como sus vecinos: lo
 # escribe el sondeo y se rehace solo cada dia.
 tvg_off.json
+# De que parejas de pistas ya se aviso —y cuales se comprobo que son DISTINTAS,
+# para no volver a mirarlas—. Lo escribe `_vigilar_pistas_duplicadas`. Es estado
+# vivo de ESTA instalacion: en otra maquina las parejas son otras.
+pistas_avisadas.json
 alertas_fuentes_caidas.json
 Tickets/
 
