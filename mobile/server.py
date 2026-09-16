@@ -4100,8 +4100,30 @@ def _iniciar_colectores():
                     _cartelera_al_dia()
                 except Exception:
                     pass
+
+                # ── Y AVISAR SI UNA FUENTE SE CAE ───────────────────────────
+                #
+                # Esto vivia en el vigilante del Cajero y del Dueno. El 6 sep 2026
+                # los colectores se mudaron aca para que el sistema funcione sin
+                # que nadie abra un perfil — pero el que VIGILA se quedo alla.
+                #
+                # Resultado: TVG estuvo CUATRO DIAS devolviendo 403, sin cartelera
+                # y sin poder vender, y no salio un solo aviso. El archivo de
+                # alertas lo delata: `tvg` con avisado=False desde el 7 de
+                # septiembre. Nadie estaba mirando, porque el que miraba era una
+                # ventana que ya no se abre.
+                #
+                # Mover los colectores y dejar atras a su vigilante fue cambiar un
+                # sistema que dependia de abrir un perfil por uno que se queda
+                # ciego en silencio, que es peor. Va donde de verdad corre siempre.
+                try:
+                    core._chequear_caidas_fuentes()
+                except Exception:
+                    pass
+
                 if primera:
-                    _log_movil.info("Colectores al aire: TwinSpires, Stake y resultados.")
+                    _log_movil.info("Colectores al aire: TwinSpires, Stake y resultados. "
+                                    "Vigilando las fuentes.")
                     primera = False
             except Exception:
                 pass          # nunca puede tumbar el servidor
