@@ -66,6 +66,20 @@ tvg_off.json
 # para no volver a mirarlas—. Lo escribe `_vigilar_pistas_duplicadas`. Es estado
 # vivo de ESTA instalacion: en otra maquina las parejas son otras.
 pistas_avisadas.json
+# Que carreras estan suspendidas en cada local, y la salud de TwinSpires. Son
+# estado VIVO igual que carreras_suspendidas.json y cierres_locales.json, que ya
+# estaban ignorados: estos dos se colaron al historial y se sacan ahora.
+suspendidas_locales.json
+twinspires_salud.json
+
+# ─── VOLCADOS Y COPIAS DE SEGURIDAD ─────────────────────────────────────────
+# La constancia de los tickets que se borraron: lleva PIN, montos y caballos de
+# cada uno. Son DATOS DEL NEGOCIO y no pueden salir del equipo.
+tickets_borrados_*.json
+# Copias que dejan las herramientas antes de tocar la base o el estado.
+*.antes_de_*
+*.antes_deshacer_*
+*.antes-*
 alertas_fuentes_caidas.json
 Tickets/
 
