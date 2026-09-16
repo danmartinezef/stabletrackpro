@@ -213,8 +213,17 @@ def auditar(nombre_perfil):
                                          "login": "ADM", "nombre": "Admin"}),
     }
     if nombre_perfil not in PERFILES:
-        print("::SALTO|perfil desconocido: %s" % nombre_perfil)
-        return 0
+        # NO SE DEVUELVE 0 AQUI. Antes si, y el resultado era una auditoria que no
+        # probaba NADA y terminaba diciendo "NINGUN BOTON REVIENTA". Paso de
+        # verdad el 16 sep 2026 al escribir "Dueño" con eñe en vez de "Dueno": el
+        # perfil entero se salto y la pantalla dio verde.
+        #
+        # Un falso verde es peor que un fallo: un fallo se arregla, un verde
+        # mentiroso se cree. Los nombres validos se dicen, para que el que se
+        # equivoque lo vea enseguida.
+        print("::FALLO|perfil desconocido: %s (validos: %s)"
+              % (nombre_perfil, ", ".join(sorted(PERFILES))))
+        return 2
     clase, usuario = PERFILES[nombre_perfil]
 
     def construir():
@@ -474,7 +483,24 @@ def main():
     return 1 if fallos else 0
 
 
+def _salir(codigo):
+    """Termina de verdad.
+
+    `sys.exit` no bastaba: construir los perfiles deja a Tk con ventanas y
+    temporizadores vivos, y el proceso se quedaba colgado DESPUES de imprimir su
+    veredicto. Desde fuera parecia que la auditoria no terminaba nunca —25
+    minutos sin una linea— cuando en realidad ya habia acabado. Se vacian los
+    buffers a mano y se sale con os._exit, que no espera a nadie.
+    """
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(codigo)
+
+
 if __name__ == "__main__":
     if "--hijo" in sys.argv:
-        sys.exit(auditar([a for a in sys.argv[1:] if not a.startswith("--")][0]))
-    sys.exit(main())
+        _salir(auditar([a for a in sys.argv[1:] if not a.startswith("--")][0]))
+    _salir(main())
