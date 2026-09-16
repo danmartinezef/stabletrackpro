@@ -11,6 +11,7 @@ import random
 import sqlite3
 import json
 import os
+import io
 import re
 import sys
 import threading
@@ -4158,6 +4159,166 @@ def _resolver_tickets(tickets):
             except Exception: pass
         cambios = True
     return cambios
+
+
+_PISTAS_AVISADAS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                     "pistas_avisadas.json")
+_ultima_revision_pistas = 0.0
+
+# Palabras que NO identifican una pista: son las que cambian cuando la renombran
+# ("Albuquerque Downs" -> "Downs at Albuquerque").
+_PALABRAS_GENERICAS = {"at", "de", "del", "the", "of", "la", "el", "los", "las",
+                       "y", "and", "park", "downs", "racecourse", "racetrack",
+                       "race", "course", "track"}
+
+
+def _palabras_pista(nombre):
+    return frozenset(p for p in re.findall(r"[a-z0-9]+", str(nombre or "").lower())
+                     if len(p) >= 3 and p not in _PALABRAS_GENERICAS)
+
+
+def _vigilar_pistas_duplicadas(intervalo=6 * 3600):
+    """Avisa cuando la MISMA pista aparece dos veces con codigos distintos.
+
+    Danny (16 sep 2026): "¿y cuando pase eso de que cambian el codigo como vamos
+    a saberlo? no podemos estar corriendo auditorias cada dia... ¿el sistema
+    puede detectarlo por si solo sin ia?".
+
+    Si puede, y no hace falta nada inteligente. Las pistas salen todas de TVG, y
+    `_upsert_hipodromo` usa el CODIGO como identidad (INSERT OR IGNORE ... WHERE
+    codigo=?). Cuando TVG le cambia el codigo a una pista, nace una fila nueva y
+    la vieja se queda con su historia. Eso partio Albuquerque en dos durante un
+    mes, y escondio un Pick de $72.000: el ticket decia "Downs at Albuquerque" y
+    sus carreras estaban bajo "Albuquerque Downs".
+
+    COMO SE DETECTA, sin adivinar. Dos senales distintas:
+
+      1. LOS CABALLOS (prueba dura). Si dos pistas corrieron el mismo dia la
+         misma carrera numero N con los MISMOS caballos, son la misma pista. Dos
+         pistas distintas no pueden correr los mismos caballos a la vez.
+
+      2. UN CODIGO RECIEN NACIDO con el nombre de una que ya existe (aviso
+         temprano). Sirve el primer dia, cuando todavia no hay con que comparar
+         caballos.
+
+    Por que NO basta el nombre: "Emerald Downs" (EE.UU.) y "Emerald" (Australia)
+    tienen el mismo nombre en palabras y son pistas DISTINTAS — 14 carreras del
+    mismo dia y numero, ni un caballo en comun. Por eso el nombre solo avisa, y
+    quien confirma son los caballos. Y por eso esto AVISA y no fusiona solo:
+    juntar dos pistas distintas mezcla su historia para siempre.
+
+    Se avisa UNA VEZ por pareja (queda anotado en pistas_avisadas.json), asi que
+    no se vuelve un ruido que se aprende a ignorar.
+    """
+    global _ultima_revision_pistas
+    import time as _t
+    ahora = _t.time()
+    if ahora - _ultima_revision_pistas < intervalo:
+        return 0
+    _ultima_revision_pistas = ahora
+
+    try:
+        ya = set(json.load(io.open(_PISTAS_AVISADAS_PATH, encoding="utf-8")))
+    except Exception:
+        ya = set()
+
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        pistas = conn.execute("SELECT id, codigo, nombre FROM hipodromos").fetchall()
+    except Exception:
+        return 0
+
+    grupos = {}
+    for h in pistas:
+        k = _palabras_pista(h["nombre"])
+        if k:
+            grupos.setdefault(k, []).append(h)
+
+    reciente = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
+    nuevos = []
+    for k, v in grupos.items():
+        if len(v) < 2:
+            continue
+        for i in range(len(v)):
+            for j in range(i + 1, len(v)):
+                a, b = v[i], v[j]
+                clave = "|".join(sorted([a["codigo"] or str(a["id"]),
+                                         b["codigo"] or str(b["id"])]))
+                if clave in ya:
+                    continue
+                # 1. la prueba dura: mismos caballos el mismo dia y numero
+                iguales = distintos = 0
+                for r in conn.execute(
+                        """SELECT c1.fecha f, c1.numero n FROM carreras c1
+                             JOIN carreras c2 ON c1.fecha = c2.fecha
+                                             AND c1.numero = c2.numero
+                            WHERE c1.id_hipodromo = ? AND c2.id_hipodromo = ?""",
+                        (a["id"], b["id"])):
+                    ca = _caballos_de(conn, a["id"], r["f"], r["n"])
+                    cb = _caballos_de(conn, b["id"], r["f"], r["n"])
+                    if ca and cb:
+                        if ca & cb:
+                            iguales += 1
+                        else:
+                            distintos += 1
+                if iguales and not distintos:
+                    nuevos.append((clave,
+                                   "%s (%s) y %s (%s) son LA MISMA pista: %d carreras "
+                                   "del mismo dia y numero con los mismos caballos."
+                                   % (a["codigo"], a["nombre"], b["codigo"], b["nombre"],
+                                      iguales)))
+                    continue
+                if distintos:
+                    # Comprobado que son DISTINTAS: se anota para no volver a
+                    # mirarlas ni avisar de ellas nunca mas.
+                    ya.add(clave)
+                    continue
+                # 2. aviso temprano: una de las dos acaba de nacer
+                for viejo_, nuevo_ in ((a, b), (b, a)):
+                    ini = conn.execute("SELECT MIN(fecha) FROM carreras WHERE id_hipodromo=?",
+                                       (nuevo_["id"],)).fetchone()[0]
+                    fin = conn.execute("SELECT MAX(fecha) FROM carreras WHERE id_hipodromo=?",
+                                       (viejo_["id"],)).fetchone()[0]
+                    if ini and ini >= reciente and fin and fin < ini:
+                        nuevos.append((clave,
+                                       "Aparecio la pista %s (%s) con el nombre de %s (%s), "
+                                       "que dejo de correr el %s. Puede ser un cambio de "
+                                       "codigo: revisar antes de que se parta la historia."
+                                       % (nuevo_["codigo"], nuevo_["nombre"],
+                                          viejo_["codigo"], viejo_["nombre"], fin)))
+                        break
+    conn.close()
+
+    if nuevos:
+        texto = ("\n\n".join(m for _c, m in nuevos)
+                 + "\n\nSe juntan con herramientas_unificar_hipodromos.py, y SOLO "
+                   "si los caballos lo confirman. Dos pistas distintas pueden "
+                   "llamarse igual.")
+        print("[PISTAS] " + texto.replace("\n", " "), flush=True)
+        try:
+            notificar_evento("La misma pista con dos codigos", texto)
+        except Exception:
+            pass
+        for c, _m in nuevos:
+            ya.add(c)
+
+    try:
+        io.open(_PISTAS_AVISADAS_PATH, "w", encoding="utf-8").write(
+            json.dumps(sorted(ya), ensure_ascii=False))
+    except Exception:
+        pass
+    return len(nuevos)
+
+
+def _caballos_de(conn, id_hipodromo, fecha, numero):
+    """Los caballos de esa carrera, en minusculas, para comparar dos pistas."""
+    return frozenset(
+        (r[0] or "").strip().lower() for r in conn.execute(
+            """SELECT p.nombre_caballo FROM participantes p
+                 JOIN carreras c ON p.id_carrera = c.id
+                WHERE c.id_hipodromo = ? AND c.fecha = ? AND c.numero = ?""",
+            (id_hipodromo, fecha, numero)) if r[0])
 
 
 _ultima_revision_veredictos = 0.0

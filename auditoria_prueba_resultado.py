@@ -264,6 +264,64 @@ core._ultima_revision_veredictos = _t.time()
 ok(core._revisar_veredictos_decididos(intervalo=600) == 0,
    "y no se repite antes de tiempo: lleva su propio reloj")
 
+# ---------------------------------------------------------------------------
+print("=" * 74)
+print("  9. el programa detecta solo un cambio de codigo de pista")
+print("=" * 74)
+core._PISTAS_AVISADAS_PATH = os.path.join(corral, "pistas_avisadas.json")
+
+
+def _pista(codigo, nombre):
+    con.execute("INSERT INTO hipodromos (codigo, nombre, pais) VALUES (?,?,'USA')",
+                (codigo, nombre))
+    return con.execute("SELECT id FROM hipodromos WHERE codigo=?", (codigo,)).fetchone()[0]
+
+
+def _carrera(hid, fecha, numero, caballos):
+    # Solo las columnas que existen seguro: esta prueba corre sobre una copia que
+    # puede venir de una base vieja (la del worktree no tiene `estado`).
+    cur = con.execute("INSERT INTO carreras (id_hipodromo, fecha, numero, hora) "
+                      "VALUES (?,?,?,'1:00 PM')", (hid, fecha, numero))
+    cid = cur.lastrowid
+    for i, nom in enumerate(caballos, start=1):
+        con.execute("INSERT INTO participantes (id_carrera, numero_caballo, nombre_caballo, retirado) "
+                    "VALUES (?,?,?,0)", (cid, i, nom))
+    return cid
+
+
+# (a) LA MISMA pista con dos codigos: mismos caballos el mismo dia y numero.
+v = _pista("ZZ1", "Pruebalandia Downs")
+n = _pista("ZZ2", "Downs at Pruebalandia")
+_carrera(v, "2026-09-16", 1, ["Rayo", "Trueno", "Centella"])
+_carrera(n, "2026-09-16", 1, ["Rayo", "Trueno", "Centella"])
+
+# (b) DOS pistas distintas que se llaman igual: el caso Emerald.
+e1 = _pista("ZZ3", "Esmeralda Downs")
+e2 = _pista("ZZ4", "Esmeralda")
+_carrera(e1, "2026-09-16", 1, ["Uno", "Dos", "Tres"])
+_carrera(e2, "2026-09-16", 1, ["Cuatro", "Cinco", "Seis"])
+con.commit()
+
+avisos = []
+core.notificar_evento = lambda t, m="", *a, **k: avisos.append("%s %s" % (t, m))
+core._ultima_revision_pistas = 0.0
+cuantos = core._vigilar_pistas_duplicadas(intervalo=0)
+
+texto = " ".join(avisos)
+ok("ZZ1" in texto and "ZZ2" in texto, "avisa de la pista que cambio de codigo")
+ok("ZZ3" not in texto and "ZZ4" not in texto,
+   "NO avisa de dos pistas distintas que se llaman igual (el caso Emerald)")
+ok(cuantos == 1, "avisa de una sola pareja (aviso de %d)" % cuantos)
+
+avisos.clear()
+core._ultima_revision_pistas = 0.0
+core._vigilar_pistas_duplicadas(intervalo=0)
+ok(not avisos, "no repite el aviso de la misma pareja (no se vuelve ruido)")
+
+core._ultima_revision_pistas = _t.time()
+ok(core._vigilar_pistas_duplicadas(intervalo=600) == 0,
+   "y lleva su propio reloj: no se revisa a cada rato")
+
 print("=" * 74)
 if fallos:
     print("  FALLARON %d:" % len(fallos))

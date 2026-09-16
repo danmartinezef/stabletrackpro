@@ -4168,6 +4168,17 @@ def _iniciar_colectores():
                 except Exception:
                     pass
 
+                # ¿LE CAMBIARON EL CODIGO A UNA PISTA?
+                #
+                # Danny (16 sep 2026): "no podemos estar corriendo auditorias
+                # cada dia... ¿el sistema puede detectarlo por si solo sin ia?".
+                # Puede: compara los CABALLOS, que es prueba dura y mecanica.
+                # Lleva su propio reloj (6 horas) y avisa una vez por pareja.
+                try:
+                    core._vigilar_pistas_duplicadas()
+                except Exception:
+                    pass
+
                 if primera:
                     _log_movil.info("Colectores al aire: TwinSpires, Stake, resultados "
                                     "y el sondeo de TVG. Vigilando las fuentes.")
