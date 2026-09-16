@@ -64,24 +64,21 @@ Eso no se va a hacer (evadir un control de seguridad de un tercero que ya
 bloqueo dos IPs). Queda pendiente decidir entre pagar un feed o exprimir mas las
 fuentes gratis que ya hay (ver punto 3b).
 
-### 3b. Investigacion sin cerrar: Stake esta vivo, pero Salud no lo refleja bien
-Medido el 4 sep por la tarde: `stake_cerradas.json` tenia 114 cierres, el ultimo
-de hace 1.7 h — Stake SI esta leyendo. Lo que lleva congelado desde el 21 ago es
-solo `stake_latido.json` (el heartbeat), que es una señal aparte pensada nada
-mas para que el vigilante sepa si reiniciar el daemon.
+### 3b. Que Stake cubra más pistas
+La investigación de "Stake está vivo pero Salud no lo refleja" quedó **cerrada el
+15 de septiembre**: Salud lo refleja bien. Dice *"leyendo y observando · último
+cierre real hace 0 min"* aunque `stake_latido.json` siga congelado desde el 21 de
+agosto, porque `_stake_salud()` mira si HUBO LECTURA, no el latido.
 
-`_stake_salud()` (la que alimenta la pantalla de Salud) ya sabe distinguir esto
-—mira si HUBO LECTURA (`stake_pistas.json` / cierres reales), no solo el latido—
-asi que en teoria Stake deberia salir bien igual. Quedo sin terminar de
-confirmar en pantalla real por que Danny no lo estaba viendo asi, y sin revisar
-si el propio latido muerto le importa a algo mas (el vigilante que reinicia el
-daemon si usa esa fecha).
+Y ese latido muerto no le importa a nadie: es el del *userscript* del navegador,
+que no se usa desde entonces. El vigilante que reinicia el daemon usa otro
+(`stake_daemon.hb`, fresco), y la salud toma la edad MENOR de las dos vías, así
+que el daemon lo cubre.
 
-Danny tambien pidio, y sigue pendiente:
-  - usar mas pistas por Stake (fuente propia, nadie la bloquea)
-  - revisar por que TVG es lento y si hay una fuente mas rapida que TVG para
-    cerrar las pistas que Stake NO cubre (TwinSpires es la unica hoy, y esa es
-    justo la que se bloquea)
+**Lo que sigue abierto es lo que pidió Danny:** usar más pistas por Stake, que es
+fuente propia y nadie la bloquea. Hoy cubre unas tres pistas por jornada; el
+resto cae en TwinSpires, que va ~14 s por detrás (medido el 15 sep), y en el tope
+de cierre de 2 minutos.
 
 ### 3d. Las carreras huérfanas se quedan con la hora vieja
 Cuando TVG saca una pista de la cartelera del día (o le quita una carrera), esa
