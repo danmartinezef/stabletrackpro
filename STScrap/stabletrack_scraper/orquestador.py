@@ -63,10 +63,31 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
             continue
     if dt_naive is None:
         return None
-    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo, "America/New_York")
+    # SI LA PISTA NO ESTA EN LA LISTA, SE DICE. No se calla.
+    #
+    # Danny (16 sep 2026): "la solucion a todo eso es que las fuentes deben leer
+    # directamente desde la pagina y no desde una lista externa que tu creaste
+    # hace 3 meses". Tiene razon, y por eso este camino YA CASI NO SE USA: desde
+    # el arreglo de las horas, el instante viene tal cual de TVG
+    # (`hora_utc_fuente`) y esto solo corre cuando la fuente no lo manda.
+    #
+    # Pero `TIMEZONE_HIPODROMOS` tiene 108 pistas y hoy corrieron 68, de las
+    # cuales 47 NO estan en ella. Si TVG dejara de mandar el instante, esas 47
+    # caerian a "America/New_York" —hasta 14 horas de error para una australiana—
+    # y no habria ni una linea en ningun lado diciendolo. Un valor por defecto
+    # que se aplica en silencio es una mentira que nadie puede ver.
+    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo)
+    if not tz_nombre:
+        tz_nombre = "America/New_York"
+        log.warning("La pista %s no esta en TIMEZONE_HIPODROMOS: se le pone hora "
+                    "de Nueva York, que puede estar MUY equivocada. Deberia venir "
+                    "el instante de la fuente; si esto se repite, algo fallo ahi.",
+                    codigo)
     try:
         tz_track = ZoneInfo(tz_nombre)
     except Exception:
+        log.warning("Huso horario desconocido para %s (%r): se cae a Nueva York.",
+                    codigo, tz_nombre)
         tz_track = ZoneInfo("America/New_York")
     dt_track_aware = dt_naive.replace(tzinfo=tz_track)
     return dt_track_aware.astimezone(timezone.utc)

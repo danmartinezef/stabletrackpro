@@ -264,7 +264,19 @@ document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
   let st = null;
   if (/\b(abandoned|abandonada|abandonado|cancelada|cancelado|suspendida|suspendido)\b/.test(txt)) st = 'suspendida';
   else if (/\b(closed|cerrado|cerrada)\b/.test(txt)) st = 'off';
-  if (st) out.push({track: m[1], num: parseInt(m[2], 10), status: st});
+  // SE GUARDA LA CARRERA AUNQUE ESTE ABIERTA (status null).
+  //
+  // Antes era `if (st) out.push(...)`: solo entraban las cerradas o
+  // suspendidas. Y como la lista de "pistas que cubre Stake" se arma a partir
+  // de esto, una pista solo aparecia cuando YA tenia una carrera cerrada en
+  // pantalla. Stake mostraba ocho pistas y el programa creia que cubria una.
+  //
+  // Danny (16 sep 2026): "lo de stake no se por que esta asi si en stake hay
+  // muchas mas pistas tanto de trote como de harness". Tenia razon: no era que
+  // Stake tuviera pocas, era que solo se contaban las que ya habian cerrado.
+  //
+  // Quien decide que carrera esta cerrada sigue siendo `status`, que no cambia.
+  out.push({track: m[1], num: parseInt(m[2], 10), status: st});
 });
 return JSON.stringify(out);
 """
@@ -351,6 +363,9 @@ def _esperando_login(si_o_no):
         pass
 
 
+TTL_PISTAS = 6 * 3600      # una pista vista hace 6 h sigue siendo de Stake hoy
+
+
 def _escribir_pistas(estados):
     """Deja constancia de QUÉ pistas está mostrando Stake, tengan carreras cerradas
     o no.
@@ -358,14 +373,46 @@ def _escribir_pistas(estados):
     La app lo usa para saber en qué hipódromos NO puede contar con Stake, y aplicar
     ahí el tope de cierre. Antes solo se guardaban las carreras ya cerradas: de una
     pista sin cierres todavía no había forma de distinguir si Stake no la tenía o
-    si simplemente aún no había arrancado ninguna."""
-    pistas = sorted({str(e.get("track") or "") for e in (estados or []) if e.get("track")})
-    if not pistas:
+    si simplemente aún no había arrancado ninguna.
+
+    SE ACUMULA, NO SE PISA. Esta lista era una foto: cada lectura reemplazaba la
+    anterior entera. Bastaba una lectura floja —una pestaña que no cargó, un
+    scroll a medias, Cloudflare tardando— para que la lista pasara de ocho pistas
+    a una, y el programa mandara las otras siete al tope de cierre de 2 minutos
+    como si Stake no las tuviera.
+
+    Ahora cada pista se anota con la hora en que se vio y se conserva
+    `TTL_PISTAS` (6 horas). Es el mismo trato que ya recibían los cierres en
+    `_merge_escribir`: lo que se vio, se vio, y no lo borra la siguiente lectura
+    por venir incompleta. Seis horas cubren una jornada sin arrastrar la de ayer.
+    """
+    vistas = {str(e.get("track") or "") for e in (estados or []) if e.get("track")}
+    if not vistas:
         return
+    ahora = time.time()
+    d = {}
+    try:
+        if os.path.exists(PISTAS_PATH):
+            with open(PISTAS_PATH, encoding="utf-8") as f:
+                viejo = json.load(f) or {}
+            # Formato nuevo: {"vistas": {pista: epoch}}. Formato viejo:
+            # {"pistas": [...]} — se acepta y se convierte, para no perder lo que
+            # ya hubiera al actualizar el programa.
+            if isinstance(viejo.get("vistas"), dict):
+                d = {k: float(v) for k, v in viejo["vistas"].items()}
+            else:
+                d = {str(p): ahora for p in (viejo.get("pistas") or []) if p}
+    except Exception:
+        d = {}
+    d = {k: v for k, v in d.items() if (ahora - v) < TTL_PISTAS}
+    for p in vistas:
+        d[p] = ahora
     try:
         tmp = PISTAS_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"ts": time.time(), "pistas": pistas}, f)
+            # `pistas` se sigue escribiendo con la lista plana: es lo que lee la
+            # app (`_pistas_que_ve_stake`) y no hay por que obligarla a cambiar.
+            json.dump({"ts": ahora, "pistas": sorted(d), "vistas": d}, f)
         os.replace(tmp, PISTAS_PATH)
     except Exception:
         pass
