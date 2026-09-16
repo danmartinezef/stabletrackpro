@@ -4092,10 +4092,22 @@ def _iniciar_colectores():
                 # la memoria del proceso que sondea, y ese sondeo lo arrancaba un
                 # perfil. Con la app cerrada, TVG no aportaba nada.
                 #
-                # Y TVG no es un adorno: es la fuente de RESPALDO para cerrar las
-                # pistas que Stake no cubre. Dejarla atada a que alguien abra una
-                # ventana era dejar a medias justo lo que se arreglo el 6 de
-                # septiembre.
+                # OJO CON EL ORDEN, que lo escribi mal la primera vez. Danny
+                # (15 sep 2026): "TVG NO ES el respaldo para las pistas que stake
+                # no cubre, el respaldo es twinspires... LA PRIORIDAD ES STAKE,
+                # LUEGO TWINSPIRES Y DE ULTIMO TVG QUE ES SUPER LENTO".
+                #
+                # Y el codigo lo ordena asi (ver _estado_carrera_calculo):
+                #
+                #     Stake        la senal mas rapida
+                #     TwinSpires   la primaria donde Stake no llega
+                #     tope         cierre a los 2 min de la hora pautada
+                #     TVG          lo ultimo, ~21 s tarde
+                #
+                # Aun asi hace falta que corra sin la app: es la ultima red antes
+                # del reloj, y una red que solo existe cuando alguien abre una
+                # ventana no es una red. Dejarla atada era dejar a medias lo que
+                # se arreglo el 6 de septiembre.
                 #
                 # Es idempotente por proceso, asi que llamarlo cada minuto no
                 # levanta un sondeo nuevo: el primero se queda.
