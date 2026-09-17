@@ -117,10 +117,40 @@ def _nuestros_chrome_pids():
         return []
 
 
+def _chromedrivers_huerfanos():
+    """Los `undetected_chromedriver.exe` que quedaron sin dueño.
+
+    EL QUE ABRE CHROME NO ES CHROME. Entre el daemon y el navegador hay un
+    proceso intermedio —el chromedriver— y la limpieza de aqui abajo solo miraba
+    `chrome.exe`: cada vez que el daemon relanzaba el navegador, su chromedriver
+    viejo se quedaba vivo para siempre. Medido el 17 sep 2026: 63 colgados desde
+    el dia anterior, 628 MB, mas 70 ventanas de consola detras de ellos (otros
+    443 MB). Mas de un giga de basura en una maquina de 8.
+
+    Se matan SOLO los huerfanos: los que tienen padre vivo estan trabajando. Y
+    solo los de esa ruta, que es la que usa undetected_chromedriver y en este
+    proyecto no la usa nadie mas.
+    """
+    try:
+        ps = ("$vivos = Get-Process | ForEach-Object { $_.Id }; "
+              "Get-CimInstance Win32_Process -Filter \"Name='undetected_chromedriver.exe'\" | "
+              "Where-Object { $vivos -notcontains $_.ParentProcessId } | "
+              "ForEach-Object { $_.ProcessId }")
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+            stderr=subprocess.DEVNULL, timeout=20, encoding="utf-8", errors="ignore",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return [x.strip() for x in out.splitlines() if x.strip().isdigit()]
+    except Exception:
+        return []
+
+
 def _matar_chrome_previo():
-    """Mata SOLO los chrome huérfanos de NUESTRO perfil. No toca el Chrome personal."""
+    """Mata los restos del daemon: chrome huérfano de NUESTRO perfil y los
+    chromedriver que se quedaron sin dueño. No toca el Chrome personal."""
     pids = _nuestros_chrome_pids()
-    for pid in pids:
+    drivers = _chromedrivers_huerfanos()
+    for pid in pids + drivers:
         try:
             subprocess.run(["taskkill", "/F", "/PID", pid],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
@@ -129,6 +159,8 @@ def _matar_chrome_previo():
             pass
     if pids:
         print(f"Limpiados {len(pids)} chrome huérfanos del daemon Stake.")
+    if drivers:
+        print(f"Limpiados {len(drivers)} chromedriver sin dueño.")
 
 
 def _ocultar_chrome():
