@@ -865,11 +865,18 @@ def main():
             # propio HTTP dice que nos estan rechazando.
             if _BLOQUEO["visto"] and drv is None:
                 ciclos_secos += 1
-                _espera = min(1800 * (2 ** (ciclos_secos - 1)), 14400)
-                log.error("BLOQUEADOS por TwinSpires (HTTP). Sin Chrome y sin "
-                          "pedir nada durante %d min.", _espera // 60)
-                _latido(False, "TwinSpires nos bloqueó; esperando %d min"
-                               % (_espera // 60))
+                _ESCALERA = (120, 300, 900, 1800, 3600)
+                _espera = _ESCALERA[min(ciclos_secos - 1, len(_ESCALERA) - 1)]
+                _ip = _ip_salida(cache=0) or "?"
+                log.error("BLOQUEADOS por TwinSpires (HTTP) con la IP %s. Sin "
+                          "Chrome y sin pedir nada durante %d min.", _ip, _espera // 60)
+                # EL AVISO LLEVA LA SOLUCION. "TwinSpires se cayo" no le dice a
+                # nadie que hacer; esto si, y es lo que de verdad lo arregla en un
+                # minuto. El texto viaja al latido, de ahi a la pantalla de salud
+                # y de ahi al mensaje de Telegram.
+                _latido(False, "TwinSpires bloqueó esta IP (%s): cambia de servidor "
+                               "en el VPN y vuelve solo · reintento en %d min"
+                               % (_ip, _espera // 60))
                 _BLOQUEO["visto"] = False      # se vuelve a mirar al reintentar
                 if _esperar_apartado(_espera, "TwinSpires nos bloqueó; esperando"):
                     ciclos_secos = 0           # otra IP: se empieza de cero
@@ -946,9 +953,22 @@ def main():
                     # o sea un Chrome nuevo cada dos minutos, para siempre. Eso
                     # es lo que costo dos IPs.
                     if _BLOQUEO["visto"]:
-                        # Nos estan bloqueando: apartarse de verdad. Media hora
-                        # el primero y doblando hasta cuatro horas.
-                        _espera = min(1800 * (2 ** (ciclos_secos - 1)), 14400)
+                        # APARTARSE, PERO NO MEDIA HORA DE ENTRADA.
+                        #
+                        # Danny (17 sep 2026): "las caidas se deben detectar en el
+                        # momento y buscar la solucion, no puede ser que tenga que
+                        # esperar 30 minutos, en 30 minutos pueden pasar muchas
+                        # cosas que dañan el negocio". Tiene razon: media hora
+                        # ciego es media hora de carreras cerrando por el tope.
+                        #
+                        # Lo que costo dos IPs no fue "reintentar": fue levantar
+                        # un CHROME NUEVO cada dos minutos y machacar el sitio sin
+                        # parar. Una sola peticion cada un par de minutos no es
+                        # eso. Asi que la escalera empieza corta y sube: 2, 5, 15,
+                        # 30 minutos, tope una hora — y en cualquier punto, si
+                        # cambia la IP, se reintenta al instante.
+                        _ESCALERA = (120, 300, 900, 1800, 3600)
+                        _espera = _ESCALERA[min(ciclos_secos - 1, len(_ESCALERA) - 1)]
                         log.error("BLOQUEADOS por TwinSpires. Sin Chrome y sin "
                                   "pedir nada durante %d min. Insistir es lo que "
                                   "convierte un bloqueo temporal en definitivo.",
