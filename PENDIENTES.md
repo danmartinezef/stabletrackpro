@@ -198,16 +198,33 @@ Que la prueba manual de Danny no estuviera escrita en ninguna parte hizo que se
 diera por no probada durante días: **las pruebas a mano conviene anotarlas aquí**,
 o se pierden entre conversaciones.
 
-### 3. Feed de datos con licencia
-Depender de raspar el sitio de otro es un riesgo estructural para un sistema que
-mueve dinero: hoy es una IP bloqueada, manana un cambio de formato silencioso.
-Ya paso con `tzdata` (doce dias sin guardar una carrera) y con las horas de
-Hoosier. El daemon ya no martillea, pero eso solo evita empeorarlo.
+### 3. ~~Feed de datos con licencia~~ — DESCARTADO. No se vuelve a proponer.
+**Decidido por Danny, y no es una decisión abierta.** 16 sep 2026:
 
-Danny pidio en su lugar ver como saltarse la proteccion anti-bot de TwinSpires.
-Eso no se va a hacer (evadir un control de seguridad de un tercero que ya
-bloqueo dos IPs). Queda pendiente decidir entre pagar un feed o exprimir mas las
-fuentes gratis que ya hay (ver punto 3b).
+> *"¿cuántas veces hemos dicho que eso de licencias no lo quiero porque el
+> objetivo es precisamente que sea GRATIS de usar?"*
+
+El objetivo del producto es que **usarlo no cueste**. Un feed de pago mete un
+costo fijo por cliente y rompe eso. No hay nada que evaluar, ni precios que
+pedir, ni "ya que estamos".
+
+Esto estuvo escrito aquí como *"queda pendiente decidir entre pagar un feed o
+exprimir más las fuentes gratis"*, y por eso volvía a salir en cada repaso. La
+redacción era el problema: lo que estaba decidido parecía una pregunta abierta.
+
+**El camino es el otro: exprimir las fuentes gratis.** Y funciona — el 16 sep
+Stake pasó de cubrir 1 pista a cubrir 38 arreglando dos fallos de lectura, sin
+pagarle a nadie. Ahí es donde se busca, siempre (ver 3b).
+
+Lo único que sigue descartado por separado: saltarse la protección anti-bot de
+TwinSpires. Eso no es una cuestión de dinero — es evadir el control de
+seguridad de un tercero que ya bloqueó dos IPs, y no se hace.
+
+Lo que **sí** queda de aquel análisis, porque es real y no cuesta nada: raspar
+se rompe solo. Ya pasó con `tzdata` (doce días sin guardar una carrera) y con
+las horas de Hoosier. La respuesta a eso no es pagar: es que cuando se rompa,
+**el programa avise** en vez de callarse. Eso es lo que se estuvo construyendo
+todo el 16 de septiembre.
 
 ### 3b. Que Stake cubra más pistas
 La investigación de "Stake está vivo pero Salud no lo refleja" quedó **cerrada el
