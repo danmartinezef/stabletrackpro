@@ -3266,22 +3266,122 @@ def _max_ticket_id() -> int:
         return 0
 
 
-def load_tickets(cliente_id=None):
-    """Todos los tickets, o solo los de `cliente_id` si se pasa (filtra en el
-    propio SQL: en una DB compartida entre varios clientes, cargar y parsear
-    los tickets de TODOS solo para descartar la mayoría en Python es lento e
-    innecesario — se nota más cuanto más crece la tabla)."""
+def contar_tickets(cliente_id=None) -> int:
+    """CUANTOS tickets hay. Sin traerlos.
+
+    Parece lo mismo que `len(load_tickets(...))` y no lo es: esa forma trae cada
+    ticket entero a la memoria —2,5 KB cada uno, medido— solo para contarlos. En
+    el panel del Superadmin eso se hacia POR CADA CLIENTE, asi que con diez
+    clientes de cien mil tickets eran 2,5 GB para pintar un numero.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        if cliente_id is None:
+            n = conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0]
+        else:
+            n = conn.execute("SELECT COUNT(*) FROM tickets WHERE cliente_id=?",
+                             (cliente_id,)).fetchone()[0]
+        conn.close()
+        return int(n or 0)
+    except Exception:
+        return 0
+
+
+def apostado_de_cliente(cliente_id=None) -> float:
+    """Lo APOSTADO, sumado por la base. Misma razon que `contar_tickets`."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        if cliente_id is None:
+            v = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets").fetchone()[0]
+        else:
+            v = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets WHERE cliente_id=?",
+                             (cliente_id,)).fetchone()[0]
+        conn.close()
+        return float(v or 0)
+    except Exception:
+        return 0.0
+
+
+def hipodromos_con_tickets(cliente_id=None):
+    """Los NOMBRES de pista sobre los que ese cliente tiene tickets.
+
+    Es para llenar un desplegable. Antes se traia el historial entero y se hacia
+    un `set` con los nombres: cien mil tickets en memoria para sacar veinte
+    palabras. La base devuelve los veinte.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        if cliente_id is None:
+            filas = conn.execute("SELECT DISTINCT hipodromo FROM tickets "
+                                 "WHERE hipodromo <> ''").fetchall()
+        else:
+            filas = conn.execute("SELECT DISTINCT hipodromo FROM tickets "
+                                 "WHERE cliente_id=? AND hipodromo <> ''",
+                                 (cliente_id,)).fetchall()
+        conn.close()
+        return {f[0] for f in filas if f[0]}
+    except Exception:
+        return set()
+
+
+def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
+                 local_id=None, limite=None, pendientes=False):
+    """Los tickets, y SOLO los que hagan falta.
+
+    QUE SE FILTRE ACA Y NO DESPUES.
+    Cada ticket ocupa 2,5 KB en memoria (medido el 17 sep 2026 sobre la base
+    real). Con los 266 de hoy da igual; con cien mil son 260 MB cada vez que
+    alguien abre una pantalla, y en el servidor eso se multiplica por cliente
+    conectado. Las pantallas YA recortaban —por fecha, por local, por codigo, y
+    casi todas con un limite de 100— pero lo hacian en Python DESPUES de haberlo
+    traido todo. Trayendo lo mismo desde SQL el resultado es identico y la
+    memoria deja de depender del historial.
+
+        desde / hasta  fecha (YYYY-MM-DD, o con hora); `hasta` incluye el dia
+        codigo         uno solo, por su codigo
+        local_id       los de un local
+        pendientes     los que faltan por resolver o por cobrar (de cualquier
+                       fecha): es lo que necesita el resolutor
+        limite         los mas nuevos primero, hasta N
+
+    Sin argumentos se comporta EXACTAMENTE como siempre: todos los del cliente,
+    en orden de id.
+    """
     init_db()
     conn = sqlite3.connect(DB_PATH, timeout=15)
     # Leer resultado de DB; columna puede no existir en DBs antiguas (por eso la migración en init_db)
     # Tras init_db() todas las columnas existen. Usamos row_factory para leer por
     # nombre y ser inmunes al orden/ausencia de columnas.
     conn.row_factory = sqlite3.Row
+    _sql, _args = "SELECT * FROM tickets", []
+    _donde = []
     if cliente_id is not None:
-        rows = conn.execute("SELECT * FROM tickets WHERE cliente_id=? ORDER BY id",
-                            (cliente_id,)).fetchall()
+        _donde.append("cliente_id=?"); _args.append(cliente_id)
+    if codigo:
+        _donde.append("codigo=?"); _args.append(codigo)
+    if local_id is not None:
+        _donde.append("local_id=?"); _args.append(local_id)
+    if desde:
+        _donde.append("fecha>=?"); _args.append(str(desde))
+    if hasta:
+        # `hasta` es un DIA: se compara contra el final de ese dia para que un
+        # ticket de las 8 de la noche entre en su propia fecha.
+        _h = str(hasta)
+        _donde.append("fecha<=?"); _args.append(_h if len(_h) > 10 else _h + " 23:59:59")
+    if pendientes:
+        _donde.append("(resultado IS NULL OR resultado='pendiente' "
+                      "OR (cobrado=0 AND anulado=0))")
+    if _donde:
+        _sql += " WHERE " + " AND ".join(_donde)
+    if limite:
+        # Los mas NUEVOS, y se devuelven en el orden de siempre. Sin esto, un
+        # limite sobre "ORDER BY id" daria los mas viejos, que es justo al reves
+        # de lo que muestra cualquier pantalla.
+        _sql = ("SELECT * FROM (%s ORDER BY id DESC LIMIT %d) ORDER BY id"
+                % (_sql, int(limite)))
     else:
-        rows = conn.execute("SELECT * FROM tickets ORDER BY id").fetchall()
+        _sql += " ORDER BY id"
+    rows = conn.execute(_sql, tuple(_args)).fetchall()
     conn.close()
     tickets = []
     for r in rows:
