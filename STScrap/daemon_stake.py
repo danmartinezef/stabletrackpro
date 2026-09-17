@@ -414,7 +414,7 @@ const paso = () => {
   const abajo = (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 40);
   // Se corta cuando se llego al final, cuando tres pasos seguidos no traen nada
   // nuevo, o a los 40 pasos: una pagina rota no puede colgar al lector.
-  if ((abajo && sinNada >= 1) || sinNada >= 3 || ++pasos > 40) {
+  if ((abajo && sinNada >= 2) || sinNada >= 6 || ++pasos > 120) {
     const alFinal = encontrados.size;
     window.scrollTo(0, 0);
     setTimeout(() => {
@@ -425,7 +425,7 @@ const paso = () => {
     return;
   }
   window.scrollBy(0, Math.max(400, window.innerHeight - 100));
-  setTimeout(paso, 160);
+  setTimeout(paso, 220);
 };
 paso();
 """.replace("__VOID__", _VOID_JS)
@@ -456,8 +456,9 @@ def _barrer_con_scroll(drv):
         except Exception:
             continue
     if algo:
-        print("[BARRIDO] %d carreras vistas bajando la pagina%s"
-              % (cuantas, " (lista virtual)" if _lista_virtual[0] else ""), flush=True)
+        print("[BARRIDO] %d carreras en %d pistas, bajando la pagina%s"
+              % (cuantas, len({e.get("track") for e in combinado if e.get("track")}),
+                 " (lista virtual)" if _lista_virtual[0] else ""), flush=True)
     return combinado if algo else None
 
 

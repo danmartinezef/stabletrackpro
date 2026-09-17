@@ -291,3 +291,90 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 # Crear directorios si no existen
 os.makedirs(LOGS_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
+
+
+# ── La zona horaria de una pista, POR REGLA ───────────────────────────────────
+#
+# `TIMEZONE_HIPODROMOS` es una lista escrita a mano: 108 pistas. En la base hay
+# 265 con carreras del ultimo mes, asi que 218 caian al respaldo —hora de NUEVA
+# YORK— sin que nadie lo viera. Para una de Australia eso son CATORCE HORAS de
+# error, y para una sueca ocho.
+#
+# Hoy no muerde porque TVG manda el instante ya hecho y este calculo casi no se
+# usa; el dia que TVG falle, si. Y ampliar la lista a mano solo cambia el numero:
+# la siguiente pista nueva vuelve a caer en Nueva York.
+#
+# Danny (17 sep 2026), sobre otra lista escrita a mano: "en vez de leer las
+# disponibles y agregarlas, supones desde una lista de otro dia".
+#
+# Asi que se decide por regla, en tres escalones:
+#   1. la pista esta en la lista de siempre  -> esa, exacta
+#   2. si no, la del PAIS que trae la fuente -> buena para los paises de una
+#      sola zona (casi todos), y para los de varias una MUCHO mejor que Nueva
+#      York: en Australia el error pasa de 14 horas a 2 como mucho
+#   3. si no se sabe el pais                 -> Nueva York, y se avisa
+#
+# Los paises de varias zonas (USA, Canada, Australia, Brasil) llevan la de su
+# zona de carreras principal; las pistas concretas que importan ya estan arriba
+# con su zona exacta, y se les puede seguir agregando.
+ZONA_POR_PAIS: dict[str, str] = {
+    "USA": "America/New_York",      "US":  "America/New_York",
+    "CA":  "America/Toronto",       "CAN": "America/Toronto",
+    "AU":  "Australia/Sydney",      "AUS": "Australia/Sydney",
+    "NZ":  "Pacific/Auckland",      "NZL": "Pacific/Auckland",
+    "GB":  "Europe/London",         "UK":  "Europe/London",
+    "IE":  "Europe/Dublin",         "IRE": "Europe/Dublin",
+    "FR":  "Europe/Paris",          "FRA": "Europe/Paris",
+    "SE":  "Europe/Stockholm",      "SWE": "Europe/Stockholm",
+    "NO":  "Europe/Oslo",           "DK":  "Europe/Copenhagen",
+    "FI":  "Europe/Helsinki",       "DE":  "Europe/Berlin",
+    "IT":  "Europe/Rome",           "ES":  "Europe/Madrid",
+    "JP":  "Asia/Tokyo",            "JPN": "Asia/Tokyo",
+    "KR":  "Asia/Seoul",            "HK":  "Asia/Hong_Kong",
+    "SG":  "Asia/Singapore",        "MY":  "Asia/Kuala_Lumpur",
+    "IN":  "Asia/Kolkata",          "AE":  "Asia/Dubai",
+    "ZA":  "Africa/Johannesburg",   "SAF": "Africa/Johannesburg",
+    "MU":  "Indian/Mauritius",      "TR":  "Europe/Istanbul",
+    "AR":  "America/Argentina/Buenos_Aires",
+    "CL":  "America/Santiago",      "UY":  "America/Montevideo",
+    "BR":  "America/Sao_Paulo",     "PE":  "America/Lima",
+    "MX":  "America/Mexico_City",   "PA":  "America/Panama",
+    "VE":  "America/Caracas",       "CO":  "America/Bogota",
+    "PR":  "America/Puerto_Rico",   "JM":  "America/Jamaica",
+    "DO":  "America/Santo_Domingo",
+}
+
+# Las que la fuente manda SIN PAIS y por tanto no puede resolver la regla. Son
+# pistas identificadas a mano porque no hay de donde sacarlo: aca la lista si es
+# el sitio correcto, y son nueve, no doscientas.
+TIMEZONE_HIPODROMOS.update({
+    "CHS": "America/New_York",      # Harrah's Philadelphia, Pensilvania
+    "VER": "America/New_York",      # Vernon Downs, Nueva York
+    "TRV": "America/Toronto",       # Hippodrome 3R, Trois-Rivieres (Quebec)
+    "GRV": "America/Toronto",       # Grand River, Ontario
+    "CND": "America/Edmonton",      # Century Downs, Calgary (Alberta)
+    "CNM": "America/Edmonton",      # Century Mile, Edmonton (Alberta)
+    "SKB": "Asia/Seoul",            # Korea Busan
+    "SK3": "Asia/Seoul",            # Korea Seoul
+    "WBS": "America/Toronto",       # Woodbine Mohawk Park, Ontario
+    # "SX5" (Cross Country Pick 5) NO es una pista: es una apuesta que
+    # cruza varios hipodromos. No tiene hora local propia y no debe
+    # tenerla; queda con la de por defecto a proposito.
+})
+
+ZONA_POR_DEFECTO = "America/New_York"
+
+
+def zona_de_pista(codigo: str, pais: str = "") -> tuple[str, str]:
+    """(zona horaria, de donde salio) para esa pista.
+
+    El segundo valor dice cual de los tres escalones se uso —"lista", "pais" o
+    "defecto"— para poder avisarlo sin tener que adivinar despues.
+    """
+    z = TIMEZONE_HIPODROMOS.get((codigo or "").strip().upper())
+    if z:
+        return z, "lista"
+    z = ZONA_POR_PAIS.get((pais or "").strip().upper())
+    if z:
+        return z, "pais"
+    return ZONA_POR_DEFECTO, "defecto"

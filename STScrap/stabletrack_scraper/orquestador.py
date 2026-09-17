@@ -76,13 +76,17 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
     # caerian a "America/New_York" —hasta 14 horas de error para una australiana—
     # y no habria ni una linea en ningun lado diciendolo. Un valor por defecto
     # que se aplica en silencio es una mentira que nadie puede ver.
-    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo)
-    if not tz_nombre:
-        tz_nombre = "America/New_York"
-        log.warning("La pista %s no esta en TIMEZONE_HIPODROMOS: se le pone hora "
-                    "de Nueva York, que puede estar MUY equivocada. Deberia venir "
-                    "el instante de la fuente; si esto se repite, algo fallo ahi.",
+    # Tres escalones: la lista exacta, el pais, y Nueva York. Ver
+    # `zona_de_pista` en config.py: con el pais, una australiana deja de caer en
+    # Nueva York (14 horas) y cae en Sydney (dos, como mucho, entre estados).
+    tz_nombre, _de_donde = zona_de_pista(codigo, _pais_de_pista(codigo))
+    if _de_donde == "defecto":
+        log.warning("La pista %s no esta en la lista de zonas NI trae pais: se le "
+                    "pone hora de Nueva York, que puede estar MUY equivocada.",
                     codigo)
+    elif _de_donde == "pais":
+        log.info("La pista %s no esta en la lista de zonas: se usa la de su pais "
+                 "(%s).", codigo, tz_nombre)
     try:
         tz_track = ZoneInfo(tz_nombre)
     except Exception:
@@ -91,6 +95,27 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
         tz_track = ZoneInfo("America/New_York")
     dt_track_aware = dt_naive.replace(tzinfo=tz_track)
     return dt_track_aware.astimezone(timezone.utc)
+
+
+_PAIS_CACHE = {}
+
+
+def _pais_de_pista(codigo: str) -> str:
+    """El pais que la fuente le puso a esa pista, desde la base. En memoria: esto
+    se pregunta una vez por pista y corrida."""
+    cod = (codigo or "").strip().upper()
+    if cod in _PAIS_CACHE:
+        return _PAIS_CACHE[cod]
+    pais = ""
+    try:
+        conn = sqlite3.connect(DB_NAME, timeout=10)
+        fila = conn.execute("SELECT pais FROM hipodromos WHERE codigo = ?", (cod,)).fetchone()
+        conn.close()
+        pais = (fila[0] if fila else "") or ""
+    except Exception:
+        pais = ""
+    _PAIS_CACHE[cod] = pais
+    return pais
 
 
 import scraper_tvg as tvg
@@ -137,6 +162,7 @@ from config import (
     LISTA_HIPODROMOS,
     NOMBRE_HIPODROMOS,
     TIMEZONE_HIPODROMOS,
+    zona_de_pista,
     DELAY_ENTRE_PETICIONES,
     DELAY_LOTE,
     DB_NAME,

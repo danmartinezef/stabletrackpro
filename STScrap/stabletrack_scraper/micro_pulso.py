@@ -49,6 +49,24 @@ def _hoy_bogota() -> str:
     return _ahora_bogota().date().isoformat()
 
 
+def _pais_de_pista(codigo: str, _cache={}) -> str:
+    """El pais de esa pista, de la base. Se guarda en memoria: se pregunta una
+    vez por pista."""
+    cod = (codigo or "").strip().upper()
+    if cod in _cache:
+        return _cache[cod]
+    pais = ""
+    try:
+        _c = sqlite3.connect(DB_NAME, timeout=10)
+        _f = _c.execute("SELECT pais FROM hipodromos WHERE codigo = ?", (cod,)).fetchone()
+        _c.close()
+        pais = (_f[0] if _f else "") or ""
+    except Exception:
+        pais = ""
+    _cache[cod] = pais
+    return pais
+
+
 def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None:
     """
     Convierte fecha+hora (hora LOCAL real del track, según TIMEZONE_HIPODROMOS
@@ -67,7 +85,9 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
             continue
     if dt_naive is None:
         return None
-    tz_nombre = TIMEZONE_HIPODROMOS.get(codigo, "America/New_York")
+    # La misma regla que el orquestador: lista, pais, y Nueva York como
+    # ultimo recurso. Ver `zona_de_pista` en config.py.
+    tz_nombre, _ = zona_de_pista(codigo, _pais_de_pista(codigo))
     try:
         tz_track = ZoneInfo(tz_nombre)
     except Exception:
@@ -78,7 +98,7 @@ def _hora_track_a_utc(fecha: str, hora_str: str, codigo: str) -> datetime | None
 from pathlib import Path
 
 import scraper_hrn as hrn
-from config import DB_NAME, LOG_SCRATCHES, LOG_MICROPULSO, LISTA_HIPODROMOS, TIMEZONE_HIPODROMOS
+from config import DB_NAME, LOG_SCRATCHES, LOG_MICROPULSO, LISTA_HIPODROMOS, TIMEZONE_HIPODROMOS, zona_de_pista
 
 
 # ── Logging ───────────────────────────────────────────────────────────────────
