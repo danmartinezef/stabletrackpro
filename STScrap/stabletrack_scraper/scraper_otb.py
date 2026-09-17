@@ -120,6 +120,107 @@ def _num(v) -> float:
         return 0.0
 
 
+def get_scratches_otb(codigo: str, fecha: str) -> dict[int, list[str]]:
+    """Los caballos RETIRADOS de cada carrera, segun OTB. {numero: [nombres]}
+
+    Danny (16 sep 2026): "comienza con lo de Equibase como respaldo tambien de
+    los retiros y los resultados de las carreras, informacion de los caballos".
+
+    POR QUE HACE FALTA. Hasta hoy los retiros salian UNICAMENTE de TVG: ni Stake
+    ni TwinSpires leen la lista de participantes —sus daemons solo miran el
+    estado de la carrera— asi que con TVG caido un retiro no lo ve nadie. Y un
+    retiro que no se ve es un ticket que no se reembolsa.
+
+    OJO: vienen como NOMBRE, no como numero. Dentro de UNA carrera el nombre es
+    unico, asi que emparejar ahi es seguro; entre carreras distintas no se
+    empareja nada. Es lo contrario de lo que paso con los nombres de pista, y la
+    diferencia es justo esa: el ambito.
+
+    OJO TAMBIEN CON EL MOMENTO. OTB publica los retiros dentro de `results`, o
+    sea que la lista completa y segura llega CON el resultado. Para el reembolso
+    en vivo sigue mandando TVG; esto sirve para (a) comprobar que TVG no se
+    invento ni se salto ninguno, y (b) tener el dato cuando TVG este caido.
+    """
+    otb_id = OTB_IDS.get(codigo)
+    if not otb_id:
+        return {}
+    events = _fetch_otb(otb_id, fecha)
+    if not events:
+        return {}
+    salida: dict[int, list[str]] = {}
+    for ev in events:
+        try:
+            num = int(_num(ev.get("eventNo")))
+        except Exception:
+            continue
+        res = ev.get("results") or {}
+        nombres = [str(x).strip() for x in (res.get("scratches") or []) if str(x).strip()]
+        if nombres:
+            salida[num] = nombres
+    return salida
+
+
+def get_caballos_otb(codigo: str, fecha: str) -> dict[int, list[dict]]:
+    """Lo que OTB sabe de los caballos de cada carrera. {numero: [ {...}, ... ]}
+
+    Antes de que la carrera corra, OTB llena `runners`; despues, la informacion
+    vive en `results.finisher` (con puesto, jinete y numero de programa) y en
+    `alsoRan` (los que corrieron sin entrar en el marcador). Se juntan las dos,
+    para que la funcion sirva igual a las 2 de la tarde que a las 11 de la noche.
+
+    Cada caballo sale con lo que haya: numero, nombre, jinete, puesto y si se
+    retiro. No se inventa nada: lo que OTB no diga, no aparece.
+    """
+    otb_id = OTB_IDS.get(codigo)
+    if not otb_id:
+        return {}
+    events = _fetch_otb(otb_id, fecha)
+    if not events:
+        return {}
+    salida: dict[int, list[dict]] = {}
+    for ev in events:
+        try:
+            num = int(_num(ev.get("eventNo")))
+        except Exception:
+            continue
+        caballos, vistos = [], set()
+
+        def _mete(nombre, numero=None, jinete=None, puesto=None, retirado=False):
+            nom = str(nombre or "").strip()
+            if not nom or nom.lower() in vistos:
+                return
+            vistos.add(nom.lower())
+            c = {"nombre": nom, "retirado": bool(retirado)}
+            if numero:
+                c["numero"] = str(numero).strip()
+            if jinete:
+                c["jinete"] = str(jinete).strip()
+            if puesto:
+                c["puesto"] = puesto
+            caballos.append(c)
+
+        for rn in (ev.get("runners") or []):
+            _mete(rn.get("runnerName") or rn.get("name"),
+                  rn.get("programNumber") or rn.get("number"),
+                  rn.get("jockey"), None,
+                  rn.get("scratched") or rn.get("scratch"))
+        res = ev.get("results") or {}
+        for fi in (res.get("finisher") or []):
+            try:
+                puesto = int(_num(fi.get("finishPosition")))
+            except Exception:
+                puesto = None
+            _mete(fi.get("runnerName"), fi.get("programNumber"),
+                  fi.get("jockey"), puesto, False)
+        for nom in (res.get("alsoRan") or []):
+            _mete(nom)
+        for nom in (res.get("scratches") or []):
+            _mete(nom, retirado=True)
+        if caballos:
+            salida[num] = caballos
+    return salida
+
+
 def get_results_otb(codigo: str, fecha: str) -> list[dict]:
     """
     Resultados de carreras desde OTB.
