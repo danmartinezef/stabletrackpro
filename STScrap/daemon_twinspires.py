@@ -653,6 +653,59 @@ def _guardar_suspendidas(nuevas, abiertas=()):
 SALUD_PATH = os.path.join(os.path.dirname(OUT_PATH), "twinspires_salud.json")
 
 
+_IP_SALIDA = {"valor": "", "ts": 0.0}
+
+
+def _ip_salida(cache=20):
+    """Con qué IP estamos saliendo a internet. NO se le pregunta a TwinSpires.
+
+    Es un dato de dos líneas que cambia todo: cuando nos bloquean, nos bloquean
+    la IP, así que lo único que puede desbloquearnos es otra IP.
+    """
+    ahora = time.time()
+    if ahora - _IP_SALIDA["ts"] < cache and _IP_SALIDA["valor"]:
+        return _IP_SALIDA["valor"]
+    try:
+        import urllib.request
+        with urllib.request.urlopen("https://api.ipify.org", timeout=8) as r:
+            _IP_SALIDA["valor"] = r.read().decode("ascii", "ignore").strip()
+    except Exception:
+        pass                       # sin red: se conserva la ultima conocida
+    _IP_SALIDA["ts"] = ahora
+    return _IP_SALIDA["valor"]
+
+
+def _esperar_apartado(segundos, motivo):
+    """Espera un castigo, PERO mirando si cambia la IP — y sin dejar de latir.
+
+    Danny (17 sep 2026): "prueba ahora que hay otro ip a ver, aunque eso deberia
+    el intentarlo SOLO sin yo tener que reiniciar el sistema ni nada".
+
+    Tiene razón dos veces:
+
+      · Si la IP cambia, el bloqueo ya no aplica: quedarse media hora esperando
+        es tiempo ciego regalado. Se comprueba cada minuto —a un servicio
+        neutral, no a TwinSpires— y en cuanto cambia, se reintenta.
+      · Y mientras espera hay que SEGUIR LATIENDO. El latido solo se escribía al
+        leer, así que durante el castigo la pantalla pasaba de "sin ver nada
+        hace 60 s" a "no responde", como si el daemon se hubiera muerto. No
+        estaba muerto: estaba esperando a propósito, que es lo contrario.
+
+    Devuelve True si se corta la espera porque cambió la IP.
+    """
+    ip0 = _ip_salida(cache=0)
+    fin = time.time() + segundos
+    while time.time() < fin:
+        time.sleep(min(60, max(5, fin - time.time())))
+        _latido(False, motivo + " (%d min)" % max(int((fin - time.time()) / 60), 0))
+        ip = _ip_salida(cache=0)
+        if ip and ip0 and ip != ip0:
+            log.info("La IP de salida cambio (%s -> %s): el bloqueo ya no aplica, "
+                     "se reintenta YA.", ip0, ip)
+            return True
+    return False
+
+
 def _latido(ok, motivo=""):
     """Deja constancia de si esta vuelta trajo datos O NO.
 
@@ -818,7 +871,8 @@ def main():
                 _latido(False, "TwinSpires nos bloqueó; esperando %d min"
                                % (_espera // 60))
                 _BLOQUEO["visto"] = False      # se vuelve a mirar al reintentar
-                time.sleep(_espera)
+                if _esperar_apartado(_espera, "TwinSpires nos bloqueó; esperando"):
+                    ciclos_secos = 0           # otra IP: se empieza de cero
                 continue
 
             if fallos_http == 3 and drv is None:
@@ -902,13 +956,17 @@ def main():
                         _latido(False, "TwinSpires nos bloqueó; esperando %d min"
                                        % (_espera // 60))
                         _BLOQUEO["visto"] = False   # se vuelve a mirar al reintentar
+                        _motivo_espera = "TwinSpires nos bloqueó; esperando"
                     else:
                         # Fallo normal: 1, 2, 4, 8... minutos, tope 2 horas.
                         _espera = min(60 * (2 ** (ciclos_secos - 1)), 7200)
                         log.warning("Demasiados fallos (%d ciclos seguidos): "
                                     "se reintenta en %d min.",
                                     ciclos_secos, max(_espera // 60, 1))
-                    time.sleep(_espera)
+                        _motivo_espera = "sin leer nada; esperando"
+                    # La espera LATIENDO y mirando la IP: ver `_esperar_apartado`.
+                    if _esperar_apartado(_espera, _motivo_espera):
+                        ciclos_secos = 0
                 continue
 
             fallos = 0
