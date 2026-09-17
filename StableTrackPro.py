@@ -12289,6 +12289,84 @@ def estado_fuentes():
         "detalle": _det, "extra": "",
     })
 
+    # ── LO QUE FALTABA: las tres cosas que fallaron en silencio ──────────────
+    #
+    # Danny (16 sep 2026): "¿crees que a la salud del sistema le falte otras
+    # cosas que tambien debo poder ver si se caen?".
+    #
+    # Si, y la lista sale sola de lo que se rompio ese mismo dia sin que nadie se
+    # enterara: el orquestador llevaba 15 horas muriendose cada 20 minutos, y el
+    # respaldo de la base llevaba DIEZ DIAS sin hacerse. Las dos cosas eran
+    # visibles —una linea de log cada una— y ninguna estaba en esta pantalla, que
+    # es donde se mira cuando uno sospecha algo.
+    #
+    # Y OJO CON "SE RECUPERA SOLO", que es lo que se creia de las dos. Se
+    # recuperaban: el bucle del orquestador reintentaba cada 20 minutos, puntual,
+    # durante quince horas. Reintentar no es funcionar. Por eso estas filas no
+    # miran "¿esta levantado?" sino CUANDO FUNCIONO POR ULTIMA VEZ, que es la
+    # unica pregunta que distingue un sistema sano de uno que lleva medio dia
+    # dando vueltas en el sitio.
+
+    # ── La cartelera (orquestador) ───────────────────────────────────────────
+    # Deja un JSON por pista cada vez que termina bien. El mas nuevo dice cuando
+    # fue la ultima vez de verdad.
+    try:
+        _dir_orq = os.path.join(_DIR, "STScrap", "stabletrack_scraper", "data")
+        _ult = max((os.path.getmtime(os.path.join(_dir_orq, n))
+                    for n in os.listdir(_dir_orq) if n.endswith(".json")), default=0)
+    except Exception:
+        _ult = 0
+    _horas = (ahora - _ult) / 3600.0 if _ult else 999
+    fuentes.append({
+        "clave": "cartelera", "nombre": "Cartelera del día",
+        "que_hace": "trae las carreras y les pone su id estable",
+        "estado": "ok" if _horas < 2 else ("aviso" if _horas < 8 else "caido"),
+        "detalle": ("sin traer nada" if not _ult else
+                    ("al día" if _horas < 2 else "hace %.0f h que no trae nada" % _horas)),
+        "extra": ("Sin esto no llegan las carreras nuevas y los tickets nacen sin "
+                  "enlace a su carrera." if _horas >= 2 else ""),
+    })
+
+    # ── El respaldo de la base ───────────────────────────────────────────────
+    try:
+        _hoy_txt = datetime.now().strftime("%Y-%m-%d")
+        _resp = os.path.join(RESPALDO_DIR, "stabletrack_%s.db.gz" % _hoy_txt)
+        _hay_hoy = os.path.exists(_resp)
+        _cuantos = len([n for n in os.listdir(RESPALDO_DIR) if n.endswith(".db.gz")])
+    except Exception:
+        _hay_hoy, _cuantos = False, 0
+    try:
+        _sale = _carpeta_fuera_del_disco() is not None
+    except Exception:
+        _sale = False
+    fuentes.append({
+        "clave": "respaldo", "nombre": "Respaldo de la base",
+        "que_hace": "la copia diaria de los tickets y la plata",
+        "estado": "ok" if (_hay_hoy and _sale) else ("aviso" if _hay_hoy else "caido"),
+        "detalle": ("sin copia de HOY" if not _hay_hoy else
+                    ("%d copias guardadas" % _cuantos if _sale else
+                     "%d copias, pero NINGUNA sale de este disco" % _cuantos)),
+        "extra": ("" if _sale else
+                  "Si se muere este disco se pierden la base y sus copias a la vez."),
+    })
+
+    # ── Espacio en disco ─────────────────────────────────────────────────────
+    # El 14 sep un archivo de diagnostico se comio un giga en un dia. Sin disco
+    # no se guarda un ticket, y eso no avisa: simplemente falla.
+    try:
+        import shutil as _sh
+        _lib = _sh.disk_usage(_DIR).free / (1024.0 ** 3)
+    except Exception:
+        _lib = -1
+    fuentes.append({
+        "clave": "disco", "nombre": "Espacio en disco",
+        "que_hace": "sin espacio no se guarda ni un ticket",
+        "estado": ("na" if _lib < 0 else
+                   "ok" if _lib > 5 else "aviso" if _lib > 2 else "caido"),
+        "detalle": ("no se pudo medir" if _lib < 0 else "%.1f GB libres" % _lib),
+        "extra": "",
+    })
+
     # ── Servidor central (VPS) — todavía no existe ───────────────────────────
     # Se dice, en vez de callarlo y que parezca sano.
     fuentes.append({
