@@ -3578,6 +3578,52 @@ def apuesta_sin_caballos(tipo, carrera) -> bool:
     return False
 
 
+# La combinacion ganadora de una exotica NO siempre es una combinacion. La pista
+# puede devolver el pozo —"Refund"— o pasarlo al dia siguiente —"CarryOver"—, y
+# eso llega en el mismo campo donde normalmente va "5-1-2".
+#
+# Se encontro el 16 sep 2026 comparando nuestros dividendos con los de OTB: 11
+# carreras con exacta "Refund" y 2 con "CarryOver". No habia ni un ticket
+# afectado todavia, pero `_gana_exotica` hacia "Refund".split("-") -> un solo
+# elemento -> len(orden) < req -> False, o sea PERDEDOR. Devolver el dinero y
+# marcarlo perdedor son cosas opuestas.
+_EXOTICA_DEVUELTA = {"refund", "refunded", "devuelta", "reembolso"}
+_EXOTICA_SIN_GANADOR = {"carryover", "carry over", "carried", "jackpot"}
+
+
+def _estado_exotica(combinacion):
+    """Que significa lo que hay en `exacta_nums` y sus hermanas.
+
+    Devuelve "normal" (es una combinacion de numeros), "devuelta" (la pista
+    devolvio lo apostado) o "sin_ganador" (nadie acerto y el pozo se acumula:
+    eso SI es una perdida para el que jugo).
+    """
+    t = str(combinacion or "").strip().lower()
+    if not t:
+        return "normal"
+    if t in _EXOTICA_DEVUELTA:
+        return "devuelta"
+    if t.replace(" ", "") in {x.replace(" ", "") for x in _EXOTICA_SIN_GANADOR}:
+        return "sin_ganador"
+    return "normal" if any(ch.isdigit() for ch in t) else "sin_ganador"
+
+
+def _exotica_devuelta(db_carrera_id, tipo) -> bool:
+    """True si la pista DEVOLVIO el pozo de esa exotica en esa carrera."""
+    col = {"EXACTA": "exacta_nums", "TRIFECTA": "trifecta_nums",
+           "SUPERFECTA": "superfecta_nums"}.get(str(tipo or "").upper())
+    if not col or not db_carrera_id:
+        return False
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        fila = conn.execute("SELECT %s FROM pagos_carrera WHERE id_carrera=?" % col,
+                            (db_carrera_id,)).fetchone()
+        conn.close()
+    except Exception:
+        return False
+    return bool(fila) and _estado_exotica(fila[0]) == "devuelta"
+
+
 def _gana_exotica(ticket, orden_ganador, req):
     """True si el ticket (exacta/trifecta/superfecta) cubre el orden de llegada
     ganador. Usa caballos_por_puesto: 'box' = subconjunto; posiciones fijas =
@@ -4066,6 +4112,9 @@ def _resultado_ticket(ticket):
     codes = _PAYOFF_CODES.get(tipo, ())
     if car and car.get("_payoffs"):
         entry = next((car["_payoffs"][c] for c in codes if c in car["_payoffs"]), None)
+        if entry is not None and _estado_exotica(entry.get("sel")) == "devuelta":
+            # Igual que por la via de pagos_carrera: devuelto no es perdido.
+            return -1, True
         if entry is not None and entry.get("sel"):
             if _gana_exotica(ticket, entry["sel"].split("-"), req):
                 return int(ticket.get("monto", 0) * entry["div"]), True
@@ -4075,6 +4124,12 @@ def _resultado_ticket(ticket):
         dbid = car.get("db_carrera_id") if car else None
     if not dbid or not _hay_resultado_oficial(dbid):
         return None, False
+    # LA PISTA DEVOLVIO EL POZO: eso es reembolso, no derrota. -1 es la señal de
+    # reembolso que ya usa esta funcion mas arriba (ver `apuesta_sin_caballos`).
+    if _exotica_devuelta(dbid, tipo):
+        print("[REEMBOLSO] exotica devuelta por la pista en la carrera %s -> %s"
+              % (dbid, ticket.get("codigo", "?")), flush=True)
+        return -1, True
     return (_leer_premio_real(ticket) or 0), True
 
 
