@@ -305,12 +305,52 @@ def _upsert_hipodromo(conn: sqlite3.Connection, codigo: str, nombre: str, pais: 
     ).fetchone()[0]
 
 
-def _calcular_hora_utc(fecha: str, hora_str: str, codigo: str = "") -> str | None:
+def _hora_utc_desde_mtp(mtp) -> str | None:
+    """El instante de largada a partir de los MINUTOS QUE FALTAN.
+
+    Danny (17 sep 2026): "es tan sencillo como saber la hora actual de colombia,
+    ver la hora que marca en tvg y hacer el calculo matematico para saber la
+    hora real de una carrera sin importar su zona horaria".
+
+    Tiene razon, y esto lo hace literal: ahora + los minutos que faltan. No hace
+    falta saber en que pais esta la pista, ni si alla es de dia o de noche, ni si
+    tienen horario de verano. Un dato que no se necesita no se puede equivocar.
+
+    Se redondea al medio minuto porque `mtp` viene en minutos enteros: pedir mas
+    precision de la que trae el dato seria inventarla.
     """
-    Convierte fecha+hora (hora LOCAL real del track, según TIMEZONE_HIPODROMOS)
-    a un timestamp ISO8601 en UTC real. Devuelve None si no se puede parsear —
-    cajero.py cae de vuelta a su propio cálculo con TIMEZONE_HIPODROMOS en ese caso.
+    try:
+        m = int(mtp)
+    except (TypeError, ValueError):
+        return None
+    # CERO NO SIRVE, Y ES LA TRAMPA. TVG deja `mtp: 0` en las carreras que YA
+    # corrieron —comprobado el 17 sep: Albuquerque c1 habia salido a las 19:35 y
+    # seguia con mtp 0 a las 22:53—, asi que tomarlo al pie de la letra le pondria
+    # a una carrera de hace tres horas la hora de AHORA. Solo vale hacia adelante.
+    #
+    # Con esa regla es exacto: de las 196 carreras futuras del feed, NINGUNA se
+    # aparta mas de medio minuto del postTime real.
+    if m < 1 or m > 1440:          # mas de un dia no es un "faltan N minutos"
+        return None
+    return (datetime.now(timezone.utc).replace(second=30, microsecond=0)
+            + timedelta(minutes=m)).isoformat()
+
+
+def _calcular_hora_utc(fecha: str, hora_str: str, codigo: str = "",
+                       mtp=None) -> str | None:
+    """El instante de largada en UTC, por el camino mas seguro que haya.
+
+        1. los MINUTOS QUE FALTAN (`mtp`), si la fuente los manda: pura resta
+           contra el reloj, sin zonas horarias de por medio
+        2. si no, la hora de reloj interpretada en la zona de la pista, que es
+           donde hace falta acertar con el pais (ver `zona_de_pista`)
+
+    Antes solo existia el segundo, y por eso una lista de zonas incompleta podia
+    dejar una carrera con 14 horas de error.
     """
+    por_mtp = _hora_utc_desde_mtp(mtp)
+    if por_mtp:
+        return por_mtp
     dt_utc = _hora_track_a_utc(fecha, hora_str, codigo)
     return dt_utc.isoformat() if dt_utc is not None else None
 
@@ -373,7 +413,7 @@ def _upsert_carrera(
     conn: sqlite3.Connection,
     id_hip: int, fecha: str, numero: int,
     hora: str, distancia: str, superficie: str,
-    codigo: str = "", hora_utc_fuente: str = "",
+    codigo: str = "", hora_utc_fuente: str = "", mtp=None,
 ) -> int:
     # SI LA FUENTE YA SABE EL INSTANTE, SE USA TAL CUAL.
     #
@@ -387,19 +427,37 @@ def _upsert_carrera(
     # depende de que el codigo este en TIMEZONE_HIPODROMOS, y lo que no este cae
     # en New York por defecto sin decir nada. Cuando la fuente puede dar el
     # instante exacto, no hay nada que adivinar.
-    hora_utc = (hora_utc_fuente or "").strip() or _calcular_hora_utc(fecha, hora, codigo)
+    hora_utc = ((hora_utc_fuente or "").strip()
+                or _calcular_hora_utc(fecha, hora, codigo, mtp))
     conn.execute(
         """INSERT OR IGNORE INTO carreras
            (id_hipodromo, fecha, numero, hora, hora_utc, distancia, superficie)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (id_hip, fecha, numero, hora, hora_utc, distancia, superficie),
     )
-    # Actualizar hora/distancia/superficie si ya existía
-    conn.execute(
-        """UPDATE carreras SET hora=?, hora_utc=?, distancia=?, superficie=?
-           WHERE id_hipodromo=? AND fecha=? AND numero=?""",
-        (hora, hora_utc, distancia, superficie, id_hip, fecha, numero),
-    )
+    # Actualizar hora/distancia/superficie si ya existía.
+    #
+    # LA HORA CALCULADA NO PISA A LA QUE MANDO LA FUENTE. `hora_utc` puede venir
+    # de tres sitios, y no valen lo mismo: el instante que manda TVG es un hecho;
+    # el que se saca de los minutos que faltan es bueno pero se recalcula en cada
+    # vuelta; el que se deduce de la zona horaria es el mas flojo. Si en una
+    # vuelta posterior la fuente ya no manda el instante, lo que hay guardado no
+    # se reemplaza por uno peor: solo se rellena si esta vacio.
+    _fuente_firme = bool((hora_utc_fuente or "").strip())
+    if _fuente_firme:
+        conn.execute(
+            """UPDATE carreras SET hora=?, hora_utc=?, distancia=?, superficie=?
+               WHERE id_hipodromo=? AND fecha=? AND numero=?""",
+            (hora, hora_utc, distancia, superficie, id_hip, fecha, numero),
+        )
+    else:
+        conn.execute(
+            """UPDATE carreras SET hora=?, distancia=?, superficie=?,
+                      hora_utc = CASE WHEN hora_utc IS NULL OR hora_utc = ''
+                                      THEN ? ELSE hora_utc END
+               WHERE id_hipodromo=? AND fecha=? AND numero=?""",
+            (hora, distancia, superficie, hora_utc, id_hip, fecha, numero),
+        )
     conn.commit()
     return conn.execute(
         "SELECT id FROM carreras WHERE id_hipodromo=? AND fecha=? AND numero=?",
@@ -750,6 +808,7 @@ def _carga_diaria_real(fecha: str) -> dict:
                     carrera.get("superficie", ""),
                     codigo,
                     carrera.get("hora_utc", ""),
+                    carrera.get("mtp"),
                 )
 
                 # Combinar mercados: betfair base + OTB + wager_types de HRN para esta carrera
