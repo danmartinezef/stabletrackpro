@@ -189,6 +189,44 @@ def _ocultar_chrome():
         return 0
 
 
+def _mostrar_chrome():
+    """Vuelve a SACAR la ventana de nuestro Chrome, y la trae al frente.
+
+    FALTABA, Y DEJABA UNA PETICION IMPOSIBLE. El daemon esconde su Chrome en
+    cuanto ve carreras, y no habia forma de volver a mostrarlo: si mas tarde la
+    sesion caducaba o Cloudflare volvia a preguntar, el daemon se ponia a pedir
+    "inicia sesion en la ventana de Stake" con la ventana ESCONDIDA. La pantalla
+    de salud decia lo mismo, y no habia ninguna ventana que abrir.
+
+    Danny (17 sep 2026): "stake despues de presionar el cloudfare para pasar, se
+    cierra la ventana y actualmente sale como que no esta leyendo nada de ahi".
+    No se cerraba: se escondia, y ya no volvia.
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+        pids = {int(x) for x in _nuestros_chrome_pids()}
+        if not pids:
+            return 0
+        user32 = ctypes.windll.user32
+        contador = [0]
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, lparam):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids and user32.GetWindow(hwnd, 4) == 0:   # GW_OWNER
+                user32.ShowWindow(hwnd, 9)      # SW_RESTORE
+                user32.SetForegroundWindow(hwnd)
+                contador[0] += 1
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        return contador[0]
+    except Exception:
+        return 0
+
+
 def _norm(nombre: str) -> str:
     """Normaliza el slug de pista igual que _norm_pista en la app (minúsculas y solo
     letras/números) para que casen slug de Stake <-> nombre de la DB/TVG."""
@@ -381,6 +419,8 @@ def _merge_escribir(path, nuevos, ttl):
 
 PISTAS_PATH = os.path.join(APP_DIR, "stake_pistas.json")   # qué pistas cubre Stake
 ESPERA_PATH = os.path.join(APP_DIR, "stake_esperando_login.json")
+# Para no repetir el mismo aviso en el log cada 3 segundos mientras se espera.
+_aviso_login_mostrado = [False]
 
 
 def _latir():
@@ -535,6 +575,7 @@ def main():
             if not listo:
                 if _hay_carreras(drv):
                     listo = True
+                    _aviso_login_mostrado[0] = False
                     _esperando_login(False)
                     _ocultar_chrome()
                     print("¡Carreras visibles! Chrome OCULTO, corriendo en 2º plano.")
@@ -549,6 +590,14 @@ def main():
                     # nunca: era imposible alcanzar a iniciar sesión.
                     _latir()
                     _esperando_login(True)
+                    # QUE SE VEA. Pedir que alguien pase Cloudflare en una
+                    # ventana escondida es pedir algo imposible: se saca cada
+                    # vuelta, por si una lectura anterior la habia ocultado.
+                    if not _aviso_login_mostrado[0]:
+                        print("Esperando a que pases Cloudflare/login: se saca la "
+                              "ventana de Stake al frente.")
+                        _aviso_login_mostrado[0] = True
+                    _mostrar_chrome()
                     time.sleep(3)
                     continue
 
