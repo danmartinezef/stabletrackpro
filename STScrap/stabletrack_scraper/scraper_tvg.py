@@ -185,6 +185,16 @@ def get_entries(fecha: str, codigo_hipodromo: str) -> list[dict]:
             # Aca se manda el instante exacto, tomado del datetime que ya trae la
             # carrera. Sin texto de por medio no hay nada que reinterpretar.
             "hora_utc":    _hora_utc(c),
+            # LOS MINUTOS QUE FALTAN, que no necesitan zona horaria ninguna.
+            #
+            # Danny (17 sep 2026): "las horas deben ser la de colombia y es tan
+            # sencillo como saber la hora actual de colombia, ver la hora que
+            # marca en tvg y hacer el calculo matematico... sin importar su zona
+            # horaria". Exacto: TVG manda `mtp` —minutos para la largada— y con
+            # eso el instante sale de una resta contra el reloj de Colombia, sin
+            # saber donde queda la pista. Es el respaldo del respaldo, para
+            # cuando no venga `hora_utc`.
+            "mtp":         c.get("mtp"),
             "distancia":   c.get("distancia") or "",
             "superficie":  c.get("superficie") or "",
             "caballos":    caballos,
