@@ -10367,34 +10367,31 @@ def _aplicar_posttime_tvg(races: list):
                   f"nueva={loc.strftime('%H:%M')}, "
                   f"retraso={delta.total_seconds()/60:.1f}min")
 
-    # 3. Propagar retraso acumulativo a las carreras siguientes
+    # 3. NO SE INVENTA LA HORA DE LAS DEMAS.
+    #
+    # Aqui se "propagaba el retraso": si una carrera salia tarde, a las
+    # siguientes se les sumaba ese mismo retraso dando por hecho que el intervalo
+    # entre ellas se mantiene. Eso es adivinar, y adivina mal.
+    #
+    # Danny (17 sep 2026): "cuando se retrasan las carreras, no corren con el
+    # tiempo que debian tener entre ellas sino con menos, eso depende mucho de
+    # que tanto este retrasada una carrera... a veces solo le cambian la hora a
+    # una porque se retrasa por poco. En estados unidos y canada casi todas las
+    # carreras arrancan con un retraso de al menos 2 minutos".
+    #
+    # Las dos cosas son ciertas y las dos rompen la cuenta: la pista recupera
+    # tiempo, y el retraso chico es lo NORMAL alla, no una excepcion. Con la
+    # propagacion, un retraso rutinario de 2 minutos en la carrera 1 corria las
+    # once siguientes 2 minutos, y con eso el tope de cierre y el aviso de
+    # demora salian cuando no tocaba.
+    #
+    # Y no hace falta adivinar nada: comprobado el 17 sep 2026 contra el sondeo
+    # en vivo, TVG manda `postTime` en las 463 carreras, TODAS, en cada vuelta.
+    # No existe la carrera "que no trajo hora". Si una cambia, llega cambiada; si
+    # no cambia, llega igual. Leer es mejor que calcular.
     for h in HIPODROMOS:
         codigo = h.get("codigo", "")
         carreras = por_hip.get(codigo, [])
-        # Ordenar por numero para propagar en orden secuencial
-        carreras.sort(key=lambda c: c["numero"])
-
-        retraso_acum = timedelta(0)
-        for c in carreras:
-            if (codigo, c.get("numero", 0)) in actualizadas:
-                # Esta carrera trajo postTime de TVG: recalcular retraso acumulado
-                original = c.get("_cierre_original") or c.get("cierre")
-                retraso_acum = max(timedelta(0), c["cierre"] - original)
-                if DEBUG_FINO:
-                    print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
-                          f"POSTTIME TVG, retraso_acum={retraso_acum.total_seconds()/60:.1f}min")
-            else:
-                # Esta carrera NO trajo postTime: ajustar por retraso acumulado
-                if retraso_acum > timedelta(0):
-                    original = c.get("_cierre_original") or c.get("cierre")
-                    nueva_hora = original + retraso_acum
-                    c["cierre"]   = nueva_hora
-                    c["hora"]     = _hora_12(nueva_hora)
-                    c["apertura"] = nueva_hora - timedelta(minutes=5)
-                    if DEBUG_FINO:
-                        print(f"[TVG_DEBUG] {codigo} carrera {c['numero']}: "
-                              f"PROPAGADA retraso_acum={retraso_acum.total_seconds()/60:.1f}min, "
-                              f"nueva={nueva_hora.strftime('%H:%M')}")
 
         # 4. Reordenar la lista completa por hora cronológica (más temprana primero)
         carreras.sort(key=lambda c: c["cierre"])
