@@ -257,10 +257,20 @@ despliegue debería arrastrarlo solo — pero hay que comprobarlo y actualizar e
 documento. Ojo con Chrome: TwinSpires y Stake necesitan navegador, y en un VPS
 Linux eso hay que resolverlo aparte.
 
-### 3e. Ninguna copia del historial sale de este disco
-El repositorio no tiene remoto. Todo el historial —el de la app y ahora también
-el del scraper— vive únicamente en `C:\Users\valen05\Desktop\stabletrack`. Un
-disco muerto se lleva las dos cosas.
+### 3e. ~~Ninguna copia del historial sale de este disco~~ — HECHO el 16 de septiembre
+Subido a **`github.com/danmartinezef/stabletrackpro`**, privado. 515 commits,
+219 archivos. Tres meses de historial dejaron de vivir en un solo disco.
+
+Se revisó antes de subir, sobre el historial ENTERO y no sólo sobre lo de hoy:
+ni el token de Telegram, ni contraseñas en el código, ni la base real. Y se
+sacaron tres cosas que se habían colado — `tickets_borrados_*.json` (lleva PIN y
+montos), `suspendidas_locales.json` y `twinspires_salud.json` (estado vivo que
+estaba versionado).
+
+Para respaldar de aquí en adelante: `git push`.
+
+Esto además desbloquea el 3e-bis: desplegar al VPS pasa a ser `git clone` y
+luego `git pull`, en vez de copiar archivos a mano.
 
 ### 4. Antes de entregar: `EXIGIR_IMPRESORA` en `True`
 Hoy esta en `False` a proposito para poder probar sin impresora. En `False` el
