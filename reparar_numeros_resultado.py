@@ -57,7 +57,7 @@ def _db():
 
 
 def main():
-    from micro_pulso import _alinear_con_la_carta, _nombre_plano
+    from micro_pulso import _alinear_con_la_carta, _nombre_plano, _ordenar_exoticas
 
     db = _db()
     con = sqlite3.connect(db, timeout=30)
@@ -79,7 +79,11 @@ def main():
     for f in filas:
         res = {k: f[k] for k in f.keys()}
         nuevo = _alinear_con_la_carta(con, f["id_carrera"], res)
-        difs = [k for k in ("ganador_num", "segundo_num", "tercero_num", "cuarto_num")
+        # Y las exoticas mal ORDENADAS, que es el otro sentido del mismo lio: ahi
+        # el orden de llegada esta bien y la combinacion es la que viene al reves.
+        nuevo = _ordenar_exoticas(nuevo)
+        difs = [k for k in ("ganador_num", "segundo_num", "tercero_num", "cuarto_num",
+                            "exacta_nums", "trifecta_nums", "superfecta_nums")
                 if str(nuevo.get(k, "")) != str(res.get(k, ""))]
         if difs:
             cambios.append((f, nuevo, difs))
@@ -98,10 +102,12 @@ def main():
     print("  %-11s %-22s %-4s %-16s %-16s %s"
           % ("fecha", "pista", "car", "antes", "despues", "ganador"))
     for f, nuevo, _d in cambios[:25]:
-        antes = "-".join(str(f[k] or "") for k in
-                         ("ganador_num", "segundo_num", "tercero_num", "cuarto_num"))
-        desp = "-".join(str(nuevo.get(k) or "") for k in
-                        ("ganador_num", "segundo_num", "tercero_num", "cuarto_num"))
+        campos = ("ganador_num", "segundo_num", "tercero_num", "cuarto_num")
+        if any(str(nuevo.get(k, "")) != str(f[k] or "") for k in
+               ("exacta_nums", "trifecta_nums", "superfecta_nums")):
+            campos = ("exacta_nums", "trifecta_nums", "superfecta_nums")
+        antes = " ".join(str(f[k] or "-") for k in campos)
+        desp = " ".join(str(nuevo.get(k) or "-") for k in campos)
         print("  %-11s %-22s c%-3s %-16s %-16s %s"
               % (f["fecha"], (f["pista"] or "")[:22], f["numero"], antes, desp,
                  (f["ganador_nombre"] or "")[:20]))
@@ -118,10 +124,12 @@ def main():
     print("  copia de seguridad: %s" % os.path.basename(copia))
     for f, nuevo, _d in cambios:
         con.execute("""UPDATE pagos_carrera SET ganador_num=?, segundo_num=?,
-                       tercero_num=?, cuarto_num=? WHERE id_carrera=?""",
+                       tercero_num=?, cuarto_num=?, exacta_nums=?, trifecta_nums=?,
+                       superfecta_nums=? WHERE id_carrera=?""",
                     (nuevo.get("ganador_num", ""), nuevo.get("segundo_num", ""),
                      nuevo.get("tercero_num", ""), nuevo.get("cuarto_num", ""),
-                     f["id_carrera"]))
+                     nuevo.get("exacta_nums", ""), nuevo.get("trifecta_nums", ""),
+                     nuevo.get("superfecta_nums", ""), f["id_carrera"]))
     con.commit()
 
     # Repaso: ¿queda alguna?

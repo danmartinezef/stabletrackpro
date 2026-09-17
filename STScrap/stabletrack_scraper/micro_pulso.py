@@ -388,12 +388,57 @@ def _alinear_con_la_carta(conn, id_carrera: int, res: dict) -> dict:
     return salida
 
 
+def _ordenar_exoticas(res: dict) -> dict:
+    """La combinacion ganadora de una exotica ES el orden de llegada.
+
+    Si lleva los MISMOS caballos pero en otro orden, esta mal ordenada y se
+    endereza. Si lleva caballos distintos, NO se toca: eso ya no es un problema
+    de orden y adivinarlo seria inventar a quien se le paga.
+
+    Caso que lo destapo — Belterra Park, 16 sep 2026, carrera 2:
+
+        llegada     5-1-2-4   ("Du Monde" es el #5 en la carta)
+        superfecta  5-1-2-4   coincide
+        exacta      1-5       al reves
+        trifecta    1-5-2     los dos primeros al reves
+
+    La fila se contradecia sola, sin necesidad de mirar ninguna fuente de fuera.
+    Y con `exacta_nums` se decide quien cobra una exacta: quien jugo 5-1 —el
+    orden que de verdad salio— habria salido perdedor.
+    """
+    orden = [str(res.get(k) or "") for k in
+             ("ganador_num", "segundo_num", "tercero_num", "cuarto_num")]
+    orden = [x for x in orden if x.isdigit()]
+    if len(orden) < 2:
+        return res
+    salida = dict(res)
+    for clave, cuantos in (("exacta_nums", 2), ("trifecta_nums", 3), ("superfecta_nums", 4)):
+        actual = str(res.get(clave) or "")
+        partes = [p.strip() for p in actual.split("-")]
+        if len(partes) != cuantos or not all(p.isdigit() for p in partes):
+            continue                      # vacia, "Refund" o un formato raro
+        if len(orden) < cuantos:
+            continue
+        debido = orden[:cuantos]
+        if partes == debido:
+            continue                      # ya esta bien
+        if sorted(partes) != sorted(debido):
+            continue                      # OTROS caballos: no es cosa de orden
+        salida[clave] = "-".join(debido)
+        log.warning("[EXOTICA] carrera %s: %s venia '%s' y la llegada dice '%s'. "
+                    "Mismos caballos, otro orden: se endereza.",
+                    res.get("_id_carrera", "?"), clave, actual, salida[clave])
+    return salida
+
+
 def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) -> bool:
     """Guarda el resultado en pagos_carrera. Devuelve True si fue nuevo.
     También actualiza mercados con los tipos detectados en los dividendos."""
     # ANTES DE GUARDAR NADA: que los numeros sean los de la carta del cajero.
     try:
         res = _alinear_con_la_carta(conn, id_carrera, res)
+        res = _ordenar_exoticas(dict(res, _id_carrera=id_carrera))
+        res.pop("_id_carrera", None)
     except Exception:
         pass          # si algo falla aqui, se guarda como venia: nunca se pierde el resultado
     existing = conn.execute(
