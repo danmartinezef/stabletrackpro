@@ -107,3 +107,8 @@ _*.txt
 _indice_*.txt
 *.bak
 servidor_movil.log
+
+# El perfil de Chrome del daemon de Stake: 400 MB de cookies y cache. Vive aca
+# (y no en TEMP) para que la sesion de Cloudflare no se borre sola, pero no va
+# al repositorio.
+stabletrack_stake_chrome/
