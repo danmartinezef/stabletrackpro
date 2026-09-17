@@ -278,6 +278,44 @@ def main():
     except Exception as e:
         ok(False, "se puede nombrar el PDF", str(e)[:70])
 
+    # Y SE GENERA EL ARCHIVO DE VERDAD, no solo su nombre.
+    #
+    # La primera version de esta auditoria comprobaba `nombre_pdf` y se quedaba
+    # ahi. Eso comprueba que sabemos como llamar al archivo, no que el archivo
+    # salga: si `generar_pdf_cierre` reventara, la prueba seguiria en verde.
+    # Danny (16 sep 2026): "no estoy tan seguro de que hayas hecho todas las
+    # pruebas que te pedi". Tenia razon, y este era uno de los huecos.
+    ruta_pdf = os.path.join(_corral, nom if nom else "cierre.pdf")
+    try:
+        core.generar_pdf_cierre(tickets, hoy, ruta=ruta_pdf,
+                                titulo="CIERRE DE CAJA (auditoria)", resumen=r)
+        existe = os.path.exists(ruta_pdf)
+        tam = os.path.getsize(ruta_pdf) if existe else 0
+        ok(existe and tam > 1000, "el PDF se escribe en disco", "%d bytes" % tam)
+        if existe:
+            with open(ruta_pdf, "rb") as f:
+                cabecera = f.read(5)
+            ok(cabecera == b"%PDF-", "y es un PDF de verdad", str(cabecera))
+    except Exception as e:
+        ok(False, "se genera el PDF del cierre", str(e)[:70])
+
+    # El papel que sale por la impresora, del cuadre que acabamos de guardar.
+    try:
+        cid_cuadre = con.execute("SELECT id FROM cuadres_caja WHERE cajero_nombre='Auditoria' "
+                                 "ORDER BY id DESC LIMIT 1").fetchone()
+        # Devuelve (texto, veces_impreso_antes), no solo el texto: medirle el
+        # largo a la tupla daba "2 caracteres" y parecia un fallo del programa
+        # cuando el fallo era de esta prueba.
+        txt, veces = core.texto_para_reimprimir(cid_cuadre["id"]) if cid_cuadre else ("", 0)
+        ok(bool(txt) and len(txt) > 10, "el cierre se puede reimprimir",
+           "%d caracteres, impreso %d vez(ces) antes" % (len(txt or ""), veces))
+        txt2, veces2 = core.texto_para_reimprimir(cid_cuadre["id"])
+        ok(veces2 == veces + 1, "y lleva la cuenta de cuantas veces se imprimio")
+        ok("COPIA" in (txt2 or "").upper(), "la segunda vez sale marcada como COPIA",
+           (txt2 or "").splitlines()[0][:40] if txt2 else "")
+    except Exception as e:
+        ok(False, "se puede reimprimir el cierre", str(e)[:70])
+
     # ── 10. TODOS LOS MENSAJES DE TELEGRAM ─────────────────────────────────
     titulo("10. LOS %d TIPOS DE AVISO — texto exacto, sin mandarlos"
            % len(core.RUTEO_NOTIFICACIONES))
