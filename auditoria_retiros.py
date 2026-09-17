@@ -55,20 +55,9 @@ def _db():
 
 
 def _norm(s):
-    """El nombre del caballo, para comparar.
-
-    Cada fuente le pega el pais de una forma: OTB con corchetes —'Zoffarelli
-    [IRE]'— y la base con parentesis —'Verbal Geyser (FR)'—. Se quitan los dos,
-    o la misma yegua aparece como dos caballos distintos y se acusa a TVG de un
-    retiro que si vio.
-    """
-    t = str(s or "").lower().strip()
-    for abre in ("[", "("):
-        if abre in t:
-            t = t.split(abre)[0]
-    for ch in ".,'`-":
-        t = t.replace(ch, "")
-    return " ".join(t.split())
+    """El nombre del caballo, para compararlo entre fuentes. Vive en identidad.py."""
+    from identidad import normalizar_caballo
+    return normalizar_caballo(s)
 
 
 def main():

@@ -86,8 +86,13 @@ _GENERICAS = {"at", "de", "del", "the", "of", "la", "el", "los", "las", "y", "an
 
 
 def _palabras(nombre):
-    return frozenset(p for p in re.findall(r"[a-z0-9]+", str(nombre or "").lower())
-                     if len(p) >= 3 and p not in _GENERICAS)
+    """Para SOSPECHAR que dos filas son la misma pista. Vive en identidad.py.
+
+    Quien DECIDE es la comparacion de caballos de mas abajo, no esto: Emerald
+    Downs (EE.UU.) y Emerald (Australia) caen en el mismo grupo aqui.
+    """
+    from identidad import palabras_que_sospechan
+    return palabras_que_sospechan(nombre)
 
 
 def revisar(con):

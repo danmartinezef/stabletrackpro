@@ -104,6 +104,8 @@ PRUEBAS = [
     ("las 3 fuentes entienden lo mismo y hablan de la misma pista",
      [PY, "auditoria_fuentes_iguales.py"], 400, "FUENTES", False),
     ("el vocabulario de anulacion", [PY, "vocabulario_fuentes.py"], 120, "FUENTES", False),
+    ("quien es quien: pistas, caballos y carreras",
+     [PY, "identidad.py"], 120, "CODIGO", False),
     ("los retiros de TVG contra OTB", [PY, "auditoria_retiros.py"], 400, "FUENTES", True),
     ("los dividendos con que se paga, contra OTB",
      [PY, "auditoria_dividendos.py"], 400, "DINERO", True),
