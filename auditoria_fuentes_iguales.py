@@ -129,6 +129,21 @@ if claves:
 
 print()
 print("=" * 74)
+print("  5. una exotica DEVUELTA por la pista no es un ticket perdedor")
+print("=" * 74)
+# La combinacion ganadora no siempre es una combinacion: la pista puede devolver
+# el pozo ("Refund") o pasarlo al dia siguiente ("CarryOver"). Antes,
+# "Refund".split("-") daba un solo elemento y el ticket salia PERDEDOR.
+for v in ("5-1", "5-1-2", "3-11", ""):
+    ok(core._estado_exotica(v) == "normal", "%r es una combinacion normal" % v)
+for v in ("Refund", "refund", "REFUND", "Refunded"):
+    ok(core._estado_exotica(v) == "devuelta", "%r significa que devolvieron el pozo" % v)
+for v in ("CarryOver", "carry over", "Jackpot"):
+    ok(core._estado_exotica(v) == "sin_ganador",
+       "%r significa que nadie acerto (eso SI se pierde)" % v)
+
+print()
+print("=" * 74)
 if fallos:
     print("  FALLARON %d:" % len(fallos))
     for f in fallos:

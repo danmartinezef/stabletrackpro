@@ -105,6 +105,8 @@ PRUEBAS = [
      [PY, "auditoria_fuentes_iguales.py"], 400, "FUENTES", False),
     ("el vocabulario de anulacion", [PY, "vocabulario_fuentes.py"], 120, "FUENTES", False),
     ("los retiros de TVG contra OTB", [PY, "auditoria_retiros.py"], 400, "FUENTES", True),
+    ("los dividendos con que se paga, contra OTB",
+     [PY, "auditoria_dividendos.py"], 400, "DINERO", True),
     ("las fuentes en vivo", [PY, "auditoria_fuentes.py"], 600, "CONEXIONES", True),
 ]
 LENTAS = [
