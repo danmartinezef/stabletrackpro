@@ -103,11 +103,25 @@ def main():
         afirmar("la apertura se recalcula",
                 abs((c2["apertura"] - (esperada - timedelta(minutes=5))).total_seconds()) < 1)
 
-        # Las siguientes tienen que correrse con ella.
+        # LAS SIGUIENTES NO SE TOCAN, Y ESO ES LO CORRECTO.
+        #
+        # Esta comprobacion decia lo contrario: exigia que el retraso se
+        # propagara a las siguientes sumandoles los mismos minutos. Eso era
+        # adivinar, y adivinaba mal.
+        #
+        # Danny (17 sep 2026): "cuando se retrasan las carreras, no corren con el
+        # tiempo que debian tener entre ellas sino con menos... a veces solo le
+        # cambian la hora a una porque se retrasa por poco. En estados unidos y
+        # canada casi todas las carreras arrancan con un retraso de al menos 2
+        # minutos".
+        #
+        # Y no hace falta suponer: TVG manda `postTime` en TODAS las carreras en
+        # cada vuelta (463 de 463, comprobado). La que cambia llega cambiada; la
+        # que no, llega igual.
         c3 = next(x for x in core.HIPODROMOS[0]["carreras"] if x["numero"] == 3)
         corrida = (c3["cierre"] - c3["_cierre_original"]).total_seconds() / 60
-        afirmar("el retraso se propaga a la carrera siguiente",
-                abs(corrida - minutos) < 1.5, "la 3 se corrio %.0f min" % corrida)
+        afirmar("a la siguiente NO se le inventa un retraso",
+                abs(corrida) < 1.5, "la 3 se movio %.0f min" % corrida)
 
         # Y con la hora nueva por delante, la carrera NO puede estar cerrada.
         core._cierre_log.clear()
@@ -122,8 +136,18 @@ def main():
     reprogramar(2, 300)          # la 2 se va cinco horas
     nums = [c["numero"] for c in sorted(core.HIPODROMOS[0]["carreras"],
                                         key=lambda x: x["cierre"])]
-    afirmar("tras un retraso enorme, las carreras siguen en orden",
-            nums == sorted(nums), "quedaron %s" % nums)
+    # LA LISTA VA POR HORA, NO POR NUMERO, y con razon: si la fuente dice que la
+    # 2 sale cinco horas mas tarde, de verdad va a correr despues de la 5. Antes
+    # esto exigia que los numeros quedaran en orden, y solo quedaban asi porque
+    # el programa les inventaba el retraso a las demas. El desorden se ANOTA en
+    # el log ([HORARIOS]) para poder mirarlo, que es lo que corresponde: es raro,
+    # no es imposible.
+    afirmar("la 2 retrasada queda al final, que es cuando va a correr",
+            nums == [1, 3, 4, 5, 2], "quedaron %s" % nums)
+    afirmar("y la lista queda ordenada por hora",
+            [c["cierre"] for c in sorted(core.HIPODROMOS[0]["carreras"],
+                                         key=lambda x: x["cierre"])]
+            == sorted(c["cierre"] for c in core.HIPODROMOS[0]["carreras"]))
 
     # ── Una carrera ADELANTADA ──────────────────────────────────────────────
     print("")
