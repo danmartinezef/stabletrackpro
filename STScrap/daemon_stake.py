@@ -44,7 +44,20 @@ INTERVALO = 1.0    # segundos entre lecturas del DOM (cierre casi instantáneo)
 TTL_SUSP  = 4 * 3600
 
 # Perfil de Chrome DEDICADO y aislado (nunca toca el Chrome personal del usuario).
-PERFIL_DIR = os.path.join(tempfile.gettempdir(), "stabletrack_stake_chrome")
+#
+# Y FUERA DE TEMP. Estaba en la carpeta temporal de Windows, que es justo la que
+# se borra sola: la limpieza de disco, "liberar espacio", algunas
+# actualizaciones. Ahi viven las cookies de Cloudflare y la sesion de Stake, o
+# sea que cada limpieza costaba volver a pasar el reto a mano.
+#
+# Danny (17 sep 2026): "stake no pide cloudfare cada tanto, eso es mentira
+# porque yo lo dejaba dias y hasta semanas completas con otro bot y nunca me lo
+# volvia a pedir". Exacto: la sesion dura semanas. Lo que no duraba era la
+# carpeta donde la guardabamos.
+#
+# Se conserva el nombre de la carpeta (`_MARCADOR`) porque es lo que distingue
+# NUESTRO Chrome del personal al buscar procesos.
+PERFIL_DIR = os.path.join(APP_DIR, "stabletrack_stake_chrome")
 _MARCADOR  = "stabletrack_stake_chrome"
 
 _MUTEX_HANDLE = None   # se conserva viva toda la vida del proceso (no cerrar)
