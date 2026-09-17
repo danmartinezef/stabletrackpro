@@ -301,9 +301,101 @@ def _actualizar_mercados_desde_dividendos(
         log.debug("_actualizar_mercados_desde_dividendos: %s", exc)
 
 
+def _nombre_plano(s):
+    """El nombre del caballo sin el pais pegado, para comparar entre fuentes."""
+    t = str(s or "").lower().strip()
+    for abre in ("[", "("):
+        if abre in t:
+            t = t.split(abre)[0]
+    return " ".join(t.replace("'", "").split())
+
+
+def _alinear_con_la_carta(conn, id_carrera: int, res: dict) -> dict:
+    """Deja el orden de llegada en los MISMOS numeros que ve el cajero.
+
+    EL PROBLEMA, encontrado el 16 sep 2026. TVG devuelve el orden de llegada con
+    `biNumber`, y cuando hay retirados ese numero NO es el de la carta. Caso
+    comprobado — Del Mar, 6 sep, carrera 3, con el #8 retirado:
+
+        orden guardado   9-3-2-12
+        superfecta       10-3-2-13
+        nuestra carta    #10 = "Ah Jeez"  (y OTB dice que gano el 10)
+
+    Los tres testigos —la carta, la combinacion de la superfecta y OTB— dicen
+    10; solo el orden de llegada decia 9. Y con ESE numero se decide quien cobra
+    un Ganador: quien jugo al 10 (el que de verdad gano) salia PERDEDOR, y quien
+    jugo al 9 salia ganador.
+
+    Pasa en 16 de 12.416 carreras. Ni un ticket afectado todavia, pero el dia
+    que caiga uno encima, se le paga al que no era.
+
+    COMO SE ARREGLA, sin adivinar:
+
+      1. Se busca al ganador POR NOMBRE en la carta. Si su numero coincide con el
+         guardado, no hay nada que hacer y no se toca nada.
+      2. Si no coincide, el orden de llegada esta en otra numeracion. Entonces se
+         reconstruye desde la combinacion exotica mas larga que haya
+         —superfecta, trifecta o exacta—, que SI viene en los numeros de la
+         carta (por eso coincide con ella y con OTB).
+      3. Si NO hay exotica de donde reconstruirlo, NO SE TOCA NADA y se deja
+         anotado en el registro.
+
+    El punto 3 es importante y se aprendio corriendolo en seco: corregir solo al
+    ganador dejaba el resto en la numeracion vieja y salian ordenes imposibles
+    —"3-3-2-1", con el mismo caballo primero y segundo—. Un orden corregido a
+    medias es PEOR que uno mal pero coherente: el primero parece bueno y nadie
+    lo vuelve a mirar.
+
+    Nunca se inventa un numero: si el nombre no esta en la carta, se deja todo
+    como estaba.
+    """
+    gan_nombre = _nombre_plano(res.get("ganador_nombre"))
+    if not gan_nombre:
+        return res
+    try:
+        carta = {_nombre_plano(n): str(num) for num, n in conn.execute(
+            "SELECT numero_caballo, nombre_caballo FROM participantes WHERE id_carrera=?",
+            (id_carrera,))}
+    except Exception:
+        return res
+    if not carta:
+        return res
+    en_carta = carta.get(gan_nombre)
+    if not en_carta or en_carta == str(res.get("ganador_num", "")):
+        return res            # coincide: no hay nada que corregir
+
+    combo = ""
+    for clave in ("superfecta_nums", "trifecta_nums", "exacta_nums"):
+        v = str(res.get(clave) or "")
+        partes = [p for p in v.split("-") if p.strip().isdigit()]
+        if len(partes) >= 2 and partes[0] == en_carta and len(partes) > len(
+                [p for p in str(combo).split("-") if p.strip().isdigit()]):
+            combo = v
+    if not combo:
+        log.warning("[NUMEROS] carrera %s: el orden viene en otra numeracion "
+                    "(ganador %s, pero '%s' es el #%s en la carta) y no hay exotica "
+                    "de donde reconstruirlo. SE DEJA COMO ESTA.",
+                    id_carrera, res.get("ganador_num"), res.get("ganador_nombre"), en_carta)
+        return res
+    salida = dict(res)
+    partes = [p.strip() for p in combo.split("-")]
+    for i, clave in enumerate(("ganador_num", "segundo_num", "tercero_num", "cuarto_num")):
+        if i < len(partes) and partes[i].isdigit():
+            salida[clave] = partes[i]
+    log.info("[NUMEROS] carrera %s: orden %s-%s-%s-%s -> %s (por '%s', desde la exotica)",
+             id_carrera, res.get("ganador_num"), res.get("segundo_num"),
+             res.get("tercero_num"), res.get("cuarto_num"), combo, res.get("ganador_nombre"))
+    return salida
+
+
 def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) -> bool:
     """Guarda el resultado en pagos_carrera. Devuelve True si fue nuevo.
     También actualiza mercados con los tipos detectados en los dividendos."""
+    # ANTES DE GUARDAR NADA: que los numeros sean los de la carta del cajero.
+    try:
+        res = _alinear_con_la_carta(conn, id_carrera, res)
+    except Exception:
+        pass          # si algo falla aqui, se guarda como venia: nunca se pierde el resultado
     existing = conn.execute(
         "SELECT id FROM pagos_carrera WHERE id_carrera = ?", (id_carrera,)
     ).fetchone()
