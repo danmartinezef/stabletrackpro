@@ -83,9 +83,14 @@ _CORTAS = {"at", "de", "del", "the", "of", "la", "el", "los", "las", "y", "and"}
 
 
 def _palabras(nombre):
-    import re as _re
-    return frozenset(p for p in _re.findall(r"[a-z0-9]+", str(nombre or "").lower())
-                     if len(p) >= 3 and p not in _CORTAS)
+    """Las palabras que IDENTIFICAN la pista. Vive en identidad.py.
+
+    Ojo con la variante: esta es la que DECIDE (no quita "downs" ni "park"),
+    porque aqui se empareja el hipodromo de un ticket. La que quita las genericas
+    sirve solo para sospechar.
+    """
+    from identidad import palabras_que_deciden
+    return palabras_que_deciden(nombre)
 
 
 def _hipodromos_de(nombre_ticket, fecha, con):

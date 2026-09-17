@@ -16,6 +16,10 @@ import re
 import sys
 import threading
 import hashlib
+# QUIEN ES QUIEN: pistas, caballos y carreras. Un solo sitio y un solo
+# juego de pruebas, en vez de seis copias de la misma regla. Ver
+# identidad.py, que explica de que errores salio.
+import identidad as _ident
 import hmac      # comparación de hashes en tiempo constante (no filtra por cuánto tarda)
 import secrets   # códigos de recuperación de contraseña (aleatoriedad criptográfica)
 try:
@@ -4228,8 +4232,9 @@ _PALABRAS_GENERICAS = {"at", "de", "del", "the", "of", "la", "el", "los", "las",
 
 
 def _palabras_pista(nombre):
-    return frozenset(p for p in re.findall(r"[a-z0-9]+", str(nombre or "").lower())
-                     if len(p) >= 3 and p not in _PALABRAS_GENERICAS)
+    """Para SOSPECHAR que dos filas son la misma pista. Ver identidad.py: la que
+    DECIDE es otra, y confundirlas es el error de Emerald."""
+    return _ident.palabras_que_sospechan(nombre)
 
 
 def _vigilar_pistas_duplicadas(intervalo=6 * 3600):
@@ -12785,49 +12790,14 @@ _TS_PREFIJOS = ("aus", "fra", "ire", "swe", "saf", "jpn", "uk", "hk")
 
 
 def _ts_partes(clave):
-    """(nombre sin prefijo de pais, es_de_galgos) para una clave de TwinSpires.
-
-    LO DE LOS GALGOS NO ES UN DETALLE. El 16 sep 2026 se comprobo que la pista
-    de caballos «Yarmouth» (YRD) emparejaba con `ukghyarmouth` —los GALGOS de
-    Yarmouth—, y encima le ganaba a la clave correcta `ukyarmouth` porque la
-    regla se quedaba con la coincidencia mas LARGA. O sea que la carrera 3 de
-    los perros podia estar cerrando la carrera 3 de los caballos: otra pista,
-    otros numeros, otros horarios.
-
-    Son deportes distintos que comparten el nombre del recinto. Nunca se
-    emparejan.
-    """
-    k = str(clave or "")
-    for p in sorted(_TS_PREFIJOS, key=len, reverse=True):
-        if k.startswith(p) and len(k) > len(p) + 2:
-            k = k[len(p):]
-            break
-    galgos = k.startswith("gh")
-    if galgos:
-        k = k[2:]
-    return k, galgos
+    """(nombre sin prefijo de pais, es_de_galgos). Vive en identidad.py."""
+    return _ident.partes_clave_fuente(clave)
 
 
 def _ts_encaja(nombre_norm, clave):
-    """¿Esa clave de TwinSpires es esta pista nuestra?
+    """¿Esa clave de TwinSpires es esta pista nuestra? Vive en identidad.py."""
+    return _ident.encaja_pista(nombre_norm, clave)
 
-    Tres formas de encajar, de la mas segura a la menos:
-      1. iguales tal cual, o iguales despues de quitarle el prefijo de pais;
-      2. una es el COMIENZO de la otra (5 letras minimo) — asi «yonkers» encaja
-         con «Yonkers Raceway», que antes se perdia por el minimo de 8;
-      3. una contiene a la otra, con 8 letras minimo, que es lo que ya habia.
-
-    Nunca encaja una clave de galgos.
-    """
-    nucleo, galgos = _ts_partes(clave)
-    if galgos:
-        return False
-    if clave == nombre_norm or nucleo == nombre_norm:
-        return True
-    corto, largo = sorted((nucleo, nombre_norm), key=len)
-    if len(corto) >= 5 and largo.startswith(corto):
-        return True
-    return len(corto) >= 8 and corto in largo
 
 # Mapeo de nombres de pista normalizados de fuentes multi (Racing Post / Oddschecker)
 # a nuestros códigos de pista. Se usa al combinar multi_fuente_off.json en _ts_cargar().
@@ -12943,12 +12913,8 @@ def _sin_prefijo_pais(nombre: str) -> str:
 
 
 def _norm_pista(nombre: str) -> str:
-    if not nombre:
-        return ""
-    s = nombre.lower()
-    for a, b in (("á","a"),("é","e"),("í","i"),("ó","o"),("ú","u"),("ñ","n")):
-        s = s.replace(a, b)
-    return re.sub(r"[^a-z0-9]", "", s)
+    """El nombre de una pista, para comparar. Vive en identidad.py."""
+    return _ident.normalizar_pista(nombre)
 
 
 def _ts_cargar():

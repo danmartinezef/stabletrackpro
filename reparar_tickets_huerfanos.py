@@ -74,10 +74,14 @@ _CORTAS = {"at", "de", "del", "the", "of", "la", "el", "los", "las", "y", "and"}
 
 
 def _palabras(nombre):
-    """Las palabras que identifican la pista. Sin las cortas, para que una pista
-    renombrada —"Albuquerque Downs" / "Downs at Albuquerque"— se reconozca."""
-    return frozenset(p for p in re.findall(r"[a-z0-9]+", str(nombre or "").lower())
-                     if len(p) >= 3 and p not in _CORTAS)
+    """Las palabras que IDENTIFICAN la pista. Vive en identidad.py.
+
+    Ojo con la variante: esta es la que DECIDE (no quita "downs" ni "park"),
+    porque aqui se empareja el hipodromo de un ticket. La que quita las genericas
+    sirve solo para sospechar.
+    """
+    from identidad import palabras_que_deciden
+    return palabras_que_deciden(nombre)
 
 
 def main():
