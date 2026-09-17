@@ -7,7 +7,19 @@ Provee:
   - get_bet_types_otb(codigo, fecha) → {numero_carrera: [tipo1, tipo2, ...]}
 """
 import logging
+import os
+import sys
+
 import requests
+
+# EL EMPATE, DE UN SOLO SITIO (ver empates.py, en la raiz del proyecto).
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+try:
+    if _APP_DIR not in sys.path:
+        sys.path.insert(0, _APP_DIR)
+    import empates as _empates
+except Exception:
+    _empates = None
 from datetime import date as _date
 
 log = logging.getLogger("scraper_otb")
@@ -290,8 +302,15 @@ def get_results_otb(codigo: str, fecha: str) -> list[dict]:
                 bet_types_detectados.append(nombre)
                 seen_bt.add(nombre)
 
+        # ¿EMPATE? OTB lo dice con todas las letras (`deadHeat`) y publica las
+        # DOS llegadas con su dividendo cada una. Arriba solo entra una; el resto
+        # va en `empate`, que es lo que evita que la mitad de los que acertaron
+        # salga perdedora. Ver empates.py.
+        empate = _empates.de_otb(finishers, dividends) if _empates else {}
+
         resultados.append({
             "numero_carrera":   num_carrera,
+            "empate":           empate,
             "ganador_num":      g1.get("programNumber") or "",
             "ganador_nombre":   g1.get("runnerName") or "",
             "segundo_num":      g2.get("programNumber") if g2 else "",

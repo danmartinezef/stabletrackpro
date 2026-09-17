@@ -57,7 +57,7 @@ def _db():
 
 
 def main():
-    from micro_pulso import _alinear_con_la_carta, _nombre_plano, _ordenar_exoticas
+    from micro_pulso import _alinear_con_la_carta, _nombre_plano
 
     db = _db()
     con = sqlite3.connect(db, timeout=30)
@@ -79,11 +79,12 @@ def main():
     for f in filas:
         res = {k: f[k] for k in f.keys()}
         nuevo = _alinear_con_la_carta(con, f["id_carrera"], res)
-        # Y las exoticas mal ORDENADAS, que es el otro sentido del mismo lio: ahi
-        # el orden de llegada esta bien y la combinacion es la que viene al reves.
-        nuevo = _ordenar_exoticas(nuevo)
-        difs = [k for k in ("ganador_num", "segundo_num", "tercero_num", "cuarto_num",
-                            "exacta_nums", "trifecta_nums", "superfecta_nums")
+        # YA NO SE TOCAN LAS EXOTICAS. Aqui iba `_ordenar_exoticas`, que
+        # "enderezaba" la combinacion contra el orden de llegada. Estaba mal: las
+        # 12 filas que corrigio eran EMPATES —dos caballos en el mismo puesto y
+        # la pista pagando las dos llegadas—, y al cambiar la combinacion le
+        # dejaba el dividendo de la otra. Ver empates.py y reparar_empates.py.
+        difs = [k for k in ("ganador_num", "segundo_num", "tercero_num", "cuarto_num")
                 if str(nuevo.get(k, "")) != str(res.get(k, ""))]
         if difs:
             cambios.append((f, nuevo, difs))

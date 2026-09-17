@@ -10,8 +10,21 @@ Escribe en la DB de StableTrack Pro:
 
 import logging
 import logging.handlers
+import os
 import sqlite3
+import sys
 from datetime import date, datetime, timedelta, timezone
+
+# EL EMPATE, DE UN SOLO SITIO. `empates.py` vive en la raiz del proyecto (dos
+# carpetas arriba) y lo comparten el cajero y los daemons: si cada lado decidiera
+# por su cuenta quien cobra en un empate, tarde o temprano pagarian distinto.
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+try:
+    if _APP_DIR not in sys.path:
+        sys.path.insert(0, _APP_DIR)
+    import empates as _empates
+except Exception:          # sin el modulo se sigue trabajando, pero se avisa
+    _empates = None
 
 try:
     from zoneinfo import ZoneInfo
@@ -218,9 +231,16 @@ def _init_pagos_table(conn: sqlite3.Connection) -> None:
             pago_trifecta       REAL DEFAULT 0,
             superfecta_nums     TEXT DEFAULT '',
             pago_superfecta     REAL DEFAULT 0,
-            fecha_resultado     TEXT
+            fecha_resultado     TEXT,
+            -- EMPATE: ver empates.py. Vacio salvo cuando dos caballos comparten
+            -- puesto y la pista paga mas de una combinacion.
+            empate              TEXT DEFAULT ''
         )
     """)
+    try:
+        conn.execute("ALTER TABLE pagos_carrera ADD COLUMN empate TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass          # ya la tiene
     conn.commit()
 
 
@@ -388,47 +408,26 @@ def _alinear_con_la_carta(conn, id_carrera: int, res: dict) -> dict:
     return salida
 
 
-def _ordenar_exoticas(res: dict) -> dict:
-    """La combinacion ganadora de una exotica ES el orden de llegada.
+def _avisar_si_empate(res: dict, id_carrera) -> None:
+    """Deja escrito en el log cuando una carrera viene con empate.
 
-    Si lleva los MISMOS caballos pero en otro orden, esta mal ordenada y se
-    endereza. Si lleva caballos distintos, NO se toca: eso ya no es un problema
-    de orden y adivinarlo seria inventar a quien se le paga.
+    AQUI VIVIA `_ordenar_exoticas`, Y ESTABA MAL. La escribi el 16 sep 2026
+    creyendo que Belterra c2 traia la exotica "al reves" —llegada 5-1-2-4 y
+    trifecta 1-5-2— y la enderezaba contra el orden de llegada. La fila quedaba
+    prolija y MENTIROSA: la combinacion de una llegada con el dividendo de la
+    otra (5-1-2 con los 62,30 que eran del 1-5-2).
 
-    Caso que lo destapo — Belterra Park, 16 sep 2026, carrera 2:
+    No habia ningun desorden que arreglar: era un EMPATE. Los caballos #1 y #5
+    llegaron juntos y la pista pago LAS DOS llegadas, cada una con su dividendo.
+    Las 12 filas que "corregi" eran las 12 empates, comprobado contra OTB.
 
-        llegada     5-1-2-4   ("Du Monde" es el #5 en la carta)
-        superfecta  5-1-2-4   coincide
-        exacta      1-5       al reves
-        trifecta    1-5-2     los dos primeros al reves
-
-    La fila se contradecia sola, sin necesidad de mirar ninguna fuente de fuera.
-    Y con `exacta_nums` se decide quien cobra una exacta: quien jugo 5-1 —el
-    orden que de verdad salio— habria salido perdedor.
+    La combinacion y su dividendo vienen juntos de la fuente y no se separan
+    nunca. Lo que faltaba no era ordenar: era tener sitio para las dos, y eso es
+    la columna `empate` (ver empates.py).
     """
-    orden = [str(res.get(k) or "") for k in
-             ("ganador_num", "segundo_num", "tercero_num", "cuarto_num")]
-    orden = [x for x in orden if x.isdigit()]
-    if len(orden) < 2:
-        return res
-    salida = dict(res)
-    for clave, cuantos in (("exacta_nums", 2), ("trifecta_nums", 3), ("superfecta_nums", 4)):
-        actual = str(res.get(clave) or "")
-        partes = [p.strip() for p in actual.split("-")]
-        if len(partes) != cuantos or not all(p.isdigit() for p in partes):
-            continue                      # vacia, "Refund" o un formato raro
-        if len(orden) < cuantos:
-            continue
-        debido = orden[:cuantos]
-        if partes == debido:
-            continue                      # ya esta bien
-        if sorted(partes) != sorted(debido):
-            continue                      # OTROS caballos: no es cosa de orden
-        salida[clave] = "-".join(debido)
-        log.warning("[EXOTICA] carrera %s: %s venia '%s' y la llegada dice '%s'. "
-                    "Mismos caballos, otro orden: se endereza.",
-                    res.get("_id_carrera", "?"), clave, actual, salida[clave])
-    return salida
+    if res.get("empate"):
+        log.info("[EMPATE] carrera %s: dos caballos comparten puesto; se guardan "
+                 "todas las combinaciones que pago la pista.", id_carrera)
 
 
 def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) -> bool:
@@ -437,8 +436,7 @@ def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) 
     # ANTES DE GUARDAR NADA: que los numeros sean los de la carta del cajero.
     try:
         res = _alinear_con_la_carta(conn, id_carrera, res)
-        res = _ordenar_exoticas(dict(res, _id_carrera=id_carrera))
-        res.pop("_id_carrera", None)
+        _avisar_si_empate(res, id_carrera)
     except Exception:
         pass          # si algo falla aqui, se guarda como venia: nunca se pierde el resultado
     existing = conn.execute(
@@ -454,8 +452,8 @@ def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) 
            (id_carrera, ganador_num, ganador_nombre, segundo_num, tercero_num, cuarto_num,
             pago_win, pago_place, pago_show,
             exacta_nums, pago_exacta, trifecta_nums, pago_trifecta,
-            superfecta_nums, pago_superfecta, fecha_resultado)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            superfecta_nums, pago_superfecta, fecha_resultado, empate)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (id_carrera,
          res.get("ganador_num",""), res.get("ganador_nombre",""),
          res.get("segundo_num",""), res.get("tercero_num",""), res.get("cuarto_num",""),
@@ -463,7 +461,10 @@ def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) 
          res.get("exacta_nums",""), res.get("pago_exacta",0),
          res.get("trifecta_nums",""), res.get("pago_trifecta",0),
          res.get("superfecta_nums",""), res.get("pago_superfecta",0),
-         _ahora_bogota().isoformat()),
+         _ahora_bogota().isoformat(),
+         # El empate ya viene armado de la fuente (empates.de_tvg / de_otb).
+         # Vacio en las carreras normales, que son casi todas.
+         (_empates.texto(res.get("empate")) if _empates else "")),
     )
     conn.commit()
     _actualizar_mercados_desde_dividendos(conn, id_carrera, res)
@@ -495,6 +496,20 @@ def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
     pago_ex    = res.get("pago_exacta",   0.0)
     pago_tri   = res.get("pago_trifecta", 0.0)
     pago_sup   = res.get("pago_superfecta", 0.0)
+
+    # EL EMPATE, SI LO HAY. Cuando dos caballos comparten puesto la pista paga
+    # mas de una combinacion y cada ganador cobra SU dividendo; las variables de
+    # arriba solo tienen sitio para uno. `empates` sabe de eso y contesta None
+    # cuando no hay empate, que es casi siempre: ahi todo sigue igual que antes.
+    empate = res.get("empate") or ""
+    def _combos(tipo, sel, div):
+        if _empates is None:
+            return [(sel, div)] if sel else []
+        return _empates.combinaciones(empate, tipo, sel, div)
+    def _wps(num, tipo_apuesta):
+        if _empates is None:
+            return None, None
+        return _empates.gana_wps(empate, num, tipo_apuesta)
 
     rows = conn.execute(
         """SELECT id, tipo, caballos, monto, resultado
@@ -582,6 +597,23 @@ def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
         if tipo_up in ("DAILY DOUBLE", "PICK 3", "PICK 4", "PICK 5", "PICK 6"):
             continue
 
+        # CON EMPATE MANDA QUIEN COBRO DE VERDAD. En Belterra ganaron el #1 y el
+        # #5 a la vez, y con las columnas de siempre el #1 salia perdedor porque
+        # `ganador_num` solo tiene sitio para uno. Ademas cada uno pago lo suyo
+        # (3,70 y 2,90): pagarles a los dos lo del #5 es robarle a uno.
+        if empate and tipo_up in ("WIN", "GANADOR", "PLACE", "SHOW"):
+            _t = "GANADOR" if tipo_up == "WIN" else tipo_up
+            for _n in nums:
+                _g, _d = _wps(_n, _t)
+                if _g:
+                    ganador, premio = True, int(monto * _d)
+                    break
+            conn.execute(
+                "UPDATE tickets SET resultado = ?, premio = ? WHERE id = ?",
+                ("ganador" if ganador else "perdedor", premio if ganador else 0, tid))
+            actualizados += 1
+            continue
+
         if tipo_up in ("WIN", "GANADOR", "WIN/PLACE/SHOW"):
             if ganador_num and ganador_num in nums:
                 ganador = True
@@ -604,35 +636,31 @@ def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
                 ganador = True
                 premio  = int(monto * pago_show)
 
+        # SE SUMAN las combinaciones acertadas, no se toma la primera. Con una
+        # apuesta derecha solo puede acertar una, asi que no cambia nada. Con una
+        # en CAJA y un empate acierta las dos —1-5 y 5-1 salieron las dos— y el
+        # ticket ya pago las dos al comprarse (monto x jugadas): pagarle una sola
+        # seria cobrarle dos y pagarle una.
         elif tipo_up == "EXACTA":
-            if exacta_nums:
-                w = set(exacta_nums.split("-"))
-                if "-".join(nums[:2]) == exacta_nums:
+            for _sel, _div in _combos("exacta", exacta_nums, pago_ex):
+                w = set(_sel.split("-"))
+                if "-".join(nums[:2]) == _sel or (len(nums) >= 2 and w == set(nums)):
                     ganador = True
-                    premio  = int(monto * pago_ex)
-                elif len(nums) >= 2 and w == set(nums):  # box
-                    ganador = True
-                    premio  = int(monto * pago_ex)
+                    premio += int(monto * _div)
 
         elif tipo_up == "TRIFECTA":
-            if trifecta_nums:
-                w = set(trifecta_nums.split("-"))
-                if "-".join(nums[:3]) == trifecta_nums:
+            for _sel, _div in _combos("trifecta", trifecta_nums, pago_tri):
+                w = set(_sel.split("-"))
+                if "-".join(nums[:3]) == _sel or (len(nums) >= 3 and w == set(nums)):
                     ganador = True
-                    premio  = int(monto * pago_tri)
-                elif len(nums) >= 3 and w == set(nums):  # box
-                    ganador = True
-                    premio  = int(monto * pago_tri)
+                    premio += int(monto * _div)
 
         elif tipo_up == "SUPERFECTA":
-            if superfecta_nums:
-                w = set(superfecta_nums.split("-"))
-                if "-".join(nums[:4]) == superfecta_nums:
+            for _sel, _div in _combos("superfecta", superfecta_nums, pago_sup):
+                w = set(_sel.split("-"))
+                if "-".join(nums[:4]) == _sel or (len(nums) >= 4 and w == set(nums)):
                     ganador = True
-                    premio  = int(monto * pago_sup)
-                elif len(nums) >= 4 and w == set(nums):  # box
-                    ganador = True
-                    premio  = int(monto * pago_sup)
+                    premio += int(monto * _div)
 
         nuevo_resultado = "ganador" if ganador else "perdedor"
         conn.execute(

@@ -106,6 +106,8 @@ PRUEBAS = [
     ("el vocabulario de anulacion", [PY, "vocabulario_fuentes.py"], 120, "FUENTES", False),
     ("quien es quien: pistas, caballos y carreras",
      [PY, "identidad.py"], 120, "CODIGO", False),
+    ("los empates: dos caballos en el mismo puesto",
+     [PY, "empates.py"], 120, "DINERO", False),
     ("el dia completo de una caja, de punta a punta",
      [PY, "auditoria_extremo_a_extremo.py"], 600, "FLUJO", False),
     ("los retiros de TVG contra OTB", [PY, "auditoria_retiros.py"], 400, "FUENTES", True),

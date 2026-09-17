@@ -242,7 +242,12 @@ CREATE TABLE IF NOT EXISTS pagos_carrera (
     pago_trifecta       REAL,
     superfecta_nums     TEXT,
     pago_superfecta     REAL,
-    fecha_resultado     TEXT
+    fecha_resultado     TEXT,
+    -- EMPATE (dead heat): cuando dos caballos comparten puesto, la pista paga
+    -- VARIAS combinaciones y varios dividendos, y las columnas de arriba solo
+    -- tienen sitio para uno. Aca va todo lo que publico la fuente, en JSON.
+    -- Vacio en las carreras normales, que son casi todas. Ver empates.py.
+    empate              TEXT DEFAULT ''
 );
 """
 
@@ -254,6 +259,11 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE carreras ADD COLUMN hora_utc TEXT")
     except sqlite3.OperationalError:
         pass  # la columna ya existe
+    # Migración: el empate, en las bases que ya existían sin esa columna.
+    try:
+        conn.execute("ALTER TABLE pagos_carrera ADD COLUMN empate TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     log.debug("Esquema verificado/creado en: %s", DB_NAME)
 
@@ -584,6 +594,23 @@ def _carga_diaria_real(fecha: str) -> dict:
     init_db(conn)
 
     tracks = _tracks_de_todas_las_fuentes()
+    if not tracks:
+        # TRAER CERO PISTAS NO ES UNA CARGA BIEN HECHA.
+        #
+        # Paso el 17 sep 2026: a las 10:44, un minuto despues de arrancar la
+        # maquina, TVG contesto vacio. El log decia "Errores: 0" y el proceso
+        # salia con exito, asi que para el servidor —que solo mira el codigo de
+        # salida— la carga del dia habia ido bien. La cartelera de hoy quedo
+        # VACIA y nada aviso: el cajero se quedo sin una sola carrera que vender
+        # hasta la vuelta siguiente, 17 minutos despues.
+        #
+        # Se dice fuerte y se devuelve como error, para que el vigilante lo
+        # cuente y avise si se repite.
+        log.error("NINGUNA FUENTE DIO PISTAS para %s: no se cargo nada. "
+                  "Casi siempre es el VPN o la red recien levantada.", fecha)
+        conn.close()
+        return {"fecha": fecha, "hipodromos": 0, "carreras": 0, "caballos": 0,
+                "errores": 1, "sin_pistas": True}
     total_carreras = 0
     total_caballos = 0
     total_errores  = 0
@@ -795,6 +822,8 @@ def verificar_db() -> dict:
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
+    import sys as _sys
+
     resultado = carga_diaria()
 
     print()
@@ -813,3 +842,15 @@ if __name__ == "__main__":
     print()
     print(f"Log completo: {LOG_ORQUESTADOR}")
     print(f"Base de datos: {DB_NAME}")
+
+    # EL CODIGO DE SALIDA DICE LA VERDAD. El servidor lanza esto cada 20 minutos
+    # y solo mira ese numero: si una corrida que no trajo NADA sale con exito, el
+    # vigilante no cuenta el fallo y nadie se entera de que hoy no hay cartelera.
+    # Saltada (otra carga en marcha) no es un fallo: se sale con 0.
+    #
+    # FALLO = NO SE CARGO NADA. Que una pista de 46 falle no es una carga
+    # fallida: el resto entro, el cajero tiene su jornada, y avisar por eso seria
+    # el aviso que se aprende a ignorar. Fallo es quedarse sin cartelera.
+    if resultado.get("saltada"):
+        _sys.exit(0)
+    _sys.exit(1 if resultado.get("sin_pistas") else 0)
