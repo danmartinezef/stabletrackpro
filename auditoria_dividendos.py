@@ -49,6 +49,17 @@ try:
 except Exception:
     pass
 
+import empates as _empates
+
+
+def _col(fila, nombre, por_defecto=""):
+    """Una columna que puede no existir todavia (`empate` es del 17 sep 2026)."""
+    try:
+        return fila[nombre]
+    except Exception:
+        return por_defecto
+
+
 FECHA = next((a for a in sys.argv[1:] if not a.startswith("--")), date.today().isoformat())
 TOLERANCIA = 0.02          # 2%: el redondeo de cada casa no es un error
 
@@ -126,6 +137,19 @@ def main():
                 base = _num(d.get("baseAmount")) / 100.0 or 1.0
                 otb_div = _num(d.get("amount")) / base
                 nuestro = float(fila[col_pago] or 0)
+                # LOS EMPATES PAGAN VARIAS COMBINACIONES. Con dos caballos en el
+                # mismo puesto la pista publica las dos llegadas con dividendos
+                # distintos (Belterra, 16 sep: 62,30 y 37,40). Comparar SIEMPRE
+                # contra la columna daba un falso "no coinciden" en la mitad de
+                # ellos. Se busca la combinacion que OTB esta pagando entre las
+                # que nosotros tenemos. Ver empates.py.
+                _sel_otb = str(d.get("finishers") or "").strip()
+                for _s, _d in _empates.combinaciones(
+                        _col(fila, "empate"), col_pago.replace("pago_", ""),
+                        fila[col_nums] or "", nuestro):
+                    if _s == _sel_otb:
+                        nuestro = _d
+                        break
                 if not nuestro or not otb_div:
                     continue
                 dif = abs(nuestro - otb_div) / max(nuestro, otb_div)

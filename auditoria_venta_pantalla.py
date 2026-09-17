@@ -83,6 +83,24 @@ for _n in ("_avisado_suspendida", "_avisado_hipodromo"):
 # Windows y rastrea el USB; aca solo se guarda el papel para poder leerlo.
 PAPELES = []
 core.CajeroApp._enviar_a_impresora = lambda self, texto: PAPELES.append(texto)
+
+# LOS AVISOS, APUNTADOS AL VUELO.
+#
+# El cartel de la pantalla se borra solo a los 3 segundos, asi que leerlo despues
+# da vacio: la comprobacion del caballo retirado pasaba o fallaba segun lo que
+# hubiera tardado el paso anterior. Una prueba que cambia de resultado sin que
+# cambie el programa es peor que no tenerla. Aca se anota cada aviso cuando se
+# muestra, y ademas se sigue mostrando igual que siempre.
+AVISOS = []
+_aviso_real = core.CajeroApp._mostrar_aviso
+
+
+def _aviso_apuntado(self, texto):
+    AVISOS.append(texto)
+    return _aviso_real(self, texto)
+
+
+core.CajeroApp._mostrar_aviso = _aviso_apuntado
 # Y que la emision no dependa de tener impresora conectada: lo que se prueba es
 # la venta, y que sin impresora no se emite ya lo cubre `auditoria_botones`.
 core.EXIGIR_IMPRESORA = False
@@ -151,11 +169,12 @@ def boton_confirmar(modal):
 def emitir_por_pantalla(app, raiz):
     """Pulsa EMITIR y confirma en la ventana, como el cajero. Devuelve el motivo
     del rechazo, o None si el ticket salio."""
+    del AVISOS[:]
     app._emitir_directo()
     respirar(raiz)
     modal = getattr(app, "_ventana_confirmar", None)
     if modal is None or not modal.winfo_exists():
-        return app.lbl_aviso.cget("text") or "no se abrio la ventana de confirmar"
+        return (AVISOS[-1] if AVISOS else "") or "no se abrio la ventana de confirmar"
     btn = boton_confirmar(modal)
     if btn is None:
         return "la ventana de confirmar no tiene boton CONFIRMAR"
@@ -174,12 +193,32 @@ def main():
     for _n in ("showinfo", "showwarning", "showerror"):
         setattr(_mb, _n, lambda *a, **k: "ok")
 
+    # LA JORNADA DE VERDAD, UNA SOLA VEZ Y ANTES DE NADA. Se guarda para la
+    # ultima parte; de aqui en adelante la pantalla trabaja con la pista de
+    # prueba.
+    try:
+        _hips_reales, _est_real = core._cargar_cartelera()
+    except Exception as e:
+        _hips_reales, _est_real = [], repr(e)
+
     hip = {"id": "ZZV", "codigo": "ZZV", "nombre": "Pista de Pantalla",
            "carreras": [carrera_falsa(n) for n in range(1, 9)]}
     hip["carreras"][0]["caballos"].append(
         {"num": 99, "nombre": "Retirado", "odds": 0, "odds_str": "SCR", "retirado": True})
     hip["carreras"].append(carrera_falsa(9, minutos=-40))    # ya corrio
     core.HIPODROMOS = [hip]
+    # Y QUE LA RECARGA DE FONDO NO PISE LA PRUEBA.
+    #
+    # El Cajero recarga la cartelera solo, en un hilo, cada pocos segundos
+    # (`_refrescar_pistas_nuevas` y la recarga del arranque). Con la jornada de
+    # verdad entrando en medio, la seleccion se limpiaba a mitad de camino y la
+    # prueba fallaba una vuelta si y otra no — sin que el programa hubiera
+    # cambiado en nada, que es la peor clase de prueba que hay.
+    #
+    # No se apaga la recarga: se le da SIEMPRE la pista de prueba, asi que la
+    # pantalla sigue repintandose igual que en la realidad, pero con datos
+    # quietos. La jornada real ya quedo guardada arriba para el final.
+    core._cargar_cartelera = lambda *a, **k: ([hip], "green")
 
     cli = (core.listar_clientes() or [{}])[0]
     cid = cli.get("id", 1)
@@ -413,16 +452,19 @@ def main():
        "una trifecta con un solo puesto marcado, NO emite")
 
     app._seleccionar_tipo("Ganador")
+    del AVISOS[:]
     app.var_num_caballo.set("99")
     app._confirmar_num_caballo()
+    ok(not app.caballos_seleccionados and any("RETIRADO" in a.upper() for a in AVISOS),
+       "un caballo RETIRADO no se puede marcar", (AVISOS[-1] if AVISOS else "")[:40])
     respirar(raiz)
-    ok(not app.caballos_seleccionados and "RETIRADO" in app.lbl_aviso.cget("text").upper(),
-       "un caballo RETIRADO no se puede marcar", app.lbl_aviso.cget("text")[:40])
 
+    del AVISOS[:]
     app.var_num_caballo.set("77")
     app._confirmar_num_caballo()
+    ok(not app.caballos_seleccionados and any("no existe" in a for a in AVISOS),
+       "un caballo que no existe no se puede marcar", (AVISOS[-1] if AVISOS else "")[:40])
     respirar(raiz)
-    ok(not app.caballos_seleccionados, "un caballo que no existe no se puede marcar")
 
     # La carrera 9 ya corrio: no se vende ni con todo lo demas bien.
     app._seleccionar_carrera(carrera_num(hip, 9))
@@ -450,10 +492,8 @@ def main():
     print("=" * 78)
     print("  UNA VENTA SOBRE LA JORNADA REAL")
     print("=" * 78)
-    try:
-        _hips, _est = core._cargar_cartelera()
-    except Exception as e:
-        _hips, _est = [], repr(e)
+    _hips, _est = _hips_reales, _est_real
+    core._cargar_cartelera = lambda *a, **k: (_hips, _est)
     elegido = None
     for h in (_hips or []):
         for c in h.get("carreras", []):

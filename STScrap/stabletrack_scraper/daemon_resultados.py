@@ -26,6 +26,15 @@ from datetime import date, datetime, timedelta, timezone
 
 import scraper_racingpost
 import scraper_oddschecker
+
+# EL EMPATE, DE UN SOLO SITIO (ver empates.py, en la raiz del proyecto).
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+try:
+    if _APP_DIR not in sys.path:
+        sys.path.insert(0, _APP_DIR)
+    import empates as _empates
+except Exception:
+    _empates = None
 import time as _time
 from pathlib import Path
 
@@ -397,6 +406,7 @@ def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
                 "pago_trifecta":  pago["pago_trifecta"],
                 "superfecta_nums": pago["superfecta_nums"],
                 "pago_superfecta": pago["pago_superfecta"],
+                "empate":          _col(pago, "empate"),
             }
             n = _actualizar_tickets(conn, id_car, res_cached, codigo, num_car, fecha)
             if n:
@@ -428,6 +438,16 @@ def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
     with _lock:
         _ya_procesadas.add(id_car)
     return True
+
+
+def _col(fila, nombre, por_defecto=""):
+    """Una columna que puede no estar. `empate` se agrego el 17 sep 2026 y una
+    base que no haya pasado por la migracion no la tiene: preguntar por ella con
+    `fila["empate"]` reventaria el resolutor de tickets entero."""
+    try:
+        return fila[nombre]
+    except Exception:
+        return por_defecto
 
 
 def _resultado_desde_tvg(race: dict) -> dict | None:
@@ -492,7 +512,18 @@ def _resultado_desde_tvg(race: dict) -> dict | None:
             superfecta_nums = nums
             pago_superfecta = div
 
+    # ¿EMPATE? TVG lo dice repitiendo el puesto (dos caballos en el 1, y el
+    # siguiente en el 3) y mandando un payoff por cada cosa que pago: dos EX, dos
+    # TR... De todo eso, arriba se guarda UNO. Lo demas —las otras combinaciones
+    # ganadoras y lo que cobro cada caballo— va entero en `empate`, porque si no
+    # la mitad de los que acertaron sale perdedora. Ver empates.py.
+    empate = _empates.de_tvg(runners, res_tvg.get("payoffs")) if _empates else {}
+    if empate:
+        log.info("[EMPATE] %s: dos caballos comparten puesto (%s)",
+                 g1.get("runnerName", ""), empate.get("puestos"))
+
     return {
+        "empate":           empate,
         "ganador_num":      str(g1.get("biNumber", "")),
         "ganador_nombre":   g1.get("runnerName", ""),
         "segundo_num":      _bi(2),
@@ -977,6 +1008,9 @@ def _resolver_tickets_huerfanos(conn, fecha: str) -> int:
                 "pago_trifecta":   pago["pago_trifecta"],
                 "superfecta_nums": pago["superfecta_nums"],
                 "pago_superfecta": pago["pago_superfecta"],
+                # El empate tambien: sin el, al reintentar un ticket huerfano se
+                # volveria a decidir con una sola combinacion.
+                "empate":          _col(pago, "empate"),
             }
             n = _actualizar_tickets(conn, carrera_id, res)
             if n:

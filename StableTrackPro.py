@@ -20,6 +20,9 @@ import hashlib
 # juego de pruebas, en vez de seis copias de la misma regla. Ver
 # identidad.py, que explica de que errores salio.
 import identidad as _ident
+# EL EMPATE: dos caballos en el mismo puesto y la pista pagando varias
+# combinaciones. Mismo criterio aqui y en los daemons. Ver empates.py.
+import empates as _empates
 import hmac      # comparación de hashes en tiempo constante (no filtra por cuánto tarda)
 import secrets   # códigos de recuperación de contraseña (aleatoriedad criptográfica)
 try:
@@ -3494,17 +3497,20 @@ def _leer_premio_real(ticket: dict) -> int | None:
             id_carrera = None
     if not id_carrera:
         return None
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
-        row = conn.execute(
-            """SELECT pago_win, pago_place, pago_show,
+    _COLS = """SELECT pago_win, pago_place, pago_show,
                       pago_exacta, exacta_nums,
                       pago_trifecta, trifecta_nums,
                       pago_superfecta, superfecta_nums,
-                      ganador_num, segundo_num, tercero_num
-                 FROM pagos_carrera WHERE id_carrera = ?""",
-            (id_carrera,),
-        ).fetchone()
+                      ganador_num, segundo_num, tercero_num%s
+                 FROM pagos_carrera WHERE id_carrera = ?"""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            row = conn.execute(_COLS % ", empate", (id_carrera,)).fetchone()
+        except sqlite3.OperationalError:
+            # Base que todavia no paso la migracion de `empate` (17 sep 2026).
+            row = conn.execute(_COLS % "", (id_carrera,)).fetchone()
+            row = (tuple(row) + ("",)) if row else None
         conn.close()
     except Exception:
         return None
@@ -3514,11 +3520,28 @@ def _leer_premio_real(ticket: dict) -> int | None:
     (pago_win, pago_place, pago_show,
      pago_ex, ex_nums, pago_tri, tri_nums,
      pago_sup, sup_nums,
-     gan_num, seg_num, ter_num) = row
+     gan_num, seg_num, ter_num, empate) = row
 
     monto = ticket.get("monto", 0)
     tipo  = (ticket.get("tipo") or "").upper()
     nums  = [str(c.get("num","")) for c in ticket.get("caballos", [])]
+
+    # ── CON EMPATE MANDA QUIEN COBRO DE VERDAD ───────────────────────────────
+    #
+    # Cuando dos caballos comparten puesto, `ganador_num` y `pago_win` solo
+    # tienen sitio para UNO. En Belterra Park el 16 sep 2026 ganaron el #1 y el
+    # #5 a la vez: con las columnas de siempre, el que jugo al #1 salia perdedor
+    # y el dividendo era el del #5 (2,90 en vez de 3,70). `empates` guarda lo que
+    # la pista pago de verdad, caballo por caballo. Ver empates.py.
+    if tipo in ("WIN", "GANADOR", "PLACE", "SHOW", "WIN/PLACE/SHOW") and empate:
+        _orden = (("GANADOR", "PLACE", "SHOW") if tipo == "WIN/PLACE/SHOW"
+                  else ("GANADOR" if tipo == "WIN" else tipo,))
+        for _cual in _orden:
+            for _n in nums:
+                _g, _d = _empates.gana_wps(empate, _n, _cual)
+                if _g:
+                    return int(monto * _d)
+        return 0
 
     if tipo in ("WIN", "GANADOR", "WIN/PLACE/SHOW"):
         if gan_num and gan_num in nums:
@@ -3528,21 +3551,29 @@ def _leer_premio_real(ticket: dict) -> int | None:
                 return int(monto * (pago_place or 0))
             if ter_num and ter_num in nums:
                 return int(monto * (pago_show or 0))
+    elif tipo in ("EXACTA", "TRIFECTA", "SUPERFECTA"):
+        # TODAS las combinaciones que pagaron, cada una con SU dividendo. Sin
+        # empate es una sola y esto hace exactamente lo de antes. Con empate son
+        # dos, y una apuesta en CAJA las acierta LAS DOS: se suman, porque al
+        # comprarse ya pago las dos (monto x jugadas).
+        _tipo_e, _req, _sel, _div = {
+            "EXACTA":     ("exacta", 2, ex_nums, pago_ex),
+            "TRIFECTA":   ("trifecta", 3, tri_nums, pago_tri),
+            "SUPERFECTA": ("superfecta", 4, sup_nums, pago_sup)}[tipo]
+        _premio = 0
+        for _combo, _d in _empates.combinaciones(empate, _tipo_e, _sel, _div):
+            if _gana_exotica(ticket, _combo.split("-"), _req):
+                _premio += int(monto * (_d or 0))
+        if _premio:
+            return _premio
+        # Sin acertar ninguna: se devuelve None igual que antes para que el que
+        # llama decida (puede ser que la carrera aun no tenga esa exotica).
     elif tipo == "PLACE":
         if gan_num in nums or (seg_num and seg_num in nums):
             return int(monto * (pago_place or 0))
     elif tipo == "SHOW":
         if any(n in nums for n in [gan_num, seg_num, ter_num] if n):
             return int(monto * (pago_show or 0))
-    elif tipo == "EXACTA":
-        if ex_nums and _gana_exotica(ticket, ex_nums.split("-"), 2):
-            return int(monto * (pago_ex or 0))
-    elif tipo == "TRIFECTA":
-        if tri_nums and _gana_exotica(ticket, tri_nums.split("-"), 3):
-            return int(monto * (pago_tri or 0))
-    elif tipo == "SUPERFECTA":
-        if sup_nums and _gana_exotica(ticket, sup_nums.split("-"), 4):
-            return int(monto * (pago_sup or 0))
     return None
 
 
@@ -4120,9 +4151,15 @@ def _resultado_ticket(ticket):
             # Igual que por la via de pagos_carrera: devuelto no es perdido.
             return -1, True
         if entry is not None and entry.get("sel"):
-            if _gana_exotica(ticket, entry["sel"].split("-"), req):
-                return int(ticket.get("monto", 0) * entry["div"]), True
-            return 0, True
+            # Todas las combinaciones que pago la pista (con empate son dos), y
+            # se suman las acertadas: una apuesta en CAJA las gana las dos y ya
+            # las pago al comprarse.
+            _todas = entry.get("todas") or [[entry["sel"], entry["div"]]]
+            _premio = 0
+            for _sel, _div in _todas:
+                if _sel and _gana_exotica(ticket, str(_sel).split("-"), req):
+                    _premio += int(ticket.get("monto", 0) * (_div or 0))
+            return _premio, True
     dbid = ticket.get("db_carrera_id")
     if not dbid:
         dbid = car.get("db_carrera_id") if car else None
@@ -10091,9 +10128,16 @@ def _aplicar_resultados_tvg(races: list):
                 if not code or not sels:
                     continue
                 base = float(pay.get("wagerAmount") or 0) or 1.0
-                s0 = sels[0]
-                div = float(s0.get("payoutAmount") or 0) / base
-                pdict[code] = {"sel": str(s0.get("selection") or ""), "div": div}
+                for s0 in sels:
+                    div = float(s0.get("payoutAmount") or 0) / base
+                    sel = str(s0.get("selection") or "")
+                    # TODAS, no la primera. Antes era `pdict[code] = ...` con
+                    # `sels[0]`: cuando hay EMPATE la pista paga DOS
+                    # combinaciones y TVG manda dos payoffs del mismo tipo — el
+                    # segundo pisaba al primero y la otra mitad de los que
+                    # acertaron quedaba perdedora. Ver empates.py.
+                    e = pdict.setdefault(code, {"sel": sel, "div": div, "todas": []})
+                    e["todas"].append([sel, div])
             if pdict:
                 carrera["_payoffs"] = pdict
 
@@ -11719,7 +11763,13 @@ RUTEO_NOTIFICACIONES = {
     "accion_cajero":       ("dueno",),
     "accion_dueno":        ("dueno",),
     "alerta_negocio":      ("dueno",),
-    "solicitud_eliminar":  ("dueno", "encargado"),
+    # SOLO AL ENCARGADO. Danny (17 sep 2026): "tampoco por que le sale un aviso
+    # de 'solicitud de borrado' si el que debe hacer eso es un admin o superadmin
+    # y solo lo puede solicitar el DUEÑO". Tiene razon: la piden el dueño y nadie
+    # mas (StableTrackPro:27679 y mobile/server.py:946), asi que mandarsela de
+    # vuelta es contarle lo que acaba de hacer. Ya ve el "solicitud enviada" en
+    # pantalla, y cuando se resuelve le llega `solicitud_resuelta`.
+    "solicitud_eliminar":  ("encargado",),
     "solicitud_reset":     ("dueno", "encargado"),
     "soporte_escalado":    ("encargado",),
     "cobro_manana":        ("encargado",),
@@ -12183,6 +12233,28 @@ def _chequear_caidas_fuentes():
                                None, texto_salud_fuentes())
 
 
+_cache_cartelera_hoy = {"ts": 0.0, "val": (0, 0)}
+
+
+def _carreras_de_hoy_contadas():
+    """(carreras, pistas) que hay cargadas para HOY. Con memoria de 30 s porque
+    la salud se repinta cada 4 segundos y esto abre la base."""
+    if _time_mod.time() - _cache_cartelera_hoy["ts"] < 30:
+        return _cache_cartelera_hoy["val"]
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=10)
+        fila = conn.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT id_hipodromo) FROM carreras WHERE fecha = ?",
+            (datetime.now(ZONA_COLOMBIA).strftime("%Y-%m-%d"),)).fetchone()
+        conn.close()
+        val = (int(fila[0] or 0), int(fila[1] or 0))
+    except Exception:
+        val = (0, 0)
+    _cache_cartelera_hoy["ts"] = _time_mod.time()
+    _cache_cartelera_hoy["val"] = val
+    return val
+
+
 def estado_fuentes():
     """UNA sola descripción del estado de las fuentes. La usan las TRES pantallas.
 
@@ -12336,7 +12408,10 @@ def estado_fuentes():
 
     # ── Daemon de resultados ─────────────────────────────────────────────────
     try:
-        _edad = ahora - os.path.getmtime(RESULTADOS_HB_PATH)
+        # max(0, ...): el archivo puede quedar unos milisegundos en el futuro y
+        # salia "activo (hace -1 s)", que no significa nada para quien lo lee.
+        # Es el mismo arreglo que ya tenia la fila de Stake.
+        _edad = max(0.0, ahora - os.path.getmtime(RESULTADOS_HB_PATH))
         _ok = _edad < 180
         _det = ("activo (hace %d s)" % int(_edad) if _ok
                 else "sin datos hace %d s" % int(_edad))
@@ -12368,8 +12443,17 @@ def estado_fuentes():
     # dando vueltas en el sitio.
 
     # ── La cartelera (orquestador) ───────────────────────────────────────────
-    # Deja un JSON por pista cada vez que termina bien. El mas nuevo dice cuando
-    # fue la ultima vez de verdad.
+    # LA PREGUNTA ES SI ESTA LA DE HOY, NO CUANDO SE TRAJO.
+    #
+    # Antes esto medía "horas desde el ultimo archivo que dejo el orquestador", y
+    # esa es la pregunta equivocada para algo que corre UNA VEZ AL DIA: la carga
+    # termina pasada la medianoche, asi que a las 8 de la mañana ya llevaba 8
+    # horas y la fila se ponia ROJA con el sistema perfecto. Danny (17 sep 2026):
+    # "ya deberia tener tambien la cartelera del dia y tambien sale en rojo".
+    #
+    # Lo que de verdad importa es si las carreras de hoy ESTAN. Y cuando no
+    # estan, se dice esa frase y no una cuenta de horas que no significa nada.
+    _n_hoy, _n_pistas = _carreras_de_hoy_contadas()
     try:
         _dir_orq = os.path.join(_DIR, "STScrap", "stabletrack_scraper", "data")
         _ult = max((os.path.getmtime(os.path.join(_dir_orq, n))
@@ -12377,14 +12461,24 @@ def estado_fuentes():
     except Exception:
         _ult = 0
     _horas = (ahora - _ult) / 3600.0 if _ult else 999
+    if _n_hoy:
+        _est_c = "ok"
+        _det_c = "la de hoy está: %d carreras en %d pistas" % (_n_hoy, _n_pistas)
+        _ext_c = ""
+    elif _horas < 1:
+        # Recien corrio y todavia no hay nada: puede estar a mitad de carga.
+        _est_c = "aviso"
+        _det_c = "la de hoy todavía no llega (acaba de correr, hace %d min)" % int(_horas * 60)
+        _ext_c = "Si en la próxima vuelta sigue vacía, es que la fuente no está dando nada."
+    else:
+        _est_c = "caido"
+        _det_c = "NO está la cartelera de hoy"
+        _ext_c = ("Sin esto el cajero no tiene carreras que vender. Se reintenta solo "
+                  "cada 20 minutos; si sigue así, revisa el VPN.")
     fuentes.append({
         "clave": "cartelera", "nombre": "Cartelera del día",
         "que_hace": "trae las carreras y les pone su id estable",
-        "estado": "ok" if _horas < 2 else ("aviso" if _horas < 8 else "caido"),
-        "detalle": ("sin traer nada" if not _ult else
-                    ("al día" if _horas < 2 else "hace %.0f h que no trae nada" % _horas)),
-        "extra": ("Sin esto no llegan las carreras nuevas y los tickets nacen sin "
-                  "enlace a su carrera." if _horas >= 2 else ""),
+        "estado": _est_c, "detalle": _det_c, "extra": _ext_c,
     })
 
     # ── El respaldo de la base ───────────────────────────────────────────────
@@ -32446,8 +32540,20 @@ class SuperAdminApp:
             f.bind("<Configure>", lambda e: txt.configure(wraplength=max(120, e.width - 60)))
             return punto, txt
 
-        filas = {k: _fila(cont) for k in
-                 ("tvg", "twinspires", "stake", "resultados", "vps")}
+        # LAS FILAS, LAS QUE HAYA. Estaban escritas a mano —cinco claves— y el
+        # dia que `estado_fuentes()` empezo a devolver ocho, las tres nuevas
+        # (cartelera, respaldo, disco) no se pintaban en ninguna parte: el bucle
+        # de abajo hace `if not par: continue` y se las saltaba EN SILENCIO. O
+        # sea que esta ventana mostraba menos de lo que el sistema sabia, y no
+        # habia forma de notarlo mirandola.
+        #
+        # Ahora salen de la propia lista: agregar una fuente alla la pinta aca
+        # sola, y ya no se pueden desincronizar.
+        try:
+            _primeras = estado_fuentes()
+        except Exception:
+            _primeras = []
+        filas = {f["clave"]: _fila(cont) for f in _primeras}
 
         _estado_prev = {}
 
