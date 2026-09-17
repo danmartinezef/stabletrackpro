@@ -237,10 +237,24 @@ que no se usa desde entonces. El vigilante que reinicia el daemon usa otro
 (`stake_daemon.hb`, fresco), y la salud toma la edad MENOR de las dos vías, así
 que el daemon lo cubre.
 
-**Lo que sigue abierto es lo que pidió Danny:** usar más pistas por Stake, que es
-fuente propia y nadie la bloquea. Hoy cubre unas tres pistas por jornada; el
-resto cae en TwinSpires, que va ~14 s por detrás (medido el 15 sep), y en el tope
-de cierre de 2 minutos.
+**MEDIDO DE NUEVO el 17 de septiembre, y el número de arriba estaba mal.**
+Decía "unas tres pistas por jornada" desde el 15 de septiembre y lo repetí sin
+volver a medir. Hoy:
+
+    pistas que corren                     50
+    que Stake está mostrando              65
+    de las nuestras, cubiertas por Stake  30
+    que cierran lento AHORA                2   (TwinSpires cubre el resto)
+
+Lo que sí estaba roto era la lista manual `pistas_sin_stake` de la
+configuración: escrita el 6 de septiembre con FE, DED, GEO y PGR, decidía ANTES
+que la lectura en vivo. Once días después Stake muestra Plainridge en su
+calendario y la lista seguía diciendo que no. Danny (17 sep): *"en vez de leer
+las disponibles y agregarlas, supones desde una lista de otro día"*.
+
+Ahora la lectura en vivo manda: la lista solo puede apartar una pista que Stake
+NO esté mostrando, y cuando la contradice se dice en el log y en
+`pistas_forzadas_sin_stake()` para poder borrarla.
 
 ### 3d. Las carreras huérfanas se quedan con la hora vieja
 Cuando TVG saca una pista de la cartelera del día (o le quita una carrera), esa
