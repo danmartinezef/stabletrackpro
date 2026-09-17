@@ -794,6 +794,33 @@ def main():
                             fallos_http, _espera)
                 time.sleep(_espera)
                 continue
+            # SI NOS ESTAN BLOQUEANDO, CHROME NO ES EL RESPALDO: ES MAS DE LO
+            # MISMO. Un 403 no es "el sitio cambió y hay que abrirlo con un
+            # navegador", es "a esta IP no le contesto" — y Chrome sale por la
+            # MISMA IP. Lo unico que se consigue es tocar la puerta otra vez, que
+            # es justo lo que este archivo lleva escrito desde el 4 sep: insistir
+            # es lo que convierte un bloqueo temporal en definitivo.
+            #
+            # Danny (17 sep 2026): "eso no deberia pasar o al menos tardar tanto
+            # en recuperarse porque eso daña el negocio". Medido ese mismo dia:
+            # TwinSpires empezo a devolver 403 a las 16:20 y el daemon paso a
+            # levantar Chrome cada minuto —ademas de que Chrome se caia al
+            # arrancar por falta de memoria—, o sea horas ciego tocando la puerta.
+            #
+            # La espera ya existia, pero solo se llegaba a ella DESPUES de armar
+            # Chrome y fallar tres veces dentro. Ahora se aparta en cuanto el
+            # propio HTTP dice que nos estan rechazando.
+            if _BLOQUEO["visto"] and drv is None:
+                ciclos_secos += 1
+                _espera = min(1800 * (2 ** (ciclos_secos - 1)), 14400)
+                log.error("BLOQUEADOS por TwinSpires (HTTP). Sin Chrome y sin "
+                          "pedir nada durante %d min.", _espera // 60)
+                _latido(False, "TwinSpires nos bloqueó; esperando %d min"
+                               % (_espera // 60))
+                _BLOQUEO["visto"] = False      # se vuelve a mirar al reintentar
+                time.sleep(_espera)
+                continue
+
             if fallos_http == 3 and drv is None:
                 log.warning("HTTP falló 3 veces: se cae al respaldo por Chrome.")
 

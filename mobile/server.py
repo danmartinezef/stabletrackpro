@@ -674,10 +674,13 @@ def _fmt(v) -> str:
 @app.get("/api/dueno/resumen")
 def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
-    tickets = core.load_tickets(cid)
+    # SOLO LOS DE HOY, y se piden asi a la base. Todo lo que hay debajo mira
+    # `hoy_t`; traer el historial entero para quedarse con el dia era cargar 2,5
+    # KB por ticket de toda la vida del cliente en cada refresco del telefono.
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    tickets = core.load_tickets(cid, desde=hoy, hasta=hoy)
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
-    hoy = datetime.now().strftime("%Y-%m-%d")
     hoy_t = [t for t in tickets if t.get("fecha", "").startswith(hoy)]
     activos = [t for t in hoy_t if not t.get("anulado")]
     apostado = sum(t.get("monto", 0) for t in activos)
@@ -748,8 +751,10 @@ def dueno_historial_filtros(u: dict = Depends(solo_dueno)):
     correr hace rato (ej. una pista con carreras solo en la mañana no debe
     seguir apareciendo en la noche)."""
     cid = u["cliente_id"]
-    tickets = core.load_tickets(cid)
-    hip_historial = {t.get("hipodromo", "") for t in tickets if t.get("hipodromo")}
+    # Los NOMBRES, no los tickets: es una lista para un desplegable. Traer el
+    # historial entero para sacar veinte nombres distintos era el caso mas claro
+    # de todos.
+    hip_historial = core.hipodromos_con_tickets(cid)
     permitidos = core._cargar_config().get("hipodromos_permitidos")
     try:
         import sqlite3
@@ -803,7 +808,15 @@ def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None
                      buscar: Optional[str] = None, limite: int = 100,
                      u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
-    tickets = [t for t in core.load_tickets(cid)]
+    # El recorte por fecha va a la BASE; el resto sigue igual. Y si no hay mas
+    # filtros que acoten, tambien el limite: pedir cien mil para mostrar cien es
+    # lo que hacia que esta pantalla creciera sin techo. Con cualquier otro
+    # filtro NO se limita en SQL —el recorte se hace despues y cortaria filas que
+    # ese filtro habria conservado.
+    _acotan = bool(cajero or tipo or hipodromo or buscar or local_id
+                   or (estado and estado != "Todos"))
+    tickets = core.load_tickets(cid, desde=desde, hasta=hasta,
+                                limite=(None if _acotan else limite))
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
     if cajero:
@@ -812,10 +825,6 @@ def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None
         tickets = [t for t in tickets if t.get("tipo") == tipo]
     if hipodromo:
         tickets = [t for t in tickets if t.get("hipodromo") == hipodromo]
-    if desde:
-        tickets = [t for t in tickets if t.get("fecha", "") >= desde]
-    if hasta:
-        tickets = [t for t in tickets if t.get("fecha", "") <= hasta + " 23:59:59"]
     if buscar:
         q = buscar.strip().lower()
         tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
@@ -857,7 +866,8 @@ class TicketAccionIn(BaseModel):
 
 
 def _buscar_ticket(cid: int, codigo: str) -> dict:
-    t = next((t for t in core.load_tickets(cid) if t.get("codigo") == codigo), None)
+    # Por codigo, en la base. Antes se traian todos para quedarse con uno.
+    t = next(iter(core.load_tickets(cid, codigo=codigo)), None)
     if t is None:
         raise HTTPException(404, "No se encontró ese ticket.")
     return t
@@ -1359,18 +1369,14 @@ def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
     """dias=0 con desde/hasta usa el rango exacto (igual que "Personalizado" del
     escritorio); dias=-1 significa "Todo" (sin filtro de fecha)."""
     cid = u["cliente_id"]
-    tickets = core.load_tickets(cid)
+    # El periodo se resuelve ANTES de pedir nada, y se pide ya recortado. "Todo"
+    # (dias <= 0 y sin fechas) sigue trayendo todo, que es lo que significa.
+    _desde, _hasta = desde, hasta
+    if not (desde or hasta) and dias > 0:
+        _desde = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+    tickets = core.load_tickets(cid, desde=_desde, hasta=_hasta)
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
-    if desde or hasta:
-        if desde:
-            tickets = [t for t in tickets if t.get("fecha", "") >= desde]
-        if hasta:
-            tickets = [t for t in tickets if t.get("fecha", "") <= hasta + " 23:59:59"]
-    elif dias > 0:
-        desde_calc = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
-        tickets = [t for t in tickets if t.get("fecha", "") >= desde_calc]
-    # dias <= 0 sin desde/hasta explícitos ("Todo"): no se filtra por fecha.
     cajeros_map = core.listar_cajeros(cid)
     _ESTADOS = list(core.ESTADOS_RESUMEN)
     out = {}
@@ -1477,17 +1483,13 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
     reusando el mismo escritor de PDF y la misma paleta que el escritorio."""
     import tempfile
     cid = u["cliente_id"]
-    tickets = core.load_tickets(cid)
+    # El mismo periodo que la pantalla de cierres, pedido ya recortado.
+    _desde, _hasta = desde, hasta
+    if not (desde or hasta) and dias > 0:
+        _desde = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+    tickets = core.load_tickets(cid, desde=_desde, hasta=_hasta)
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
-    if desde or hasta:
-        if desde:
-            tickets = [t for t in tickets if t.get("fecha", "") >= desde]
-        if hasta:
-            tickets = [t for t in tickets if t.get("fecha", "") <= hasta + " 23:59:59"]
-    elif dias > 0:
-        desde_calc = (datetime.now() - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
-        tickets = [t for t in tickets if t.get("fecha", "") >= desde_calc]
 
     cajeros_map = core.listar_cajeros(cid)
     por_caja = {}
@@ -1761,8 +1763,9 @@ def dueno_local(lid: int, u: dict = Depends(solo_dueno)):
     """
     cid = u["cliente_id"]
     loc = _local_del_dueno(cid, lid)
-    tickets = [t for t in core.load_tickets(cid) if t.get("local_id") == lid]
+    # De ESE local y del mes en curso, que es lo unico que se pinta aca.
     hoy = datetime.now().strftime("%Y-%m-%d")
+    tickets = core.load_tickets(cid, local_id=lid, desde=hoy[:8] + "01")
     mes = datetime.now().strftime("%Y-%m")
 
     def _numeros(lista):
@@ -1974,9 +1977,12 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
     n_act = sum(1 for c in clientes if c.get("habilitado", 1))
     total_tk = total_ap = 0.0
     for c in clientes:
-        tickets = core.load_tickets(c["id"])
-        apostado = sum(t.get("monto", 0) for t in tickets)
-        total_tk += len(tickets)
+        # SIN TRAER LOS TICKETS. Esto es un contador y una suma, y la base las
+        # hace sola. Antes era cargar el historial COMPLETO de cada cliente, uno
+        # tras otro, para pintar dos numeros.
+        n_tickets_cli = core.contar_tickets(c["id"])
+        apostado = core.apostado_de_cliente(c["id"])
+        total_tk += n_tickets_cli
         total_ap += apostado
     deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
     deuda_vendedores = sum(core.cuenta_de("admin", a["id"])["debo"]
@@ -2697,7 +2703,8 @@ def sa_eliminar_ticket(datos: TicketEliminarIn, u: dict = Depends(solo_superadmi
 def sa_cliente_tickets(cid: int, local_id: Optional[int] = None, estado: Optional[str] = None,
                        buscar: Optional[str] = None, limite: int = 100,
                        u: dict = Depends(solo_superadmin)):
-    tickets = core.load_tickets(cid)
+    _acotan = bool(buscar or local_id or (estado and estado != "Todos"))
+    tickets = core.load_tickets(cid, limite=(None if _acotan else limite))
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
     if buscar:
@@ -3100,10 +3107,9 @@ def admin_resumen(u: dict = Depends(solo_admin)):
             deuda += core.calcular_deuda_cliente(c["id"])
         except Exception:
             pass
-        tk = core.load_tickets(c["id"])
-        n_tk += len(tk)
-        ap_c = sum(t.get("monto", 0) for t in tk)
-        apostado += ap_c
+        # Contar y sumar, sin traer un solo ticket: lo hace la base.
+        n_tk += core.contar_tickets(c["id"])
+        apostado += core.apostado_de_cliente(c["id"])
     cta = core.cuenta_de("admin", aid)
     # Lo mismo que ve el Superadmin, pero de SU cartera: lo que va ganando esta
     # semana, que no es la deuda y no baja porque le paguen.
@@ -3336,7 +3342,8 @@ def admin_eliminar_cliente(cid: int, datos: ClaveIn, u: dict = Depends(solo_admi
 def admin_cliente_tickets(cid: int, buscar: Optional[str] = None, estado: Optional[str] = None,
                           limite: int = 100, u: dict = Depends(solo_admin)):
     _cliente_en_cartera_admin(u["admin_id"], cid)
-    tickets = core.load_tickets(cid)
+    _acotan = bool(buscar or (estado and estado != "Todos"))
+    tickets = core.load_tickets(cid, limite=(None if _acotan else limite))
     if buscar:
         q = buscar.strip().lower()
         tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
@@ -3567,8 +3574,8 @@ def admin_rechazar_notificacion(sid: int, u: dict = Depends(solo_admin)):
 def _pdf_cierre_de_cliente(cliente_id: int, dia: str = "", local_id: Optional[int] = None):
     """Arma el cierre de UN cliente para un día y devuelve la respuesta descargable."""
     dia = (dia or datetime.now().strftime("%Y-%m-%d")).strip()
-    tickets = [t for t in core.load_tickets(cliente_id)
-               if str(t.get("fecha", ""))[:10] == dia and not t.get("anulado")]
+    tickets = [t for t in core.load_tickets(cliente_id, desde=dia, hasta=dia)
+               if not t.get("anulado")]
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
     if not tickets:
