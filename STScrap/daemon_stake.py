@@ -379,9 +379,104 @@ return JSON.stringify(out);
 """.replace("__VOID__", _VOID_JS)
 
 
+_BARRIDO_JS = r"""
+// BAJA LA PAGINA ENTERA Y VA RECOGIENDO. El calendario de Stake carga las
+// pistas a medida que uno baja: lo que esta debajo del borde de la pantalla NO
+// EXISTE en el documento hasta que se llega ahi. Leyendo solo lo visible se veia
+// como un tercio de las pistas.
+//
+// Danny (17 sep 2026): "lo de si stake carga mas pistas al hacer scroll es
+// OBVIO que si, hacia abajo estan todas las demas".
+//
+// Se recoge EN CADA PASO, no solo al final, por si la lista es de las que van
+// soltando lo que queda arriba. Y al terminar se vuelve al principio, para
+// dejar la pagina como estaba.
+const cb = arguments[arguments.length - 1];
+const encontrados = new Map();
+const recoger = () => {
+  document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
+    if (a.closest('nav, [class*="sidebar"]')) return;
+    const m = (a.href || '').match(/\/meeting\/\d+-[^/]+\/\d+-([a-z0-9-]+?)-r(\d+)-/i);
+    if (!m) return;
+    const txt = (a.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    let st = null;
+    if (__VOID__.test(txt)) st = 'suspendida';
+    else if (/\b(closed|cerrado|cerrada)\b/.test(txt)) st = 'off';
+    encontrados.set(m[1] + '|' + m[2], {track: m[1], num: parseInt(m[2], 10), status: st});
+  });
+};
+let pasos = 0, sinNada = 0, antes = 0;
+const paso = () => {
+  recoger();
+  const ahora = encontrados.size;
+  sinNada = (ahora > antes) ? 0 : sinNada + 1;
+  antes = ahora;
+  const abajo = (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 40);
+  // Se corta cuando se llego al final, cuando tres pasos seguidos no traen nada
+  // nuevo, o a los 40 pasos: una pagina rota no puede colgar al lector.
+  if ((abajo && sinNada >= 1) || sinNada >= 3 || ++pasos > 40) {
+    const alFinal = encontrados.size;
+    window.scrollTo(0, 0);
+    setTimeout(() => {
+      recoger();
+      cb(JSON.stringify({items: [...encontrados.values()],
+                         al_final: alFinal, al_volver: encontrados.size, pasos: pasos}));
+    }, 150);
+    return;
+  }
+  window.scrollBy(0, Math.max(400, window.innerHeight - 100));
+  setTimeout(paso, 160);
+};
+paso();
+""".replace("__VOID__", _VOID_JS)
+
+INTERVALO_BARRIDO = 20.0     # s entre barridos completos con scroll
+_ultimo_barrido = [0.0]
+
+
+def _barrer_con_scroll(drv):
+    """Recorre el calendario ENTERO de cada pestaña, bajando. Devuelve la lista
+    combinada, o None si no se pudo en ninguna."""
+    combinado, algo, cuantas = [], False, 0
+    for h in list(drv.window_handles):
+        try:
+            drv.switch_to.window(h)
+            crudo = drv.execute_async_script(_BARRIDO_JS)
+            if not crudo:
+                continue
+            d = json.loads(crudo)
+            combinado.extend(d.get("items") or [])
+            cuantas += len(d.get("items") or [])
+            algo = True
+            # ¿La pagina SE OLVIDA de lo que queda arriba? Si al volver al
+            # principio quedan muchas menos, es una lista virtual y el barrido
+            # tiene que ser la lectura normal, no un extra cada 20 segundos.
+            if d.get("al_volver", 0) < d.get("al_final", 0) * 0.6:
+                _lista_virtual[0] = True
+        except Exception:
+            continue
+    if algo:
+        print("[BARRIDO] %d carreras vistas bajando la pagina%s"
+              % (cuantas, " (lista virtual)" if _lista_virtual[0] else ""), flush=True)
+    return combinado if algo else None
+
+
+_lista_virtual = [False]
+
+
 def _leer_estados(drv):
     """Escanea TODAS las pestañas (una por calendario: galope, harness, …) y combina
     los resultados. Devuelve None solo si TODAS fallan (Cloudflare/login sin pasar)."""
+    # EL BARRIDO COMPLETO manda: es el unico que ve las pistas de mas abajo.
+    # Se hace cada 20 segundos —bajar la pagina entera cada segundo seria
+    # maltratarla— y, si la lista resulta ser virtual, en cada lectura.
+    ahora = time.time()
+    if _lista_virtual[0] or (ahora - _ultimo_barrido[0]) >= INTERVALO_BARRIDO:
+        _ultimo_barrido[0] = ahora
+        barrido = _barrer_con_scroll(drv)
+        if barrido is not None:
+            return barrido
+
     combinado = []
     algo = False
     for h in list(drv.window_handles):
@@ -588,6 +683,7 @@ def main():
             if not listo:
                 if _hay_carreras(drv):
                     listo = True
+                    _ultimo_barrido[0] = 0.0      # el primer barrido, enseguida
                     _aviso_login_mostrado[0] = False
                     _esperando_login(False)
                     _ocultar_chrome()
