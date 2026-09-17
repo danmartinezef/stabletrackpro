@@ -114,6 +114,10 @@ PRUEBAS = [
     ("las fuentes en vivo", [PY, "auditoria_fuentes.py"], 600, "CONEXIONES", True),
 ]
 LENTAS = [
+    # LA VENTA POR LA PANTALLA. Va con las lentas porque abre ventanas de verdad,
+    # como las de botones: no es que tarde, es que necesita pantalla.
+    ("la venta por pantalla: pista, carrera, tipo, caballo, monto y emitir",
+     [PY, "auditoria_venta_pantalla.py"], 600, "FLUJO", False),
     ("botones del Cajero", [PY, "auditoria_botones.py", "Cajero"], 400, "BOTONES", False),
     ("botones del Dueno", [PY, "auditoria_botones.py", "Dueno"], 400, "BOTONES", False),
     ("botones del Admin", [PY, "auditoria_botones.py", "Admin"], 600, "BOTONES", False),
