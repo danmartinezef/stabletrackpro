@@ -531,6 +531,20 @@ _ESTADOS_OFF = {"Off", "Closed", "off", "closed", "Race Off", "RaceOff"}
 # EL MISMO VOCABULARIO QUE LAS OTRAS DOS FUENTES (ver vocabulario_fuentes.py).
 # Esta lista no conocia "no contest" ni "NC", asi que una carrera que TVG daba
 # por nula seguia viva si quien la miraba era TwinSpires.
+#
+# PERO OJO: TWINSPIRES NO ES FIABLE PARA ANULACIONES.
+#
+# Danny (16 sep 2026): "de TwinSpires no se puede sacar lo de carreras
+# canceladas, ya yo comprobe una vez que ahi ponen unos resultados random en vez
+# de marcar la carrera como suspendida".
+#
+# O sea que una carrera que NO se corrio puede aparecer aqui con resultados
+# inventados. Por eso las suspensiones las mandan TVG y Stake; lo que TwinSpires
+# detecte se toma como un extra —si acierta, mejor— pero nunca es la unica razon
+# para suspender, ni se confia en su silencio para dar una carrera por buena.
+#
+# Para lo que TwinSpires SI es la mejor —el instante exacto del cierre del
+# tote— no cambia nada.
 try:
     sys.path.insert(0, APP_DIR)
     from vocabulario_fuentes import RAICES_VOID as _PALABRAS_SUSPENDIDA, contiene_void
