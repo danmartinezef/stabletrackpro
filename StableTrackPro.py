@@ -12719,6 +12719,61 @@ _TS_ALIAS = {
     "losalamitosquarterhorse": "losalamitosqh",
 }
 
+# TwinSpires nombra sus pistas con PREFIJO DE PAIS y, si son galgos, con "gh"
+# detras:  ukkelso · uksandown · frafeurs · hkhappyvalley · jpntokyocity
+#          ukghyarmouth · ausghcasino · ireghmullingar   <- GALGOS
+# SOLO LOS QUE TWINSPIRES USA DE VERDAD, comprobados en su archivo. Inventar
+# prefijos "por si acaso" rompe nombres reales: al agregar "can" (Canada) se
+# rompio `canterbury`, que paso a leerse "terbury" y dejo de emparejar con
+# Canterbury Park. Un prefijo de mas hace mas daño que uno de menos.
+_TS_PREFIJOS = ("aus", "fra", "ire", "swe", "saf", "jpn", "uk", "hk")
+
+
+def _ts_partes(clave):
+    """(nombre sin prefijo de pais, es_de_galgos) para una clave de TwinSpires.
+
+    LO DE LOS GALGOS NO ES UN DETALLE. El 16 sep 2026 se comprobo que la pista
+    de caballos «Yarmouth» (YRD) emparejaba con `ukghyarmouth` —los GALGOS de
+    Yarmouth—, y encima le ganaba a la clave correcta `ukyarmouth` porque la
+    regla se quedaba con la coincidencia mas LARGA. O sea que la carrera 3 de
+    los perros podia estar cerrando la carrera 3 de los caballos: otra pista,
+    otros numeros, otros horarios.
+
+    Son deportes distintos que comparten el nombre del recinto. Nunca se
+    emparejan.
+    """
+    k = str(clave or "")
+    for p in sorted(_TS_PREFIJOS, key=len, reverse=True):
+        if k.startswith(p) and len(k) > len(p) + 2:
+            k = k[len(p):]
+            break
+    galgos = k.startswith("gh")
+    if galgos:
+        k = k[2:]
+    return k, galgos
+
+
+def _ts_encaja(nombre_norm, clave):
+    """¿Esa clave de TwinSpires es esta pista nuestra?
+
+    Tres formas de encajar, de la mas segura a la menos:
+      1. iguales tal cual, o iguales despues de quitarle el prefijo de pais;
+      2. una es el COMIENZO de la otra (5 letras minimo) — asi «yonkers» encaja
+         con «Yonkers Raceway», que antes se perdia por el minimo de 8;
+      3. una contiene a la otra, con 8 letras minimo, que es lo que ya habia.
+
+    Nunca encaja una clave de galgos.
+    """
+    nucleo, galgos = _ts_partes(clave)
+    if galgos:
+        return False
+    if clave == nombre_norm or nucleo == nombre_norm:
+        return True
+    corto, largo = sorted((nucleo, nombre_norm), key=len)
+    if len(corto) >= 5 and largo.startswith(corto):
+        return True
+    return len(corto) >= 8 and corto in largo
+
 # Mapeo de nombres de pista normalizados de fuentes multi (Racing Post / Oddschecker)
 # a nuestros códigos de pista. Se usa al combinar multi_fuente_off.json en _ts_cargar().
 _MULTI_A_NUESTRO: dict[str, str] = {
@@ -12960,13 +13015,14 @@ def _ts_cargar():
                 if cod_nuestro in [hh.get("codigo") for hh in HIPODROMOS]:
                     nuevo[cod_nuestro] = nn
                     continue
-        best = None
-        for k in ts_keys:
-            if len(k) >= 8 and (k in nn or nn in k):
-                if best is None or len(k) > len(best):
-                    best = k
-        if best:
-            nuevo[h.get("codigo", "")] = best
+        # Se prueba con `_ts_encaja`, que quita el prefijo de pais y DESCARTA las
+        # claves de galgos. Entre varias, gana la de nombre mas parecido en
+        # longitud —no la mas larga—: con la regla vieja `ukghyarmouth` (galgos)
+        # le ganaba a `ukyarmouth` (caballos) por ser dos letras mayor.
+        candidatas = [k for k in ts_keys if _ts_encaja(nn, k)]
+        if candidatas:
+            nuevo[h.get("codigo", "")] = min(
+                candidatas, key=lambda k: abs(len(_ts_partes(k)[0]) - len(nn)))
     _ts_cod2norm = nuevo
 
 
@@ -14066,9 +14122,22 @@ def _leer_suspendidas():
 # programa, con los tickets colgados.
 STATUS_VOID = "VOID"
 
-_TEXTOS_VOID = {"abandoned", "abandonada", "abandonado", "suspendida",
-                "no contest", "nocontest", "no_contest", "nc",
-                "canceled", "cancelled", "cancelada", "postponed", "pospuesta"}
+# EL VOCABULARIO VIVE EN UN SOLO SITIO: vocabulario_fuentes.py
+#
+# Danny (16 sep 2026): "creo que en TVG y en TwinSpires deberia buscar todas las
+# mismas [palabras] para poder determinar realmente lo que paso".
+#
+# Hasta hoy habia TRES listas distintas —una en este archivo para TVG, otra en
+# daemon_stake.py y otra en daemon_twinspires.py— asi que la MISMA carrera con
+# la MISMA palabra se suspendia o no segun quien la viera primero. A Stake le
+# faltaban "postponed" y "no contest"; a TwinSpires le faltaba "no contest".
+try:
+    from vocabulario_fuentes import TEXTOS_VOID as _TEXTOS_VOID, es_void_exacto
+except Exception:                       # pragma: no cover - solo si falta el archivo
+    _TEXTOS_VOID = {"abandoned", "abandonada", "abandonado", "suspendida",
+                    "no contest", "nocontest", "no_contest", "nc",
+                    "canceled", "cancelled", "cancelada", "postponed", "pospuesta"}
+    es_void_exacto = None
 
 
 def es_estado_void(texto) -> bool:
@@ -14077,6 +14146,8 @@ def es_estado_void(texto) -> bool:
     Comparacion EXACTA sobre el texto normalizado, no "contiene": un estado como
     "not started" contiene "no" y no es una anulacion.
     """
+    if es_void_exacto is not None:
+        return es_void_exacto(texto)
     t = str(texto or "").strip().lower().replace("-", " ")
     while "  " in t:
         t = t.replace("  ", " ")

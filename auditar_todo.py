@@ -101,6 +101,9 @@ PRUEBAS = [
      [PY, "auditoria_seguridad.py"], 600, "SEGURIDAD", False),
     ("las horas se actualizan en carreras retrasadas",
      [PY, "auditoria_retrasos.py"], 600, "FUNCIONES", False),
+    ("las 3 fuentes entienden lo mismo y hablan de la misma pista",
+     [PY, "auditoria_fuentes_iguales.py"], 400, "FUENTES", False),
+    ("el vocabulario de anulacion", [PY, "vocabulario_fuentes.py"], 120, "FUENTES", False),
     ("las fuentes en vivo", [PY, "auditoria_fuentes.py"], 600, "CONEXIONES", True),
 ]
 LENTAS = [
