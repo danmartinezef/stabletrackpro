@@ -13727,9 +13727,8 @@ def _pista_sin_stake(codigo_track: str) -> bool:
             str(x).strip().upper() for x in manual if str(x).strip())
         _sin_stake_cache["stake"] = _pistas_que_ve_stake()
         _sin_stake_cache["ts"] = ahora
-    if str(codigo_track).strip().upper() in _sin_stake_cache["manual"]:
-        return True                       # forzado a mano: gana siempre
     ve = _sin_stake_cache["stake"]
+    _forzada = str(codigo_track).strip().upper() in _sin_stake_cache["manual"]
     if ve is None:
         return True                       # Stake caído: TODAS pasan al respaldo
     nombre = next((h.get("nombre", "") for h in HIPODROMOS
@@ -13737,7 +13736,65 @@ def _pista_sin_stake(codigo_track: str) -> bool:
     nn = _norm_pista(nombre)
     if not nn:
         return True
-    return not any(nn in p or p in nn for p in ve)
+    _la_ve = any(nn in p or p in nn for p in ve)
+    # LO QUE SE ESTA VIENDO GANA SOBRE LO QUE SE ANOTO HACE DIAS.
+    #
+    # La lista manual `pistas_sin_stake` era lo primero que se miraba y decidia
+    # sola. La de esta maquina se escribio el 6 de septiembre con cuatro pistas
+    # —FE, DED, GEO, PGR— y hoy, once dias despues, Stake esta MOSTRANDO
+    # Plainridge en su calendario mientras la lista dice que no la cubre: la
+    # pista cierra por el tope de 2 minutos para nada.
+    #
+    # Danny (17 sep 2026): "en vez de leer las disponibles y agregarlas, supones
+    # desde una lista de otro dia". En esto tenia razon. Y es lo que este mismo
+    # archivo ya decia dos parrafos mas arriba: "una lista de nombres escrita a
+    # mano no sirve como regla... quedaria vieja sin que nadie se entere".
+    #
+    # La lista NO se ignora: sigue valiendo para apartar una pista que Stake no
+    # esta mostrando. Lo que ya no puede es contradecir a la lectura en vivo.
+    if _forzada and _la_ve:
+        _avisar_forzada_ignorada(codigo_track, nombre)
+        return False
+    if _forzada:
+        return True
+    return not _la_ve
+
+
+_forzadas_ignoradas = {}
+
+
+def _avisar_forzada_ignorada(codigo, nombre):
+    """Deja constancia (una vez cada media hora) de que una pista de la lista
+    manual SI esta en Stake. Es lo que hay que ver para poder borrarla."""
+    _ahora = _time_mod.time()
+    if _ahora - _forzadas_ignoradas.get(codigo, 0) < 1800:
+        return
+    _forzadas_ignoradas[codigo] = _ahora
+    print("[STAKE] %s (%s) esta en la lista manual 'pistas_sin_stake', pero Stake "
+          "la esta mostrando AHORA: manda la lectura. Si ya no hace falta, quitala "
+          "de la configuracion." % (nombre or "?", codigo), flush=True)
+
+
+def pistas_forzadas_sin_stake():
+    """Las pistas de la lista manual que HOY Stake si esta mostrando.
+
+    Para que la pantalla de salud lo diga: una lista vieja escondida en la
+    configuracion, contradiciendo lo que se lee en vivo, es de las cosas que no
+    se descubren mirando.
+    """
+    salida = []
+    try:
+        _pista_sin_stake("_")                      # refresca la cache
+        ve = _sin_stake_cache.get("stake") or set()
+        for cod in sorted(_sin_stake_cache.get("manual") or ()):
+            nombre = next((h.get("nombre", "") for h in HIPODROMOS
+                           if (h.get("codigo") or "").upper() == cod), "")
+            nn = _norm_pista(nombre)
+            if nn and any(nn in p or p in nn for p in ve):
+                salida.append({"codigo": cod, "nombre": nombre})
+    except Exception:
+        pass
+    return salida
 
 
 def _esta_corriendo(codigo_track: str, numero_carrera: int) -> bool:
