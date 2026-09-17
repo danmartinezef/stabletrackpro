@@ -4578,7 +4578,27 @@ def _vigilar_horas_corridas(intervalo=6 * 3600):
             txt = datetime.strptime("%s %s" % (hoy, f["hora"].strip()), "%Y-%m-%d %I:%M %p")
         except Exception:
             continue
+        # SE COMPARAN RELOJES, NO INSTANTES. `hora` es una carátula ("12:19 AM")
+        # y no trae fecha: para restarla había que ponerle un día, y se le ponía
+        # HOY. Para media jornada eso es mentira.
+        #
+        # Danny (17 sep 2026): "está pasando en hipódromos de australia y
+        # aquellos lados del mundo lo que me indica que estás convirtiendo mal
+        # las horas porque no tomas en cuenta que allá a veces están un día
+        # adelantado". Tenía razón en el síntoma y en la causa, con un matiz:
+        # lo que estaba mal era ESTA vigilancia, no la conversión.
+        #
+        # Medido el 17 sep: 10 pistas "desfasadas" —Australia, Nueva Zelanda,
+        # Japón, Corea— y las 10 con el MISMO número, -1440 minutos, o sea un día
+        # exacto. Todas corren pasada la medianoche de Colombia: la pantalla dice
+        # "12:19 AM" y el instante dice el 18 a las 12:19 AM. Los dos aciertan;
+        # el que se equivocaba era este cálculo, que forzaba la carátula al 17.
+        #
+        # Un desfase de un día entero es invisible para esta comprobación —la
+        # carátula no tiene fecha— así que no se puede reportar como desfase de
+        # hora. Se mira el reloj, y el día se comprueba aparte (abajo).
         d = round((txt - visto.replace(tzinfo=None)).total_seconds() / 60.0)
+        d = (d + 720) % 1440 - 720     # el día entero fuera; queda el reloj
         if abs(d) < 2:                 # menos de dos minutos es redondeo, no desfase
             continue
         k = (f["codigo"] or "?", (f["nombre"] or "")[:28])
@@ -13273,6 +13293,20 @@ def _ts_off_desde(codigo_track: str, numero_carrera: int):
         return None
 
 
+def _ts_cubre(codigo_track: str) -> bool:
+    """True si TwinSpires esta viendo ESA pista en su ultima lectura.
+
+    Es la pregunta que faltaba: hasta ahora se sabia si el archivo era reciente,
+    no si dentro de el estaba la pista. Con esto, "cierra lento" se decide pista
+    por pista y no por la edad de un archivo.
+    """
+    _ts_cargar()
+    if not _ts_estados:
+        return False
+    norm = _ts_cod2norm.get(codigo_track)
+    return bool(norm and _ts_estados.get(norm))
+
+
 def _ts_estado(codigo_track: str, numero_carrera: int):
     """Estado CRUDO de TwinSpires para la carrera: 'Off' (corriendo), 'Closed'
     (cerrada/resultados), 'Open' (abierta) o None si no hay dato."""
@@ -13575,17 +13609,31 @@ def pistas_sin_cierre_rapido():
     Downs no estaba en Stake por casualidad. Devuelve
     [{"codigo", "nombre", "carreras"}] ordenado por nombre.
     """
+    # PISTA POR PISTA, NO TODO O NADA.
+    #
+    # Antes eran dos ramas: si el archivo de TwinSpires tenia menos de 5 minutos
+    # se devolvia una lista VACIA —"TwinSpires cubre a todas"—, y si no, TODAS
+    # las que no estan en Stake. O sea que un bache de cinco minutos de
+    # TwinSpires hacia saltar el numero de 0 a 40 de golpe.
+    #
+    # Danny (17 sep 2026): "dice que 40 pistas cierran lento porque ni stake ni
+    # twinspires las cubren, lo que siendo sincero me parece imposible". Y era
+    # imposible: no habian aparecido 40 pistas huerfanas, se habia caido un
+    # archivo. TwinSpires tampoco cubre "a todas" — eso era una aproximacion.
+    #
+    # Ahora se pregunta por CADA pista si TwinSpires la esta viendo, que es dato
+    # que ya esta en su archivo, y el numero deja de depender de un mtime.
     try:
         ts_fresco = (_time_mod.time() - os.path.getmtime(TS_OFF_PATH)) < 300
     except Exception:
         ts_fresco = False
-    if ts_fresco:
-        return []          # TwinSpires cubre a todas: no hay pista lenta
     salida = []
     for h in (HIPODROMOS or []):
         cod = h.get("codigo") or ""
         if not cod or _stake_cubre(cod):
             continue
+        if ts_fresco and _ts_cubre(cod):
+            continue          # TwinSpires la esta viendo AHORA: cierra rapido
         # Solo las que todavía tienen carreras por correr: una jornada terminada
         # ya no le importa a nadie.
         _abiertas = 0
