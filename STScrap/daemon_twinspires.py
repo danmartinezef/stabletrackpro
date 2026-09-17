@@ -528,7 +528,15 @@ _ESTADOS_OFF = {"Off", "Closed", "off", "closed", "Race Off", "RaceOff"}
 # lista exacta de TwinSpires no está documentada y con que le cambien una letra
 # dejaríamos de verlas. Todo estado que no encaje en ningún lado queda anotado en
 # estados_desconocidos.log, para poder tratarlo con certeza la próxima vez.
-_PALABRAS_SUSPENDIDA = ("cancel", "abandon", "postpon", "suspend", "called off")
+# EL MISMO VOCABULARIO QUE LAS OTRAS DOS FUENTES (ver vocabulario_fuentes.py).
+# Esta lista no conocia "no contest" ni "NC", asi que una carrera que TVG daba
+# por nula seguia viva si quien la miraba era TwinSpires.
+try:
+    sys.path.insert(0, APP_DIR)
+    from vocabulario_fuentes import RAICES_VOID as _PALABRAS_SUSPENDIDA, contiene_void
+except Exception:
+    _PALABRAS_SUSPENDIDA = ("cancel", "abandon", "postpon", "suspend", "called off")
+    contiene_void = None
 _ESTADOS_CONOCIDOS = {"open", "off", "closed", "race off", "raceoff", "up next",
                       "official", "race official", "resulted", "final", "delayed"}
 
@@ -538,6 +546,8 @@ _desconocidos_vistos = set()
 
 
 def _es_suspendida(estado) -> bool:
+    if contiene_void is not None:
+        return contiene_void(estado)
     return any(p in str(estado or "").lower() for p in _PALABRAS_SUSPENDIDA)
 
 

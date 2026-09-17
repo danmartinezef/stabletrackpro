@@ -254,6 +254,20 @@ def _crear_driver(visible: bool):
 # corriendo desde EEUU no detecta NINGÚN cierre. Si en el futuro se agrega un proxy
 # de otro país (ej. Japón) puede aparecer en OTRO idioma más — si eso pasa, hay que
 # sumar esas palabras acá también.
+# EL MISMO VOCABULARIO QUE LAS OTRAS DOS FUENTES.
+#
+# La lista de Stake vivia escrita a mano DENTRO de la cadena de JavaScript, y se
+# quedo atras: no conocia "postponed" ni "no contest". Una carrera que TVG daba
+# por nula seguia abierta en Stake por no compartir el diccionario. Ahora el
+# patron se genera desde vocabulario_fuentes.py.
+try:
+    sys.path.insert(0, APP_DIR)
+    from vocabulario_fuentes import patron_javascript as _patron_void
+    _VOID_JS = "/%s/i" % _patron_void()
+except Exception:
+    _VOID_JS = ("/\\b(abandon|cancel|postpon|suspend|called\\s+off|no\\s+contest"
+                "|nocontest|anulad|pospuest|void)/i")
+
 _SCAN_JS = r"""
 const out = [];
 document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
@@ -262,7 +276,7 @@ document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
   if (!m) return;
   const txt = (a.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
   let st = null;
-  if (/\b(abandoned|abandonada|abandonado|cancelada|cancelado|suspendida|suspendido)\b/.test(txt)) st = 'suspendida';
+  if (__VOID__.test(txt)) st = 'suspendida';
   else if (/\b(closed|cerrado|cerrada)\b/.test(txt)) st = 'off';
   // SE GUARDA LA CARRERA AUNQUE ESTE ABIERTA (status null).
   //
@@ -279,7 +293,7 @@ document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
   out.push({track: m[1], num: parseInt(m[2], 10), status: st});
 });
 return JSON.stringify(out);
-"""
+""".replace("__VOID__", _VOID_JS)
 
 
 def _leer_estados(drv):
