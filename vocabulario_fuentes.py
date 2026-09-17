@@ -23,6 +23,26 @@ quien la vio fue Stake, porque Stake no conocia esa palabra.
 Tres vocabularios para un solo idioma es la forma mas silenciosa de que dos
 pantallas digan cosas distintas. Ahora hay uno.
 
+QUIEN MANDA EN CADA COSA (Danny, 16 sep 2026)
+---------------------------------------------
+Compartir el vocabulario NO significa que las tres fuentes valgan lo mismo:
+
+  CARRERA SUSPENDIDA  ->  TVG y STAKE. TwinSpires NO.
+  CABALLO RETIRADO    ->  TVG, y nadie mas.
+
+Y lo de TwinSpires no es una opinion, es algo que Danny comprobo: *"de
+TwinSpires no se puede sacar lo de carreras canceladas, ya yo comprobe una vez
+que ahi ponen unos resultados random en vez de marcar la carrera como
+suspendida"*.
+
+Eso es peor que no decir nada: una carrera que no se corrio aparece con
+resultados inventados. Si se le hiciera caso, se pagarian tickets de una carrera
+que nunca largo, en vez de devolver la plata.
+
+TwinSpires sigue siendo la MEJOR para lo que si sabe hacer —el instante exacto
+en que el tote cierra— y ahi se queda. Lo que diga sobre anulaciones se toma
+como un extra, nunca como la unica razon para suspender.
+
 DOS FORMAS DE COMPARAR, Y NO SON INTERCAMBIABLES
 ------------------------------------------------
   `es_void_exacto`  — para un campo de ESTADO ("status": "Abandoned"). Compara
