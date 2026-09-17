@@ -106,6 +106,8 @@ PRUEBAS = [
     ("el vocabulario de anulacion", [PY, "vocabulario_fuentes.py"], 120, "FUENTES", False),
     ("quien es quien: pistas, caballos y carreras",
      [PY, "identidad.py"], 120, "CODIGO", False),
+    ("el dia completo de una caja, de punta a punta",
+     [PY, "auditoria_extremo_a_extremo.py"], 600, "FLUJO", False),
     ("los retiros de TVG contra OTB", [PY, "auditoria_retiros.py"], 400, "FUENTES", True),
     ("los dividendos con que se paga, contra OTB",
      [PY, "auditoria_dividendos.py"], 400, "DINERO", True),
@@ -245,7 +247,9 @@ def correr(titulo, cmd, segundos, grupo, red):
     seg = time.time() - t0
     if code == 0:
         print("%sBIEN%s  (%.0fs)" % (V, X, seg))
-    elif red:
+    elif red and code != 3:
+        # Solo se excusa el "no se pudo mirar". El codigo 3 significa que SI se
+        # pudo mirar y NO cuadra: eso es un hallazgo y cuenta, tenga VPN o no.
         print("%sSIN RED%s  (%.0fs) — no cuenta" % (A, X, seg))
     else:
         print("%sFALLA%s (codigo %s, %.0fs)" % (R, X, code, seg))
@@ -267,7 +271,7 @@ def main():
             continue
         code, salida = correr(titulo, cmd, seg, grupo, red)
         if code != 0:
-            (sin_red if red else fallan).append(titulo)
+            (sin_red if (red and code != 3) else fallan).append(titulo)
             detalles[titulo] = salida
 
     print()

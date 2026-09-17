@@ -160,7 +160,18 @@ def main():
     if not distintos:
         print("  LAS DOS FUENTES PAGAN LO MISMO.")
     print("=" * 78)
-    return 1 if distintos else 0
+    # DOS MOTIVOS DISTINTOS PARA NO SALIR EN CERO, y no se pueden confundir:
+    #
+    #   3 = se comparo y NO cuadra   -> es un hallazgo, cuenta como fallo
+    #   2 = no se pudo comparar      -> sin red o sin pistas; no cuenta
+    #
+    # Antes los dos devolvian 1, y como esta comprobacion esta marcada de las que
+    # dependen del VPN, `auditar_todo` excusaba un hallazgo REAL como "sin red".
+    # Es el mismo error que el perfil mal escrito saliendo en verde: una
+    # herramienta que se perdona sola sus propios hallazgos no sirve de nada.
+    if distintos:
+        return 3
+    return 0 if (iguales or sin_par) else 2
 
 
 if __name__ == "__main__":
