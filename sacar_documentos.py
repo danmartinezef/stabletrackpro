@@ -79,8 +79,16 @@ def main():
     hips, _est = core._cargar_cartelera()
     core.HIPODROMOS = hips or []
     cli = (core.listar_clientes() or [{}])[0]
-    usuario = {"rol": "cajero", "cliente_id": cli.get("id", 1), "usuario": "CAJ001",
-               "login": "CAJ001", "nombre": "Cajero", "caja_num": 1, "local_id": 1, "id": 1}
+    # EL CAJERO DE VERDAD, no uno inventado: si el papel dice "Cajero" hay que
+    # saber si es un fallo del programa o el nombre que hay en la base.
+    _cajs = core.listar_cajeros(cli.get("id", 1)) or {}
+    _login = next(iter(_cajs), "CAJ001")
+    _ficha = _cajs.get(_login) or {}
+    print("cajero de la base: %s / %r" % (_login, _ficha.get("nombre")))
+    usuario = {"rol": "cajero", "cliente_id": cli.get("id", 1), "usuario": _login,
+               "login": _login, "nombre": _ficha.get("nombre") or _login,
+               "caja_num": _ficha.get("caja_num") or 1,
+               "local_id": _ficha.get("local_id") or 1, "id": 1}
     ven = tk.Toplevel(raiz)
     ven.geometry("1600x900+0+0")
     app = core.CajeroApp(ven, usuario=dict(usuario))
