@@ -8942,6 +8942,20 @@ class _PDFWriter:
         sobra = max(0.0, alto - (sube + baja))
         self.rect(x, self.y - baja - sobra / 2.0, w, alto, fill_rgb=fill_rgb)
 
+    def reglas(self, xs, y_arriba, y_abajo, rgb=(214, 222, 236), w=0.4):
+        """Las lineas VERTICALES que separan las columnas de una tabla.
+
+        Danny (18 sep 2026): "creo que ademas deberia tener lineas de separacion
+        vertical". Con nueve columnas y letra chica, sin ellas el ojo no sabe
+        donde termina una y empieza la siguiente, y las palabras parecen pegadas
+        aunque tecnicamente no se toquen.
+
+        Se dibujan DESPUES de las filas, de un tiron, porque asi cruzan la tabla
+        entera y no hay que pintarlas en cada renglon.
+        """
+        for x in xs:
+            self.rect(x, y_abajo, w, max(0.0, y_arriba - y_abajo), fill_rgb=rgb)
+
     def fila_tabla(self, celdas, size=8, bold=False, fg_rgb=(0, 0, 0)):
         """Una fila de tabla que RESPETA el ancho de cada columna.
 
@@ -22358,13 +22372,31 @@ class DataManagerMixin:
             _local = self._nombre_local_actual() or ""
         except Exception:
             _local = ""
+        # LA CAJA ES SU LOGIN, NO UN NUMERO INTERNO. Salia "Caja: 1" cuando lo
+        # que identifica a una caja —y lo que va impreso en cada ticket— es
+        # CAJ001. Y del cajero hacen falta las dos cosas: el NOMBRE para saber
+        # quien fue y el USUARIO para poder buscarlo.
         _u = self.usuario_actual or {}
+        _caja_id = getattr(self, "caja_id", "") or _u.get("login") or _u.get("usuario") or ""
+        _caja_num = getattr(self, "caja_num", "") or ""
+        _nom = (_u.get("nombre") or "").strip()
+        # Si el perfil no trae nombre, se busca en la ficha del cajero: el papel
+        # tiene que decir una persona, no la palabra "Cajero".
+        if (not _nom or _nom.lower() in ("cajero", "-")) and _caja_id:
+            try:
+                _f = (listar_cajeros(getattr(self, "cliente_id", None)) or {}).get(_caja_id) or {}
+                _nom = (_f.get("nombre") or "").strip() or _nom
+            except Exception:
+                pass
         p.gap(3)
         p.kv([("Negocio", _negocio or "-"),
               ("Local", _local or "-"),
-              ("Caja", str(getattr(self, "caja_num", "") or getattr(self, "caja_id", "") or "-")),
-              ("Cajero", _u.get("nombre") or _u.get("login") or "-")],
-             por_fila=2)
+              # SOLO EL LOGIN. Lo que la ficha guarda como `caja_num` no es el
+              # numero de la caja sino el contador de tickets emitidos (salia
+              # "CAJ001 (nº2783)"), asi que no pinta nada en un encabezado.
+              ("Caja", _caja_id or "-"),
+              ("Cajero", "%s%s" % (_nom or "-", (" - %s" % _caja_id) if _caja_id else ""))],
+             por_fila=2, pegado=True)
         p.gap(4)
         p.hline(rgb=AZL, w=1.5)
 
@@ -22374,26 +22406,23 @@ class DataManagerMixin:
         # y la pantalla otra, sin forma de saber cuál era la buena.
         _filas = filas_resumen(filtrados, self._estado_ticket_display)
         r = resumen_historial(_filas)
-        # EL RESUMEN, DESPLEGADO Y NO TODO EN NEGRITA.
+        # EL RESUMEN ENTERO, SIN AMONTONAR Y SIN ROMPERLO.
         #
-        # Danny (18 sep 2026): "el resumen general esta todo amontonado y todo en
-        # negritas habiendo tanto espacio para poner una cosa debajo de la otra".
+        # Danny (18 sep 2026): primero "esta todo amontonado y todo en negritas
+        # habiendo tanto espacio", y despues —cuando lo parti en casillas—
+        # "eliminaste todo el resumen, algo que no te pedi". Las dos veces tenia
+        # razon: iba todo pegado en un renglon que ademas se salia del papel, y
+        # mi arreglo lo troceo por el primer espacio, con lo que salieron
+        # etiquetas absurdas ("261:", "!:") y las cifras recortadas.
         #
-        # Iba todo seguido en un solo renglon —que ademas se salia 396 puntos del
-        # papel— y con todo en negrita no resalta nada: si todo grita, nada se
-        # oye. Ahora cada concepto es una casilla propia, el titulo en negrita y
-        # la cifra normal, repartidas en tres columnas: hay sitio de sobra.
-        _pares = []
+        # Aqui no se trocea NADA: se escriben los mismos renglones del historial,
+        # cada concepto en su linea, con el titulo en negrita y la cifra normal.
+        # Si un renglon no cabe, `parrafo` lo parte por palabras.
         for _ln in lineas_resumen(_filas):
-            for _trozo in _ln.split("   ·   "):
-                _trozo = _trozo.strip()
-                if not _trozo:
-                    continue
-                # "Cobrado 3 ($505.000)" -> ("Cobrado", "3 ($505.000)")
-                _partes = _trozo.split(" ", 1)
-                _pares.append((_partes[0], _partes[1] if len(_partes) > 1 else ""))
-        if _pares:
-            p.kv(_pares, por_fila=3, size=9, pegado=True)
+            for _concepto in [x.strip() for x in _ln.split("   ·   ") if x.strip()]:
+                p.check(p.FILA + 2)
+                p.parrafo(_concepto, size=9)
+        p.gap(2)
         u_rgb = VRD if r["en_caja"] >= 0 else RJO
         p.text(MG, p.y, f"EN CAJA: {fmt_movimiento(r['en_caja'])}",
                size=11, bold=True, rgb=u_rgb)
@@ -22441,10 +22470,12 @@ class DataManagerMixin:
         for _c in _COLS:
             _X.append(_acc); _acc += _c[1]
         p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
-                      for i in range(len(_COLS))], size=8, bold=True)
+                      for i in range(len(_COLS))], size=7.5, bold=True)
         p.y += 2
         p.hline(rgb=(150, 168, 200), w=0.8)
         p.y -= 6
+        _y_tabla = p.y + 10          # desde donde bajan las lineas verticales
+        _pagina_tabla = len(p._pages)
 
         # ── Filas ─────────────────────────────────────────────────────────────
         for idx, t in enumerate(filtrados):
@@ -22471,8 +22502,16 @@ class DataManagerMixin:
                 p.text(MG + 10, p.y, p.recortar(cabs, _W - 20, 7), size=7, rgb=GRS)
                 p.y -= 7 * 1.6
             p.hline(rgb=(232, 236, 242), w=0.4)
-            p.y -= 2
+            p.y -= 3
+            # LAS LINEAS VERTICALES, AL CAMBIAR DE PAGINA. Se pintan de un tiron
+            # sobre el tramo que se acaba de llenar; si la tabla salta de hoja,
+            # se cierran las de la hoja anterior y se empieza a contar de nuevo.
+            if len(p._pages) != _pagina_tabla:
+                _pagina_tabla = len(p._pages)
+                _y_tabla = p.PAGE_H - p.MARGIN
 
+        p.reglas([_X[i] for i in range(1, len(_COLS))] + [MG + _W], _y_tabla, p.y + 6)
+        p.reglas([MG], _y_tabla, p.y + 6)
         p.gap(6)
         p.hline(rgb=AZL)
         p.row(f"Total: {len(filtrados)} ticket(s)", size=8, rgb=GRS)
@@ -23394,12 +23433,24 @@ class DataManagerMixin:
                 _neg = _nombre_negocio(getattr(self, "cliente_id", None)) or "—"
             except Exception:
                 _neg = "—"
+            # LA CAJA ES SU LOGIN. Salia "Caja: 2783", que no es la caja sino el
+            # contador de tickets emitidos. Y el titulo en negrita con el valor
+            # pegado, como en el log: alinear nombres a la derecha dejaba un
+            # hueco enorme entre los dos puntos y el texto.
+            _u = self.usuario_actual or {}
+            _cid = getattr(self, "caja_id", "") or _u.get("login") or _u.get("usuario") or "—"
+            _nom = (_u.get("nombre") or "").strip()
+            if (not _nom or _nom.lower() in ("cajero", "—")) and _cid:
+                try:
+                    _f = (listar_cajeros(getattr(self, "cliente_id", None)) or {}).get(_cid) or {}
+                    _nom = (_f.get("nombre") or "").strip() or _nom
+                except Exception:
+                    pass
             p.kv([("Negocio", _neg),
                   ("Sede", local_nombre or "—"),
-                  ("Caja", str(getattr(self, "caja_num", "") or "—")),
-                  ("Cajero", (self.usuario_actual or {}).get("nombre") or "—"),
-                  ("Usuario", (self.usuario_actual or {}).get("login") or "—")],
-                 por_fila=2)
+                  ("Caja", _cid),
+                  ("Cajero", "%s%s" % (_nom or "—", (" - %s" % _cid) if _nom else ""))],
+                 por_fila=2, pegado=True)
             p.cierra_seccion()
 
             # ── El resumen del dia ─────────────────────────────────────────────
@@ -23466,9 +23517,19 @@ class DataManagerMixin:
             # parte— para un dato que casi siempre se reconoce con las primeras
             # letras. Baja a 92 y con lo que se libera entra CARRERA, que faltaba y
             # es justo donde se ve el tramo de un Pick ("#3 a #8").
-            _COLS = [("CODIGO", 78, "l"), ("HORA", 46, "l"), ("HIPODROMO", 92, "l"),
-                     ("CARRERA", 70, "l"), ("TIPO", 72, "l"), ("MONTO", 69, "r"),
-                     ("ESTADO", 68, "l")]
+            # LAS MISMAS QUE EL HISTORIAL, Y CON EL PAGO.
+            #
+            # Danny (18 sep 2026): "en el cierre tambien esta mal que no salga
+            # TODO lo mismo del historial incluyendo el pago y eso". Faltaban
+            # FECHA y PAGO: sin el pago, un cierre no sirve para cuadrar la caja
+            # —que es justo para lo que existe—, y sin la fecha no se distingue
+            # un cierre de varios dias.
+            #
+            # Los anchos suman 495 exactos (el ancho util) y el tamaño baja a 7,5
+            # para que quepan sin apretarse: con letra 8 las palabras se tocaban.
+            _COLS = [("CODIGO", 66, "l"), ("FECHA", 50, "l"), ("HORA", 32, "l"),
+                     ("HIPODROMO", 84, "l"), ("APUESTA", 56, "l"), ("CARRERA", 40, "l"),
+                     ("MONTO", 52, "r"), ("PAGO", 52, "r"), ("ESTADO", 63, "l")]
             _X, _acc = [], MG
             for _n, _w, _a in _COLS:
                 _X.append(_acc); _acc += _w
@@ -23485,22 +23546,34 @@ class DataManagerMixin:
             # lista.
             p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
                           for i in range(len(_COLS))],
-                         size=8, bold=True, fg_rgb=HDRT)
+                         size=7.5, bold=True, fg_rgb=HDRT)
             p.y += 2
             p.hline(rgb=(150, 168, 200), w=0.8)
             p.y -= 8
+            _y_t = p.y + 12
+            _pg_t = len(p._pages)
 
             for idx, t in enumerate(sorted(ts, key=lambda x: x.get("fecha", ""))):
                 p.check(14)
                 if idx % 2 == 0:
                     p.banda(MG, W, 13, size=8, fill_rgb=F0)
                 estado_txt, _ = self._estado_ticket_display(t)
-                _vals = [t["codigo"], t.get("fecha", "")[11:19], t.get("hipodromo", ""),
-                         texto_carrera_ticket(t) or "—", t["tipo"],
-                         formato_monto(t.get("total_apuesta", t["monto"])), estado_txt]
+                _pg = t.get("premio") or 0
+                _vals = [t["codigo"], t.get("fecha", "")[:10], t.get("fecha", "")[11:16],
+                         t.get("hipodromo", ""), t["tipo"],
+                         texto_carrera_ticket(t) or "-",
+                         formato_monto(t.get("total_apuesta", t["monto"])),
+                         formato_monto(_pg) if _pg else "-", estado_txt]
                 p.fila_tabla([(_X[i], _COLS[i][1], _vals[i], _COLS[i][2])
-                              for i in range(len(_COLS))], size=8)
+                              for i in range(len(_COLS))], size=7.5)
+                if len(p._pages) != _pg_t:
+                    _pg_t = len(p._pages)
+                    _y_t = p.PAGE_H - p.MARGIN
 
+            # Las lineas verticales que pidio Danny: con nueve columnas y letra
+            # chica, sin ellas las palabras parecen pegadas aunque no se toquen.
+            p.reglas([MG] + [_X[i] for i in range(1, len(_COLS))] + [MG + W],
+                     _y_t, p.y + 4)
             p.gap(6)
             p.hline(rgb=AZL, w=1)
             p.row(f"Total del dia: {emitidos} ticket(s)", size=8, rgb=GRS)
