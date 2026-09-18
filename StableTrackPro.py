@@ -8874,6 +8874,36 @@ class _PDFWriter:
             out += c
         return (out.rstrip() + "...") if out else ""
 
+    def parrafo(self, s, size=10, bold=False, rgb=(0, 0, 0), x=None, lead=1.45):
+        """Escribe un texto largo en VARIAS lineas, cortando por donde cabe.
+
+        `row` escribe la linea entera salga o no del papel. Con los renglones de
+        resumen del log —"Cobrado 3 ($505.000)    Reembolsado 2 (...)    ..."—
+        eso se salia 396 puntos por la derecha: casi el doble del ancho util.
+        Danny (18 sep 2026): "no caben todas las letras horizontalmente".
+
+        Se corta por PALABRAS y midiendo de verdad (`ancho`), no por numero de
+        letras. Devuelve cuantas lineas escribio.
+        """
+        x = self.MARGIN if x is None else x
+        libre = self.PAGE_W - self.MARGIN - x
+        palabras = str(s).split()
+        if not palabras:
+            return 0
+        lineas, actual = [], palabras[0]
+        for w in palabras[1:]:
+            if self.ancho(actual + " " + w, size, bold) <= libre:
+                actual += " " + w
+            else:
+                lineas.append(actual)
+                actual = w
+        lineas.append(actual)
+        for ln in lineas:
+            self.check(size * lead + 2)
+            self.text(x, self.y, ln, size, bold, rgb)
+            self.y -= size * lead
+        return len(lineas)
+
     def fila_tabla(self, celdas, size=8, bold=False, fg_rgb=(0, 0, 0)):
         """Una fila de tabla que RESPETA el ancho de cada columna.
 
@@ -22264,8 +22294,13 @@ class DataManagerMixin:
         _filas = filas_resumen(filtrados, self._estado_ticket_display)
         r = resumen_historial(_filas)
         for _ln in lineas_resumen(_filas):
-            # Sin los separadores de la pantalla: en el PDF quedan mejor con comas.
-            p.row(_ln.replace("   ·   ", "    "), size=9, bold=True)
+            # UNA LINEA POR CONCEPTO, y si aun asi no cabe, se parte.
+            #
+            # Iba todo seguido en un `row`, que escribe salga o no del papel: el
+            # renglon medido el 18 sep 2026 se salia 396 puntos por la derecha.
+            # Los conceptos se separan con dos espacios y `parrafo` corta por
+            # donde cabe, midiendo.
+            p.parrafo(_ln.replace("   ·   ", "    "), size=9, bold=True)
         u_rgb = VRD if r["en_caja"] >= 0 else RJO
         p.text(MG, p.y, f"EN CAJA: {fmt_movimiento(r['en_caja'])}",
                size=11, bold=True, rgb=u_rgb)
@@ -22273,37 +22308,62 @@ class DataManagerMixin:
         p.gap(4)
         p.hline()
 
-        # ── Cabecera de columnas ──────────────────────────────────────────────
-        C = [MG, MG+68, MG+170, MG+283, MG+355, MG+420]
-        p.cols(list(zip(C, ["CODIGO", "FECHA", "HIPODROMO",
-                            "TIPO", "MONTO", "ESTADO"])),
-               size=8, bold=True)
-        p.hline(rgb=(210, 210, 210))
+        # ── LA TABLA, CON LAS MISMAS PIEZAS QUE EL CIERRE ─────────────────────
+        #
+        # Danny (18 sep 2026): "los documentos que se descargan, ademas de que no
+        # caben todas las letras horizontalmente, no esta bien diseñado porque
+        # cada ticket esta a lo loco y no separado por una linea o algo, hay
+        # lineas que estan casi encima de la otra".
+        #
+        # Las tres cosas salian del mismo sitio: este documento se habia quedado
+        # con la maquetacion vieja —columnas puestas a ojo y texto cortado POR
+        # NUMERO DE LETRAS (`[:15]`)— mientras el cierre ya usaba `fila_tabla`,
+        # que respeta el ancho de cada columna y recorta midiendo de verdad.
+        #
+        #   no cabian las letras   `[:15]` no mide nada: quince "W" ocupan el
+        #                          triple que quince "i", y se metian en la
+        #                          columna siguiente
+        #   tickets a lo loco      la unica separacion era una linea cada CINCO
+        #   lineas encima          la de caballos iba a 7pt con 1,3 de interlinea
+        #                          pegada a la fila de arriba
+        #
+        # Ahora: anchos que suman el ancho util, banda alterna para que cada
+        # ticket se distinga del siguiente —como en el cierre— y aire entre la
+        # fila y su linea de caballos.
+        _W = p.PAGE_W - 2 * MG
+        _COLS = [("CODIGO", 74, "l"), ("HORA", 40, "l"), ("HIPODROMO", 112, "l"),
+                 ("TIPO", 62, "l"), ("MONTO", 66, "r"), ("ESTADO", 141, "l")]
+        _X, _acc = [], MG
+        for _c in _COLS:
+            _X.append(_acc); _acc += _c[1]
+        p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
+                      for i in range(len(_COLS))], size=8, bold=True)
+        p.y += 2
+        p.hline(rgb=(150, 168, 200), w=0.8)
+        p.y -= 6
 
         # ── Filas ─────────────────────────────────────────────────────────────
         for idx, t in enumerate(filtrados):
-            p.check(13)
-            estado_txt, _ = self._estado_ticket_display(t)
-            p.cols(list(zip(C, [
-                t["codigo"],
-                t["fecha"][:16],
-                t.get("hipodromo", "")[:15],
-                t["tipo"][:10],
-                formato_monto(t["monto"]),
-                estado_txt,
-            ])), size=8)
-
-            # Caballos en línea secundaria
             cabs = ", ".join(f"#{c['num']} {c['nombre']}" for c in t["caballos"])
+            _alto = 13 + (10 if cabs else 0)
+            p.check(_alto + 4)
+            if idx % 2 == 0:
+                p.rect(MG, p.y - (_alto - 1), _W, _alto, fill_rgb=(246, 248, 252))
+            estado_txt, _ = self._estado_ticket_display(t)
+            p.fila_tabla([
+                (_X[0], _COLS[0][1], t["codigo"], "l"),
+                (_X[1], _COLS[1][1], (t.get("fecha", "") or "")[11:16], "l"),
+                (_X[2], _COLS[2][1], t.get("hipodromo", ""), "l"),
+                (_X[3], _COLS[3][1], t["tipo"], "l"),
+                (_X[4], _COLS[4][1], formato_monto(t["monto"]), "r"),
+                (_X[5], _COLS[5][1], estado_txt, "l"),
+            ], size=8)
             if cabs:
-                p.check(10)
-                p.text(MG + 10, p.y, cabs[:95], size=7, rgb=GRS)
-                p.y -= 7 * 1.3
-
-            # Separador cada 5 tickets
-            if (idx + 1) % 5 == 0:
-                p.check(8)
-                p.hline(rgb=(230, 230, 230))
+                p.y += 1
+                p.text(MG + 10, p.y, p.recortar(cabs, _W - 20, 7), size=7, rgb=GRS)
+                p.y -= 7 * 1.6
+            p.hline(rgb=(232, 236, 242), w=0.4)
+            p.y -= 2
 
         p.gap(6)
         p.hline(rgb=AZL)
