@@ -4932,30 +4932,54 @@ def _init_solicitudes_tabla():
         pass
 
 
-def marcar_solicitudes_leidas():
-    """Marca como LEÍDAS las solicitudes pendientes (el superadmin abrió la campana)."""
+def marcar_solicitudes_leidas(cliente_ids=None):
+    """Marca como LEÍDAS las solicitudes pendientes (alguien abrió la campana).
+
+    `cliente_ids`: la cartera de quien la abrió. Sin esto, un Admin abriendo SU
+    campana marcaba como vistas TODAS las solicitudes del sistema — también las
+    del Superadmin y las de los otros Admin. O sea que le apagaba la luz a gente
+    que ni siquiera había mirado, y una solicitud podía quedarse sin atender
+    porque a otro se le había puesto en gris. `None` = sin recorte (superadmin).
+    """
     _init_solicitudes_tabla()
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE solicitudes SET leido=1 WHERE estado='pendiente'")
+        if cliente_ids is None:
+            conn.execute("UPDATE solicitudes SET leido=1 WHERE estado='pendiente'")
+        elif cliente_ids:
+            _ids = list(cliente_ids)
+            conn.execute("UPDATE solicitudes SET leido=1 WHERE estado='pendiente' "
+                         "AND cliente_id IN (%s)" % ",".join("?" * len(_ids)), _ids)
         conn.commit(); conn.close()
     except Exception:
         pass
 
 
-def notificaciones_no_leidas():
+def notificaciones_no_leidas(cliente_ids=None):
     """Total sin leer para la campana: solicitudes pendientes no leídas + mensajes de
-    soporte no leídos."""
+    soporte no leídos.
+
+    `cliente_ids`: la cartera de quien mira. El número tiene que ser el de SU
+    lista: un Admin veía «Notificaciones (7)» y al abrir encontraba una, porque
+    las otras seis eran de carteras que él no puede ni ver.
+    """
     _init_solicitudes_tabla()
     n = 0
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        n = conn.execute("SELECT COUNT(*) FROM solicitudes WHERE estado='pendiente' AND leido=0").fetchone()[0]
+        if cliente_ids is None:
+            n = conn.execute("SELECT COUNT(*) FROM solicitudes "
+                             "WHERE estado='pendiente' AND leido=0").fetchone()[0]
+        elif cliente_ids:
+            _ids = list(cliente_ids)
+            n = conn.execute("SELECT COUNT(*) FROM solicitudes WHERE estado='pendiente' "
+                             "AND leido=0 AND cliente_id IN (%s)"
+                             % ",".join("?" * len(_ids)), _ids).fetchone()[0]
         conn.close()
     except Exception:
         n = 0
     try:
-        n += soporte_no_leidos()
+        n += soporte_no_leidos(cliente_ids)
     except Exception:
         pass
     return n
@@ -5429,11 +5453,21 @@ def soporte_conversaciones():
     return out
 
 
-def soporte_no_leidos():
+def soporte_no_leidos(cliente_ids=None):
+    """`cliente_ids`: la cartera de quien mira (None = todos)."""
     _init_mensajes_soporte()
+    _base = ("SELECT COUNT(*) FROM mensajes_soporte "
+             "WHERE de='dueno' AND leido_sa=0 AND escalado=1")
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        n = conn.execute("SELECT COUNT(*) FROM mensajes_soporte WHERE de='dueno' AND leido_sa=0 AND escalado=1").fetchone()[0]
+        if cliente_ids is None:
+            n = conn.execute(_base).fetchone()[0]
+        elif cliente_ids:
+            _ids = list(cliente_ids)
+            n = conn.execute(_base + " AND cliente_id IN (%s)"
+                             % ",".join("?" * len(_ids)), _ids).fetchone()[0]
+        else:
+            n = 0
         conn.close(); return n
     except Exception:
         return 0
@@ -29850,7 +29884,7 @@ class SuperAdminApp:
         _tb("💰 Pagos", "#0EA5E9", self._ventana_pagos).pack(side="right", padx=6)
         if True:
             try:
-                _nn = notificaciones_no_leidas()
+                _nn = notificaciones_no_leidas(self._mis_ids())
             except Exception:
                 _nn = 0
             self._btn_notif = _tb((f"🔔 Notificaciones ({_nn})" if _nn else "🔔 Notificaciones"),
@@ -30271,7 +30305,11 @@ class SuperAdminApp:
         except Exception:
             pass
         try:
-            n_pend = len(listar_solicitudes("pendiente"))
+            # Las de SU cartera. Sin el recorte, el Admin veia en su panel un
+            # numero de solicitudes pendientes que incluia carteras ajenas.
+            _ids_pend = self._mis_ids()
+            n_pend = len([s for s in listar_solicitudes("pendiente")
+                          if _ids_pend is None or s.get("cliente_id") in _ids_pend])
         except Exception:
             n_pend = 0
         # Las DOS deudas por separado, que es lo que pide la firma. Antes se le
@@ -30654,7 +30692,7 @@ class SuperAdminApp:
             self._registrar_pago_cliente(cid, nombre, on_done)
         _dialogo_elegir_cliente(self.root, clientes, _al, titulo="¿DE QUÉ CLIENTE ES EL PAGO?")
 
-    def _pedir_clave(self, motivo="esta acción") -> bool:
+    def _pedir_clave(self, motivo="esta acción", parent=None) -> bool:
         """Pide y verifica la clave del que está logueado (superadmin o admin). Se usa
         antes de acciones sensibles: inhabilitar, confirmar pagos, cerrar carreras.
 
@@ -30677,7 +30715,10 @@ class SuperAdminApp:
         agarrado, sea cual sea. Colgándose de esa, el cuadro sí lo recibe.
         """
         from tkinter import simpledialog, messagebox
-        padre = self.root
+        # `parent` para las ventanas que NO usan grab (la campana, por ejemplo):
+        # sin grab, `grab_current()` devuelve None y el cuadro se colgaria de la
+        # principal — o sea, por DEBAJO de la ventana desde la que se pidió.
+        padre = parent or self.root
         try:
             _arriba = self.root.grab_current()
             if _arriba is not None:
@@ -31198,7 +31239,12 @@ class SuperAdminApp:
                 messagebox.showerror("Pago", "El monto debe ser un número.", parent=dlg); return
             if monto <= 0:
                 messagebox.showerror("Pago", "El monto debe ser mayor que 0.", parent=dlg); return
-            registrar_pago(cid, monto, nota=v_nota.get().strip(), registrado_por="superadmin",
+            # QUIEN LO RECIBIO, con nombre y apellido. Decia siempre "superadmin"
+            # aunque lo registrara un Admin: con varios Admin cobrando en mano,
+            # ese renglon era el unico rastro de quien se quedo con la plata, y
+            # apuntaba a la persona equivocada.
+            registrar_pago(cid, monto, nota=v_nota.get().strip(),
+                           registrado_por=(self.actor_id if self.es_admin else "superadmin"),
                            fecha=v_fecha.get().strip() or None, medio_pago=v_medio.get())
             dlg.destroy()
             self._refrescar()
@@ -32323,7 +32369,7 @@ class SuperAdminApp:
         if not b:
             return
         try:
-            n = notificaciones_no_leidas()
+            n = notificaciones_no_leidas(self._mis_ids())
             b.configure(text=(f"🔔 Notificaciones ({n})" if n else "🔔 Notificaciones"),
                         bg=(COLOR_ROJO if n else COLOR_MORADO))
         except Exception:
@@ -32391,13 +32437,15 @@ class SuperAdminApp:
         wrap, cv, lista = _crear_area_chat(win, "#0F172A")
         wrap.pack(fill="both", expand=True, padx=10, pady=6)
 
-        def _clave_ok():
-            pw = simpledialog.askstring("Confirmar", "Tu clave de superadmin:", show="•", parent=win)
-            return pw is not None and _verificar_password_superadmin(pw)
-
         def _aprobar_eliminar(s):
-            if not _clave_ok():
-                messagebox.showerror("Clave", "Clave incorrecta.", parent=win); return
+            # LA CLAVE ES LA DEL QUE ESTA LOGUEADO, no la del Superadmin.
+            #
+            # Estas solicitudes le llegan al ENCARGADO del cliente, que para casi
+            # todos es su Admin. Pero las dos que se resuelven aqui —eliminar un
+            # ticket y restablecer una clave— pedian la clave del Superadmin: o
+            # sea que al Admin le llegaba el aviso y no podia hacer nada con el.
+            if not self._pedir_clave("eliminar este ticket", parent=win):
+                return
             cod = s.get("referencia", "")
             if messagebox.askyesno("Eliminar ticket",
                     f"¿ELIMINAR el ticket {cod}? No se puede deshacer.", parent=win):
@@ -32409,8 +32457,8 @@ class SuperAdminApp:
             cid = s.get("cliente_id")
             if not cid:
                 messagebox.showwarning("Sin cliente", "Resuélvela manualmente.", parent=win); return
-            if not _clave_ok():
-                messagebox.showerror("Clave", "Clave incorrecta.", parent=win); return
+            if not self._pedir_clave("restablecer esta contraseña", parent=win):
+                return
             nueva = _pedir_clave_nueva(win, "Restablecer contraseña del cliente",
                                        f"Nueva contraseña para «{s.get('referencia','')}».")
             if not nueva:
@@ -32465,7 +32513,7 @@ class SuperAdminApp:
                 return
             # Se pide la clave del que está logueado (admin O superadmin), no la de
             # superadmin a secas: confirmar pagos es del encargado del cliente.
-            if not self._pedir_clave("confirmar este pago"):
+            if not self._pedir_clave("confirmar este pago", parent=win):
                 return
             ok, msg = confirmar_pago_reportado(rep["id"], registrado_por=self.actor_id,
                                                monto_real=monto_real)
@@ -32560,7 +32608,9 @@ class SuperAdminApp:
                               command=lambda s=data: _rechazar(s)).pack(side="left")
 
         _pintar()
-        marcar_solicitudes_leidas()   # al abrir la campana, las solicitudes quedan "vistas"
+        # Al abrir la campana, las solicitudes quedan "vistas" — pero solo LAS
+        # SUYAS: un Admin no puede apagarle la luz al Superadmin ni a otro Admin.
+        marcar_solicitudes_leidas(self._mis_ids())
         RoundedButton(win, text="Cerrar", bg=COLOR_AZUL, fg="white",
                   font=self.f_sub, pady=8, cursor="hand2",
                   command=lambda: (self._actualizar_campana_sa(), win.destroy())

@@ -122,6 +122,8 @@ LENTAS = [
      [PY, "auditoria_venta_pantalla.py"], 600, "FLUJO", False),
     ("las decisiones del Dueño, y que el cajero las obedezca",
      [PY, "auditoria_dueno.py"], 600, "FLUJO", False),
+    ("el Admin: su cartera, su clave y su plata",
+     [PY, "auditoria_admin.py"], 600, "FLUJO", False),
     ("botones del Cajero", [PY, "auditoria_botones.py", "Cajero"], 400, "BOTONES", False),
     ("botones del Dueno", [PY, "auditoria_botones.py", "Dueno"], 400, "BOTONES", False),
     ("botones del Admin", [PY, "auditoria_botones.py", "Admin"], 600, "BOTONES", False),
