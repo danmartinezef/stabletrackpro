@@ -8775,11 +8775,27 @@ class _PDFWriter:
     PAGE_H = 842
     MARGIN = 50
 
+    # LOS QUE NO EXISTEN EN EL PDF, Y CON QUE SE REEMPLAZAN.
+    #
+    # El PDF escribe en latin-1: lo que no este ahi sale como "?" — un signo
+    # atravesado en medio de una cifra. Danny (18 sep 2026): "hay unos '?'
+    # atravesados que no se de donde salen".
+    #
+    # Medido sobre los documentos de verdad, eran DOS y los dos en renglones de
+    # plata: el MENOS de "Apostado $16.843.997 - Pagado $1.477.200" (que no es un
+    # guion normal sino el signo menos de verdad, U+2212) y el triangulo del
+    # aviso "falta pagar". Van con los demas, y de paso los que se usan por ahi.
     _FALLBACKS = {
         '’': "'", '‘': "'", '“': '"', '”': '"',
         '–': '-', '—': '-', '…': '...',
         '•': '*', '★': '*', '✓': 'OK',
         '✗': 'X', '●': '*', '·': '.',
+        '−': '-',        # menos de verdad, el de las restas
+        '⚠': '!',        # triangulo de aviso
+        '→': '->', '←': '<-', '↔': '<->',
+        '○': 'o', '◑': 'o', '▲': '^', '▼': 'v',
+        '✅': 'OK', '❌': 'X', '⏱': '', '⛔': 'X',
+        ' ': ' ',        # espacio que no se rompe
     }
 
     def __init__(self):
@@ -8903,6 +8919,28 @@ class _PDFWriter:
             self.text(x, self.y, ln, size, bold, rgb)
             self.y -= size * lead
         return len(lineas)
+
+    def banda(self, x, w, alto, size=8, fill_rgb=(246, 248, 252)):
+        """El fondo de una fila, CENTRADO sobre el texto que viene despues.
+
+        LAS LETRAS NO FLOTAN EN EL MEDIO DE SU RENGLON: se apoyan en una linea
+        base, y lo que sobresale hacia arriba (la "a" de arriba, las mayusculas)
+        ocupa como el 78% del tamaño, mientras que hacia abajo solo bajan las
+        colas de la "g" o la "p", un 22%.
+
+        Dibujando la banda "desde self.y hacia abajo" —que es lo que se hacia— el
+        texto queda pegado al BORDE DE ARRIBA y roza la linea de la fila
+        anterior. Danny (18 sep 2026): "hay lineas que estan muy pegadas de las
+        letras porque las letras no estan centradas en vertical sino como en el
+        borde de arriba y pegan de las lineas".
+
+        Aqui la banda se estira hacia arriba lo que sube el texto y hacia abajo
+        lo que baja, y el aire que sobre se reparte entre los dos lados.
+        """
+        sube = size * 0.78
+        baja = size * 0.22
+        sobra = max(0.0, alto - (sube + baja))
+        self.rect(x, self.y - baja - sobra / 2.0, w, alto, fill_rgb=fill_rgb)
 
     def fila_tabla(self, celdas, size=8, bold=False, fg_rgb=(0, 0, 0)):
         """Una fila de tabla que RESPETA el ancho de cada columna.
@@ -22284,6 +22322,31 @@ class DataManagerMixin:
         periodo_txt = (f"{d_str or '...'} al {h_str or '...'}"
                        if (d_str or h_str) else "Todos los periodos")
         p.row(f"Periodo: {periodo_txt}   Estado: {estado}", size=9, rgb=GRS)
+
+        # DE QUIEN ES ESTE PAPEL. Danny (18 sep 2026): "siguen sin decir el
+        # nombre del cliente y el local como tal, ni el cajero del que se saco".
+        #
+        # Tenia razon y era grave para lo que sirve un informe: un log impreso
+        # sin negocio, sin local y sin caja no se puede archivar ni reclamar —
+        # dos locales del mismo dueño sacan papeles identicos. El cierre ya
+        # llevaba sede, caja y cajero; a este no le habian puesto ninguno.
+        _negocio = ""
+        try:
+            _negocio = _nombre_negocio(getattr(self, "cliente_id", None)) or ""
+        except Exception:
+            _negocio = ""
+        _local = ""
+        try:
+            _local = self._nombre_local_actual() or ""
+        except Exception:
+            _local = ""
+        _u = self.usuario_actual or {}
+        p.gap(3)
+        p.kv([("Negocio", _negocio or "-"),
+              ("Local", _local or "-"),
+              ("Caja", str(getattr(self, "caja_num", "") or getattr(self, "caja_id", "") or "-")),
+              ("Cajero", _u.get("nombre") or _u.get("login") or "-")],
+             por_fila=2)
         p.gap(4)
         p.hline(rgb=AZL, w=1.5)
 
@@ -22348,7 +22411,7 @@ class DataManagerMixin:
             _alto = 13 + (10 if cabs else 0)
             p.check(_alto + 4)
             if idx % 2 == 0:
-                p.rect(MG, p.y - (_alto - 1), _W, _alto, fill_rgb=(246, 248, 252))
+                p.banda(MG, _W, _alto, size=8)
             estado_txt, _ = self._estado_ticket_display(t)
             p.fila_tabla([
                 (_X[0], _COLS[0][1], t["codigo"], "l"),
@@ -23280,7 +23343,14 @@ class DataManagerMixin:
                 derecha="Generado " + datetime.now().strftime("%Y-%m-%d %H:%M"))
 
             p.seccion("Datos del cierre")
-            p.kv([("Sede", local_nombre or "—"),
+            # EL NEGOCIO TAMBIEN: la sede sola no identifica el papel cuando el
+            # equipo lleva varios clientes.
+            try:
+                _neg = _nombre_negocio(getattr(self, "cliente_id", None)) or "—"
+            except Exception:
+                _neg = "—"
+            p.kv([("Negocio", _neg),
+                  ("Sede", local_nombre or "—"),
                   ("Caja", str(getattr(self, "caja_num", "") or "—")),
                   ("Cajero", (self.usuario_actual or {}).get("nombre") or "—"),
                   ("Usuario", (self.usuario_actual or {}).get("login") or "—")],
@@ -23378,7 +23448,7 @@ class DataManagerMixin:
             for idx, t in enumerate(sorted(ts, key=lambda x: x.get("fecha", ""))):
                 p.check(14)
                 if idx % 2 == 0:
-                    p.rect(MG, p.y - 12, W, 13, fill_rgb=F0)
+                    p.banda(MG, W, 13, size=8, fill_rgb=F0)
                 estado_txt, _ = self._estado_ticket_display(t)
                 _vals = [t["codigo"], t.get("fecha", "")[11:19], t.get("hipodromo", ""),
                          texto_carrera_ticket(t) or "—", t["tipo"],
@@ -27889,7 +27959,7 @@ class DueñoApp:
                 # alterno solo no basta en papel: impreso en blanco y negro los dos
                 # tonos se parecen y las filas se juntan.
                 if idx % 2 == 0:
-                    p.rect(MG, p.y - 3, W, p.FILA - 4, fill_rgb=F0)
+                    p.banda(MG, W, p.FILA - 4, size=8, fill_rgb=F0)
                 p.rect(MG, p.y - 4, W, 0.4, fill_rgb=(214, 222, 236))
                 est = (self._estado_ticket_display(t)[0]
                        if hasattr(self, "_estado_ticket_display") else "")

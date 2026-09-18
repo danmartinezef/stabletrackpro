@@ -46,6 +46,22 @@ core.CajeroApp._enviar_a_impresora = lambda self, texto: None
 os.startfile = lambda *a, **k: None          # que no abra visores
 
 
+# ¿QUE SE PIERDE AL ESCRIBIRLO? Se apunta cada texto en el que aparece un "?"
+# que NO estaba en el original: eso es un caracter que el PDF no supo poner.
+_perdidos = []
+_esc_real = core._PDFWriter._esc
+
+
+def _esc_espia(self, s):
+    r = _esc_real(self, s)
+    if "?" in r and "?" not in str(s):
+        _perdidos.append((str(s)[:60], [c for c in str(s) if _esc_real(self, c) == "?"]))
+    return r
+
+
+core._PDFWriter._esc = _esc_espia
+
+
 def main():
     raiz = tk.Tk()
     raiz.withdraw()
@@ -93,6 +109,10 @@ def main():
             print("  %-22s ERROR %s: %s" % (nombre, type(e).__name__, str(e)[:60]))
 
     print()
+    print("textos con caracteres que el PDF no supo poner: %d" % len(_perdidos))
+    for _t, _cs in _perdidos[:8]:
+        print("   %-52r  pierde %s" % (_t, [hex(ord(c)) for c in _cs]))
+    print()
     print("carpeta:", SALIDA)
     return hechos
 
@@ -103,4 +123,10 @@ if __name__ == "__main__":
     except Exception:
         import traceback
         traceback.print_exc()
+    # SIN ESTO NO SE VE NADA al mandar la salida a un archivo: `os._exit` corta
+    # de raiz y lo que Python tenia en el buffer se pierde.
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
     os._exit(0)
