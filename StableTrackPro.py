@@ -8942,6 +8942,73 @@ class _PDFWriter:
         sobra = max(0.0, alto - (sube + baja))
         self.rect(x, self.y - baja - sobra / 2.0, w, alto, fill_rgb=fill_rgb)
 
+    # ── UNA TABLA DE VERDAD ──────────────────────────────────────────────────
+    #
+    # Danny (18 sep 2026): "sigue estando mal... las lineas sobre las letras...
+    # 'pago' y 'estado' estan pegados... haz un diseño desde cero con toda la
+    # informacion pero sin poner nada encima del otro".
+    #
+    # Tenia razon en el fondo: cada documento se armaba a mano —columnas, bandas
+    # y lineas puestas por separado— y asi cada arreglo tapaba otra cosa. Las
+    # lineas verticales le pasaban POR ENCIMA al texto por algo tan tonto como el
+    # ORDEN: en un PDF se pinta como en un lienzo, y yo las dibujaba despues.
+    #
+    # `tabla()` es la pieza unica. Para cada fila hace siempre lo mismo y en este
+    # orden: primero el fondo, luego las lineas, y el texto AL FINAL. Asi nada
+    # puede quedar encima de nada. Y cada celda tiene su margen interior, que es
+    # lo que separa "PAGO" de "ESTADO" aunque sus columnas se toquen.
+    PAD = 5          # aire dentro de cada celda, a los dos lados
+
+    def tabla(self, columnas, filas, size=7.5, alto=None,
+              banda_rgb=(246, 248, 252), linea_rgb=(206, 216, 232),
+              cabecera_rgb=(23, 43, 90)):
+        """Dibuja una tabla entera: cabecera, filas, bandas y lineas.
+
+            columnas = [(titulo, ancho, "l"|"r"), ...]   los anchos suman el util
+            filas    = [[celda, celda, ...], ...]        o (celdas, color) por fila
+
+        Devuelve cuantas filas escribio.
+        """
+        MG = self.MARGIN
+        util = self.PAGE_W - 2 * MG
+        # Si los anchos no suman el ancho util, se reparte la diferencia: mas vale
+        # estirar que dejar una columna colgando fuera del papel.
+        suma = sum(c[1] for c in columnas) or 1
+        esc = util / suma
+        anchos = [c[1] * esc for c in columnas]
+        xs, acc = [], MG
+        for w in anchos:
+            xs.append(acc); acc += w
+        bordes = xs + [MG + util]
+        alto = alto or (size * 1.9)
+
+        def _pinta(celdas, negrita, fondo, color_texto):
+            self.check(alto + 6)
+            y0 = self.y + size * 0.78 + (alto - size) / 2.0     # borde de arriba
+            y1 = y0 - alto                                      # borde de abajo
+            if fondo:
+                self.rect(MG, y1, util, alto, fill_rgb=fondo)
+            for bx in bordes:                                   # lineas, ANTES del texto
+                self.rect(bx, y1, 0.4, alto, fill_rgb=linea_rgb)
+            self.rect(MG, y1, util, 0.4, fill_rgb=linea_rgb)
+            for i, (x, w) in enumerate(zip(xs, anchos)):
+                if i >= len(celdas):
+                    break
+                txt = self.recortar(str(celdas[i]), w - 2 * self.PAD, size, negrita)
+                px = (x + self.PAD if columnas[i][2] != "r"
+                      else x + w - self.PAD - self.ancho(txt, size, negrita))
+                self.text(px, self.y, txt, size=size, bold=negrita, rgb=color_texto)
+            self.y -= alto
+
+        _pinta([c[0] for c in columnas], True, cabecera_rgb, (255, 255, 255))
+        n = 0
+        for f in filas:
+            celdas, color = (f, None) if not isinstance(f, tuple) else f
+            _pinta(celdas, False, color if color is not None
+                   else (banda_rgb if n % 2 == 0 else None), (30, 30, 30))
+            n += 1
+        return n
+
     def reglas(self, xs, y_arriba, y_abajo, rgb=(214, 222, 236), w=0.4):
         """Las lineas VERTICALES que separan las columnas de una tabla.
 
@@ -22340,10 +22407,17 @@ class DataManagerMixin:
 
         # ── Encabezado ────────────────────────────────────────────────────────
         p.row("StableTrack Pro", size=16, bold=True, rgb=AZL)
-        p.row("LOG DE TICKETS", size=13, bold=True, rgb=AZL)
+        # ── EL DOCUMENTO, REHECHO ───────────────────────────────────────────
+        #
+        # Danny (18 sep 2026): "haz un diseño desde cero con toda la informacion
+        # pero sin poner nada encima del otro y asi".
+        #
+        # Lo de antes se habia armado a parches: columnas a ojo, bandas por un
+        # lado, lineas por otro — y cada correccion tapaba algo. Ahora son tres
+        # bloques y una sola pieza (`tabla`), que pinta fondo, lineas y texto
+        # SIEMPRE en ese orden.
+        p.row("LOG DE TICKETS", size=14, bold=True, rgb=AZL)
         p.gap(2)
-        p.row(f"Generado: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-              size=9, rgb=GRS)
 
         var_d  = getattr(self, "_var_hist_desde",  None)
         var_h  = getattr(self, "_var_hist_hasta",  None)
@@ -22353,168 +22427,94 @@ class DataManagerMixin:
         estado = var_e.get() if var_e else "Todos"
         periodo_txt = (f"{d_str or '...'} al {h_str or '...'}"
                        if (d_str or h_str) else "Todos los periodos")
-        p.row(f"Periodo: {periodo_txt}   Estado: {estado}", size=9, rgb=GRS)
 
-        # DE QUIEN ES ESTE PAPEL. Danny (18 sep 2026): "siguen sin decir el
-        # nombre del cliente y el local como tal, ni el cajero del que se saco".
-        #
-        # Tenia razon y era grave para lo que sirve un informe: un log impreso
-        # sin negocio, sin local y sin caja no se puede archivar ni reclamar —
-        # dos locales del mismo dueño sacan papeles identicos. El cierre ya
-        # llevaba sede, caja y cajero; a este no le habian puesto ninguno.
-        _negocio = ""
+        _negocio = _local = ""
         try:
             _negocio = _nombre_negocio(getattr(self, "cliente_id", None)) or ""
         except Exception:
-            _negocio = ""
-        _local = ""
+            pass
         try:
             _local = self._nombre_local_actual() or ""
         except Exception:
-            _local = ""
-        # LA CAJA ES SU LOGIN, NO UN NUMERO INTERNO. Salia "Caja: 1" cuando lo
-        # que identifica a una caja —y lo que va impreso en cada ticket— es
-        # CAJ001. Y del cajero hacen falta las dos cosas: el NOMBRE para saber
-        # quien fue y el USUARIO para poder buscarlo.
+            pass
         _u = self.usuario_actual or {}
         _caja_id = getattr(self, "caja_id", "") or _u.get("login") or _u.get("usuario") or ""
-        _caja_num = getattr(self, "caja_num", "") or ""
         _nom = (_u.get("nombre") or "").strip()
-        # Si el perfil no trae nombre, se busca en la ficha del cajero: el papel
-        # tiene que decir una persona, no la palabra "Cajero".
-        if (not _nom or _nom.lower() in ("cajero", "-")) and _caja_id:
+        if (not _nom or _nom.lower() == "cajero") and _caja_id:
             try:
-                _f = (listar_cajeros(getattr(self, "cliente_id", None)) or {}).get(_caja_id) or {}
-                _nom = (_f.get("nombre") or "").strip() or _nom
+                _nom = ((listar_cajeros(getattr(self, "cliente_id", None)) or {})
+                        .get(_caja_id, {}).get("nombre") or "").strip() or _nom
             except Exception:
                 pass
-        p.gap(3)
-        p.kv([("Negocio", _negocio or "-"),
-              ("Local", _local or "-"),
-              # SOLO EL LOGIN. Lo que la ficha guarda como `caja_num` no es el
-              # numero de la caja sino el contador de tickets emitidos (salia
-              # "CAJ001 (nº2783)"), asi que no pinta nada en un encabezado.
-              ("Caja", _caja_id or "-"),
-              ("Cajero", "%s%s" % (_nom or "-", (" - %s" % _caja_id) if _caja_id else ""))],
-             por_fila=2, pegado=True)
-        p.gap(4)
-        p.hline(rgb=AZL, w=1.5)
 
-        # ── Resumen: EL MISMO que el pie del historial y el cierre ────────────
-        # Antes este PDF hacía su propia cuenta: "Cobrados" contaba también los
-        # reembolsos ya devueltos, y "Pagado" los mezclaba. El papel decía una cosa
-        # y la pantalla otra, sin forma de saber cuál era la buena.
+        # 1. DE QUIEN ES. Una sola vez cada dato: la caja va junto al cajero, que
+        # es como se lee ("Valentina, caja CAJ001"), y no repetida en dos filas.
+        p.tabla([("NEGOCIO", 120, "l"), ("LOCAL", 110, "l"),
+                 ("CAJERO", 150, "l"), ("GENERADO", 115, "l")],
+                [[_negocio or "-", _local or "-",
+                  ("%s (%s)" % (_nom, _caja_id)) if _nom else (_caja_id or "-"),
+                  datetime.now().strftime("%Y-%m-%d %H:%M")]],
+                size=8, alto=15)
+        p.gap(6)
+
+        # 2. EL RESUMEN, en casillas. Cada concepto con su cifra, nada pegado.
         _filas = filas_resumen(filtrados, self._estado_ticket_display)
         r = resumen_historial(_filas)
-        # EL RESUMEN ENTERO, SIN AMONTONAR Y SIN ROMPERLO.
+        p.row("Resumen del periodo  ·  %s  ·  Estado: %s" % (periodo_txt, estado),
+              size=9, bold=True, rgb=AZL)
+        p.gap(3)
+        _res = [("Tickets", str(len(filtrados))),
+                ("Apostado", formato_monto(r.get("apostado", 0))),
+                ("Pagado", formato_monto(r.get("pagado", 0))),
+                ("En caja", fmt_movimiento(r.get("en_caja", 0)))]
+        # EL DESGLOSE POR ESTADO SALE DE `por_estado`, NO DE `filas_resumen`.
         #
-        # Danny (18 sep 2026): primero "esta todo amontonado y todo en negritas
-        # habiendo tanto espacio", y despues —cuando lo parti en casillas—
-        # "eliminaste todo el resumen, algo que no te pedi". Las dos veces tenia
-        # razon: iba todo pegado en un renglon que ademas se salia del papel, y
-        # mi arreglo lo troceo por el primer espacio, con lo que salieron
-        # etiquetas absurdas ("261:", "!:") y las cifras recortadas.
-        #
-        # Aqui no se trocea NADA: se escriben los mismos renglones del historial,
-        # cada concepto en su linea, con el titulo en negrita y la cifra normal.
-        # Si un renglon no cabe, `parrafo` lo parte por palabras.
-        for _ln in lineas_resumen(_filas):
-            for _concepto in [x.strip() for x in _ln.split("   ·   ") if x.strip()]:
-                p.check(p.FILA + 2)
-                p.parrafo(_concepto, size=9)
-        p.gap(2)
-        u_rgb = VRD if r["en_caja"] >= 0 else RJO
-        p.text(MG, p.y, f"EN CAJA: {fmt_movimiento(r['en_caja'])}",
-               size=11, bold=True, rgb=u_rgb)
-        p.y -= 11 * 1.5
-        p.gap(4)
-        p.hline()
+        # `filas_resumen` es UNA FILA POR TICKET —(estado, monto, premio)—, no un
+        # resumen. Recorrerla como si cada elemento fuera un estado juntaba el
+        # CONTEO de un estado con el MONTO de un ticket cualquiera: salia
+        # "Perdedor 222 ($30.000)", que no es ni lo uno ni lo otro. Los totales ya
+        # los tiene `resumen_historial` agrupados y bien sumados.
+        for _est, _d in sorted((r.get("por_estado") or {}).items(),
+                               key=lambda x: -x[1].get("n", 0)):
+            _res.append((str(_est).capitalize(),
+                         "%d  (%s)" % (_d.get("n", 0), formato_monto(_d.get("monto", 0)))))
+        _col = [("CONCEPTO", 124, "l"), ("VALOR", 124, "l")] * 2
+        _pares = [_res[i:i + 2] for i in range(0, len(_res), 2)]
+        p.tabla(_col,
+                [[a[0], a[1]] + ([b[0], b[1]] if b else ["", ""])
+                 for a, b in ((x[0], x[1] if len(x) > 1 else None) for x in _pares)],
+                size=8, alto=14)
+        p.gap(8)
 
-        # ── LA TABLA, CON LAS MISMAS PIEZAS QUE EL CIERRE ─────────────────────
-        #
-        # Danny (18 sep 2026): "los documentos que se descargan, ademas de que no
-        # caben todas las letras horizontalmente, no esta bien diseñado porque
-        # cada ticket esta a lo loco y no separado por una linea o algo, hay
-        # lineas que estan casi encima de la otra".
-        #
-        # Las tres cosas salian del mismo sitio: este documento se habia quedado
-        # con la maquetacion vieja —columnas puestas a ojo y texto cortado POR
-        # NUMERO DE LETRAS (`[:15]`)— mientras el cierre ya usaba `fila_tabla`,
-        # que respeta el ancho de cada columna y recorta midiendo de verdad.
-        #
-        #   no cabian las letras   `[:15]` no mide nada: quince "W" ocupan el
-        #                          triple que quince "i", y se metian en la
-        #                          columna siguiente
-        #   tickets a lo loco      la unica separacion era una linea cada CINCO
-        #   lineas encima          la de caballos iba a 7pt con 1,3 de interlinea
-        #                          pegada a la fila de arriba
-        #
-        # Ahora: anchos que suman el ancho util, banda alterna para que cada
-        # ticket se distinga del siguiente —como en el cierre— y aire entre la
-        # fila y su linea de caballos.
-        # LAS MISMAS COLUMNAS QUE EL HISTORIAL DE LA PANTALLA.
-        #
-        # Danny (18 sep 2026): "en el log deberia salir toda la misma informacion
-        # que sale en el historial de cajero y veo que no es asi".
-        #
-        # Tenia razon: en pantalla hay CODIGO, FECHA, HORA, HIPODROMO, APUESTA,
-        # CARRERA, CABALLOS, MONTO, PAGO y ESTADO; el papel llevaba seis y le
-        # faltaban FECHA, CARRERA y PAGO — justo las que hacen falta para cuadrar
-        # una reclamacion. Los CABALLOS siguen en su renglon de abajo porque no
-        # caben en una columna sin comerse el resto.
-        _W = p.PAGE_W - 2 * MG
-        _COLS = [("CODIGO", 66, "l"), ("FECHA", 50, "l"), ("HORA", 32, "l"),
-                 ("HIPODROMO", 84, "l"), ("APUESTA", 56, "l"), ("CARRERA", 40, "l"),
-                 ("MONTO", 52, "r"), ("PAGO", 52, "r"), ("ESTADO", 63, "l")]
-        _X, _acc = [], MG
-        for _c in _COLS:
-            _X.append(_acc); _acc += _c[1]
-        p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
-                      for i in range(len(_COLS))], size=7.5, bold=True)
-        p.y += 2
-        p.hline(rgb=(150, 168, 200), w=0.8)
-        p.y -= 6
-        _y_tabla = p.y + 10          # desde donde bajan las lineas verticales
-        _pagina_tabla = len(p._pages)
-
-        # ── Filas ─────────────────────────────────────────────────────────────
-        for idx, t in enumerate(filtrados):
-            cabs = ", ".join(f"#{c['num']} {c['nombre']}" for c in t["caballos"])
-            _alto = 13 + (10 if cabs else 0)
-            p.check(_alto + 4)
-            if idx % 2 == 0:
-                p.banda(MG, _W, _alto, size=8)
-            estado_txt, _ = self._estado_ticket_display(t)
+        # 3. LOS TICKETS: las mismas columnas que el historial de la pantalla.
+        p.row("Tickets (%d)" % len(filtrados), size=9, bold=True, rgb=AZL)
+        p.gap(3)
+        _COLS = [("CODIGO", 64, "l"), ("FECHA", 48, "l"), ("HORA", 30, "l"),
+                 ("HIPODROMO", 78, "l"), ("APUESTA", 52, "l"), ("CARRERA", 38, "l"),
+                 ("MONTO", 50, "r"), ("PAGO", 50, "r"), ("ESTADO", 85, "l")]
+        _filas_tk = []
+        for t in filtrados:
+            _estado_txt, _ = self._estado_ticket_display(t)
             _pago = t.get("premio") or 0
-            p.fila_tabla([
-                (_X[0], _COLS[0][1], t["codigo"], "l"),
-                (_X[1], _COLS[1][1], (t.get("fecha", "") or "")[:10], "l"),
-                (_X[2], _COLS[2][1], (t.get("fecha", "") or "")[11:16], "l"),
-                (_X[3], _COLS[3][1], t.get("hipodromo", ""), "l"),
-                (_X[4], _COLS[4][1], t["tipo"], "l"),
-                (_X[5], _COLS[5][1], texto_carrera_ticket(t) or "-", "l"),
-                (_X[6], _COLS[6][1], formato_monto(t.get("total_apuesta", t["monto"])), "r"),
-                (_X[7], _COLS[7][1], formato_monto(_pago) if _pago else "-", "r"),
-                (_X[8], _COLS[8][1], estado_txt, "l"),
-            ], size=7.5)
-            if cabs:
-                p.y += 1
-                p.text(MG + 10, p.y, p.recortar(cabs, _W - 20, 7), size=7, rgb=GRS)
-                p.y -= 7 * 1.6
-            p.hline(rgb=(232, 236, 242), w=0.4)
-            p.y -= 3
-            # LAS LINEAS VERTICALES, AL CAMBIAR DE PAGINA. Se pintan de un tiron
-            # sobre el tramo que se acaba de llenar; si la tabla salta de hoja,
-            # se cierran las de la hoja anterior y se empieza a contar de nuevo.
-            if len(p._pages) != _pagina_tabla:
-                _pagina_tabla = len(p._pages)
-                _y_tabla = p.PAGE_H - p.MARGIN
+            _filas_tk.append([
+                t["codigo"], (t.get("fecha") or "")[:10], (t.get("fecha") or "")[11:16],
+                t.get("hipodromo", ""), t["tipo"], texto_carrera_ticket(t) or "-",
+                formato_monto(t.get("total_apuesta", t["monto"])),
+                formato_monto(_pago) if _pago else "-", _estado_txt])
+        p.tabla(_COLS, _filas_tk, size=7.5, alto=13)
 
-        p.reglas([_X[i] for i in range(1, len(_COLS))] + [MG + _W], _y_tabla, p.y + 6)
-        p.reglas([MG], _y_tabla, p.y + 6)
+        # Los caballos de cada ticket, debajo de la tabla y en una sola lista:
+        # en una columna no caben, y repetirlos por fila partiria la tabla.
+        p.gap(8)
+        p.row("Caballos jugados", size=9, bold=True, rgb=AZL)
+        p.gap(2)
+        for t in filtrados:
+            _cabs = ", ".join("#%s %s" % (c.get("num"), c.get("nombre", ""))
+                              for c in (t.get("caballos") or []))
+            if _cabs:
+                p.parrafo("%s:  %s" % (t["codigo"], _cabs), size=7, rgb=GRS)
         p.gap(6)
         p.hline(rgb=AZL)
-        p.row(f"Total: {len(filtrados)} ticket(s)", size=8, rgb=GRS)
 
         p.save(ruta)
         try:
@@ -23527,53 +23527,33 @@ class DataManagerMixin:
             #
             # Los anchos suman 495 exactos (el ancho util) y el tamaño baja a 7,5
             # para que quepan sin apretarse: con letra 8 las palabras se tocaban.
-            _COLS = [("CODIGO", 66, "l"), ("FECHA", 50, "l"), ("HORA", 32, "l"),
-                     ("HIPODROMO", 84, "l"), ("APUESTA", 56, "l"), ("CARRERA", 40, "l"),
-                     ("MONTO", 52, "r"), ("PAGO", 52, "r"), ("ESTADO", 63, "l")]
-            _X, _acc = [], MG
-            for _n, _w, _a in _COLS:
-                _X.append(_acc); _acc += _w
-
-            # SIN BARRA DE COLOR: los titulos y una linea debajo.
-            #
-            # Danny (3 sep 2026): "hay una barra azul que no tiene nada que hacer
-            # ahi, en todo caso ahi deberia haber es una linea que separe de la
-            # lista como tal y ya".
-            #
-            # Tenia razon: ese relleno azul no significaba nada —no marcaba una
-            # seccion ni un total— y encima pegaba los titulos contra la primera
-            # fila. Una linea hace el trabajo entero: separar la cabecera de la
-            # lista.
-            p.fila_tabla([(_X[i], _COLS[i][1], _COLS[i][0], _COLS[i][2])
-                          for i in range(len(_COLS))],
-                         size=7.5, bold=True, fg_rgb=HDRT)
-            p.y += 2
-            p.hline(rgb=(150, 168, 200), w=0.8)
-            p.y -= 8
-            _y_t = p.y + 12
-            _pg_t = len(p._pages)
-
-            for idx, t in enumerate(sorted(ts, key=lambda x: x.get("fecha", ""))):
-                p.check(14)
-                if idx % 2 == 0:
-                    p.banda(MG, W, 13, size=8, fill_rgb=F0)
+            # LA MISMA PIEZA QUE EL LOG. Antes esto se armaba a mano —cabecera
+            # por un lado, bandas por otro y las lineas verticales AL FINAL, que
+            # es lo que las hacia pasar POR ENCIMA de las letras—. `tabla()`
+            # pinta siempre en el mismo orden: fondo, lineas, y el texto ultimo.
+            _COLS = [("CODIGO", 64, "l"), ("FECHA", 48, "l"), ("HORA", 30, "l"),
+                     ("HIPODROMO", 78, "l"), ("APUESTA", 52, "l"), ("CARRERA", 38, "l"),
+                     ("MONTO", 50, "r"), ("PAGO", 50, "r"), ("ESTADO", 85, "l")]
+            _filas_c = []
+            for t in sorted(ts, key=lambda x: x.get("fecha", "")):
                 estado_txt, _ = self._estado_ticket_display(t)
                 _pg = t.get("premio") or 0
-                _vals = [t["codigo"], t.get("fecha", "")[:10], t.get("fecha", "")[11:16],
-                         t.get("hipodromo", ""), t["tipo"],
-                         texto_carrera_ticket(t) or "-",
-                         formato_monto(t.get("total_apuesta", t["monto"])),
-                         formato_monto(_pg) if _pg else "-", estado_txt]
-                p.fila_tabla([(_X[i], _COLS[i][1], _vals[i], _COLS[i][2])
-                              for i in range(len(_COLS))], size=7.5)
-                if len(p._pages) != _pg_t:
-                    _pg_t = len(p._pages)
-                    _y_t = p.PAGE_H - p.MARGIN
+                _filas_c.append([
+                    t["codigo"], (t.get("fecha") or "")[:10], (t.get("fecha") or "")[11:16],
+                    t.get("hipodromo", ""), t["tipo"], texto_carrera_ticket(t) or "-",
+                    formato_monto(t.get("total_apuesta", t["monto"])),
+                    formato_monto(_pg) if _pg else "-", estado_txt])
+            p.tabla(_COLS, _filas_c, size=7.5, alto=13)
 
-            # Las lineas verticales que pidio Danny: con nueve columnas y letra
-            # chica, sin ellas las palabras parecen pegadas aunque no se toquen.
-            p.reglas([MG] + [_X[i] for i in range(1, len(_COLS))] + [MG + W],
-                     _y_t, p.y + 4)
+            p.gap(8)
+            p.row("Caballos jugados", size=9, bold=True, rgb=AZL)
+            p.gap(2)
+            for t in sorted(ts, key=lambda x: x.get("fecha", "")):
+                _cabs = ", ".join("#%s %s" % (c.get("num"), c.get("nombre", ""))
+                                  for c in (t.get("caballos") or []))
+                if _cabs:
+                    p.parrafo("%s:  %s" % (t["codigo"], _cabs), size=7, rgb=GRS)
+
             p.gap(6)
             p.hline(rgb=AZL, w=1)
             p.row(f"Total del dia: {emitidos} ticket(s)", size=8, rgb=GRS)
