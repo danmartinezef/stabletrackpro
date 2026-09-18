@@ -463,13 +463,47 @@ def main():
     # Y ademas es lo correcto: escribir un numero que no vale NO tiene por que
     # borrarte lo que ya tenias marcado. Lo que no puede pasar es que ese numero
     # entre. Eso es lo que se comprueba ahora, y es estable.
+    # SE COMPRUEBA EL MONTAJE ANTES DE JUZGAR AL PROGRAMA.
+    #
+    # Esta comprobacion fallaba de vez en cuando y las dos veces que la mire, el
+    # programa estaba haciendo lo correcto. El fallo era del montaje: el caballo
+    # retirado se le pone a la carrera 1, y si en ese momento la pantalla estaba
+    # parada en otra carrera —la lista se reordena sola por hora— el #99 no
+    # existia ahi, asi que el aviso era "no existe" en vez de "esta RETIRADO" y
+    # la prueba acusaba al programa de algo que no hizo.
+    #
+    # Una prueba que acusa en falso es peor que no tenerla. Ahora se asegura la
+    # carrera, se comprueba que el retirado ESTE, y si no esta lo dice como lo
+    # que es: un fallo de la prueba, no del programa.
+    app._seleccionar_carrera(carrera_num(hip, 1))
     app._seleccionar_tipo("Ganador")
-    del AVISOS[:]
-    app.var_num_caballo.set("99")
-    app._confirmar_num_caballo()
-    ok(99 not in [c.get("num") for c in app.caballos_seleccionados]
-       and any("RETIRADO" in a.upper() for a in AVISOS),
-       "un caballo RETIRADO no se puede marcar", (AVISOS[-1] if AVISOS else "")[:40])
+    respirar(raiz)
+    # Y SE VUELVE A MARCAR JUSTO ANTES, porque el programa lo des-retira.
+    #
+    # El Cajero sincroniza los retiros con la base: si la carrera no dice en la
+    # base que ese caballo esta retirado, le quita la marca (se ve en el log:
+    # "[SCRATCH_DB] ... caballo #99 Retirado: API=True -> DB=False"). Eso esta
+    # bien —manda la base, no una marca suelta en memoria— pero esta carrera es
+    # de mentira y no tiene fila alli. De ahi venia la inestabilidad: segun lo
+    # que hubiera tardado el paso anterior, la sincronizacion habia corrido o no.
+    #
+    # Se marca aqui, al lado de lo que se va a probar, que es donde tiene que
+    # estar la condicion de una prueba.
+    _cab99 = next((c for c in (app.carrera_actual or {}).get("caballos", [])
+                   if c.get("num") == 99), None)
+    if _cab99 is not None:
+        _cab99["retirado"] = True
+    if not ok(_cab99 is not None and _cab99.get("retirado"),
+              "el montaje pone un caballo retirado en la carrera",
+              "carrera=%s" % (app.carrera_actual or {}).get("numero")):
+        pass
+    else:
+        del AVISOS[:]
+        app.var_num_caballo.set("99")
+        app._confirmar_num_caballo()
+        ok(99 not in [c.get("num") for c in app.caballos_seleccionados]
+           and any("RETIRADO" in a.upper() for a in AVISOS),
+           "un caballo RETIRADO no se puede marcar", (AVISOS[-1] if AVISOS else "")[:40])
     respirar(raiz)
 
     del AVISOS[:]
