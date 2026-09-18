@@ -14215,16 +14215,38 @@ def _leer_stake_cerradas():
     return d
 
 
+_receptor_cache = {"ts": 0.0, "val": False}
+
+
 def _stake_receptor_vivo() -> bool:
     """True si el mini-servidor HTTP que recibe las señales de Stake responde
     (confirma que ESTE proceso lo tiene levantado; no confirma que el userscript
-    del navegador le esté mandando algo)."""
+    del navegador le esté mandando algo).
+
+    DOS SEGUNDOS CADA VEZ, Y NADIE LO HABIA MEDIDO. La espera era de 2 s y, con
+    el receptor apagado —que es lo normal desde que Stake lo lee el daemon—, los
+    gastaba ENTEROS en cada consulta. La pantalla de salud pide esto cada cuatro
+    segundos, asi que se pasaba la mitad del tiempo esperando a algo que no
+    existe; medido el 18 sep 2026, `estado_fuentes()` tardaba 2,1 s y de esos
+    2,004 eran esta funcion. Con eso la auditoria de botones del Cajero paso de
+    86 segundos a agotar los 900 de espera.
+
+    Una conexion a 127.0.0.1 contesta al instante o no esta: medio segundo sobra.
+    Y la respuesta se guarda 10 segundos, que para "¿esta levantado?" es de sobra
+    y quita el 99% de las consultas.
+    """
+    _ahora = _time_mod.time()
+    if _ahora - _receptor_cache["ts"] < 10:
+        return _receptor_cache["val"]
     try:
         import urllib.request
-        with urllib.request.urlopen("http://127.0.0.1:8080/", timeout=2) as r:
-            return r.status == 200
+        with urllib.request.urlopen("http://127.0.0.1:8080/", timeout=0.5) as r:
+            _val = r.status == 200
     except Exception:
-        return False
+        _val = False
+    _receptor_cache["ts"] = _ahora
+    _receptor_cache["val"] = _val
+    return _val
 
 
 def _stake_ultima_senal_hace():
@@ -14256,6 +14278,47 @@ _cache_latido_stake = {"ts": 0.0, "val": None}
 STAKE_ESPERA_PATH = os.path.join(_DIR, "stake_esperando_login.json")
 
 
+def _pid_existe(pid) -> bool:
+    """¿Existe ese proceso? Sin levantar PowerShell.
+
+    Se le pregunta a Windows directamente (OpenProcess + GetExitCodeProcess): son
+    microsegundos, contra el segundo y medio que cuesta listar procesos.
+
+    NUNCA `os.kill(pid, 0)`: en Windows eso no pregunta, MATA (llama a
+    TerminateProcess). Ya esta escrito en otro sitio de este proyecto y se repite
+    aqui porque es de los errores que se cometen una sola vez.
+
+    Un PID puede haberse reciclado para otro programa, asi que "existe" no es
+    "es el nuestro". Por eso esto es solo el primer filtro: si NO existe, no hace
+    falta preguntar nada mas, que es el caso que importa (equipo recien
+    prendido).
+    """
+    try:
+        import ctypes
+        pid = int(str(pid).strip())
+    except Exception:
+        return False
+    if pid <= 0:
+        return False
+    try:
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if k32.GetExitCodeProcess(h, ctypes.byref(code)):
+                return code.value == 259             # STILL_ACTIVE
+            return True
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        return True          # si no se puede preguntar, no se acusa
+
+
+_lectores_vivos = {}
+
+
 def _lector_vivo(ruta_lock, marcador) -> bool | None:
     """¿Está corriendo el proceso que lee esa fuente?
 
@@ -14283,7 +14346,23 @@ def _lector_vivo(ruta_lock, marcador) -> bool | None:
         return None
     if not pid:
         return None
-    return _proceso_vive_y_es(pid, marcador)
+    # PRIMERO LO BARATO. Si ese numero de proceso ya no existe —el caso de
+    # siempre: se apago el equipo— se contesta en microsegundos y no se levanta
+    # PowerShell. Listar procesos cuesta segundo y medio, y esto lo pregunta la
+    # pantalla de salud cada cuatro segundos: la primera version de este arreglo
+    # dejo `estado_fuentes()` en 2,1 s por consulta y colgo la auditoria de
+    # botones (900 s de espera contra los 86 s de antes).
+    if not _pid_existe(pid):
+        return False
+    # Existe. Falta saber si es NUESTRO programa y no otro que reciclo el numero;
+    # eso si cuesta, asi que se guarda la respuesta unos segundos.
+    _ahora = _time_mod.time()
+    _guardado = _lectores_vivos.get(marcador)
+    if _guardado and _ahora - _guardado[0] < 20 and _guardado[1] == pid:
+        return _guardado[2]
+    _res = _proceso_vive_y_es(pid, marcador)
+    _lectores_vivos[marcador] = (_ahora, pid, _res)
+    return _res
 
 
 def _stake_salud():
