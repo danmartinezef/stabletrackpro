@@ -246,6 +246,21 @@ volver a medir. Hoy:
     de las nuestras, cubiertas por Stake  30
     que cierran lento AHORA                2   (TwinSpires cubre el resto)
 
+**Y EL LECTOR SE QUEDABA EN LA PRIMERA PANTALLA** (arreglado el 17 sep). El
+calendario de Stake carga las pistas al bajar, y el lector solo miraba lo que ya
+estaba en el documento. Danny: *"hacia abajo estan todas las demas"*. Ademas la
+pagina no scrollea en la ventana sino dentro de un div, asi que el primer
+intento de arreglo tampoco llegaba al fondo.
+
+Ahora baja por el contenedor de verdad hasta que ni crece ni aparece nada nuevo:
+
+    antes    65 carreras
+    ahora   424 carreras en 46 pistas
+
+Comprobado que llega la cartelera ENTERA y no un pedazo: las carteleras mas
+largas del barrido —Palermo 14, Hoosier Park 14— son exactamente las que esas
+pistas corren hoy segun nuestra base.
+
 Lo que sí estaba roto era la lista manual `pistas_sin_stake` de la
 configuración: escrita el 6 de septiembre con FE, DED, GEO y PGR, decidía ANTES
 que la lectura en vivo. Once días después Stake muestra Plainridge en su
