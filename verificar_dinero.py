@@ -680,12 +680,30 @@ def bloque_avisos():
     _ne_real = core.notificar_evento_async
     core.notificar_evento_async = lambda ev, t, cid, det="": core.notificar_evento(ev, t, cid, det)
     try:
-        adm = {v["usuario"]: v["id"] for v in core.listar_vendedores()}
-        ids = list(adm.values())
-        if len(ids) < 2:
-            print("   %sAVISO%s  hacen falta 2 Admins para probar el aislamiento." % (AMAR, FIN))
+        # LOS DOS ADMIN, PUESTOS POR LA PRUEBA.
+        #
+        # Antes se tomaban los que hubiera en la base y, si no habia dos, esto se
+        # saltaba entero con un AVISO en amarillo. Y se estaba saltando siempre:
+        # al correr desde un worktree, `DB_PATH` apunta a la base de repuesto que
+        # queda en esa carpeta —vacia— en vez de a la de verdad. O sea que el
+        # aislamiento de avisos entre Admins, que es de lo que mas importa que no
+        # se rompa, hacia meses que no lo miraba nadie y el verificador terminaba
+        # en verde igual. Es el mismo tropiezo que el de las fuentes: una prueba
+        # mirando al sitio equivocado y cantando "todo bien".
+        #
+        # Creandolos aqui, la prueba no depende de lo que se encuentre: corre
+        # igual en la maquina de Danny, en un worktree y en una copia recien
+        # bajada. Es una copia de la base, asi que no ensucia nada.
+        # La clave es "1234" porque mas abajo la prueba del TELEFONO entra con
+        # esa: si no coinciden, el login falla, la lista llega vacia y esto se
+        # ve como "el telefono del Admin no muestra los mismos interruptores"
+        # — un fallo inventado por la propia prueba.
+        uno = core.crear_vendedor("vf_admin_uno", "1234", nombre="Uno", tipo="admin")
+        dos = core.crear_vendedor("vf_admin_dos", "1234", nombre="Dos", tipo="admin")
+        if not uno or not dos:
+            print("   %sFALLA%s  no se pudieron crear los 2 Admins de prueba." % (ROJO, FIN))
+            fallos.append("no se pudieron crear los Admins de prueba")
             return fallos
-        uno, dos = ids[0], ids[1]
         core.set_vendedor_tg_chat(uno, "CH_UNO"); core.set_vendedor_tg_chat(dos, "CH_DOS")
         cli = {}
         for etq, vid in (("a", uno), ("b", dos)):
