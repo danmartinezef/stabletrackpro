@@ -12417,11 +12417,17 @@ def estado_fuentes():
     # se escribe cuando hay pistas, así que su fecha decía que el proceso vivía, no
     # que estuviera viendo algo. Tres estados, no dos: verde = leyendo, amarillo =
     # vivo pero sin ver nada, rojo = caído.
+    # Y AQUI TAMBIEN: si su lector no esta corriendo, no esta leyendo, por muy
+    # reciente que sea el latido. Ver `_lector_vivo`.
+    _ts_vivo = _lector_vivo(TS_LOCK_PATH, "daemon_twinspires")
     try:
         with open(TS_SALUD_PATH, encoding="utf-8") as _f:
             _sal = json.load(_f)
         _edad_lat = ahora - float(_sal.get("ts") or 0)
-        if _edad_lat > 90:
+        if _ts_vivo is False:
+            _est = "caido"
+            _det = "su lector NO esta corriendo"
+        elif _edad_lat > 90:
             _est = "caido"
             _det = "el lector no responde hace %d s" % int(_edad_lat)
         elif _sal.get("ok"):
@@ -12440,9 +12446,11 @@ def estado_fuentes():
         # que al menos caza el proceso muerto.
         try:
             _edad = ahora - os.path.getmtime(TS_OFF_PATH)
-            _est = "ok" if _edad < 60 else "caido"
-            _det = ("leyendo (hace %d s)" % int(_edad) if _edad < 60
-                    else "sin datos hace %d s" % int(_edad))
+            _vive = _ts_vivo is not False
+            _est = "ok" if (_edad < 60 and _vive) else "caido"
+            _det = ("leyendo (hace %d s)" % int(_edad) if _est == "ok"
+                    else ("su lector NO esta corriendo" if not _vive
+                          else "sin datos hace %d s" % int(_edad)))
         except Exception:
             _est, _det = "caido", "nunca reportó (¿el lector está corriendo?)"
     fuentes.append({
@@ -14248,6 +14256,36 @@ _cache_latido_stake = {"ts": 0.0, "val": None}
 STAKE_ESPERA_PATH = os.path.join(_DIR, "stake_esperando_login.json")
 
 
+def _lector_vivo(ruta_lock, marcador) -> bool | None:
+    """¿Está corriendo el proceso que lee esa fuente?
+
+    True vivo, False muerto, None no se sabe (sin archivo de PID: un daemon
+    viejo, o uno que todavía no lo escribió).
+
+    HACE FALTA POR LOS REINICIOS. Las fuentes se juzgan por lo FRESCO que esté su
+    archivo, con un margen razonable —Stake, cinco minutos— para no darlas por
+    caídas en cada bache. Pero ese margen no distingue "leyó hace un minuto" de
+    "el equipo estuvo apagado y este archivo es de antes de apagarlo".
+
+    Danny (18 sep 2026): "prendi el computador y el vpn estaba desactivado y
+    nunca marco a stake ni tvg ni twinspires como desconectados". Eso es: al
+    prender, el archivo de antes de apagar todavía cae dentro del margen, así que
+    durante los primeros minutos la pantalla muestra en verde algo que no está
+    corriendo — y son justo los minutos en los que uno mira.
+
+    Un archivo fresco dice que ALGUIEN leyó hace poco. Que el lector esté vivo
+    dice que sigue habiendo quien lea. Hacen falta las dos.
+    """
+    try:
+        with open(ruta_lock, encoding="utf-8") as f:
+            pid = f.read().strip()
+    except Exception:
+        return None
+    if not pid:
+        return None
+    return _proceso_vive_y_es(pid, marcador)
+
+
 def _stake_salud():
     """(esta_bien, motivo) — ¿Stake esta LEYENDO? No: ¿el proceso respira?
 
@@ -14298,8 +14336,17 @@ def _stake_salud():
     # daemon lo borra al pasar, pero si muere antes se queda ahi mintiendo. Ahora
     # mismo hay uno de 76 minutos con el daemon leyendo cinco pistas.
     _edad = min(edades) if edades else None
-    if _edad is not None and _edad < 300:
+    # NO ALCANZA CON QUE EL ARCHIVO SEA RECIENTE: tiene que haber quien lea. Ver
+    # `_lector_vivo`. Si el daemon no esta corriendo, ese archivo es de antes —
+    # de antes de apagar el equipo, casi siempre— y decir "leyendo" es mentir
+    # justo cuando alguien esta mirando si hay que arreglar algo.
+    _vivo = _lector_vivo(STAKE_LOCK_PATH, "daemon_stake.py")
+    if _edad is not None and _edad < 300 and _vivo is not False:
         return True, "leyendo"
+    if _vivo is False:
+        return False, ("su lector NO esta corriendo" if _edad is None or _edad >= 300
+                       else "su lector NO esta corriendo (el dato es de hace %d s)"
+                            % int(_edad))
     try:
         if os.path.exists(STAKE_ESPERA_PATH):
             if _ahora - os.path.getmtime(STAKE_ESPERA_PATH) < 600:
