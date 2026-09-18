@@ -34,6 +34,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RAIZ)
@@ -55,7 +56,7 @@ import StableTrackPro as core
 # `_DIR`, que es de donde cuelga) y los avisos.
 _corral = os.path.join(tempfile.gettempdir(), "st_venta_pantalla")
 shutil.rmtree(_corral, ignore_errors=True)
-os.makedirs(_corral)
+os.makedirs(_corral, exist_ok=True)   # una corrida anterior colgada no puede impedir la siguiente
 
 _real = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(RAIZ))), "stabletrack.db")
 if not os.path.exists(_real):
@@ -189,9 +190,44 @@ def main():
     # Nada puede quedarse esperando un clic humano.
     tk.Misc.grab_set = lambda self: None
     tk.Misc.wait_window = lambda self, w=None: None
-    from tkinter import messagebox as _mb
+    # NADA PUEDE QUEDARSE ESPERANDO A UNA PERSONA. Aqui solo se silenciaban los
+    # avisos; faltaban los cuadros de PREGUNTA y el de GUARDAR ARCHIVO. Al probar
+    # el PDF del cierre, el programa abrio el "guardar como" de Windows y la
+    # auditoria se quedo ahi parada — diez minutos sin escribir una linea.
+    from tkinter import messagebox as _mb, simpledialog as _sd, filedialog as _fd
     for _n in ("showinfo", "showwarning", "showerror"):
         setattr(_mb, _n, lambda *a, **k: "ok")
+    for _n in ("askyesno", "askokcancel", "askretrycancel"):
+        setattr(_mb, _n, lambda *a, **k: True)     # que SI confirme: se prueba el camino largo
+    _mb.askquestion = lambda *a, **k: "yes"
+    for _n in ("askstring", "askinteger", "askfloat"):
+        setattr(_sd, _n, lambda *a, **k: None)
+    # El "guardar como" contesta con una ruta DENTRO del corral, para que el PDF
+    # se escriba de verdad y se pueda comprobar que existe.
+    # OJO CON EL NOMBRE: mas abajo se usa `_guardados` para la lista de .txt, y
+    # cuando este contador se llamaba igual, la funcion de "guardar como" acababa
+    # sumandole 1 a un nombre de archivo — y el PDF parecia reventar cuando el
+    # que estaba mal era esto.
+    _n_guardado = [0]
+
+    def _donde_guardar(*a, **k):
+        # NOMBRE DISTINTO EN CADA CORRIDA. Al terminar de escribirlo, el programa
+        # ABRE el PDF, y el visor se queda con el archivo: la corrida siguiente no
+        # podia sobrescribirlo y salia "Permission denied" como si el PDF
+        # estuviera roto. Con la hora en el nombre no se pisan nunca.
+        _n_guardado[0] += 1
+        return os.path.join(_corral, "salida_%s_%d.pdf"
+                            % (time.strftime("%H%M%S"), _n_guardado[0]))
+
+    # Y QUE NO ABRA NADA. Estas pruebas corren solas y de noche: abrir un visor de
+    # PDF por cada archivo dejaria la pantalla llena de ventanas.
+    _abrir_real = getattr(os, "startfile", None)
+    if _abrir_real is not None:
+        os.startfile = lambda *a, **k: None
+
+    _fd.asksaveasfilename = _donde_guardar
+    _fd.askopenfilename = lambda *a, **k: ""
+    _fd.askdirectory = lambda *a, **k: _corral
 
     # LA JORNADA DE VERDAD, UNA SOLA VEZ Y ANTES DE NADA. Se guarda para la
     # ultima parte; de aqui en adelante la pantalla trabaja con la pista de
@@ -580,6 +616,194 @@ def main():
             ok(r["db_carrera_id"], "queda enlazado a la carrera real de la base")
             ok([x.get("num") for x in json.loads(r["caballos"])] == [cab["num"]],
                "guarda el caballo real")
+
+
+    # ── EL RESTO DEL DIA DEL CAJERO ─────────────────────────────────────────
+    #
+    # Danny (18 sep 2026): "¿probaste sacar todos los tipos de tickets?
+    # ¿suspender carreras manualmente? ¿sacar cierres y logs? ¿probaste todo en
+    # Cajero seguro?".
+    #
+    # La respuesta medida era que no: se listaron las acciones del Cajero y diez
+    # no las llamaba NINGUNA auditoria por su nombre — entre ellas COBRAR, que es
+    # entregar plata. `auditoria_botones` las pulsa y comprueba que no revienten,
+    # que no es lo mismo que comprobar que hagan lo correcto.
+    #
+    # (Suspender una carrera NO es del Cajero: es del Dueño. Va en su auditoria.)
+    print()
+    print("=" * 78)
+    print("  EL RESTO DEL DIA: COBRAR, ANULAR, REIMPRIMIR, CERRAR LA CAJA")
+    print("=" * 78)
+    # De vuelta a la pista de prueba: los tickets que se van a anular y cobrar son
+    # de ella, y `_anular_ticket_gestion` busca su carrera en la cartelera cargada.
+    # Con la jornada real puesta no la encuentra y no anula — parecia un fallo del
+    # programa y era el orden de la prueba.
+    core.HIPODROMOS = [hip]
+
+    # ── COBRAR UN GANADOR ──────────────────────────────────────────────────
+    _gan = next((t for _tp, t, _e in vendidos if _tp == "Ganador"), None)
+    if _gan:
+        con.execute("UPDATE tickets SET resultado='ganador', premio=? WHERE codigo=?",
+                    (MONTO * 4, _gan["codigo"]))
+        con.commit()
+        for t in app.tickets:
+            if t.get("codigo") == _gan["codigo"]:
+                t["resultado"], t["premio"] = "ganador", MONTO * 4
+        app.var_pin_cobrar.set(str(_gan["pin"]))
+        app._buscar_cobro()
+        respirar(raiz, 3)
+        r = con.execute("SELECT cobrado, premio FROM tickets WHERE codigo=?",
+                        (_gan["codigo"],)).fetchone()
+        ok(bool(r["cobrado"]), "se COBRA un ganador con su PIN", _gan["codigo"])
+        ok((r["premio"] or 0) >= MONTO * 4,
+           "y se le paga el premio (mas el incentivo del dueño)",
+           core.formato_monto(r["premio"] or 0))
+        # Y NO SE PUEDE COBRAR DOS VECES.
+        app.var_pin_cobrar.set(str(_gan["pin"]))
+        app._buscar_cobro()
+        respirar(raiz, 2)
+        _n = con.execute("SELECT COUNT(*) FROM tickets WHERE codigo=? AND cobrado=1",
+                         (_gan["codigo"],)).fetchone()[0]
+        ok(_n == 1, "el mismo PIN no paga dos veces")
+
+    # ── UN PIN QUE NO EXISTE ───────────────────────────────────────────────
+    app.var_pin_cobrar.set("000000")
+    app._buscar_cobro()
+    respirar(raiz)
+    ok("no encontrado" in app.lbl_res_cobrar.cget("text").lower(),
+       "un PIN que no existe no paga nada", app.lbl_res_cobrar.cget("text")[:40])
+
+    # ── ANULAR ─────────────────────────────────────────────────────────────
+    _anu = next((t for _tp, t, _e in vendidos if _tp == "Place"), None)
+    if _anu:
+        app._ticket_anular = next((t for t in app.tickets
+                                   if t.get("codigo") == _anu["codigo"]), None)
+        _antes_sesion = app.total_sesion
+        app._anular_ticket_gestion()
+        respirar(raiz, 2)
+        r = con.execute("SELECT anulado FROM tickets WHERE codigo=?",
+                        (_anu["codigo"],)).fetchone()
+        ok(bool(r["anulado"]), "se ANULA un ticket", _anu["codigo"])
+        ok(app.total_sesion == _antes_sesion - _anu["monto"],
+           "y la caja deja de contarlo", core.formato_monto(app.total_sesion))
+
+    # ── REIMPRIMIR: otro papel, NO otro ticket ─────────────────────────────
+    _n_papeles = len(PAPELES)
+    _n_tickets = con.execute("SELECT COUNT(*) FROM tickets").fetchone()[0]
+    app._reimprimir_ultimo()
+    respirar(raiz, 2)
+    ok(len(PAPELES) == _n_papeles + 1, "REIMPRIMIR saca otro papel")
+    ok(con.execute("SELECT COUNT(*) FROM tickets").fetchone()[0] == _n_tickets,
+       "y NO crea otro ticket")
+    ok("COPIA" in (PAPELES[-1] if PAPELES else "").upper(),
+       "y el papel sale marcado COPIA (no se puede cobrar dos veces)")
+
+    # ── EL CIERRE DE CAJA ──────────────────────────────────────────────────
+    _mios = [t for t in app.tickets if t.get("caja_id") == app.caja_id]
+    _texto = app._texto_cierre_caja(_mios)
+    _plano = chr(10).join(_texto) if isinstance(_texto, (list, tuple)) else str(_texto)
+    ok(bool(_plano.strip()), "el CIERRE DE CAJA sale con contenido",
+       "%d lineas" % len(_plano.splitlines()))
+    _emitidos = len([t for t in _mios if not t.get("anulado")])
+    ok(str(_emitidos) in _plano or str(len(_mios)) in _plano,
+       "y dice cuantos tickets se emitieron", "emitidos=%d" % _emitidos)
+    _apostado = sum(t.get("total_apuesta", t.get("monto", 0)) for t in _mios
+                    if not t.get("anulado"))
+    ok(core.formato_monto(_apostado).lstrip("$") in _plano.replace("$", ""),
+       "y cuadra con lo apostado de verdad", core.formato_monto(_apostado))
+    ok(any("ANULADO" in l.upper() for l in _plano.splitlines())
+       or _anu is None or not _mios,
+       "y el anulado aparece como anulado")
+
+    # ── EL LOG Y EL PDF DEL CIERRE ─────────────────────────────────────────
+    #
+    # Y NO SOLO QUE EXISTAN: que quepan. Danny (18 sep 2026): "no caben todas las
+    # letras horizontalmente... hay lineas que estan casi encima de la otra".
+    #
+    # Se apunta CADA texto que el documento dibuja, con su posicion y su tamaño,
+    # y se comprueba que ninguno pase del margen derecho. Es la unica forma de
+    # que esto no vuelva: mirar un PDF a ojo no escala, y el que lo mira siempre
+    # termina siendo Danny.
+    _desbordes = []
+    _textos = []
+    _docs = []
+    _text_real = core._PDFWriter.text
+
+    def _text_apuntado(self, x, y, s, size=10, bold=False, rgb=(0, 0, 0)):
+        try:
+            _fin = x + self.ancho(s, size, bold)
+            _textos.append((x, y, str(s), _fin, size))
+            if _fin > self.PAGE_W - self.MARGIN + 0.5:
+                _desbordes.append((str(s)[:32], round(_fin - (self.PAGE_W - self.MARGIN), 1)))
+        except Exception:
+            pass
+        return _text_real(self, x, y, s, size, bold, rgb)
+
+    core._PDFWriter.text = _text_apuntado
+
+    # ── EL LOG Y EL PDF DEL CIERRE: que el archivo EXISTA ──────────────────
+    import glob as _glob
+    for _que, _fn in (("el PDF del cierre de caja", getattr(app, "_exportar_cierre_caja_pdf", None)),
+                      ("el PDF del log", getattr(app, "_exportar_log_pdf", None))):
+        if _fn is None:
+            ok(False, "%s: el boton no existe" % _que)
+            continue
+        _antes = set(_glob.glob(os.path.join(_corral, "**", "*.pdf"), recursive=True))
+        try:
+            _fn()
+            respirar(raiz, 3)
+            _nuevos = set(_glob.glob(os.path.join(_corral, "**", "*.pdf"), recursive=True)) - _antes
+            _docs.append(list(_textos))
+            ok(bool(_nuevos), "%s se escribe de verdad" % _que,
+               os.path.basename(list(_nuevos)[0]) if _nuevos else "no aparecio ningun PDF")
+        except Exception as e:
+            import traceback as _tb
+            _linea = ""
+            for _l in _tb.format_exc().splitlines():
+                if "StableTrackPro.py" in _l:
+                    _linea = _l.strip()
+            ok(False, "%s revienta" % _que,
+               "%s: %s  ·  %s" % (type(e).__name__, str(e)[:40], _linea[-70:]))
+
+    core._PDFWriter.text = _text_real
+    ok(not _desbordes, "en los PDF no se sale ni una letra del margen",
+       ("%d se pasan, p.ej. %r por %s pt" % (len(_desbordes), _desbordes[0][0], _desbordes[0][1]))
+       if _desbordes else "%d textos medidos en %d documentos" % (sum(len(d) for d in _docs), len(_docs)))
+    # Y QUE NO SE PISEN.
+    #
+    # LA REGLA BUENA: dos textos se montan si estan cerca EN ALTURA **y** se
+    # cruzan EN HORIZONTAL. Mirando solo la altura salian 34 falsos, y todos eran
+    # lo mismo: una etiqueta y su cifra puestas en la misma linea con dos puntos
+    # de diferencia a proposito —"DEBE HABER EN CAJA" y "+$117.333"—, que no se
+    # tocan porque estan en columnas distintas.
+    #
+    # Antes de eso hubo otro error de medida peor: se juntaban los textos de los
+    # DOS documentos en una sola lista, asi que un renglon del log y otro del
+    # cierre "se pisaban" sin compartir papel. Se separa por documento y por
+    # pagina (dentro de un documento la altura solo baja; cuando sube, es otra
+    # pagina).
+    _juntas = []
+    for _doc in _docs:
+        _paginas, _pagina, _ultima = [], [], None
+        for _t in _doc:
+            if _ultima is not None and _t[1] > _ultima + 1:
+                _paginas.append(_pagina); _pagina = []
+            _pagina.append(_t); _ultima = _t[1]
+        _paginas.append(_pagina)
+        for _pg in _paginas:
+            for _a in range(len(_pg)):
+                _x1, _y1, _s1, _f1, _sz1 = _pg[_a]
+                for _b in range(_a + 1, len(_pg)):
+                    _x2, _y2, _s2, _f2, _sz2 = _pg[_b]
+                    _dy = abs(_y1 - _y2)
+                    if _dy >= max(_sz1, _sz2) * 0.75 or _dy < 0.05:
+                        continue                 # lejos, o la misma linea exacta
+                    if _x1 < _f2 and _x2 < _f1:  # se cruzan en horizontal
+                        _juntas.append(("%.1f %r" % (_y1, _s1[:22]),
+                                        "%.1f %r" % (_y2, _s2[:22])))
+    ok(not _juntas, "y no hay renglones montados uno encima de otro",
+       ("%d pares a menos de 6,5 pt, p.ej. %s" % (len(_juntas), _juntas[0]))
+       if _juntas else "comprobado en %d documentos" % len(_docs))
 
     con.close()
     print()
