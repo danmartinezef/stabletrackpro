@@ -451,18 +451,32 @@ def main():
     ok(emitir_por_pantalla(app, raiz) is not None,
        "una trifecta con un solo puesto marcado, NO emite")
 
+    # LO QUE HAY QUE EXIGIR ES QUE NO LO MARQUE, NO QUE LA LISTA QUEDE VACIA.
+    #
+    # Estas dos comprobaciones pedian `not caballos_seleccionados`, y eso fallaba
+    # una vez de cada tantas sin que el programa hubiera cambiado: al venir de
+    # una exotica queda marcado el caballo 1 en `_caballos_por_puesto`, y
+    # cualquier repintado que sincronice las dos listas lo devuelve a
+    # `caballos_seleccionados`. La lista no estaba vacia por eso, no porque el
+    # #99 se hubiera colado.
+    #
+    # Y ademas es lo correcto: escribir un numero que no vale NO tiene por que
+    # borrarte lo que ya tenias marcado. Lo que no puede pasar es que ese numero
+    # entre. Eso es lo que se comprueba ahora, y es estable.
     app._seleccionar_tipo("Ganador")
     del AVISOS[:]
     app.var_num_caballo.set("99")
     app._confirmar_num_caballo()
-    ok(not app.caballos_seleccionados and any("RETIRADO" in a.upper() for a in AVISOS),
+    ok(99 not in [c.get("num") for c in app.caballos_seleccionados]
+       and any("RETIRADO" in a.upper() for a in AVISOS),
        "un caballo RETIRADO no se puede marcar", (AVISOS[-1] if AVISOS else "")[:40])
     respirar(raiz)
 
     del AVISOS[:]
     app.var_num_caballo.set("77")
     app._confirmar_num_caballo()
-    ok(not app.caballos_seleccionados and any("no existe" in a for a in AVISOS),
+    ok(77 not in [c.get("num") for c in app.caballos_seleccionados]
+       and any("no existe" in a for a in AVISOS),
        "un caballo que no existe no se puede marcar", (AVISOS[-1] if AVISOS else "")[:40])
     respirar(raiz)
 

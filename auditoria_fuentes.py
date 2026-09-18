@@ -110,6 +110,27 @@ def probar_hrn():
     return r
 
 
+def _estado(nombre):
+    """El archivo de estado, DONDE VIVE EL PROGRAMA.
+
+    Estaba tomado como "al lado de este archivo", y corriendo desde una copia de
+    trabajo (un worktree de git) eso apunta a una carpeta donde esos archivos no
+    existen: la auditoria daba "Stake y TwinSpires NO LLEGO" con las dos leyendo
+    perfectamente. Un control que no encuentra lo que mira no dice "no se", dice
+    "esta roto", y eso es peor que no tenerlo.
+
+    Se busca primero en la carpeta del programa (tres niveles arriba cuando se
+    corre desde un worktree) y, si no, al lado.
+    """
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    proyecto = os.path.dirname(os.path.dirname(os.path.dirname(aqui)))
+    for base in (proyecto, aqui):
+        ruta = os.path.join(base, nombre)
+        if os.path.exists(ruta):
+            return ruta
+    return os.path.join(aqui, nombre)
+
+
 def probar_archivo(nombre, ruta, campo_estado=True):
     """Fuentes que llegan por archivo (Stake, TwinSpires): se mira qué tan fresco
     está y qué trae."""
@@ -151,12 +172,8 @@ def main():
     print()
 
     filas = [probar_tvg(), probar_hrn()]
-    filas.append(probar_archivo("TwinSpires",
-                                os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                             "twinspires_off.json")))
-    filas.append(probar_archivo("Stake",
-                                os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                             "stake_pistas.json")))
+    filas.append(probar_archivo("TwinSpires", _estado("twinspires_off.json")))
+    filas.append(probar_archivo("Stake", _estado("stake_pistas.json")))
     # FANDUEL NO SE MIRA: NO ES UNA FUENTE NUESTRA.
     #
     # Se quito del programa el 20 ago 2026 —"FanDuel NO ES UNA FUENTE", esta
