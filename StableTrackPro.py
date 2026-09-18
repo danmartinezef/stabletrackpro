@@ -9006,9 +9006,19 @@ class _PDFWriter:
         self.hline(rgb=(200, 214, 238), w=0.7)
         self.y -= 12
 
-    def kv(self, pares, por_fila=2, size=9):
-        """Pares clave/valor reparties en columnas iguales, con el valor a la
-        derecha de SU columna. Asi los numeros quedan alineados entre si."""
+    def kv(self, pares, por_fila=2, size=9, pegado=False):
+        """Pares clave/valor en columnas iguales.
+
+        Por defecto el valor va a la DERECHA de su columna: asi las cifras
+        quedan alineadas entre si y se comparan de un vistazo.
+
+        Con `pegado=True` el valor va JUSTO DESPUES del titulo, y el titulo en
+        negrita. Es para los datos de identificacion —negocio, local, caja—,
+        donde alinear a la derecha deja un hueco enorme entre los dos puntos y
+        el nombre. Danny (18 sep 2026): "entre los dos puntos y los nombres hay
+        un espacio gigante sin sentido y tampoco tiene sentido que los titulos
+        esten en letra normal y lo escrito en negritas, deberia ser al reves".
+        """
         GRS, NEG = (110, 110, 110), (20, 20, 20)
         if not pares:
             return
@@ -9018,10 +9028,18 @@ class _PDFWriter:
             self.check(self.FILA + 4)
             for j, (k, v) in enumerate(pares[i:i + por_fila]):
                 x = self.MARGIN + j * col_w
-                self.text(x, self.y, str(k), size=size, rgb=GRS)
-                vt = self.recortar(str(v), col_w - 16, size, True)
-                self.text(x + col_w - 12 - self.ancho(vt, size, True), self.y,
-                          vt, size=size, bold=True, rgb=NEG)
+                if pegado:
+                    et = "%s: " % k
+                    self.text(x, self.y, et, size=size, bold=True, rgb=NEG)
+                    _x = x + self.ancho(et, size, True)
+                    self.text(_x, self.y,
+                              self.recortar(str(v), col_w - (_x - x) - 10, size),
+                              size=size, rgb=NEG)
+                else:
+                    self.text(x, self.y, str(k), size=size, rgb=GRS)
+                    vt = self.recortar(str(v), col_w - 16, size, True)
+                    self.text(x + col_w - 12 - self.ancho(vt, size, True), self.y,
+                              vt, size=size, bold=True, rgb=NEG)
             self.y -= self.FILA
 
     def cierra_seccion(self):
@@ -22356,14 +22374,26 @@ class DataManagerMixin:
         # y la pantalla otra, sin forma de saber cuál era la buena.
         _filas = filas_resumen(filtrados, self._estado_ticket_display)
         r = resumen_historial(_filas)
+        # EL RESUMEN, DESPLEGADO Y NO TODO EN NEGRITA.
+        #
+        # Danny (18 sep 2026): "el resumen general esta todo amontonado y todo en
+        # negritas habiendo tanto espacio para poner una cosa debajo de la otra".
+        #
+        # Iba todo seguido en un solo renglon —que ademas se salia 396 puntos del
+        # papel— y con todo en negrita no resalta nada: si todo grita, nada se
+        # oye. Ahora cada concepto es una casilla propia, el titulo en negrita y
+        # la cifra normal, repartidas en tres columnas: hay sitio de sobra.
+        _pares = []
         for _ln in lineas_resumen(_filas):
-            # UNA LINEA POR CONCEPTO, y si aun asi no cabe, se parte.
-            #
-            # Iba todo seguido en un `row`, que escribe salga o no del papel: el
-            # renglon medido el 18 sep 2026 se salia 396 puntos por la derecha.
-            # Los conceptos se separan con dos espacios y `parrafo` corta por
-            # donde cabe, midiendo.
-            p.parrafo(_ln.replace("   ·   ", "    "), size=9, bold=True)
+            for _trozo in _ln.split("   ·   "):
+                _trozo = _trozo.strip()
+                if not _trozo:
+                    continue
+                # "Cobrado 3 ($505.000)" -> ("Cobrado", "3 ($505.000)")
+                _partes = _trozo.split(" ", 1)
+                _pares.append((_partes[0], _partes[1] if len(_partes) > 1 else ""))
+        if _pares:
+            p.kv(_pares, por_fila=3, size=9, pegado=True)
         u_rgb = VRD if r["en_caja"] >= 0 else RJO
         p.text(MG, p.y, f"EN CAJA: {fmt_movimiento(r['en_caja'])}",
                size=11, bold=True, rgb=u_rgb)
@@ -22393,9 +22423,20 @@ class DataManagerMixin:
         # Ahora: anchos que suman el ancho util, banda alterna para que cada
         # ticket se distinga del siguiente —como en el cierre— y aire entre la
         # fila y su linea de caballos.
+        # LAS MISMAS COLUMNAS QUE EL HISTORIAL DE LA PANTALLA.
+        #
+        # Danny (18 sep 2026): "en el log deberia salir toda la misma informacion
+        # que sale en el historial de cajero y veo que no es asi".
+        #
+        # Tenia razon: en pantalla hay CODIGO, FECHA, HORA, HIPODROMO, APUESTA,
+        # CARRERA, CABALLOS, MONTO, PAGO y ESTADO; el papel llevaba seis y le
+        # faltaban FECHA, CARRERA y PAGO — justo las que hacen falta para cuadrar
+        # una reclamacion. Los CABALLOS siguen en su renglon de abajo porque no
+        # caben en una columna sin comerse el resto.
         _W = p.PAGE_W - 2 * MG
-        _COLS = [("CODIGO", 74, "l"), ("HORA", 40, "l"), ("HIPODROMO", 112, "l"),
-                 ("TIPO", 62, "l"), ("MONTO", 66, "r"), ("ESTADO", 141, "l")]
+        _COLS = [("CODIGO", 66, "l"), ("FECHA", 50, "l"), ("HORA", 32, "l"),
+                 ("HIPODROMO", 84, "l"), ("APUESTA", 56, "l"), ("CARRERA", 40, "l"),
+                 ("MONTO", 52, "r"), ("PAGO", 52, "r"), ("ESTADO", 63, "l")]
         _X, _acc = [], MG
         for _c in _COLS:
             _X.append(_acc); _acc += _c[1]
@@ -22413,14 +22454,18 @@ class DataManagerMixin:
             if idx % 2 == 0:
                 p.banda(MG, _W, _alto, size=8)
             estado_txt, _ = self._estado_ticket_display(t)
+            _pago = t.get("premio") or 0
             p.fila_tabla([
                 (_X[0], _COLS[0][1], t["codigo"], "l"),
-                (_X[1], _COLS[1][1], (t.get("fecha", "") or "")[11:16], "l"),
-                (_X[2], _COLS[2][1], t.get("hipodromo", ""), "l"),
-                (_X[3], _COLS[3][1], t["tipo"], "l"),
-                (_X[4], _COLS[4][1], formato_monto(t["monto"]), "r"),
-                (_X[5], _COLS[5][1], estado_txt, "l"),
-            ], size=8)
+                (_X[1], _COLS[1][1], (t.get("fecha", "") or "")[:10], "l"),
+                (_X[2], _COLS[2][1], (t.get("fecha", "") or "")[11:16], "l"),
+                (_X[3], _COLS[3][1], t.get("hipodromo", ""), "l"),
+                (_X[4], _COLS[4][1], t["tipo"], "l"),
+                (_X[5], _COLS[5][1], texto_carrera_ticket(t) or "-", "l"),
+                (_X[6], _COLS[6][1], formato_monto(t.get("total_apuesta", t["monto"])), "r"),
+                (_X[7], _COLS[7][1], formato_monto(_pago) if _pago else "-", "r"),
+                (_X[8], _COLS[8][1], estado_txt, "l"),
+            ], size=7.5)
             if cabs:
                 p.y += 1
                 p.text(MG + 10, p.y, p.recortar(cabs, _W - 20, 7), size=7, rgb=GRS)
