@@ -1,5 +1,28 @@
 # Montar el servidor móvil en el VPS
 
+> ## OJO: este documento está escrito para Ubuntu, y el sistema NO está decidido
+>
+> Danny (18 sep 2026): *"¿Por qué en Linux? ¿El VPS no era en Windows?"*.
+>
+> Tiene razón en preguntarlo: **nadie lo decidió**. Escribí esta carpeta el 10 de
+> agosto de 2026 dando por hecho Ubuntu, sin consultarlo, y la lista de cambios
+> del final existe **entera** por esa suposición.
+>
+> **La recomendación hoy es Windows**, y no por comodidad: el programa es nativo
+> de Windows, así que los scrapers correrían en la configuración exacta que ya
+> está probada en la máquina de Danny —el mismo Chrome, el mismo
+> `undetected-chromedriver`, Kasada pasándolo—. En Linux hay que montarle una
+> pantalla virtual a Chrome y volver a averiguar si Kasada lo acepta. Y los dos
+> candados que impiden que corran DOS lectores a la vez —la forma del problema
+> que costó las IPs— ya existen en Windows y en Linux habría que rehacerlos.
+>
+> A cambio, Windows cuesta más (la licencia, como recargo mensual del proveedor)
+> y trae una trampa conocida: Chrome necesita un escritorio activo, y al cerrar
+> Escritorio Remoto la sesión se bloquea. Tiene solución, pero hay que saberlo.
+>
+> **Cuando se compre la máquina, reescribir esto para el sistema que sea.** Todo
+> lo de abajo sigue valiendo si al final es Linux.
+
 Todo esto se hace **una sola vez**. Después, el servidor arranca solo.
 
 Lo que queda al final: los usuarios entran a `https://movil.tudominio.com` desde
