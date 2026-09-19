@@ -32,6 +32,33 @@ _COPIA = os.path.join(tempfile.gettempdir(), "st_auditoria_seguridad.db")
 shutil.copy(core.DB_PATH, _COPIA)
 core.DB_PATH = _COPIA
 
+# ── LAS CUENTAS DE LA PRUEBA LAS PONE LA PRUEBA ─────────────────────────────
+#
+# Hasta el 18 sep 2026 esto entraba con "1234" a secas, dando por hecho que esa
+# era la clave del superadmin del equipo. Lo era, pero por un accidente feo:
+# `auditoria_sincronia` se la dejaba en 1234 cada vez que corria. O sea que esta
+# auditoria de SEGURIDAD dependia de que la clave real fuera debil, y el dia que
+# alguien la cambiara —que es justo lo que hay que hacer— empezaria a decir
+# FALLA sin que nada estuviera mal.
+#
+# La clave del superadmin no esta en la base, sino en un archivo de banderas
+# aparte y en DOS copias. Se desvian las dos ANTES de escribir nada: asi la
+# prueba pone la suya y la de verdad ni se lee ni se toca.
+_FLAGS = os.path.join(tempfile.gettempdir(), "st_seguridad_flags")
+os.makedirs(_FLAGS, exist_ok=True)
+core._SUPERADMIN_FLAGS = os.path.join(_FLAGS, "flags.json")
+core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(_FLAGS, "flags_espejo.json")
+CLAVE_SUPER = "clave_de_la_prueba_0001"
+core._set_superadmin_password(CLAVE_SUPER)
+
+# Y SU PROPIO ADMIN. Antes se buscaba uno en la base y, si no habia, la prueba
+# del freno contestaba "no hay ninguno con que probarlo" y se anotaba OK: decia
+# que si en verde sin haber comprobado nada.
+CLAVE_ADMIN = "clave_admin_prueba_0001"
+core.init_db()
+ADMIN_USUARIO = "seg_admin_prueba"
+ADMIN_ID = core.crear_vendedor(ADMIN_USUARIO, CLAVE_ADMIN, nombre="Prueba", tipo="admin")
+
 import server as srv  # noqa: E402
 srv.core.DB_PATH = _COPIA
 
@@ -56,10 +83,7 @@ def login_ok():
     # y ese usuario NUNCA existio, asi que fallaba siempre por dato viejo y no por
     # un problema de verdad. Una prueba que falla siempre es una prueba que nadie
     # mira. (31 ago 2026)
-    import StableTrackPro as _core
-    _adm = next((v.get("usuario") for v in _core.listar_vendedores()
-                 if v.get("tipo") == "admin" and v.get("usuario")), None)
-    _cuentas = [("SUPERADMIN", "1234")] + ([(_adm, "1234")] if _adm else [])
+    _cuentas = [("SUPERADMIN", CLAVE_SUPER), (ADMIN_USUARIO, CLAVE_ADMIN)]
     for usuario, clave in _cuentas:
         r = CL.post("/api/auth/login", json={"usuario": usuario, "password": clave})
         salida[usuario] = r.status_code
@@ -85,7 +109,7 @@ def sin_vendedor():
         u = v.get("usuario")
         if not u:
             continue
-        r = CL.post("/api/auth/login", json={"usuario": u, "password": "1234"})
+        r = CL.post("/api/auth/login", json={"usuario": u, "password": CLAVE_ADMIN})
         srv._INTENTOS.clear()
         if r.status_code == 200 and (r.json() or {}).get("rol") == "vendedor":
             malos.append(u)
@@ -116,7 +140,7 @@ def freno():
     ultimo = CL.post("/api/auth/login", json={"usuario": "SUPERADMIN", "password": "mala"})
     detalle = ultimo.json().get("detail", "")
     # Y el que ya está frenado no entra ni con la clave BUENA
-    buena = CL.post("/api/auth/login", json={"usuario": "SUPERADMIN", "password": "1234"})
+    buena = CL.post("/api/auth/login", json={"usuario": "SUPERADMIN", "password": CLAVE_SUPER})
     srv._INTENTOS.clear()
     ok = (codigos[:5] == [401] * 5 and codigos[5] == 429 and buena.status_code == 429)
     return ok, f"{codigos} → «{detalle}» · con clave buena: {buena.status_code}"
@@ -134,17 +158,17 @@ def freno_no_contagia():
     ataque. (El usuario tambien se lee de la base: antes decia "admin", que no
     existe, y la prueba fallaba por eso — 31 ago 2026.)
     """
-    import StableTrackPro as _core
-    _adm = next((v.get("usuario") for v in _core.listar_vendedores()
-                 if v.get("tipo") == "admin" and v.get("usuario")), None)
-    if not _adm:
-        return True, "no hay ningun Admin con que probarlo"
+    if not ADMIN_ID:
+        # NO se contesta que si. Antes esto devolvia True con la excusa de que no
+        # habia a quien probarle, y quedaba en verde sin haber mirado nada.
+        return False, "no se pudo crear el Admin de prueba: esto NO se comprobo"
     srv._INTENTOS.clear()
     for _ in range(7):
         CL.post("/api/auth/login", json={"usuario": "SUPERADMIN", "password": "mala"})
-    otro = CL.post("/api/auth/login", json={"usuario": _adm, "password": "1234"})
+    otro = CL.post("/api/auth/login", json={"usuario": ADMIN_USUARIO, "password": CLAVE_ADMIN})
     srv._INTENTOS.clear()
-    return otro.status_code == 200, f"con SUPERADMIN frenado, {_adm} entra: {otro.status_code}"
+    return otro.status_code == 200, ("con SUPERADMIN frenado, %s entra: %s"
+                                     % (ADMIN_USUARIO, otro.status_code))
 
 
 prueba("Frenar a uno no deja afuera a otro", freno_no_contagia)
@@ -222,6 +246,99 @@ def admin_no_es_superadmin():
 
 
 prueba("El Admin no entra a lo del Superadmin", admin_no_es_superadmin)
+
+
+# ── 12. Las claves no se guardan legibles ────────────────────────────────────
+#
+# Danny (18 sep 2026): "las claves no las puede ver nadie no?".
+#
+# La pregunta de verdad no es si HOY estan cifradas, sino si una cuenta CREADA
+# hoy y una clave CAMBIADA hoy quedan cifradas. Por eso la prueba crea una de
+# cada tipo y le cambia la clave, en vez de mirar solo lo que ya hay.
+def claves_no_legibles():
+    import StableTrackPro as _core
+    _pct = _core.pct_stabletrack()
+    cid = _core.crear_cliente("seg_cli_prueba", "clave_del_cliente_1", "Negocio Seg", _pct,
+                              nombre="X", apellido="Y", pais="Colombia", contacto="300")
+    lid = _core.crear_local(cid, "Local Seg", 2, pais="Colombia", telefono="300",
+                            encargado="E", porcentaje=_pct)
+    # `crear_cajero` devuelve el login INTERNO (CAJ00x); lo que el cajero TECLEA
+    # es `usuario_login`. Son dos cosas distintas y hay que usar cada una donde va.
+    _caj_login, _mot = _core.crear_cajero(cid, "Cajero Seg", "clave_del_cajero_1",
+                                          local_id=lid, usuario_login="SEGCAJ")
+    if not _caj_login:
+        return False, "no se pudo crear el cajero de prueba: %s" % _mot
+    vid = _core.crear_vendedor("seg_adm_2", "clave_del_admin_1", nombre="Z", tipo="admin")
+    # Y ahora se les cambia, que es el otro momento en que se escribe una clave.
+    _core.actualizar_cliente(cid, password="clave_del_cliente_2")
+    _core.editar_cajero(cid, _caj_login, password="clave_del_cajero_2")
+    _core.actualizar_vendedor(vid, password="clave_del_admin_2")
+
+    import sqlite3
+    con = sqlite3.connect(_core.DB_PATH); con.row_factory = sqlite3.Row
+    legibles, mirados = [], 0
+    for tabla, col in (("clientes", "id"), ("cajeros", "rowid"), ("vendedores", "id")):
+        for f in con.execute("SELECT %s AS i, password FROM %s WHERE password IS NOT NULL"
+                             % (col, tabla)):
+            mirados += 1
+            if not _core._es_hash_password(f["password"]):
+                legibles.append("%s#%s" % (tabla, f["i"]))
+    # La del superadmin vive fuera de la base, en su archivo de banderas.
+    _guardada = (_core._leer_flags() or {}).get("password")
+    mirados += 1
+    if _guardada and not _core._es_hash_password(_guardada):
+        legibles.append("superadmin (archivo de banderas)")
+    con.close()
+    return (not legibles), ("%d claves miradas, ninguna legible" % mirados
+                            if not legibles
+                            else "SE PUEDEN LEER: %s" % ", ".join(legibles))
+
+
+prueba("Ninguna clave se guarda legible", claves_no_legibles)
+
+
+# ── 13. Una clave nueva se reconoce; la vieja deja de servir ─────────────────
+#
+# Danny (18 sep 2026): "estamos seguros de que cuando se creen nuevas cuentas y
+# se cambien las claves, el sistema las va a reconocer?".
+#
+# Los cuatro tipos de cuenta que existen, cada uno por SU puerta de entrada. Si
+# una guardara la clave donde otra no la lee, el sintoma seria justo este: la
+# cambias, y no entras.
+def clave_nueva_entra():
+    import StableTrackPro as _core
+    filas = []
+
+    # CLIENTE (el dueño del negocio)
+    _e1 = _core.autenticar_cliente("seg_cli_prueba", "clave_del_cliente_2")
+    _e0 = _core.autenticar_cliente("seg_cli_prueba", "clave_del_cliente_1")
+    filas.append(("cliente", bool(_e1) and not _e0))
+
+    # CAJERO
+    _c1 = _core.autenticar_cajero_db("SEGCAJ", "clave_del_cajero_2")
+    _c0 = _core.autenticar_cajero_db("SEGCAJ", "clave_del_cajero_1")
+    filas.append(("cajero", bool(_c1) and not _c0))
+
+    # ADMIN
+    _a1 = _core.autenticar_admin("seg_adm_2", "clave_del_admin_2")
+    _a0 = _core.autenticar_admin("seg_adm_2", "clave_del_admin_1")
+    filas.append(("admin", bool(_a1) and not _a0))
+
+    # SUPERADMIN (su clave vive en el archivo de banderas, ya desviado)
+    _core._set_superadmin_password("clave_super_nueva_1")
+    _s1 = _core._verificar_password_superadmin("clave_super_nueva_1")
+    _s0 = _core._verificar_password_superadmin(CLAVE_SUPER)
+    _core._set_superadmin_password(CLAVE_SUPER)     # se deja como estaba
+    filas.append(("superadmin", bool(_s1) and not _s0))
+
+    malos = [nom for nom, ok in filas if not ok]
+    return (not malos), ("los %d tipos de cuenta: la nueva entra y la vieja no"
+                         % len(filas) if not malos
+                         else "NO reconocen la clave nueva (o la vieja sigue sirviendo): %s"
+                              % ", ".join(malos))
+
+
+prueba("Cambiar la clave funciona en los 4 perfiles", clave_nueva_entra)
 
 
 print()
