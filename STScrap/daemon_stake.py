@@ -60,6 +60,47 @@ TTL_SUSP  = 4 * 3600
 PERFIL_DIR = os.path.join(APP_DIR, "stabletrack_stake_chrome")
 _MARCADOR  = "stabletrack_stake_chrome"
 
+
+def _podar_cache(perfil):
+    """Tira la CACHE del perfil de Chrome, no la sesion.
+
+    Danny (19 sep 2026): "teniamos 10GB y ahora tenemos 4... necesitaria miles de
+    gigas para mantener esto con unos pocos clientes. ¿Que ocupa tanto espacio?".
+
+    Medido ese dia: el perfil de este Chrome pesaba 500 MB, y 334 de ellos eran
+    `Code Cache` (200) y `Cache` (134) — paginas guardadas para abrir mas rapido,
+    que Chrome acumula sin tope porque no sabe que esto es un lector que abre
+    SIEMPRE la misma pagina. La sesion de Stake, que es lo unico que no se puede
+    perder, son unos kilobytes de cookies y no se toca aqui.
+
+    Se limpia al arrancar, con Chrome cerrado, que es cuando se puede.
+    """
+    if not perfil or not os.path.isdir(perfil):
+        return 0
+    import shutil as _sh
+    fuera = 0
+    for rel in ("Default/Cache", "Default/Code Cache", "Default/GPUCache",
+                "Default/Service Worker/CacheStorage", "GrShaderCache",
+                "ShaderCache", "component_crx_cache", "optimization_guide_model_store"):
+        ruta = os.path.join(perfil, *rel.split("/"))
+        if not os.path.isdir(ruta):
+            continue
+        try:
+            for raiz, _d, archivos in os.walk(ruta):
+                for a in archivos:
+                    try:
+                        fuera += os.path.getsize(os.path.join(raiz, a))
+                    except OSError:
+                        pass
+            _sh.rmtree(ruta, ignore_errors=True)
+        except Exception:
+            pass
+    if fuera:
+        print("[LIMPIEZA] %d MB de cache de Chrome liberados" % (fuera // (1024 * 1024)),
+              flush=True)
+    return fuera
+
+
 _MUTEX_HANDLE = None   # se conserva viva toda la vida del proceso (no cerrar)
 
 
@@ -300,6 +341,10 @@ def _crear_driver(visible: bool):
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-background-timer-throttling")
     opts.add_argument(f"--user-data-dir={PERFIL_DIR}")
+    # Tope a la cache: este Chrome abre siempre la misma pagina, no
+    # necesita guardar medio internet. Sin esto crecia sin limite.
+    opts.add_argument("--disk-cache-size=33554432")      # 32 MB
+    opts.add_argument("--media-cache-size=8388608")      # 8 MB
     # Proxy dedicado (si hay): SOLO este Chrome sale por el país que abre Stake; el
     # resto del sistema/VPS (TVG/TwinSpires) sigue por su conexión USA. Es lo que
     # permite el modo sin-pestañas en el VPS sin VPN de navegador.
@@ -682,6 +727,12 @@ def main():
     if not _adquirir_instancia_unica():
         print("Ya hay un daemon Stake corriendo (mutex). Saliendo.")
         return
+    # Con Chrome cerrado —somos los unicos y todavia no lo abrimos— es el
+    # momento de tirar la cache del perfil. Ver `_podar_cache`.
+    try:
+        _podar_cache(PERFIL_DIR)
+    except Exception:
+        pass
     try:
         with open(LOCK_PATH, "w") as f:
             f.write(str(os.getpid()))

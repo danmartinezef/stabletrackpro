@@ -70,6 +70,47 @@ PERFIL_DIR = os.path.join(tempfile.gettempdir(), "stabletrack_ts_chrome")
 _MARCADOR  = "stabletrack_ts_chrome"
 
 
+def _podar_cache(perfil):
+    """Tira la CACHE del perfil de Chrome, no la sesion.
+
+    Danny (19 sep 2026): "teniamos 10GB y ahora tenemos 4... necesitaria miles de
+    gigas para mantener esto con unos pocos clientes. ¿Que ocupa tanto espacio?".
+
+    Medido ese dia: el perfil de este Chrome pesaba 500 MB, y 334 de ellos eran
+    `Code Cache` (200) y `Cache` (134) — paginas guardadas para abrir mas rapido,
+    que Chrome acumula sin tope porque no sabe que esto es un lector que abre
+    SIEMPRE la misma pagina. La sesion de Stake, que es lo unico que no se puede
+    perder, son unos kilobytes de cookies y no se toca aqui.
+
+    Se limpia al arrancar, con Chrome cerrado, que es cuando se puede.
+    """
+    if not perfil or not os.path.isdir(perfil):
+        return 0
+    import shutil as _sh
+    fuera = 0
+    for rel in ("Default/Cache", "Default/Code Cache", "Default/GPUCache",
+                "Default/Service Worker/CacheStorage", "GrShaderCache",
+                "ShaderCache", "component_crx_cache", "optimization_guide_model_store"):
+        ruta = os.path.join(perfil, *rel.split("/"))
+        if not os.path.isdir(ruta):
+            continue
+        try:
+            for raiz, _d, archivos in os.walk(ruta):
+                for a in archivos:
+                    try:
+                        fuera += os.path.getsize(os.path.join(raiz, a))
+                    except OSError:
+                        pass
+            _sh.rmtree(ruta, ignore_errors=True)
+        except Exception:
+            pass
+    if fuera:
+        print("[LIMPIEZA] %d MB de cache de Chrome liberados" % (fuera // (1024 * 1024)),
+              flush=True)
+    return fuera
+
+
+
 _MUTEX_HANDLE = None   # se conserva viva toda la vida del proceso (no cerrar)
 
 def _adquirir_instancia_unica() -> bool:
@@ -286,7 +327,11 @@ def _crear_driver_impl(uc):
     opts.add_argument("--mute-audio")
     opts.add_argument("--autoplay-policy=no-user-gesture-required")
     opts.add_argument("--disable-background-timer-throttling")
-    opts.add_argument(f"--user-data-dir={PERFIL_DIR}")   # perfil dedicado (marcador)
+    opts.add_argument(f"--user-data-dir={PERFIL_DIR}")
+    # Tope a la cache: este Chrome abre siempre la misma pagina, no
+    # necesita guardar medio internet. Sin esto crecia sin limite.
+    opts.add_argument("--disk-cache-size=33554432")      # 32 MB
+    opts.add_argument("--media-cache-size=8388608")      # 8 MB   # perfil dedicado (marcador)
     # version_main = versión real de Chrome, para que uc use el ChromeDriver correcto
     # (evita el desfase driver 151 vs Chrome 150 que tumbaba el daemon).
     _kw = {"options": opts, "headless": False, "user_data_dir": PERFIL_DIR}
@@ -767,6 +812,12 @@ def main():
     if not _adquirir_instancia_unica():
         log.warning("Ya hay un daemon TwinSpires corriendo (mutex). Saliendo.")
         return
+    # Con Chrome cerrado —somos los unicos y todavia no lo abrimos— es el
+    # momento de tirar la cache del perfil. Ver `_podar_cache`.
+    try:
+        _podar_cache(PERFIL_DIR)
+    except Exception:
+        pass
     # Registrar PID en el lockfile: solo una pista para el watchdog de la app; el
     # mutex de Windows es la garantía real de instancia única.
     try:

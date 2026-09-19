@@ -4597,7 +4597,17 @@ def _vigilar_horas_corridas(intervalo=6 * 3600):
         # Un desfase de un día entero es invisible para esta comprobación —la
         # carátula no tiene fecha— así que no se puede reportar como desfase de
         # hora. Se mira el reloj, y el día se comprueba aparte (abajo).
-        d = round((txt - visto.replace(tzinfo=None)).total_seconds() / 60.0)
+        # LOS SEGUNDOS NO SON UN DESFASE.
+        #
+        # `hora` es una caratula al minuto ("12:23 PM") y `hora_utc` trae los
+        # segundos ("17:23:52"). Restando tal cual, una carrera que sale a y 52
+        # segundos daba -1 minuto y quedaba anotada como desfasada aunque las dos
+        # horas digan exactamente lo mismo. Medido en Pocono Downs el 19 sep: sus
+        # 13 carreras daban 0 o -1, y las de -1 eran todas segundos.
+        #
+        # Se comparan los dos al MINUTO, que es la unidad en la que el cajero lee
+        # la hora. Asi un desfase de verdad no se confunde con un redondeo.
+        d = round((txt - visto.replace(tzinfo=None, second=0, microsecond=0)).total_seconds() / 60.0)
         d = (d + 720) % 1440 - 720     # el día entero fuera; queda el reloj
         if abs(d) < 2:                 # menos de dos minutos es redondeo, no desfase
             continue
