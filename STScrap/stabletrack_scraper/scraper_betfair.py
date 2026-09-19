@@ -166,22 +166,6 @@ def _parse_oddschecker_html(html: str) -> dict | None:
 # Fuente 2: Racing Reference / público
 # ---------------------------------------------------------------------------
 
-def _fetch_racing_reference(track_code: str, fecha: str) -> dict | None:
-    """
-    Usa racingandgoing.com o similar para detectar mercados disponibles.
-    Estos sitios listan qué tipo de apuestas están en cada carrera.
-    """
-    url = f"https://www.racingandgoing.com/api/races/{fecha}/{track_code}"
-    try:
-        r = _get_session().get(url, timeout=10)
-        r.raise_for_status()
-        data = r.json()
-        return _parse_racing_reference_json(data)
-    except Exception as exc:
-        log.debug("[RacingReference] %s", exc)
-        return None
-
-
 def _parse_racing_reference_json(data: dict) -> dict | None:
     markets = _empty_markets()
     found_any = False

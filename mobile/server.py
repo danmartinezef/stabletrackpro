@@ -1513,8 +1513,6 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
     for t in tickets:
         e = _estado_ticket(t)
         conteo_estado[e] = conteo_estado.get(e, 0) + 1
-    cobrados = conteo_estado.get("COBRADO", 0)
-    anulados = conteo_estado.get("ANULADO", 0)
     apostado_tot = sum(t.get("monto", 0) for t in tickets if not t.get("anulado"))
     pagado_tot = sum(t.get("premio", 0) for t in tickets if t.get("cobrado"))
     utilidad_tot = apostado_tot - pagado_tot
@@ -1705,7 +1703,7 @@ def dueno_pagos_reportados(u: dict = Depends(solo_dueno)):
             for p in core.pagos_reportados(u["cliente_id"], "pendiente")]
 
 
-class ClaveIn(BaseModel):
+class ClaveCambioIn(BaseModel):
     """Cambio de contraseña. La clave nueva se escribe DOS veces en la pantalla; acá
     llega ya validada, pero se vuelve a comprobar por si alguien llama la API directo."""
     actual: str
@@ -1726,7 +1724,7 @@ class LocalEditarIn(BaseModel):
 
 
 @app.post("/api/dueno/clave")
-def dueno_cambiar_clave(datos: ClaveIn, u: dict = Depends(solo_dueno)):
+def dueno_cambiar_clave(datos: ClaveCambioIn, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
     cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
     if not cli:
@@ -1817,7 +1815,8 @@ def dueno_editar_local(lid: int, datos: LocalEditarIn, u: dict = Depends(solo_du
     return {"ok": True}
 
 
-class ClaveIn(BaseModel):
+class ClaveConfirmIn(BaseModel):
+    """Solo la clave, para confirmar quien eres antes de algo que no se deshace."""
     password: str
 
 
@@ -1842,7 +1841,7 @@ def dueno_codigo_local(lid: int, u: dict = Depends(solo_dueno)):
 
 
 @app.post("/api/dueno/locales/{lid}/codigo/regenerar")
-def dueno_regenerar_codigo_local(lid: int, datos: ClaveIn,
+def dueno_regenerar_codigo_local(lid: int, datos: ClaveConfirmIn,
                                  u: dict = Depends(solo_dueno)):
     """Genera un código NUEVO para el local (el anterior deja de servir). Pide la
     clave del dueño, como toda acción sensible."""
@@ -1985,8 +1984,9 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
         total_tk += n_tickets_cli
         total_ap += apostado
     deuda_total = sum(core.calcular_deuda_cliente(c["id"]) for c in clientes)
-    deuda_vendedores = sum(core.cuenta_de("admin", a["id"])["debo"]
-                           for a in core.listar_admins())
+    # (Habia aqui un `deuda_vendedores` que sumaba lo que cada Admin debe hacia
+    # arriba: se calculaba —una consulta por Admin, en cada carga— y no se
+    # devolvia en ningun campo. Nadie lo echaba de menos porque no se veia.)
     n_pend = len(core.listar_solicitudes("pendiente"))
     deuda_directos = core.deuda_clientes_superadmin()
     deuda_admins = core.deuda_clientes_admin()
@@ -2514,32 +2514,6 @@ def _aplicar_pct(cid, campos, rol):
     return campos
 
 
-def _aplicar_pct_viejo(cid, campos, rol):
-    """Valida el % pactado y comprueba quién puede tocarlo. Devuelve los campos
-    listos para guardar, o levanta el error con el motivo.
-
-    Las dos reglas (la banda y el permiso) viven en el núcleo, así que el teléfono
-    y la computadora no pueden aceptar cosas distintas."""
-    if "porcentaje" not in campos:
-        return campos
-    cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
-    if not core.puede_cambiar_pct(rol, cli):
-        # Si es por deuda, se dice eso y no "ya lo pactaste": son dos motivos
-        # distintos y el segundo dejaría al superadmin sin entender por qué.
-        _mot = core.motivo_deuda_pct(cli)
-        if _mot:
-            raise HTTPException(409, _mot)
-        raise HTTPException(403, "Ya pactaste el porcentaje de este cliente. "
-                                 "Solo el Superadmin puede cambiarlo.")
-    ok, valor, motivo = core.pct_cliente_valido(campos["porcentaje"])
-    if not ok:
-        raise HTTPException(400, motivo)
-    campos["porcentaje"] = valor
-    if rol == "admin":
-        campos["pct_fijado"] = 1        # el Admin ya lo pactó: no lo cambia de nuevo
-    return campos
-
-
 @app.put("/api/superadmin/clientes/{cid}")
 def sa_editar_cliente(cid: int, datos: ClienteEditarIn, u: dict = Depends(solo_superadmin)):
     campos = {k: v for k, v in datos.model_dump().items() if v not in (None, "")}
@@ -2560,12 +2534,8 @@ def sa_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_
     return {"ok": True}
 
 
-class ClaveIn(BaseModel):
-    password: str
-
-
 @app.post("/api/superadmin/clientes/{cid}/eliminar")
-def sa_eliminar_cliente(cid: int, datos: ClaveIn, u: dict = Depends(solo_superadmin)):
+def sa_eliminar_cliente(cid: int, datos: ClaveConfirmIn, u: dict = Depends(solo_superadmin)):
     if not core._verificar_password_superadmin(datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     if not core.eliminar_cliente_db(cid):
@@ -2849,7 +2819,7 @@ def sa_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(solo
 
 
 @app.post("/api/superadmin/vendedores/{vid}/eliminar")
-def sa_eliminar_vendedor(vid: int, datos: ClaveIn, u: dict = Depends(solo_superadmin)):
+def sa_eliminar_vendedor(vid: int, datos: ClaveConfirmIn, u: dict = Depends(solo_superadmin)):
     if not core._verificar_password_superadmin(datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     if not core.eliminar_vendedor(vid):
@@ -3039,62 +3009,6 @@ class EntregaIn(BaseModel):
     nota: str = ""
 
 
-class VendCuentaIn(BaseModel):
-    usuario: str = ""
-    nombre: str = ""
-    apellido: str = ""
-    email: str = ""
-    telefono: str = ""
-    pais: str = ""
-
-
-def _cliente_es_del_vendedor(vid: int, cid: int) -> bool:
-    return any(c["id"] == cid for c in core.clientes_de_vendedor(vid))
-
-
-class VendClienteCrearIn(BaseModel):
-    usuario: str
-    password: str
-    nombre_negocio: str = ""
-    nombre: str = ""
-    apellido: str = ""
-    pais: str = ""
-    num_locales: int = 1
-    num_cajas: int = 3
-    dia_cobro: int = -1          # 0=lunes … 6=domingo, -1 = sin día fijo
-    # El vendedor SOLO decide su margen. El total que paga el cliente es la comisión
-    # fija de StableTrack MÁS ese margen. Antes acá llegaba el total y se guardaba tal
-    # cual: si el vendedor escribía 0,15 pensando "cobro 0,15 por encima", el cliente
-    # quedaba pagando 0,15% en total y la comisión fija de StableTrack desaparecía.
-    margen: float = 0.0
-
-
-def _local_del_vendedor(vid: int, lid: int):
-    """Devuelve (cliente_id, local) si ese local pertenece a un cliente de este
-    vendedor. Si no, corta con 403 — un vendedor no toca locales ajenos."""
-    for c in core.clientes_de_vendedor(vid):
-        for l in core.listar_locales(c["id"]):
-            if l["id"] == lid:
-                return c["id"], l
-    raise HTTPException(403, "Ese local no pertenece a un cliente suyo.")
-
-
-class ActivoIn(BaseModel):
-    activo: bool
-
-
-class VendClienteEditarIn(BaseModel):
-    nombre_negocio: Optional[str] = None
-    nombre: Optional[str] = None
-    apellido: Optional[str] = None
-    pais: Optional[str] = None
-    dia_cobro: Optional[int] = None
-    margen: Optional[float] = None      # su parte POR ENCIMA del fijo, no el total
-    contacto: Optional[str] = None
-    limite_locales: Optional[int] = None
-    limite_cajeros_local: Optional[int] = None
-
-
 # ── ADMIN (jerarquía: ve su cartera = sus clientes + los de sus vendedores) ────
 @app.get("/api/admin/resumen")
 def admin_resumen(u: dict = Depends(solo_admin)):
@@ -3110,7 +3024,6 @@ def admin_resumen(u: dict = Depends(solo_admin)):
         # Contar y sumar, sin traer un solo ticket: lo hace la base.
         n_tk += core.contar_tickets(c["id"])
         apostado += core.apostado_de_cliente(c["id"])
-    cta = core.cuenta_de("admin", aid)
     # Lo mismo que ve el Superadmin, pero de SU cartera: lo que va ganando esta
     # semana, que no es la deuda y no baja porque le paguen.
     _gano = core.ganancia_semana("admin", aid)
@@ -3322,7 +3235,7 @@ def admin_pago_cliente(cid: int, datos: PagoIn, u: dict = Depends(solo_admin)):
 
 
 @app.post("/api/admin/clientes/{cid}/eliminar")
-def admin_eliminar_cliente(cid: int, datos: ClaveIn, u: dict = Depends(solo_admin)):
+def admin_eliminar_cliente(cid: int, datos: ClaveConfirmIn, u: dict = Depends(solo_admin)):
     """El Admin elimina PERMANENTE un cliente de SU cartera (con su propia clave).
     Igual que el Superadmin pero acotado a lo que él ve."""
     import sqlite3
@@ -3918,7 +3831,7 @@ def _anunciar_mdns(ip_local: str):
         import socket as _socket
         info = ServiceInfo(
             "_http._tcp.local.",
-            f"StableTrack Pro._http._tcp.local.",
+            "StableTrack Pro._http._tcp.local.",
             addresses=[_socket.inet_aton(ip_local)],
             port=8100,
             server=f"{_MDNS_NOMBRE}.local.",
@@ -4309,7 +4222,6 @@ def _iniciar_orquestador():
 
     def _bucle():
         import time as _t
-        global _orq_fallos
         while True:
             try:
                 # Primero los huerfanos: un ticket sin enlace no se resuelve nunca,
@@ -4468,7 +4380,7 @@ if __name__ == "__main__":
                 print("Se cerró el servidor anterior que había quedado abierto.")
             print("=" * 60)
             print("StableTrack Pro — Servidor móvil")
-            print(f"  En esta PC:        http://localhost:8100")
+            print("  En esta PC:        http://localhost:8100")
             print(f"  Desde el celular:  http://{ip_local}:8100   (misma red WiFi)")
             print("=" * 60)
             if _recargar:

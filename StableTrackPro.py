@@ -10025,19 +10025,6 @@ def _hora_12(dt: datetime) -> str:
     return dt.strftime("%I:%M %p").lstrip("0")
 
 
-def _distancia_str(d):
-    """Convierte distancia numérica de la API (furlongs) a metros."""
-    if d is None:
-        return "–"
-    try:
-        v = float(d)
-    except (TypeError, ValueError):
-        return str(d)
-    if v > 500:   # ya viene en metros
-        return f"{round(v / 100) * 100}m"
-    return f"{round(v * 201)}m"
-
-
 def _distancia_a_metros(dist_str: str) -> str:
     """
     Convierte cualquier formato de distancia al display en metros.
@@ -10084,39 +10071,6 @@ def _fmt_odds(cab: dict) -> str:
     v = cab.get("odds", 0)
     n = int(round(v))
     return f"{n}/1" if v else "—"
-
-
-def _mapear_caballos_api(runners):
-    """Convierte lista de runners de la API al formato interno."""
-    caballos = []
-    # Asignar odds aleatorias si la API no las incluye
-    pool_odds = _ODDS_POOL.copy()
-    random.shuffle(pool_odds)
-    for i, r in enumerate(runners or [], 1):
-        nombre   = r.get("horse") or r.get("name") or f"Caballo {i}"
-        odds_raw = r.get("sp_dec") or r.get("win_sp_dec") or r.get("sp")
-        try:
-            odds = round(float(odds_raw), 1) if odds_raw else 0.0
-        except (TypeError, ValueError):
-            odds = 0.0
-        if not odds:
-            odds = pool_odds[i % len(pool_odds)]
-        retirado = str(r.get("non_runner", "0")) in ("1", "True", "true")
-        try:
-            num = int(r.get("number", i))
-        except (TypeError, ValueError):
-            num = i
-        cab = {"num": num, "nombre": nombre, "odds": odds, "pool": 100}
-        if retirado:
-            # Queda anotado POR QUE se marco: el sistema llego a inventar un
-            # retiro que ninguna fuente reporto, y sin el motivo no habia forma
-            # de saber cual de los tres caminos lo puso.
-            cab["retirado"] = True
-            print("[RETIRO] caballo #%s %s -> API dijo scratched" % (num, nombre),
-                  flush=True)
-        caballos.append(cab)
-        print(f"[CABALLO_API] #{num} {nombre}: retirado={retirado} (fuente: API free)")
-    return caballos
 
 
 HIPODROMOS          = []   # se llena SOLO desde TVG (sin datos demo)
@@ -13020,6 +12974,25 @@ def texto_salud_fuentes():
         if _lentas:
             lineas.append("⏱ %d pista(s) cierran lento (ni Stake ni TwinSpires las cubren)"
                           % len(_lentas))
+    except Exception:
+        pass
+    # LA LISTA MANUAL QUE YA NO ES VERDAD.
+    #
+    # `pistas_forzadas_sin_stake()` compara la lista escrita a mano en la
+    # configuracion —las pistas que "Stake no cubre"— contra lo que Stake ESTA
+    # mostrando hoy. Existia desde el 17 sep y NO LA LLAMABA NADIE: la
+    # comprobacion estaba escrita y el aviso no salia por ningun lado, que es la
+    # peor de las dos mitades. Una lista vieja escondida en la configuracion,
+    # contradiciendo lo que se lee en vivo, no se descubre mirando.
+    try:
+        _forzadas = pistas_forzadas_sin_stake()
+        if _forzadas:
+            lineas.append("📝 %d pista(s) marcadas a mano como «sin Stake» que Stake SI "
+                          "esta mostrando hoy: %s"
+                          % (len(_forzadas),
+                             ", ".join((f.get("nombre") or f.get("codigo") or "?")
+                                       for f in _forzadas[:6])))
+            lineas.append("     Se quitan de la lista manual en la configuracion.")
     except Exception:
         pass
     return chr(10).join(lineas)
@@ -31634,13 +31607,6 @@ class SuperAdminApp:
             for _k in (_login, _c.get("usuario_login"), _c.get("nombre")):
                 if _k:
                     _local_de_cajero[str(_k)] = _c.get("local_id")
-        _locales_lista = listar_locales(cid)
-        _local_unico = _locales_lista[0]["id"] if len(_locales_lista) == 1 else None
-
-        def _local_de(lid, quien_cajero=None):
-            if not lid:
-                lid = _local_de_cajero.get(str(quien_cajero or "")) or _local_unico
-            return _locales_map.get(lid) or "—"
         # El Superadmin y el Admin ven además el PIN, el CLIENTE y el LOCAL: están
         # mirando varios negocios a la vez, así que sin eso una fila no dice de
         # quién es. El local se muestra SIEMPRE, no solo en la vista de "todos".
