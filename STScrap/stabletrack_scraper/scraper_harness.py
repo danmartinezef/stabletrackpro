@@ -200,34 +200,6 @@ def _parse_chart(html_text: str, codigo: str, hoy: date) -> list[dict]:
     return sorted(carreras, key=lambda c: c["numero_carrera"])
 
 
-def _parse_chart_text(txt_pipe: str, codigo: str) -> list[dict]:
-    """Fallback: parsear desde texto pipe-separated."""
-    carreras = []
-    sections = re.split(r"RACE\s+(\d+)\s*[-–]", txt_pipe, flags=re.I)
-    i = 1
-    while i < len(sections) - 1:
-        try:
-            num = int(sections[i])
-            body = sections[i + 1]
-            hora_m = re.search(r"(\d+:\d+\s*[AP]M)", body, re.I)
-            hora = hora_m.group(1) if hora_m else ""
-            dist_m = re.search(r"(\d+\s*Mile)", body, re.I)
-            distancia = dist_m.group(1) if dist_m else ""
-            # Parsear caballos: |PP| |nombre|
-            caballos = []
-            for m in re.finditer(r"\|(\d+)\|\s*\|([^|]{3,50})\|", body):
-                pp, nombre = m.group(1), m.group(2).strip()
-                if nombre and not re.match(r"^\d", nombre):
-                    nombre = re.sub(r'\s*[A-Z]{1,2}$', '', nombre).strip()
-                    if nombre:
-                        caballos.append({"numero": int(pp), "nombre": nombre, "jockey": "", "retirado": False})
-            carreras.append({"numero_carrera": num, "hora": hora, "distancia": distancia, "superficie": "Harness", "caballos": caballos})
-        except (ValueError, IndexError):
-            pass
-        i += 2
-    return carreras
-
-
 def get_entries(fecha: str, codigo: str) -> list[dict]:
     """
     Obtener entries de un track de harness para una fecha dada.

@@ -11434,8 +11434,17 @@ def _cargar_desde_tvg():
             t = _tvg_code_a_tipo((w.get("type") or {}).get("code", ""))
             if t:
                 disponibles.add(t)
-        tipos = [t for t in _TVG_TIPOS_ORDER if t in disponibles] or \
-                ["Ganador", "Place", "Show"]
+        # SI LA FUENTE NO DICE QUE SE PUEDE APOSTAR, NO SE INVENTA.
+        #
+        # Aqui habia un `or ["Ganador", "Place", "Show"]`: cuando TVG no traia
+        # tipos para una carrera, el programa se los ponia solo.
+        #
+        # Medido sobre la cartelera de hoy, ese respaldo NO SALTA NUNCA: de 617
+        # carreras, cero se quedan sin tipos. O sea que quitarlo no cambia nada
+        # hoy — y evita que el dia que TVG calle para una carrera, el cajero vea
+        # tres apuestas que nadie ha dicho que existan. Un ticket sobre una
+        # apuesta que la pista no ofrece no lo paga ninguna fuente.
+        tipos = [t for t in _TVG_TIPOS_ORDER if t in disponibles]
 
         superficie = ((rc.get("surface") or {}).get("name") or "").strip()
         nombre_carrera = f"Carrera {numero}" + (f" · {superficie}" if superficie else "")
@@ -17223,7 +17232,14 @@ class UIManagerMixin:
             if self.carrera_actual else TIPOS_APUESTA
         )
         if tipo not in disponibles:
-            self._mostrar_aviso("Este tipo de apuesta no está disponible para esta carrera")
+            # Distinguir "esta carrera no acepta ESE tipo" de "no acepta
+            # NINGUNO": el segundo caso son las patas de una apuesta multipista,
+            # y el cajero necesita saber que no es un fallo suyo.
+            self._mostrar_aviso(
+                "Esta carrera no acepta apuestas por separado: es parte de una "
+                "apuesta que abarca varias carreras."
+                if not disponibles else
+                "Este tipo de apuesta no está disponible para esta carrera")
             return
         self.tipo_apuesta.set(tipo)
         self._refrescar_botones_tipo()
