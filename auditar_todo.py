@@ -124,6 +124,8 @@ LENTAS = [
      [PY, "auditoria_dueno.py"], 600, "FLUJO", False),
     ("el Admin: su cartera, su clave y su plata",
      [PY, "auditoria_admin.py"], 600, "FLUJO", False),
+    ("el Superadmin: lo que solo puede hacer el de arriba",
+     [PY, "auditoria_superadmin.py"], 600, "FLUJO", False),
     ("botones del Cajero", [PY, "auditoria_botones.py", "Cajero"], 400, "BOTONES", False),
     ("botones del Dueno", [PY, "auditoria_botones.py", "Dueno"], 400, "BOTONES", False),
     ("botones del Admin", [PY, "auditoria_botones.py", "Admin"], 600, "BOTONES", False),

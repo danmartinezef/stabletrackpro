@@ -4884,11 +4884,34 @@ def set_vendedor_habilitado(vid, habilitado: bool):
 
 
 def eliminar_vendedor(vid):
-    """Elimina un vendedor. Sus clientes quedan SIN vendedor (vendedor_id=0), lo que
-    significa que el 100% de su comisión pasa a ser de StableTrack (regla #13)."""
+    """Elimina un vendedor o un Admin. Sus clientes pasan a ser DIRECTOS del
+    superadmin: el 100% de su comisión es de StableTrack (regla #13).
+
+    LOS CLIENTES DE UN ADMIN NO CUELGAN DE `vendedor_id`, CUELGAN DE `admin_id`.
+    Aquí solo se limpiaba el primero, así que al borrar un Admin sus clientes se
+    quedaban apuntando a una fila que ya no existe. Y eso no es un detalle de
+    base de datos: `encargado_de_cliente` seguía contestando "admin 999966", o
+    sea un fantasma. Nadie era su encargado —el Admin ya no está, y el superadmin
+    solo atiende a los que NO tienen admin_id—, así que sus solicitudes no le
+    llegaban a nadie, sus avisos salían hacia un Telegram que ya no existe, y su
+    deuda seguía contándose en "clientes de Admins" aunque ningún Admin la
+    debiera. Encontrado el 18 sep 2026 midiendo qué pasa DESPUÉS de borrar.
+    """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE clientes SET vendedor_id=0 WHERE vendedor_id=?", (vid,))
+        conn.execute("UPDATE clientes SET admin_id=NULL WHERE admin_id=?", (vid,))
+        conn.commit(); conn.close()
+    except Exception:
+        return False
+    # El corte de reparto era de ESE Admin: sin él no significa nada, y dejarlo
+    # haría que un Admin nuevo con el mismo id heredara su historia.
+    try:
+        neg_set(0, "reparto_corte_a%d" % int(vid), "")
+    except Exception:
+        pass
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("DELETE FROM vendedores WHERE id=?", (vid,))
         conn.commit(); conn.close()
         return True
@@ -32775,7 +32798,11 @@ class SuperAdminApp:
 
         def _eliminar(vid, nombre):
             from tkinter import messagebox
-            nclientes = len(clientes_de_vendedor(vid))
+            # SU CARTERA, NO SUS "REFERIDOS". `clientes_de_vendedor` busca por
+            # `vendedor_id`, que un Admin no usa: contaba 0 siempre, asi que el
+            # aviso de "tiene N clientes" no salia nunca y se borraba un Admin
+            # con la cartera llena sin que nadie avisara de nada.
+            nclientes = len(clientes_visibles("admin", vid))
             msg = f"¿Eliminar al Admin «{nombre}»?"
             if nclientes:
                 msg += (f"\n\nTiene {nclientes} cliente(s): pasarán a ser directos tuyos, así que "
