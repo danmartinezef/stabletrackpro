@@ -4,7 +4,47 @@ Lo que falta por arreglar, en orden. Se va tachando a medida que se cierra.
 Cada punto dice **qué pasó** (con las palabras de Danny cuando las hay) y **qué
 hay que hacer**, para poder retomarlo sin releer toda la conversación.
 
-Última actualización: 6 de septiembre de 2026.
+Última actualización: 19 de septiembre de 2026.
+
+---
+
+## Limpieza del 19 de septiembre — lo que se quitó y lo que quedó
+
+Danny: *"ubica codigo muerto, funciones rotas o todo lo que haya quedado sin
+revisar antes"*. Se barrieron 1.469 definiciones descontando lo que llama el
+framework. Resultado y decisiones, para no repetir el barrido:
+
+**Fuera** (no las llamaba nadie): `_distancia_str`, `_mapear_caballos_api` —que
+además *inventaba odds al azar* si la fuente no las traía—, `_aplicar_pct_viejo`,
+el bloque del rol Vendedor en el servidor del teléfono, `rutas.py` entero —nadie
+lo importaba y mandaba definir `STABLETRACK_SCRAP`, una variable que no lee
+nadie—, `off_server.py` (Flask, que ni está instalado), el `daemon_resultados.py`
+de la raíz (el que corre es el de STScrap) y `_fetch_racing_reference`, que pedía
+datos a un sitio que no es ninguna de nuestras fuentes.
+
+**Enganchada**: `pistas_forzadas_sin_stake` existía desde el 17 de septiembre y
+no la llamaba nadie. Ahora sale en la salud: avisa cuándo la lista manual de
+"pistas sin Stake" contradice lo que Stake está mostrando hoy.
+
+**Arreglado**: `ClaveIn` estaba definida tres veces con dos formas distintas, y
+funcionaba por el orden de los endpoints; un bloque de siete líneas pegado dos
+veces; y dos consultas caras que se hacían y se tiraban.
+
+**Archivados en `STScrap/_de_un_solo_dia/`**: 71 guiones sueltos de tres meses de
+depurar. Ninguno lo usa el sistema y ninguno está citado en la documentación,
+pero **21 escriben en la base** y vivían junto al orquestador con nombres que
+parecen herramientas. Ver el `LEEME.md` de esa carpeta.
+
+> Nota de historial: por un cruce con el gancho de pre-commit, esa limpieza y el
+> archivado de los 71 guiones quedaron en **un solo commit** (`7daf0eb`) cuyo
+> mensaje sólo describe la primera mitad. El detalle del archivado está en el
+> `LEEME.md` de la carpeta.
+
+**Lo que se dejó a propósito**, porque decidirlo necesita contexto del scraper:
+`get_caballos_otb` y `get_all_bet_types_for_track` (lectores que funcionan y no
+usa nadie) y `_parse_chart_text` de harness, que se llama a sí mismo "fallback"
+y no está enganchado a ninguna caída. Y ~40 variables locales que se calculan y
+no se usan, repartidas por `StableTrackPro.py`: son ruido, no fallos.
 
 ---
 
