@@ -4125,8 +4125,27 @@ def _iniciar_colectores():
                 # diferencia entre las dos horas es legitima, y un reparador
                 # automatico les pisaria la hora buena todos los dias sin que
                 # nadie se entere. Corregir lo decide una persona.
+                #
+                # Y SOLO DESPUES DE QUE EL ORQUESTADOR HAYA PASADO UNA VEZ.
+                #
+                # Danny (19 sep 2026): "¿que es eso de que la hora que se ve y la
+                # que manda no es la misma? Dice que le esta pasando en 6 pistas
+                # y eso es grave".
+                #
+                # Tenia razon en que seria grave, y por eso importa que el aviso
+                # no mienta. Esta vigilancia lleva su propio reloj de 6 horas, que
+                # al arrancar el servidor esta en cero: corria en el primer minuto
+                # de vida del proceso, ANTES de que el orquestador refrescara la
+                # jornada. Comparaba entonces la caratula de hoy contra un
+                # `hora_utc` que todavia era el de la vuelta anterior, cantaba
+                # pistas desfasadas, y minutos despues ya no habia ninguna —
+                # medido el 19 sep: 0 de 889 carreras.
+                #
+                # Un aviso grave que se desmiente solo es peor que no tenerlo: la
+                # proxima vez que sea de verdad, nadie lo va a mirar.
                 try:
-                    core._vigilar_horas_corridas()
+                    if _orq_paso_alguna_vez:
+                        core._vigilar_horas_corridas()
                 except Exception:
                     pass
 
@@ -4158,6 +4177,10 @@ def _iniciar_colectores():
     _hilo_colectores.start()
 
 _orq_fallos = 0            # fallos seguidos del orquestador
+# ¿El orquestador ya termino una vuelta en ESTE proceso? Hasta que no, la
+# cartelera de la base puede ser la de antes, y hay vigilancias que no deben
+# opinar sobre datos que estan a punto de refrescarse (ver abajo).
+_orq_paso_alguna_vez = False
 _ORQ_AVISAR_TRAS = 3       # avisar a la tercera: una hora sin cartelera nueva
 
 
@@ -4182,9 +4205,10 @@ def _anotar_orquestador(ok, det):
 
     Devuelve True si aviso, para poder comprobarlo.
     """
-    global _orq_fallos
+    global _orq_fallos, _orq_paso_alguna_vez
     if ok:
         _log_movil.info("Orquestador: jornada actualizada.")
+        _orq_paso_alguna_vez = True
         hubo = _orq_fallos >= _ORQ_AVISAR_TRAS
         _orq_fallos = 0
         if hubo:
