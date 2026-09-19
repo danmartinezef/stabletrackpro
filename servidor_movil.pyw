@@ -47,6 +47,10 @@ FALLOS_PARA_FRENAR = 3 # a partir de acá, la espera crece
 # dejaba un orquestador huérfano corriendo, porque el servidor ya levanta a los
 # colectores y a nadie se le mataba con él.
 GRACIA_ARRANQUE = 90   # s de margen tras lanzarlo, antes de juzgarlo
+# Entre una pregunta sin respuesta y la siguiente. Tres preguntas con este
+# espacio son ~45 s de margen: mas que cualquier rato ocupado que se le conoce,
+# y mucho menos de lo que tardaria alguien en notar que esta colgado de verdad.
+ESPERA_SONDEO = 15
 
 
 def apuntar(texto):
@@ -143,7 +147,37 @@ def main():
             # PERO SOLO PASADA LA GRACIA. Un servidor recién lanzado que todavía
             # no contesta no está colgado: está arrancando. Ver GRACIA_ARRANQUE.
             arrancando = (time.time() - lanzado) < GRACIA_ARRANQUE
-            colgado = (not murio) and (not arrancando) and (not contesta())
+            # ── OCUPADO NO ES COLGADO ───────────────────────────────────────
+            #
+            # Danny (19 sep 2026): "revisa eso del servidor central y busca
+            # arreglarlo".
+            #
+            # Aqui se preguntaba UNA vez, con 6 segundos de plazo, y si no
+            # contestaba se daba por colgado y se lo mataba. Pero el servidor
+            # tiene ratos legitimamente ocupados —comprimir el respaldo diario de
+            # la base, bajarse la cartelera de TVG (4,6 s de por si), la vuelta
+            # del orquestador— en los que puede tardar mas de seis segundos sin
+            # estar roto.
+            #
+            # Y matarlo no es gratis: `matar()` se lleva por delante TODO lo que
+            # colgaba de el, o sea los cuatro colectores. El 19 sep el registro
+            # mostraba siete caidas en una tarde, cada una tumbando a Stake y a
+            # TwinSpires con ella. El vigilante estaba causando justo lo que
+            # existe para evitar.
+            #
+            # Ahora hacen falta TRES preguntas seguidas sin respuesta, separadas
+            # entre si, antes de tocarlo. Un proceso MUERTO se repone al instante
+            # como siempre: eso no admite paciencia.
+            colgado = False
+            if (not murio) and (not arrancando) and (not contesta()):
+                for _intento in range(2):
+                    time.sleep(ESPERA_SONDEO)
+                    if proc.poll() is not None:
+                        break                      # se murio mientras mirabamos
+                    if contesta():
+                        break                      # solo estaba ocupado
+                else:
+                    colgado = proc.poll() is None
             if murio or colgado:
                 fallos += 1
                 # ARRANCAR NO ES CAERSE. En la primera vuelta no hay proceso
@@ -154,7 +188,8 @@ def main():
                 if proc is None:
                     apuntar("el servidor no estaba corriendo: se levanta")
                 else:
-                    motivo = "el proceso murió" if murio else "vivo pero no contesta"
+                    motivo = ("el proceso murió" if murio
+                              else "vivo pero no contestó en 3 intentos (~45 s)")
                     apuntar("caído (%s) — intento %d" % (motivo, fallos))
                 if colgado:
                     matar(proc)

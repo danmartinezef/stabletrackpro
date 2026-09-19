@@ -12721,6 +12721,33 @@ def _carreras_de_hoy_contadas():
     return val
 
 
+_vps_cache = {"ts": 0.0, "url": "", "ok": False, "err": "", "ms": 0}
+
+
+def _vps_contesta(url, ttl=10.0):
+    """¿Contesta el servidor central? (ok, error, milisegundos).
+
+    Barato a proposito: pregunta por la raiz, no por la cartelera, y se guarda la
+    respuesta unos segundos. Lo llama la salud, que a su vez la llama el Cajero
+    cada pocos segundos para pintar sus botones.
+    """
+    import time as _t
+    ahora = _t.time()
+    if _vps_cache["url"] == url and (ahora - _vps_cache["ts"]) < ttl:
+        return _vps_cache["ok"], _vps_cache["err"], _vps_cache["ms"]
+    _t0 = _t.time()
+    ok, err = False, ""
+    try:
+        import urllib.request as _ur
+        with _ur.urlopen(url + "/", timeout=2) as _r:
+            ok = (_r.status < 500)
+    except Exception as _e:
+        err = str(_e)[:60]
+    ms = int((_t.time() - _t0) * 1000)
+    _vps_cache.update({"ts": ahora, "url": url, "ok": ok, "err": err, "ms": ms})
+    return ok, err, ms
+
+
 def estado_fuentes():
     """UNA sola descripción del estado de las fuentes. La usan las TRES pantallas.
 
@@ -12995,13 +13022,59 @@ def estado_fuentes():
         "extra": "",
     })
 
-    # ── Servidor central (VPS) — todavía no existe ───────────────────────────
-    # Se dice, en vez de callarlo y que parezca sano.
-    fuentes.append({
-        "clave": "vps", "nombre": "Servidor central (VPS)",
-        "que_hace": "cierre 24/7 sin depender de esta computadora",
-        "estado": "na", "detalle": "sin montar todavía", "extra": "",
-    })
+    # ── Servidor central ─────────────────────────────────────────────────────
+    #
+    # Danny (19 sep 2026): "el servidor central tambien necesita aparecer en la
+    # salud del estado porque es importante".
+    #
+    # Aparecia, pero diciendo "sin montar todavia" y en gris — y eso dejo de ser
+    # verdad el 6 de septiembre. Hoy el servidor central es QUIEN SIRVE LA
+    # CARTELERA: pistas, carreras, caballos, tipos de apuesta y distancias salen
+    # de el, y la caja es su cliente. Que el renglon mas importante del panel
+    # dijera "no existe" mientras el programa entero depende de el es la clase de
+    # mentira prolija que este panel existe para no contar.
+    #
+    # Ahora se le PREGUNTA. Tres respuestas posibles y las tres se dicen:
+    #   · no configurado  → cada caja sale por su cuenta (funciona, pero lento)
+    #   · configurado y contesta → cuanto tardo en contestar
+    #   · configurado y NO contesta → esta caido, y eso es grave
+    _vps_url = ""
+    try:
+        _vps_url = (_cargar_config().get("servidor_central") or "").strip().rstrip("/")
+    except Exception:
+        _vps_url = ""
+    if not _vps_url:
+        fuentes.append({
+            "clave": "vps", "nombre": "Servidor central",
+            "que_hace": "una sola consulta para todas las cajas",
+            "estado": "na", "detalle": "sin configurar: cada caja le pregunta a TVG por su cuenta",
+            "extra": "Funciona igual, solo que mas lento: 4,6 s por caja al abrir "
+                     "en vez de ~84 ms. Se pone en Configuracion.",
+        })
+    else:
+        # SE PREGUNTA BARATO, Y SE GUARDA LA RESPUESTA.
+        #
+        # El primer intento preguntaba por `/api/cartelera` —que es el endpoint
+        # CARO: 5,8 s— y con eso la salud entera pasaba de 0,06 s a 6,5 s. Esta
+        # funcion la llama el Cajero cada pocos segundos para pintar sus botones:
+        # meterle seis segundos ahi es congelarle la pantalla al cajero. Ya paso
+        # una vez con el receptor de Stake y costo una auditoria en timeout.
+        #
+        # Se pregunta por la raiz, que solo dice "estoy vivo", con dos segundos
+        # de plazo, y la respuesta se guarda 10 segundos.
+        _ok_vps, _err, _ms = _vps_contesta(_vps_url)
+        _donde = "en esta computadora" if ("127.0.0.1" in _vps_url or "localhost" in _vps_url) else _vps_url
+        fuentes.append({
+            "clave": "vps", "nombre": "Servidor central",
+            "que_hace": "sirve la cartelera a todas las cajas",
+            "estado": "ok" if _ok_vps else "caido",
+            "detalle": ("contesta en %d ms · %s" % (_ms, _donde)) if _ok_vps
+                       else "NO contesta · %s" % _donde,
+            "extra": "" if _ok_vps else
+                     ("Mientras no conteste, cada caja se baja la cartelera de TVG "
+                      "por su cuenta: sigue vendiendo, pero mas lento y cada una por "
+                      "su lado. " + (_err if _err else "")),
+        })
 
     # La etiqueta corta la pone el MISMO sitio que decide el estado, para que el
     # teléfono no tenga que inventarse las suyas.
