@@ -1409,10 +1409,31 @@ def _actualizar_horas_harness(fecha: str):
             # Se usa la MISMA funcion del orquestador para no tener dos maneras
             # distintas de calcular lo mismo.
             hora_utc = orq._calcular_hora_utc(fecha, hora_nueva, codigo)
+            # Y LA CARATULA SALE DEL INSTANTE, igual que en el orquestador.
+            #
+            # Danny (19 sep 2026), despues de arreglarlo alla: "Northfield,
+            # Scioto, Hoosier y Tioga, todas tienen problemas de horario"... y
+            # seguian volviendo tras repararlas.
+            #
+            # `hora_nueva` es la hora del RELOJ DE LA PISTA, que es como la
+            # publica USTA. El orquestador ya la convertia a la de Colombia antes
+            # de guardar, pero ESTE camino —que corre cada pocos minutos— la
+            # volvia a escribir cruda, y deshacia el arreglo unos minutos despues.
+            # Dos sitios escribiendo el mismo dato con reglas distintas: el que
+            # corre mas seguido gana.
+            _vista = hora_nueva
+            if hora_utc and _TZ_BOGOTA is not None:
+                try:
+                    _i = datetime.fromisoformat(str(hora_utc).replace("Z", "+00:00"))
+                    if _i.tzinfo is None:
+                        _i = _i.replace(tzinfo=timezone.utc)
+                    _vista = _i.astimezone(_TZ_BOGOTA).strftime("%I:%M %p").lstrip("0")
+                except Exception:
+                    pass
             conn.execute(
                 "UPDATE carreras SET hora=?, hora_utc=COALESCE(?, hora_utc) "
                 "WHERE id_hipodromo=? AND fecha=? AND numero=?",
-                (hora_nueva, hora_utc, hip["id"], fecha, car["numero_carrera"])
+                (_vista, hora_utc, hip["id"], fecha, car["numero_carrera"])
             )
             actualizados += 1
         conn.commit()
