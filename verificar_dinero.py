@@ -701,7 +701,7 @@ def bloque_avisos():
     # como "las pantallas reventaron". Pasa al commitear desde un worktree, donde
     # la base no esta — y ahi bloqueaba el guardado por algo que no es un error.
     if not os.path.exists(core.DB_PATH):
-        print("   aviso  no hay base de datos; se salta esta parte.")
+        _no_mirado("este bloque entero", "no hay base de datos")
         return fallos
     tmp = os.path.join(tempfile.mkdtemp(), "av.db")
     shutil.copy(core.DB_PATH, tmp)
@@ -945,7 +945,9 @@ def bloque_avisos():
                 print("   %sOK%s     los %d del Admin tambien apagan DESDE EL TELEFONO"
                       % (VERDE, FIN, _n))
         except Exception as _e:
-            print("   %sAVISO%s  no se pudo probar el telefono: %r" % (AMAR, FIN, _e))
+            # Esto tapaba TODO el bloque del telefono: si el servidor no
+            # cargaba, sus pruebas no corrian y el informe seguia en verde.
+            _no_mirado("los interruptores de avisos DESDE EL TELEFONO", repr(_e)[:60])
 
         # ── BORRAR UN TICKET LE QUITA SU COMISION A LA DEUDA ──────────────
         #
@@ -1055,7 +1057,7 @@ def bloque_solo_mirar():
     # Sin base no se puede, y no pasa nada: igual que los demas bloques. Sin esto
     # reventaba con FileNotFoundError al commitear desde un worktree.
     if not os.path.exists(core.DB_PATH):
-        print("   aviso  no hay base de datos; se salta esta parte.")
+        _no_mirado("este bloque entero", "no hay base de datos")
         return fallos
     tmp = os.path.join(tempfile.mkdtemp(), "sm.db")
     shutil.copy(core.DB_PATH, tmp)
@@ -1221,7 +1223,7 @@ def bloque_entorno():
         from datetime import datetime as _dt, timezone as _tz
         _COL = core.ZONA_COLOMBIA
         if not os.path.exists(core.DB_PATH):
-            print("   aviso  no hay base de datos; se salta esta parte.")
+            _no_mirado("este bloque entero", "no hay base de datos")
             return fallos
         _cn = sqlite3.connect("file:%s?mode=ro" % core.DB_PATH.replace("\\", "/"),
                               uri=True)
@@ -1246,7 +1248,8 @@ def bloque_entorno():
                     _ejemplo = "%s en pantalla, %s segun hora_utc" % (
                         _h, _col.strftime("%I:%M %p").lstrip("0"))
         if not _filas:
-            _ok(True, "no hay carreras de hoy todavia: nada que comparar.")
+            _no_mirado("las horas de hoy contra hora_utc",
+                       "no hay carreras de hoy todavia")
         elif _mal * 4 > len(_filas):        # mas de una cuarta parte
             fallos.append("horas descuadradas")
             print("   %sFALLA%s  %d de %d carreras de hoy tienen `hora` y `hora_utc` "
@@ -1535,6 +1538,28 @@ def bloque_pagos():
     return fallos
 
 
+# LO QUE NO SE PUDO COMPROBAR NO ES "OK".
+#
+# Danny (19 sep 2026): "otra vez encontraste un error despues de que dijiste que
+# todo estaba bien".
+#
+# Tiene razon, y esta es la forma que mas veces lo produjo. Un bloque no podia
+# correr —faltaba la base, no habia con que probar, no cargaba el servidor del
+# telefono— y se anotaba en VERDE, o se saltaba sin mas. El informe terminaba en
+# "TODO CUADRA" habiendo mirado menos de lo que decia, y quien lo lee no tiene
+# forma de saberlo.
+#
+# Ahora hay un tercer estado. No hace fallar el informe —saltarse un bloque en
+# una copia recien bajada es legitimo— pero SALE LISTADO AL FINAL, con nombre y
+# apellido, para que "todo cuadra" signifique lo que dice.
+sin_mirar = []
+
+
+def _no_mirado(que, porque=""):
+    print("   %sSIN MIRAR%s  %s%s" % (AMAR, FIN, que, ("  -> " + porque) if porque else ""))
+    sin_mirar.append("%s%s" % (que, (" (%s)" % porque) if porque else ""))
+
+
 def _ok(cond, texto, extra=""):
     print("   %s  %s%s" % (("%sOK   %s" % (VERDE, FIN)) if cond else ("%sFALLA%s" % (ROJO, FIN)),
                            texto, ("  -> " + extra) if extra and not cond else ""))
@@ -1732,11 +1757,21 @@ def main():
         print("   %sFALLA%s  las pantallas reventaron: %r" % (ROJO, FIN, e))
         fallos.append("pantallas")
     print("\n" + "=" * 66)
+    if sin_mirar:
+        print("  %s%d COMPROBACION(ES) NO SE PUDIERON HACER%s — esto NO es un OK:"
+              % (AMAR, len(sin_mirar), FIN))
+        for _s in sin_mirar:
+            print("     · %s" % _s)
+        print("")
     if fallos:
         print("  %sHAY %d PROBLEMA(S).%s No entregues así: alguna pantalla está"
               % (ROJO, len(fallos), FIN))
         print("  mostrando una cifra distinta a las demás.")
         return 1
+    if sin_mirar:
+        print("  %sLO QUE SE MIRO CUADRA%s — pero %d comprobacion(es) quedaron sin"
+              " hacer (ver arriba)." % (VERDE, FIN, len(sin_mirar)))
+        return 0
     print("  %sTODO CUADRA.%s Las dos versiones calculan igual." % (VERDE, FIN))
     return 0
 

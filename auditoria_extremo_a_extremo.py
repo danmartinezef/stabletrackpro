@@ -321,12 +321,17 @@ def main():
            % len(core.RUTEO_NOTIFICACIONES))
     enviados = []
     core._tg_enviar = lambda chat, texto, *a, **k: enviados.append((chat, texto)) or True
+    _reventaron, _sin_destino = [], []
     for evento, destinos in sorted(core.RUTEO_NOTIFICACIONES.items()):
         enviados.clear()
         try:
             core.notificar_evento(evento, "Mensaje de prueba de la auditoria.",
                                   cliente_id=1, detalle="Detalle de ejemplo.")
-            estado = "OK" if True else ""
+            # Aqui habia un `estado = "OK" if True else ""`: un si escrito a mano
+            # que no miraba nada y que ni siquiera se usaba despues. Lo que hay
+            # que saber es si el aviso SALIO hacia algun sitio.
+            if not enviados:
+                _sin_destino.append(evento)
             print("  %-22s -> %-28s %s" % (evento, ",".join(destinos),
                                            ("%d envio(s)" % len(enviados)) if enviados
                                            else "sin destino configurado"))
@@ -334,8 +339,19 @@ def main():
                 for linea in str(txt).splitlines()[:4]:
                     print("        | %s" % linea[:70])
         except Exception as e:
+            _reventaron.append(evento)
             ok(False, "el aviso %s se arma" % evento, str(e)[:60])
-    ok(True, "los %d tipos de aviso se arman sin reventar" % len(core.RUTEO_NOTIFICACIONES))
+    # Y EL RESUMEN, QUE ERA UN `ok(True)` PELADO. Decia que los N tipos se arman
+    # sin reventar aunque alguno acabara de reventar tres lineas mas arriba.
+    ok(not _reventaron,
+       "los %d tipos de aviso se arman sin reventar" % len(core.RUTEO_NOTIFICACIONES),
+       ("revientan: %s" % ", ".join(_reventaron)) if _reventaron else "")
+    # Que no salga hacia ningun sitio no es un fallo del programa —puede no haber
+    # Telegram configurado— pero tampoco es una comprobacion hecha: se dice.
+    if _sin_destino:
+        print("     SIN MIRAR: %d aviso(s) no salieron hacia ningun destino, asi que "
+              "de esos no se comprobo el texto: %s"
+              % (len(_sin_destino), ", ".join(_sin_destino[:6])))
 
     con.close()
     print()
