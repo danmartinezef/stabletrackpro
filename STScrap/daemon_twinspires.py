@@ -812,8 +812,13 @@ def main():
     if not _adquirir_instancia_unica():
         log.warning("Ya hay un daemon TwinSpires corriendo (mutex). Saliendo.")
         return
-    # Con Chrome cerrado —somos los unicos y todavia no lo abrimos— es el
-    # momento de tirar la cache del perfil. Ver `_podar_cache`.
+    # Primero matar lo que quede del Chrome anterior, despues podar: si todavia
+    # se esta cerrando, tiene los archivos de la cache tomados y el borrado falla
+    # a medias sin decir nada (visto en Stake el 19 sep 2026).
+    try:
+        _matar_chrome_previo()
+    except Exception:
+        pass
     try:
         _podar_cache(PERFIL_DIR)
     except Exception:

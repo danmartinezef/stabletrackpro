@@ -93,6 +93,15 @@ def _podar_cache(perfil):
                     except OSError:
                         pass
             _sh.rmtree(ruta, ignore_errors=True)
+            if os.path.isdir(ruta):
+                # Quedo algo: alguien la tiene tomada. Se dice, no se calla.
+                _q = sum(os.path.getsize(os.path.join(r, a))
+                         for r, _d, _as in os.walk(ruta) for a in _as
+                         if os.path.exists(os.path.join(r, a)))
+                if _q > 1024 * 1024:
+                    print("[LIMPIEZA] %s no se pudo borrar del todo: quedan %d MB"
+                          % (rel, _q // (1024 * 1024)), flush=True)
+                    fuera -= _q
         except Exception:
             pass
     if fuera:
@@ -727,8 +736,17 @@ def main():
     if not _adquirir_instancia_unica():
         print("Ya hay un daemon Stake corriendo (mutex). Saliendo.")
         return
-    # Con Chrome cerrado —somos los unicos y todavia no lo abrimos— es el
-    # momento de tirar la cache del perfil. Ver `_podar_cache`.
+    # PRIMERO MATAR LO QUE QUEDE, DESPUES PODAR.
+    #
+    # Al primer intento (19 sep 2026) la poda corria antes de eso y fallaba a
+    # medias: `Code Cache` se borro entero —200 MB a 1— pero `Cache` no se dejo,
+    # porque el Chrome anterior todavia estaba cerrandose y tenia sus archivos
+    # tomados. `rmtree(ignore_errors=True)` se lo trago sin decir nada, que es lo
+    # que hace que un arreglo parezca hecho cuando no lo esta.
+    try:
+        _matar_chrome_previo()
+    except Exception:
+        pass
     try:
         _podar_cache(PERFIL_DIR)
     except Exception:
