@@ -727,7 +727,27 @@ def main():
     _desbordes = []
     _textos = []
     _docs = []
+    _cortados = []
     _text_real = core._PDFWriter.text
+    _recortar_real = core._PDFWriter.recortar
+
+    # ── Y LO QUE SE CORTA, QUE NO SE VE ────────────────────────────────────
+    #
+    # Danny (18 sep 2026): "en los logs no cabe la hora completa y eso es un
+    # error... la fecha tampoco cabe completa".
+    #
+    # Lo de arriba no lo cazaba, y no por descuido: un texto RECORTADO nunca se
+    # sale del margen ni se monta con el vecino — se corta justo para que eso no
+    # pase. O sea que esta auditoria decia "ninguno fuera de sitio" mientras 590
+    # celdas salian partidas. Una fecha a medias se lee prolija; por eso hace
+    # falta preguntarlo aparte.
+    def _recortar_apuntado(self, s_, ancho_max, size=10, bold=False):
+        _r = _recortar_real(self, s_, ancho_max, size, bold)
+        if _r != str(s_):
+            _cortados.append((str(s_), _r))
+        return _r
+
+    core._PDFWriter.recortar = _recortar_apuntado
 
     def _text_apuntado(self, x, y, s, size=10, bold=False, rgb=(0, 0, 0)):
         try:
@@ -766,6 +786,11 @@ def main():
                "%s: %s  ·  %s" % (type(e).__name__, str(e)[:40], _linea[-70:]))
 
     core._PDFWriter.text = _text_real
+    core._PDFWriter.recortar = _recortar_real
+    ok(not _cortados, "en los PDF no se corta ningun dato por no caber",
+       ("%d celdas salen partidas, p.ej. %r queda en %r"
+        % (len(_cortados), _cortados[0][0][:28], _cortados[0][1][:28]))
+       if _cortados else "ninguna de las celdas medidas se partio")
     ok(not _desbordes, "en los PDF no se sale ni una letra del margen",
        ("%d se pasan, p.ej. %r por %s pt" % (len(_desbordes), _desbordes[0][0], _desbordes[0][1]))
        if _desbordes else "%d textos medidos en %d documentos" % (sum(len(d) for d in _docs), len(_docs)))

@@ -8859,6 +8859,10 @@ class _PDFWriter:
         self._pages = []
         self._cmds  = []
         self.y      = self.PAGE_H - self.MARGIN
+        # Cada texto que hubo que cortar por no caber. Lo lee la auditoria de
+        # documentos para exigir que este vacia: un dato partido se ve prolijo y
+        # no lo nota nadie hasta que alguien va a leer una fecha.
+        self.recortes = []
 
     # ── codificación ──────────────────────────────────────────────────────────
     def _esc(self, s):
@@ -8939,6 +8943,14 @@ class _PDFWriter:
         s = str(s)
         if self.ancho(s, size, bold) <= ancho_max:
             return s
+        # SE DEJA CONSTANCIA DE CADA CORTE. Recortar no avisaba de nada, asi que
+        # un dato partido —una fecha, una hora— se veia igual de prolijo que uno
+        # entero y ninguna comprobacion lo notaba. Ahora queda anotado y la
+        # auditoria de documentos puede exigir que la lista este vacia.
+        try:
+            self.recortes.append(s)
+        except AttributeError:
+            self.recortes = [s]
         pts = self.ancho("...", size, bold)
         out = ""
         for c in s:
@@ -9018,7 +9030,7 @@ class _PDFWriter:
 
     def tabla(self, columnas, filas, size=7.5, alto=None,
               banda_rgb=(246, 248, 252), linea_rgb=(206, 216, 232),
-              cabecera_rgb=(23, 43, 90)):
+              cabecera_rgb=(23, 43, 90), ajustar=True):
         """Dibuja una tabla entera: cabecera, filas, bandas y lineas.
 
             columnas = [(titulo, ancho, "l"|"r"), ...]   los anchos suman el util
@@ -9033,6 +9045,78 @@ class _PDFWriter:
         suma = sum(c[1] for c in columnas) or 1
         esc = util / suma
         anchos = [c[1] * esc for c in columnas]
+
+        # ── LOS ANCHOS LOS DECIDEN LOS DATOS, NO EL OJO ─────────────────────
+        #
+        # Danny (18 sep 2026): "en los logs no cabe la hora completa y eso es un
+        # error... la fecha tampoco cabe completa".
+        #
+        # Tenia razon y el fallo era de raiz: los anchos venian escritos a mano,
+        # calculados a ojo por mi. Medido despues sobre los tickets de verdad,
+        # CINCO columnas de nueve estaban cortando —fecha, hora, hipodromo,
+        # carrera y pago— mientras ESTADO sobraba 28 puntos. Y el sitio alcanzaba
+        # de sobra: las nueve juntas pedian 491 puntos de los 495 que hay.
+        #
+        # Lo peor es que no se veia: al cortar con "..." el texto nunca se sale
+        # del margen ni se monta con el vecino, que era justo lo que la auditoria
+        # miraba. Salia "ninguno fuera de sitio" con las fechas partidas.
+        #
+        # Asi que ahora se mide: cada columna pide lo que ocupa su celda mas larga
+        # —cabecera incluida— y lo que sobra se reparte. Los anchos de la llamada
+        # pasan a ser una pista de proporcion, no una sentencia. Con esto deja de
+        # depender de que yo acierte, y de que los datos de mañana se parezcan a
+        # los de hoy.
+        if ajustar:
+            def _lo_que_piden(_sz):
+                _p = []
+                for i, c in enumerate(columnas):
+                    w = self.ancho(str(c[0]), _sz, True)
+                    for f in filas:
+                        _cs = f[0] if isinstance(f, tuple) else f
+                        if i < len(_cs):
+                            w = max(w, self.ancho(str(_cs[i]), _sz, False))
+                    _p.append(w + 2 * self.PAD)
+                return _p
+
+            # ANTES DE CORTAR NADA, PROBAR CON LA LETRA UN PUNTO MAS CHICA.
+            #
+            # Cortar es perder informacion; encoger medio punto la letra de una
+            # tabla no se nota y no pierde nada. Solo baja si hace falta, y hasta
+            # un piso: por debajo de 6 no se lee, y entonces si vale mas recortar
+            # el nombre largo de una pista que dejar el documento ilegible.
+            pide = _lo_que_piden(size)
+            while sum(pide) > util and size > 6.0:
+                size = round(size - 0.5, 1)
+                pide = _lo_que_piden(size)
+            _total = sum(pide) or 1
+            if _total <= util:
+                _sobra = util - _total
+                anchos = [w + _sobra * (w / _total) for w in pide]
+            else:
+                # NO CABE NI PIDIENDO LO JUSTO. Encoger todo por igual seria lo
+                # facil y esta mal: le quitaria sitio a la FECHA —que pide 50
+                # puntos y los necesita enteros— para pagar el capricho de una
+                # columna de texto largo. Y una fecha partida no se entiende,
+                # mientras que un nombre de pista partido si.
+                #
+                # Asi que se reparte por turnos: en cada vuelta, a cada columna
+                # le toca una parte igual de lo que queda; las que piden menos
+                # que eso se llevan lo suyo ENTERO y salen del reparto, y lo que
+                # les sobra vuelve al bote para las demas. Al final solo se
+                # recorta a las que de verdad piden de mas.
+                anchos = [0.0] * len(pide)
+                _resta, _quedan = float(util), list(range(len(pide)))
+                while _quedan:
+                    _cuota = _resta / len(_quedan)
+                    _caben = [i for i in _quedan if pide[i] <= _cuota]
+                    if not _caben:                     # todas piden de mas
+                        for i in _quedan:
+                            anchos[i] = _cuota
+                        break
+                    for i in _caben:
+                        anchos[i] = pide[i]
+                        _resta -= pide[i]
+                        _quedan.remove(i)
         xs, acc = [], MG
         for w in anchos:
             xs.append(acc); acc += w
