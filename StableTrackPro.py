@@ -10033,7 +10033,45 @@ def _distancia_a_metros(dist_str: str) -> str:
     if not dist_str or dist_str == "–":
         return dist_str
     s = dist_str.strip().lower()
-    # Ya está en metros
+
+    # ── LO QUE MANDA TVG DE VERDAD ──────────────────────────────────────────
+    #
+    # Medido sobre la cartelera del 19 sep 2026: TVG usa exactamente CUATRO
+    # sufijos, y de los cuatro esta funcion solo entendia uno.
+    #
+    #     f     367 carreras   furlongs        6f, 8f, 7.2f
+    #     m     157 carreras   MILLAS          1m, 0.6m, 1.3m, 1.9m
+    #     mtr    50 carreras   metros          1640mtr, 2140mtr
+    #     y      34 carreras   yardas          550y, 400y, 870y
+    #
+    # El importante es la `m`: son MILLAS, no metros. Con la regla de antes
+    # —"termina en m, ya viene en metros"— la distancia mas comun del dia, «1m»,
+    # se mostraba tal cual, y quien la leyera entendería un metro en vez de los
+    # 1.609 que son.
+    #
+    # La `m` sigue pudiendo ser metros cuando el numero es grande ("1800m"), que
+    # es como lo escribian los datos de prueba. Se distingue por el tamaño: por
+    # debajo de 20 no existe una carrera de tantos metros, y por encima de 100 no
+    # existe una de tantas millas.
+    _m = re.match(r"^([0-9.]+)[ ]*(f|mtr|m|y)$", s)
+    if _m:
+        try:
+            _v = float(_m.group(1))
+        except ValueError:
+            return dist_str
+        _u = _m.group(2)
+        if _u == "mtr":
+            return "%dm" % round(_v)
+        if _u == "f":
+            return "%dm" % round(_v * 201.168)
+        if _u == "y":
+            return "%dm" % round(_v * 0.9144)
+        # _u == "m"
+        if _v < 20:
+            return "%dm" % round(_v * 1609.34)      # millas
+        return "%dm" % round(_v)                     # ya venian en metros
+
+    # Ya está en metros (otros formatos con "m" al final)
     if s.endswith("m") and not s.endswith("milla") and not s.endswith("millas"):
         return dist_str
     # Formato de la API: "9.0f", "5.5f"
@@ -11262,6 +11300,36 @@ def _quitar_apuestas_cruzadas(grupos) -> list:
             if otras and all(len(grupos[o].get("carreras", [])) >= len(carreras)
                              for o in otras if o in grupos):
                 fuera.append(cod)
+    # ── SEGUNDA REGLA: UNA PISTA DE VERDAD SIEMPRE ACEPTA «GANADOR» ────────
+    #
+    # Danny (19 sep 2026): "esas pistas que realmente son apuestas multipista no
+    # deben existir en el programa, el programa debe desecharlas".
+    #
+    # Ya lo hacia —eso es lo de arriba— pero el 19 sep se le escaparon DOS:
+    # «Pennsylvania Pick 4» y «Summer Sweep Pick 5». La regla de arriba no las
+    # caza cuando sus patas son carreras de pistas que hoy NO estan en la
+    # cartelera: entonces ninguna de sus carreras aparece "en otro lado" y pasan
+    # por buenas.
+    #
+    # Pero se delatan de otra forma: su PRIMERA carrera solo acepta el Pick, y
+    # ninguna otra cosa. Y eso no le pasa a una pista de verdad — no existe una
+    # carrera donde no se pueda apostar a ganador. Medido sobre la cartelera del
+    # 19 sep: 67 pistas, las DOS se van, y ni una sola carrera de pista normal se
+    # queda sin «Ganador». Cero falsos positivos.
+    #
+    # Se exige ademas que los tipos que SI trae sean todos de varias carreras: si
+    # la primera carrera llegara sin tipos por un fallo del feed, no se descarta
+    # la pista por eso.
+    _DE_VARIAS = {"Pick 3", "Pick 4", "Pick 5", "Pick 6", "Daily Double"}
+    for cod, g in list(grupos.items()):
+        carreras = g.get("carreras") or []
+        if not carreras:
+            continue
+        t1 = set(carreras[0].get("tipos_disponibles") or ())
+        if t1 and "Ganador" not in t1 and t1 <= _DE_VARIAS:
+            grupos.pop(cod, None)
+            fuera.append(cod)
+
     for cod in fuera:
         grupos.pop(cod, None)
     return fuera
@@ -16087,8 +16155,13 @@ class UIManagerMixin:
             self._refrescar_botones_hipodromo()
         if car:
             self.carrera_actual = car
+            # Mismo titulo que en _seleccionar_carrera, con la distancia: si solo
+            # se pusiera en uno, al volver de una reimpresion la distancia
+            # desapareceria y pareceria que el programa la perdio.
+            _d2 = _distancia_a_metros(car.get("distancia") or "")
+            _d2 = ("  ·  " + _d2) if _d2 and _d2 not in ("–", "-") else ""
             self.lbl_carrera_titulo.configure(
-                text=f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}")
+                text=f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}{_d2}")
             self._actualizar_vista_caballos(tipo)
             self._refrescar_carreras_rapidas()
         self._seleccionar_tipo(tipo)
@@ -20112,9 +20185,18 @@ class TicketManagerMixin:
         # contador de minutos, que es donde el cajero ya mira el estado. Antes salia
         # "RETRASADA" en letras grandes al lado del nombre y tapaba lo importante.
         _aviso = ""
+        # LA DISTANCIA, EN METROS. Danny (19 sep 2026): "en el cajero donde dice
+        # el numero de la carrera, hipodromo y esta el contador, deberia decir la
+        # distancia en metros de cada carrera".
+        #
+        # Va al final del titulo y solo si se sabe: el contador de la derecha
+        # reserva su sitio antes que nada (se empaqueta primero, `side=right`),
+        # asi que lo que crece aqui no puede empujarlo ni taparlo.
+        _dist = _distancia_a_metros(carrera.get("distancia") or "")
+        _dist = ("  ·  " + _dist) if _dist and _dist not in ("–", "-") else ""
         self.lbl_carrera_titulo.configure(
             text=(f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}"
-                  f"  ·  {carrera['hora']}{_aviso}"))
+                  f"  ·  {carrera['hora']}{_dist}{_aviso}"))
 
         # Si el tipo actual no está disponible en la nueva carrera, cambiar al primero disponible
         disponibles = set(carrera.get("tipos_disponibles", TIPOS_APUESTA))
