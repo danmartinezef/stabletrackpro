@@ -278,13 +278,19 @@ sep eran 147 carreras de 22 pistas; se corrigieron con `reparar_hora_utc.py`.
 
 Falta decidir si eso debe correr solo una vez al día en vez de a mano.
 
-### 3e-bis. El VPS todavía no despliega los scrapers
-`MONTAR_VPS.md` sólo lleva la app y `mobile/` a `/opt/stabletrack`, y el
-`stabletrack-movil.service` sólo levanta `server.py`. Ahora que STScrap está
-dentro del repositorio y que el servidor es quien levanta los colectores, el
-despliegue debería arrastrarlo solo — pero hay que comprobarlo y actualizar el
-documento. Ojo con Chrome: TwinSpires y Stake necesitan navegador, y en un VPS
-Linux eso hay que resolverlo aparte.
+### 3e-bis. El VPS todavía no despliega los scrapers — DOCUMENTADO el 18 de septiembre
+`VPS/MONTAR_VPS.md` ya lleva los colectores: en qué país poner el VPS (EE.UU.
+por TVG y TwinSpires; Stake por su proxy aparte), Chrome de verdad con pantalla
+virtual para Kasada, la entrada a mano de Stake una sola vez por VNC, y `tzdata`
+—sin el cual el orquestador no guarda ninguna carrera—.
+
+Y al final del documento está **la lista de lo que hay que cambiar en el código
+cuando exista la máquina**: los dos candados de instancia única son de Windows y
+en Linux no existen (sin ellos corren DOS lectores a la vez, que es la forma del
+problema que costó las IPs), `_pid_existe`, los barridos de chromedriver, y
+`_enviar_ticket_central`, que sigue vacío.
+
+Falta probarlo sobre una máquina de verdad: está escrito, no comprobado.
 
 ### 3e. ~~Ninguna copia del historial sale de este disco~~ — HECHO el 16 de septiembre
 Subido a **`github.com/danmartinezef/stabletrackpro`**, privado. 515 commits,

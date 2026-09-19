@@ -187,3 +187,161 @@ local. Entonces, como Superadmin → **Configuración** → *Receptor de Stake*:
 **Sin llave no se abre**, por mucho que marques la casilla — y está bien que sea
 así: quien conozca la dirección podría mandar *«carrera cerrada»* falsos y cerrar
 carreras que no son suyas. Eso es dinero.
+
+---
+
+# Los colectores en el VPS (TVG, TwinSpires y Stake)
+
+Todo lo de arriba monta la **app y el servidor del teléfono**. Los tres lectores
+de fuentes son otra cosa y hasta hoy no estaban en este documento. Van aquí.
+
+## Antes de nada: en qué país poner el VPS
+
+**En Estados Unidos.** TVG y TwinSpires son sitios estadounidenses; desde fuera
+responden peor o directamente no responden. Esa decisión se toma al comprar el
+VPS y después no se cambia sin rehacerlo, así que es lo primero.
+
+**Stake es al revés**: no abre desde varios países. Por eso su Chrome —y solo el
+suyo— sale por un proxy aparte, que se configura en `stake_proxy.txt` (una línea,
+por ejemplo `socks5://usuario:clave@ip:puerto`). El resto del VPS sigue saliendo
+por la conexión de Estados Unidos. No hace falta una VPN en el servidor entero: se
+mezclarían las dos cosas y se rompería TwinSpires para arreglar Stake.
+
+## Qué hay que configurar *en* TwinSpires
+
+**Nada.** No hay cuenta, ni clave, ni API que pedir: el lector abre la misma
+página pública que abrirías tú y lee la lista de carreras. Lo que hay que
+configurar es **el VPS**, para que TwinSpires lo trate como a un navegador normal.
+
+Son tres cosas, y una de ellas es la que costó las IPs:
+
+### 1. Chrome de verdad, con pantalla de mentira
+
+TwinSpires está detrás de Kasada, que descarta a un navegador «sin cabeza» en
+cuanto lo ve. El lector usa `undetected-chromedriver` y una ventana real fuera de
+la pantalla. En un servidor sin monitor eso se resuelve con una pantalla virtual:
+
+```bash
+sudo apt update && sudo apt install -y xvfb fonts-liberation libnss3 libgbm1
+# Chrome de Google, no Chromium: `undetected-chromedriver` se apoya en el
+# Chrome real, y con Kasada de por medio no conviene cambiarlo por un parecido.
+wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+sudo apt install -y ./google-chrome-stable_current_amd64.deb
+```
+
+(Si `apt` se queja de alguna librería de sonido, el nombre cambia entre versiones
+de Ubuntu — `libasound2` o `libasound2t64`. Instalar la que exista; el navegador
+no va a reproducir nada, pero no arranca sin ella.)
+
+Y el servicio se arranca dentro de `xvfb-run`, que le inventa una pantalla:
+
+```
+ExecStart=/usr/bin/xvfb-run -a /opt/stabletrack/.venv/bin/python STScrap/daemon_twinspires.py
+```
+
+Correrlo con `--headless` a secas es lo que **no** hay que hacer, por más que
+parezca lo natural en un servidor.
+
+### 2. El ritmo, que ya está puesto y no hay que tocar
+
+`INTERVALO = 1.0`: una consulta por segundo, que es lo que permite cerrar una
+carrera casi al instante. Está medido como el mínimo seguro. Subirlo no hace el
+sistema más prudente, lo hace más lento.
+
+### 3. Lo que de verdad costó las IPs — y que no se repita
+
+Lo dice el propio código, en `daemon_twinspires.py`:
+
+> *Lo que costó dos IPs no fue «reintentar»: fue levantar un CHROME NUEVO cada
+> dos minutos y machacar el sitio sin parar.*
+
+O sea: **no fue usar el programa, fue una versión vieja que abría un navegador
+nuevo una y otra vez.** Eso ya está arreglado — hoy, cuando TwinSpires bloquea, el
+lector cierra Chrome y se aparta 2, 5, 15, 30 minutos y hasta una hora, y si la IP
+cambia vuelve al instante. La IP del VPS es fija, así que en el servidor ese
+"vuelve al instante" no va a saltar nunca: se sube la escalera y ya.
+
+Lo que hay que vigilar en el VPS, entonces, es **que no quede más de un lector
+corriendo**. En Windows eso lo garantiza un candado del sistema operativo que en
+Linux no existe (ver la lista de abajo). Dos lectores a la vez son dos Chrome
+pidiendo lo mismo, que es justo la forma del problema que costó las IPs.
+
+## Stake: una vez hay que entrar a mano
+
+Stake pide pasar un Cloudflare e iniciar sesión. Eso se hace **una sola vez** y
+después la sesión queda guardada en el perfil del navegador; de ahí en adelante
+entra solo y oculto.
+
+En un servidor sin pantalla hace falta verlo esa primera vez. Lo más simple:
+
+```bash
+sudo apt install -y x11vnc
+xvfb-run -a --server-args="-screen 0 1280x800x24" \
+  /opt/stabletrack/.venv/bin/python STScrap/daemon_stake.py
+# en otra terminal, para poder mirar esa pantalla:
+x11vnc -display :99 -localhost -nopw
+# y desde tu computadora:  ssh -L 5900:localhost:5900 root@LA-IP
+```
+
+Te conectas con cualquier visor VNC a `localhost:5900`, pasas el Cloudflare,
+inicias sesión, y ya no hace falta repetirlo. **El túnel `ssh -L` importa**: sin
+`-localhost` estarías abriendo tu sesión de Stake a todo internet.
+
+## Las zonas horarias
+
+```bash
+sudo -u stabletrack /opt/stabletrack/.venv/bin/pip install tzdata
+```
+
+Sin esto el orquestador **no guarda ninguna carrera**. Es una línea y es el tipo
+de fallo que no parece un fallo: el sistema arranca bien y la cartelera queda
+vacía.
+
+---
+
+# Lo que hay que cambiar en el programa cuando exista el VPS
+
+Esta es la lista para cuando Danny pase el acceso. Lo de arriba es configuración;
+esto es código, y hay que tocarlo sí o sí.
+
+## Lo que no existe en Linux
+
+| Dónde | Qué usa hoy | Con qué hay que reemplazarlo |
+|---|---|---|
+| `daemon_twinspires.py` · `_adquirir_instancia_unica` | MUTEX del kernel de Windows | Un candado de archivo (`fcntl.flock`). **Sin esto corren dos lectores a la vez**, que es la forma del problema que costó las IPs |
+| `daemon_stake.py` · `_adquirir_instancia_unica` | lo mismo | lo mismo |
+| `daemon_stake.py` · `_chromedrivers_huerfanos` | PowerShell + `Win32_Process` | `pkill -f` sobre la ruta del perfil |
+| `daemon_twinspires.py` · los PIDs de Chrome | PowerShell | igual |
+| `daemon_stake.py` · `_mostrar_chrome` / `_ocultar_chrome` | `SW_RESTORE`, `SetForegroundWindow` | No aplica: en el VPS se mira por VNC. Que no reviente al no encontrarlas |
+| `orquestador.py` · `_pid_existe` | `OpenProcess` de Windows | `os.kill(pid, 0)` — que en Linux **sí** es seguro (en Windows mata el proceso, por eso está así) |
+| `mobile/server.py` · `_liberar_puerto` | `netstat -ano` + `taskkill` | `ss -lptn` + `kill`, o dejarlo en manos de systemd (que ya garantiza un solo proceso) |
+| `StableTrackPro.py` · `os.startfile` | abrir el PDF al generarlo | No aplica en el servidor: la app de escritorio no corre ahí |
+
+Ninguno de esos revienta en silencio: todos tienen un `try/except` que los deja
+pasar. Pero «no revienta» no es «funciona» — los dos candados de instancia única,
+si fallan, **dejan correr duplicados**, y eso es lo caro.
+
+## Lo que hay que cambiar de sitio
+
+- **`_enviar_ticket_central` está vacío.** Hoy devuelve `False` siempre: es un
+  hueco a propósito, esperando la dirección del servidor. Cuando exista el VPS
+  hay que escribir ahí el envío de verdad.
+- **Los 392 tickets en cola están marcados `fallido`.** Pasaron de 5 intentos, y
+  el reintento solo recoge los `pendiente`: tal como está, **el VPS se enciende y
+  esos 392 se quedan donde están**. Hay que devolverlos a la cola.
+- **La tarea programada de Windows pasa a ser `systemd`.** Hoy el vigilante
+  (`servidor_movil.pyw`) lo lanza el inicio de sesión de Windows; en el VPS lo
+  hace `stabletrack-movil.service` con `Restart=always`, que además lo levanta si
+  se cae.
+- **Cada caja apuntando al servidor** (Configuración → Servidor central), y el
+  **receptor de Stake** con su llave. Los dos están explicados arriba y ninguno
+  avisa si se olvida: el sistema sigue funcionando, solo que lento y cada caja por
+  su cuenta.
+
+## Antes de entregar, que no depende del VPS
+
+- `EXIGIR_IMPRESORA` en `True` (hoy está en `False` para poder probar sin
+  impresora; en `False` se pueden emitir tickets que nadie imprime).
+- Decidir las tres pistas duplicadas: Mildura, Canterbury y Mountaineer.
+- Conectar el Telegram de los dos Admin (`python conectar_telegram.py luisvg` y
+  `valocho`): hoy no les llega nada.
