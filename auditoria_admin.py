@@ -56,6 +56,14 @@ core.notificar_evento_async = lambda *a, **k: None
 core.EXIGIR_IMPRESORA = False
 core.impresora_disponible = lambda: (True, "prueba")
 os.startfile = lambda *a, **k: None
+# LA CLAVE DEL SUPERADMIN, LA PRIMERA. Vive en un archivo aparte de la base —y en
+# DOS copias, una en %APPDATA% y otra al lado del programa—, asi que copiar la
+# base no la protege: `_set_superadmin_password` escribiria la de verdad. Me paso
+# el 18 sep 2026 con esta misma prueba, y `auditoria_sincronia` llevaba haciendolo
+# mucho antes. Va arriba del todo, antes de cualquier cosa que pueda escribirla.
+core._SUPERADMIN_FLAGS = os.path.join(_corral, "flags_de_mentira.json")
+core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(_corral, "flags_de_mentira_espejo.json")
+
 # EL ESTADO, A LA CARPETA DE MENTIRA: ninguna prueba puede tocar lo de verdad.
 for _n in ("_SUSPENDIDAS_LOCALES_PATH", "_CIERRES_LOCALES_PATH", "_CIERRES_MANUALES_PATH",
            "_AVISADOS_PATH", "_CAIDAS_FUENTES_PATH", "MULTI_FUENTE_OFF_PATH",

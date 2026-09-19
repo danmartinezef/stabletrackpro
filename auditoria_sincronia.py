@@ -42,6 +42,26 @@ _COPIA = os.path.join(tempfile.gettempdir(), "st_auditoria_sincronia.db")
 shutil.copy(core.DB_PATH, _COPIA)
 core.DB_PATH = _COPIA
 
+# LA CLAVE DEL SUPERADMIN NO ESTA EN LA BASE.
+#
+# Vive en un archivo de banderas aparte, y en DOS copias: una en %APPDATA% y otra
+# al lado del programa. Copiar la base, entonces, no la protege de nada: hasta hoy
+# esta prueba cambiaba la clave DE VERDAD y al terminar la "devolvia" a "1234",
+# que es un valor que se invento la prueba. O sea que cada vez que alguien corria
+# la auditoria, la clave del superadmin del equipo quedaba en 1234 — y quedo.
+# Encontrado el 18 sep 2026.
+#
+# Desviadas las dos, la prueba escribe en su propia carpeta y la clave real ni se
+# lee ni se toca.
+_FLAGS = os.path.join(tempfile.gettempdir(), "st_sincronia_flags")
+os.makedirs(_FLAGS, exist_ok=True)
+core._SUPERADMIN_FLAGS = os.path.join(_FLAGS, "flags.json")
+core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(_FLAGS, "flags_espejo.json")
+# La clave de partida la pone la prueba en SU archivo, en vez de dar por hecha
+# la de nadie.
+CLAVE_BASE = "clave_de_la_prueba_0001"
+core._set_superadmin_password(CLAVE_BASE)
+
 import server as srv  # noqa: E402
 srv.core.DB_PATH = _COPIA
 
@@ -73,7 +93,7 @@ def main():
 
     # ── La contraseña del superadmin ─────────────────────────────────────────
     def clave_movil_a_pc():
-        anterior = "1234"
+        anterior = CLAVE_BASE
         r = CL.post("/api/superadmin/clave",
                     json={"actual": anterior, "nueva": "prueba9876"}, headers=sa)
         if r.status_code != 200:
@@ -92,8 +112,8 @@ def main():
         r = CL.post("/api/auth/login",
                     json={"usuario": "SUPERADMIN", "password": "otra4321"})
         viejo = CL.post("/api/auth/login",
-                        json={"usuario": "SUPERADMIN", "password": "1234"})
-        core._set_superadmin_password("1234")
+                        json={"usuario": "SUPERADMIN", "password": CLAVE_BASE})
+        core._set_superadmin_password(CLAVE_BASE)
         return (r.status_code == 200 and viejo.status_code != 200), \
                f"nueva={r.status_code} vieja={viejo.status_code}"
 

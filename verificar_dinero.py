@@ -154,6 +154,52 @@ def banderas():
             print("          >>> ANTES DE ENTREGAR: ponerlo en True. <<<")
 
 
+def claves_de_verdad():
+    """Ninguna prueba puede escribir la clave DEL SUPERADMIN de verdad.
+
+    Encontrado el 18 sep 2026, y llevaba mucho: `auditoria_sincronia` cambiaba la
+    clave del superadmin para comprobar que el cambio cruzaba del telefono a la
+    computadora, y al terminar la "devolvia" a "1234" — un valor que se invento
+    ella. Copiar la base no la protegia, porque la clave NO esta en la base: vive
+    en un archivo de banderas aparte y en dos copias, una en %APPDATA% y otra al
+    lado del programa. Resultado: cada corrida dejaba la clave real del equipo en
+    1234. Y asi quedo, hasta que se miro.
+
+    Por eso no alcanza con haberlo arreglado: cualquier prueba nueva que escriba
+    esa clave sin desviar antes el archivo vuelve a dejar el equipo abierto. Esto
+    lo caza antes del commit.
+    """
+    print("")
+    print("0b) CLAVES - alguna prueba escribe la del superadmin de verdad?")
+    _escriben = ("_set_superadmin_password", "_set_superadmin_usuario", "_guardar_flags")
+    malas = []
+    for _f in sorted(os.listdir(RAIZ)):
+        if not _f.endswith(".py"):
+            continue
+        if not (_f.startswith("auditoria") or _f.startswith("verificar")
+                or _f.startswith("auditar")):
+            continue
+        try:
+            _t = io.open(os.path.join(RAIZ, _f), encoding="utf-8").read()
+        except Exception:
+            continue
+        if not any(("core.%s(" % _e) in _t for _e in _escriben):
+            continue
+        # La escribe. ¿Desvio antes el archivo a una carpeta de mentira?
+        if "_SUPERADMIN_FLAGS" not in _t:
+            malas.append(_f)
+    if not malas:
+        print("   %sOK%s     ninguna prueba toca el archivo de claves real." % (VERDE, FIN))
+        return []
+    print("   %sFALLA%s  %d prueba(s) escriben la clave del superadmin DE VERDAD:"
+          % (ROJO, FIN, len(malas)))
+    for _f in malas:
+        print("      · %s" % _f)
+    print("      -> Antes de escribirla, desviar core._SUPERADMIN_FLAGS y")
+    print("         core._SUPERADMIN_FLAGS_ESPEJO a una carpeta temporal.")
+    return ["claves reales escritas por una prueba"]
+
+
 def nombres():
     """Nombres usados que NO existen. Es un NameError esperando a que lo pisen.
 
@@ -1658,6 +1704,7 @@ def main():
     except Exception as _e:
         print("  (no se pudo elegir la base de pruebas: %r)" % (_e,))
     banderas()
+    fallos.extend(claves_de_verdad())
     centinela()
     nombres()
     llamadas()
