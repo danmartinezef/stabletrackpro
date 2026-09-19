@@ -429,6 +429,35 @@ def _upsert_carrera(
     # instante exacto, no hay nada que adivinar.
     hora_utc = ((hora_utc_fuente or "").strip()
                 or _calcular_hora_utc(fecha, hora, codigo, mtp))
+
+    # ── LA HORA QUE SE VE SALE DE LA QUE MANDA, SIEMPRE ─────────────────────
+    #
+    # Danny (19 sep 2026): "Northfield, Scioto, Hoosier y Tioga, todas tienen
+    # problemas de horario"... "eso no puede pasar en NINGUN hipodromo NINGUN
+    # dia".
+    #
+    # Tenia razon, y no era el trote siendo raro: eran 60 minutos EXACTOS en las
+    # cuatro y en todas sus carreras. Las cuatro son de USTA, y USTA publica la
+    # hora del RELOJ DE LA PISTA. En septiembre el este de EE.UU. va en EDT
+    # (UTC-4) y Colombia en UTC-5: una hora de diferencia, clavada.
+    #
+    # El fallo de fondo era que `hora` y `hora_utc` se guardaban CADA UNA POR SU
+    # LADO. En las pistas de TVG las dos salen del mismo postTime y coinciden; en
+    # las de USTA, una venia del reloj de la pista y la otra de TVG, y podian
+    # decir cosas distintas sin que nada lo impidiera.
+    #
+    # Se cierra por construccion: si sabemos el instante, la caratula se CALCULA
+    # de el. Asi las dos no pueden discrepar — ni hoy, ni en una pista nueva, ni
+    # el dia que cambie el horario de verano.
+    if hora_utc:
+        try:
+            _i = datetime.fromisoformat(str(hora_utc).replace("Z", "+00:00"))
+            if _i.tzinfo is None:
+                _i = _i.replace(tzinfo=timezone.utc)
+            hora = _i.astimezone(_TZ_BOGOTA).strftime("%I:%M %p").lstrip("0")
+        except Exception:
+            pass          # si el instante viene ilegible, se deja lo que habia
+
     conn.execute(
         """INSERT OR IGNORE INTO carreras
            (id_hipodromo, fecha, numero, hora, hora_utc, distancia, superficie)
