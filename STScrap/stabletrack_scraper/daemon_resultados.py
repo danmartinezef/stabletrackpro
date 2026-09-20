@@ -964,8 +964,16 @@ def _fetch_track_inmediato(track: str, nums_ro: set, fecha: str):
 # cubre de sobra cualquier corte de red, un fin de semana con la maquina apagada o
 # una fuente que publique tarde.
 DIAS_REZAGADOS = 14
-INTERVALO_REZAGADAS = 600      # s entre tandas de recuperacion (10 min)
+# Cada 5 minutos, 40 carreras por tanda. Con la cola de hoy (2.546 atrasadas en
+# 14 dias) eso es una vuelta completa cada ~5 horas: todas se reintentan varias
+# veces al dia. Las tandas comparten cache por pista, asi que 40 carreras no son
+# 40 peticiones.
+INTERVALO_REZAGADAS = 300
 _ultimo_rezagadas = 0.0
+# POR DONDE VA LA VUELTA, Y CUANTAS QUEDAN. Sin esto la recuperacion se atasca:
+# ver el porque en `_carreras_rezagadas`.
+_rezagadas_desde = 0
+_rezagadas_total = 0
 
 
 def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
@@ -985,19 +993,57 @@ def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
 
     Un ticket sobre una de esas no se puede resolver ni pagar. Todavia no habia
     mordido porque se vendio en pocas pistas, pero es suerte, no proteccion.
+
+    DOS COSAS QUE ESTABAN MAL, Y LAS DOS SE VEN EN EL LOG DEL 20 SEP 2026:
+
+        [REZAGADAS] 40 carreras de dias anteriores siguen sin dividendos
+        [REZAGADAS] 40 carreras ...      (cada 10 minutos, siempre 40)
+
+    1. SE ATASCABA EN LAS PRIMERAS 40. La consulta pedia SIEMPRE las 40 mas
+       recientes sin dividendos. Si esas 40 no se pueden resolver —porque
+       ninguna fuente las publica—, la recuperacion se pasa el dia reintentando
+       las mismas y no llega nunca a la 41. Con 6.650 pendientes, eso es una
+       cola que no avanza. Ahora se recorre la cola por tandas, con un puntero
+       que da la vuelta: en unas horas se pasa por todas.
+
+    2. SE SALTABA LO DE HOY. `c.fecha < hasta_fecha` dejaba fuera las carreras
+       de HOY que ya corrieron hace rato. Justo las que se pierden cuando el
+       equipo estuvo dormido de madrugada: corrieron a las 2 a.m., nadie las
+       miro, y habia que esperar a mañana para que alguien volviera. Ahora
+       entran en cuanto pasa su hora — menos las que ya atiende el hilo de
+       hoy, para no hacer el trabajo dos veces.
     """
+    global _rezagadas_desde, _rezagadas_total
     desde = (datetime.strptime(hasta_fecha, "%Y-%m-%d")
              - timedelta(days=DIAS_REZAGADOS)).strftime("%Y-%m-%d")
-    rows = conn.execute("""
-        SELECT c.id, h.codigo, h.nombre, c.numero, c.fecha
+    hasta = (datetime.strptime(hasta_fecha, "%Y-%m-%d")
+             + timedelta(days=1)).strftime("%Y-%m-%d")
+    ahora_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    # Las de hoy que ya atiende `_hilo_otb_poll` por su cuenta no se repiten.
+    sin_cob = tuple(TVG_SIN_COBERTURA)
+    huecos = ",".join("?" * len(sin_cob)) or "''"
+    base = """
           FROM carreras c
           JOIN hipodromos h ON c.id_hipodromo = h.id
          WHERE c.fecha >= ? AND c.fecha < ?
            AND c.hora_utc IS NOT NULL AND c.hora_utc <> ''
+           AND c.hora_utc < ?
+           AND NOT (c.fecha = ? AND h.codigo IN (%s))
            AND c.id NOT IN (SELECT id_carrera FROM pagos_carrera WHERE ganador_num != '')
-         ORDER BY c.fecha DESC, c.numero
-         LIMIT ?
-    """, (desde, hasta_fecha, limite)).fetchall()
+    """ % huecos
+    args = [desde, hasta, ahora_utc, hasta_fecha] + list(sin_cob)
+    total = conn.execute("SELECT COUNT(*) " + base, args).fetchone()[0]
+    _rezagadas_total = total
+    if not total:
+        _rezagadas_desde = 0
+        return []
+    if _rezagadas_desde >= total:
+        _rezagadas_desde = 0                 # se dio la vuelta entera
+    rows = conn.execute(
+        "SELECT c.id, h.codigo, h.nombre, c.numero, c.fecha " + base +
+        " ORDER BY c.fecha DESC, h.codigo, c.numero LIMIT ? OFFSET ?",
+        args + [limite, _rezagadas_desde]).fetchall()
+    _rezagadas_desde += len(rows)
     return [dict(r) for r in rows]
 
 
@@ -1057,8 +1103,15 @@ def _hilo_otb_poll():
                         except Exception as _e:
                             log.debug("[REZAGADAS] %s c%s: %s", car["codigo"],
                                       car["numero"], _e)
-                    if _hechas:
-                        log.info("[REZAGADAS] resueltas %d de %d", _hechas, len(rezagadas))
+                    # SE DICE SIEMPRE, AUNQUE SEAN CERO. Antes esta linea
+                    # estaba dentro de `if _hechas:`, asi que una recuperacion
+                    # que no recuperaba nada se veia igual que una que si:
+                    # callada. El log de hoy decia "40 carreras" cada diez
+                    # minutos y nada mas, y eso era precisamente el sintoma.
+                    log.info("[REZAGADAS] resueltas %d de %d · la cola entera son "
+                             "%d y vamos por la %d",
+                             _hechas, len(rezagadas), _rezagadas_total,
+                             _rezagadas_desde)
             conn.close()
         except Exception as exc:
             log.debug("[OTB_POLL] %s", exc)

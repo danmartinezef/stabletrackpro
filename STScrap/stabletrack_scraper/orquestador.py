@@ -124,10 +124,18 @@ import scraper_tvg as tvg
 def _tracks_de_todas_las_fuentes():
     """La UNION de los hipodromos que ve cada fuente, sin repetir.
 
-    Antes esto era , que devuelve una lista FIJA escrita a
-    mano en config.py: lo que no estuviera ahi no llegaba nunca a la base, por mas
-    que el cajero lo estuviera viendo. El 13 ago 2026 eran 22 hipodromos guardados
+    Antes esto era `LISTA_HIPODROMOS`, una lista FIJA escrita a mano en
+    config.py: lo que no estuviera ahi no llegaba nunca a la base, por mas que el
+    cajero lo estuviera viendo. El 13 ago 2026 eran 22 hipodromos guardados
     contra 55 en vivo.
+
+    OJO CON LO QUE ESTO **NO** ES. Es la lista de hipodromos que TVG tiene ABIERTOS
+    en este momento, y encoge segun avanza el dia: el 19 sep a las 21:00 daba 65 y
+    el 20 sep a las 09:00 daba 37, porque las reuniones de la madrugada ya habian
+    terminado y TVG las quita. Si la maquina estuvo apagada mientras corrian, esas
+    pistas no vuelven a ofrecerse nunca. De ahi salen las carreras que se quedan
+    sin dividendos; quien vuelve por ellas es la recuperacion de rezagadas del
+    daemon de resultados, no esta funcion.
 
     Ninguna fuente contiene a la otra —ese dia TVG daba 55 y la lista fija tenia
     104, y solo 22 de esos 104 respondian—, asi que se suman todas y despues cada
