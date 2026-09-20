@@ -741,7 +741,7 @@ def ejecutar_resultados(fecha: str | None = None) -> dict:
 
         # Carreras de esta fecha con tickets pendientes o sin resultado
         carreras_db = conn.execute(
-            """SELECT c.id, h.codigo, c.numero, c.hora
+            """SELECT c.id, h.codigo, c.numero, c.hora, c.hora_utc
                  FROM carreras c
                  JOIN hipodromos h ON c.id_hipodromo = h.id
                 WHERE c.fecha = ?
@@ -762,12 +762,25 @@ def ejecutar_resultados(fecha: str | None = None) -> dict:
 
         codigos_vistos: dict[str, list] = {}
 
-        for id_car, codigo, num_car, hora_str in carreras_db:
+        for id_car, codigo, num_car, hora_str, hora_utc_row in carreras_db:
             # Para fechas pasadas, no verificar hora (ya terminaron todas)
-            if not es_pasado and hora_str:
-                hora_dt_utc = _hora_track_a_utc(fecha_proc, hora_str, codigo)
+            if not es_pasado and (hora_str or hora_utc_row):
+                # MANDA `hora_utc`. `hora` es la caratula y desde el 19 sep 2026
+                # va en hora de Colombia; leerla como hora de la PISTA daba un
+                # instante corrido y carreras ya corridas se saltaban aqui.
+                hora_dt_utc = None
+                if hora_utc_row:
+                    try:
+                        hora_dt_utc = datetime.fromisoformat(
+                            str(hora_utc_row).strip().replace("Z", "+00:00"))
+                        if hora_dt_utc.tzinfo is None:
+                            hora_dt_utc = hora_dt_utc.replace(tzinfo=timezone.utc)
+                    except Exception:
+                        hora_dt_utc = None
+                if hora_dt_utc is None and hora_str:
+                    hora_dt_utc = _hora_track_a_utc(fecha_proc, hora_str, codigo)
                 if hora_dt_utc is not None and hora_dt_utc > datetime.now(timezone.utc):
-                    continue  # Carrera aún no corrida (hora real del track)
+                    continue  # Carrera aún no corrida
 
             # Obtener resultados del track (una sola vez por track/fecha)
             if codigo not in codigos_vistos:

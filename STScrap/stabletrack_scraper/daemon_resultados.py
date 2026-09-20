@@ -369,6 +369,29 @@ def _scrape_track_hoy(codigo: str, fecha: str):
         log.warning("[LAZY] Error scrapeando %s: %s", codigo, exc)
 
 
+def _instante_utc(hora_utc, fecha="", hora="", codigo=""):
+    """El instante en que corre una carrera. MANDA `hora_utc`.
+
+    `hora` es la caratula y desde el 19 sep 2026 va en hora de COLOMBIA. Pasarla
+    por `_hora_track_a_utc` —que la lee como hora del reloj de la PISTA— da un
+    instante corrido: una hora para las de la costa este, muchas mas para las de
+    Australia. Eso hacia que carreras ya corridas se dieran por futuras y no se
+    les pidiera nunca el resultado (19 de cada 60 de la cola, el 20 sep 2026).
+
+    `hora_utc` no tiene esa ambiguedad. La cuenta vieja queda solo para las filas
+    que no lo tengan guardado.
+    """
+    if hora_utc:
+        try:
+            i = datetime.fromisoformat(str(hora_utc).strip().replace("Z", "+00:00"))
+            return i if i.tzinfo else i.replace(tzinfo=timezone.utc)
+        except Exception:
+            pass
+    if fecha and hora:
+        return _hora_track_a_utc(fecha, hora, codigo)
+    return None
+
+
 def _carreras_pendientes_hoy(conn, fecha: str) -> list:
     """Carreras de hoy sin resultado todavía, ordenadas por hora."""
     ahora_utc = datetime.now(timezone.utc)
@@ -378,7 +401,7 @@ def _carreras_pendientes_hoy(conn, fecha: str) -> list:
           JOIN hipodromos h ON c.id_hipodromo = h.id
          WHERE c.fecha = ?
            AND c.id NOT IN (SELECT id_carrera FROM pagos_carrera WHERE ganador_num != '')
-         ORDER BY c.hora
+         ORDER BY c.hora_utc
     """, (fecha,)).fetchall()
     resultado = []
     for r in rows:
@@ -410,12 +433,33 @@ def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
     """Busca resultado de una carrera y lo guarda. Devuelve True si fue nuevo."""
     # Guardia: no guardar resultados para carreras que aún no han corrido.
     # Equibase a veces retorna datos de reuniones anteriores con fecha de hoy.
-    hora_row = conn.execute("SELECT hora FROM carreras WHERE id=?", (id_car,)).fetchone()
+    #
+    # EL INSTANTE ES `hora_utc`, NO `hora`. Esto leia `hora` y la pasaba por
+    # `_hora_track_a_utc`, que la interpreta como hora del RELOJ DE LA PISTA.
+    # Desde el 19 sep `hora` es la caratula en hora de Colombia —se unifico
+    # justo para que las dos no discreparan—, asi que la cuenta salia corrida y
+    # la guardia daba por FUTURAS carreras que ya habian corrido: medido el 20
+    # sep, 19 de cada 60 de la cola de recuperacion. A esas ni se les pedia el
+    # resultado. Es el mismo error que ya habia mordido en
+    # `_carreras_pendientes_hoy`; aqui quedo vivo.
+    hora_row = conn.execute("SELECT hora, hora_utc FROM carreras WHERE id=?",
+                            (id_car,)).fetchone()
     if hora_row:
-        hora_str = (hora_row["hora"] if isinstance(hora_row, dict) else hora_row[0]) or "00:00"
-        hora_dt_utc = _hora_track_a_utc(fecha, hora_str, codigo)
+        hora_dt_utc = None
+        _hu = _col(hora_row, "hora_utc")
+        if _hu:
+            try:
+                hora_dt_utc = datetime.fromisoformat(str(_hu).replace("Z", "+00:00"))
+                if hora_dt_utc.tzinfo is None:
+                    hora_dt_utc = hora_dt_utc.replace(tzinfo=timezone.utc)
+            except Exception:
+                hora_dt_utc = None
+        if hora_dt_utc is None:
+            # Sin instante guardado: la cuenta de siempre, con la hora de la pista.
+            hora_str = (hora_row["hora"] if isinstance(hora_row, dict) else hora_row[0]) or "00:00"
+            hora_dt_utc = _hora_track_a_utc(fecha, hora_str, codigo)
         if hora_dt_utc is not None and hora_dt_utc > datetime.now(timezone.utc):
-            return False  # Carrera aún no ha corrido (hora real del track) — ignorar resultados anticipados
+            return False  # Carrera aún no ha corrido — ignorar resultados anticipados
 
     with _lock:
         ya_procesada = id_car in _ya_procesadas
@@ -637,7 +681,7 @@ def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
 
         conn = _get_conn()
         row = conn.execute("""
-            SELECT c.id, c.hora FROM carreras c
+            SELECT c.id, c.hora, c.hora_utc FROM carreras c
               JOIN hipodromos h ON c.id_hipodromo = h.id
              WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
         """, (track, num_car, fecha)).fetchone()
@@ -645,15 +689,15 @@ def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
             conn.close()
             return
 
-        id_car, hora_str = row[0], row[1]
+        id_car, hora_str, hora_utc_row = row[0], row[1], row[2]
 
         # GUARDIA: no escribir resultado si, según el horario programado, la
         # carrera todavía no debería haber corrido. TVG puede reportar "RO"
         # erróneamente para una carrera equivocada o repetida en su feed.
         # Misma guardia que ya existe en _procesar_carrera(), aplicada aquí
         # también porque esta función escribe directo sin pasar por ella.
-        if hora_str:
-            hora_dt_utc = _hora_track_a_utc(fecha, hora_str, track)
+        if hora_str or hora_utc_row:
+            hora_dt_utc = _instante_utc(hora_utc_row, fecha, hora_str, track)
             if hora_dt_utc is not None and hora_dt_utc > datetime.now(timezone.utc) + timedelta(minutes=2):
                 log.warning(
                     "[TVG-RO] IGNORADO %s C%s: TVG dice RO pero programada "
@@ -1235,8 +1279,8 @@ def _hilo_fallback():
             for c in pendientes:
                 if c["codigo"] in TVG_SIN_COBERTURA:
                     continue
-                hora_str = c.get("hora") or "00:00"
-                hora_dt_utc = _hora_track_a_utc(fecha, hora_str, c["codigo"])
+                hora_dt_utc = _instante_utc(c.get("hora_utc"), fecha,
+                                            c.get("hora") or "00:00", c["codigo"])
                 if hora_dt_utc is None:
                     continue
                 if (ahora_utc - hora_dt_utc).total_seconds() > 600:  # >10 min
@@ -1629,8 +1673,10 @@ def _carreras_candidatas_multi_fuente(conn, fecha: str, ventana_segundos: int = 
     """, (fecha,)).fetchall()
     candidatos = []
     for r in rows:
-        hora_str = r["hora"] or "00:00"
-        hora_dt_utc = _hora_track_a_utc(fecha, hora_str, r["codigo"])
+        # Con la caratula esto elegia las carreras equivocadas: la ventana de
+        # cierre son 5 minutos y el error era de una hora para arriba.
+        hora_dt_utc = _instante_utc(_col(r, "hora_utc"), fecha,
+                                    r["hora"] or "00:00", r["codigo"])
         if hora_dt_utc is None:
             continue
         diff = (hora_dt_utc - ahora_utc).total_seconds()

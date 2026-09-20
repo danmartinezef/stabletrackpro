@@ -133,6 +133,36 @@ for c in tanda:
 prueba("no trae carreras que todavia no han corrido", futuras == 0,
        "%d del futuro" % futuras)
 
+print()
+print("7. LA GUARDIA NO DA POR FUTURAS LAS QUE YA CORRIERON")
+# `_procesar_carrera` no le pide el resultado a nadie si cree que la carrera
+# todavia no ha corrido. Leia la CARATULA (hora de Colombia) como si fuera la
+# hora del reloj de la pista: el 20 sep 2026 eso frenaba 19 de cada 60 de la
+# cola —todas las de Australia— y por eso la recuperacion sacaba cero.
+dr._rezagadas_desde = 0
+tanda = dr._carreras_rezagadas(con, HOY, limite=60)
+frenadas = []
+for c in tanda:
+    f = con.execute("SELECT hora, hora_utc FROM carreras WHERE id=?",
+                    (c["id"],)).fetchone()
+    calc = dr._instante_utc(f["hora_utc"], c["fecha"], f["hora"] or "00:00", c["codigo"])
+    if calc is not None and calc > ahora:
+        frenadas.append((c["codigo"], c["numero"], f["hora"]))
+prueba("ninguna de la cola se da por futura", not frenadas,
+       "%d frenadas, p.ej. %s" % (len(frenadas), frenadas[:3]))
+
+print()
+print("8. CUANTAS DE LA COLA NO LAS PUBLICA NADIE (informativo)")
+try:
+    from scraper_otb import OTB_IDS
+    sin_otb = sum(1 for c in tanda if c["codigo"] not in OTB_IDS)
+    print("     de %d miradas, %d no tienen id de OTB: si TVG ya las quito de "
+          "su lista, no hay de donde sacarlas" % (len(tanda), sin_otb))
+    pistas = sorted({c["nombre"] for c in tanda if c["codigo"] not in OTB_IDS})
+    print("     pistas: %s" % ", ".join(p[:18] for p in pistas[:10]))
+except Exception as _e:
+    print("     no se pudo mirar OTB: %s" % _e)
+
 con.close()
 shutil.rmtree(corral, ignore_errors=True)
 print()
