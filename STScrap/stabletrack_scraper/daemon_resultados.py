@@ -938,6 +938,8 @@ def _fetch_track_inmediato(track: str, nums_ro: set, fecha: str):
 # cubre de sobra cualquier corte de red, un fin de semana con la maquina apagada o
 # una fuente que publique tarde.
 DIAS_REZAGADOS = 14
+INTERVALO_REZAGADAS = 600      # s entre tandas de recuperacion (10 min)
+_ultimo_rezagadas = 0.0
 
 
 def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
@@ -1001,12 +1003,20 @@ def _hilo_otb_poll():
                 for car in a_procesar:
                     _procesar_carrera(conn, car["id"], car["codigo"],
                                       car["numero"], fecha, cache)
-            else:
-                # SIN NADA DE HOY QUE HACER, SE VUELVE POR LO DE ATRAS.
-                #
-                # Va en el `else` a proposito: lo de hoy es lo urgente —hay gente
-                # esperando su premio— y lo rezagado puede esperar al primer rato
-                # libre. Con el poll cada 20 s, ese rato llega constantemente.
+            # LO DE ATRAS, CON SU PROPIO RELOJ.
+            #
+            # El primer intento (19 sep 2026) puso esto en un `else`: "cuando no
+            # haya nada de hoy que hacer". Ese rato NO LLEGA NUNCA en pleno dia de
+            # carreras — medido esa tarde: 323 carreras pendientes de hoy, 41 de
+            # ellas sin cobertura de TVG, a todas horas. Asi que la recuperacion
+            # no corrio ni una vez y yo lo habria dado por hecho.
+            #
+            # Ahora va cada 10 minutos pase lo que pase, en tandas cortas: no le
+            # quita sitio a lo de hoy —que es lo urgente, hay gente esperando su
+            # premio— y avanza igual.
+            global _ultimo_rezagadas
+            if (time.time() - _ultimo_rezagadas) >= INTERVALO_REZAGADAS:
+                _ultimo_rezagadas = time.time()
                 rezagadas = _carreras_rezagadas(conn, fecha)
                 if rezagadas:
                     log.info("[REZAGADAS] %d carreras de dias anteriores siguen sin "
