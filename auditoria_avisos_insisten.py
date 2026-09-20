@@ -48,10 +48,11 @@ core._ESTADO_ARRANQUE_ENVIADO[0] = True        # sin el mensaje de arranque
 _estado_falso = {"tvg": False, "twinspires": False, "stake": False}
 core._tvg_esta_caido = lambda: _estado_falso["tvg"]
 core._ts_esta_caido = lambda: _estado_falso["twinspires"]
-core._stake_userscript_vivo = lambda: not _estado_falso["stake"]
-core.STAKE_PISTAS_PATH = os.path.join(_corral, "stake_pistas.json")
-with open(core.STAKE_PISTAS_PATH, "w", encoding="utf-8") as _f:
-    _f.write("{}")
+# Stake se juzga con `_stake_salud`, igual que la pantalla (ver la prueba 7). Se
+# sustituye ENTERA para que la prueba no dependa de como este Stake de verdad en
+# esta maquina en este momento: si no, el resultado cambia segun el dia.
+_salud_falsa = {"ok": True, "motivo": "leyendo"}
+core._stake_salud = lambda: (_salud_falsa["ok"], _salud_falsa["motivo"])
 
 _reloj = [1_000_000.0]
 core._time_mod.time = lambda: _reloj[0]
@@ -121,7 +122,31 @@ m = vuelta(10)
 prueba("y ya no dice nada más", not m, "siguió avisando: %s" % m)
 
 print()
-print("7. EL ARCHIVO DE AVISOS DE VERDAD NO SE TOCÓ")
+print("7. LA PANTALLA Y EL AVISO JUZGAN CON LA MISMA REGLA")
+# El 20 sep 2026 la pantalla decia "Stake CAIDO · te esta pidiendo que inicies
+# sesion" y por Telegram no llego nada, porque el aviso tenia su propia regla:
+# miraba la edad del archivo de pistas y el latido del userscript, pero no el
+# archivo de "pido login" — y tomaba ese latido por "esta leyendo" cuando solo
+# significa "sigo vivo". Dos jueces distintos para el mismo hecho.
+_salud_falsa.update({"ok": False, "motivo": "te esta pidiendo que inicies sesion"})
+m = vuelta(10)
+prueba("si la pantalla dice CAÍDO, el aviso sale",
+       any("Stake" in x for x in m),
+       "la pantalla decia caido y no salio nada: %s" % m)
+
+_salud_falsa.update({"ok": True, "motivo": "leyendo"})
+m = vuelta(1)
+prueba("y cuando la pantalla dice que lee, avisa que volvió",
+       any("Ya volvió" in x and "Stake" in x for x in m), "mensajes: %s" % m)
+
+import inspect
+_fuente = inspect.getsource(core._chequear_caidas_fuentes)
+prueba("el aviso pregunta por _stake_salud, no por su propia cuenta",
+       "_stake_salud()" in _fuente
+       and "getmtime(STAKE_PISTAS_PATH)" not in _fuente)
+
+print()
+print("8. EL ARCHIVO DE AVISOS DE VERDAD NO SE TOCÓ")
 prueba("solo escribió en el corral", os.path.exists(core._CAIDAS_FUENTES_PATH)
        and _corral in core._CAIDAS_FUENTES_PATH)
 

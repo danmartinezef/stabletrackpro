@@ -12335,9 +12335,23 @@ TITULO_EVENTO = {
 
 
 def _tg_enviar(chat_id, texto):
-    """Envío crudo a un chat de Telegram con el bot del proveedor."""
+    """Envío crudo a un chat de Telegram con el bot del proveedor.
+
+    SI NO SALE, QUEDA ESCRITO. Antes esto se tragaba cualquier fallo en silencio
+    y nadie miraba lo que devuelve: con el bot sacado del grupo, el chat mal
+    puesto o la red caída, los avisos simplemente no llegaban y no habia forma de
+    saber si era que no habia nada que avisar o que el aviso no salio. Justo la
+    pregunta que hizo Danny el 20 sep 2026 ("a telegram no ha llegado
+    absolutamente nada") y que costo un rato contestar.
+
+    Ese dia el canal estaba bien —bot @StableTrackProBot, grupo "StableTrack
+    TECNICO", los dos contestando— y el problema era otro. Pero se comprobo a
+    mano, no porque el programa lo dijera, y eso es lo que se arregla aqui.
+    """
     tok, _ = _equipo_tg_cfg()
     if not tok or not chat_id:
+        _log_error("Telegram: no se envió nada (%s)"
+                   % ("falta el token" if not tok else "falta el chat"))
         return False
     try:
         import urllib.request, urllib.parse
@@ -12345,7 +12359,9 @@ def _tg_enviar(chat_id, texto):
         req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=data)
         urllib.request.urlopen(req, timeout=10)
         return True
-    except Exception:
+    except Exception as e:
+        _log_error("Telegram: no se pudo enviar al chat %s: %r · mensaje: %.60s"
+                   % (chat_id, e, texto.replace(chr(10), " ")))
         return False
 
 
@@ -12638,15 +12654,28 @@ def _chequear_caidas_fuentes():
         # "sin señal hace rato" era lo normal. Con el daemon autónomo eso cambió:
         # si Stake no reporta, es una falla de verdad — y encima grave, porque sin
         # él TODAS las pistas pasan al respaldo y cierran por tope.
-        # Caído SOLO si fallan LOS DOS caminos: el daemon con su Chrome y el
-        # userscript del navegador. Antes miraba nada más el archivo del daemon, y
-        # como ese se traba seguido, el grupo recibía "Stake caído" cada 5 minutos
-        # mientras el userscript estaba leyendo sin problema.
+        # LA MISMA PREGUNTA QUE HACE LA PANTALLA, NO UNA PARECIDA.
+        #
+        # Aquí había una regla propia: "el archivo de pistas tiene más de 300 s Y
+        # el userscript no ha latido". Esa regla no mira el archivo de "te estoy
+        # pidiendo que inicies sesión", y trata el latido del userscript como si
+        # significara "está leyendo" cuando solo significa "sigo vivo" — que es
+        # justo el error que se corrigió en `_stake_salud` el 22 ago 2026 y que
+        # nunca se trajo hasta acá.
+        #
+        # Resultado, el 20 sep 2026: la pantalla decía "Stake CAÍDO · te está
+        # pidiendo que inicies sesión" y por Telegram no llegó nada. Danny: "a
+        # telegram no ha llegado absolutamente nada". Dos jueces distintos para
+        # el mismo hecho es peor que un juez malo: el que mira la pantalla y el
+        # que espera el mensaje ven sistemas distintos.
+        #
+        # `_stake_salud` ya mira los dos caminos (el daemon y el userscript), así
+        # que no se pierde nada de lo que esta regla protegía.
         try:
-            daemon_caido = (ahora - os.path.getmtime(STAKE_PISTAS_PATH)) > 300
+            _ok_stake, _ = _stake_salud()
         except Exception:
-            daemon_caido = True
-        fuentes["stake"] = daemon_caido and not _stake_userscript_vivo()
+            _ok_stake = True        # si no se puede saber, no se inventa una caída
+        fuentes["stake"] = not _ok_stake
 
     nombres = {"tvg": "TVG", "twinspires": "TwinSpires", "stake": "Stake"}
     avisos = []
