@@ -413,6 +413,7 @@ fetch(arguments[0], {headers:{accept:'application/json'}})
 # no: mientras no esté probado con el sitio accesible, Chrome es la red de
 # seguridad.
 _SESION_HTTP = None       # sesión de curl_cffi, ya validada contra Akamai
+_SESION_IP = ""           # la IP con la que se validó: si cambia, no sirve
 
 
 def _sesion_http():
@@ -430,9 +431,26 @@ def _sesion_http():
     La validación se hace UNA vez: la primera respuesta es una página con un
     `bm-verify`; se sigue esa URL y de ahí en adelante el feed llega como JSON.
     """
-    global _SESION_HTTP
-    if _SESION_HTTP is not None:
+    global _SESION_HTTP, _SESION_IP
+    # LA SESION VALE PARA LA IP CON LA QUE SE VALIDO, Y PARA NINGUNA OTRA.
+    #
+    # Akamai ata la cookie `ak_bmsc` a la IP que la pidió. Si el VPN nos cambia
+    # la salida y seguimos mandando la MISMA cookie desde otra IP, lo que ve el
+    # sitio es una credencial viajando entre direcciones: la huella exacta de un
+    # pool de proxies. Responde 403 — y no al azar, sino a las dos.
+    #
+    # Medido el 20 sep 2026: nueve IPs de salida en 80 minutos, la sesión creada
+    # a las 12:32 reusada desde todas. Esto es lo que quemaba las IPs.
+    _ip = _ip_salida()
+    if _SESION_HTTP is not None and (not _ip or _ip == _SESION_IP):
         return _SESION_HTTP
+    if _SESION_HTTP is not None:
+        log.info("La IP de salida cambió (%s -> %s): se rehace la sesión en vez "
+                 "de reusar la cookie de Akamai desde otra dirección.",
+                 _SESION_IP or "?", _ip)
+        try: _SESION_HTTP.close()
+        except Exception: pass
+        _SESION_HTTP = None
     try:
         from curl_cffi import requests as creq
     except ImportError:
@@ -451,6 +469,7 @@ def _sesion_http():
     except Exception:
         return None
     _SESION_HTTP = ses
+    _SESION_IP = _ip
     return ses
 
 
@@ -698,7 +717,15 @@ def _guardar_suspendidas(nuevas, abiertas=()):
 SALUD_PATH = os.path.join(os.path.dirname(OUT_PATH), "twinspires_salud.json")
 
 
-_IP_SALIDA = {"valor": "", "ts": 0.0}
+_IP_SALIDA = {"valor": "", "ts": 0.0, "fresco": False}
+
+# LAS IPS POR LAS QUE HEMOS SALIDO, CON LA HORA. Sirve para una sola pregunta,
+# que resulto ser la importante: ¿la IP la estamos cambiando NOSOTROS, o nos la
+# esta cambiando el VPN solo? Danny (20 sep 2026): "la ip que dice en la
+# notificacion no es la del vpn". No lo era: en 80 minutos salimos por NUEVE
+# IPs distintas sin que nadie tocara nada.
+_IPS_VISTAS = []                   # [(ts, ip)] de la ultima media hora
+_IPS_QUEMADAS = {}                 # ip -> ts del ultimo 403 con esa IP
 
 
 def _ip_salida(cache=20):
@@ -706,6 +733,10 @@ def _ip_salida(cache=20):
 
     Es un dato de dos líneas que cambia todo: cuando nos bloquean, nos bloquean
     la IP, así que lo único que puede desbloquearnos es otra IP.
+
+    Si la consulta falla se devuelve la última conocida, PERO queda marcado como
+    no fresco (`_IP_SALIDA["fresco"]`). Antes no se distinguía, y un aviso podía
+    acusar a una IP por la que ya no estábamos saliendo.
     """
     ahora = time.time()
     if ahora - _IP_SALIDA["ts"] < cache and _IP_SALIDA["valor"]:
@@ -713,11 +744,37 @@ def _ip_salida(cache=20):
     try:
         import urllib.request
         with urllib.request.urlopen("https://api.ipify.org", timeout=8) as r:
-            _IP_SALIDA["valor"] = r.read().decode("ascii", "ignore").strip()
+            _nueva = r.read().decode("ascii", "ignore").strip()
+        if _nueva:
+            _IP_SALIDA["valor"] = _nueva
+            _IP_SALIDA["fresco"] = True
+            if not _IPS_VISTAS or _IPS_VISTAS[-1][1] != _nueva:
+                _IPS_VISTAS.append((ahora, _nueva))
+                del _IPS_VISTAS[:-40]
     except Exception:
-        pass                       # sin red: se conserva la ultima conocida
+        _IP_SALIDA["fresco"] = False   # sin red: se conserva la ultima conocida
     _IP_SALIDA["ts"] = ahora
     return _IP_SALIDA["valor"]
+
+
+def _ips_recientes(ventana=1800):
+    """Cuántas IPs DISTINTAS hemos usado en la última media hora."""
+    corte = time.time() - ventana
+    return len({ip for ts, ip in _IPS_VISTAS if ts >= corte})
+
+
+# LO QUE ESPERAMOS A PROPOSITO, APARTE. Sin esto, el detector de suspensión de
+# más abajo veía el castigo de 2 minutos y anunciaba "el equipo estuvo dormido y
+# NO se estaba mirando nada" — ocho veces en una hora el 20 sep 2026, todas
+# falsas. Un aviso que grita cuando no pasa nada deja de servir para avisar.
+_ESPERA_QUERIDA = {"seg": 0.0}
+
+
+def _dormir(seg):
+    """time.sleep, pero dejando constancia de que la pausa fue A PROPOSITO."""
+    if seg > 0:
+        time.sleep(seg)
+        _ESPERA_QUERIDA["seg"] += seg
 
 
 def _esperar_apartado(segundos, motivo):
@@ -736,17 +793,30 @@ def _esperar_apartado(segundos, motivo):
         hace 60 s" a "no responde", como si el daemon se hubiera muerto. No
         estaba muerto: estaba esperando a propósito, que es lo contrario.
 
+    OJO CON UNA TRAMPA QUE COSTO CARO. Esto vale cuando la IP la cambia UNO. Si
+    el VPN la esta rotando solo cada dos minutos —como se midio el 20 sep 2026,
+    nueve IPs de salida en 80 minutos—, entonces "cambio la IP" se cumple SIEMPRE
+    y el castigo dura cero: volvemos a tocar la puerta cada dos minutos, que es
+    justo lo que convierte un bloqueo temporal en definitivo. Asi que la espera
+    solo se corta si la IP nueva es una con la que NO nos han rechazado hace
+    poco; si ya esta quemada, se sigue esperando.
+
     Devuelve True si se corta la espera porque cambió la IP.
     """
     ip0 = _ip_salida(cache=0)
     fin = time.time() + segundos
     while time.time() < fin:
-        time.sleep(min(60, max(5, fin - time.time())))
+        _dormir(min(60, max(5, fin - time.time())))
         _latido(False, motivo + " (%d min)" % max(int((fin - time.time()) / 60), 0))
         ip = _ip_salida(cache=0)
         if ip and ip0 and ip != ip0:
-            log.info("La IP de salida cambio (%s -> %s): el bloqueo ya no aplica, "
-                     "se reintenta YA.", ip0, ip)
+            if time.time() - _IPS_QUEMADAS.get(ip, 0) < 3600:
+                log.info("La IP de salida cambió (%s -> %s), pero con esa ya nos "
+                         "rechazaron hace poco: se sigue esperando.", ip0, ip)
+                ip0 = ip
+                continue
+            log.info("La IP de salida cambió (%s -> %s) y es una IP limpia: el "
+                     "bloqueo ya no aplica, se reintenta YA.", ip0, ip)
             return True
     return False
 
@@ -848,10 +918,13 @@ def main():
         # Chrome queda con sesión muerta (el siguiente fetch tira timeout).
         # Detectamos el salto y recreamos el driver antes de usarlo.
         _ahora = time.time()
-        _dormido = (_ahora - _ultima_iter) > 120
+        # El salto REAL: lo que paso de reloj MENOS lo que esperamos queriendo.
+        _salto = (_ahora - _ultima_iter) - _ESPERA_QUERIDA["seg"]
+        _ESPERA_QUERIDA["seg"] = 0.0
+        _dormido = _salto > 120
         if _dormido:
             log.warning("Detección de wake (el reloj saltó %ds): el equipo estuvo "
-                        "dormido y NO se estaba mirando nada.", int(_ahora - _ultima_iter))
+                        "dormido y NO se estaba mirando nada.", int(_salto))
             # La sesión HTTP también se muere mientras el equipo duerme: las
             # cookies de Akamai son de hace horas. Si no se tira acá, la primera
             # lectura falla, luego la segunda y la tercera, y el daemon se cae al
@@ -889,7 +962,7 @@ def main():
                 _n_off = sum(1 for x in pistas.values() for st in x.values() if st == "Off")
                 log.info("[%s] %d pistas · %d en Off · sin Chrome",
                          time.strftime("%H:%M:%S"), len(pistas), _n_off)
-                time.sleep(INTERVALO)
+                _dormir(INTERVALO)
                 continue
 
             fallos_http += 1
@@ -901,7 +974,7 @@ def main():
                 _espera = min(5 * (2 ** (fallos_http - 1)), 60)
                 log.warning("HTTP falló (%d/3); se reintenta en %ds.",
                             fallos_http, _espera)
-                time.sleep(_espera)
+                _dormir(_espera)
                 continue
             # SI NOS ESTAN BLOQUEANDO, CHROME NO ES EL RESPALDO: ES MAS DE LO
             # MISMO. Un 403 no es "el sitio cambió y hay que abrirlo con un
@@ -924,15 +997,38 @@ def main():
                 _ESCALERA = (120, 300, 900, 1800, 3600)
                 _espera = _ESCALERA[min(ciclos_secos - 1, len(_ESCALERA) - 1)]
                 _ip = _ip_salida(cache=0) or "?"
+                if _ip != "?":
+                    _IPS_QUEMADAS[_ip] = time.time()
                 log.error("BLOQUEADOS por TwinSpires (HTTP) con la IP %s. Sin "
                           "Chrome y sin pedir nada durante %d min.", _ip, _espera // 60)
                 # EL AVISO LLEVA LA SOLUCION. "TwinSpires se cayo" no le dice a
                 # nadie que hacer; esto si, y es lo que de verdad lo arregla en un
                 # minuto. El texto viaja al latido, de ahi a la pantalla de salud
                 # y de ahi al mensaje de Telegram.
-                _latido(False, "TwinSpires bloqueó esta IP (%s): cambia de servidor "
-                               "en el VPN y vuelve solo · reintento en %d min"
-                               % (_ip, _espera // 60))
+                # EL AVISO TIENE QUE DECIR LA VERDAD, NO UNA VERDAD DE AYER.
+                #
+                # Danny (20 sep 2026): "la ip que dice en la notificacion no es la
+                # del vpn... que paso ahi". Pasaba esto: el aviso SIEMPRE decia
+                # "cambia de servidor en el VPN", y nombraba una IP que el no
+                # reconocia porque el VPN las estaba rotando solo. Mandarlo a
+                # cambiar de servidor cuando el servidor ya cambia solo es
+                # mandarlo justo para el lado contrario.
+                _n_ips = _ips_recientes()
+                if not _IP_SALIDA["fresco"]:
+                    _texto = ("TwinSpires nos rechaza. No se pudo confirmar por qué "
+                              "IP estamos saliendo (la última conocida era %s) · "
+                              "reintento en %d min" % (_ip, _espera // 60))
+                elif _n_ips >= 3:
+                    _texto = ("TwinSpires nos rechaza. El VPN está cambiando de IP "
+                              "solo: %d direcciones distintas en media hora (ahora "
+                              "%s). Déjalo en una IP fija — rotando parecemos un "
+                              "robot y nos rechazan todas · reintento en %d min"
+                              % (_n_ips, _ip, _espera // 60))
+                else:
+                    _texto = ("TwinSpires bloqueó esta IP (%s): cambia de servidor "
+                              "en el VPN y vuelve solo · reintento en %d min"
+                              % (_ip, _espera // 60))
+                _latido(False, _texto)
                 _BLOQUEO["visto"] = False      # se vuelve a mirar al reintentar
                 if _esperar_apartado(_espera, "TwinSpires nos bloqueó; esperando"):
                     ciclos_secos = 0           # otra IP: se empieza de cero
@@ -1053,7 +1149,7 @@ def main():
             n_off = sum(1 for p in pistas.values() for s in p.values() if s == "Off")
             log.info("[%s] %d pistas · %d en Off",
                      time.strftime("%H:%M:%S"), len(pistas), n_off)
-            time.sleep(INTERVALO)
+            _dormir(INTERVALO)
 
         except KeyboardInterrupt:
             break
