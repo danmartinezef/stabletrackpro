@@ -112,3 +112,7 @@ servidor_movil.log
 # (y no en TEMP) para que la sesion de Cloudflare no se borre sola, pero no va
 # al repositorio.
 stabletrack_stake_chrome/
+
+# Estado de la recuperacion de dividendos: por donde va la vuelta. Es un dato
+# de ejecucion de cada maquina, no del programa.
+rezagadas_puntero.json
