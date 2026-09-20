@@ -373,7 +373,7 @@ def _carreras_pendientes_hoy(conn, fecha: str) -> list:
     """Carreras de hoy sin resultado todavía, ordenadas por hora."""
     ahora_utc = datetime.now(timezone.utc)
     rows = conn.execute("""
-        SELECT c.id, h.codigo, h.nombre, c.numero, c.hora
+        SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc
           FROM carreras c
           JOIN hipodromos h ON c.id_hipodromo = h.id
          WHERE c.fecha = ?
@@ -382,8 +382,23 @@ def _carreras_pendientes_hoy(conn, fecha: str) -> list:
     """, (fecha,)).fetchall()
     resultado = []
     for r in rows:
-        hora_str = r["hora"] or "00:00"
-        hora_dt_utc = _hora_track_a_utc(fecha, hora_str, r["codigo"])
+        # EL INSTANTE, SI LO HAY. `hora` es una caratula y desde el 19 sep 2026
+        # va en hora de COLOMBIA (antes, segun la fuente, podia ir en la del
+        # track). Interpretarla como hora de la pista daria un instante corrido
+        # —una hora para las de la costa este— y esta carrera no se miraria hasta
+        # una hora mas tarde de lo debido. `hora_utc` no tiene esa ambiguedad.
+        hora_dt_utc = None
+        _hu = (r["hora_utc"] or "").strip() if "hora_utc" in r.keys() else ""
+        if _hu:
+            try:
+                hora_dt_utc = datetime.fromisoformat(_hu.replace("Z", "+00:00"))
+                if hora_dt_utc.tzinfo is None:
+                    hora_dt_utc = hora_dt_utc.replace(tzinfo=timezone.utc)
+            except Exception:
+                hora_dt_utc = None
+        if hora_dt_utc is None:
+            hora_str = r["hora"] or "00:00"
+            hora_dt_utc = _hora_track_a_utc(fecha, hora_str, r["codigo"])
         # Solo carreras que ya deberían haber terminado (>= hora real del track)
         if hora_dt_utc is not None and hora_dt_utc <= ahora_utc:
             resultado.append(dict(r))
@@ -919,6 +934,45 @@ def _fetch_track_inmediato(track: str, nums_ro: set, fecha: str):
 
 # ── Hilo 2: OTB polling para tracks sin TVG ──────────────────────────────────
 
+# Cuantos dias atras se vuelve a mirar lo que quedo sin dividendos. Dos semanas
+# cubre de sobra cualquier corte de red, un fin de semana con la maquina apagada o
+# una fuente que publique tarde.
+DIAS_REZAGADOS = 14
+
+
+def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
+    """Carreras de dias ANTERIORES que corrieron y siguen sin dividendos.
+
+    Danny (19 sep 2026): "ve si en OTB si salen los dividendos de esas
+    especificas o que es lo que esta pasando".
+
+    Salio que si: OTB tenia los 9 dividendos de Belmont del 18 sep y nuestra base
+    tenia CERO. Y el procesador funciona — llamado a mano saco el resultado y lo
+    guardo. Lo que faltaba era que alguien lo llamara.
+
+    `_carreras_pendientes_hoy` solo mira `fecha = hoy`. Si los dividendos de una
+    carrera no llegan EL MISMO DIA —la fuente publica tarde, se cayo la red, la
+    maquina estaba apagada— nadie vuelve nunca por ellos. Medido el 19 sep: 6.712
+    carreras corridas sin un solo dividendo.
+
+    Un ticket sobre una de esas no se puede resolver ni pagar. Todavia no habia
+    mordido porque se vendio en pocas pistas, pero es suerte, no proteccion.
+    """
+    desde = (datetime.strptime(hasta_fecha, "%Y-%m-%d")
+             - timedelta(days=DIAS_REZAGADOS)).strftime("%Y-%m-%d")
+    rows = conn.execute("""
+        SELECT c.id, h.codigo, h.nombre, c.numero, c.fecha
+          FROM carreras c
+          JOIN hipodromos h ON c.id_hipodromo = h.id
+         WHERE c.fecha >= ? AND c.fecha < ?
+           AND c.hora_utc IS NOT NULL AND c.hora_utc <> ''
+           AND c.id NOT IN (SELECT id_carrera FROM pagos_carrera WHERE ganador_num != '')
+         ORDER BY c.fecha DESC, c.numero
+         LIMIT ?
+    """, (desde, hasta_fecha, limite)).fetchall()
+    return [dict(r) for r in rows]
+
+
 def _hilo_otb_poll():
     """
     Polling de OTB para resultados.
@@ -947,6 +1001,28 @@ def _hilo_otb_poll():
                 for car in a_procesar:
                     _procesar_carrera(conn, car["id"], car["codigo"],
                                       car["numero"], fecha, cache)
+            else:
+                # SIN NADA DE HOY QUE HACER, SE VUELVE POR LO DE ATRAS.
+                #
+                # Va en el `else` a proposito: lo de hoy es lo urgente —hay gente
+                # esperando su premio— y lo rezagado puede esperar al primer rato
+                # libre. Con el poll cada 20 s, ese rato llega constantemente.
+                rezagadas = _carreras_rezagadas(conn, fecha)
+                if rezagadas:
+                    log.info("[REZAGADAS] %d carreras de dias anteriores siguen sin "
+                             "dividendos: se reintentan", len(rezagadas))
+                    cache = {}
+                    _hechas = 0
+                    for car in rezagadas:
+                        try:
+                            if _procesar_carrera(conn, car["id"], car["codigo"],
+                                                 car["numero"], car["fecha"], cache):
+                                _hechas += 1
+                        except Exception as _e:
+                            log.debug("[REZAGADAS] %s c%s: %s", car["codigo"],
+                                      car["numero"], _e)
+                    if _hechas:
+                        log.info("[REZAGADAS] resueltas %d de %d", _hechas, len(rezagadas))
             conn.close()
         except Exception as exc:
             log.debug("[OTB_POLL] %s", exc)
@@ -1456,7 +1532,7 @@ def _carreras_candidatas_multi_fuente(conn, fecha: str, ventana_segundos: int = 
     """Carreras de hoy dentro de la ventana de cierre (default 5 min)."""
     ahora_utc = datetime.now(timezone.utc)
     rows = conn.execute("""
-        SELECT c.id, h.codigo, h.nombre, c.numero, c.hora
+        SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc
           FROM carreras c
           JOIN hipodromos h ON h.id = c.id_hipodromo
          WHERE c.fecha = ?
