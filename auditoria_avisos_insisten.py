@@ -38,6 +38,9 @@ import StableTrackPro as core
 
 # ── el corral: nada de esto puede tocar lo de verdad ────────────────────────
 core._CAIDAS_FUENTES_PATH = os.path.join(_corral, "alertas_de_mentira.json")
+# Y el rastro de cada pasada, tambien al corral: si no, esta prueba escribe
+# datos inventados en el archivo que mira la pantalla de verdad.
+core._ULTIMA_VIGILANCIA_PATH = os.path.join(_corral, "vigilancia_de_mentira.json")
 _mensajes = []
 core.notificar_evento_async = lambda t, m="", *a, **k: _mensajes.append(m)
 core._tg_enviar = lambda *a, **k: None
@@ -149,6 +152,11 @@ print()
 print("8. EL ARCHIVO DE AVISOS DE VERDAD NO SE TOCÓ")
 prueba("solo escribió en el corral", os.path.exists(core._CAIDAS_FUENTES_PATH)
        and _corral in core._CAIDAS_FUENTES_PATH)
+prueba("el rastro de cada pasada también va al corral",
+       _corral in core._ULTIMA_VIGILANCIA_PATH
+       and os.path.exists(core._ULTIMA_VIGILANCIA_PATH))
+prueba("no quedó un vigilancia_fuentes.json inventado junto al programa",
+       not os.path.exists(os.path.join(_AQUI, "vigilancia_fuentes.json")))
 
 shutil.rmtree(_corral, ignore_errors=True)
 print()

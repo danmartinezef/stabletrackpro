@@ -12153,6 +12153,9 @@ def _iniciar_daemon_stake():
 # Cross-proceso vía archivo compartido (puede detectarlo cualquier ventana
 # abierta, Dueño o Cajero).
 _CAIDAS_FUENTES_PATH = os.path.join(_DIR, "alertas_fuentes_caidas.json")
+# La ultima vez que el vigilante MIRO, con lo que opino. Ver el final de
+# _chequear_caidas_fuentes: sin esto no se distingue "todo bien" de "no miro".
+_ULTIMA_VIGILANCIA_PATH = os.path.join(_DIR, "vigilancia_fuentes.json")
 _caidas_lock = threading.Lock()
 _caidas_check_inicio = 0.0
 
@@ -12742,6 +12745,25 @@ def _chequear_caidas_fuentes():
     if vueltas:
         notificar_evento_async("fuente_caida", "Ya volvió: " + ", ".join(vueltas),
                                None, texto_salud_fuentes())
+
+    # QUE QUEDE CONSTANCIA DE CADA PASADA, salga o no un aviso.
+    #
+    # Hasta hoy esta función solo dejaba rastro cuando CAMBIABA algo. Si no
+    # avisaba, no se podía distinguir "miró y estaba todo bien" de "no miró" o
+    # de "reventó y nadie se entera": las tres se ven igual desde fuera, que es
+    # silencio. Un vigilante del que no se sabe si está despierto no sirve de
+    # vigilante. Ahora escribe siempre la hora, qué opinó de cada fuente y si
+    # mandó algo, y con eso se responde en un vistazo.
+    try:
+        _tmp = _ULTIMA_VIGILANCIA_PATH + ".tmp"
+        with open(_tmp, "w", encoding="utf-8") as f:
+            json.dump({"ts": ahora,
+                       "en_gracia": bool(en_gracia),
+                       "caidas": {k: bool(v) for k, v in fuentes.items()},
+                       "avisos": avisos, "vueltas": vueltas}, f)
+        os.replace(_tmp, _ULTIMA_VIGILANCIA_PATH)
+    except Exception:
+        pass
 
 
 _cache_cartelera_hoy = {"ts": 0.0, "val": (0, 0)}

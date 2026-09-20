@@ -4089,10 +4089,17 @@ def _iniciar_colectores():
                 # Mover los colectores y dejar atras a su vigilante fue cambiar un
                 # sistema que dependia de abrir un perfil por uno que se queda
                 # ciego en silencio, que es peor. Va donde de verdad corre siempre.
+                # SI ESTO REVIENTA, SE DICE. Estaba con un `except: pass` pelado,
+                # asi que un fallo aqui dejaba el sistema sin avisos y sin rastro
+                # de por que. Danny (20 sep 2026): "sigue sin llegar nada, no se
+                # el estado actual de las fuentes porque a telegram no manda
+                # nada" — y para contestarle hubo que ir probando a mano lo que
+                # el programa deberia haber escrito solo.
                 try:
                     core._chequear_caidas_fuentes()
-                except Exception:
-                    pass
+                except Exception as _e:
+                    _log_movil.error("El vigilante de fuentes reventó: %r", _e,
+                                     exc_info=True)
 
                 # VOLVER A MIRAR LO YA DECIDIDO.
                 #
