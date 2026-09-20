@@ -1118,9 +1118,24 @@ def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
         return []
     if _rezagadas_desde >= total:
         _rezagadas_desde = 0                 # se dio la vuelta entera
+    # PRIMERO LO QUE TIENE PLATA ENCIMA.
+    #
+    # Ordenar por fecha y codigo dejaba la cola en orden alfabetico dentro de
+    # cada dia, o sea que arrancaba por A02, A03, A72, AU2... todas las pistas de
+    # Australia, que son justo las que ninguna fuente publica. La vuelta entera
+    # se pasaba horas masticando lo imposible antes de llegar a una carrera
+    # americana. Y el orden alfabetico no le importa a nadie.
+    #
+    # Lo que si importa es si alguien aposto. Una carrera sin dividendo y sin
+    # ticket es un hueco en la base; una carrera sin dividendo y CON ticket
+    # pendiente es un cliente que no puede cobrar. Esas van de primeras siempre.
     rows = conn.execute(
-        "SELECT c.id, h.codigo, h.nombre, c.numero, c.fecha " + base +
-        " ORDER BY c.fecha DESC, h.codigo, c.numero LIMIT ? OFFSET ?",
+        "SELECT c.id, h.codigo, h.nombre, c.numero, c.fecha, "
+        "       (SELECT COUNT(*) FROM tickets t "
+        "         WHERE t.db_carrera_id = c.id AND COALESCE(t.anulado,0) = 0 "
+        "           AND COALESCE(t.resultado,'') NOT IN ('ganador','perdedor')) con_plata "
+        + base +
+        " ORDER BY con_plata DESC, c.fecha DESC, h.codigo, c.numero LIMIT ? OFFSET ?",
         args + [limite, _rezagadas_desde]).fetchall()
     _rezagadas_desde += len(rows)
     _guardar_puntero(_rezagadas_desde)

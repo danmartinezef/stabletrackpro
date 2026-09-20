@@ -134,7 +134,34 @@ prueba("no trae carreras que todavia no han corrido", futuras == 0,
        "%d del futuro" % futuras)
 
 print()
-print("7. LA GUARDIA NO DA POR FUTURAS LAS QUE YA CORRIERON")
+print("7. LA CARRERA CON UN TICKET ENCIMA VA DE PRIMERAS")
+# Una carrera sin dividendo y sin ticket es un hueco en la base. Una carrera sin
+# dividendo y CON ticket pendiente es un cliente que no puede cobrar. El orden
+# alfabetico que habia antes dejaba la cola arrancando por A02, A03, A72... las
+# pistas de Australia, que no publica nadie, mientras un ticket esperaba detras.
+dr._rezagadas_desde = 0
+_ultima = dr._carreras_rezagadas(con, HOY, limite=200)
+_victima = _ultima[-1] if _ultima else None
+if _victima is None:
+    print("     (la cola esta vacia: no se puede probar)")
+else:
+    con.execute("""INSERT INTO tickets (codigo, fecha, db_carrera_id, monto,
+                                        anulado, resultado)
+                   VALUES ('PRUEBA-REZ', ?, ?, 1000, 0, 'pendiente')""",
+                (_victima["fecha"], _victima["id"]))
+    con.commit()
+    dr._rezagadas_desde = 0
+    _tanda = dr._carreras_rezagadas(con, HOY, limite=40)
+    _ids = [c["id"] for c in _tanda]
+    prueba("la que tiene ticket se adelanta a las demas",
+           _ids and _ids[0] == _victima["id"],
+           "quedo en la posicion %s de %d"
+           % ((_ids.index(_victima["id"]) + 1) if _victima["id"] in _ids else "fuera",
+              len(_ids)))
+    print("     (era la %d de la cola; con el ticket encima, la 1)" % len(_ultima))
+
+print()
+print("8. LA GUARDIA NO DA POR FUTURAS LAS QUE YA CORRIERON")
 # `_procesar_carrera` no le pide el resultado a nadie si cree que la carrera
 # todavia no ha corrido. Leia la CARATULA (hora de Colombia) como si fuera la
 # hora del reloj de la pista: el 20 sep 2026 eso frenaba 19 de cada 60 de la
@@ -152,7 +179,7 @@ prueba("ninguna de la cola se da por futura", not frenadas,
        "%d frenadas, p.ej. %s" % (len(frenadas), frenadas[:3]))
 
 print()
-print("8. CUANTAS DE LA COLA NO LAS PUBLICA NADIE (informativo)")
+print("9. CUANTAS DE LA COLA NO LAS PUBLICA NADIE (informativo)")
 try:
     from scraper_otb import OTB_IDS
     sin_otb = sum(1 for c in tanda if c["codigo"] not in OTB_IDS)
