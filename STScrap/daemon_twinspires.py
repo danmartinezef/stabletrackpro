@@ -846,7 +846,42 @@ def _latido(ok, motivo=""):
         pass
 
 
-_ciego_desde = 0.0
+def _ciego_desde_guardado():
+    """Desde cuando venimos ciegos, RECUPERADO DEL ARCHIVO.
+
+    Danny (20 sep 2026): "reinicie el VPN y todo y el estado de salud nunca se
+    actualizo ni para bien ni para mal... hay un error grave ahi".
+
+    Lo habia. La pantalla y el aviso dan por caido a TwinSpires cuando lleva
+    cuatro minutos seguidos sin ver nada, y esa cuenta arranca en `_ciego_desde`
+    — una variable en memoria. Cada vez que el daemon se reinicia (se cae, lo
+    relanza el servidor, se reinicia el equipo) la cuenta volvia a CERO, asi que
+    una ceguera larga partida en trozos no llegaba nunca a los cuatro minutos y
+    nadie se enteraba: ni de que estaba roto, ni —como el aviso de "ya volvio"
+    solo sale si antes se aviso de la caida— de que se habia arreglado. Silencio
+    en los dos sentidos, que es justo lo que el describe.
+
+    El archivo de salud ya guarda el dato; lo unico que faltaba era leerlo al
+    arrancar en vez de empezar de cero.
+    """
+    try:
+        with open(SALUD_PATH, encoding="utf-8") as f:
+            sal = json.load(f)
+        if sal.get("ok"):
+            return 0.0
+        desde = float(sal.get("ciego_desde") or 0)
+        # Si es de hace mas de un dia, era otra historia: se empieza limpio.
+        if desde and (time.time() - desde) < 86400:
+            log.warning("Venimos ciegos desde hace %d min (de antes de este "
+                        "arranque): la cuenta sigue, no se reinicia.",
+                        int((time.time() - desde) / 60))
+            return desde
+    except Exception:
+        pass
+    return 0.0
+
+
+_ciego_desde = _ciego_desde_guardado()
 def _escribir(pistas):
     ahora = time.time()
     vivos = set()

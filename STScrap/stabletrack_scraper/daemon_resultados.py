@@ -1016,8 +1016,37 @@ INTERVALO_REZAGADAS = 300
 _ultimo_rezagadas = 0.0
 # POR DONDE VA LA VUELTA, Y CUANTAS QUEDAN. Sin esto la recuperacion se atasca:
 # ver el porque en `_carreras_rezagadas`.
-_rezagadas_desde = 0
+#
+# Y EL PUNTERO SOBREVIVE AL REINICIO, a proposito. Este daemon lo relanza un
+# bucle (run_daemon.bat) cada vez que se cae, y el 20 sep 2026 se vio lo que
+# pasaba con el puntero en memoria: arrancaba en cero, se comia otra vez las
+# primeras tandas —que son las de Australia, que no publica nadie— y volvia a
+# caerse antes de llegar a la parte de la cola donde SI hay dividendos. Reiniciar
+# lo dejaba exactamente igual de atascado que antes, solo que sin decirlo.
+_REZAGADAS_PUNTERO = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "rezagadas_puntero.json")
 _rezagadas_total = 0
+
+
+def _puntero_guardado():
+    try:
+        with open(_REZAGADAS_PUNTERO, encoding="utf-8") as f:
+            return int(json.load(f).get("desde") or 0)
+    except Exception:
+        return 0
+
+
+def _guardar_puntero(n):
+    try:
+        tmp = _REZAGADAS_PUNTERO + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"desde": int(n), "ts": time.time()}, f)
+        os.replace(tmp, _REZAGADAS_PUNTERO)
+    except Exception:
+        pass
+
+
+_rezagadas_desde = _puntero_guardado()
 
 
 def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
@@ -1080,6 +1109,7 @@ def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
     _rezagadas_total = total
     if not total:
         _rezagadas_desde = 0
+        _guardar_puntero(0)
         return []
     if _rezagadas_desde >= total:
         _rezagadas_desde = 0                 # se dio la vuelta entera
@@ -1088,6 +1118,7 @@ def _carreras_rezagadas(conn, hasta_fecha: str, limite: int = 40) -> list:
         " ORDER BY c.fecha DESC, h.codigo, c.numero LIMIT ? OFFSET ?",
         args + [limite, _rezagadas_desde]).fetchall()
     _rezagadas_desde += len(rows)
+    _guardar_puntero(_rezagadas_desde)
     return [dict(r) for r in rows]
 
 

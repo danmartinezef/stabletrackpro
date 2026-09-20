@@ -12656,18 +12656,34 @@ def _chequear_caidas_fuentes():
         cambios = False
         for k, caido in fuentes.items():
             prev = estado.get(k, {})
-            # Stake INSISTE: mientras siga caído, repite el aviso cada 5 minutos.
-            # Las otras avisan una vez por caída. La diferencia es a propósito: sin
-            # TwinSpires o sin TVG quedan las demás fuentes, pero sin Stake se cae
-            # la señal rápida de TODAS las pistas y hay que arreglarlo ya. Y como
-            # se arregla a mano (poner el VPN, iniciar sesión en su ventana), el
-            # aviso tiene que estar encima hasta que alguien lo atienda.
-            repetir = (k == "stake"
-                       and caido and prev.get("avisado")
+            # TODAS INSISTEN: mientras siga caída, el aviso se repite cada 5
+            # minutos hasta que vuelva.
+            #
+            # Antes solo insistía Stake, con el argumento de que sin TwinSpires o
+            # sin TVG quedan las demás fuentes. Danny (20 sep 2026): "reinicie el
+            # VPN y todo y el estado de salud nunca se actualizo ni para bien ni
+            # para mal... hay un error grave ahi, el debe seguir intentando
+            # reconectar y si no puede, debe enviar un mensaje cada 5 minutos de
+            # que el estado sigue roto".
+            #
+            # Y tiene razón en lo de fondo: un aviso que suena una vez y después
+            # calla no se distingue de que todo esté bien. El que lo arregla está
+            # a mano —poner el VPN, cambiar de servidor, iniciar sesión— y hasta
+            # que no lo haga, el aviso tiene que seguir ahí.
+            repetir = (caido and prev.get("avisado")
                        and (ahora - float(prev.get("ts", 0))) > 300)
             if caido and (not prev.get("avisado") or repetir):
-                avisos.append(nombres[k] + (" (sigue caído)" if repetir else ""))
-                estado[k] = {"avisado": True, "ts": ahora}
+                # DESDE CUÁNDO, no solo "sigue caído". `ts` se pisa en cada
+                # repetición, así que la hora en que empezó se guarda aparte: sin
+                # eso el quinto mensaje se lee igual que el primero y no dice si
+                # esto lleva cinco minutos o dos horas.
+                _desde = float(prev.get("desde") or 0) if repetir else ahora
+                if not _desde:
+                    _desde = ahora
+                _mins = int((ahora - _desde) / 60)
+                avisos.append(nombres[k] + (" (sigue caído hace %d min)" % _mins
+                                            if repetir else ""))
+                estado[k] = {"avisado": True, "ts": ahora, "desde": _desde}
                 cambios = True
             elif not caido and prev.get("avisado"):
                 # Se recupero. Antes se marcaba el estado y NO se avisaba: el
