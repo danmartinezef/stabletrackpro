@@ -244,6 +244,59 @@ def revisar(con):
         bien("ningun perdedor figura cobrado")
 
     _veredictos(con)
+    _sin_con_que_pagar(con)
+
+
+def _sin_con_que_pagar(con):
+    """8. Carreras que ya corrieron y no tienen con que pagarse.
+
+    LA PREGUNTA QUE NO HACIA NADIE.
+
+    Danny (19 sep 2026): "no entiendo que error es ese ni por que tardamos hasta
+    hoy para marcarlo".
+
+    El error era una lista escrita a mano en agosto que decia "de estas 36 pistas
+    TVG no manda resultados". Era verdad entonces. TVG amplio lo que publica, la
+    nota se quedo igual, y el programa siguio TIRANDO el resultado que le llegaba
+    de catorce de ellas. Saratoga Harness acumulo 277 carreras corridas y CERO
+    dividendos: el dato llegaba puntual y se botaba sin abrirlo.
+
+    Y tardo un mes en verse por una razon incomoda: NO SE VEIA NADA. Ni error, ni
+    luz roja, ni nada caido. La pista salia en la lista, el cajero podia vender,
+    la carrera corria. El unico sintoma era una AUSENCIA —una fila que nunca se
+    escribia— y las ausencias no llaman la atencion. Solo muerde el dia que
+    alguien vende ahi, y ese ticket ya no se puede resolver ni pagar.
+
+    Ninguna comprobacion hacia esta pregunta. Todas miran lo que el programa
+    HACE; esta mira lo que le FALTA. El numero —6.712 aquel dia— no lo habia
+    calculado nunca nadie.
+
+    Una pista suelta sin dividendos es normal (una reunion extranjera de un dia,
+    una fuente que publica tarde). Lo que no es normal es una pista que corre a
+    diario y NUNCA paga: eso es que no tenemos de donde sacar su resultado, y el
+    dia que alguien venda ahi se queda con un ticket impagable en la mano.
+    """
+    print("\n8. Carreras que corrieron y no tienen con que pagarse")
+    filas = con.execute("""
+        SELECT h.nombre, h.codigo, COUNT(*) tot,
+               SUM(CASE WHEN EXISTS(SELECT 1 FROM pagos_carrera p
+                                     WHERE p.id_carrera = c.id) THEN 1 ELSE 0 END) con_div
+          FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo
+         WHERE c.hora_utc <> ''
+           AND c.hora_utc < strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 hour')
+         GROUP BY h.id
+        HAVING tot >= 20 AND con_div * 4 < tot""").fetchall()
+    if not filas:
+        bien("ninguna pista que corra seguido se queda sin dividendos")
+        return
+    _peor = sorted(filas, key=lambda f: -f[2])[:6]
+    detalle = "\n".join("     %-26s %4d corridas, solo %d con dividendos"
+                        % ((f[0] or "")[:26], f[2], f[3]) for f in _peor)
+    avisar("GRAVE",
+           "%d pista(s) corren seguido y casi nunca dan dividendos" % len(filas),
+           "Un ticket en esas pistas no se puede resolver ni pagar.\n"
+           "Casi siempre es que nadie le pregunta a la fuente que SI las tiene.\n"
+           + detalle)
 
 
 def _veredictos(con):
