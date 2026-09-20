@@ -877,12 +877,38 @@ def _hilo_tvg_status():
                     races_by_key[f"{tr}_{rc.get('number')}"] = rc
 
                 for track, nums in nuevo_ro.items():
-                    if track in TVG_SIN_COBERTURA:
-                        continue
+                    # MANDA EL DATO, NO LA LISTA.
+                    #
+                    # Danny (19 sep 2026): "no salen los dividendos bien o los
+                    # resultados de esas carreras de carretas o trote? Eso hay
+                    # que arreglarlo".
+                    #
+                    # Aqui habia un `if track in TVG_SIN_COBERTURA: continue`,
+                    # que TIRABA el resultado que TVG acababa de mandar, para 36
+                    # pistas, porque una lista escrita a mano decia que TVG no
+                    # las cubria. Cuando se escribio era verdad. Medido el 19 sep
+                    # contra el feed en vivo, ya no lo es para CATORCE de ellas:
+                    #
+                    #     STG (Saratoga Harness) 13 carreras, 13 con pagos
+                    #     POC (Pocono)           13 · 13
+                    #     GP  (Gulfstream)       10 · 10
+                    #     CD  (Churchill Downs)  11 ·  9
+                    #     WO, BEL, LRL, PRM, CBY, LRC, LS, ALB, LAD, FP
+                    #
+                    # Saratoga Harness llevaba 277 carreras corridas y CERO
+                    # dividendos por esto: el dato llegaba y se descartaba.
+                    #
+                    # Es la misma forma que la lista vieja de pistas sin Stake.
+                    # Se arregla igual: se mira lo que la fuente manda HOY. Si
+                    # TVG trae los pagos, se usan; la lista solo decide a quien
+                    # ADEMAS se le pregunta a OTB, que es para lo que sirve.
                     prev = prev_ro.get(track, set())
                     recien_ro = nums - prev
                     for num in recien_ro:
                         rc_data = races_by_key.get(f"{track}_{num}")
+                        _trae_pagos = bool((rc_data or {}).get("results", {}).get("payoffs"))
+                        if track in TVG_SIN_COBERTURA and not _trae_pagos:
+                            continue          # TVG no la cubre de verdad: que la tome OTB
                         if rc_data:
                             # Fuente primaria: resultado inline desde TVG (inmediato)
                             threading.Thread(
