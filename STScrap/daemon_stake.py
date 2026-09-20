@@ -264,6 +264,21 @@ def _mostrar_chrome():
     Danny (17 sep 2026): "stake despues de presionar el cloudfare para pasar, se
     cierra la ventana y actualmente sale como que no esta leyendo nada de ahi".
     No se cerraba: se escondia, y ya no volvia.
+
+    Y SEGUIA SIN VOLVER. Danny (20 sep 2026): "el Chrome de stake no se ha
+    abierto, no ha pasado nada". Tenia razon otra vez, y el motivo es que esto
+    solo hacia SW_RESTORE: des-minimiza, pero NO MUEVE la ventana.
+
+    Cuando el daemon arranca sin necesidad de login, su Chrome nace en
+    `--window-position=-3200,-3200` —fuera de la pantalla, a proposito—. Si mas
+    tarde caduca la sesion, esta funcion lo "mostraba"... en -3200,-3200. O sea
+    que no se veia nada, exactamente igual que antes, mientras la pantalla de
+    salud pedia iniciar sesion en una ventana que no existe en ningun sitio
+    alcanzable. La propia `_crear_driver` ya lo tenia escrito para otro caso
+    ("la ventana del login abria fuera de la pantalla, donde no se puede ni
+    agarrar ni maximizar"); aqui faltaba.
+
+    Asi que ahora se la trae a mano a una posicion visible antes de levantarla.
     """
     try:
         import ctypes
@@ -280,6 +295,9 @@ def _mostrar_chrome():
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             if pid.value in pids and user32.GetWindow(hwnd, 4) == 0:   # GW_OWNER
                 user32.ShowWindow(hwnd, 9)      # SW_RESTORE
+                # A LA PANTALLA, A MANO. Sin esto la ventana se "restaura" en el
+                # sitio donde nacio, que cuando arranca oculta es -3200,-3200.
+                user32.MoveWindow(hwnd, 80, 60, 1200, 860, True)
                 user32.SetForegroundWindow(hwnd)
                 contador[0] += 1
             return True
@@ -637,6 +655,8 @@ PISTAS_PATH = os.path.join(APP_DIR, "stake_pistas.json")   # qué pistas cubre S
 ESPERA_PATH = os.path.join(APP_DIR, "stake_esperando_login.json")
 # Para no repetir el mismo aviso en el log cada 3 segundos mientras se espera.
 _aviso_login_mostrado = [False]
+# Cuando se saco la ventana al frente por ultima vez (ver el bucle del login).
+_ultimo_saque = [0.0]
 
 
 def _latir():
@@ -829,7 +849,13 @@ def main():
                         print("Esperando a que pases Cloudflare/login: se saca la "
                               "ventana de Stake al frente.")
                         _aviso_login_mostrado[0] = True
-                    _mostrar_chrome()
+                    # CADA MEDIO MINUTO, NO CADA TRES SEGUNDOS. Esta vuelta da
+                    # una pasada cada 3 s, y traer la ventana al frente tan
+                    # seguido le quita el teclado a quien este trabajando —
+                    # justo a quien le estamos pidiendo que inicie sesion.
+                    if time.time() - _ultimo_saque[0] > 30:
+                        _ultimo_saque[0] = time.time()
+                        _mostrar_chrome()
                     time.sleep(3)
                     continue
 

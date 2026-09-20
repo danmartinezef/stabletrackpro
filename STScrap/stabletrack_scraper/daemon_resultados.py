@@ -271,7 +271,12 @@ TVG_SIN_COBERTURA: set[str] = {
     "LRC",  # Los Alamitos Race Course
     "WO",   # Woodbine (thoroughbred; WBS=standardbred sí está en TVG)
     "CNL",  # Colonial Downs
-    "ALB",  # Albuquerque Downs
+    "ABQ",  # Albuquerque Downs. OJO: aqui decia "ALB", que es el codigo al que
+            # TVG lo traduce — pero en NUESTRA base el hipodromo esta guardado
+            # como ABQ. Este conjunto se compara contra el codigo de la base, asi
+            # que "ALB" no coincidia con nada: la linea llevaba meses sin hacer
+            # nada. 89 carreras sin dividendos desde el 6 sep. Lo caza ahora
+            # auditoria_cobertura_fuentes.py.
     "LAD",  # Louisiana Downs
     "RET",  # Retama Park
     "FMT",  # Fairmount Park (TVG tiene mapeo FP→FMT pero no devuelve datos)
