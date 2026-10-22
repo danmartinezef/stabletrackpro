@@ -49,7 +49,10 @@ CARRERA_CANCELADA = "cancelada"
 POLLA_ACTIVA = "activa"
 POLLA_CANCELADA = "cancelada"
 
-PAGO_NO_PAGADO = "NO PAGADO"
+# "POR CONFIRMAR" y no "POR CONFIRMAR": casi siempre la plata YA la mandaron y lo
+# que falta es que el administrador la vea. Poner "POR CONFIRMAR" al lado del
+# nombre de alguien que acaba de transferir es acusarlo de algo que no hizo.
+PAGO_POR_CONFIRMAR = "POR CONFIRMAR"
 PAGO_PAGADO = "PAGADO"
 PAGO_REEMBOLSADO = "REEMBOLSADO"
 
@@ -242,7 +245,7 @@ class Polla(Base):
     sellada: Mapped[bool] = mapped_column(Boolean, default=True)
     puntos: Mapped[int] = mapped_column(Integer, default=0)
 
-    pago_estado: Mapped[str] = mapped_column(String(20), default=PAGO_NO_PAGADO)
+    pago_estado: Mapped[str] = mapped_column(String(20), default=PAGO_POR_CONFIRMAR)
     pago_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     pago_confirmado_por: Mapped[int | None] = mapped_column(
         ForeignKey("usuarios.id"), nullable=True
@@ -306,6 +309,34 @@ class SolicitudCancelacion(Base):
     atendida_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
 
     polla: Mapped[Polla] = relationship()
+
+
+class Notificacion(Base):
+    """LA CAMPANA. Lo que a cada uno le paso mientras no estaba mirando.
+
+    Es distinto de `Aviso` (Telegram) a proposito, aunque muchas veces el
+    mismo hecho genere los dos: Telegram le llega al admin al telefono y al
+    grupo; esto vive DENTRO del sistema y es de UNA persona. El jugador no
+    tiene Telegram del grupo abierto a las 3 de la tarde, pero si entra a ver
+    como va la polla.
+
+    Se guarda el texto ya escrito, no el hecho: si manana cambia como se
+    cuenta algo, las notificaciones viejas siguen diciendo lo que decian
+    cuando pasaron, que es lo que la persona leyo.
+    """
+
+    __tablename__ = "notificaciones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_usuario: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), index=True
+    )
+    clase: Mapped[str] = mapped_column(String(40), default="")
+    titulo: Mapped[str] = mapped_column(String(120))
+    texto: Mapped[str] = mapped_column(Text, default="")
+    enlace: Mapped[str] = mapped_column(String(200), default="")
+    leida: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    creada_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
 
 
 class SolicitudClave(Base):

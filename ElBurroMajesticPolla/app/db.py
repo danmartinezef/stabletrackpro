@@ -55,6 +55,15 @@ def crear_tablas() -> None:
     _poner_columnas_al_dia()
 
 
+# Valores que cambiaron de nombre despues de que la base ya estaba andando.
+# No es cosmetico: la pantalla compara contra estas palabras, asi que una fila
+# vieja con el nombre viejo se quedaria sin salir donde toca.
+VALORES_RENOMBRADOS = [
+    ("pollas", "pago_estado", "NO PAGADO", "POR CONFIRMAR"),
+    ("movimientos_pago", "estado", "NO PAGADO", "POR CONFIRMAR"),
+]
+
+
 def _poner_columnas_al_dia() -> None:
     with motor.begin() as con:
         for tabla, columna, tipo in COLUMNAS_NUEVAS:
@@ -66,6 +75,18 @@ def _poner_columnas_al_dia() -> None:
             if columna not in existentes:
                 con.exec_driver_sql(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
                 print(f"[base] agregada la columna {tabla}.{columna}")
+
+        for tabla, columna, viejo, nuevo in VALORES_RENOMBRADOS:
+            existe = con.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (tabla,)
+            ).fetchone()
+            if not existe:
+                continue
+            r = con.exec_driver_sql(
+                f"UPDATE {tabla} SET {columna} = ? WHERE {columna} = ?", (nuevo, viejo)
+            )
+            if r.rowcount:
+                print(f"[base] {tabla}.{columna}: {r.rowcount} filas «{viejo}» -> «{nuevo}»")
 
 
 def dame_db() -> Iterator[Session]:

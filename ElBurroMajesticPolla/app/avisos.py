@@ -29,6 +29,7 @@ from app.config import ZONA_VENEZUELA
 from app.db import Sesion
 from app.horas import texto as hora_texto
 from app.modelos import Jornada, Polla, Usuario
+from app import notificaciones
 from app.puntos import reparto_del_pozo
 from app.telegram import anunciar_grupo, avisar_admin
 from app.vista import armar
@@ -101,6 +102,14 @@ def _polla_sellada(db, id_polla: int) -> None:
         f"Sellada: {hora_texto(polla.creada_utc, ZONA_VENEZUELA)} (Venezuela)",
         clase="polla_sellada",
     )
+    notificaciones.para_el_admin(
+        db,
+        "pago_por_confirmar",
+        f"Polla nueva de {u.usuario}: falta confirmarle el pago",
+        f"{polla.etiqueta} — {u.nombre_real} — {u.telefono or 'sin teléfono'}. "
+        f"Cobrar {_plata(j, j.cuota)}. Hasta que lo confirmes, no sale en la tabla.",
+        f"/admin/pagos/{j.id}",
+    )
 
 
 def polla_cancelada(id_polla: int, motivo: str) -> None:
@@ -132,6 +141,13 @@ def _polla_cancelada(db, id_polla: int, motivo: str) -> None:
         f"{devolver}",
         clase="polla_cancelada",
     )
+    notificaciones.para_el_admin(
+        db,
+        "cancelacion",
+        f"{u.usuario} canceló {polla.etiqueta}",
+        f"{u.nombre_real} — {u.telefono or 'sin teléfono'}. {motivo or 'Sin motivo anotado.'}",
+        f"/admin/pagos/{j.id}",
+    )
 
 
 def clave_olvidada(id_usuario: int) -> None:
@@ -152,6 +168,13 @@ def _clave_olvidada(db, id_usuario: int) -> None:
         "entrar con su código de siempre y escribe una nueva. No pierde nada "
         "de su historial.",
         clase="clave_olvidada",
+    )
+    notificaciones.para_el_admin(
+        db,
+        "clave_olvidada",
+        f"A {u.usuario} se le olvidó la clave",
+        f"{u.nombre_real} — {u.telefono or 'sin teléfono'}. Reiníciasela desde su ficha.",
+        f"/admin/usuarios/{u.id}",
     )
 
 
@@ -226,6 +249,14 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         f"<b>Cierra a las {datos['jornada']['cierre_venezuela']}</b>, cuando larga "
         f"la 1ª, con {jornada.gracia_min} minutos de gracia.",
         clase="jornada_abierta",
+    )
+    notificaciones.para_todos_los_jugadores(
+        db,
+        "jornada_abierta",
+        f"¡Polla abierta! {jornada.hipodromo_nombre}",
+        f"{datos['jornada']['fecha_larga']} · monto {_plata(jornada, jornada.pozo)}. "
+        f"Cierra a las {datos['jornada']['cierre_venezuela']} (Venezuela).",
+        f"/jornada/{jornada.id}/jugar",
     )
 
 
@@ -315,6 +346,30 @@ def _resultados(db, id_jornada: int) -> None:
         archivo=pdf,
         clase="resultados",
     )
+    notificaciones.para_todos_los_jugadores(
+        db,
+        "resultados",
+        f"Resultados: {jornada.hipodromo_nombre} {jornada.fecha}",
+        (reparto[0]["etiqueta"] + " se llevó el monto.") if len(reparto) == 1
+        else ("Empate en la punta: " + ", ".join(r["etiqueta"] for r in reparto))
+        if reparto
+        else "Sin ganador.",
+        f"/jornada/{jornada.id}",
+    )
+    for r in reparto:
+        polla_ganadora = next(
+            (p for p in jornada.pollas if p.etiqueta == r["etiqueta"]), None
+        )
+        if polla_ganadora is not None:
+            notificaciones.para(
+                db,
+                polla_ganadora.id_usuario,
+                "ganaste",
+                "🏆 ¡Ganaste!",
+                f"{r['etiqueta']} con {r['puntos']} puntos. "
+                f"Te llevas {_plata(jornada, r['premio'])}.",
+                f"/jornada/{jornada.id}",
+            )
 
 
 def tras_carrera(id_jornada: int, orden: int) -> None:

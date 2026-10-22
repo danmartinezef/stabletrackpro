@@ -5,6 +5,40 @@
 <h1 class="pagina">Jornadas</h1>
 <p class="ayuda">Viernes, sábado y domingo. Un hipódromo por jornada, las últimas 6 carreras del programa.</p>
 
+<div id="aviso" style="display:none"></div>
+
+{% if usuario.es_admin %}
+<div class="tarjeta">
+  <h2>Crear una jornada</h2>
+  <div class="fila-campos">
+    <label class="campo">Fecha (viernes, sábado o domingo)
+      <input type="date" id="fecha" value="{{ hoy }}" onchange="buscarPistas()">
+    </label>
+    <label class="campo">Hipódromo
+      <select id="pista"><option value="">— elige la fecha primero —</option></select>
+    </label>
+  </div>
+  <div class="fila-campos">
+    <label class="campo">Monto total del pozo
+      <input type="number" id="pozo" min="0" step="0.01" value="0">
+    </label>
+    <label class="campo">Cuota por polla (no sale en la hoja)
+      <input type="number" id="cuota" min="0" step="0.01" value="0">
+    </label>
+    <label class="campo">Moneda
+      <input id="moneda" value="USD" maxlength="8">
+    </label>
+  </div>
+  <p class="ayuda" style="margin:0 0 10px">
+    Se toman solas las <b>últimas 6 carreras</b> del programa de esa pista. El
+    monto y la cuota los pones tú: no se calculan.
+    ¿No aparece ninguna pista? Mira <a href="/admin">la salud del sistema</a>:
+    casi siempre es que el programa de ese día todavía no está.
+  </p>
+  <button class="boton" onclick="crear()">Crear la jornada</button>
+</div>
+{% endif %}
+
 {% if not jornadas %}
 <div class="tarjeta">
   <h2>Todavía no hay ninguna jornada</h2>
@@ -56,8 +90,77 @@
     {% endif %}
     {% if usuario.es_admin %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>
+    {% if j.estado == 'borrador' %}
+    <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>
+    {% elif j.estado == 'abierta' %}
+    <button class="boton chico gris" onclick="accion({{ j.id }}, 'cerrar')">Cerrar</button>
+    {% endif %}
+    {% if j.estado in ('cerrada', 'calculada') %}
+    <button class="boton chico azul" onclick="accion({{ j.id }}, 'traer-resultados')">Traer resultados</button>
+    <button class="boton chico" onclick="accion({{ j.id }}, 'calcular')">Calcular</button>
+    {% endif %}
     {% endif %}
   </div>
 </div>
 {% endfor %}
+
+{% if usuario.es_admin %}
+async function buscarPistas() {
+  const fecha = document.getElementById("fecha").value;
+  const lista = document.getElementById("pista");
+  lista.innerHTML = "<option value=''>buscando…</option>";
+  try {
+    const datos = await pedir("/api/hipodromos?fecha=" + fecha);
+    if (!datos.hipodromos.length) {
+      lista.innerHTML = "<option value=''>— ninguna pista con 6 carreras ese día —</option>";
+      if (datos.aviso) avisar(datos.aviso, "ojo");
+      return;
+    }
+    lista.innerHTML = datos.hipodromos.map(h =>
+      "<option value='" + h.codigo + "'>" + h.nombre + " (" + h.carreras + " carreras)</option>").join("");
+  } catch (err) { avisar(err.message); }
+}
+
+async function crear() {
+  document.getElementById("aviso").style.display = "block";
+  const cuerpo = {
+    fecha: document.getElementById("fecha").value,
+    hipodromo_codigo: document.getElementById("pista").value,
+    pozo: parseFloat(document.getElementById("pozo").value || "0"),
+    cuota: parseFloat(document.getElementById("cuota").value || "0"),
+    moneda: document.getElementById("moneda").value || "USD"
+  };
+  if (!cuerpo.hipodromo_codigo) { avisar("Elige un hipódromo."); return; }
+  try {
+    const hecha = await pedir("/api/jornadas", {method: "POST", body: JSON.stringify(cuerpo)});
+    avisar("Jornada creada. " + (hecha.aviso || "Ábrela cuando quieras que empiecen a jugar."), "bien");
+    setTimeout(() => location.reload(), 1600);
+  } catch (err) { avisar(err.message); }
+}
+
+async function accion(id, que) {
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/jornadas/" + id + "/" + que, {method: "POST"});
+    let dice = "Listo.";
+    if (que === "calcular") {
+      dice = r.ganadores.length
+        ? "Ganadores: " + r.ganadores.map(g => g.etiqueta + " (" + g.puntos + " pts, " + g.premio + ")").join(" · ")
+        : "No hay ganadores todavía.";
+      if (r.dejadas_fuera_por_pago && r.dejadas_fuera_por_pago.length) {
+        dice += " — Quedaron fuera por no tener el pago confirmado: " +
+                r.dejadas_fuera_por_pago.join(", ");
+      }
+    }
+    if (que === "traer-resultados") {
+      dice = "Traídas: " + (r.traidas.join(", ") || "ninguna") +
+             (r.faltan.length ? ". Todavía faltan: " + r.faltan.join(", ") : "");
+    }
+    avisar(dice, "bien");
+    setTimeout(() => location.reload(), 2500);
+  } catch (err) { avisar(err.message); }
+}
+
+buscarPistas();
+{% endif %}
 {% endblock %}

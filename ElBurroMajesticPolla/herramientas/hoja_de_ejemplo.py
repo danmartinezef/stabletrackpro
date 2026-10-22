@@ -33,7 +33,7 @@ from app.modelos import (  # noqa: E402
     CARRERA_CANCELADA,
     CARRERA_CORRIDA,
     JORNADA_CALCULADA,
-    PAGO_NO_PAGADO,
+    PAGO_POR_CONFIRMAR,
     PAGO_PAGADO,
     Caballo,
     Carrera,
@@ -173,7 +173,7 @@ def main() -> int:
                     id_usuario=usuario.id,
                     indice=indice,
                     firma=firma,
-                    pago_estado=PAGO_NO_PAGADO if i in SIN_PAGAR else PAGO_PAGADO,
+                    pago_estado=PAGO_POR_CONFIRMAR if i in SIN_PAGAR else PAGO_PAGADO,
                 )
                 db.add(polla)
                 db.flush()

@@ -33,6 +33,20 @@
 <div class="aviso ojo">Esta jornada todavía no está abierta.</div>
 {% endif %}
 
+{% if usuario.es_admin and por_confirmar %}
+<div class="tarjeta no-imprimir" style="border-color:var(--ambar); margin-bottom:10px">
+  <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+    <div style="flex:1; min-width:220px">
+      <b style="color:var(--azul)">{{ por_confirmar }} polla{{ '' if por_confirmar == 1 else 's' }} por confirmar</b>
+      <div class="ayuda" style="margin:2px 0 0">
+        Hasta que confirmes el pago, esa gente no sale en la tabla de participantes.
+      </div>
+    </div>
+    <a class="boton" href="/admin/pagos/{{ jornada.id }}">Confirmar pagos</a>
+  </div>
+</div>
+{% endif %}
+
 {% include "_hoja.html" %}
 
 {% if mis_pollas and not usuario.es_admin %}
@@ -46,7 +60,7 @@
       <td>{% for s in p.selecciones %}{{ s.numero }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
       <td><b>{{ p.puntos }}</b></td>
       <td>
-        <span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'no' }}">{{ p.pago_estado }}</span>
+        <span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span>
       </td>
       <td>
         {% if p.estado == 'activa' %}

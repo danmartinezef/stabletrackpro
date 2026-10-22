@@ -22,7 +22,7 @@ from app.jugadas import (
     siguiente_indice,
 )
 from app.modelos import (
-    PAGO_NO_PAGADO,
+    PAGO_POR_CONFIRMAR,
     POLLA_ACTIVA,
     POLLA_CANCELADA,
     Jornada,
@@ -135,7 +135,7 @@ def jugar(
         firma=firma,
         estado=POLLA_ACTIVA,
         sellada=True,
-        pago_estado=PAGO_NO_PAGADO,
+        pago_estado=PAGO_POR_CONFIRMAR,
         # Si la lleno el admin por encargo, queda escrito quien fue.
         llenada_por=usuario.id if dueno.id != usuario.id else None,
     )
@@ -166,7 +166,7 @@ def jugar(
     db.add(
         MovimientoPago(
             id_polla=polla.id,
-            estado=PAGO_NO_PAGADO,
+            estado=PAGO_POR_CONFIRMAR,
             monto=jornada.cuota,
             hecho_por=usuario.id,
             nota="Polla sellada",

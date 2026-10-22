@@ -12,7 +12,7 @@ Pasados los 10 minutos, marcar un pago SI pide clave. Y BORRAR una polla de la
 tabla pide clave SIEMPRE, dentro o fuera de la ventana: confirmar un pago se
 puede deshacer marcandolo de nuevo; borrar una fila, no.
 
-Lo que no se confirma queda "NO PAGADO". No se asume nada.
+Lo que no se confirma queda "POR CONFIRMAR". No se asume nada.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import notificaciones
 from app.acceso import exigir_clave
 from app.acceso import admin_actual
 from app.config import VENTANA_PAGOS_MIN
@@ -28,7 +29,7 @@ from app.db import dame_db
 from app.esquemas import AltaUsuario, BorrarPolla, ConfirmarPago, EditarUsuario
 from app.horas import ahora_utc, texto, zona_valida
 from app.modelos import (
-    PAGO_NO_PAGADO,
+    PAGO_POR_CONFIRMAR,
     SesionWeb,
     SolicitudClave,
     PAGO_PAGADO,
@@ -132,6 +133,17 @@ def confirmar_pago(
     polla.pago_estado = PAGO_PAGADO
     polla.pago_utc = ahora_utc()
     polla.pago_confirmado_por = admin.id
+    # Que el jugador se entere de que ya entro en la tabla: es lo que estaba
+    # esperando desde que jugo.
+    notificaciones.para(
+        db,
+        polla.id_usuario,
+        "pago_confirmado",
+        f"Pago confirmado: {polla.etiqueta}",
+        "Ya estás en la tabla de participantes de "
+        f"{polla.jornada.hipodromo_nombre} {polla.jornada.fecha}.",
+        f"/jornada/{polla.jornada.id}",
+    )
     db.add(
         MovimientoPago(
             id_polla=polla.id,
@@ -165,12 +177,12 @@ def desmarcar_pago(
             )
         exigir_clave(admin, clave)
 
-    polla.pago_estado = PAGO_NO_PAGADO
+    polla.pago_estado = PAGO_POR_CONFIRMAR
     polla.pago_utc = None
     db.add(
         MovimientoPago(
             id_polla=polla.id,
-            estado=PAGO_NO_PAGADO,
+            estado=PAGO_POR_CONFIRMAR,
             monto=polla.jornada.cuota,
             hecho_por=admin.id,
             con_clave=not dentro,

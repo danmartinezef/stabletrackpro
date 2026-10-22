@@ -25,17 +25,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app import programa, telegram
 from app.config import PLANTILLAS
 from app.acceso import usuario_opcional
 from app.db import dame_db
-from app.horas import texto
+from app.horas import ahora_utc, texto
 from app.jugadas import combinaciones_tomadas, esta_abierta
 from app.modelos import (
-    AVISO_FALLIDO,
-    AVISO_PENDIENTE,
-    AVISO_SIN_CONFIGURAR,
-    Aviso,
     PAGO_PAGADO,
     POLLA_ACTIVA,
     Jornada,
@@ -49,6 +44,17 @@ from app.vista import armar, fecha_larga
 ruta = APIRouter(tags=["pantallas"])
 
 plantillas = Jinja2Templates(directory=str(PLANTILLAS))
+
+# Como se LEE cada estado del pago en pantalla. El valor que se guarda y el
+# que se muestra no tienen por que ser el mismo, y aqui no lo son: la base
+# dice "POR CONFIRMAR" y la pantalla "Por confirmar", que es lo que lee la
+# gente.
+COMO_SE_LEE = {
+    "POR CONFIRMAR": "Por confirmar",
+    "PAGADO": "Pagada",
+    "REEMBOLSADO": "Reembolsada",
+}
+plantillas.env.filters["pago"] = lambda estado: COMO_SE_LEE.get(estado, estado)
 
 # Las zonas que de verdad usa esta gente. La lista entera de IANA son 600 y
 # nadie encuentra la suya; estas son las de los paises donde hay jugadores.
@@ -122,7 +128,14 @@ def pantalla_jornadas(
         }
         for j in jornadas
     ]
-    return _pintar(peticion, "jornadas.html", usuario, jornadas=lista, pagina="jornadas")
+    return _pintar(
+        peticion,
+        "jornadas.html",
+        usuario,
+        jornadas=lista,
+        hoy=date.today().isoformat(),
+        pagina="jornadas",
+    )
 
 
 @ruta.get("/jornada/{id_jornada}", response_class=HTMLResponse)
@@ -162,7 +175,20 @@ def pantalla_jornada(
         for p in sorted(jornada.pollas, key=lambda p: p.indice)
         if p.id_usuario == usuario.id
     ]
-    return _pintar(peticion, "jornada.html", usuario, mis_pollas=mias, pagina="jornadas", **datos)
+    por_confirmar = sum(
+        1
+        for p in jornada.pollas
+        if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
+    )
+    return _pintar(
+        peticion,
+        "jornada.html",
+        usuario,
+        mis_pollas=mias,
+        por_confirmar=por_confirmar,
+        pagina="jornadas",
+        **datos,
+    )
 
 
 @ruta.get("/jornada/{id_jornada}/jugar", response_class=HTMLResponse)
@@ -295,21 +321,17 @@ def pantalla_admin(
         for s in pendientes
     ]
 
+    from app import salud as salud_del_sistema
     from app.rutas.admin import claves_olvidadas as claves_api
 
     return _pintar(
         peticion,
         "admin.html",
         usuario,
-        jornadas=lista,
         solicitudes=solicitudes,
         claves_olvidadas=claves_api(db, usuario),
-        programa_disponible=programa.disponible(),
-        telegram=telegram.como_esta(),
-        avisos_sin_salir=db.query(Aviso)
-        .filter(Aviso.estado.in_([AVISO_PENDIENTE, AVISO_FALLIDO, AVISO_SIN_CONFIGURAR]))
-        .count(),
-        hoy=date.today().isoformat(),
+        salud=salud_del_sistema.todo(db),
+        mirado=texto(ahora_utc(), usuario.zona_horaria),
         pagina="admin",
     )
 
@@ -513,3 +535,107 @@ def pantalla_mi_clave(
     if usuario is None:
         return _a_entrar()
     return _pintar(peticion, "mi_clave.html", usuario, pagina="mi-clave")
+
+
+@ruta.get("/historial", response_class=HTMLResponse)
+def pantalla_historial(
+    peticion: Request,
+    db: Session = Depends(dame_db),
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    """Lo que ya paso. Cada perfil ve lo suyo.
+
+    El jugador ve las jornadas en las que JUGO, con como le fue. El
+    administrador las ve todas, con lo que se cobro y quien gano. Es la misma
+    pantalla porque es la misma pregunta —"¿que ha pasado hasta ahora?"—, solo
+    que la respuesta no es la misma para los dos.
+    """
+    if usuario is None:
+        return _a_entrar()
+
+    from app.modelos import Ganador
+
+    jornadas = (
+        db.query(Jornada)
+        .filter(Jornada.estado.in_(["cerrada", "calculada", "cancelada"]))
+        .order_by(Jornada.fecha.desc(), Jornada.id.desc())
+        .all()
+    )
+
+    lista, gane_cuantas, premio_total, jugadas_total = [], 0, 0.0, 0
+    for j in jornadas:
+        activas = [p for p in j.pollas if p.estado == POLLA_ACTIVA]
+        pagadas = [p for p in activas if p.pago_estado == PAGO_PAGADO]
+        mias = [p for p in activas if p.id_usuario == usuario.id]
+
+        if not usuario.es_admin and not mias:
+            # Al jugador no le interesa una jornada que no jugo.
+            continue
+
+        ganadores = (
+            db.query(Ganador).filter(Ganador.id_jornada == j.id).all()
+        )
+        gane = any(g.id_usuario == usuario.id for g in ganadores)
+        if gane:
+            gane_cuantas += 1
+            premio_total += sum(
+                float(g.premio or 0) for g in ganadores if g.id_usuario == usuario.id
+            )
+        jugadas_total += len(mias)
+
+        lista.append(
+            {
+                "id": j.id,
+                "fecha": j.fecha,
+                "fecha_larga": fecha_larga(j.fecha),
+                "hipodromo": j.hipodromo_nombre,
+                "estado": j.estado,
+                "pozo": float(j.pozo or 0),
+                "moneda": j.moneda,
+                "participantes": len({p.id_usuario for p in pagadas}),
+                "pollas": len(pagadas),
+                "sin_confirmar": len(activas) - len(pagadas),
+                "cobrado": len(pagadas) * float(j.cuota or 0),
+                "mis_pollas": len(mias),
+                "mi_mejor": max((p.puntos for p in mias), default=None),
+                "gane": gane,
+                "ganadores": [
+                    {
+                        "etiqueta": g.polla.etiqueta,
+                        "puntos": g.puntos,
+                        "premio": float(g.premio or 0),
+                    }
+                    for g in ganadores
+                ],
+            }
+        )
+
+    if usuario.es_admin:
+        resumen = [
+            {"cifra": len(lista), "etq": "JORNADAS"},
+            {"cifra": sum(x["pollas"] for x in lista), "etq": "POLLAS PAGADAS"},
+            {
+                "cifra": f"{sum(x['cobrado'] for x in lista):,.0f}",
+                "etq": "COBRADO EN TOTAL",
+            },
+            {
+                "cifra": f"{sum(x['pozo'] for x in lista):,.0f}",
+                "etq": "REPARTIDO EN MONTOS",
+            },
+        ]
+    else:
+        resumen = [
+            {"cifra": len(lista), "etq": "JORNADAS JUGADAS"},
+            {"cifra": jugadas_total, "etq": "POLLAS"},
+            {"cifra": gane_cuantas, "etq": "GANADAS"},
+            {"cifra": f"{premio_total:,.0f}", "etq": "COBRADO EN PREMIOS"},
+        ]
+
+    return _pintar(
+        peticion,
+        "historial.html",
+        usuario,
+        jornadas=lista,
+        resumen=resumen,
+        pagina="historial",
+    )
