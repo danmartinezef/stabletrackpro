@@ -188,6 +188,12 @@ tr.con-empate td { background: #FFF8E3; }
   background: var(--azul-hondo); color: #fff; font-weight: 700; width: 92px;
 }
 .equiv th.cierre { font-size: 7pt; }
+/* El caballo que se retiro, en la fila de quien lo escogio. Tachado y en
+   rojo: esa casilla ya no puede dar puntos y conviene que se vea antes de
+   que corra la carrera, no despues. */
+.tabla-polla td.cab.se-retiro {
+  color: var(--rojo); text-decoration: line-through; font-weight: 800;
+}
 .equiv tbody tr { border-bottom: 1px solid #EEF2F7; }
 /* De aqui para abajo, el resto de America y España: horas para ubicarse. */
 .equiv tbody tr.empieza-el-resto > * { border-top: 2px solid var(--azul); }

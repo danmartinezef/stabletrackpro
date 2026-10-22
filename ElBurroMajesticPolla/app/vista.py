@@ -112,6 +112,15 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
 
     ordenadas = tabla_de_la_jornada(jornada, publico)
 
+    # Que caballo no corre, por carrera. Se arma una vez y se consulta para
+    # cada seleccion: son 6 carreras por polla y puede haber veinte pollas.
+    fuera_de_carrera = {
+        (c.orden, _dos(cab.numero)): True
+        for c in jornada.carreras
+        for cab in c.caballos
+        if cab.retirado
+    }
+
     # Cuantas pollas muestra cada jugador EN ESTA LISTA. Sirve para no ponerle
     # un "1" al lado a quien solo jugo una vez: un numero que siempre dice lo
     # mismo no informa de nada y encima hace pensar que falta algo. El numero
@@ -142,12 +151,21 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
                 else polla.usuario.usuario
             ),
             "puntos": polla.puntos,
+            # Los numeros van con DOS CIFRAS, igual que en los retirados y en
+            # la pizarra. Si en la tabla dice "1" y en los retirados "01",
+            # quien busca su caballo no sabe si es el mismo.
             "selecciones": [
                 {
                     "orden": s.orden,
-                    "numero": s.numero_caballo,
+                    "numero": _dos(s.numero_caballo),
                     "nombre": s.nombre_caballo,
                     "puntos": s.puntos,
+                    # SI EL CABALLO QUE ESCOGIO SE RETIRO, SE DICE EN SU FILA.
+                    # Antes solo se decia en el recuadro de retirados, y eso
+                    # obliga a cruzar dos sitios: el jugador veia su numero
+                    # normal y se enteraba al final, cuando esa casilla daba
+                    # cero y no sabia por que.
+                    "retirado": fuera_de_carrera.get((s.orden, _dos(s.numero_caballo)), False),
                 }
                 for s in polla.selecciones
             ],

@@ -74,7 +74,8 @@
             {{ fila.jugador }}{% if fila.varias %} <span class="polla-num">{{ fila.indice }}</span>{% endif %}
           </td>
           {% for sel in fila.selecciones %}
-          <td class="cab corte">{{ sel.numero }}</td>
+          <td class="cab corte{{ ' se-retiro' if sel.retirado }}"
+              {%- if sel.retirado %} title="Este caballo se retiró: esta carrera vale 0"{% endif %}>{{ sel.numero }}</td>
           <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
           {% endfor %}
           <td class="total">{{ fila.puntos }}</td>
