@@ -496,6 +496,25 @@ def main() -> int:
     r = admin.get("/admin")
     revisar("el administrador si entra", r.status_code == 200 and "Crear una jornada" in r.text)
 
+    # EL ADMINISTRADOR NO JUEGA: el que reparte el monto no compite por el.
+    r = admin.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "7", "2": "7", "3": "7", "4": "7", "5": "7", "6": "7"}},
+    )
+    revisar(
+        "el administrador NO puede jugar una polla",
+        r.status_code == 403 and "no juega" in r.text,
+        f"dio {r.status_code}",
+    )
+    revisar(
+        "y no tiene pantalla de 'Mis pollas'",
+        admin.get("/mis-pollas", follow_redirects=False).headers.get("location") == "/admin",
+    )
+    revisar(
+        "ni le sale en la barra de arriba",
+        "Mis pollas" not in admin.get("/").text and "Mis pollas" in juan.get("/").text,
+    )
+
     r = admin.get(f"/admin/pagos/{jornada}")
     revisar(
         "la pantalla de pagos lleva nombre real y telefono",

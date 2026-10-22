@@ -278,8 +278,13 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 .sello.no { background: #FDE9E7; color: var(--rojo); }
 .sello.gris { background: #E3EAF3; color: #41536B; }
 
-/* ---- Pantallas angostas (telefono) --------------------------------------- */
-@media (max-width: 980px) {
+/* ---- Pantallas angostas (telefono) ---------------------------------------
+   OJO CON EL "screen". Sin el, esta regla se le aplicaba TAMBIEN AL PAPEL: una
+   hoja Letter tiene unos 816 puntos de ancho, o sea menos de 980, asi que al
+   imprimir se activaba el modo telefono y el PDF salia con los paneles debajo,
+   la tabla espichada y todo repartido en tres paginas. El papel no es una
+   pantalla angosta: es una hoja apaisada de ancho fijo. */
+@media screen and (max-width: 980px) {
   .cuerpo { flex-direction: column; }
   .derecha { width: 100%; }
   .cabecera { flex-direction: column; }
@@ -293,6 +298,28 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 
 @media print {
   .barra, .no-imprimir { display: none !important; }
-  body { background: #fff; }
+  body { background: #fff; font-size: 8.5pt; }
+  .pantalla { font-size: 8.5pt; }
   .pantalla .envoltorio { max-width: none; padding: 0; }
+
+  /* En pantalla la tabla se desliza de lado; en el papel no hay de donde
+     deslizar, asi que el contenedor tiene que dejarla salir entera. Si no, el
+     navegador la recorta en el borde y el PDF pierde las ultimas carreras. */
+  .desliza { overflow: visible !important; }
+  .tabla-polla { min-width: 0 !important; }
+
+  /* La hoja mantiene su forma: tabla a la izquierda, paneles a la derecha. */
+  .cuerpo { display: flex !important; flex-direction: row !important; }
+  .derecha { width: 250px !important; }
+  .cabecera { flex-direction: row !important; }
+  .monto { width: 210px !important; }
+  .identidad { flex-direction: row !important; text-align: left !important; }
+  .separador { width: 2px !important; height: auto !important; }
+  .franja { flex-wrap: nowrap !important; }
+
+  /* Si la tabla pasa de una pagina, que el encabezado se repita arriba y que
+     ninguna fila quede partida por la mitad. */
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  .panel, .equiv { break-inside: avoid; }
 }

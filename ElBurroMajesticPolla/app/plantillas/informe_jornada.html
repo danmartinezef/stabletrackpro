@@ -7,7 +7,10 @@
   /* Los estilos salen de `estilos.css`, que comparten el PDF y la pantalla de
      la web. Aqui solo va lo que es del papel y nada mas: el tamaño de hoja. */
 {% include "estilos.css" %}
-  @page { size: Letter landscape; margin: 8mm; }
+  /* Letter apaisado, dicho de las dos maneras: WeasyPrint entiende la
+     palabra "landscape" y el navegador se fia mas de las medidas. Si sale
+     vertical, la hoja se desarma entera. */
+  @page { size: Letter landscape; size: 11in 8.5in; margin: 8mm; }
 </style>
 </head>
 <body>

@@ -16,11 +16,13 @@
   {% if usuario %}
   <nav>
     <a href="/" class="{{ 'activo' if pagina == 'jornadas' }}">Jornadas</a>
-    <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
     {% if usuario.es_admin %}
+    {# El administrador no juega, asi que no tiene "Mis pollas" que mirar. #}
     <a href="/admin" class="{{ 'activo' if pagina == 'admin' }}">Administrar</a>
+    {% else %}
+    <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
     {% endif %}
-    <span class="quien-soy">{{ usuario.usuario }}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
+    <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
     <a href="#" onclick="salir(); return false;">Salir</a>
   </nav>
   {% endif %}
