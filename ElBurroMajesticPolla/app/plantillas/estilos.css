@@ -184,6 +184,8 @@ tr.con-empate td { background: #FFF8E3; }
 }
 .equiv th.cierre { font-size: 7pt; }
 .equiv tbody tr { border-bottom: 1px solid #EEF2F7; }
+/* De aqui para abajo, el resto de America y España: horas para ubicarse. */
+.equiv tbody tr.empieza-el-resto > * { border-top: 2px solid var(--azul); }
 .aviso-horas { padding: 5px 10px; font-size: 7.5pt; color: #41536B; background: #F7FAFD; }
 footer { margin-top: 6px; font-size: 7pt; color: #5A6B80; text-align: center; }
 

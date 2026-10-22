@@ -11,7 +11,13 @@
     <div class="cuenta" id="cuenta">—</div>
   </div>
   <div>
-    <div class="dice">Cierra cuando larga la 1ª carrera, con {{ jornada.gracia_min }} minutos de gracia.</div>
+{# LOS 10 MINUTOS DE GRACIA NO SE DICEN. Son cosa de adentro: existen para
+   que a nadie se le caiga la jugada por el segundo exacto en que larga la
+   carrera, no para que se cuente con ellos. Anunciarlos los convierte en
+   parte del plazo —la gente apuntaria a esos diez minutos en vez de al
+   cierre— y entonces harian falta otros diez. Afuera se dice UNA hora: la
+   del cierre, que ya los lleva sumados. #}
+    <div class="dice">Cierra cuando larga la 1ª carrera.</div>
     <div class="dice"><b>{{ jornada.limite_local }}</b> en tu hora ({{ jornada.zona_vista }})</div>
   </div>
   <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">

@@ -537,6 +537,17 @@ def main() -> int:
         "y la pantalla no dice que sus horas sean de Venezuela",
         "hora de Venezuela" not in pagina.text,
     )
+
+    # LOS 10 MINUTOS DE GRACIA SON DE ADENTRO. Existen para que a nadie se le
+    # caiga la jugada por el segundo exacto en que larga la carrera; si se
+    # anuncian pasan a ser parte del plazo y harian falta otros diez.
+    revisar("la pantalla NO menciona los minutos de gracia", "gracia" not in pagina.text)
+    revisar("el informe tampoco los menciona", "gracia" not in hoja)
+
+    # La tabla del papel cierra con el resto de America y España: la hoja se
+    # manda al grupo y la lee gente que no esta en Venezuela.
+    revisar("el informe lleva las horas del resto de America", "Buenos Aires" in hoja)
+    revisar("y las de España, al final de la tabla", "Madrid" in hoja)
     revisar("el empate se marca en SU carrera, con puesto y puntos", "EMPATE 1º" in hoja)
     revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
 
@@ -875,6 +886,10 @@ def main() -> int:
     )
 
     abierta = texto_de("jornada_abierta")
+    revisar(
+        "al grupo tampoco se le dicen los minutos de gracia",
+        "gracia" not in texto_de("jornada_abierta"),
+    )
     revisar(
         "al grupo le llega la jornada abierta con las 6 horas",
         "Polla abierta" in abierta and abierta.count("Carrera") >= 6,

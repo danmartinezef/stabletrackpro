@@ -246,8 +246,13 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         f"{_limpio(datos['jornada']['fecha_larga'])}\n\n"
         f"Monto: <b>{_plata(jornada, jornada.pozo)}</b>\n\n"
         f"Las 6 carreras (hora de Venezuela):\n{carreras}\n\n"
-        f"<b>Cierra a las {datos['jornada']['cierre_venezuela']}</b>, cuando larga "
-        f"la 1ª, con {jornada.gracia_min} minutos de gracia.",
+        # LOS 10 MINUTOS DE GRACIA NO SE DICEN AFUERA. Son de adentro: estan
+        # para que a nadie se le caiga la jugada por el segundo exacto en que
+        # larga la carrera, no para que la gente cuente con ellos. Si se
+        # anuncian pasan a ser parte del plazo y harian falta otros diez. La
+        # hora que va aqui ya los lleva sumados.
+        f"<b>Cierra a las {datos['jornada']['cierre_venezuela']}</b>, cuando "
+        f"larga la 1ª carrera.",
         clase="jornada_abierta",
     )
     notificaciones.para_todos_los_jugadores(

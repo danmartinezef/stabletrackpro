@@ -190,7 +190,9 @@
     </thead>
     <tbody>
       {% for f in horarios.filas %}
-      <tr class="{{ 'referencia' if f.es_referencia }}">
+      {# Una raya despues de las dos que mandan (Venezuela y la pista): de ahi
+         para abajo son horas para ubicarse, no para regirse. #}
+      <tr class="{{ 'referencia' if f.es_referencia }}{{ ' empieza-el-resto' if loop.index0 == horarios.desde_donde }}">
         <td class="lugar">
           {{ f.etiqueta }}
           {% if f.aclara %}<span>{{ f.aclara }}</span>{% endif %}
@@ -202,17 +204,21 @@
     </tbody>
   </table>
   <div class="aviso-horas">
-    La polla cierra cuando larga la <b>1ª carrera</b>, con
-    <b>{{ horarios.gracia_min }} minutos</b> de gracia. Después de esa hora no
+    La polla cierra cuando larga la <b>1ª carrera</b>. Después de esa hora no
     entran más jugadas, estés donde estés: es el mismo instante para todos,
     sólo que cada reloj lo llama distinto.
   </div>
 </div>
+{# LOS 10 MINUTOS DE GRACIA NO SE DICEN. Son cosa de adentro: existen para
+   que a nadie se le caiga la jugada por el segundo exacto en que larga la
+   carrera, no para que se cuente con ellos. Anunciarlos los convierte en
+   parte del plazo —la gente apuntaria a esos diez minutos en vez de al
+   cierre— y entonces harian falta otros diez. Afuera se dice UNA hora: la
+   del cierre, que ya los lleva sumados. #}
 {% elif horarios.cierre_tuyo %}
 <div class="aviso-horas">
   Cierra a las <b>{{ horarios.cierre_tuyo }}</b>, tu hora, cuando larga la
-  <b>1ª carrera</b> más {{ horarios.gracia_min }} minutos de gracia. Después
-  de esa hora no entran más jugadas.
+  <b>1ª carrera</b>. Después de esa hora no entran más jugadas.
 </div>
 {% endif %}
 

@@ -336,8 +336,35 @@ def _corte(carreras: list[dict], jornada: Jornada) -> dict:
     }
 
 
+# LAS OTRAS HORAS DEL PAPEL.
+#
+# Van al final de la tabla, despues de Venezuela y de la pista, para quien lee
+# la hoja desde afuera. No es una lista de paises: es una lista de RELOJES, y
+# por eso cada fila nombra ciudades. "Colombia" y "Peru" son el mismo reloj, y
+# ponerlos en dos filas con la misma hora hace dudar de que esten bien.
+#
+# Si dos de estos marcan la misma hora ese dia —pasa seguido, y cambia segun
+# el horario de verano de cada pais— se juntan solos en una sola fila. Asi la
+# tabla no crece con filas gemelas.
+OTROS_RELOJES: tuple[tuple[str, str], ...] = (
+    ("Nueva York · Miami · Toronto", "America/New_York"),
+    ("Santo Domingo · Puerto Rico", "America/Santo_Domingo"),
+    ("Bogotá · Lima · Panamá", "America/Bogota"),
+    ("Chicago · Houston", "America/Chicago"),
+    ("Ciudad de México", "America/Mexico_City"),
+    ("Los Ángeles", "America/Los_Angeles"),
+    ("Buenos Aires · Montevideo", "America/Argentina/Buenos_Aires"),
+    ("Santiago de Chile", "America/Santiago"),
+    ("São Paulo", "America/Sao_Paulo"),
+    ("Madrid · Barcelona", "Europe/Madrid"),
+)
+
+
 def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
     """LAS SEIS HORAS, DICHAS EN CADA SITIO, UNA FILA POR SITIO.
+
+    Esta tabla es del PAPEL. En la pantalla cada quien ve ya su propia hora,
+    asi que alli no se pinta (ver `_hoja.html`).
 
     Lo que habia antes era una sola hora (la del cierre) repetida en cuatro
     zonas, y no se entendia: quien lo leia no sabia si eso era la primera
@@ -345,41 +372,64 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
     *a que hora corre cada una donde yo estoy*— y lo dice de corrido: una
     columna por carrera, una fila por lugar.
 
+    EL ORDEN IMPORTA. Arriba van las dos horas que mandan —la de Venezuela,
+    que es la oficial de la polla, y la de la pista— y de ahi para abajo el
+    resto de America y España, que son para ubicarse, no para regirse.
+
     La fila del hipodromo lleva el nombre de la pista, no el de la zona IANA:
     "Gulfstream Park" se entiende, "America/New_York" no.
     """
-    sitios: list[tuple[str, str, str]] = [
-        ("Venezuela", ZONA_VENEZUELA, "hora oficial de la polla"),
-        (jornada.hipodromo_nombre, jornada.zona_horaria, "hora de la pista"),
-        ("España", "Europe/Madrid", ""),
-    ]
-    if zona_vista not in {z for _, z, _ in sitios}:
-        sitios.insert(1, ("Tu hora", zona_vista, ""))
 
-    filas, puestas = [], set()
-    for etiqueta, z, aclara in sitios:
-        if z in puestas:
+    def _fila(etiqueta: str, zona: str, aclara: str = "") -> dict:
+        return {
+            "etiqueta": etiqueta,
+            "zona": zona,
+            "aclara": aclara,
+            "es_referencia": zona == ZONA_VENEZUELA,
+            "horas": [
+                "—" if c["cancelada"] else _hora(c["hora_utc"], zona) for c in carreras
+            ],
+            "dia": en_zona(carreras[0]["hora_utc"], zona).strftime("%d/%m")
+            if carreras and carreras[0]["hora_utc"]
+            else "",
+            "cierre": _hora(limite_utc(jornada), zona) if limite_utc(jornada) else "—",
+        }
+
+    # 1) Las que mandan. La de la pista va siempre, aunque marque lo mismo que
+    #    Venezuela: hoy coinciden y en noviembre, cuando alla atrasen el
+    #    reloj, se separan. Quitarla el dia que coinciden seria enseñar a no
+    #    buscarla.
+    filas = [_fila("Venezuela", ZONA_VENEZUELA, "hora oficial de la polla")]
+    filas.append(_fila(jornada.hipodromo_nombre, jornada.zona_horaria, "hora de la pista"))
+    puestas = {ZONA_VENEZUELA, jornada.zona_horaria}
+
+    cabeza = len(filas)
+
+    # 2) El resto, al final. Los que dan la misma hora se juntan en una fila.
+    for etiqueta, zona in OTROS_RELOJES:
+        if zona == jornada.zona_horaria:
+            # El reloj de la pista ya tiene su fila, pero quien lee desde
+            # Miami busca "Miami", no "Belmont Park". Se le suman las
+            # ciudades a esa misma fila en vez de abrir otra identica.
+            filas[1]["etiqueta"] += " · " + etiqueta
             continue
-        puestas.add(z)
-        filas.append(
-            {
-                "etiqueta": etiqueta,
-                "zona": z,
-                "aclara": aclara,
-                "es_referencia": z == ZONA_VENEZUELA,
-                "horas": [
-                    "—" if c["cancelada"] else _hora(c["hora_utc"], z) for c in carreras
-                ],
-                "dia": en_zona(carreras[0]["hora_utc"], z).strftime("%d/%m")
-                if carreras and carreras[0]["hora_utc"]
-                else "",
-                "cierre": _hora(limite_utc(jornada), z) if limite_utc(jornada) else "—",
-            }
+        if zona in puestas:
+            continue
+        puestas.add(zona)
+        fila = _fila(etiqueta, zona)
+        gemela = next(
+            (f for f in filas[cabeza:] if f["horas"] == fila["horas"]),
+            None,
         )
+        if gemela is not None:
+            gemela["etiqueta"] += " · " + etiqueta
+        else:
+            filas.append(fila)
 
     return {
         "titulos": [c["titulo"] for c in carreras],
         "filas": filas,
+        "desde_donde": cabeza,
         "gracia_min": jornada.gracia_min,
         # Para la pantalla, que no lleva tabla: la hora del cierre en la hora
         # del que esta mirando, y como se llama esa hora.
