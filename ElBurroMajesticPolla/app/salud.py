@@ -34,6 +34,8 @@ from pathlib import Path
 from app.config import BURRO_DB, STABLETRACK_DB
 from app.horas import ahora_utc
 
+DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+
 # Cada latido, con cuánto tiempo sin latir ya es para preocuparse. Los números
 # salen de cada cuánto da la vuelta ese daemon en StableTrackPro.
 # A la vista NO SE NOMBRAN LAS FUENTES. Quien use este sistema no tiene por
@@ -130,17 +132,17 @@ def _fuentes(carpeta: Path) -> list[dict]:
             }
         )
 
-    # El scraping del programa vive dentro de este mismo servidor, asi que no
-    # deja archivo de latido: se pregunta directamente.
+    # El scraping del programa vive dentro de este mismo servidor, así que no
+    # deja archivo de latido: se le pregunta directamente.
     from app.vigilante import CADA_HORAS, ultima_ronda
 
     if ultima_ronda["cuando"] is None:
         salida.append(
             {
-                "nombre": "Programa de los proximos dias",
+                "nombre": "Programa de los próximos días",
                 "estado": "arrancando",
                 "bien": False,
-                "dice": "todavia no ha terminado la primera ronda",
+                "dice": "leyendo los próximos días, aún no termina la primera vuelta",
             }
         )
     else:
@@ -152,13 +154,13 @@ def _fuentes(carpeta: Path) -> list[dict]:
         tope = CADA_HORAS * 60 + 30
         salida.append(
             {
-                "nombre": "Programa de los proximos dias",
+                "nombre": "Programa de los próximos días",
                 "estado": "latiendo" if minutos <= tope else "callado",
                 "bien": minutos <= tope,
                 "dice": (
-                    f"{ultima_ronda['dias']} dias leidos, "
+                    f"{ultima_ronda['dias']} días leídos, "
                     f"{ultima_ronda['pistas']} pistas · hace {minutos} min"
-                    + (f" · ultimo tropiezo: {ultima_ronda['error']}" if ultima_ronda["error"] else "")
+                    + (f" · último tropiezo: {ultima_ronda['error']}" if ultima_ronda["error"] else "")
                 ),
                 "minutos": minutos,
                 "tope": tope,
@@ -183,7 +185,11 @@ def _dias(cuantos: int = 4) -> list[dict]:
     dias = []
     for n in range(cuantos):
         dia = (date.today() + timedelta(days=n)).isoformat()
-        cuando = ["Hoy", "Mañana", "Pasado mañana"][n] if n < 3 else dia
+        cuando = (
+            ["Hoy", "Mañana", "Pasado mañana"][n]
+            if n < 3
+            else DIAS_SEMANA[date.fromisoformat(dia).weekday()]
+        )
 
         listas = calendario.pistas_de(dia)
         carreras = sum(p.get("cuantas", 0) for p in listas)
