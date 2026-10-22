@@ -12,7 +12,7 @@ DOS COSAS CAMBIAN SEGUN QUIEN MIRE
 
 `publico`     -> LA HOJA QUE VE TODO EL MUNDO SOLO MUESTRA A QUIEN PAGO.
                  Quien no pago no aparece: ni su nombre, ni sus caballos, ni un
-                 cartel de "NO PAGADO" al lado. Esa lista es cosa del
+                 cartel de "POR CONFIRMAR" al lado. Esa lista es cosa del
                  administrador, y sale en SU pantalla, que es donde sirve para
                  perseguir el cobro. Ponerla en la hoja del grupo es exhibir a
                  alguien delante de veinte personas por una transferencia que a

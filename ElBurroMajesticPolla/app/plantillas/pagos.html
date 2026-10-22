@@ -22,7 +22,36 @@
 </div>
 {% endif %}
 
+{% set faltan = datos.pollas | selectattr('pago_estado', 'equalto', 'POR CONFIRMAR') | list %}
+{% if faltan %}
+<div class="tarjeta" style="border-color:var(--ambar)">
+  <h2>Por confirmar ({{ faltan|length }})</h2>
+  <p class="ayuda" style="margin:0 0 10px">
+    Mientras no confirmes el pago, esa persona <b>no sale en la tabla</b> que ve
+    el grupo ni puede cobrar el monto. Un clic y sube.
+  </p>
+  {% for p in faltan %}
+  <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+              border-top:1px solid #EEF2F7; padding:9px 2px">
+    <div style="flex:1; min-width:200px">
+      <b>{{ p.etiqueta }}</b>
+      <div class="ayuda" style="margin:0">
+        {{ p.nombre_real }}{% if p.telefono %} · {{ p.telefono }}{% endif %}
+      </div>
+    </div>
+    <div style="font-weight:800; color:var(--azul)">
+      {{ datos.jornada.moneda }} {{ '%.2f'|format(datos.jornada.cuota) }}
+    </div>
+    <button class="boton" onclick="pago({{ p.id }}, 'pagada')">Confirmar que pagó</button>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="aviso bien">Nadie queda por confirmar: todos los que jugaron están en la tabla.</div>
+{% endif %}
+
 <div class="tarjeta">
+  <h2>Todas las pollas de esta jornada</h2>
   <div class="desliza">
     <table class="lista-pollas" style="min-width:760px">
       <tr>
@@ -36,7 +65,7 @@
         <td>{{ p.telefono }}</td>
         <td>{{ p.pais }}</td>
         <td><b>{{ p.puntos }}</b></td>
-        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'no') }}">{{ p.pago_estado }}</span></td>
+        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'ojo') }}">{{ p.pago_estado | pago }}</span></td>
         <td>{{ p.cobrado }}</td>
         <td style="white-space:nowrap">
           {% if p.pago_estado != 'PAGADO' %}

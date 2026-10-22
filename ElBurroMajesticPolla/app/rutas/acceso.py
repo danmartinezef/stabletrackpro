@@ -209,3 +209,41 @@ def salir(
 @ruta.get("/yo", response_model=SalidaUsuario)
 def yo(usuario: Usuario = Depends(usuario_actual)):
     return usuario
+
+
+# ── La campana ──────────────────────────────────────────────────────────────
+
+
+@ruta.get("/notificaciones")
+def mis_notificaciones(
+    db: Session = Depends(dame_db),
+    usuario: Usuario = Depends(usuario_actual),
+):
+    from app import notificaciones
+    from app.horas import texto as hora_texto
+
+    return {
+        "sin_leer": notificaciones.sin_leer(db, usuario.id),
+        "lista": [
+            {
+                "id": n.id,
+                "clase": n.clase,
+                "titulo": n.titulo,
+                "texto": n.texto,
+                "enlace": n.enlace,
+                "leida": n.leida,
+                "cuando": hora_texto(n.creada_utc, usuario.zona_horaria),
+            }
+            for n in notificaciones.ultimas(db, usuario.id)
+        ],
+    }
+
+
+@ruta.post("/notificaciones/leidas")
+def marcar_leidas(
+    db: Session = Depends(dame_db),
+    usuario: Usuario = Depends(usuario_actual),
+):
+    from app import notificaciones
+
+    return {"leidas": notificaciones.marcar_leidas(db, usuario.id)}

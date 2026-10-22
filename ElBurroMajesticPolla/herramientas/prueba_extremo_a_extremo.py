@@ -467,7 +467,7 @@ def main() -> int:
     pagos = admin.get(f"/api/admin/jornadas/{jornada}/pagos").json()
     revisar(
         "al admin le salen los dos estados",
-        {p["pago_estado"] for p in pagos["pollas"]} == {"PAGADO", "NO PAGADO"},
+        {p["pago_estado"] for p in pagos["pollas"]} == {"PAGADO", "POR CONFIRMAR"},
         str({p["pago_estado"] for p in pagos["pollas"]}),
     )
     revisar("la ventana de 10 minutos esta abierta", pagos["ventana_abierta"] is True)
@@ -478,7 +478,7 @@ def main() -> int:
     r = admin.post(f"/api/admin/pollas/{polla_pedro}/no-pagada", json={"nota": "me equivoque"})
     revisar(
         "y se puede desmarcar",
-        r.status_code == 200 and r.json()["pago_estado"] == "NO PAGADO",
+        r.status_code == 200 and r.json()["pago_estado"] == "POR CONFIRMAR",
     )
 
     r = juan.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "no deberia"})
@@ -529,7 +529,7 @@ def main() -> int:
         "Pedro" not in hoja,
         "aparece alguien sin pago confirmado",
     )
-    revisar("la hoja publica no dice NO PAGADO", "NO PAGADO" not in hoja)
+    revisar("la hoja publica no dice NO PAGADO", "POR CONFIRMAR" not in hoja)
     revisar("la hoja publica no trae la cuota", "Cuota" not in hoja and "CUOTA" not in hoja)
     revisar("la hoja dice participantes, no pollas", "PARTICIPANTE" in hoja and "polla(s)" not in hoja)
     revisar("el monto total sale en el encabezado", "MONTO TOTAL" in hoja)
@@ -599,7 +599,45 @@ def main() -> int:
     )
 
     r = admin.get("/admin")
-    revisar("el administrador si entra", r.status_code == 200 and "Crear una jornada" in r.text)
+    revisar(
+        "al administrador le sale la salud del sistema",
+        r.status_code == 200
+        and "Salud del sistema" in r.text
+        and "scrapers de StableTrackPro" in r.text,
+        f"dio {r.status_code}",
+    )
+    revisar(
+        "y crear la jornada esta en Jornadas, no en Administrar",
+        "Crear una jornada" in admin.get("/").text
+        and "Crear una jornada" not in r.text,
+    )
+    revisar(
+        "el historial sale en los dos perfiles",
+        admin.get("/historial").status_code == 200
+        and juan.get("/historial").status_code == 200,
+    )
+    revisar(
+        "la campana esta en los dos perfiles",
+        'id="sin-leer"' in admin.get("/").text and 'id="sin-leer"' in juan.get("/").text,
+    )
+    avisos_admin = admin.get("/api/notificaciones").json()
+    revisar(
+        "al admin le llegaron notificaciones de pollas por confirmar",
+        any(n["clase"] == "pago_por_confirmar" for n in avisos_admin["lista"]),
+        str([n["clase"] for n in avisos_admin["lista"]])[:120],
+    )
+    revisar(
+        "y al jugador la de su pago confirmado",
+        any(
+            n["clase"] == "pago_confirmado"
+            for n in juan.get("/api/notificaciones").json()["lista"]
+        ),
+    )
+    revisar(
+        "marcar leidas deja la campana en cero",
+        admin.post("/api/notificaciones/leidas").status_code == 200
+        and admin.get("/api/notificaciones").json()["sin_leer"] == 0,
+    )
 
     # EL ADMINISTRADOR NO JUEGA: el que reparte el monto no compite por el.
     r = admin.post(

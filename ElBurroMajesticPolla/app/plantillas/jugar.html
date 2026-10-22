@@ -249,7 +249,7 @@ async function guardar(e) {
     }
     avisar(
       (hechas.length === 1 ? "Sellada: " : "Selladas " + hechas.length + ": ") +
-      hechas.join(", ") + ". Quedan como NO PAGADO hasta que se confirme el pago.",
+      hechas.join(", ") + ". Quedan por confirmar hasta que el administrador vea el pago.",
       "bien");
     setTimeout(() => location.href = "/jornada/" + JORNADA, 2000);
   } catch (err) {

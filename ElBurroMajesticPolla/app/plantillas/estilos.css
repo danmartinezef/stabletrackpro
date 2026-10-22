@@ -209,6 +209,42 @@ footer { margin-top: 6px; font-size: 7pt; color: #5A6B80; text-align: center; }
 .barra nav a.activo { background: var(--verde); color: #fff; }
 .barra .quien-soy { font-size: 9pt; color: #9FB3CC; }
 
+/* ---- La campana ---------------------------------------------------------- */
+.campana { position: relative; }
+.campana > button {
+  background: none; border: 0; color: #fff; font-size: 15pt; cursor: pointer;
+  padding: 2px 6px; position: relative; line-height: 1;
+}
+.campana .cuantas {
+  position: absolute; top: -4px; right: -2px; background: var(--rojo); color: #fff;
+  border-radius: 999px; font-size: 7.5pt; font-weight: 800; padding: 1px 5px;
+  font-family: inherit;
+}
+.campana .buzon {
+  display: none; position: absolute; right: 0; top: 36px; width: 330px;
+  max-height: 420px; overflow-y: auto; background: #fff; color: #16202E;
+  border: 1px solid var(--borde); border-radius: 12px; z-index: 50;
+  box-shadow: 0 10px 30px rgba(10,35,66,.22);
+}
+.campana .buzon header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; background: var(--azul); color: #fff; font-size: 9.5pt;
+  font-weight: 700; position: sticky; top: 0;
+}
+.campana .buzon header button {
+  background: none; border: 1px solid rgba(255,255,255,.45); color: #fff;
+  border-radius: 7px; font-size: 8pt; padding: 2px 8px; cursor: pointer; font-family: inherit;
+}
+.campana .nota {
+  display: block; padding: 9px 12px; border-bottom: 1px solid #EEF2F7;
+  text-decoration: none; color: #16202E; font-size: 9.5pt;
+}
+.campana .nota:hover { background: #F4F8FD; }
+.campana .nota.nueva { border-left: 3px solid var(--verde); background: #F6FBF7; }
+.campana .nota div { color: #41536B; font-size: 9pt; margin-top: 2px; }
+.campana .nota small { color: #8694A6; font-size: 8pt; }
+.campana .buzon .vacio { padding: 16px; color: #8694A6; font-size: 9.5pt; text-align: center; }
+
 h1.pagina { font-size: 16pt; color: var(--azul); margin: 14px 0 4px; }
 p.ayuda { color: #5A6B80; font-size: 10pt; margin: 0 0 14px; }
 
@@ -285,6 +321,9 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 .sello.si { background: #E7F5EC; color: var(--verde); }
 .sello.no { background: #FDE9E7; color: var(--rojo); }
 .sello.gris { background: #E3EAF3; color: #41536B; }
+/* "Por confirmar" no es un fallo de nadie: casi siempre la plata ya la
+   mandaron y falta que el admin la vea. Por eso ambar y no rojo. */
+.sello.ojo { background: #FFF6DC; color: #8A6A00; }
 
 /* ---- Pantallas angostas (telefono) ---------------------------------------
    OJO CON EL "screen". Sin el, esta regla se le aplicaba TAMBIEN AL PAPEL: una
@@ -292,6 +331,17 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
    imprimir se activaba el modo telefono y el PDF salia con los paneles debajo,
    la tabla espichada y todo repartido en tres paginas. El papel no es una
    pantalla angosta: es una hoja apaisada de ancho fijo. */
+/* En el telefono la barra de arriba se apretuja: las mismas seis entradas en
+   un tercio del ancho. Se encogen un poco y caben en dos lineas limpias. */
+@media screen and (max-width: 620px) {
+  .barra { padding: 7px 10px; gap: 8px; }
+  .barra .marca { font-size: 9.5pt; }
+  .barra nav { gap: 2px; }
+  .barra nav a { padding: 5px 8px; font-size: 9.5pt; }
+  .barra .quien-soy { font-size: 8pt; }
+  .campana .buzon { width: 280px; right: -40px; }
+}
+
 @media screen and (max-width: 980px) {
   .cuerpo { flex-direction: column; }
   .derecha { width: 100%; }

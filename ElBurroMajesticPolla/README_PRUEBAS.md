@@ -268,6 +268,55 @@ Ya no falta nada de las tres fases. Lo que viene después es el VPS.
 
 ---
 
+## 5.bis Las pantallas, de un vistazo
+
+| Jugador | Administrador |
+|---|---|
+| **Jornadas** — las que hay, y jugar | **Jornadas** — las mismas, y *aquí se crea* una nueva |
+| **Mis pollas** — lo que tiene en juego | **Usuarios** — buscar, editar, llenarle pollas |
+| **Historial** — lo que jugó y cómo le fue | **Historial** — todas, con lo cobrado y quién ganó |
+| **Mi clave** | **Administrar** — la salud del sistema |
+| 🔔 **Campana** | 🔔 **Campana** |
+
+Las dos las usa la misma web, y **en el teléfono funciona igual**: no hay una
+app aparte ni hay que instalar nada, se entra por el navegador. La tabla, que
+es lo único que no cabe en una pantalla estrecha, se desliza de lado en vez de
+encogerse.
+
+### La campana
+
+Es distinta de Telegram y las dos hacen falta: Telegram le llega al admin al
+teléfono aunque no entre; la campana vive dentro y es de cada quien.
+
+**Al administrador** le avisa cuando alguien sella una polla (con lo que hay
+que cobrarle y un enlace para confirmarlo), cuando alguien cancela y cuando a
+alguien se le olvida la clave. **Al jugador**, cuando le confirman el pago
+—*ya estás en la tabla*—, cuando se abre una jornada, cuando salen los
+resultados y cuando gana.
+
+### "Por confirmar", no "no pagado"
+
+Casi siempre la plata ya la mandaron y lo que falta es que tú la veas. Poner
+"NO PAGADO" al lado del nombre de alguien que acaba de transferir es acusarlo
+de algo que no hizo. Por eso dice **Por confirmar**, en ámbar, y en la pantalla
+de Pagos hay un bloque arriba con los que faltan y un botón de un clic:
+**Confirmar que pagó**. Al confirmarlo, esa persona sube a la tabla y le llega
+el aviso.
+
+### La salud del sistema
+
+*Administrar* ya no es un cajón de cosas: es el panel de salud, como el de
+StableTrackPro. Dice lo único que hace falta saber antes de abrir una jornada:
+
+- **¿Hay programa?** cuántas carreras hay cargadas para hoy, mañana y pasado, y
+  **cuántas ya tienen sus caballos** (sin caballos no hay jornada que armar).
+- **Los scrapers**, por su último latido. Un daemon callado es un daemon
+  muerto, aunque el proceso siga en la lista de tareas.
+- **Las fuentes**: lo que StableTrackPro ve de TVG y TwinSpires.
+- **El Burro**: servidor, Telegram, avisos sin salir, tamaño de la base.
+
+---
+
 ## 6.bis Telegram
 
 Probado contra tu bot: los mensajes llegan a los dos chats.

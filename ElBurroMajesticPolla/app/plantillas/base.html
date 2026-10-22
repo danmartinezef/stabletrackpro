@@ -23,7 +23,21 @@
     {% else %}
     <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
     {% endif %}
+    <a href="/historial" class="{{ 'activo' if pagina == 'historial' }}">Historial</a>
     <a href="/mi-clave" class="{{ 'activo' if pagina == 'mi-clave' }}">Mi clave</a>
+
+    <div class="campana">
+      <button onclick="abrirCampana()" title="Notificaciones">
+        🔔<span class="cuantas" id="sin-leer" style="display:none">0</span>
+      </button>
+      <div class="buzon" id="buzon">
+        <header>
+          Notificaciones
+          <button onclick="marcarLeidas()">Marcar todas leídas</button>
+        </header>
+        <div id="buzon-lista"><div class="vacio">Cargando…</div></div>
+      </div>
+    </div>
     <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
     <a href="#" onclick="salir(); return false;">Salir</a>
   </nav>
@@ -84,6 +98,61 @@ function arrancarReloj(segundos) {
   pintar();
   setInterval(pintar, 1000);
 }
+/* ── La campana ───────────────────────────────────────────────────────────
+   Se consulta al entrar y cada minuto. No hace falta nada en tiempo real: lo
+   urgente de verdad ya sale por Telegram, y una peticion por minuto no se
+   nota ni en el telefono mas lento. */
+let buzonAbierto = false;
+
+async function mirarCampana() {
+  try {
+    const d = await pedir("/api/notificaciones");
+    const marca = document.getElementById("sin-leer");
+    if (!marca) return;
+    marca.textContent = d.sin_leer;
+    marca.style.display = d.sin_leer ? "inline-block" : "none";
+    pintarBuzon(d.lista);
+  } catch (e) { /* si no hay sesion, la campana no existe y ya */ }
+}
+
+function pintarBuzon(lista) {
+  const caja = document.getElementById("buzon-lista");
+  if (!caja) return;
+  if (!lista.length) {
+    caja.innerHTML = '<div class="vacio">Nada todavía.</div>';
+    return;
+  }
+  caja.innerHTML = lista.map(n =>
+    '<a class="nota' + (n.leida ? '' : ' nueva') + '" href="' + (n.enlace || '#') + '">' +
+      '<b>' + n.titulo + '</b>' +
+      (n.texto ? '<div>' + n.texto + '</div>' : '') +
+      '<small>' + n.cuando + '</small>' +
+    '</a>').join("");
+}
+
+function abrirCampana() {
+  buzonAbierto = !buzonAbierto;
+  document.getElementById("buzon").style.display = buzonAbierto ? "block" : "none";
+  if (buzonAbierto) mirarCampana();
+}
+
+async function marcarLeidas() {
+  await pedir("/api/notificaciones/leidas", {method: "POST"});
+  mirarCampana();
+}
+
+document.addEventListener("click", e => {
+  if (buzonAbierto && !e.target.closest(".campana")) {
+    buzonAbierto = false;
+    document.getElementById("buzon").style.display = "none";
+  }
+});
+
+if (document.getElementById("sin-leer")) {
+  mirarCampana();
+  setInterval(mirarCampana, 60000);
+}
+
 {% block guion %}{% endblock %}
 </script>
 </body>

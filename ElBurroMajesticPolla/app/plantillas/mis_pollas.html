@@ -21,7 +21,7 @@
       {{ p.jornada.hipodromo }} · {{ p.jornada.fecha }} · jugada {{ p.creada }}
     </div>
     <div style="margin-left:auto; display:flex; gap:6px; align-items:center">
-      <span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'no') }}">{{ p.pago_estado }}</span>
+      <span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'ojo') }}">{{ p.pago_estado | pago }}</span>
       {% if p.estado == 'cancelada' %}<span class="sello gris">CANCELADA</span>{% endif %}
       <span style="font-size:13pt; font-weight:800">{{ p.puntos }} pts</span>
     </div>

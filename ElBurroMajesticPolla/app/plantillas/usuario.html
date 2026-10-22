@@ -96,7 +96,7 @@
         <td>{{ p.jornada }}</td>
         <td>{% for s in p.selecciones %}{{ s }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
         <td><b>{{ p.puntos }}</b></td>
-        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'no' }}">{{ p.pago_estado }}</span></td>
+        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span></td>
       </tr>
       {% endfor %}
     </table>

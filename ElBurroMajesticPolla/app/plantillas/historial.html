@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block titulo %}Historial — El Burro Majestic{% endblock %}
+
+{% block estilos %}
+.jornada-vieja { border-top: 1px solid var(--borde); padding: 14px 2px; }
+.jornada-vieja:first-of-type { border-top: 0; }
+.jornada-vieja .cabeza { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.jornada-vieja .cabeza b { font-size: 12pt; color: var(--azul); }
+.gane { background: #E7F5EC; border-left: 3px solid var(--verde); border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Historial</h1>
+<p class="ayuda">
+  {% if usuario.es_admin %}
+  Todas las jornadas que ya pasaron, con lo que se cobró y quién ganó.
+  {% else %}
+  Todo lo que has jugado y cómo te fue.
+  {% endif %}
+</p>
+
+<div class="cuadro-resumen tarjeta" style="display:flex; gap:10px; flex-wrap:wrap; text-align:center">
+  {% for c in resumen %}
+  <div style="flex:1; min-width:130px">
+    <div style="font-size:18pt; font-weight:800; color:var(--azul)">{{ c.cifra }}</div>
+    <div class="ayuda" style="margin:0; font-size:8.5pt; letter-spacing:1px">{{ c.etq }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if not jornadas %}
+<div class="tarjeta">
+  <h2>Todavía no hay nada en el historial</h2>
+  <p class="ayuda" style="margin:0">
+    {% if usuario.es_admin %}Cuando cierres y calcules una jornada, aparece aquí.
+    {% else %}Cuando juegues tu primera polla y termine la jornada, aparece aquí.{% endif %}
+  </p>
+</div>
+{% endif %}
+
+<div class="tarjeta">
+  {% for j in jornadas %}
+  <div class="jornada-vieja">
+    <div class="cabeza">
+      <b>{{ j.hipodromo }}</b>
+      <span class="ayuda" style="margin:0">{{ j.fecha_larga }}</span>
+      <span class="sello {{ 'si' if j.estado == 'calculada' else 'gris' }}">{{ j.estado|upper }}</span>
+      <span style="margin-left:auto; font-weight:800; color:var(--azul)">
+        {{ j.moneda }} {{ '%.2f'|format(j.pozo) }}
+      </span>
+    </div>
+
+    <div class="ayuda" style="margin:4px 0 0">
+      {% if usuario.es_admin %}
+      {{ j.participantes }} participantes · {{ j.pollas }} pollas ·
+      cobrado {{ j.moneda }} {{ '%.2f'|format(j.cobrado) }}
+      {% if j.sin_confirmar %}· <b style="color:#8A6A00">{{ j.sin_confirmar }} por confirmar</b>{% endif %}
+      {% else %}
+      {{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }} mía{{ '' if j.mis_pollas == 1 else 's' }}
+      {% if j.mi_mejor is not none %} · mi mejor: <b>{{ j.mi_mejor }} pts</b>{% endif %}
+      {% endif %}
+    </div>
+
+    {% if j.ganadores %}
+    <div class="{{ 'gane' if j.gane else '' }}" style="margin-top:6px; font-size:10pt">
+      {% if j.gane %}🏆 <b>Ganaste esta jornada.</b> {% endif %}
+      {% if j.ganadores|length > 1 %}Empate en la punta: {% else %}Ganó: {% endif %}
+      {% for g in j.ganadores %}
+      <b>{{ g.etiqueta }}</b> ({{ g.puntos }} pts, {{ j.moneda }} {{ '%.2f'|format(g.premio) }}){% if not loop.last %} · {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap">
+      <a class="boton azul chico" href="/jornada/{{ j.id }}">Ver la tabla</a>
+      <a class="boton gris chico" href="/api/jornadas/{{ j.id }}/informe.pdf">Bajar el PDF</a>
+      {% if usuario.es_admin %}
+      <a class="boton gris chico" href="/admin/pagos/{{ j.id }}">Pagos</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
