@@ -119,3 +119,7 @@ rezagadas_puntero.json
 
 # Rastro de la ultima pasada del vigilante de fuentes: dato de ejecucion.
 vigilancia_fuentes.json
+
+# El Burro Majestic: su base y lo que el scraping deja leido. Son datos del
+# negocio y fotos del programa de cada dia, no codigo; se vuelven a leer solos.
+ElBurroMajesticPolla/datos/

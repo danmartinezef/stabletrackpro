@@ -12,12 +12,13 @@ jugador y la del admin son la Fase 2; Telegram es la Fase 3.
 """
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import programa, telegram
+from app import programa, telegram, vigilante
 from app.config import BURRO_DB, STABLETRACK_DB
 from app.db import crear_tablas
 from app.informe_pdf import como_se_imprime
@@ -26,8 +27,18 @@ from app.rutas import acceso, admin, informes, jornadas, paginas, pollas
 
 @asynccontextmanager
 async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
+    """Levanta las tablas y pone a mirar el programa.
+
+    El scraping no es un boton que alguien pulse: arranca con el servidor y
+    sigue solo. Si el servidor se apaga, al prenderlo vuelve a mirar antes de
+    nada, asi que nunca se trabaja con un programa viejo sin saberlo.
+    """
     crear_tablas()
-    yield
+    mirando = asyncio.create_task(vigilante.mirar_el_programa())
+    try:
+        yield
+    finally:
+        mirando.cancel()
 
 
 aplicacion = FastAPI(

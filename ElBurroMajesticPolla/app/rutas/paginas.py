@@ -125,8 +125,9 @@ def pantalla_jornadas(
             "mis_pollas": sum(
                 1 for p in j.pollas if p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA
             ),
-            # Armada desde el calendario de Stake y todavia sin el programa:
-            # no se puede abrir, y conviene que se vea de un vistazo.
+            # Normalmente la jornada nace con todos sus caballos. Si a alguna
+            # carrera le faltan, es que el hipodromo publico el cartel sin las
+            # entradas: no se puede abrir, y conviene verlo de un vistazo.
             "sin_caballos": any(not c.caballos for c in j.carreras),
         }
         for j in jornadas

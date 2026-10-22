@@ -16,5 +16,9 @@ weasyprint==62.3
 # Zonas horarias: Windows no trae la base IANA. Sin esto no hay horas.
 tzdata
 
-# Para correr la prueba de extremo a extremo (TestClient)
+# Habla con Telegram, lee el programa de carreras y corre la prueba de
+# extremo a extremo (TestClient). Hace falta siempre, no solo para probar.
 httpx==0.28.1
+
+# El scraping del programa: HTML publico, sin navegador y sin reto de bot.
+beautifulsoup4==4.12.3
