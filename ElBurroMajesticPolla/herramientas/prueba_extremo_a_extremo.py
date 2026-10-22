@@ -884,6 +884,13 @@ def main() -> int:
         "/api/olvide-mi-clave", json={"usuario": "MariaG"}
     )
     revisar("cualquiera puede pedir que le reinicien la clave", r.status_code == 200)
+    # Lo que se le dice al que lo pide: que le van a dar un codigo NUEVO. El
+    # de la primera vez ya se gasto.
+    revisar(
+        "y se le avisa que el codigo sera otro, no el de siempre",
+        "CÓDIGO NUEVO" in r.json()["aviso"] and "mismo código" not in r.json()["aviso"],
+        r.json()["aviso"][:110],
+    )
     revisar(
         "con un usuario inventado contesta IGUAL (no delata quien juega)",
         TestClient(aplicacion)

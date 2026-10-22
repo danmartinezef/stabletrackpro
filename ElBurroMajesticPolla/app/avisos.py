@@ -164,9 +164,10 @@ def _clave_olvidada(db, id_usuario: int) -> None:
         "<b>Se le olvidó la clave</b>\n"
         f"<b>{_limpio(u.usuario)}</b> — {_limpio(u.nombre_real)}\n"
         f"Teléfono: {_limpio(u.telefono) or '—'}\n\n"
-        "Entra en <b>Usuarios</b> y pulsa <b>Reiniciar clave</b>: vuelve a "
-        "entrar con su código de siempre y escribe una nueva. No pierde nada "
-        "de su historial.",
+        "Entra en <b>Usuarios</b> y pulsa <b>Reiniciar su clave</b>: sale un "
+        "<b>código nuevo</b>. Pásaselo: entra con su usuario y ese código en "
+        "lugar de la clave, y ahí pone una nueva. No pierde nada de su "
+        "historial.",
         clase="clave_olvidada",
     )
     notificaciones.para_el_admin(

@@ -18,23 +18,35 @@
       <span class="sello si">ACTIVADA</span>
       <p class="ayuda" style="margin:6px 0 0">
         Ya puso su clave y entra con ella. Nadie más la conoce, ni tú.
-        Si se le olvidó, reiníciala: vuelve a entrar con su código de siempre
-        y escribe una nueva, <b>sin perder nada de su historial</b>.
+        Si se le olvidó, reiníciala: aquí sale <b>un código nuevo</b>, ella
+        entra con ese código en lugar de la clave y pone una nueva,
+        <b>sin perder nada de su historial</b>.
       </p>
       {% else %}
       <span class="sello no">SIN ACTIVAR</span>
       <p class="ayuda" style="margin:6px 0 0">
-        Todavía no ha entrado. Pásale el código: con él entra la primera vez y
-        escribe su clave.
+        Todavía no ha entrado. Pásale el código: entra con su usuario y ese
+        código en lugar de la clave, y ahí pone la suya.
       </p>
       {% endif %}
     </div>
+    {# EL CODIGO SOLO SE ENSEÑA CUANDO SIRVE.
+       Mientras la cuenta tenga clave, el codigo guardado no abre nada -el
+       sistema lo rechaza- y tenerlo ahi en pantalla solo confunde: parece una
+       llave y no lo es. Aparece cuando la cuenta esta esperando que su dueño
+       entre, que es cuando hay algo que pasarle. #}
     <div style="text-align:center">
-      <div class="ayuda" style="margin:0; font-size:8.5pt">CÓDIGO DE ACTIVACIÓN</div>
+      <div class="ayuda" style="margin:0; font-size:8.5pt">CÓDIGO DE UN SOLO USO</div>
       <div id="codigo" style="font-size:17pt; font-weight:800; letter-spacing:3px; color:var(--azul)">
-        {{ ficha.codigo or '—' }}
+        {{ '••••-••••' if ficha.activada else (ficha.codigo or '—') }}
       </div>
+      {% if ficha.activada %}
+      <div class="ayuda" style="margin:2px 0 0; font-size:8.5pt">
+        ya tiene clave · reinicia para dar uno nuevo
+      </div>
+      {% else %}
       <button class="boton gris chico" onclick="copiar()">Copiar</button>
+      {% endif %}
     </div>
     {% if not ficha.es_admin %}
     <button class="boton roja" onclick="reiniciar()">Reiniciar su clave</button>
@@ -136,8 +148,9 @@ async function reiniciar() {
   try {
     const r = await pedir("/api/admin/usuarios/{{ ficha.id }}/reiniciar-clave", {method: "POST"});
     document.getElementById("codigo").textContent = r.codigo_activacion;
-    avisar(r.aviso + " Código: " + r.codigo_activacion, "bien");
-    setTimeout(() => location.reload(), 3500);
+    avisar(r.aviso + "  CÓDIGO NUEVO: " + r.codigo_activacion, "bien");
+    /* Sin recargar: si la pantalla se refresca sola, el codigo se va de la
+       vista antes de que a uno le de tiempo de copiarlo. */
   } catch (err) { avisar(err.message); }
 }
 {% endblock %}

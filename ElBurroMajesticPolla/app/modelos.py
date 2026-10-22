@@ -73,9 +73,13 @@ class Usuario(Base):
     # `clave_hash` este vacio, la cuenta esta sin activar y el codigo sirve.
     #
     # Asi nadie —ni Danny— conoce la clave de nadie. Y cuando alguien la
-    # olvida, el admin no se la inventa: le vacia la clave, y la persona vuelve
-    # a entrar con SU MISMO codigo de siempre y escribe una nueva. La cuenta no
-    # se rehace, asi que el historial, las victorias y las pollas se quedan.
+    # olvida, el admin no se la inventa: le vacia la clave y sale un CODIGO
+    # NUEVO, con el que esa persona entra y escribe otra. La cuenta no se
+    # rehace, asi que el historial, las victorias y las pollas se quedan.
+    #
+    # El codigo es DE UN SOLO USO: se gasta al activar la cuenta y se guarda
+    # otro en su lugar. El anterior ya anda dando vueltas por WhatsApp, y
+    # dejarlo vivo seria dejar una segunda llave de esa cuenta para siempre.
     clave_hash: Mapped[str] = mapped_column(String(200), default="")
     codigo_activacion: Mapped[str] = mapped_column(String(16), default="", index=True)
     es_admin: Mapped[bool] = mapped_column(Boolean, default=False)

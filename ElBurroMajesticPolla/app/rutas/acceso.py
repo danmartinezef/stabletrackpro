@@ -8,15 +8,21 @@ tendria que andar adivinando quien es cada usuario nuevo antes de cobrarle.
 El camino es este, y no tiene vuelta:
 
     1. El admin crea la cuenta con los datos de la persona y recibe un
-       CODIGO DE ACTIVACION.
-    2. La persona entra la primera vez con ese codigo y escribe SU clave,
-       dos veces para no equivocarse.
+       CODIGO DE UN SOLO USO.
+    2. La persona entra la primera vez con su usuario y ese codigo EN LUGAR
+       DE LA CLAVE. El sistema lo reconoce, le enseña sus datos para que los
+       confirme y le pide su clave, dos veces para no equivocarse. Ahi el
+       codigo se gasta y se guarda otro.
     3. De ahi en adelante entra con usuario y clave, y lo unico que puede
        cambiar de su cuenta es la clave —poniendo la anterior—. El resto de
        sus datos los corrige el administrador.
-    4. Si la olvida, pulsa «se me olvidó» y el admin le vacia la clave. Vuelve
-       a entrar con EL MISMO codigo de siempre y escribe una nueva. La cuenta
-       no se rehace: sus pollas, sus puntos y sus victorias siguen ahi.
+    4. Si la olvida, pulsa «se me olvidó» y el admin le vacia la clave: sale
+       un CODIGO NUEVO. Entra con ese y escribe otra clave, igual que la
+       primera vez. La cuenta no se rehace: sus pollas, sus puntos y sus
+       victorias siguen ahi.
+
+Hay UNA SOLA PUERTA: usuario y clave. No hay pantalla de «es mi primera vez»,
+porque obligaba a saber de antemano en cual de las dos estaba uno.
 
 Nadie, ni el administrador, conoce la clave de nadie: solo se guarda el hash.
 """
@@ -262,8 +268,9 @@ def olvide_mi_clave(datos: OlvideLaClave, db: Session = Depends(dame_db)):
     return {
         "pedido": True,
         "aviso": (
-            "Listo. El administrador lo va a reiniciar y te avisa; después "
-            "entras con el mismo código de activación de la primera vez."
+            "Listo. El administrador te va a dar un CÓDIGO NUEVO. Entras con "
+            "tu usuario y ese código en lugar de la clave, y ahí mismo pones "
+            "una clave nueva. No pierdes nada de tu historial."
         ),
     }
 
