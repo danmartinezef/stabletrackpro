@@ -520,6 +520,23 @@ def main() -> int:
     revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
     revisar("el informe dice a que hora corre cada carrera", "hora corre cada una" in hoja)
     revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in hoja)
+
+    # LA TABLA DE EQUIVALENCIAS ES DEL PAPEL Y SOLO DEL PAPEL. En la pantalla
+    # cada quien ya ve SU hora; repetirsela ahi en cuatro paises es decirle
+    # tres veces algo que no pregunto.
+    pagina = juan.get(f"/jornada/{jornada}")
+    revisar(
+        "la pantalla NO lleva la tabla de equivalencias",
+        pagina.status_code == 200 and "hora corre cada una" not in pagina.text,
+    )
+    revisar(
+        "pero la pantalla si dice a que hora cierra, en la hora de quien mira",
+        "tu hora" in pagina.text,
+    )
+    revisar(
+        "y la pantalla no dice que sus horas sean de Venezuela",
+        "hora de Venezuela" not in pagina.text,
+    )
     revisar("el empate se marca en SU carrera, con puesto y puntos", "EMPATE 1º" in hoja)
     revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
 

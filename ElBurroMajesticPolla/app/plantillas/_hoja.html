@@ -167,6 +167,17 @@
   </div>
 </div>
 
+{# LA TABLA DE EQUIVALENCIAS ES DEL PAPEL, NO DE LA PANTALLA.
+
+   En la pantalla cada quien ya esta viendo SU hora: las seis carreras salen
+   convertidas a la zona de quien mira. Ponerle al lado la misma hora dicha en
+   Venezuela, en la pista y en España es decirle tres veces algo que no
+   pregunto, y encima invita a creer que esas son "las horas de verdad" y la
+   suya una aproximacion.
+
+   En el PDF si hace falta, y por lo contrario: ese papel sale una sola vez,
+   en hora de Venezuela, y lo lee gente en cuatro paises. #}
+{% if papel %}
 <div class="equiv">
   <h2>¿A qué hora corre cada una? — la misma carrera, en la hora de cada quien</h2>
   <table>
@@ -197,10 +208,24 @@
     sólo que cada reloj lo llama distinto.
   </div>
 </div>
+{% elif horarios.cierre_tuyo %}
+<div class="aviso-horas">
+  Cierra a las <b>{{ horarios.cierre_tuyo }}</b>, tu hora, cuando larga la
+  <b>1ª carrera</b> más {{ horarios.gracia_min }} minutos de gracia. Después
+  de esa hora no entran más jugadas.
+</div>
+{% endif %}
 
 <footer>
   <b>El Burro Majestic</b> &middot;
+  {% if papel %}
+  {# El papel no sabe quien lo va a leer, asi que tiene que decir en que hora
+     esta escrito. La pantalla si lo sabe: esta en la de quien mira. #}
   Todas las horas de esta hoja están en hora de Venezuela.
   La hora del hipódromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
   Generado {{ generado_venezuela }}.
+  {% else %}
+  Las horas que ves son las tuyas{% if horarios.zona_tuya %} ({{ horarios.zona_tuya }}){% endif %}.
+  Puedes cambiarlas en <a href="/mi-cuenta">Mi cuenta</a>.
+  {% endif %}
 </footer>

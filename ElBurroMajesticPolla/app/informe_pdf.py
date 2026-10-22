@@ -59,8 +59,16 @@ class NoSePudoImprimir(RuntimeError):
 
 
 def datos_de(jornada: Jornada) -> dict:
-    """Los datos de la hoja publica, una sola vez por informe."""
-    return armar(jornada, ZONA_VENEZUELA, publico=True)
+    """Los datos de la hoja publica, una sola vez por informe.
+
+    `papel=True` es lo que enciende la tabla de equivalencias horarias. Va
+    aqui y solo aqui: en la pantalla cada quien ve su propia hora, asi que
+    convertirla a cuatro paises delante de el es ruido. En el papel hace
+    falta, porque esta hoja se manda al grupo entero.
+    """
+    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    datos["papel"] = True
+    return datos
 
 
 def html_de(jornada: Jornada) -> str:

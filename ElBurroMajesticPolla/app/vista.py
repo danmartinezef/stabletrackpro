@@ -260,6 +260,12 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
 
     return {
         "publico": publico,
+        # PAPEL O PANTALLA. Es lo unico que distingue a las dos, y distingue
+        # una sola cosa: la tabla de equivalencias horarias. En la pantalla
+        # cada quien ve SU hora y no necesita convertir nada; en el papel si,
+        # porque esa hoja se manda al grupo y la lee gente en cuatro paises.
+        # Lo pone a True `informe_pdf.datos_de`.
+        "papel": False,
         "jornada": cabecera,
         "corte": corte,
         "carreras": carreras,
@@ -375,6 +381,10 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
         "titulos": [c["titulo"] for c in carreras],
         "filas": filas,
         "gracia_min": jornada.gracia_min,
+        # Para la pantalla, que no lleva tabla: la hora del cierre en la hora
+        # del que esta mirando, y como se llama esa hora.
+        "cierre_tuyo": _hora(limite_utc(jornada), zona_vista) if limite_utc(jornada) else "",
+        "zona_tuya": zona_vista.split("/")[-1].replace("_", " "),
     }
 
 
