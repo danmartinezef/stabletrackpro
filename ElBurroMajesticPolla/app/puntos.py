@@ -33,6 +33,7 @@ from collections import defaultdict
 from app.config import PUNTOS_POR_PUESTO
 from app.modelos import (
     CARRERA_CANCELADA,
+    PAGO_PAGADO,
     POLLA_ACTIVA,
     Carrera,
     Jornada,
@@ -118,36 +119,44 @@ def recalcular_polla(polla: Polla) -> int:
     return total
 
 
-def tabla_de_la_jornada(jornada: Jornada) -> list[Polla]:
+def tabla_de_la_jornada(jornada: Jornada, solo_pagadas: bool = False) -> list[Polla]:
     """Las pollas activas ordenadas por puntos. El orden es automatico.
 
     Se desempata por hora de creacion: a igualdad de puntos, la que se jugo
     primero va arriba. Es un orden de VISTA; el pozo se reparte igual entre
     todas las que empaten en el primer lugar (ver `reparto_del_pozo`).
+
+    `solo_pagadas` es para LA HOJA PUBLICA: ahi solo se muestra a quien pago y
+    el admin confirmo. Quien no pago no sale en la hoja que ve todo el mundo;
+    sale en la pantalla del administrador, que es donde hay que perseguirlo.
     """
-    activas = [p for p in jornada.pollas if p.estado == POLLA_ACTIVA]
+    activas = [
+        p
+        for p in jornada.pollas
+        if p.estado == POLLA_ACTIVA and (not solo_pagadas or p.pago_estado == PAGO_PAGADO)
+    ]
     for p in activas:
         recalcular_polla(p)
     return sorted(activas, key=lambda p: (-p.puntos, p.creada_utc, p.id))
 
 
-def lideres(jornada: Jornada) -> list[Polla]:
+def lideres(jornada: Jornada, solo_pagadas: bool = False) -> list[Polla]:
     """Quien va ganando ahora mismo. Varias si van iguales."""
-    tabla = tabla_de_la_jornada(jornada)
+    tabla = tabla_de_la_jornada(jornada, solo_pagadas)
     if not tabla:
         return []
     tope = tabla[0].puntos
     return [p for p in tabla if p.puntos == tope]
 
 
-def reparto_del_pozo(jornada: Jornada) -> list[dict]:
+def reparto_del_pozo(jornada: Jornada, solo_pagadas: bool = False) -> list[dict]:
     """Todo al primero. Si empatan, partes iguales y +1 victoria a cada uno.
 
     El ultimo centavo no se pierde: la division deja un resto en centavos que se
     le suma a la primera polla por hora de creacion. Si no, la suma de los
     premios no da el pozo y el cuadre no cierra.
     """
-    ganadoras = lideres(jornada)
+    ganadoras = lideres(jornada, solo_pagadas)
     if not ganadoras:
         return []
 

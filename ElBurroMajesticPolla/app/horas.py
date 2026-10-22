@@ -140,9 +140,9 @@ def equivalencias(instante: datetime, zona_pista: str, zona_jugador: str | None 
     """
     zonas = [
         ("Venezuela", ZONA_VENEZUELA),
-        ("Hipodromo", zona_pista),
-        ("Este (EE.UU.)", "America/New_York"),
-        ("Espana", "Europe/Madrid"),
+        ("Hipódromo", zona_pista),
+        ("Este (EE. UU.)", "America/New_York"),
+        ("España", "Europe/Madrid"),
     ]
     if zona_jugador and zona_jugador not in {z for _, z in zonas}:
         zonas.append(("Tu hora", zona_jugador))

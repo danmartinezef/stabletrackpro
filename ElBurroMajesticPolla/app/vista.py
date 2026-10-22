@@ -6,11 +6,21 @@ el PDF. Si cada uno la armara por su cuenta, tarde o temprano dirian cosas
 distintas (StableTrackPro tiene una auditoria entera para eso,
 `auditoria_paridad.py`). Aqui se arma UNA vez y los tres la pintan.
 
-La unica diferencia entre la web y el PDF es la ZONA HORARIA: la web va en la
-hora del jugador, el PDF en hora de Venezuela. Por eso `armar` recibe la zona y
-nada mas.
+DOS COSAS CAMBIAN SEGUN QUIEN MIRE
+----------------------------------
+`zona_vista`  -> la web va en la hora del jugador; el PDF, en hora de Venezuela.
+
+`publico`     -> LA HOJA QUE VE TODO EL MUNDO SOLO MUESTRA A QUIEN PAGO.
+                 Quien no pago no aparece: ni su nombre, ni sus caballos, ni un
+                 cartel de "NO PAGADO" al lado. Esa lista es cosa del
+                 administrador, y sale en SU pantalla, que es donde sirve para
+                 perseguir el cobro. Ponerla en la hoja del grupo es exhibir a
+                 alguien delante de veinte personas por una transferencia que a
+                 lo mejor hizo y todavia no se confirmo.
 """
 from __future__ import annotations
+
+from datetime import date
 
 from app.config import ZONA_VENEZUELA
 from app.horas import ahora_utc, en_zona, equivalencias, texto, zona_valida
@@ -31,14 +41,45 @@ from app.puntos import (
 
 _FORMATO_HORA = "%I:%M %p"
 
+DIAS = ("LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO")
+MESES = (
+    "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
+    "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE",
+)
+
 
 def _hora(instante, zona: str) -> str:
     if instante is None:
         return "—"
-    return en_zona(instante, zona).strftime(_FORMATO_HORA).lstrip("0").replace("AM", "am").replace("PM", "pm")
+    return (
+        en_zona(instante, zona)
+        .strftime(_FORMATO_HORA)
+        .lstrip("0")
+        .replace("AM", "am")
+        .replace("PM", "pm")
+    )
 
 
-def armar(jornada: Jornada, zona_vista: str | None = None) -> dict:
+def fecha_larga(fecha: str) -> str:
+    """'2025-10-11' -> 'SABADO, 11 DE OCTUBRE DE 2025'.
+
+    A mano y no con `locale`: el nombre del mes no puede depender de como este
+    configurado el Windows de quien corra esto, ni del VPS, que viene en ingles.
+    """
+    try:
+        d = date.fromisoformat(fecha)
+    except ValueError:
+        return fecha
+    return f"{DIAS[d.weekday()]}, {d.day} DE {MESES[d.month - 1]} DE {d.year}"
+
+
+def _dos(numero: str) -> str:
+    """'4' -> '04'. Los numeros de caballo se leen mejor parejos."""
+    limpio = (numero or "").strip()
+    return limpio.zfill(2) if limpio.isdigit() else limpio.upper()
+
+
+def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False) -> dict:
     """Todo lo que la pantalla necesita. Sin consultas sueltas por el camino."""
     zona = zona_valida(zona_vista or ZONA_VENEZUELA)
     zona_pista = jornada.zona_horaria
@@ -51,6 +92,9 @@ def armar(jornada: Jornada, zona_vista: str | None = None) -> dict:
                 "numero": c.numero,
                 "orden": c.orden,
                 "etiqueta": c.etiqueta,
+                # "1a CARRERA" de la polla; el numero del programa va aparte.
+                "titulo": f"{c.orden}ª CARRERA",
+                "del_programa": f"Carrera {c.numero} del programa",
                 "estado": c.estado,
                 "cancelada": c.estado == CARRERA_CANCELADA,
                 "hora_utc": c.hora_utc,
@@ -67,98 +111,132 @@ def armar(jornada: Jornada, zona_vista: str | None = None) -> dict:
         )
 
     tabla = []
-    for puesto, polla in enumerate(tabla_de_la_jornada(jornada), start=1):
-        tabla.append(
+    for puesto, polla in enumerate(tabla_de_la_jornada(jornada, publico), start=1):
+        fila = {
+            "puesto": puesto,
+            "id": polla.id,
+            "etiqueta": polla.etiqueta,
+            "nombre": polla.usuario.nombre_real or polla.usuario.usuario,
+            "jugador": polla.usuario.usuario,
+            "indice": polla.indice,
+            "puntos": polla.puntos,
+            "selecciones": [
+                {
+                    "orden": s.orden,
+                    "numero": s.numero_caballo,
+                    "nombre": s.nombre_caballo,
+                    "puntos": s.puntos,
+                }
+                for s in polla.selecciones
+            ],
+        }
+        if not publico:
+            # El estado del pago es cosa del administrador. En la hoja publica
+            # no viaja ni como dato: lo que no se manda no se puede filtrar.
+            fila["pagada"] = polla.pago_estado == PAGO_PAGADO
+            fila["pago_estado"] = polla.pago_estado
+        tabla.append(fila)
+
+    # Retirados, por carrera, agrupados como en la hoja: "4a) 02-03".
+    retirados = []
+    for c in jornada.carreras:
+        fuera = [cab for cab in c.caballos if cab.retirado]
+        if not fuera:
+            continue
+        retirados.append(
             {
-                "puesto": puesto,
-                "id": polla.id,
-                "etiqueta": polla.etiqueta,
-                "jugador": polla.usuario.usuario,
-                "nombre_real": polla.usuario.nombre_real,
-                "indice": polla.indice,
-                "puntos": polla.puntos,
-                "pagada": polla.pago_estado == PAGO_PAGADO,
-                "pago_estado": polla.pago_estado,
-                "selecciones": [
-                    {
-                        "orden": s.orden,
-                        "numero": s.numero_caballo,
-                        "nombre": s.nombre_caballo,
-                        "puntos": s.puntos,
-                    }
-                    for s in polla.selecciones
-                ],
+                "orden": c.orden,
+                "titulo": f"{c.orden}ª",
+                "carrera": c.etiqueta,
+                "del_programa": f"Carrera {c.numero} del programa",
+                "numeros": "-".join(_dos(cab.numero) for cab in fuera),
+                "caballos": [{"numero": _dos(cab.numero), "nombre": cab.nombre} for cab in fuera],
             }
         )
 
-    # Retirados, en vivo y por carrera: es el panel de la derecha.
-    retirados = [
-        {
-            "carrera": c.etiqueta,
-            "orden": c.orden,
-            "numero": cab.numero,
-            "nombre": cab.nombre,
-        }
-        for c in jornada.carreras
-        for cab in c.caballos
-        if cab.retirado
-    ]
-
     # La pizarra: las 6 llegadas, con los empates dichos en voz alta.
-    pizarra = [
-        {
-            "carrera": c["etiqueta"],
-            "orden": c["orden"],
-            "cancelada": c["cancelada"],
-            "hay_resultado": c["tiene_resultado"],
-            "llegada": _llegada(c),
-            "empates": c["empates"],
-        }
-        for c in carreras
-    ]
+    pizarra = []
+    for c in carreras:
+        llegada = _llegada(c)
+        pizarra.append(
+            {
+                "orden": c["orden"],
+                "titulo": f"{c['orden']}ª",
+                "carrera": c["etiqueta"],
+                "del_programa": c["del_programa"],
+                "cancelada": c["cancelada"],
+                "hay_resultado": c["tiene_resultado"],
+                "llegada": llegada,
+                # "04-05-07": los tres primeros, en orden, como se canta.
+                "numeros": "-".join(
+                    _dos(cab["numero"]) for puesto in llegada for cab in puesto["caballos"]
+                ),
+                "empates": c["empates"],
+            }
+        )
 
-    punteros = lideres(jornada)
-    reparto = reparto_del_pozo(jornada) if punteros and punteros[0].puntos > 0 else []
+    punteros = lideres(jornada, publico)
+    reparto = reparto_del_pozo(jornada, publico) if punteros and punteros[0].puntos > 0 else []
 
     tope = limite_utc(jornada)
+    cabecera = {
+        "id": jornada.id,
+        "fecha": jornada.fecha,
+        "fecha_larga": fecha_larga(jornada.fecha),
+        "hipodromo": jornada.hipodromo_nombre,
+        "codigo": jornada.hipodromo_codigo,
+        "pais": jornada.pais,
+        "estado": jornada.estado,
+        "pozo": float(jornada.pozo or 0),
+        "moneda": jornada.moneda,
+        "nota": jornada.nota,
+        "zona_hipodromo": zona_pista,
+        "zona_hipodromo_origen": jornada.zona_origen,
+        "zona_vista": zona,
+        "cierre_local": texto(jornada.cierre_utc, zona),
+        "cierre_hipodromo": texto(jornada.cierre_utc, zona_pista),
+        "cierre_venezuela": texto(jornada.cierre_utc, ZONA_VENEZUELA),
+        "gracia_min": jornada.gracia_min,
+        "limite_local": texto(tope, zona),
+        "segundos_para_cerrar": segundos_para_cerrar(jornada),
+        # Participantes: las pollas que se muestran, que en la hoja publica son
+        # las pagadas. No se dice "2 pollas": se dice cuanta gente esta jugando.
+        "participantes": len(tabla),
+        "equivalencias": equivalencias(jornada.cierre_utc, zona_pista, zona)
+        if jornada.cierre_utc
+        else [],
+    }
+    if not publico:
+        # La cuota NO va en la hoja: el pozo no se calcula con ella, asi que
+        # ponerla al lado invita a sumar lo que no se suma. Al admin si le hace
+        # falta, para cobrar.
+        cabecera["cuota"] = float(jornada.cuota or 0)
+        cabecera["pollas_activas"] = sum(1 for p in jornada.pollas if p.estado == POLLA_ACTIVA)
+        cabecera["pollas_pagadas"] = sum(
+            1 for p in jornada.pollas if p.estado == POLLA_ACTIVA and p.pago_estado == PAGO_PAGADO
+        )
+
     return {
-        "jornada": {
-            "id": jornada.id,
-            "fecha": jornada.fecha,
-            "hipodromo": jornada.hipodromo_nombre,
-            "codigo": jornada.hipodromo_codigo,
-            "pais": jornada.pais,
-            "estado": jornada.estado,
-            "pozo": float(jornada.pozo or 0),
-            "cuota": float(jornada.cuota or 0),
-            "moneda": jornada.moneda,
-            "nota": jornada.nota,
-            "zona_hipodromo": zona_pista,
-            "zona_hipodromo_origen": jornada.zona_origen,
-            "zona_vista": zona,
-            "cierre_local": texto(jornada.cierre_utc, zona),
-            "cierre_hipodromo": texto(jornada.cierre_utc, zona_pista),
-            "cierre_venezuela": texto(jornada.cierre_utc, ZONA_VENEZUELA),
-            "gracia_min": jornada.gracia_min,
-            "limite_local": texto(tope, zona),
-            "segundos_para_cerrar": segundos_para_cerrar(jornada),
-            "pollas_activas": sum(1 for p in jornada.pollas if p.estado == POLLA_ACTIVA),
-            "equivalencias": equivalencias(jornada.cierre_utc, zona_pista, zona)
-            if jornada.cierre_utc
-            else [],
-        },
+        "publico": publico,
+        "jornada": cabecera,
         "carreras": carreras,
         "tabla": tabla,
         "pizarra": pizarra,
         "retirados": retirados,
         "lider": [
-            {"etiqueta": p.etiqueta, "puntos": p.puntos, "jugador": p.usuario.usuario}
+            {
+                "etiqueta": p.etiqueta,
+                "nombre": p.usuario.nombre_real or p.usuario.usuario,
+                "puntos": p.puntos,
+                "jugador": p.usuario.usuario,
+            }
             for p in punteros
         ],
         "empate_en_punta": len(punteros) > 1,
         "reparto": [
             {
                 "etiqueta": r["polla"].etiqueta,
+                "nombre": r["polla"].usuario.nombre_real or r["polla"].usuario.usuario,
                 "jugador": r["polla"].usuario.usuario,
                 "puntos": r["puntos"],
                 "premio": r["premio"],

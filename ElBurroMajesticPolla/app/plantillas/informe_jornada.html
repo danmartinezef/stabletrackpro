@@ -2,92 +2,177 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>El Burro Majestic — {{ jornada.hipodromo }} {{ jornada.fecha }}</title>
+<title>Polla de Carreras — {{ jornada.hipodromo }} {{ jornada.fecha }}</title>
 <style>
-  /* Los colores del diseno, en un solo sitio. */
+  /* ----------------------------------------------------------------------
+     Los colores y los redondeos, en un solo sitio. Si manana hay que cambiar
+     el azul, se cambia aqui y cambia toda la hoja.
+     ---------------------------------------------------------------------- */
   :root {
-    --azul:   #0A2342;  /* encabezados y paneles */
-    --verde:  #228B22;  /* horarios */
-    --palido: #EAF0F7;  /* filas alternas */
-    --linea:  #0A2342;
+    --azul:       #0E2A52;   /* paneles y encabezados */
+    --azul-hondo: #0A2342;   /* la banda de total y los titulos */
+    --verde:      #1F7A3D;   /* los horarios, y nada mas */
+    --fondo:      #EDF1F7;
+    --borde:      #C9D6E6;
+    /* Las dos columnas de cada carrera NO pueden parecerse: una es el caballo
+       que eligio el jugador y la otra lo que saco. Por eso llevan fondos
+       distintos, y se distinguen de un vistazo sin leer el encabezado. */
+    --cab-claro:  #FFFFFF;
+    --cab-oscuro: #F4F8FD;
+    --pts-claro:  #DCE6F4;
+    --pts-oscuro: #CFDCEF;
+    --rojo:       #C0392B;
   }
-  @page { size: Letter landscape; margin: 10mm; }
-  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8.5pt; color: #111; }
+  @page { size: Letter landscape; margin: 8mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif;
+    font-size: 8.5pt; color: #16202E; background: var(--fondo); margin: 0;
+  }
 
-  header { display: flex; justify-content: space-between; align-items: stretch;
-           background: var(--azul); color: #fff; padding: 8px 12px; }
-  header h1 { margin: 0; font-size: 18pt; letter-spacing: .5px; }
-  header .sub { font-size: 8pt; opacity: .85; margin-top: 2px; }
-  .pozo { text-align: right; border-left: 2px solid rgba(255,255,255,.3); padding-left: 14px; }
-  .pozo .cifra { font-size: 17pt; font-weight: bold; }
-  .pozo .etq { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; }
+  /* ---- Encabezado ---- */
+  .cabecera { display: flex; gap: 8px; align-items: stretch; }
+  .identidad {
+    flex: 1; display: flex; align-items: center; gap: 16px;
+    background: #fff; border: 1px solid var(--borde); border-radius: 12px;
+    padding: 10px 18px;
+  }
+  .pista { line-height: 1.05; }
+  .pista .nombre { font-size: 19pt; font-weight: 800; color: var(--azul); letter-spacing: -.3px; }
+  .pista .lugar  { font-size: 8pt; color: #5A6B80; letter-spacing: 3px; margin-top: 3px; }
+  .separador { width: 2px; background: var(--borde); align-self: stretch; border-radius: 2px; }
+  .titulo { text-align: center; flex: 1; }
+  .titulo .grande { font-size: 17pt; font-weight: 800; color: var(--azul); }
+  .titulo .chico  { font-size: 8.5pt; color: #41536B; letter-spacing: 3px; margin-top: 1px; }
+  .titulo .fecha {
+    display: inline-block; margin-top: 6px; padding: 4px 16px; border-radius: 8px;
+    background: var(--azul); color: #fff; font-size: 8pt; font-weight: 600; letter-spacing: 1px;
+  }
+  .monto {
+    width: 210px; background: var(--azul-hondo); color: #fff; border-radius: 12px;
+    padding: 10px 14px; text-align: center; display: flex; flex-direction: column;
+    justify-content: center;
+  }
+  .monto .etq { font-size: 8.5pt; letter-spacing: 2px; font-weight: 600; }
+  .monto .cifra { font-size: 24pt; font-weight: 800; line-height: 1.1; }
+  .monto .raya { height: 1px; background: rgba(255,255,255,.45); margin: 4px 14px 0; }
 
-  /* La franja de las 6 carreras: azul arriba, verde abajo. */
-  .franja { display: flex; margin: 0; }
-  .franja .casilla { flex: 1; border-right: 1px solid #fff; }
-  .franja .casilla:last-child { border-right: 0; }
-  .franja .arriba { background: var(--azul); color: #fff; text-align: center;
-                    padding: 3px 2px; font-size: 7.5pt; font-weight: bold; }
-  .franja .abajo  { background: var(--verde); color: #fff; text-align: center;
-                    padding: 3px 2px; font-size: 8pt; }
-  .franja .cancelada .arriba, .franja .cancelada .abajo { background: #8a8a8a; }
+  /* ---- La franja de las 6 carreras ---- */
+  .franja { display: flex; gap: 6px; margin-top: 8px; }
+  .franja .casilla { flex: 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--borde); }
+  .franja .arriba {
+    background: var(--azul); color: #fff; text-align: center; padding: 4px 2px;
+    font-size: 8pt; font-weight: 700; letter-spacing: .5px;
+  }
+  .franja .abajo {
+    background: var(--verde); color: #fff; text-align: center; padding: 5px 2px;
+    font-size: 9.5pt; font-weight: 700;
+  }
+  .franja .cancelada .abajo { background: #7A8795; font-size: 8pt; }
 
-  .cuerpo { display: flex; gap: 8px; margin-top: 8px; }
-  .izquierda { flex: 3; }
-  .derecha   { flex: 1; }
+  /* ---- Cuerpo: tabla a la izquierda, paneles a la derecha ---- */
+  .cuerpo { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
+  .izquierda { flex: 1; background: #fff; border: 1px solid var(--borde);
+               border-radius: 12px; overflow: hidden; }
+  .derecha { width: 250px; }
 
   table { width: 100%; border-collapse: collapse; }
-  th { background: var(--azul); color: #fff; font-size: 7.5pt; padding: 3px;
-       border-right: 1px solid rgba(255,255,255,.25); }
-  td { padding: 3px 4px; border-bottom: 1px solid #d8dde4; }
-  tbody tr:nth-child(even) { background: var(--palido); }
-  .jugador { font-weight: bold; white-space: nowrap; }
-  .tot { background: var(--azul); color: #fff; font-weight: bold; text-align: center; }
-  .pts { text-align: center; width: 20px; color: #444; }
-  .cab { text-align: center; width: 26px; }
-  /* Linea gruesa separando cada una de las 6 carreras. */
-  .corte { border-left: 2px solid var(--linea); }
-  .nopago { color: #b00; font-size: 7pt; }
+  thead th {
+    background: var(--azul); color: #fff; font-size: 7.5pt; font-weight: 700;
+    padding: 4px 3px; text-align: center;
+  }
+  thead th.sub { background: var(--azul-hondo); font-size: 7pt; font-weight: 600; }
+  tbody td { padding: 4px 5px; border-bottom: 1px solid #E3EAF3; text-align: center; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.pos { width: 26px; color: #5A6B80; font-weight: 700; background: #F7FAFD; }
+  td.nombre { text-align: left; font-weight: 600; white-space: nowrap; padding-left: 10px; }
+  tr:nth-child(odd)  td.nombre { background: var(--cab-claro); }
+  tr:nth-child(even) td.nombre, tr:nth-child(even) td.pos { background: var(--cab-oscuro); }
 
-  .panel { border: 1px solid var(--azul); margin-bottom: 8px; }
-  .panel h2 { background: var(--azul); color: #fff; margin: 0; padding: 3px 6px;
-              font-size: 8pt; text-transform: uppercase; letter-spacing: .5px; }
-  .panel .dentro { padding: 4px 6px; }
-  .panel li { margin: 0 0 2px 0; }
-  .empate { background: #FFF4CC; border-left: 3px solid #D9A400; padding: 2px 4px;
-            margin: 2px 0; font-size: 7.5pt; }
-  .lider { border-color: var(--verde); }
-  .lider h2 { background: var(--verde); }
+  /* Caballo y Pts, cada una con su color. */
+  td.cab { width: 30px; font-weight: 600; }
+  td.pts { width: 26px; color: #2C3E55; }
+  tr:nth-child(odd)  td.cab { background: var(--cab-claro); }
+  tr:nth-child(even) td.cab { background: var(--cab-oscuro); }
+  tr:nth-child(odd)  td.pts { background: var(--pts-claro); }
+  tr:nth-child(even) td.pts { background: var(--pts-oscuro); }
+  /* Linea gruesa entre una carrera y la siguiente. */
+  .corte { border-left: 2px solid var(--azul) !important; }
+  td.total { background: var(--azul-hondo); color: #fff; font-weight: 800; font-size: 9.5pt; width: 48px; }
+  td.vacio { padding: 14px; color: #5A6B80; text-align: center; }
+  .acierto { color: var(--verde); font-weight: 800; }
 
-  .equiv { margin-top: 8px; border: 1px solid var(--azul); }
-  .equiv h2 { background: var(--azul); color: #fff; margin: 0; padding: 3px 6px; font-size: 8pt; }
-  .equiv table td, .equiv table th { font-size: 7.5pt; text-align: center; }
-  footer { margin-top: 6px; font-size: 7pt; color: #555; text-align: center; }
+  /* ---- Paneles de la derecha ---- */
+  .panel {
+    background: #fff; border: 1px solid var(--borde); border-radius: 12px;
+    overflow: hidden; margin-bottom: 8px;
+  }
+  .panel > h2 {
+    margin: 0; padding: 6px 10px; background: var(--azul); color: #fff;
+    font-size: 9pt; font-weight: 700; letter-spacing: .5px;
+  }
+  .panel > h2 small { display: block; font-size: 7pt; font-weight: 400; opacity: .8; letter-spacing: 0; }
+  .panel .dentro { padding: 6px 8px; }
+  .panel table td { border-bottom: 1px solid #EEF2F7; padding: 3px 6px; font-size: 8pt; }
+  .panel table tr:last-child td { border-bottom: 0; }
+  .etq-carrera { width: 54px; text-align: left; color: #41536B; font-weight: 700; white-space: nowrap; }
+  .etq-carrera small { display: block; font-weight: 400; font-size: 6.5pt; color: #7A8795; }
+  .numeros { text-align: left; font-weight: 800; font-size: 10pt; letter-spacing: 1px; color: var(--azul); }
+  .numeros.fuera { color: var(--rojo); }
+  .numeros small { display: block; font-size: 6.5pt; font-weight: 400; letter-spacing: 0; color: #7A8795; }
+  .sin { color: #8694A6; font-weight: 400; font-size: 8pt; letter-spacing: 0; }
+  .empate {
+    background: #FFF6DC; border-left: 3px solid #D9A400; border-radius: 4px;
+    padding: 3px 6px; margin: 3px 0 0; font-size: 7.5pt;
+  }
+  .panel.lideres > h2 { background: var(--verde); }
+  .lider-fila { display: flex; justify-content: space-between; align-items: baseline;
+                padding: 4px 2px; border-bottom: 1px solid #EEF2F7; }
+  .lider-fila:last-of-type { border-bottom: 0; }
+  .lider-fila .quien { font-weight: 700; }
+  .lider-fila .cuanto { font-weight: 800; color: var(--verde); white-space: nowrap; }
+  .premio { margin-top: 5px; font-size: 7.5pt; color: #41536B; }
+  .premio b { color: var(--azul); }
+
+  /* ---- Pie ---- */
+  .equiv { margin-top: 8px; background: #fff; border: 1px solid var(--borde);
+           border-radius: 12px; overflow: hidden; }
+  .equiv h2 { margin: 0; padding: 5px 10px; background: var(--azul); color: #fff; font-size: 8.5pt; }
+  .equiv td, .equiv th { text-align: center; font-size: 8pt; padding: 4px; }
+  .equiv td span { color: #7A8795; font-size: 7pt; }
+  footer { margin-top: 6px; font-size: 7pt; color: #5A6B80; text-align: center; }
 </style>
 </head>
 <body>
 
-<header>
-  <div>
-    <h1>El Burro Majestic</h1>
-    <div class="sub">
-      {{ jornada.hipodromo }} ({{ jornada.codigo }}) &middot; {{ jornada.fecha }}
-      &middot; cierre {{ jornada.cierre_venezuela }} (Venezuela)
-      &middot; {{ jornada.pollas_activas }} polla(s)
+<div class="cabecera">
+  <div class="identidad">
+    <div class="pista">
+      <div class="nombre">{{ jornada.hipodromo }}</div>
+      <div class="lugar">{{ jornada.codigo }}{% if jornada.pais %} &middot; {{ jornada.pais }}{% endif %}</div>
+    </div>
+    <div class="separador"></div>
+    <div class="titulo">
+      <div class="grande">Polla de Carreras</div>
+      <div class="chico">ÚLTIMAS 6 CARRERAS</div>
+      <div class="fecha">{{ jornada.fecha_larga }}</div>
     </div>
   </div>
-  <div class="pozo">
-    <div class="etq">Pozo</div>
-    <div class="cifra">{{ jornada.moneda }} {{ '%.2f'|format(jornada.pozo) }}</div>
-    <div class="etq">Cuota {{ jornada.moneda }} {{ '%.2f'|format(jornada.cuota) }}</div>
+  <div class="monto">
+    <div class="etq">MONTO TOTAL</div>
+    <div class="cifra">{{ jornada.moneda | replace('USD', '$') }}{{ '{:,.0f}'.format(jornada.pozo) }}</div>
+    <div class="raya"></div>
+    <div class="etq" style="font-size:7.5pt; margin-top:4px">
+      {{ jornada.participantes }} PARTICIPANTE{{ '' if jornada.participantes == 1 else 'S' }}
+    </div>
   </div>
-</header>
+</div>
 
 <div class="franja">
   {% for c in carreras %}
   <div class="casilla {{ 'cancelada' if c.cancelada }}">
-    <div class="arriba">{{ c.etiqueta }}</div>
-    <div class="abajo">{{ 'CANCELADA' if c.cancelada else c.hora_venezuela }}</div>
+    <div class="arriba">{{ c.titulo }}</div>
+    <div class="abajo">{{ 'CANCELADA' if c.cancelada else c.hora_venezuela | upper }}</div>
   </div>
   {% endfor %}
 </div>
@@ -97,123 +182,132 @@
     <table>
       <thead>
         <tr>
-          <th rowspan="2">#</th>
-          <th rowspan="2">Jugador</th>
+          <th rowspan="2">Nº</th>
+          <th rowspan="2" style="text-align:left; padding-left:10px">NOMBRE</th>
           {% for c in carreras %}
-          <th colspan="2" class="corte">{{ c.etiqueta }}</th>
+          <th colspan="2" class="corte">{{ c.orden }}ª</th>
           {% endfor %}
-          <th rowspan="2">Pts</th>
+          <th rowspan="2">TOTAL<br>PUNTOS</th>
         </tr>
         <tr>
           {% for c in carreras %}
-          <th class="corte">Caballo</th><th>Pts</th>
+          <th class="sub corte">Caballo</th><th class="sub">Pts</th>
           {% endfor %}
         </tr>
       </thead>
       <tbody>
         {% for fila in tabla %}
         <tr>
-          <td class="pts">{{ fila.puesto }}</td>
-          <td class="jugador">
-            {{ fila.etiqueta }}
-            {% if not fila.pagada %}<span class="nopago">NO PAGADO</span>{% endif %}
-          </td>
+          <td class="pos">{{ fila.puesto }}</td>
+          <td class="nombre">{{ fila.nombre }}{% if fila.indice > 1 %} <span style="color:#7A8795">#{{ fila.indice }}</span>{% endif %}</td>
           {% for sel in fila.selecciones %}
           <td class="cab corte">{{ sel.numero }}</td>
-          <td class="pts">{{ sel.puntos or '' }}</td>
+          <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
           {% endfor %}
-          <td class="tot">{{ fila.puntos }}</td>
+          <td class="total">{{ fila.puntos }}</td>
         </tr>
         {% endfor %}
         {% if not tabla %}
-        <tr><td colspan="{{ 3 + carreras|length * 2 }}">Todavia no hay pollas jugadas.</td></tr>
+        <tr><td class="vacio" colspan="{{ 3 + carreras|length * 2 }}">
+          Todavía no hay pollas con pago confirmado.
+        </td></tr>
         {% endif %}
       </tbody>
     </table>
   </div>
 
   <div class="derecha">
-    <div class="panel">
-      <h2>Pizarra</h2>
-      <div class="dentro">
-        {% for p in pizarra %}
-        <div>
-          <strong>{{ p.carrera }}</strong>
-          {% if p.cancelada %} — cancelada (0 pts)
-          {% elif not p.hay_resultado %} — sin resultado
-          {% else %}
-            {% for puesto in p.llegada %}
-              {{ puesto.puesto }}&deg;:
-              {% for cab in puesto.caballos %}{{ cab.numero }}{% if not loop.last %} y {% endif %}{% endfor %}
-              {% if not loop.last %}&middot;{% endif %}
-            {% endfor %}
-          {% endif %}
-        </div>
-        {% for e in p.empates %}
-        <div class="empate">
-          EMPATE en el {{ e.puesto }}&deg; ({{ e.puntos }} pts a cada uno):
-          {% for cab in e.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} y {% endif %}{% endfor %}
-        </div>
-        {% endfor %}
-        {% endfor %}
-      </div>
-    </div>
 
     <div class="panel">
-      <h2>Retirados</h2>
+      <h2>Retirados <small>Antes de sellar — valen 0 puntos</small></h2>
       <div class="dentro">
         {% if retirados %}
-        <ul>
+        <table>
           {% for r in retirados %}
-          <li>{{ r.carrera }}: {{ r.numero }} {{ r.nombre }}</li>
+          <tr>
+            <td class="etq-carrera">{{ r.titulo }} carrera<small>{{ r.del_programa }}</small></td>
+            <td class="numeros fuera">
+              {{ r.numeros }}
+              <small>{% for cab in r.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</small>
+            </td>
+          </tr>
           {% endfor %}
-        </ul>
+        </table>
         {% else %}
-        Ninguno.
+        <div class="sin">Ningún caballo retirado.</div>
         {% endif %}
       </div>
     </div>
 
-    <div class="panel lider">
-      <h2>{{ 'Lideres (empate)' if empate_en_punta else 'Lider actual' }}</h2>
+    <div class="panel">
+      <h2>Pizarra <small>Llegada oficial: 1º · 2º · 3º</small></h2>
+      <div class="dentro">
+        <table>
+          {% for p in pizarra %}
+          <tr>
+            <td class="etq-carrera">{{ p.titulo }} carrera<small>{{ p.del_programa }}</small></td>
+            <td class="numeros">
+              {% if p.cancelada %}<span class="sin">CANCELADA — 0 para todos</span>
+              {% elif not p.hay_resultado %}<span class="sin">sin resultado</span>
+              {% else %}{{ p.numeros }}
+              <small>{% for puesto in p.llegada %}{{ puesto.puesto }}º {% for cab in puesto.caballos %}{{ cab.nombre or cab.numero }}{% if not loop.last %} y {% endif %}{% endfor %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% for p in pizarra %}{% for e in p.empates %}
+        <div class="empate">
+          <b>EMPATE</b> en el {{ e.puesto }}º de la {{ p.titulo }} carrera —
+          {{ e.puntos }} pts a cada uno:
+          {% for cab in e.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} y {% endif %}{% endfor %}
+        </div>
+        {% endfor %}{% endfor %}
+      </div>
+    </div>
+
+    <div class="panel lideres">
+      <h2>{{ 'Líderes — van empatados' if empate_en_punta else 'Líder actual' }}</h2>
       <div class="dentro">
         {% if lider %}
-        <ul>
-          {% for l in lider %}
-          <li><strong>{{ l.etiqueta }}</strong> — {{ l.puntos }} pts</li>
-          {% endfor %}
-        </ul>
+        {% for l in lider %}
+        <div class="lider-fila">
+          <span class="quien">{{ l.nombre }}</span>
+          <span class="cuanto">{{ l.puntos }} pts</span>
+        </div>
+        {% endfor %}
         {% if reparto %}
-        <div style="font-size:7.5pt">
-          {% if empate_en_punta %}Pozo repartido en partes iguales:{% else %}Pozo:{% endif %}
-          {% for r in reparto %}
-          {{ r.etiqueta }} {{ jornada.moneda }} {{ '%.2f'|format(r.premio) }}{% if not loop.last %} &middot; {% endif %}
-          {% endfor %}
+        <div class="premio">
+          {% if empate_en_punta %}
+          El monto se reparte en partes iguales:
+          {% for r in reparto %}<b>{{ r.nombre }} {{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(r.premio) }}</b>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+          {% else %}
+          Se lleva el monto completo:
+          <b>{{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(reparto[0].premio) }}</b>
+          {% endif %}
         </div>
         {% endif %}
         {% else %}
-        Sin pollas.
+        <div class="sin">Todavía no hay a quién poner.</div>
         {% endif %}
       </div>
     </div>
+
   </div>
 </div>
 
 <div class="equiv">
   <h2>Equivalencias de horario — cierre de la polla</h2>
   <table>
-    <tr>
-      {% for e in jornada.equivalencias %}<th>{{ e.etiqueta }}</th>{% endfor %}
-    </tr>
-    <tr>
-      {% for e in jornada.equivalencias %}<td>{{ e.hora }}<br><span style="color:#666">{{ e.fecha }}</span></td>{% endfor %}
-    </tr>
+    <tr>{% for e in jornada.equivalencias %}<th style="background:#F4F8FD; color:#41536B">{{ e.etiqueta }}</th>{% endfor %}</tr>
+    <tr>{% for e in jornada.equivalencias %}<td>{{ e.hora }}<br><span>{{ e.fecha }}</span></td>{% endfor %}</tr>
   </table>
 </div>
 
 <footer>
-  Todas las horas de este informe estan en hora de Venezuela ({{ jornada.cierre_venezuela }} es el cierre).
-  La hora del hipodromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
+  <b>El Burro Majestic</b> &middot;
+  Todas las horas de esta hoja están en hora de Venezuela.
+  La hora del hipódromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
   Generado {{ generado_venezuela }}.
 </footer>
 

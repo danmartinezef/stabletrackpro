@@ -158,8 +158,14 @@ class Carrera(Base):
 
     @property
     def etiqueta(self) -> str:
-        """Carrera 10 (1a de 6): que nadie tenga que adivinar de cual hablamos."""
-        return f"Carrera {self.numero} ({self.orden}a de 6)"
+        """Carrera 10 (1ª de 6): que nadie tenga que adivinar de cual hablamos.
+
+        Las dos numeraciones juntas y siempre en el mismo orden: primero la del
+        programa del hipodromo, que es la que se canta en la pista, y entre
+        parentesis la de la polla. Decir solo "la primera" ya costo discusiones
+        en otros lados: la primera de la polla es la decima del programa.
+        """
+        return f"Carrera {self.numero} ({self.orden}ª de 6)"
 
 
 class Caballo(Base):

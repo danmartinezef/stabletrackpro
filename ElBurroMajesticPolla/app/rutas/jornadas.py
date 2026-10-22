@@ -31,6 +31,7 @@ from app.modelos import (
     JORNADA_CALCULADA,
     JORNADA_CANCELADA,
     JORNADA_CERRADA,
+    PAGO_PAGADO,
     POLLA_ACTIVA,
     Caballo,
     Carrera,
@@ -437,7 +438,17 @@ def calcular(
         recalcular_polla(polla)
     db.flush()
 
-    reparto = reparto_del_pozo(jornada)
+    # EL POZO SOLO LO COBRA QUIEN PAGO. Va de la mano con la hoja publica: si
+    # al que no pago no se le muestra en la tabla que ve el grupo, tampoco
+    # puede llevarse el monto. Lo contrario seria premiar al unico que no puso.
+    # Si quieres que el que no pago igual pueda ganar, es quitar el True.
+    reparto = reparto_del_pozo(jornada, solo_pagadas=True)
+
+    sin_pagar = [
+        p.etiqueta
+        for p in jornada.pollas
+        if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
+    ]
 
     # Se borran los ganadores anteriores: recalcular dos veces no puede dejar
     # dos juegos de ganadores pegados uno al lado del otro.
@@ -474,7 +485,14 @@ def calcular(
     jornada.estado = JORNADA_CALCULADA
     jornada.calculada_utc = ahora_utc()
     db.commit()
-    return {"ganadores": ganadores, "vista": armar(jornada, admin.zona_horaria)}
+    return {
+        "ganadores": ganadores,
+        # Que no sea una sorpresa: si alguien quedo fuera por no tener el pago
+        # confirmado, se dice aqui, con nombre, mientras todavia se puede
+        # confirmar y volver a calcular.
+        "dejadas_fuera_por_pago": sin_pagar,
+        "vista": armar(jornada, admin.zona_horaria),
+    }
 
 
 @ruta.get("/jornadas")

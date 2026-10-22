@@ -47,13 +47,23 @@ Para ver si está todo en su sitio: **http://127.0.0.1:8010/api/salud**.
 .venv\Scripts\python.exe herramientas\prueba_extremo_a_extremo.py
 ```
 
-Juega una jornada entera contra la API de verdad y comprueba **42 cosas**: el
+Juega una jornada entera contra la API de verdad y comprueba **54 cosas**: el
 empate en la meta, la carrera cancelada, la polla duplicada, el caballo
 retirado, el reparto del pozo hasta el último centavo, los 10 minutos de pagos,
 el borrado con clave y el informe. Usa su propia base (`datos/prueba.db`) y no
 toca nada más.
 
-Hoy pasan las 42. Si algún día una falla, dice cuál y por qué.
+Hoy pasan las 54. Si algún día una falla, dice cuál y por qué.
+
+### Ver cómo queda la hoja sin esperar a una jornada real
+
+```bash
+.venv\Scripts\python.exe herramientas\hoja_de_ejemplo.py
+```
+
+Arma una jornada de mentira con 27 jugadores (dos sin pago confirmado), un
+empate en la meta, una carrera cancelada y tres con retirados, y deja
+`salidas/ejemplo.html` y su PDF. Sirve para discutir el diseño.
 
 ---
 
@@ -137,6 +147,9 @@ No pasa nada: `/api/salud` lo dice, y el admin crea la jornada a mano mandando
 | Pozo todo al 1º; empate = partes iguales y +1 victoria | `app/puntos.py` + `app/rutas/jornadas.py` |
 | Web en hora local, PDF en hora de Venezuela | `app/horas.py` + `app/vista.py` |
 | Pagos: 10 min sin clave; borrar pide clave siempre | `app/rutas/admin.py` |
+| La hoja pública sólo muestra a quien pagó y se confirmó | `app/vista.py` (`publico=True`) |
+| El pozo sólo lo cobra quien pagó | `app/rutas/jornadas.py` → `calcular` |
+| Sin cuota en la hoja (el pozo no se calcula con ella) | `app/vista.py` |
 | Sellado: no hay ruta para modificar una polla | *(a propósito: no existe)* |
 
 ### Dos cosas que decidí y conviene que mires
@@ -146,10 +159,31 @@ No pasa nada: `/api/salud` lo dice, y el admin crea la jornada a mano mandando
    que cerrara 10 minutos **antes**, es cambiar un signo en
    `app/jugadas.py` → `limite_utc`.
 
-2. **La duplicidad es global por jornada**: la misma combinación de 6 caballos
+2. **El pozo sólo lo cobra quien pagó.** Es la consecuencia de que la hoja
+   pública sólo muestre a los que pagaron: si al que no pagó no se le muestra,
+   tampoco puede llevarse el monto. `calcular` deja fuera a los no confirmados
+   y los devuelve en `dejadas_fuera_por_pago`, con nombre, mientras todavía se
+   puede confirmar y volver a calcular. Si querías que el que no pagó igual
+   pudiera ganar, es quitar un `True` en `app/rutas/jornadas.py`.
+
+3. **La duplicidad es global por jornada**: la misma combinación de 6 caballos
    no se puede repetir, la juegue quien la juegue (ni el mismo jugador dos
    veces). Si la idea era que sólo se bloqueara *por jugador*, se cambia el
    índice único de `app/modelos.py`.
+
+---
+
+### La hoja es pública, y eso cambia qué lleva
+
+La hoja que se manda al grupo lleva **sólo a quien pagó y el admin confirmó**.
+Quien no pagó no aparece: ni su nombre, ni sus caballos, ni un cartel de
+"NO PAGADO" al lado. Esa lista sale en la pantalla del administrador, que es
+donde sirve para cobrar. El estado del pago **ni siquiera viaja** en los datos
+de la hoja pública: lo que no se manda no se puede filtrar.
+
+Por lo mismo, la hoja dice **participantes**, no "pollas", y **no lleva la
+cuota**: el pozo no se calcula con ella, así que ponerla al lado sólo invita a
+sumar lo que no se suma.
 
 ---
 

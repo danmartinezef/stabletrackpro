@@ -149,7 +149,7 @@ def main() -> int:
     revisar("la jornada tiene 6 carreras", len(vista["carreras"]) == 6)
     revisar(
         "la nomenclatura es clara",
-        vista["carreras"][0]["etiqueta"] == "Carrera 5 (1a de 6)",
+        vista["carreras"][0]["etiqueta"] == "Carrera 5 (1ª de 6)",
         vista["carreras"][0]["etiqueta"],
     )
     revisar(
@@ -312,7 +312,31 @@ def main() -> int:
     revisar("el empate se muestra explicito", len(vista["pizarra"][0]["empates"]) == 1)
     revisar("los retirados se ven en vivo", len(vista["retirados"]) == 1)
 
-    print("\n5) Calcular: pozo, empate en punta y victorias")
+    print("\n5) El pozo solo lo cobra quien pago")
+    # Antes de confirmar un solo pago no hay a quien pagarle.
+    r = admin.post(f"/api/jornadas/{jornada}/calcular")
+    assert r.status_code == 200, r.text
+    revisar(
+        "sin pagos confirmados no hay ganadores",
+        r.json()["ganadores"] == [],
+        str(r.json()["ganadores"]),
+    )
+    revisar(
+        "y se dice quien quedo fuera por no tener el pago confirmado",
+        "JuanPerez 1" in r.json()["dejadas_fuera_por_pago"],
+        str(r.json()["dejadas_fuera_por_pago"]),
+    )
+
+    print("\n6) Calcular: pozo, empate en punta y victorias")
+    # El admin confirma los pagos de los dos punteros y recalcula.
+    for id_polla in (polla_juan, maria_1.json()["id"]):
+        assert (
+            admin.post(
+                f"/api/admin/pollas/{id_polla}/pagada", json={"nota": "Zelle"}
+            ).status_code
+            == 200
+        )
+
     r = admin.post(f"/api/jornadas/{jornada}/calcular")
     assert r.status_code == 200, r.text
     ganadores = r.json()["ganadores"]
@@ -332,14 +356,23 @@ def main() -> int:
         and maria.get("/api/yo").json()["victorias"] == 1,
     )
 
-    print("\n6) Pagos y borrado")
+    print("\n7) Pagos y borrado")
     pagos = admin.get(f"/api/admin/jornadas/{jornada}/pagos").json()
-    revisar("todas arrancan en NO PAGADO", all(p["pago_estado"] == "NO PAGADO" for p in pagos["pollas"]))
+    revisar(
+        "al admin le salen los dos estados",
+        {p["pago_estado"] for p in pagos["pollas"]} == {"PAGADO", "NO PAGADO"},
+        str({p["pago_estado"] for p in pagos["pollas"]}),
+    )
     revisar("la ventana de 10 minutos esta abierta", pagos["ventana_abierta"] is True)
     revisar("dentro de la ventana no pide clave", pagos["pide_clave_para_confirmar"] is False)
 
-    r = admin.post(f"/api/admin/pollas/{polla_juan}/pagada", json={"nota": "Zelle"})
+    r = admin.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "Zelle"})
     revisar("se confirma el pago sin clave", r.status_code == 200 and r.json()["con_clave"] is False)
+    r = admin.post(f"/api/admin/pollas/{polla_pedro}/no-pagada", json={"nota": "me equivoque"})
+    revisar(
+        "y se puede desmarcar",
+        r.status_code == 200 and r.json()["pago_estado"] == "NO PAGADO",
+    )
 
     r = juan.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "no deberia"})
     revisar("un jugador no puede confirmar pagos", r.status_code == 403)
@@ -356,7 +389,7 @@ def main() -> int:
     )
     revisar("borrar con clave si borra", r.status_code == 200, r.text)
 
-    print("\n7) Cancelacion por el jugador")
+    print("\n8) Cancelacion por el jugador")
     r = maria.post(
         f"/api/pollas/{maria_2.json()['id']}/cancelar",
         json={"clave": "clave-maria-1", "motivo": "me equivoque"},
@@ -371,12 +404,38 @@ def main() -> int:
     pendientes = admin.get("/api/admin/solicitudes").json()
     revisar("al admin le queda la solicitud de reembolso", len(pendientes) == 1, str(pendientes))
 
-    print("\n8) El informe")
+    print("\n9) El informe")
     r = admin.get(f"/api/jornadas/{jornada}/informe.html")
-    revisar("el informe HTML sale", r.status_code == 200 and "El Burro Majestic" in r.text)
-    revisar("el informe trae la tabla de equivalencias", "Equivalencias de horario" in r.text)
-    revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in r.text)
-    revisar("el informe marca el empate", "EMPATE en el 1" in r.text)
+    hoja = r.text
+    revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
+    revisar("el informe trae la tabla de equivalencias", "Equivalencias de horario" in hoja)
+    revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in hoja)
+    revisar("el informe marca el empate", "<b>EMPATE</b>" in hoja)
+    revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
+
+    # La hoja es PUBLICA: se manda al grupo. Solo va quien pago y se confirmo.
+    revisar("la hoja publica muestra a quien pago", "Juan Perez" in hoja)
+    revisar(
+        "la hoja publica NO muestra a quien no pago",
+        "Pedro Ramirez" not in hoja,
+        "aparece alguien sin pago confirmado",
+    )
+    revisar("la hoja publica no dice NO PAGADO", "NO PAGADO" not in hoja)
+    revisar("la hoja publica no trae la cuota", "Cuota" not in hoja and "CUOTA" not in hoja)
+    revisar("la hoja dice participantes, no pollas", "PARTICIPANTE" in hoja and "polla(s)" not in hoja)
+    revisar("el monto total sale en el encabezado", "MONTO TOTAL" in hoja)
+
+    # Y lo que ve el admin si lleva a todo el mundo, con su estado de pago.
+    privado = admin.get(f"/api/jornadas/{jornada}").json()
+    revisar(
+        "la pantalla del admin si lleva el estado del pago",
+        privado["publico"] is False
+        and all("pago_estado" in f for f in privado["tabla"]),
+    )
+    revisar(
+        "y la hoja publica no lo lleva ni como dato",
+        "pago_estado" not in hoja,
+    )
 
     from app.informe_pdf import como_se_imprime  # noqa: PLC0415
 

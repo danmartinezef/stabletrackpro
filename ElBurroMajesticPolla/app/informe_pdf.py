@@ -59,8 +59,12 @@ class NoSePudoImprimir(RuntimeError):
 
 
 def html_de(jornada: Jornada) -> str:
-    """El HTML del informe. Util por si mismo: se puede ver en el navegador."""
-    datos = armar(jornada, ZONA_VENEZUELA)
+    """El HTML del informe. Util por si mismo: se puede ver en el navegador.
+
+    Va con `publico=True`: esta hoja se manda al grupo, asi que lleva solo a
+    quien pago y confirmado. Los que no pagaron son cosa del administrador.
+    """
+    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
     plantilla = _entorno.get_template("informe_jornada.html")
     return plantilla.render(**datos)
 
