@@ -98,6 +98,18 @@ def _a_utc(hora: str, fecha: str, codigo: str) -> str:
         return ""
 
 
+def _de_la_marca(texto: str) -> str:
+    """«2026-10-24T18:50:00Z» -> instante en UTC, sin zona."""
+    try:
+        limpio = texto.strip().replace("Z", "+00:00")
+        momento = datetime.fromisoformat(limpio)
+        if momento.tzinfo is not None:
+            momento = momento.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+        return momento.isoformat(timespec="seconds")
+    except Exception:
+        return ""
+
+
 def _pistas_del_dia(fecha: str) -> list[dict]:
     """Las pistas que corren ese día, con su hora de inicio y su dirección."""
     sopa = _pedir(f"{BASE}/{fecha}")
@@ -128,15 +140,42 @@ def _pistas_del_dia(fecha: str) -> list[dict]:
     return pistas
 
 
+DISTANCIA_Y_PISO = re.compile(
+    r"^\s*([0-9][^,]{0,18}?)\s*,\s*([A-Za-z][A-Za-z\s]{1,18}?)\s*,", re.I
+)
+
+
+def _ficha_de_la_carrera(cabecera) -> dict:
+    """Lo que dice la linea de debajo del titulo: «6F, Turf, Nombre... Purse: $X».
+
+    Siempre empieza igual —distancia, coma, piso, coma— y despues viene el
+    nombre de la carrera y las condiciones. Se parte por esa forma y no por
+    posiciones fijas, que es lo que se rompe en cuanto una carrera no tiene
+    nombre propio.
+    """
+    hermano = cabecera.find_next_sibling() if cabecera is not None else None
+    if hermano is None:
+        return {"distancia": "", "superficie": "", "nombre": ""}
+    linea = " ".join(hermano.get_text(" ").split())
+    casa = DISTANCIA_Y_PISO.match(linea)
+    if not casa:
+        return {"distancia": "", "superficie": "", "nombre": linea[:80]}
+    return {
+        "distancia": casa.group(1).strip(),
+        "superficie": casa.group(2).strip(),
+        "nombre": linea[casa.end():].strip()[:80],
+    }
+
+
 def _carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
-    """Las carreras de una pista, con su hora y sus caballos."""
+    """Las carreras de una pista, con su hora, su ficha y sus caballos."""
     sopa = _pedir(f"{BASE}/{slug}/{fecha}")
     if sopa is None:
         return []
 
     carreras = []
     for tabla in sopa.find_all("table", class_="table-entries"):
-        # El encabezado de la carrera es lo último que hay antes de la tabla.
+        # El encabezado de la carrera es lo ultimo que hay antes de la tabla.
         titulo = ""
         anterior = tabla.find_previous(["h2", "h3", "h4"])
         if anterior is not None:
@@ -148,6 +187,20 @@ def _carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
         numero = int(casa.group(1))
         hora_pista = casa.group(2).upper().replace(" ", "")
 
+        # LA HORA, DE LA PROPIA PAGINA Y EN UTC.
+        # El encabezado trae un <time datetime="...Z"> con el instante exacto.
+        # Es mejor que convertir "2:50 PM" con la zona de la pista: no depende
+        # de que yo tenga bien la zona ni de cuando cambia el horario de
+        # verano en ese estado. La conversion a mano se queda de respaldo.
+        hora_utc = ""
+        marca = anterior.find("time") if anterior is not None else None
+        if marca is not None and marca.get("datetime"):
+            hora_utc = _de_la_marca(marca["datetime"])
+        if not hora_utc:
+            hora_utc = _a_utc(hora_pista, fecha, codigo)
+
+        ficha = _ficha_de_la_carrera(anterior)
+
         caballos = []
         for fila in tabla.find_all("tr"):
             celdas = fila.find_all("td")
@@ -157,14 +210,26 @@ def _carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
             if not num or not num[0].isdigit():
                 continue
 
-            # El nombre está en el enlace; el texto suelto trae además la
-            # cifra de velocidad y el nombre del padre, que aquí sobran.
+            # El nombre esta en el enlace; el texto suelto trae ademas la
+            # cifra de velocidad y el nombre del padre, que aqui sobran.
             enlace = celdas[2].find("a")
             nombre = (
                 " ".join(enlace.get_text(" ").split())
                 if enlace
                 else " ".join(celdas[2].get_text(" ").split()).split("(")[0].strip()
             )
+
+            # Entrenador y jinete van en la misma celda, uno debajo del otro.
+            entrenador = jinete = ""
+            if len(celdas) > 3:
+                parrafos = [
+                    " ".join(x.get_text(" ").split()) for x in celdas[3].find_all("p")
+                ]
+                parrafos = [x for x in parrafos if x]
+                if parrafos:
+                    entrenador = parrafos[0]
+                if len(parrafos) > 1:
+                    jinete = parrafos[1]
 
             # La columna de retirados: si trae algo, ese caballo no corre.
             retirado = False
@@ -174,14 +239,25 @@ def _carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
                     retirado = bool(" ".join(celda.get_text(" ").split()))
                     break
 
-            caballos.append({"numero": num, "nombre": nombre, "retirado": retirado})
+            caballos.append(
+                {
+                    "numero": num,
+                    "nombre": nombre,
+                    "jinete": jinete,
+                    "entrenador": entrenador,
+                    "retirado": retirado,
+                }
+            )
 
         if caballos:
             carreras.append(
                 {
                     "numero": numero,
                     "hora_pista": hora_pista,
-                    "hora_utc": _a_utc(hora_pista, fecha, codigo),
+                    "hora_utc": hora_utc,
+                    "distancia": ficha["distancia"],
+                    "superficie": ficha["superficie"],
+                    "nombre": ficha["nombre"],
                     "caballos": caballos,
                 }
             )

@@ -39,14 +39,39 @@
   </div>
 </div>
 
+{# LA FRANJA DE LAS 6 CARRERAS.
+   En pantalla cada casilla se puede pulsar y se abre la carrera: sus caballos
+   —con los retirados tachados—, su distancia, su piso y su hora. Antes para
+   saber quien corria en la 3a habia que ir a la pantalla de jugar.
+   La hora: en pantalla la de quien mira, en el papel la de Venezuela, que es
+   la oficial de la polla. #}
 <div class="franja">
   {% for c in carreras %}
-  <div class="casilla {{ 'cancelada' if c.cancelada }}">
+  <div class="casilla {{ 'cancelada' if c.cancelada }}{{ '' if papel else ' se-abre' }}"
+       {%- if not papel %} onclick="verCarrera({{ c.orden }})" role="button" tabindex="0"
+       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verCarrera({{ c.orden }})}"{% endif %}>
     <div class="arriba">{{ c.titulo }}</div>
-    <div class="abajo">{{ 'CANCELADA' if c.cancelada else c.hora_venezuela | upper }}</div>
+    <div class="abajo">{{ 'CANCELADA' if c.cancelada else (c.hora_venezuela if papel else c.hora_local) | upper }}</div>
+    {% if not papel %}<div class="toca">ver caballos</div>{% endif %}
   </div>
   {% endfor %}
 </div>
+
+{% if not papel %}
+<div class="ventana no-imprimir" id="ventana-carrera" onclick="if(event.target===this) cerrarCarrera()">
+  <div class="dentro-ventana">
+    <header>
+      <div>
+        <div class="cual" id="vc-titulo">—</div>
+        <div class="datos" id="vc-datos"></div>
+      </div>
+      <button class="boton gris chico" onclick="cerrarCarrera()">Cerrar</button>
+    </header>
+    <div id="vc-caballos"></div>
+  </div>
+</div>
+<script type="application/json" id="carreras-al-detalle">{{ carreras_json | safe }}</script>
+{% endif %}
 
 <div class="cuerpo">
   <div class="izquierda desliza">

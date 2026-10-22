@@ -167,6 +167,69 @@ if (document.getElementById("sin-leer")) {
   setInterval(mirarCampana, 60000);
 }
 
+/* ── LA VENTANA DE UNA CARRERA ─────────────────────────────────────────────
+   Se abre al pulsar una casilla de la franja. Ensena quien corre, con los
+   retirados tachados, y los datos de la carrera. Los datos ya vienen en la
+   pagina: no se le pregunta nada al servidor. */
+let carrerasAlDetalle = null;
+
+function datosDeCarreras() {
+  if (carrerasAlDetalle === null) {
+    const caja = document.getElementById("carreras-al-detalle");
+    try { carrerasAlDetalle = caja ? JSON.parse(caja.textContent) : []; }
+    catch (e) { carrerasAlDetalle = []; }
+  }
+  return carrerasAlDetalle;
+}
+
+function verCarrera(orden) {
+  const c = datosDeCarreras().find(x => x.orden === orden);
+  const ventana = document.getElementById("ventana-carrera");
+  if (!c || !ventana) return;
+
+  document.getElementById("vc-titulo").textContent = c.titulo;
+
+  const datos = [];
+  if (c.hora_local) datos.push("Larga a las " + c.hora_local + ", tu hora");
+  if (c.hora_hipodromo && c.hora_hipodromo !== c.hora_local) {
+    datos.push(c.hora_hipodromo + " en la pista");
+  }
+  if (c.distancia) datos.push(c.distancia);
+  if (c.superficie) datos.push(c.superficie);
+  datos.push(c.del_programa);
+  if (c.cancelada) datos.push("CANCELADA");
+  document.getElementById("vc-datos").textContent = datos.join(" · ");
+
+  const corren = c.caballos.filter(h => !h.retirado).length;
+  const lista = c.caballos.map(h =>
+    '<div class="corredor' + (h.retirado ? ' fuera' : '') + '">' +
+      '<span class="num">' + h.numero + '</span>' +
+      '<span class="nom">' + h.nombre + '</span>' +
+      '<span class="gente">' +
+        (h.jinete ? h.jinete : "") +
+        (h.entrenador ? '<small>' + h.entrenador + '</small>' : "") +
+      '</span>' +
+      (h.retirado ? '<span class="sello no">RETIRADO</span>' : '') +
+    '</div>').join("");
+
+  document.getElementById("vc-caballos").innerHTML =
+    '<div class="cuantos-corren">' + corren + " de " + c.caballos.length +
+    " corren</div>" + lista;
+
+  ventana.style.display = "flex";
+  document.body.style.overflow = "hidden";
+}
+
+function cerrarCarrera() {
+  const ventana = document.getElementById("ventana-carrera");
+  if (ventana) ventana.style.display = "none";
+  document.body.style.overflow = "";
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") cerrarCarrera();
+});
+
 {% block guion %}{% endblock %}
 </script>
 </body>

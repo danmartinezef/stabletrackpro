@@ -97,6 +97,9 @@ def caballos_validos(carrera: Carrera) -> list[dict]:
             "numero": c.numero,
             "nombre": c.nombre,
             "jinete": c.jinete,
+            # El entrenador tambien: al abrir una carrera se quiere ver quien
+            # la corre y quien la prepara, no solo el numero.
+            "entrenador": c.entrenador,
             "retirado": c.retirado,
             "valido": (not c.retirado) and (not cancelada),
         }

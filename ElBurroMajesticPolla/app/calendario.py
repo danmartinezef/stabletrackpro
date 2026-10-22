@@ -92,15 +92,15 @@ def ultimas_seis(fecha: str, codigo: str) -> list[dict]:
                     datetime.fromisoformat(c["hora_utc"]) if c.get("hora_utc") else None
                 ),
                 "hora_pista_texto": c.get("hora_pista", ""),
-                "distancia": "",
-                "superficie": "",
+                "distancia": c.get("distancia", ""),
+                "superficie": c.get("superficie", ""),
                 "estado_origen": "abierta",
                 "caballos": [
                     {
                         "numero": h["numero"],
                         "nombre": h["nombre"],
-                        "jinete": "",
-                        "entrenador": "",
+                        "jinete": h.get("jinete", ""),
+                        "entrenador": h.get("entrenador", ""),
                         "retirado": bool(h.get("retirado")),
                     }
                     for h in c.get("caballos", [])

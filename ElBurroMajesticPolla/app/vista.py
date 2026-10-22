@@ -20,6 +20,8 @@ DOS COSAS CAMBIAN SEGUN QUIEN MIRE
 """
 from __future__ import annotations
 
+import json
+
 from datetime import date
 
 from app.config import ZONA_VENEZUELA
@@ -284,6 +286,26 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         # porque esa hoja se manda al grupo y la lee gente en cuatro paises.
         # Lo pone a True `informe_pdf.datos_de`.
         "papel": False,
+        # Las 6 carreras con sus caballos, para la ventana que se abre al
+        # pulsar una casilla. Va como JSON y no como otra consulta porque ya
+        # esta todo aqui: pedirlo otra vez seria pedir dos veces lo mismo.
+        "carreras_json": json.dumps(
+            [
+                {
+                    "orden": c["orden"],
+                    "titulo": c["titulo"],
+                    "del_programa": c["del_programa"],
+                    "hora_local": c["hora_local"],
+                    "hora_hipodromo": c["hora_hipodromo"],
+                    "distancia": c["distancia"],
+                    "superficie": c["superficie"],
+                    "cancelada": c["cancelada"],
+                    "caballos": c["caballos"],
+                }
+                for c in carreras
+            ],
+            ensure_ascii=False,
+        ),
         "jornada": cabecera,
         "corte": corte,
         "carreras": carreras,
