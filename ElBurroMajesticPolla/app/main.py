@@ -13,6 +13,7 @@ jugador y la del admin son la Fase 2; Telegram es la Fase 3.
 from __future__ import annotations
 
 import asyncio
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -25,6 +26,52 @@ from app.informe_pdf import como_se_imprime
 
 from app.rutas import acceso, admin, informes, jornadas, paginas, pollas
 
+def direcciones_en_la_red() -> list[str]:
+    """Las direcciones de ESTA maquina en la red de la casa, para el telefono.
+
+    127.0.0.1 solo sirve aqui mismo; desde el telefono no existe. Hay que
+    darle la direccion de la maquina en el wifi, y esa cambia: depende del
+    router, y el router la reparte de nuevo cada tanto. Preguntarsela al
+    sistema cada vez que arranca es la unica forma de que no quede escrita en
+    ningun sitio una direccion que manana ya no es.
+
+    POR QUE NO SE PREGUNTA "POR DONDE SALGO A INTERNET"
+    ---------------------------------------------------
+    Porque en esta maquina hay VPN, y entonces la respuesta es la direccion
+    del tunel (10.2.0.2), que no sirve: el telefono esta en el wifi de la
+    casa, no dentro del tunel. Asi que se miran TODAS las direcciones de la
+    maquina y se ponen adelante las del wifi de casa, que son las 192.168.
+    Las de tunel, 10.x, van al final porque casi siempre son eso.
+    """
+    sueltas = set()
+    try:
+        _, _, ips = socket.gethostbyname_ex(socket.gethostname())
+        sueltas.update(ips)
+    except Exception:
+        pass
+    try:
+        for dato in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            sueltas.add(dato[4][0])
+    except Exception:
+        pass
+
+    def que_tan_buena(ip: str) -> int:
+        if ip.startswith("192.168."):
+            return 0                      # el wifi de casa, casi siempre
+        if ip.startswith("172."):
+            return 1
+        if ip.startswith("10."):
+            return 2                      # suele ser VPN
+        return 3
+
+    utiles = [
+        ip
+        for ip in sueltas
+        if not ip.startswith(("127.", "169.254."))
+    ]
+    return sorted(utiles, key=lambda ip: (que_tan_buena(ip), ip))
+
+
 @asynccontextmanager
 async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
     """Levanta las tablas y pone a mirar el programa.
@@ -34,6 +81,18 @@ async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
     nada, asi que nunca se trabaja con un programa viejo sin saberlo.
     """
     crear_tablas()
+
+    # Que la direccion del telefono se vea al arrancar, y no haya que
+    # buscarla en ningun lado ni acordarse de ella.
+    en_la_red = direccion_en_la_red()
+    print("\n  EL BURRO MAJESTIC")
+    print("  En esta maquina:  http://127.0.0.1:8010/")
+    if en_la_red:
+        print(f"  Desde el telefono: http://{en_la_red}:8010/")
+        print("  (el telefono tiene que estar en el mismo wifi)\n")
+    else:
+        print("  No pude averiguar la direccion de esta maquina en el wifi.\n")
+
     mirando = asyncio.create_task(vigilante.mirar_el_programa())
     try:
         yield
