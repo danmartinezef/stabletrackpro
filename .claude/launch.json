@@ -2,12 +2,21 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "stabletrack-mobile",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "name": "burro",
+      "runtimeExecutable": "C:/Users/valen05/Desktop/stabletrack/.claude/worktrees/hipodromos-horas-incorrectas-f697db/ElBurroMajesticPolla/.venv/Scripts/python.exe",
       "runtimeArgs": [
-        "mobile/server.py"
+        "-m",
+        "uvicorn",
+        "app.main:aplicacion",
+        "--port",
+        "8010",
+        "--app-dir",
+        "ElBurroMajesticPolla",
+        "--reload",
+        "--reload-dir",
+        "ElBurroMajesticPolla/app"
       ],
-      "port": 8100
+      "port": 8010
     }
   ]
 }

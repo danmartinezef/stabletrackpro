@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}El Burro Majestic{% endblock %}</title>
+<style>
+{% include "estilos.css" %}
+{% block estilos %}{% endblock %}
+</style>
+</head>
+<body class="pantalla">
+
+<div class="barra no-imprimir">
+  <div class="marca">EL BURRO <span>MAJESTIC</span></div>
+  {% if usuario %}
+  <nav>
+    <a href="/" class="{{ 'activo' if pagina == 'jornadas' }}">Jornadas</a>
+    <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
+    {% if usuario.es_admin %}
+    <a href="/admin" class="{{ 'activo' if pagina == 'admin' }}">Administrar</a>
+    {% endif %}
+    <span class="quien-soy">{{ usuario.usuario }}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
+    <a href="#" onclick="salir(); return false;">Salir</a>
+  </nav>
+  {% endif %}
+</div>
+
+<div class="envoltorio">
+{% block cuerpo %}{% endblock %}
+</div>
+
+<script>
+/* Lo que necesitan todas las pantallas, y nada mas. */
+
+async function pedir(url, opciones) {
+  const r = await fetch(url, Object.assign({headers: {"Content-Type": "application/json"}}, opciones));
+  let datos = null;
+  try { datos = await r.json(); } catch (e) { datos = null; }
+  if (!r.ok) {
+    // El servidor manda el motivo en castellano llano: se muestra tal cual.
+    const motivo = (datos && datos.detail) ? datos.detail : "No se pudo (" + r.status + ")";
+    throw new Error(motivo);
+  }
+  return datos;
+}
+
+function avisar(texto, tipo) {
+  const caja = document.getElementById("aviso");
+  if (!caja) { alert(texto); return; }
+  caja.className = "aviso " + (tipo || "mal");
+  caja.textContent = texto;
+  caja.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+async function salir() {
+  await fetch("/api/salir", {method: "POST"});
+  location.href = "/entrar";
+}
+
+/* El reloj del cierre. Cuenta hacia atras desde los segundos que mando el
+   servidor, NO desde la hora del telefono: el reloj de un telefono puede
+   estar cinco minutos adelantado y entonces el jugador cree que todavia le
+   queda tiempo. Al llegar a cero se recarga, y quien manda es el servidor. */
+function arrancarReloj(segundos) {
+  const caja = document.getElementById("cuenta");
+  if (!caja) return;
+  let quedan = segundos;
+  function pintar() {
+    if (quedan <= 0) { caja.textContent = "CERRADA"; location.reload(); return; }
+    const h = Math.floor(quedan / 3600);
+    const m = Math.floor((quedan % 3600) / 60);
+    const s = quedan % 60;
+    caja.textContent =
+      (h > 0 ? h + "h " : "") +
+      String(m).padStart(2, "0") + "m " + String(s).padStart(2, "0") + "s";
+    caja.classList.toggle("poco", quedan < 600);
+    quedan -= 1;
+  }
+  pintar();
+  setInterval(pintar, 1000);
+}
+{% block guion %}{% endblock %}
+</script>
+</body>
+</html>

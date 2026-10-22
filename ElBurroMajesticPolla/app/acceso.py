@@ -80,6 +80,21 @@ def usuario_actual(
     return sesion.usuario
 
 
+def usuario_opcional(
+    burro_sesion: str | None = Cookie(default=None),
+    db: Session = Depends(dame_db),
+) -> Usuario | None:
+    """Como `usuario_actual`, pero sin echar a nadie.
+
+    Es para las PANTALLAS: una pagina web no puede responder 401 y ya; tiene
+    que llevar al jugador a la de entrar. El 401 es para la API.
+    """
+    try:
+        return usuario_actual(burro_sesion, db)
+    except HTTPException:
+        return None
+
+
 def admin_actual(usuario: Usuario = Depends(usuario_actual)) -> Usuario:
     if not usuario.es_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Esto solo lo hace el administrador")

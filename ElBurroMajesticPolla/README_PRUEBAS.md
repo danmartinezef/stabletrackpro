@@ -34,8 +34,16 @@ El último comando imprime la clave del administrador **una sola vez**. Apúntal
 .venv\Scripts\python.exe -m uvicorn app.main:aplicacion --reload --port 8010
 ```
 
-Y abrir **http://127.0.0.1:8010/docs**: ahí están todas las rutas y se pueden
-probar a mano, con botones, sin escribir código.
+Y abrir:
+
+| | |
+|---|---|
+| **http://127.0.0.1:8010/** | la web: jugadores y administrador |
+| http://127.0.0.1:8010/docs | la API entera, para probarla a mano |
+| http://127.0.0.1:8010/api/salud | si falta algo, se ve aquí |
+
+La primera vez te registras desde la misma pantalla de entrar. El administrador
+lo creas con el comando de arriba.
 
 Para ver si está todo en su sitio: **http://127.0.0.1:8010/api/salud**.
 
@@ -47,13 +55,13 @@ Para ver si está todo en su sitio: **http://127.0.0.1:8010/api/salud**.
 .venv\Scripts\python.exe herramientas\prueba_extremo_a_extremo.py
 ```
 
-Juega una jornada entera contra la API de verdad y comprueba **55 cosas**: el
+Juega una jornada entera contra la API de verdad y comprueba **64 cosas**: el
 empate en la meta, la carrera cancelada, la polla duplicada, el caballo
 retirado, el reparto del pozo hasta el último centavo, los 10 minutos de pagos,
 el borrado con clave y el informe. Usa su propia base (`datos/prueba.db`) y no
 toca nada más.
 
-Hoy pasan las 55. Si algún día una falla, dice cuál y por qué.
+Hoy pasan las 64. Si algún día una falla, dice cuál y por qué.
 
 ### Ver cómo queda la hoja sin esperar a una jornada real
 
@@ -153,6 +161,8 @@ No pasa nada: `/api/salud` lo dice, y el admin crea la jornada a mano mandando
 | El empate se marca en su propia carrera | `app/vista.py` + la plantilla |
 | El pozo sólo lo cobra quien pagó | `app/rutas/jornadas.py` → `calcular` |
 | Sin cuota en la hoja (el pozo no se calcula con ella) | `app/vista.py` |
+| La hoja y la pantalla son la MISMA tabla | `app/plantillas/_hoja.html` |
+| Un solo juego de estilos para el PDF y la web | `app/plantillas/estilos.css` |
 | Sellado: no hay ruta para modificar una polla | *(a propósito: no existe)* |
 
 ### Dos cosas que decidí y conviene que mires
@@ -192,12 +202,9 @@ sumar lo que no se suma.
 
 ## 6. Lo que todavía NO está (y es a propósito)
 
-- **Fase 2**: las pantallas del jugador y del admin. Hoy hay API + informe.
-  El informe ya tiene los colores del diseño (azul `#0A2342`, verde `#228B22`,
-  filas alternadas) y sirve de molde para la pantalla.
-- **Fase 3**: Telegram. El código ya deja listo lo que hay que mandar
-  (`aviso_al_admin` con nombre real, usuario, teléfono y país), pero no manda
-  nada todavía.
+- **Fase 3**: Telegram.
+El código ya deja listo lo que Telegram tiene que mandar (`aviso_al_admin` con
+nombre real, usuario, teléfono y país), pero todavía no manda nada.
 
 > **Sobre el token del bot que me pasaste por chat:** quedó escrito en una
 > conversación, así que conviene **revocarlo en @BotFather y generar uno nuevo**

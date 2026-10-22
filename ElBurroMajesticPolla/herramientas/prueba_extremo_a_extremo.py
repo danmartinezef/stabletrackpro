@@ -452,6 +452,45 @@ def main() -> int:
         print("  AVISO en esta maquina no hay con que imprimir el PDF; el HTML si sale.")
         print(f"        {r.json().get('detail', '')[:200]}")
 
+    print("\n10) Las pantallas de la web")
+    # No se mira que "se vea bonito": se mira que respondan, que lleven lo que
+    # tienen que llevar y que no dejen entrar a quien no debe.
+    revisar(
+        "sin entrar, la raiz manda a la pantalla de entrar",
+        TestClient(aplicacion).get("/", follow_redirects=False).headers.get("location") == "/entrar",
+    )
+    r = TestClient(aplicacion).get("/entrar")
+    revisar("la pantalla de entrar sale", r.status_code == 200 and "Crea tu usuario" in r.text)
+
+    r = juan.get("/")
+    revisar("el jugador ve la lista de jornadas", r.status_code == 200 and "Jornadas" in r.text)
+
+    r = juan.get(f"/jornada/{jornada}")
+    revisar("el jugador ve la tabla de la jornada", r.status_code == 200 and "Polla de Carreras" in r.text)
+    revisar(
+        "y ve sus propias pollas con su estado de pago",
+        "Mis pollas de esta jornada" in r.text,
+    )
+
+    r = juan.get("/mis-pollas")
+    revisar("el historial del jugador sale", r.status_code == 200 and "JuanPerez 1" in r.text)
+
+    r = juan.get("/admin", follow_redirects=False)
+    revisar(
+        "un jugador NO entra a la pantalla del administrador",
+        r.headers.get("location") == "/",
+        f"dio {r.status_code}",
+    )
+
+    r = admin.get("/admin")
+    revisar("el administrador si entra", r.status_code == 200 and "Crear una jornada" in r.text)
+
+    r = admin.get(f"/admin/pagos/{jornada}")
+    revisar(
+        "la pantalla de pagos lleva nombre real y telefono",
+        r.status_code == 200 and "Juan Perez" in r.text and "+58412" in r.text,
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

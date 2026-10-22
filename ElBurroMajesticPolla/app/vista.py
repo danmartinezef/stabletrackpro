@@ -110,8 +110,18 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             }
         )
 
+    ordenadas = tabla_de_la_jornada(jornada, publico)
+
+    # Cuantas pollas muestra cada jugador EN ESTA LISTA. Sirve para no ponerle
+    # un "1" al lado a quien solo jugo una vez: un numero que siempre dice lo
+    # mismo no informa de nada y encima hace pensar que falta algo. El numero
+    # aparece solo cuando hay varias y hay que distinguirlas.
+    cuantas_por_jugador: dict[int, int] = {}
+    for p in ordenadas:
+        cuantas_por_jugador[p.id_usuario] = cuantas_por_jugador.get(p.id_usuario, 0) + 1
+
     tabla = []
-    for puesto, polla in enumerate(tabla_de_la_jornada(jornada, publico), start=1):
+    for puesto, polla in enumerate(ordenadas, start=1):
         fila = {
             "puesto": puesto,
             "id": polla.id,
@@ -123,6 +133,14 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             "etiqueta": polla.etiqueta,
             "jugador": polla.usuario.usuario,
             "indice": polla.indice,
+            "varias": cuantas_por_jugador.get(polla.id_usuario, 1) > 1,
+            # Como se le llama en pantalla: "JuanPerez" a secas si solo jugo
+            # una, "JuanPerez 2" si tiene varias.
+            "como_sale": (
+                polla.etiqueta
+                if cuantas_por_jugador.get(polla.id_usuario, 1) > 1
+                else polla.usuario.usuario
+            ),
             "puntos": polla.puntos,
             "selecciones": [
                 {
@@ -215,9 +233,12 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "gracia_min": jornada.gracia_min,
         "limite_local": texto(tope, zona),
         "segundos_para_cerrar": segundos_para_cerrar(jornada),
-        # Participantes: las pollas que se muestran, que en la hoja publica son
-        # las pagadas. No se dice "2 pollas": se dice cuanta gente esta jugando.
-        "participantes": len(tabla),
+        # PARTICIPANTES son PERSONAS, no jugadas: si JuanPerez metio tres
+        # pollas, sigue siendo un participante. Contar pollas y llamarlas
+        # participantes seria inflar la cifra justo en el numero que la gente
+        # mira para saber cuanta gente hay.
+        "participantes": len(cuantas_por_jugador),
+        "pollas_en_juego": len(tabla),
         "equivalencias": equivalencias(jornada.cierre_utc, zona_pista, zona)
         if jornada.cierre_utc
         else [],
@@ -245,6 +266,12 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
                 "etiqueta": p.etiqueta,
                 "puntos": p.puntos,
                 "jugador": p.usuario.usuario,
+                "varias": cuantas_por_jugador.get(p.id_usuario, 1) > 1,
+                "como_sale": (
+                    p.etiqueta
+                    if cuantas_por_jugador.get(p.id_usuario, 1) > 1
+                    else p.usuario.usuario
+                ),
             }
             for p in punteros
         ],

@@ -1,0 +1,298 @@
+/* ===========================================================================
+   EL BURRO MAJESTIC — un solo juego de estilos para TODO.
+
+   La hoja del grupo (el PDF) y la pantalla de la web muestran la misma tabla.
+   Si cada una tuviera su CSS, al mes serian dos tablas distintas y alguien
+   diria "en el PDF me da 16 y en la pagina 15". Asi que esto se escribe una
+   vez y lo incluyen las dos: la plantilla del informe y la base de la web.
+
+   Lo unico que cambia entre una y otra es el ANCHO:
+     - el PDF sale en Letter horizontal, donde las 15 columnas caben siempre;
+     - la pantalla puede ser un telefono, y ahi la tabla NO se encoge: se
+       desliza de lado. Encogerla seria dejar el numero del caballo en dos
+       pixeles, que es como no ponerlo.
+   =========================================================================== */
+
+:root {
+  --azul:       #0E2A52;
+  --azul-hondo: #0A2342;
+  --verde:      #1F7A3D;
+  --verde-claro:#2E9B52;
+  --fondo:      #EDF1F7;
+  --borde:      #C9D6E6;
+  /* Las dos columnas de cada carrera NO pueden parecerse: una es el caballo
+     que eligio el jugador y la otra lo que saco. */
+  --cab-claro:  #FFFFFF;
+  --cab-oscuro: #F4F8FD;
+  --pts-claro:  #DCE6F4;
+  --pts-oscuro: #CFDCEF;
+  --rojo:       #C0392B;
+  --ambar:      #D9A400;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif;
+  font-size: 8.5pt; color: #16202E; background: var(--fondo); margin: 0;
+}
+
+/* ---- Encabezado ---------------------------------------------------------- */
+.cabecera { display: flex; gap: 8px; align-items: stretch; }
+.identidad {
+  flex: 1; display: flex; align-items: center; gap: 16px;
+  background: #fff; border: 1px solid var(--borde); border-radius: 12px;
+  padding: 10px 18px;
+}
+.pista { line-height: 1.05; }
+.pista .nombre { font-size: 19pt; font-weight: 800; color: var(--azul); letter-spacing: -.3px; }
+.pista .lugar  { font-size: 8pt; color: #5A6B80; letter-spacing: 3px; margin-top: 3px; }
+.separador { width: 2px; background: var(--borde); align-self: stretch; border-radius: 2px; }
+.titulo { text-align: center; flex: 1; }
+.titulo .marca {
+  font-size: 8pt; font-weight: 800; color: var(--verde);
+  letter-spacing: 4px; margin-bottom: 1px;
+}
+.titulo .grande { font-size: 17pt; font-weight: 800; color: var(--azul); line-height: 1.1; }
+.titulo .chico  { font-size: 8.5pt; color: #41536B; letter-spacing: 3px; margin-top: 1px; }
+.titulo .fecha {
+  display: inline-block; margin-top: 6px; padding: 4px 16px; border-radius: 8px;
+  background: var(--azul); color: #fff; font-size: 8pt; font-weight: 600; letter-spacing: 1px;
+}
+.monto {
+  width: 210px; background: var(--azul-hondo); color: #fff; border-radius: 12px;
+  padding: 10px 14px; text-align: center; display: flex; flex-direction: column;
+  justify-content: center;
+}
+.monto .etq { font-size: 8.5pt; letter-spacing: 2px; font-weight: 600; }
+.monto .cifra { font-size: 24pt; font-weight: 800; line-height: 1.1; }
+.monto .raya { height: 1px; background: rgba(255,255,255,.45); margin: 4px 14px 0; }
+
+/* ---- La franja de las 6 carreras ----------------------------------------- */
+.franja { display: flex; gap: 6px; margin-top: 8px; }
+.franja .casilla { flex: 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--borde); }
+.franja .arriba {
+  background: var(--azul); color: #fff; text-align: center; padding: 4px 2px;
+  font-size: 8pt; font-weight: 700; letter-spacing: .5px;
+}
+.franja .abajo {
+  background: var(--verde); color: #fff; text-align: center; padding: 5px 2px;
+  font-size: 9.5pt; font-weight: 700;
+}
+.franja .cancelada .abajo { background: #7A8795; font-size: 8pt; }
+
+/* ---- Cuerpo: tabla a la izquierda, paneles a la derecha ------------------ */
+.cuerpo { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
+.izquierda {
+  flex: 1; min-width: 0; background: #fff; border: 1px solid var(--borde);
+  border-radius: 12px; overflow: hidden;
+}
+/* La tabla no se encoge: se desliza. Ver el comentario de arriba. */
+.desliza { overflow-x: auto; }
+.derecha { width: 250px; flex: none; }
+
+table { width: 100%; border-collapse: collapse; }
+.tabla-polla { min-width: 620px; }
+thead th {
+  background: var(--azul); color: #fff; font-size: 7.5pt; font-weight: 700;
+  padding: 4px 3px; text-align: center;
+}
+thead th.sub { background: var(--azul-hondo); font-size: 7pt; font-weight: 600; }
+tbody td { padding: 4px 5px; border-bottom: 1px solid #E3EAF3; text-align: center; }
+tbody tr:last-child td { border-bottom: 0; }
+td.pos { width: 26px; color: #5A6B80; font-weight: 700; background: #F7FAFD; }
+td.nombre { text-align: left; font-weight: 600; white-space: nowrap; padding-left: 10px; }
+tr:nth-child(odd)  td.nombre { background: var(--cab-claro); }
+tr:nth-child(even) td.nombre, tr:nth-child(even) td.pos { background: var(--cab-oscuro); }
+
+td.cab { width: 30px; font-weight: 600; }
+td.pts { width: 26px; color: #2C3E55; }
+tr:nth-child(odd)  td.cab { background: var(--cab-claro); }
+tr:nth-child(even) td.cab { background: var(--cab-oscuro); }
+tr:nth-child(odd)  td.pts { background: var(--pts-claro); }
+tr:nth-child(even) td.pts { background: var(--pts-oscuro); }
+.corte { border-left: 2px solid var(--azul) !important; }
+td.total { background: var(--azul-hondo); color: #fff; font-weight: 800; font-size: 9.5pt; width: 48px; }
+td.vacio { padding: 14px; color: #5A6B80; text-align: center; }
+.acierto { color: var(--verde); font-weight: 800; }
+.yo td { box-shadow: inset 3px 0 0 var(--verde); }
+.polla-num {
+  display: inline-block; min-width: 15px; padding: 0 4px; margin-left: 2px;
+  border-radius: 4px; background: var(--pts-claro); color: var(--azul);
+  font-size: 7pt; font-weight: 800; text-align: center;
+}
+
+/* ---- Paneles ------------------------------------------------------------- */
+.panel {
+  background: #fff; border: 1px solid var(--borde); border-radius: 12px;
+  overflow: hidden; margin-bottom: 8px;
+}
+.panel > h2 {
+  margin: 0; padding: 6px 10px; background: var(--azul); color: #fff;
+  font-size: 9pt; font-weight: 700; letter-spacing: .5px;
+}
+.panel > h2 small { display: block; font-size: 7pt; font-weight: 400; opacity: .8; letter-spacing: 0; }
+.panel .dentro { padding: 6px 8px; }
+.panel table td { border-bottom: 1px solid #EEF2F7; padding: 3px 6px; font-size: 8pt; }
+.panel table tr:last-child td { border-bottom: 0; }
+.etq-carrera { width: 54px; text-align: left; color: #41536B; font-weight: 700; white-space: nowrap; }
+.etq-carrera small { display: block; font-weight: 400; font-size: 6.5pt; color: #7A8795; }
+.numeros { text-align: left; font-weight: 800; font-size: 10pt; letter-spacing: 1px; color: var(--azul); }
+.numeros.fuera { color: var(--rojo); }
+.numeros small { display: block; font-size: 6.5pt; font-weight: 400; letter-spacing: 0; color: #7A8795; }
+.sin { color: #8694A6; font-weight: 400; font-size: 8pt; letter-spacing: 0; }
+
+/* El empate se marca EN SU CARRERA, no en un recuadro aparte al final:
+   si hay que cruzar dos sitios para entenderlo, no se entiende. */
+tr.con-empate td { background: #FFF8E3; }
+.sello-empate {
+  display: inline-block; vertical-align: middle; margin-left: 5px;
+  padding: 1px 6px; border-radius: 999px; background: var(--ambar); color: #fff;
+  font-size: 6.5pt; font-weight: 800; letter-spacing: .3px;
+}
+.panel.lideres > h2 { background: var(--verde); }
+.lider-fila { display: flex; justify-content: space-between; align-items: baseline;
+              padding: 4px 2px; border-bottom: 1px solid #EEF2F7; }
+.lider-fila:last-of-type { border-bottom: 0; }
+.lider-fila .quien { font-weight: 700; }
+.lider-fila .cuanto { font-weight: 800; color: var(--verde); white-space: nowrap; }
+.premio { margin-top: 5px; font-size: 7.5pt; color: #41536B; }
+.premio b { color: var(--azul); }
+
+/* ---- Los horarios -------------------------------------------------------- */
+.equiv { margin-top: 8px; background: #fff; border: 1px solid var(--borde);
+         border-radius: 12px; overflow: hidden; }
+.equiv h2 { margin: 0; padding: 5px 10px; background: var(--azul); color: #fff; font-size: 8.5pt; }
+.equiv td, .equiv th { text-align: center; font-size: 8pt; padding: 4px 3px; }
+.equiv thead th { background: var(--azul-hondo); color: #fff; font-size: 7.5pt; }
+.equiv td.lugar, .equiv th.lugar { text-align: left; padding-left: 10px; font-weight: 700; width: 150px; }
+.equiv td.lugar span { display: block; font-weight: 400; color: #7A8795; font-size: 6.5pt; }
+.equiv tr.referencia td { background: #EAF4EC; }
+.equiv tr.referencia td.lugar { color: var(--verde); }
+/* La columna del cierre va siempre en azul, tambien en la fila de Venezuela:
+   si no, queda blanco sobre verde claro y no se lee. */
+.equiv td.cierre, .equiv th.cierre, .equiv tr.referencia td.cierre {
+  background: var(--azul-hondo); color: #fff; font-weight: 700; width: 92px;
+}
+.equiv th.cierre { font-size: 7pt; }
+.equiv tbody tr { border-bottom: 1px solid #EEF2F7; }
+.aviso-horas { padding: 5px 10px; font-size: 7.5pt; color: #41536B; background: #F7FAFD; }
+footer { margin-top: 6px; font-size: 7pt; color: #5A6B80; text-align: center; }
+
+/* ===========================================================================
+   DE AQUI PARA ABAJO: solo la web. El PDF no usa nada de esto.
+   =========================================================================== */
+
+.pantalla { font-size: 11pt; }
+.pantalla .envoltorio { max-width: 1280px; margin: 0 auto; padding: 10px 12px 28px; }
+
+.barra {
+  background: var(--azul-hondo); color: #fff;
+  display: flex; align-items: center; gap: 14px; padding: 9px 16px;
+}
+.barra .marca { font-weight: 800; letter-spacing: 2px; font-size: 11pt; }
+.barra .marca span { color: var(--verde-claro); }
+.barra nav { display: flex; gap: 4px; margin-left: auto; align-items: center; flex-wrap: wrap; }
+.barra nav a {
+  color: #D8E3F0; text-decoration: none; padding: 6px 12px; border-radius: 8px;
+  font-size: 10pt; font-weight: 600;
+}
+.barra nav a:hover { background: rgba(255,255,255,.12); color: #fff; }
+.barra nav a.activo { background: var(--verde); color: #fff; }
+.barra .quien-soy { font-size: 9pt; color: #9FB3CC; }
+
+h1.pagina { font-size: 16pt; color: var(--azul); margin: 14px 0 4px; }
+p.ayuda { color: #5A6B80; font-size: 10pt; margin: 0 0 14px; }
+
+.tarjeta {
+  background: #fff; border: 1px solid var(--borde); border-radius: 12px;
+  padding: 16px; margin-bottom: 12px;
+}
+.tarjeta h2 { margin: 0 0 10px; font-size: 12pt; color: var(--azul); }
+
+.boton {
+  display: inline-block; border: 0; border-radius: 10px; cursor: pointer;
+  padding: 10px 18px; font-size: 10.5pt; font-weight: 700; font-family: inherit;
+  background: var(--verde); color: #fff; text-decoration: none;
+}
+.boton:hover { background: var(--verde-claro); }
+.boton.azul { background: var(--azul); }
+.boton.azul:hover { background: #163C6E; }
+.boton.gris { background: #E3EAF3; color: var(--azul); }
+.boton.roja { background: var(--rojo); }
+.boton:disabled { background: #B8C4D2; cursor: not-allowed; }
+.boton.chico { padding: 5px 10px; font-size: 9pt; border-radius: 8px; }
+
+label.campo { display: block; margin-bottom: 10px; font-size: 10pt; font-weight: 600; color: #41536B; }
+label.campo input, label.campo select, label.campo textarea {
+  display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
+  border: 1px solid var(--borde); border-radius: 9px; font-size: 11pt;
+  font-family: inherit; background: #fff; color: #16202E;
+}
+label.campo input:focus, label.campo select:focus { outline: 2px solid var(--verde-claro); }
+.fila-campos { display: flex; gap: 12px; flex-wrap: wrap; }
+.fila-campos > * { flex: 1; min-width: 160px; }
+
+.aviso { border-radius: 10px; padding: 10px 14px; margin: 10px 0; font-size: 10pt; }
+.aviso.mal { background: #FDE9E7; color: #8E2A1F; border: 1px solid #F0B6AE; }
+.aviso.bien { background: #E7F5EC; color: #15572C; border: 1px solid #A9D9BB; }
+.aviso.ojo { background: #FFF6DC; color: #6B5200; border: 1px solid #E8CE7A; }
+
+/* El reloj del cierre: lo primero que mira el jugador. */
+.reloj {
+  background: var(--azul-hondo); color: #fff; border-radius: 12px;
+  padding: 12px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+.reloj .cuenta { font-size: 22pt; font-weight: 800; letter-spacing: 1px; }
+.reloj .cuenta.poco { color: #FFC9C2; }
+.reloj .dice { font-size: 9.5pt; color: #AFC2D8; }
+.reloj.cerrada { background: #5A6B80; }
+
+/* Llenar la polla */
+.carrera-elegir { border: 1px solid var(--borde); border-radius: 12px; background: #fff; margin-bottom: 10px; }
+.carrera-elegir > header {
+  background: var(--azul); color: #fff; padding: 7px 12px; border-radius: 11px 11px 0 0;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.carrera-elegir > header .hora { background: var(--verde); border-radius: 7px; padding: 2px 10px; font-weight: 700; }
+.caballos { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; }
+.caballo {
+  border: 2px solid var(--borde); border-radius: 10px; padding: 7px 11px; cursor: pointer;
+  background: #fff; font-size: 10pt; min-width: 112px;
+}
+.caballo b { display: inline-block; min-width: 20px; color: var(--azul); }
+.caballo:hover { border-color: var(--verde-claro); }
+.caballo.elegido { border-color: var(--verde); background: #E7F5EC; }
+.caballo.retirado {
+  border-style: dashed; color: #93A1B2; cursor: not-allowed;
+  background: #F4F6F9; text-decoration: line-through;
+}
+.caballo input { display: none; }
+
+.lista-pollas { width: 100%; }
+.lista-pollas td, .lista-pollas th { text-align: left; padding: 7px 8px; font-size: 10pt; }
+.lista-pollas th { background: var(--azul); color: #fff; }
+.lista-pollas tr:nth-child(even) td { background: var(--cab-oscuro); }
+.sello { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 8.5pt; font-weight: 700; }
+.sello.si { background: #E7F5EC; color: var(--verde); }
+.sello.no { background: #FDE9E7; color: var(--rojo); }
+.sello.gris { background: #E3EAF3; color: #41536B; }
+
+/* ---- Pantallas angostas (telefono) --------------------------------------- */
+@media (max-width: 980px) {
+  .cuerpo { flex-direction: column; }
+  .derecha { width: 100%; }
+  .cabecera { flex-direction: column; }
+  .monto { width: 100%; }
+  .identidad { flex-direction: column; text-align: center; gap: 8px; }
+  .separador { width: 100%; height: 2px; }
+  .franja { flex-wrap: wrap; }
+  .franja .casilla { flex: 1 1 30%; }
+  .equiv { overflow-x: auto; }
+}
+
+@media print {
+  .barra, .no-imprimir { display: none !important; }
+  body { background: #fff; }
+  .pantalla .envoltorio { max-width: none; padding: 0; }
+}

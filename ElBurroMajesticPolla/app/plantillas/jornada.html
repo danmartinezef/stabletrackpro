@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block titulo %}{{ jornada.hipodromo }} {{ jornada.fecha }} — El Burro Majestic{% endblock %}
+
+{% block cuerpo %}
+<div id="aviso" style="display:none"></div>
+
+{% if jornada.estado == 'abierta' %}
+<div class="reloj no-imprimir" style="margin-bottom:10px">
+  <div>
+    <div class="dice">Cierra en</div>
+    <div class="cuenta" id="cuenta">—</div>
+  </div>
+  <div>
+    <div class="dice">Cierra cuando larga la 1ª carrera, con {{ jornada.gracia_min }} minutos de gracia.</div>
+    <div class="dice"><b>{{ jornada.limite_local }}</b> en tu hora ({{ jornada.zona_vista }})</div>
+  </div>
+  <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">Llenar mi polla</a>
+</div>
+{% elif jornada.estado in ('cerrada', 'calculada') %}
+<div class="reloj cerrada no-imprimir" style="margin-bottom:10px">
+  <div>
+    <div class="cuenta" style="font-size:15pt">POLLA CERRADA</div>
+    <div class="dice">Cerró {{ jornada.cierre_local }} (tu hora). Ya no entran más jugadas.</div>
+  </div>
+  <a class="boton gris no-imprimir" style="margin-left:auto"
+     href="/api/jornadas/{{ jornada.id }}/informe.pdf">Bajar el PDF</a>
+</div>
+{% elif jornada.estado == 'cancelada' %}
+<div class="aviso mal">Esta jornada fue cancelada. {{ jornada.nota }}</div>
+{% else %}
+<div class="aviso ojo">Esta jornada todavía no está abierta.</div>
+{% endif %}
+
+{% include "_hoja.html" %}
+
+{% if mis_pollas %}
+<div class="tarjeta no-imprimir" style="margin-top:12px">
+  <h2>Mis pollas de esta jornada</h2>
+  <table class="lista-pollas">
+    <tr><th>Polla</th><th>Mis caballos</th><th>Puntos</th><th>Pago</th><th></th></tr>
+    {% for p in mis_pollas %}
+    <tr>
+      <td><b>{{ p.etiqueta }}</b></td>
+      <td>{% for s in p.selecciones %}{{ s.numero }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+      <td><b>{{ p.puntos }}</b></td>
+      <td>
+        <span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'no' }}">{{ p.pago_estado }}</span>
+      </td>
+      <td>
+        {% if p.estado == 'activa' %}
+        <button class="boton roja chico" onclick="cancelar({{ p.id }}, '{{ p.etiqueta }}')">Cancelar</button>
+        {% else %}
+        <span class="sello gris">CANCELADA</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block guion %}
+{% if jornada.estado == 'abierta' %}
+arrancarReloj({{ jornada.segundos_para_cerrar }});
+{% endif %}
+
+async function cancelar(id, etiqueta) {
+  const motivo = prompt("¿Por qué cancelas " + etiqueta + "?");
+  if (motivo === null) return;
+  // La clave se pide porque esto NO se deshace: la polla queda cancelada y el
+  // administrador tiene que devolver la plata a mano.
+  const clave = prompt("Escribe tu clave para confirmar la cancelación:");
+  if (!clave) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    await pedir("/api/pollas/" + id + "/cancelar",
+                {method: "POST", body: JSON.stringify({clave: clave, motivo: motivo})});
+    avisar("Polla cancelada. El administrador ya tiene el aviso para devolverte la plata.", "bien");
+    setTimeout(() => location.reload(), 1500);
+  } catch (err) { avisar(err.message); }
+}
+{% endblock %}

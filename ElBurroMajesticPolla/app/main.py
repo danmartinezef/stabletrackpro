@@ -22,7 +22,7 @@ from app.config import BURRO_DB, STABLETRACK_DB
 from app.db import crear_tablas
 from app.informe_pdf import como_se_imprime
 
-from app.rutas import acceso, admin, informes, jornadas, pollas
+from app.rutas import acceso, admin, informes, jornadas, paginas, pollas
 
 @asynccontextmanager
 async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
@@ -42,6 +42,8 @@ aplicacion.include_router(jornadas.ruta)
 aplicacion.include_router(pollas.ruta)
 aplicacion.include_router(admin.ruta)
 aplicacion.include_router(informes.ruta)
+# Las pantallas van al final: la API manda, y lo que sobra lo pinta la web.
+aplicacion.include_router(paginas.ruta)
 
 
 @aplicacion.get("/api/salud")

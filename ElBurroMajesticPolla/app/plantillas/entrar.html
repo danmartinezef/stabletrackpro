@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar — El Burro Majestic{% endblock %}
+
+{% block cuerpo %}
+<div style="max-width:460px; margin:40px auto">
+  <div style="text-align:center; margin-bottom:18px">
+    <div class="titulo">
+      <div class="marca" style="font-size:10pt">EL BURRO MAJESTIC</div>
+      <div class="grande" style="font-size:20pt">Polla de Carreras</div>
+      <div class="chico">ÚLTIMAS 6 CARRERAS</div>
+    </div>
+  </div>
+
+  <div id="aviso" style="display:none"></div>
+
+  <div class="tarjeta">
+    <h2>Entrar</h2>
+    <form onsubmit="entrar(event)">
+      <label class="campo">Usuario
+        <input name="usuario" autocomplete="username" required>
+      </label>
+      <label class="campo">Clave
+        <input name="clave" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="boton" style="width:100%">Entrar</button>
+    </form>
+  </div>
+
+  <div class="tarjeta">
+    <h2>¿Primera vez? Crea tu usuario</h2>
+    <form onsubmit="registrarse(event)">
+      <div class="fila-campos">
+        <label class="campo">Usuario
+          <input name="usuario" required minlength="3" placeholder="JuanPerez">
+        </label>
+        <label class="campo">Nombre y apellido
+          <input name="nombre_real" required minlength="3" placeholder="Juan Pérez">
+        </label>
+      </div>
+      <div class="fila-campos">
+        <label class="campo">Teléfono
+          <input name="telefono" placeholder="+58 412 000 0000">
+        </label>
+        <label class="campo">País
+          <input name="pais" placeholder="Venezuela">
+        </label>
+      </div>
+      <label class="campo">Tu hora
+        <select name="zona_horaria">
+          {% for z in zonas %}<option value="{{ z }}" {{ 'selected' if z == 'America/Caracas' }}>{{ z }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="campo">Clave (mínimo 6)
+        <input name="clave" type="password" required minlength="6" autocomplete="new-password">
+      </label>
+      <button class="boton azul" style="width:100%">Crear mi usuario</button>
+      <p class="ayuda" style="margin:10px 0 0; font-size:9pt">
+        El nombre y el teléfono son para que el administrador sepa a quién
+        cobrarle y a quién devolverle. En la hoja que ve el grupo sale sólo tu
+        usuario.
+      </p>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block guion %}
+function datosDe(formulario) {
+  const datos = {};
+  new FormData(formulario).forEach((v, k) => datos[k] = v);
+  return datos;
+}
+
+async function entrar(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  try {
+    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datosDe(e.target))});
+    location.href = "/";
+  } catch (err) { avisar(err.message); }
+}
+
+async function registrarse(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = datosDe(e.target);
+  try {
+    await pedir("/api/registro", {method: "POST", body: JSON.stringify(datos)});
+    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(
+      {usuario: datos.usuario, clave: datos.clave})});
+    location.href = "/";
+  } catch (err) { avisar(err.message); }
+}
+{% endblock %}
