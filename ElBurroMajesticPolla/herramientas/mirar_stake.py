@@ -215,20 +215,132 @@ def _preparar_perfil() -> Path:
     return PERFIL_COPIA
 
 
+def _version_de_chrome() -> int | None:
+    """La versión mayor del Chrome instalado.
+
+    `undetected-chromedriver` se baja un driver, y si no coincide con el Chrome
+    de la máquina el arranque falla con «cannot connect to chrome». Es el mismo
+    cuidado que tiene el daemon de Stake de StableTrackPro.
+    """
+    import re
+    import subprocess
+
+    rutas = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    ]
+    for exe in rutas:
+        if exe and os.path.isfile(exe):
+            try:
+                salida = subprocess.check_output(
+                    ["powershell", "-NoProfile", "-Command",
+                     f"(Get-Item '{exe}').VersionInfo.ProductVersion"],
+                    stderr=subprocess.DEVNULL, timeout=10,
+                    encoding="utf-8", errors="ignore",
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                m = re.match(r"\s*(\d+)", salida or "")
+                if m:
+                    return int(m.group(1))
+            except Exception:
+                pass
+    return None
+
+
 def _abrir_chrome(visible: bool):
+    """Abre el Chrome, igualito a como lo hace el daemon de Stake.
+
+    DOS COSAS QUE PARECEN TONTERÍAS Y NO LO SON:
+
+    1. LA POSICIÓN DE LA VENTANA, DICHA A GRITOS. El perfil se heredó del
+       daemon, que trabaja con la ventana fuera de la pantalla (-3200,-3200)
+       para no molestar. Chrome GUARDA esa posición en el perfil y la restaura,
+       así que al pedir una ventana visible... seguía abriendo fuera de la
+       pantalla. Danny: *"no abrió"*. Abría: no se veía. Por eso se le dice la
+       posición al arrancar y además se le mueve y se maximiza ya creada.
+
+    2. LA VERSIÓN DEL DRIVER. Sin `version_main`, undetected-chromedriver se
+       baja el que le parece y falla con «cannot connect to chrome».
+    """
     import undetected_chromedriver as uc
 
+    perfil = _preparar_perfil()
     opciones = uc.ChromeOptions()
     opciones.add_argument("--no-first-run")
     opciones.add_argument("--no-default-browser-check")
-    opciones.add_argument("--window-size=1280,900")
-    if not visible:
-        opciones.add_argument("--window-position=-32000,-32000")
-    return uc.Chrome(
-        options=opciones,
-        headless=False,  # headless lo detecta Cloudflare; se esconde la ventana
-        user_data_dir=str(_preparar_perfil()),
+    opciones.add_argument("--no-sandbox")
+    opciones.add_argument("--disable-gpu")
+    opciones.add_argument("--mute-audio")
+    opciones.add_argument("--window-size=1200,860")
+    opciones.add_argument(f"--user-data-dir={perfil}")
+    # Sin esto, una ventana escondida se cree en segundo plano y Chrome le
+    # frena el JavaScript: el barrido del calendario se quedaría a medias.
+    opciones.add_argument("--disable-renderer-backgrounding")
+    opciones.add_argument("--disable-backgrounding-occluded-windows")
+    opciones.add_argument("--disable-background-timer-throttling")
+    opciones.add_argument("--disable-features=Translate,CalculateNativeWinOcclusion")
+    opciones.add_argument("--disk-cache-size=33554432")
+    opciones.add_argument("--window-position=" + ("80,60" if visible else "-3200,-3200"))
+
+    kw = {"options": opciones, "headless": False, "user_data_dir": str(perfil)}
+    mayor = _version_de_chrome()
+    if mayor:
+        kw["version_main"] = mayor
+
+    conductor = uc.Chrome(**kw)
+    conductor.set_script_timeout(180)
+    if visible:
+        # Cinturón y tirantes: el argumento no siempre gana contra lo que el
+        # perfil tiene guardado, y esta ventana existe para que la use una
+        # persona. Tiene que quedar a la vista y poder agarrarse.
+        try:
+            conductor.set_window_position(80, 60)
+            conductor.maximize_window()
+        except Exception:
+            pass
+    return conductor
+
+
+def _hay_reto(conductor) -> bool:
+    pagina = conductor.page_source.lower()
+    return (
+        "just a moment" in pagina
+        or "un momento" in pagina
+        or "verificación de seguridad" in pagina
+        or "verificacion de seguridad" in pagina
     )
+
+
+def _esperar_a_la_persona(conductor, minutos: int = 6) -> bool:
+    """Espera a que marques la casilla. Sin pulsar Enter ni nada.
+
+    Antes esto pedía un Enter por la consola, y era peor de dos maneras: hay
+    que mirar a dos sitios a la vez, y si la consola no tiene teclado detrás
+    —cuando lo lanza una tarea programada, por ejemplo— el programa se cae con
+    un error feo en vez de esperar.
+
+    Ahora mira la página sola, cada dos segundos. En cuanto Cloudflare se
+    quita, sigue. Marcas la casilla y te olvidas.
+    """
+    print("  Cloudflare pide la casilla «no soy un bot».")
+    print("  Márcala en la ventana de Chrome que acabas de ver abrirse.")
+    print(f"  Te espero hasta {minutos} minutos; en cuanto la marques, sigo solo.")
+    fin = time.time() + minutos * 60
+    avisado = 0
+    while time.time() < fin:
+        time.sleep(2)
+        try:
+            if not _hay_reto(conductor):
+                print("  ¡Listo! Pasaste la verificación. Sigo yo.")
+                time.sleep(2)
+                return True
+        except Exception:
+            pass
+        quedan = int(fin - time.time())
+        if quedan // 60 != avisado // 60 and quedan > 0:
+            print(f"  … esperando ({quedan // 60 + 1} min)")
+        avisado = quedan
+    return False
 
 
 def mirar(dia: str, visible: bool = False, conductor=None) -> dict:
@@ -256,10 +368,11 @@ def mirar(dia: str, visible: bool = False, conductor=None) -> dict:
                         "Se abre una ventana, marcas la casilla y listo: la\n"
                         "sesión dura semanas y después esto corre solo."
                     )
-                print("  Cloudflare pide la casilla. Márcala en la ventana que se abrió.")
-                input("  Cuando la página muestre el calendario, pulsa Enter aquí… ")
-                conductor.get(url)
-                time.sleep(3)
+                if not _esperar_a_la_persona(conductor):
+                    raise SystemExit(
+                        "Se acabó la espera sin que la casilla quedara marcada. "
+                        "Vuelve a correrlo cuando puedas."
+                    )
 
             crudo = conductor.execute_async_script(BARRIDO)
             for fila in json.loads(crudo):
