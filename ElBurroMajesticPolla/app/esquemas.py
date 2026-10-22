@@ -30,6 +30,15 @@ class CambiarClave(BaseModel):
     nueva_otra_vez: str = Field(min_length=4, max_length=120)
 
 
+class MisDatos(BaseModel):
+    """Lo que uno puede corregirse a sí mismo. Sin el nombre de usuario."""
+
+    nombre_real: str = Field(min_length=3, max_length=120)
+    telefono: str = Field(default="", max_length=40)
+    pais: str = Field(default="", max_length=60)
+    zona_horaria: str = Field(default="America/Caracas", max_length=60)
+
+
 class OlvideLaClave(BaseModel):
     usuario: str = Field(min_length=1, max_length=40)
 
@@ -108,8 +117,10 @@ class EditarUsuario(BaseModel):
     pais: str = Field(default="", max_length=60)
     zona_horaria: str = Field(default="America/Caracas", max_length=60)
     activo: bool = True
-    # Opcional: si viene, se le pone clave nueva.
-    clave: str | None = None
+    # LA CLAVE NO ESTÁ, Y NO ES UN OLVIDO. Nadie le pone la clave a otro: la
+    # pone su dueño. Si se le olvidó, el administrador se la REINICIA y esa
+    # persona vuelve a entrar con su código y escribe una nueva. Así nadie
+    # —tampoco el administrador— llega a conocer la clave de nadie.
 
 
 class SalidaUsuario(BaseModel):

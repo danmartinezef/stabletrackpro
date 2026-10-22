@@ -94,11 +94,22 @@ const encontrados = new Map();
 const recoger = () => {
   document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
     if (a.closest('nav, [class*="sidebar"]')) return;
-    const m = (a.href || '').match(/\/meeting\/\d+-[^/]+\/\d+-([a-z0-9-]+?)-r(\d+)-/i);
+    const href = a.getAttribute('href') || a.href || '';
+    // El enlace lleva DOS marcas de tiempo en milisegundos: la del día de la
+    // reunión y la de LA CARRERA. La segunda es su hora exacta de salida, y
+    // vale más que cualquier texto: no depende del idioma de la página ni del
+    // reloj de quien la mire.
+    const m = href.match(/\/meeting\/(\d+)-[^/]+\/(\d+)-([a-z0-9-]+?)-r(\d+)-/i);
     if (!m) return;
     const texto = (a.textContent || '').replace(/\s+/g, ' ').trim();
     const hora = (texto.match(/\b([0-2]?\d:[0-5]\d)\b/) || [])[1] || '';
-    encontrados.set(m[1] + '|' + m[2], {pista: m[1], carrera: parseInt(m[2], 10), hora: hora});
+    encontrados.set(m[3] + '|' + m[4], {
+      pista: m[3],
+      carrera: parseInt(m[4], 10),
+      hora: hora,
+      cuando: parseInt(m[2], 10),
+      enlace: href
+    });
   });
 };
 
@@ -378,12 +389,23 @@ def mirar(dia: str, visible: bool = False, conductor=None) -> dict:
             for fila in json.loads(crudo):
                 pista = pistas.setdefault(
                     fila["pista"],
-                    {"codigo": fila["pista"], "carreras": [], "horas": []},
+                    {
+                        "codigo": fila["pista"],
+                        "carreras": [],
+                        "horas": [],
+                        "detalle": {},
+                    },
                 )
                 if fila["carrera"] not in pista["carreras"]:
                     pista["carreras"].append(fila["carrera"])
                 if fila["hora"]:
                     pista["horas"].append(fila["hora"])
+                # El enlace y la hora exacta de cada carrera: con eso se puede
+                # entrar después a buscar los caballos sin volver a barrer.
+                pista["detalle"][str(fila["carrera"])] = {
+                    "cuando": fila.get("cuando"),
+                    "enlace": fila.get("enlace", ""),
+                }
     finally:
         if propio:
             try:
@@ -402,6 +424,7 @@ def mirar(dia: str, visible: bool = False, conductor=None) -> dict:
                 "cuantas": len(p["carreras"]),
                 "primera_hora": min(p["horas"]) if p["horas"] else "",
                 "ultima_hora": max(p["horas"]) if p["horas"] else "",
+                "detalle": p.get("detalle", {}),
             }
             for p in sorted(pistas.values(), key=lambda x: x["codigo"])
         ],

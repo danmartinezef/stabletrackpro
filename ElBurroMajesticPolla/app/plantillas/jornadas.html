@@ -32,8 +32,8 @@
   <p class="ayuda" style="margin:0 0 10px">
     Se toman solas las <b>últimas 6 carreras</b> del programa de esa pista. El
     monto y la cuota los pones tú: no se calculan.
-    ¿No aparece ninguna pista? Mira <a href="/admin">la salud del sistema</a>:
-    casi siempre es que el programa de ese día todavía no está.
+    ¿No aparece ninguna pista? Mira la salud del sistema en
+    <a href="/mi-cuenta">Mi cuenta</a>.
   </p>
   <button class="boton" onclick="crear()">Crear la jornada</button>
 </div>
@@ -43,7 +43,7 @@
 <div class="tarjeta">
   <h2>Todavía no hay ninguna jornada</h2>
   <p class="ayuda" style="margin:0">
-    {% if usuario.es_admin %}Crea la primera desde <a href="/admin">Administrar</a>.
+    {% if usuario.es_admin %}Créala aquí arriba.
     {% else %}Cuando el administrador abra la próxima, aparece aquí.{% endif %}
   </p>
 </div>
