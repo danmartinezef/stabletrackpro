@@ -58,21 +58,36 @@ class NoSePudoImprimir(RuntimeError):
     pass
 
 
+def datos_de(jornada: Jornada) -> dict:
+    """Los datos de la hoja publica, una sola vez por informe."""
+    return armar(jornada, ZONA_VENEZUELA, publico=True)
+
+
 def html_de(jornada: Jornada) -> str:
     """El HTML del informe. Util por si mismo: se puede ver en el navegador.
 
     Va con `publico=True`: esta hoja se manda al grupo, asi que lleva solo a
     quien pago y confirmado. Los que no pagaron son cosa del administrador.
     """
-    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
     plantilla = _entorno.get_template("informe_jornada.html")
-    return plantilla.render(**datos)
+    return plantilla.render(**datos_de(jornada))
 
 
-def nombre_archivo(jornada: Jornada) -> str:
+def nombre_archivo(jornada: Jornada, corte: dict | None = None) -> str:
+    """polla_2026-10-17_GP_tras-3a.pdf
+
+    El nombre lleva la fecha y la carrera que acaba de terminar, porque estos
+    archivos se mandan uno tras otro por Telegram y acaban todos juntos en la
+    carpeta de descargas de alguien. Un nombre con solo la hora no dice cual
+    es cual.
+    """
     pista = "".join(ch for ch in jornada.hipodromo_codigo if ch.isalnum()) or "pista"
+    if corte and corte.get("hay"):
+        hasta = f"tras-{corte['orden']}a"
+    else:
+        hasta = "antes-de-empezar"
     sello = datetime.now().strftime("%H%M%S")
-    return f"polla_{jornada.fecha}_{pista}_{sello}.pdf"
+    return f"polla_{jornada.fecha}_{pista}_{hasta}_{sello}.pdf"
 
 
 def _con_weasyprint(html: str, destino: Path) -> bool:
@@ -157,8 +172,9 @@ def _esperar_archivo(destino: Path, segundos: float = 20.0) -> bool:
 
 def pdf_de(jornada: Jornada) -> Path:
     """Escribe el PDF en `salidas/` y devuelve la ruta."""
-    html = html_de(jornada)
-    destino = SALIDAS / nombre_archivo(jornada)
+    datos = datos_de(jornada)
+    html = _entorno.get_template("informe_jornada.html").render(**datos)
+    destino = SALIDAS / nombre_archivo(jornada, datos["corte"])
 
     if _con_weasyprint(html, destino):
         return destino

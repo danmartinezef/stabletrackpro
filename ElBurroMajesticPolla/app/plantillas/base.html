@@ -19,6 +19,7 @@
     {% if usuario.es_admin %}
     {# El administrador no juega, asi que no tiene "Mis pollas" que mirar. #}
     <a href="/admin" class="{{ 'activo' if pagina == 'admin' }}">Administrar</a>
+    <a href="/admin/usuarios" class="{{ 'activo' if pagina == 'usuarios' }}">Usuarios</a>
     {% else %}
     <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
     {% endif %}

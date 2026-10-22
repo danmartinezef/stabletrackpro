@@ -14,6 +14,15 @@
       <div class="grande">Polla de Carreras</div>
       <div class="chico">ÚLTIMAS 6 CARRERAS</div>
       <div class="fecha">{{ jornada.fecha_larga }}</div>
+      <div class="corte">
+        {% if corte.hay %}
+        Al terminar la <b>{{ corte.orden }}ª carrera</b>
+        (Carrera {{ corte.numero }} del programa{% if corte.cancelada %}, cancelada{% else %}, corrió {{ corte.hora }}{% endif %})
+        · van {{ corte.cuantas_van }} de 6
+        {% else %}
+        Antes de la 1ª carrera · todavía no ha corrido ninguna
+        {% endif %}
+      </div>
     </div>
   </div>
   <div class="monto">

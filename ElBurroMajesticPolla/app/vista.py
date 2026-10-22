@@ -207,6 +207,11 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             }
         )
 
+    # HASTA DONDE VA ESTA HOJA. El PDF se manda despues de cada carrera, asi
+    # que tiene que decir en su cara cual acaba de terminar: si no, dos hojas
+    # del mismo dia se confunden y alguien reclama con la vieja en la mano.
+    corte = _corte(carreras, jornada)
+
     horarios = _horarios(carreras, jornada, zona)
 
     punteros = lideres(jornada, publico)
@@ -256,6 +261,7 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
     return {
         "publico": publico,
         "jornada": cabecera,
+        "corte": corte,
         "carreras": carreras,
         "tabla": tabla,
         "pizarra": pizarra,
@@ -288,6 +294,39 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         ],
         "generado_utc": ahora_utc(),
         "generado_venezuela": texto(ahora_utc(), ZONA_VENEZUELA),
+    }
+
+
+def _corte(carreras: list[dict], jornada: Jornada) -> dict:
+    """La ultima carrera que ya termino, con su fecha y su hora.
+
+    "Terminar" es tener resultado o estar cancelada: una carrera suspendida
+    tambien cerro, y los puntos de esa ya no cambian.
+    """
+    corridas = [c for c in carreras if c["tiene_resultado"] or c["cancelada"]]
+    if not corridas:
+        return {
+            "hay": False,
+            "texto": "Todavía no ha terminado ninguna de las 6",
+            "titulo": "",
+            "numero": None,
+        }
+
+    ultima = corridas[-1]
+    cuando = ultima["hora_venezuela"]
+    return {
+        "hay": True,
+        "orden": ultima["orden"],
+        "titulo": ultima["titulo"],          # "3ª CARRERA"
+        "numero": ultima["numero"],          # la del programa
+        "cancelada": ultima["cancelada"],
+        "hora": cuando,
+        "fecha": fecha_larga(jornada.fecha),
+        "cuantas_van": len(corridas),
+        "texto": (
+            f"{ultima['orden']}ª de 6 — Carrera {ultima['numero']} del programa"
+            + (" (CANCELADA)" if ultima["cancelada"] else f" — corrió {cuando}")
+        ),
     }
 
 

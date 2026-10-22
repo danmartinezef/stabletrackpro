@@ -563,6 +563,41 @@ def main() -> int:
         "Mis pollas" not in admin.get("/").text and "Mis pollas" in juan.get("/").text,
     )
 
+    r = admin.get("/admin/usuarios")
+    revisar(
+        "la seccion de Usuarios sale con la gente y el buscador",
+        r.status_code == 200 and "JuanPerez" in r.text and "Escribe para buscar" in r.text,
+    )
+    revisar(
+        "un jugador NO entra a Usuarios",
+        juan.get("/admin/usuarios", follow_redirects=False).headers.get("location") == "/",
+    )
+
+    gente = admin.get("/api/admin/usuarios").json()
+    uno = next(u for u in gente if u["usuario"] == "JuanPerez")
+    revisar("la ficha trae telefono y cuantas pollas tiene", bool(uno["telefono"]) and uno["pollas"] >= 1)
+
+    r = admin.put(
+        f"/api/admin/usuarios/{uno['id']}",
+        json={
+            "nombre_real": "Juan Perez Rodriguez",
+            "telefono": "+584129999999",
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+            "activo": True,
+        },
+    )
+    revisar("el admin corrige los datos de un jugador", r.status_code == 200, r.text[:80])
+    revisar(
+        "y el cambio queda guardado",
+        "Juan Perez Rodriguez" in admin.get(f"/admin/usuarios/{uno['id']}").text,
+    )
+    r = juan.put(
+        f"/api/admin/usuarios/{uno['id']}",
+        json={"nombre_real": "Yo Mismo", "activo": True},
+    )
+    revisar("un jugador no puede editar a nadie", r.status_code == 403)
+
     r = admin.get(f"/admin/pagos/{jornada}")
     revisar(
         "la pantalla de pagos lleva nombre real y telefono",

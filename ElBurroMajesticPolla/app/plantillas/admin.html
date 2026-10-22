@@ -18,13 +18,15 @@
   <b>Telegram no está configurado</b>, así que los avisos no están saliendo.
   No se pierde ninguno: quedan guardados y salen todos de golpe cuando se
   ponga el token en el <code>.env</code> y se corra
-  <code>herramientaseenviar_avisos.py</code>.
+  <code>herramientas
+eenviar_avisos.py</code>.
 </div>
 {% elif avisos_sin_salir %}
 <div class="aviso ojo">
   Hay <b>{{ avisos_sin_salir }}</b> aviso{{ '' if avisos_sin_salir == 1 else 's' }}
   que no logr{{ 'ó' if avisos_sin_salir == 1 else 'aron' }} salir por Telegram.
-  Corre <code>herramientaseenviar_avisos.py</code> para reintentarlo.
+  Corre <code>herramientas
+eenviar_avisos.py</code> para reintentarlo.
 </div>
 {% endif %}
 
@@ -47,6 +49,16 @@
   </table>
 </div>
 {% endif %}
+
+<div class="tarjeta" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+  <div style="flex:1; min-width:220px">
+    <h2 style="margin:0">Usuarios</h2>
+    <p class="ayuda" style="margin:2px 0 0">
+      Busca a cualquiera, corrígele los datos o llénale las pollas que quiera.
+    </p>
+  </div>
+  <a class="boton azul" href="/admin/usuarios">Ver usuarios</a>
+</div>
 
 <div class="tarjeta">
   <h2>Crear una jornada</h2>

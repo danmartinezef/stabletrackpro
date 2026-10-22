@@ -313,6 +313,7 @@ def cancelar_carrera(
 def cargar_resultado(
     id_carrera: int,
     datos: CargarResultado,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -354,6 +355,8 @@ def cargar_resultado(
     for polla in carrera.jornada.pollas:
         recalcular_polla(polla)
     db.commit()
+    # Termino una de las 6: al grupo, la tabla al dia con su PDF.
+    luego.add_task(avisos.tras_carrera, carrera.jornada.id, carrera.orden)
     return {
         "etiqueta": carrera.etiqueta,
         "hubo_empate": carrera.resultado.hubo_empate,
@@ -364,6 +367,7 @@ def cargar_resultado(
 @ruta.post("/jornadas/{id_jornada}/traer-resultados")
 def traer_resultados(
     id_jornada: int,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -381,7 +385,7 @@ def traer_resultados(
     ids = [c.id_origen for c in jornada.carreras if c.id_origen]
     retirados = programa.retirados_en_vivo(ids)
 
-    traidas, faltan = [], []
+    traidas, faltan, nuevas = [], [], []
     for carrera in jornada.carreras:
         if carrera.id_origen is None:
             faltan.append(carrera.etiqueta)
@@ -408,11 +412,17 @@ def traer_resultados(
         carrera.resultado.fuente = "stabletrack"
         carrera.resultado.cargado_utc = ahora_utc()
         traidas.append(carrera.etiqueta)
+        nuevas.append(carrera.orden)
 
     db.flush()
     for polla in jornada.pollas:
         recalcular_polla(polla)
     db.commit()
+    # Un solo aviso por tanda, por la ultima que entro: si acaban de llegar
+    # tres resultados de golpe, el grupo no necesita tres mensajes seguidos
+    # con la misma tabla.
+    if nuevas:
+        luego.add_task(avisos.tras_carrera, jornada.id, max(nuevas))
     return {
         "traidas": traidas,
         "faltan": faltan,
