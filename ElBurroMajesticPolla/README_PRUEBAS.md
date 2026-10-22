@@ -303,39 +303,44 @@ de Pagos hay un bloque arriba con los que faltan y un botón de un clic:
 **Confirmar que pagó**. Al confirmarlo, esa persona sube a la tabla y le llega
 el aviso.
 
-### El programa con días de antelación (Stake)
+### El programa, con días de antelación y sin que nadie lo pida
 
-StableTrackPro trae el programa de un día **ese mismo día**, de madrugada. Para
-la polla no sirve: hay que armarla, avisar, cobrar y confirmar antes de que
-largue la primera.
+El programa de un día llegaba **ese mismo día**, de madrugada. Para la polla no
+sirve: hay que armarla, avisar, cobrar y confirmar antes de que largue la
+primera.
 
-Stake publica su calendario con días de antelación, con una dirección por día
-(`/calendar/tomorrow`, `/calendar/2026-10-24`). De ahí salen **qué hipódromos
-corren y cuántas carreras tiene cada uno** — los caballos no.
+Ahora el scraping trae **las tres cosas juntas** —qué hipódromos corren, a qué
+hora larga cada carrera y qué caballos corren en ella— y las trae con días de
+antelación. La jornada del sábado se deja lista el jueves.
+
+**No hay ningún botón que pulsar.** El servidor mira solo, al arrancar y
+después cada tres horas (`app/vigilante.py`). Cuando el administrador abre
+*Jornadas* y escoge la fecha, las pistas ya están en la lista con su número de
+carreras; crear la jornada es escoger una y ponerle el pozo, y nace **completa,
+lista para abrir**.
+
+Si quieres mirarlo con tus propios ojos sin esperar la siguiente ronda:
 
 ```bash
-.venv\Scripts\python.exe herramientas\mirar_stake.py
+.venv\Scripts\python.exe herramientas	raer_programa.py
 ```
 
-Trae **los próximos tres días** de una vez y los deja en `datos/stake/`. Desde
-entonces, al crear la jornada aparecen esas pistas aunque StableTrackPro no
-tenga nada todavía: la jornada nace **sin caballos** y en borrador, y cuando el
-programa aparece se completa con **«Traer caballos y horas»**. Hasta entonces
-no se puede abrir — dejar jugar sin caballos sería dejar elegir sobre una lista
-vacía.
+Deja un archivo por día en `datos/programa/`. El motor está en
+`app/traer_programa.py`, que es el mismo que usa el servidor.
 
-> **La primera vez hay que marcar una casilla, y la tienes que marcar tú.**
-> Cloudflare enseña «Verifique que es un ser humano». Eso es justamente una
-> comprobación de que al otro lado hay una persona, así que no es algo que deba
-> saltarse un programa: yo no lo hago. Corre
-> `herramientas\mirar_stake.py --visible` una vez, marca la casilla en la
-> ventana que se abre, y listo: la sesión dura semanas, igual que con el daemon
-> de Stake de StableTrackPro.
->
-> Probé a heredar la sesión ya pasada de StableTrackPro (su cookie
-> `cf_clearance` se puede leer aunque Chrome tenga el archivo abierto, con
-> SQLite en modo `immutable`). No sirve: esa prueba va atada al navegador donde
-> se hizo. El intento se quedó en el código porque no cuesta nada.
+> **Por qué se cambió de fuente.** La anterior vivía detrás de un reto de «no
+> soy un bot»: cada tanto había que marcar una casilla a mano. Eso no es un
+> sistema, es un recordatorio, y el día que nadie se acuerda no hay polla. Y
+> saltarse esa casilla no lo iba a hacer yo: es justamente una comprobación de
+> que al otro lado hay una persona. La fuente de ahora es HTML público, sin
+> reto y sin sesión, y se lee con una petición normal — por eso tampoco hace
+> falta navegador, ni los 400-700 MB que se come uno.
+
+**Lo que esto NO trae:** los retiros de última hora. Trae los que ya estaban
+publicados cuando se leyó, que es la foto del día anterior. Un caballo se puede
+retirar diez minutos antes de largar, y de eso se encarga el vigilante en vivo;
+en la pantalla hay además **Revisar retirados**, que vuelve a mirar las dos
+cosas cuando uno quiera.
 
 ### La salud del sistema
 
@@ -437,8 +442,8 @@ VPS esto no aplica: allá imprime WeasyPrint, dentro del mismo proceso.
 
 **Para El Burro solo** bastaría 1 vCPU y 1 GB (89 MB de uso real deja mucho
 aire). Pero va a compartir VPS con
-StableTrackPro, y ahí el que pesa es el otro: tres daemons con Chrome
-(`undetected-chromedriver`) son 400-700 MB cada uno cuando abren el navegador.
+StableTrackPro, y ahí el que pesa es el otro: sus daemons abren Chrome y son
+400-700 MB cada uno mientras lo tienen abierto. El Burro ya no abre ninguno.
 
 **Recomendación para el VPS compartido: 4 vCPU y 8 GB de RAM, 80 GB de disco.**
 Con 4 GB funcionaría, pero cuando los tres scrapers abran Chrome a la vez

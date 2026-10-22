@@ -889,6 +889,135 @@ def main() -> int:
         cobro[:120],
     )
 
+    # EL PROGRAMA ENTRA SOLO
+    # Lo que se comprueba aqui es que no quede ningun paso manual: que la
+    # jornada nazca con sus caballos y sus horas, y se pueda abrir de una.
+    # Antes nacia pelada y habia que pulsar un boton para completarla; el dia
+    # que nadie lo pulsaba, la polla no se podia abrir.
+    print("\n12) El programa entra solo, con caballos y horas")
+
+    import json as _json
+
+    from app import calendario
+
+    dia = (datetime.now() + timedelta(days=21)).strftime("%Y-%m-%d")
+    arranca = datetime.now() + timedelta(days=21)
+    inventado = {
+        "fecha": dia,
+        "mirado": datetime.now().isoformat(timespec="seconds"),
+        "pistas": [
+            {
+                "codigo": "BEL",
+                "nombre": "Belmont Park",
+                "slug": "belmont-park",
+                "primera_hora": "1:10PM",
+                "cuantas": 8,
+                "carreras": [
+                    {
+                        "numero": n,
+                        "hora_pista": "1:10PM",
+                        "hora_utc": (arranca + timedelta(minutes=30 * n))
+                        .replace(microsecond=0)
+                        .isoformat(),
+                        "caballos": [
+                            {
+                                "numero": str(i),
+                                "nombre": f"Caballo {n}-{i}",
+                                "retirado": (n == 8 and i == 1),
+                            }
+                            for i in range(1, 7)
+                        ],
+                    }
+                    for n in range(1, 9)
+                ],
+            }
+        ],
+    }
+    calendario.CARPETA.mkdir(parents=True, exist_ok=True)
+    archivo = calendario.CARPETA / f"{dia}.json"
+    archivo.write_text(_json.dumps(inventado, ensure_ascii=False), encoding="utf-8")
+    try:
+        r = admin.get(f"/api/hipodromos?fecha={dia}")
+        listado = r.json()
+        revisar(
+            "las pistas leidas salen en la lista, y con caballos",
+            r.status_code == 200
+            and listado["con_caballos"] is True
+            and any(h["codigo"] == "BEL" for h in listado["hipodromos"]),
+            r.text[:160],
+        )
+
+        r = admin.post(
+            "/api/jornadas",
+            json={
+                "fecha": dia,
+                "hipodromo_codigo": "BEL",
+                "pozo": 50,
+                "cuota": 5,
+                "moneda": "USD",
+            },
+        )
+        revisar(
+            "la jornada se crea de la lista, sin tipear nada",
+            r.status_code == 201,
+            r.text[:200],
+        )
+        nueva = r.json()["id"]
+
+        with Sesion() as s:
+            seis = (
+                s.query(Carrera)
+                .filter(Carrera.id_jornada == nueva)
+                .order_by(Carrera.orden)
+                .all()
+            )
+            revisar(
+                "nace con las 6 ULTIMAS carreras (3 a 8)",
+                [c.numero for c in seis] == [3, 4, 5, 6, 7, 8],
+                str([c.numero for c in seis]),
+            )
+            revisar("cada carrera nace con su hora", all(c.hora_utc for c in seis))
+            revisar(
+                "y con sus caballos, sin pulsar nada",
+                all(len(c.caballos) == 6 for c in seis),
+            )
+            fuera = [h.nombre for c in seis for h in c.caballos if h.retirado]
+            revisar(
+                "los retirados ya publicados vienen marcados",
+                fuera == ["Caballo 8-1"],
+                str(fuera),
+            )
+
+        r = admin.post(f"/api/jornadas/{nueva}/abrir")
+        revisar("se abre de una, sin paso intermedio", r.status_code == 200, r.text[:200])
+
+        r = admin.post(f"/api/jornadas/{nueva}/revisar-retirados")
+        revisar(
+            "revisar retirados no inventa retiros nuevos",
+            r.status_code == 200 and r.json()["nuevos_retiros"] == [],
+            r.text[:200],
+        )
+
+        r = admin.get("/api/hipodromos?fecha=2001-01-01")
+        revisar(
+            "de un dia sin leer no se inventa ninguna pista",
+            r.status_code == 200 and r.json()["hipodromos"] == [],
+            r.text[:160],
+        )
+        r = admin.post(
+            "/api/jornadas",
+            json={
+                "fecha": "2001-01-01",
+                "hipodromo_codigo": "BEL",
+                "pozo": 1,
+                "cuota": 1,
+                "moneda": "USD",
+            },
+        )
+        revisar("y tampoco se crea una jornada de la nada", r.status_code == 404, r.text[:160])
+    finally:
+        archivo.unlink(missing_ok=True)
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

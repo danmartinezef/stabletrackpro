@@ -1,37 +1,34 @@
 # -*- coding: utf-8 -*-
-"""LO QUE SE CORRE MAÑANA Y PASADO, SEGÚN STAKE.
+"""EL PROGRAMA DE LOS PRÓXIMOS DÍAS: qué corre, a qué hora y con qué caballos.
 
-El Burro no abre navegadores: eso lo hace `herramientas/mirar_stake.py`, que
-corre aparte y deja un archivo por día en `datos/stake/<fecha>.json`. Aquí sólo
-se leen esos archivos.
+El Burro no sale a buscarlo: eso lo hace `herramientas/traer_programa.py`, que
+corre aparte y deja un archivo por día en `datos/programa/`. Aquí sólo se lee.
 
 POR QUÉ HACE FALTA
 ------------------
-Los scrapers de StableTrackPro traen el programa de un día ESE MISMO día, de
-madrugada. Para la polla no sirve: hay que armarla, avisar, cobrar y confirmar
-antes de que largue la primera. Stake publica su calendario con días de
-antelación, así que de ahí salen las pistas y cuántas carreras corre cada una.
+El programa completo del día en curso llega el mismo día, de madrugada, y para
+la polla no sirve: hay que armarla, avisar, cobrar y confirmar antes de que
+largue la primera. Esta fuente publica las entradas con días de antelación, y
+con caballos, así que la jornada del sábado se puede dejar lista el jueves.
 
-LO QUE DA Y LO QUE NO
----------------------
-  SÍ   qué hipódromos corren ese día y cuántas carreras tiene cada uno.
-  NO   los caballos. Esos salen después, y se traen de StableTrackPro cuando
-       aparezcan (`traer-caballos`).
-
-Por eso una jornada armada desde Stake nace SIN caballos y no se puede abrir
-hasta tenerlos: dejar jugar sin caballos sería dejar elegir sobre una lista
-vacía.
+LO QUE TRAE Y LO QUE NO
+-----------------------
+  SÍ   las pistas de cada día, sus carreras, la hora de cada una y los
+       caballos, con los retirados que ya estuvieran marcados.
+  NO   los retirados de última hora. Eso se mira en vivo, cada pocos minutos,
+       y de eso se encarga el vigilante de siempre. Esto es la foto del día
+       anterior: buena para armar, insuficiente para la media hora previa.
 """
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
-from app.config import RAIZ, CARRERAS_POR_JORNADA
-from app.pistas import codigo_por_nombre
+from app.config import CARRERAS_POR_JORNADA, RAIZ
 
-CARPETA = RAIZ / "datos" / "stake"
+CARPETA = RAIZ / "datos" / "programa"
+
 
 def _archivo(fecha: str) -> Path:
     return CARPETA / f"{fecha}.json"
@@ -42,7 +39,7 @@ def hay(fecha: str) -> bool:
 
 
 def mirado(fecha: str) -> dict | None:
-    """Lo que vio el lector de Stake ese día, o None si nunca lo miró."""
+    """Lo que se leyó de ese día, o None si nunca se miró."""
     ruta = _archivo(fecha)
     if not ruta.exists():
         return None
@@ -53,74 +50,61 @@ def mirado(fecha: str) -> dict | None:
 
 
 def pistas_de(fecha: str, minimo: int = CARRERAS_POR_JORNADA) -> list[dict]:
-    """Las pistas de ese día que sirven: de Estados Unidos o Canadá, y con al
-    menos `minimo` carreras.
+    """Las pistas de ese día que sirven para una polla.
 
-    Una pista con 4 carreras no sirve, porque la polla son las últimas 6. Y una
-    de Australia tampoco, aunque tenga doce.
-
-    El filtro se hace AQUÍ y no al guardar: el archivo se queda con todo lo que
-    publicó el calendario, así que si mañana hay que aceptar otro país se
-    cambia esta función y ya, sin volver a mirar nada.
+    Con menos de 6 carreras no sirve, porque la polla son las últimas 6. El
+    filtro por país ya lo hizo quien trajo el programa.
     """
     datos = mirado(fecha)
     if not datos:
         return []
+    return [p for p in datos.get("pistas", []) if p.get("cuantas", 0) >= minimo]
 
+
+def pista(fecha: str, codigo: str) -> dict | None:
+    for p in pistas_de(fecha, minimo=1):
+        if p.get("codigo") == codigo.upper():
+            return p
+    return None
+
+
+def ultimas_seis(fecha: str, codigo: str) -> list[dict]:
+    """Las últimas 6 carreras de esa pista, listas para crear la jornada.
+
+    Devuelve lo mismo que da el programa del día en curso, con la misma forma,
+    para que a quien crea la jornada le dé igual de dónde vino: una carrera es
+    una carrera.
+    """
+    ficha = pista(fecha, codigo)
+    if ficha is None:
+        return []
+
+    carreras = sorted(ficha.get("carreras", []), key=lambda c: c["numero"])
+    ultimas = carreras[-CARRERAS_POR_JORNADA:]
     salida = []
-    for p in datos.get("pistas", []):
-        if p.get("cuantas", 0) < minimo:
-            continue
-        codigo = codigo_por_nombre(p.get("nombre", ""))
-        if codigo is None:
-            continue
-        salida.append({**p, "codigo_pista": codigo})
-    return salida
-
-
-def resumen_proximos(dias: int = 4) -> list[dict]:
-    """Para la pantalla de salud: qué sabemos de los próximos días."""
-    salida = []
-    for cuantos in range(dias):
-        dia = (date.today() + timedelta(days=cuantos)).isoformat()
-        datos = mirado(dia)
-        if datos is None:
-            salida.append(
-                {
-                    "fecha": dia,
-                    "cuando": ["hoy", "mañana", "pasado mañana"][cuantos]
-                    if cuantos < 3
-                    else dia,
-                    "mirado": "",
-                    "pistas": 0,
-                    "con_seis": 0,
-                    "bien": False,
-                    "dice": "nunca se ha mirado",
-                }
-            )
-            continue
-
-        con_seis = len(pistas_de(dia))
-        cuando_lo_vio = datos.get("mirado", "")
-        try:
-            visto = datetime.fromisoformat(cuando_lo_vio)
-            edad = (datetime.now() - visto)
-            horas = int(edad.total_seconds() // 3600)
-            como = "hace un momento" if horas < 1 else f"hace {horas} h"
-        except Exception:
-            como = cuando_lo_vio or "—"
-
+    for orden, c in enumerate(ultimas, start=1):
         salida.append(
             {
-                "fecha": dia,
-                "cuando": ["hoy", "mañana", "pasado mañana"][cuantos]
-                if cuantos < 3
-                else dia,
-                "mirado": cuando_lo_vio,
-                "pistas": len(datos.get("pistas", [])),
-                "con_seis": con_seis,
-                "bien": con_seis > 0,
-                "dice": f"{con_seis} pistas con 6 carreras o más · visto {como}",
+                "id_origen": None,
+                "numero": c["numero"],
+                "orden": orden,
+                "hora_utc": (
+                    datetime.fromisoformat(c["hora_utc"]) if c.get("hora_utc") else None
+                ),
+                "hora_pista_texto": c.get("hora_pista", ""),
+                "distancia": "",
+                "superficie": "",
+                "estado_origen": "abierta",
+                "caballos": [
+                    {
+                        "numero": h["numero"],
+                        "nombre": h["nombre"],
+                        "jinete": "",
+                        "entrenador": "",
+                        "retirado": bool(h.get("retirado")),
+                    }
+                    for h in c.get("caballos", [])
+                ],
             }
         )
     return salida

@@ -129,98 +129,118 @@ def _fuentes(carpeta: Path) -> list[dict]:
                 "dice": f"{apagadas} carreras sin cobertura ahora · visto {como}",
             }
         )
+
+    # El scraping del programa vive dentro de este mismo servidor, asi que no
+    # deja archivo de latido: se pregunta directamente.
+    from app.vigilante import CADA_HORAS, ultima_ronda
+
+    if ultima_ronda["cuando"] is None:
+        salida.append(
+            {
+                "nombre": "Programa de los proximos dias",
+                "estado": "arrancando",
+                "bien": False,
+                "dice": "todavia no ha terminado la primera ronda",
+            }
+        )
+    else:
+        try:
+            visto = datetime.fromisoformat(ultima_ronda["cuando"])
+            minutos = int((datetime.now() - visto).total_seconds() // 60)
+        except Exception:
+            minutos = 0
+        tope = CADA_HORAS * 60 + 30
+        salida.append(
+            {
+                "nombre": "Programa de los proximos dias",
+                "estado": "latiendo" if minutos <= tope else "callado",
+                "bien": minutos <= tope,
+                "dice": (
+                    f"{ultima_ronda['dias']} dias leidos, "
+                    f"{ultima_ronda['pistas']} pistas · hace {minutos} min"
+                    + (f" · ultimo tropiezo: {ultima_ronda['error']}" if ultima_ronda["error"] else "")
+                ),
+                "minutos": minutos,
+                "tope": tope,
+            }
+        )
     return salida
 
 
 def _dias(cuantos: int = 4) -> list[dict]:
-    """UNA SOLA FILA POR DÍA, con las dos cosas que hay que saber.
+    """UNA SOLA FILA POR DÍA: ¿hay polla para ese día o no?
 
-    Antes esto eran dos tarjetas —una por cada sitio de donde salen los datos—
-    y era un lío: la de arriba decía «mañana: todavía no hay nada cargado» y la
-    de abajo «mañana: 11 pistas». Las dos ciertas y aparentemente contrarias,
-    porque hablaban de cosas distintas sin decirlo.
+    Antes esto eran dos preguntas distintas —si se podía ARMAR la jornada y si
+    se podía ABRIR— porque las pistas llegaban con días de antelación y los
+    caballos sólo el mismo día. Eso se acabó: el scraping trae las tres cosas
+    juntas (pistas, horas y caballos), así que la jornada del sábado se deja
+    lista el jueves y no hay un segundo paso que esperar.
 
-    La pregunta de verdad es una sola, y tiene dos partes:
-
-        ¿puedo ARMAR la jornada de ese día?   -> hace falta saber qué pistas
-                                                 corren, y eso llega con días
-                                                 de antelación;
-        ¿puedo ABRIRLA?                       -> hace falta que las carreras
-                                                 tengan sus caballos, y eso
-                                                 llega el mismo día.
-
-    Así que se contesta así, en una línea por día.
+    Queda una sola pregunta por día, y se contesta en una línea.
     """
     from app import calendario
 
-    hay_programa = STABLETRACK_DB.exists()
-    con = None
-    if hay_programa:
-        con = sqlite3.connect(
-            f"file:{STABLETRACK_DB.as_posix()}?mode=ro", uri=True, timeout=5
+    dias = []
+    for n in range(cuantos):
+        dia = (date.today() + timedelta(days=n)).isoformat()
+        cuando = ["Hoy", "Mañana", "Pasado mañana"][n] if n < 3 else dia
+
+        listas = calendario.pistas_de(dia)
+        carreras = sum(p.get("cuantas", 0) for p in listas)
+        con_caballos = sum(
+            1 for p in listas for c in p.get("carreras", []) if c.get("caballos")
+        )
+        con_hora = sum(
+            1 for p in listas for c in p.get("carreras", []) if c.get("hora_utc")
         )
 
-    dias = []
-    try:
-        for n in range(cuantos):
-            dia = (date.today() + timedelta(days=n)).isoformat()
-            cuando = ["Hoy", "Mañana", "Pasado mañana"][n] if n < 3 else dia
+        leido = calendario.mirado(dia)
+        como = "nunca"
+        if leido:
+            try:
+                visto = datetime.fromisoformat(leido.get("mirado", ""))
+                horas = int((datetime.now() - visto).total_seconds() // 3600)
+                como = "hace un momento" if horas < 1 else f"hace {horas} h"
+            except Exception:
+                como = leido.get("mirado", "—")
 
-            carreras = con_caballos = pistas_programa = 0
-            if con is not None:
-                fila = con.execute(
-                    """
-                    SELECT COUNT(*),
-                           SUM(CASE WHEN (SELECT COUNT(*) FROM participantes p
-                                           WHERE p.id_carrera = c.id) > 0
-                               THEN 1 ELSE 0 END),
-                           COUNT(DISTINCT c.id_hipodromo)
-                      FROM carreras c WHERE c.fecha = ?
-                    """,
-                    (dia,),
-                ).fetchone()
-                carreras = fila[0] or 0
-                con_caballos = fila[1] or 0
-                pistas_programa = fila[2] or 0
-
-            del_calendario = len(calendario.pistas_de(dia))
-            para_armar = max(del_calendario, 0)
-
-            if con_caballos:
-                veredicto = "se puede abrir"
-                dice = (
-                    f"{para_armar or pistas_programa} pistas para elegir · "
-                    f"{con_caballos} carreras ya con sus caballos"
-                )
-                luz = "bien"
-            elif para_armar:
-                veredicto = "se puede armar"
-                dice = (
-                    f"{para_armar} pistas para elegir · los caballos llegan el "
-                    f"mismo día"
-                )
-                luz = "tibio"
-            else:
-                veredicto = "nada todavía"
-                dice = "ni pistas ni caballos; pon al día el calendario"
-                luz = "mal"
-
-            dias.append(
-                {
-                    "fecha": dia,
-                    "cuando": cuando,
-                    "para_armar": para_armar,
-                    "carreras": carreras,
-                    "con_caballos": con_caballos,
-                    "veredicto": veredicto,
-                    "dice": dice,
-                    "luz": luz,
-                }
+        if listas and con_caballos and con_hora:
+            veredicto = "listo"
+            dice = (
+                f"{len(listas)} pistas para elegir · {carreras} carreras con "
+                f"caballos y hora · leído {como}"
             )
-    finally:
-        if con is not None:
-            con.close()
+            luz = "bien"
+        elif listas:
+            # Pasa cuando el hipódromo publicó el cartel pero todavía no las
+            # entradas: hay pistas, pero media jornada sin caballos.
+            veredicto = "a medias"
+            dice = (
+                f"{len(listas)} pistas, pero sólo {con_caballos} de {carreras} "
+                f"carreras tienen caballos · leído {como}"
+            )
+            luz = "tibio"
+        elif leido:
+            veredicto = "nada ese día"
+            dice = f"ninguna pista con 6 carreras o más · leído {como}"
+            luz = "tibio"
+        else:
+            veredicto = "sin leer"
+            dice = "de ese día no se ha leído nada todavía"
+            luz = "mal"
 
+        dias.append(
+            {
+                "fecha": dia,
+                "cuando": cuando,
+                "para_armar": len(listas),
+                "carreras": carreras,
+                "con_caballos": con_caballos,
+                "veredicto": veredicto,
+                "dice": dice,
+                "luz": luz,
+            }
+        )
     return dias
 
 

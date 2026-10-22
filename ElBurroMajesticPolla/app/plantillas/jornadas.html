@@ -92,11 +92,10 @@
     {% if usuario.es_admin %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>
     {% if j.estado == 'borrador' %}
-    {% if j.sin_caballos %}
-    <button class="boton chico azul" onclick="accion({{ j.id }}, 'traer-caballos')">Traer caballos y horas</button>
-    {% endif %}
+    <button class="boton chico azul" onclick="accion({{ j.id }}, 'revisar-retirados')">Revisar retirados</button>
     <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>
     {% elif j.estado == 'abierta' %}
+    <button class="boton chico azul" onclick="accion({{ j.id }}, 'revisar-retirados')">Revisar retirados</button>
     <button class="boton chico gris" onclick="accion({{ j.id }}, 'cerrar')">Cerrar</button>
     {% endif %}
     {% if j.estado in ('cerrada', 'calculada') %}
@@ -161,11 +160,11 @@ async function accion(id, que) {
                 r.dejadas_fuera_por_pago.join(", ");
       }
     }
-    if (que === "traer-caballos") {
-      dice = r.lista_para_abrir
-        ? "Listo: ya tiene caballos y horas. Puedes abrirla."
-        : "Completadas: " + (r.completadas.join(", ") || "ninguna") +
-          (r.sin_programa.length ? ". Todavía sin programa: " + r.sin_programa.join(", ") : "");
+    if (que === "revisar-retirados") {
+      dice = r.nuevos_retiros.length
+        ? "Se retiraron: " + r.nuevos_retiros.join(" · ")
+        : "Revisado: no hay retiros nuevos.";
+      if (r.completadas.length) dice += " — Completadas: " + r.completadas.join(", ");
     }
     if (que === "traer-resultados") {
       dice = "Traídas: " + (r.traidas.join(", ") || "ninguna") +

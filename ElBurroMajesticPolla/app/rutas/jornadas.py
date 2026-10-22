@@ -57,67 +57,55 @@ def _dame_jornada(db: Session, id_jornada: int) -> Jornada:
 
 @ruta.get("/hipodromos")
 def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
-    """Las pistas que corren ese dia, vengan de donde vengan.
+    """Las pistas que corren ese dia, con sus carreras y sus caballos.
 
-    DOS FUENTES, Y SE USAN EN ESTE ORDEN:
+    El scraping trae las tres cosas juntas —pistas, horas y caballos— y con
+    dias de antelacion, que es lo que hace falta: con el programa del mismo
+    dia no da tiempo a armar la polla, avisar, cobrar y confirmar.
 
-      1. StableTrackPro, que trae el programa COMPLETO —con caballos— pero
-         solo del dia en curso.
-      2. El calendario de Stake, que llega con dias de antelacion pero solo
-         dice que pistas corren y cuantas carreras: los caballos no.
-
-    Para el dia de hoy manda la primera. Para manana y pasado, que es cuando
-    hay que armar la polla para que de tiempo a cobrar, manda la segunda, y la
-    jornada nace sin caballos hasta que StableTrackPro los traiga.
+    Si de ese dia todavia no se ha leido nada, se mira el programa del dia en
+    curso, que es la otra puerta de entrada y solo sirve para hoy.
     """
-    if programa.disponible():
-        # Sólo Estados Unidos y Canadá, también aquí: el programa del día trae
-        # pistas de medio mundo y la polla no es de medio mundo.
-        de_stabletrack = [
-            h
-            for h in programa.hipodromos_con_programa(fecha)
-            if pistas.es_de_alla(h["codigo"], h.get("pais", ""))
-        ]
-        if de_stabletrack:
-            return {
-                "fuente": "stabletrack",
-                "aviso": "",
-                "con_caballos": True,
-                "hipodromos": de_stabletrack,
-            }
-
-    de_stake = calendario.pistas_de(fecha)
-    if de_stake:
+    del_scraping = calendario.pistas_de(fecha)
+    if del_scraping:
         return {
-            "fuente": "stake",
-            "con_caballos": False,
-            "aviso": (
-                "Esto viene del calendario adelantado: las pistas y cuántas "
-                "carreras corren, pero todavía SIN caballos. La jornada se crea "
-                "y queda en borrador; los caballos se traen cuando esté el "
-                "programa completo de ese día."
-            ),
+            "fuente": "scraping",
+            "aviso": "",
+            "con_caballos": True,
             "hipodromos": [
                 {
-                    # El codigo del sistema (BEL), no el del calendario: es el
-                    # que hace falta despues para casar con el programa cuando
-                    # se traigan los caballos.
-                    "codigo": p["codigo_pista"],
+                    "codigo": p["codigo"],
                     "nombre": p["nombre"],
                     "pais": "USA",
                     "carreras": p["cuantas"],
                 }
-                for p in de_stake
+                for p in del_scraping
             ],
         }
 
-    mirado = calendario.mirado(fecha)
+    if programa.disponible():
+        # Solo Estados Unidos y Canada, tambien aqui: el programa del dia trae
+        # pistas de medio mundo y la polla no es de medio mundo.
+        del_dia = [
+            h
+            for h in programa.hipodromos_con_programa(fecha)
+            if pistas.es_de_alla(h["codigo"], h.get("pais", ""))
+        ]
+        if del_dia:
+            return {
+                "fuente": "programa-del-dia",
+                "aviso": "",
+                "con_caballos": True,
+                "hipodromos": del_dia,
+            }
+
     return {
         "fuente": "nada",
         "con_caballos": False,
         "aviso": (
-            "Para ese día no hay programa ni calendario guardado."
-            + ("" if mirado else " Corre `py herramientas/traer_calendario.py`.")
+            "De ese dia todavia no hay nada leido. El servidor lo mira varias "
+            "veces al dia; si el dia esta lejos, puede que el hipodromo no "
+            "haya publicado sus entradas."
         ),
         "hipodromos": [],
     }
@@ -149,54 +137,37 @@ def crear_jornada(
         nombre_pista, pais = codigo, "USA"
         crudas = None
     else:
-        pistas = (
-            {h["codigo"]: h for h in programa.hipodromos_con_programa(datos.fecha)}
-            if programa.disponible()
-            else {}
-        )
-        if codigo in pistas:
-            nombre_pista = pistas[codigo]["nombre"]
-            pais = pistas[codigo]["pais"]
-            crudas = programa.ultimas_seis(datos.fecha, codigo)
-            if len(crudas) < CARRERAS_POR_JORNADA:
-                raise HTTPException(
-                    status.HTTP_409_CONFLICT,
-                    f"Solo encontre {len(crudas)} carreras en {codigo} el {datos.fecha}",
-                )
-        else:
-            # NO ESTA EN STABLETRACKPRO: se arma con el calendario de Stake.
-            #
-            # Es el caso normal cuando se prepara la polla con un dia o dos de
-            # antelacion, que es lo que hace falta para que de tiempo a avisar,
-            # cobrar y confirmar. De Stake salen las pistas y cuantas carreras
-            # corre cada una; los caballos NO, y por eso la jornada nace sin
-            # ellos y no se puede abrir hasta traerlos.
-            de_stake = {p["codigo_pista"]: p for p in calendario.pistas_de(datos.fecha)}
-            if codigo not in de_stake:
-                raise HTTPException(
-                    status.HTTP_404_NOT_FOUND,
-                    f"{codigo} no corre {CARRERAS_POR_JORNADA} carreras el "
-                    f"{datos.fecha}. Si el día está lejos, pon al día el "
-                    f"calendario: py herramientas/traer_calendario.py",
-                )
-            pista_stake = de_stake[codigo]
-            nombre_pista = pista_stake["nombre"]
+        # UNA SOLA PUERTA, Y EN ESTE ORDEN. Las dos entregan lo mismo —las 6
+        # carreras con su hora en UTC y sus caballos—, asi que a partir de
+        # aqui da igual de donde vino: la jornada nace lista para abrir y no
+        # hay ningun paso manual despues.
+        ficha = calendario.pista(datos.fecha, codigo)
+        if ficha is not None:
+            nombre_pista = ficha["nombre"]
             pais = "USA"
-            ultimas = sorted(pista_stake["carreras"])[-CARRERAS_POR_JORNADA:]
-            crudas = [
-                {
-                    "id_origen": None,
-                    "numero": numero,
-                    "orden": orden,
-                    "hora_utc": None,
-                    "hora_pista_texto": "",
-                    "distancia": "",
-                    "superficie": "",
-                    "estado_origen": "abierta",
-                    "caballos": [],
-                }
-                for orden, numero in enumerate(ultimas, start=1)
-            ]
+            crudas = calendario.ultimas_seis(datos.fecha, codigo)
+        elif programa.disponible() and codigo in {
+            h["codigo"] for h in programa.hipodromos_con_programa(datos.fecha)
+        }:
+            del_dia = {
+                h["codigo"]: h for h in programa.hipodromos_con_programa(datos.fecha)
+            }[codigo]
+            nombre_pista = del_dia["nombre"]
+            pais = del_dia["pais"]
+            crudas = programa.ultimas_seis(datos.fecha, codigo)
+        else:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                f"De {codigo} el {datos.fecha} no tengo nada leido. Escoge una "
+                f"pista de la lista: ahi solo salen las que ya estan completas.",
+            )
+
+        if len(crudas) < CARRERAS_POR_JORNADA:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Solo tengo {len(crudas)} carreras de {codigo} el {datos.fecha}, "
+                f"y la polla son {CARRERAS_POR_JORNADA}",
+            )
 
     zona, origen = zona_de_pista(codigo, pais)
 
@@ -313,10 +284,9 @@ def abrir(
     if jornada.cierre_utc is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "La 1ª de las 6 todavía no tiene hora de salida, así que no hay "
-            "con qué cerrar la polla. Si armaste la jornada desde el calendario "
-            "adelantado, pulsa «Traer caballos y horas» cuando esté el programa "
-            "completo de ese día.",
+            "La 1ª de las 6 no tiene hora de salida, así que no hay con qué "
+            "cerrar la polla. Pulsa «Revisar retirados» para volver a leer el "
+            "programa de ese día.",
         )
     if len(jornada.carreras) != CARRERAS_POR_JORNADA:
         raise HTTPException(
@@ -449,74 +419,86 @@ def cargar_resultado(
     }
 
 
-@ruta.post("/jornadas/{id_jornada}/traer-caballos")
-def traer_caballos(
+@ruta.post("/jornadas/{id_jornada}/revisar-retirados")
+def revisar_retirados(
     id_jornada: int,
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
-    """Completa una jornada armada desde Stake con lo que falta.
+    """Vuelve a mirar quien se retiro, y rellena lo que faltara.
 
-    Stake dice QUE se corre; StableTrackPro, QUIENES corren y A QUE HORA. Esto
-    es el momento en que se juntan las dos: cuando el programa del dia ya
-    aparecio, esta ruta le pone a cada carrera su hora y sus caballos.
+    La jornada nace completa: caballos y horas entran solos al crearla. Lo que
+    SI cambia entre que se arma y que larga es quien corre: un caballo se puede
+    retirar diez minutos antes. Esto es para eso.
 
-    No pisa lo que ya este: si una carrera ya tiene caballos, se deja. Asi se
-    puede llamar las veces que haga falta sin miedo —que es justo lo que uno
-    hace cuando esta esperando a que el programa salga—.
+    Mira en dos sitios, y los dos suman:
+
+      el programa leido de ese dia  -> retirados que se marcaron despues de
+                                       armar la jornada, y cualquier hora o
+                                       caballo que faltara
+      el vigilante en vivo          -> los retiros de ultima hora
+
+    Nunca des-retira a nadie: si un caballo quedo marcado como retirado, se
+    queda. Devolverlo a la carrera por un dato que llego a medias seria darle
+    puntos a quien no los tiene.
     """
     jornada = _dame_jornada(db, id_jornada)
-    if not programa.disponible():
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "No hay conexión con el programa de carreras"
-        )
+    nuevos_retiros, completadas = [], []
 
-    crudas = {
+    # 1) El programa leido: lo que falte, y los retirados ya publicados.
+    leidas = {
         c["numero"]: c
-        for c in programa.ultimas_seis(jornada.fecha, jornada.hipodromo_codigo)
+        for c in calendario.ultimas_seis(jornada.fecha, jornada.hipodromo_codigo)
     }
-    if not crudas:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            f"Todavía no está el programa completo de "
-            f"{jornada.hipodromo_nombre} del {jornada.fecha}.",
-        )
-
-    completadas, ya_estaban, sin_programa = [], [], []
     for carrera in jornada.carreras:
-        if carrera.caballos:
-            ya_estaban.append(carrera.etiqueta)
+        leida = leidas.get(carrera.numero)
+        if leida is None:
             continue
-        cruda = crudas.get(carrera.numero)
-        if cruda is None:
-            sin_programa.append(carrera.etiqueta)
-            continue
-
-        carrera.hora_utc = cruda["hora_utc"]
-        carrera.distancia = cruda["distancia"]
-        carrera.superficie = cruda["superficie"]
-        carrera.id_origen = cruda["id_origen"]
-        for h in cruda["caballos"]:
-            db.add(
-                Caballo(
-                    id_carrera=carrera.id,
-                    numero=h["numero"],
-                    nombre=h["nombre"],
-                    jinete=h["jinete"],
-                    entrenador=h["entrenador"],
-                    retirado=h["retirado"],
+        if carrera.hora_utc is None and leida["hora_utc"]:
+            carrera.hora_utc = leida["hora_utc"]
+        if not carrera.caballos:
+            for h in leida["caballos"]:
+                db.add(
+                    Caballo(
+                        id_carrera=carrera.id,
+                        numero=h["numero"],
+                        nombre=h["nombre"],
+                        jinete=h["jinete"],
+                        entrenador=h["entrenador"],
+                        retirado=h["retirado"],
+                    )
                 )
-            )
-        completadas.append(carrera.etiqueta)
+            completadas.append(carrera.etiqueta)
+            continue
+        fuera = {
+            h["numero"].strip().upper() for h in leida["caballos"] if h["retirado"]
+        }
+        for caballo in carrera.caballos:
+            if caballo.numero.strip().upper() in fuera and not caballo.retirado:
+                caballo.retirado = True
+                caballo.retirado_utc = ahora_utc()
+                nuevos_retiros.append(f"{carrera.etiqueta} · {caballo.nombre}")
+
+    # 2) El vigilante en vivo, para los de ultima hora.
+    if programa.disponible():
+        ids = [c.id_origen for c in jornada.carreras if c.id_origen]
+        if ids:
+            en_vivo = programa.retirados_en_vivo(ids)
+            for carrera in jornada.carreras:
+                fuera = en_vivo.get(carrera.id_origen, set())
+                for caballo in carrera.caballos:
+                    if caballo.numero.strip().upper() in fuera and not caballo.retirado:
+                        caballo.retirado = True
+                        caballo.retirado_utc = ahora_utc()
+                        nuevos_retiros.append(f"{carrera.etiqueta} · {caballo.nombre}")
 
     db.flush()
     _fijar_cierre(db, jornada)
     db.commit()
     db.refresh(jornada)
     return {
+        "nuevos_retiros": nuevos_retiros,
         "completadas": completadas,
-        "ya_estaban": ya_estaban,
-        "sin_programa": sin_programa,
         "lista_para_abrir": bool(jornada.cierre_utc)
         and all(c.caballos for c in jornada.carreras),
         "vista": armar(jornada, admin.zona_horaria),
