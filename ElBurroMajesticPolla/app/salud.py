@@ -132,45 +132,96 @@ def _fuentes(carpeta: Path) -> list[dict]:
     return salida
 
 
-def _programa() -> dict:
-    """¿Hay carreras para hoy y mañana, y tienen caballos?
+def _dias(cuantos: int = 4) -> list[dict]:
+    """UNA SOLA FILA POR DÍA, con las dos cosas que hay que saber.
 
-    Es LA pregunta antes de abrir una jornada. Si no hay programa, no hay con
-    qué armarla por mucho que el servidor esté perfecto.
+    Antes esto eran dos tarjetas —una por cada sitio de donde salen los datos—
+    y era un lío: la de arriba decía «mañana: todavía no hay nada cargado» y la
+    de abajo «mañana: 11 pistas». Las dos ciertas y aparentemente contrarias,
+    porque hablaban de cosas distintas sin decirlo.
+
+    La pregunta de verdad es una sola, y tiene dos partes:
+
+        ¿puedo ARMAR la jornada de ese día?   -> hace falta saber qué pistas
+                                                 corren, y eso llega con días
+                                                 de antelación;
+        ¿puedo ABRIRLA?                       -> hace falta que las carreras
+                                                 tengan sus caballos, y eso
+                                                 llega el mismo día.
+
+    Así que se contesta así, en una línea por día.
     """
-    if not STABLETRACK_DB.exists():
-        return {"hay_base": False, "dias": []}
+    from app import calendario
 
-    uri = f"file:{STABLETRACK_DB.as_posix()}?mode=ro"
+    hay_programa = STABLETRACK_DB.exists()
+    con = None
+    if hay_programa:
+        con = sqlite3.connect(
+            f"file:{STABLETRACK_DB.as_posix()}?mode=ro", uri=True, timeout=5
+        )
+
     dias = []
-    with sqlite3.connect(uri, uri=True, timeout=5) as con:
-        for cuantos in range(0, 3):
-            dia = (date.today() + timedelta(days=cuantos)).isoformat()
-            fila = con.execute(
-                """
-                SELECT COUNT(*),
-                       SUM(CASE WHEN (SELECT COUNT(*) FROM participantes p
-                                       WHERE p.id_carrera = c.id) > 0
-                           THEN 1 ELSE 0 END),
-                       COUNT(DISTINCT c.id_hipodromo)
-                  FROM carreras c WHERE c.fecha = ?
-                """,
-                (dia,),
-            ).fetchone()
-            carreras, con_caballos, pistas = fila[0] or 0, fila[1] or 0, fila[2] or 0
+    try:
+        for n in range(cuantos):
+            dia = (date.today() + timedelta(days=n)).isoformat()
+            cuando = ["Hoy", "Mañana", "Pasado mañana"][n] if n < 3 else dia
+
+            carreras = con_caballos = pistas_programa = 0
+            if con is not None:
+                fila = con.execute(
+                    """
+                    SELECT COUNT(*),
+                           SUM(CASE WHEN (SELECT COUNT(*) FROM participantes p
+                                           WHERE p.id_carrera = c.id) > 0
+                               THEN 1 ELSE 0 END),
+                           COUNT(DISTINCT c.id_hipodromo)
+                      FROM carreras c WHERE c.fecha = ?
+                    """,
+                    (dia,),
+                ).fetchone()
+                carreras = fila[0] or 0
+                con_caballos = fila[1] or 0
+                pistas_programa = fila[2] or 0
+
+            del_calendario = len(calendario.pistas_de(dia))
+            para_armar = max(del_calendario, 0)
+
+            if con_caballos:
+                veredicto = "se puede abrir"
+                dice = (
+                    f"{para_armar or pistas_programa} pistas para elegir · "
+                    f"{con_caballos} carreras ya con sus caballos"
+                )
+                luz = "bien"
+            elif para_armar:
+                veredicto = "se puede armar"
+                dice = (
+                    f"{para_armar} pistas para elegir · los caballos llegan el "
+                    f"mismo día"
+                )
+                luz = "tibio"
+            else:
+                veredicto = "nada todavía"
+                dice = "ni pistas ni caballos; pon al día el calendario"
+                luz = "mal"
+
             dias.append(
                 {
                     "fecha": dia,
-                    "cuando": ["hoy", "mañana", "pasado mañana"][cuantos],
+                    "cuando": cuando,
+                    "para_armar": para_armar,
                     "carreras": carreras,
                     "con_caballos": con_caballos,
-                    "pistas": pistas,
-                    "bien": carreras > 0 and con_caballos > 0,
+                    "veredicto": veredicto,
+                    "dice": dice,
+                    "luz": luz,
                 }
             )
+    finally:
+        if con is not None:
+            con.close()
 
-        ultimo = con.execute("SELECT MAX(fecha) FROM carreras").fetchone()[0]
-    return {"hay_base": True, "dias": dias, "ultimo_dia_cargado": ultimo}
+    return dias
 
 
 def _burro(db) -> dict:
@@ -189,7 +240,7 @@ def _burro(db) -> dict:
 
 def todo(db) -> dict:
     """Todo junto, listo para pintar."""
-    from app import calendario, programa, telegram
+    from app import programa, telegram
     from app.informe_pdf import como_se_imprime
 
     carpeta = STABLETRACK_DB.parent
@@ -201,7 +252,6 @@ def todo(db) -> dict:
         "programa_en": "conectado" if programa.disponible() else "sin conexión",
         "latidos": _latidos(carpeta),
         "fuentes": _fuentes(carpeta),
-        "programa": _programa(),
-        "stake": calendario.resumen_proximos(),
+        "dias": _dias(),
         "mirado_utc": ahora_utc(),
     }
