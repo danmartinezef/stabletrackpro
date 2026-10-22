@@ -90,51 +90,24 @@
 <h2 style="font-size:12pt; color:#41536B; margin:22px 0 8px">Salud del sistema</h2>
 
 <div class="tarjeta">
-  <h2>¿Hay programa para armar una jornada?</h2>
-  {% if not salud.programa.hay_base %}
-  <div class="aviso mal" style="margin:0">
-    No hay conexión con el programa de carreras. Sin él no se pueden traer las
-    pistas ni los resultados: la jornada hay que cargarla a mano.
-  </div>
-  {% else %}
-  {% for d in salud.programa.dias %}
+  <h2>¿Qué jornada se puede armar?</h2>
+  {% for d in salud.dias %}
   <div class="semaforo">
-    <span class="luz {{ 'bien' if d.bien else 'mal' }}"></span>
-    <span class="que">{{ d.cuando|capitalize }} · {{ d.fecha }}</span>
-    <span class="dice">
-      {% if d.carreras %}
-      {{ d.carreras }} carreras en {{ d.pistas }} pistas ·
-      <b>{{ d.con_caballos }}</b> ya con caballos
-      {% else %}
-      todavía no hay nada cargado
-      {% endif %}
+    <span class="luz {{ d.luz }}"></span>
+    <span class="que">
+      {{ d.cuando }} · {{ d.fecha }}
+      <div class="ayuda" style="margin:0; font-weight:400; font-size:9pt">{{ d.veredicto }}</div>
     </span>
-  </div>
-  {% endfor %}
-  <p class="ayuda" style="margin:10px 0 0">
-    Último día con programa: <b>{{ salud.programa.ultimo_dia_cargado or '—' }}</b>.
-    El programa completo de un día llega ese mismo día; hasta que las carreras
-    no tengan <b>sus caballos</b>, la jornada se arma con el calendario
-    adelantado y se completa después.
-  </p>
-  {% endif %}
-</div>
-
-<div class="tarjeta">
-  <h2>Lo que se corre mañana y pasado</h2>
-  {% for d in salud.stake %}
-  <div class="semaforo">
-    <span class="luz {{ 'bien' if d.bien else 'tibio' }}"></span>
-    <span class="que">{{ d.cuando|capitalize }} · {{ d.fecha }}</span>
     <span class="dice">{{ d.dice }}</span>
   </div>
   {% endfor %}
   <p class="ayuda" style="margin:10px 0 0">
-    El programa completo de un día —con sus caballos— llega <b>ese mismo
-    día</b>, y eso no da tiempo a cobrar. El calendario adelantado dice qué
-    pistas corren con días de antelación, y con eso ya se puede armar la
-    jornada; los caballos se añaden después con <b>«Traer caballos y horas»</b>.
-    <br>Para ponerlo al día:
+    Son dos cosas distintas y hacen falta las dos: <b>qué pistas corren</b>
+    —eso se sabe con días de antelación, y con eso ya se arma la jornada— y
+    <b>los caballos</b>, que llegan el mismo día y hacen falta para abrirla.
+    Una jornada armada sin caballos se completa después con
+    <b>«Traer caballos y horas»</b>.
+    <br>Para poner al día el calendario:
     <code>py herramientas/traer_calendario.py</code>
   </p>
 </div>
