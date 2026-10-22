@@ -18,7 +18,7 @@ mandar lo que el jugador apreto. Nada de eso decide puntajes.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -325,12 +325,30 @@ def pantalla_admin(
     ]
 
     from app import salud as salud_del_sistema
+    from app.rutas.admin import _por_cobrar
     from app.rutas.admin import claves_olvidadas as claves_api
+
+    # Los cobros pendientes de TODAS las jornadas, no de una: es lo primero
+    # que hay que hacer y no puede estar escondido dentro de cada jornada.
+    por_cobrar = []
+    for j in db.query(Jornada).order_by(Jornada.fecha.desc()).all():
+        if j.estado in ("cancelada", "borrador"):
+            continue
+        for c in _por_cobrar(j, usuario):
+            por_cobrar.append(
+                {
+                    **c,
+                    "id_jornada": j.id,
+                    "jornada": f"{j.hipodromo_nombre} {j.fecha}",
+                    "moneda": j.moneda,
+                }
+            )
 
     return _pintar(
         peticion,
         "admin.html",
         usuario,
+        por_cobrar=por_cobrar,
         solicitudes=solicitudes,
         claves_olvidadas=claves_api(db, usuario),
         salud=salud_del_sistema.todo(db),
@@ -543,6 +561,8 @@ def pantalla_mi_clave(
 @ruta.get("/historial", response_class=HTMLResponse)
 def pantalla_historial(
     peticion: Request,
+    desde: str = "",
+    hasta: str = "",
     db: Session = Depends(dame_db),
     usuario: Usuario | None = Depends(usuario_opcional),
 ):
@@ -561,12 +581,21 @@ def pantalla_historial(
 
     from app.modelos import Ganador
 
-    jornadas = (
-        db.query(Jornada)
-        .filter(Jornada.estado.in_(["cerrada", "calculada", "cancelada"]))
-        .order_by(Jornada.fecha.desc(), Jornada.id.desc())
-        .all()
+    # EL PERIODO. Las fechas son textos "YYYY-MM-DD", así que compararlas como
+    # texto ordena igual que compararlas como fechas: no hace falta convertir
+    # nada y no hay zonas horarias de por medio —la fecha de una jornada es la
+    # del hipódromo, y es la misma la mire quien la mire—.
+    consulta = db.query(Jornada).filter(
+        Jornada.estado.in_(["cerrada", "calculada", "cancelada"])
     )
+    desde = (desde or "").strip()
+    hasta = (hasta or "").strip()
+    if desde:
+        consulta = consulta.filter(Jornada.fecha >= desde)
+    if hasta:
+        consulta = consulta.filter(Jornada.fecha <= hasta)
+
+    jornadas = consulta.order_by(Jornada.fecha.desc(), Jornada.id.desc()).all()
 
     lista, gane_cuantas, premio_total, jugadas_total, puntos_total = [], 0, 0.0, 0, 0
     pagado_total = 0.0
@@ -656,11 +685,35 @@ def pantalla_historial(
             {"cifra": puntos_total, "etq": "PUNTOS EN TOTAL"},
         ]
 
+    hoy = date.today()
+    atajos = [
+        {"etq": "Todo", "desde": "", "hasta": ""},
+        {
+            "etq": "Este mes",
+            "desde": hoy.replace(day=1).isoformat(),
+            "hasta": hoy.isoformat(),
+        },
+        {
+            "etq": "Mes pasado",
+            "desde": (hoy.replace(day=1) - timedelta(days=1)).replace(day=1).isoformat(),
+            "hasta": (hoy.replace(day=1) - timedelta(days=1)).isoformat(),
+        },
+        {
+            "etq": "Últimos 3 meses",
+            "desde": (hoy - timedelta(days=90)).isoformat(),
+            "hasta": hoy.isoformat(),
+        },
+        {"etq": "Este año", "desde": hoy.replace(month=1, day=1).isoformat(), "hasta": hoy.isoformat()},
+    ]
+
     return _pintar(
         peticion,
         "historial.html",
         usuario,
         jornadas=lista,
         resumen=resumen,
+        desde=desde,
+        hasta=hasta,
+        atajos=atajos,
         pagina="historial",
     )

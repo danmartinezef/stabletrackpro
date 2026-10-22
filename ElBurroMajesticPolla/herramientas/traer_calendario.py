@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""QUÉ SE CORRE MAÑANA, Y PASADO. Lo lee del calendario de Stake.
+"""QUÉ SE CORRE HOY, MAÑANA Y PASADO. Lo lee del calendario adelantado.
 
 EL PROBLEMA QUE RESUELVE
 ------------------------
@@ -32,10 +32,10 @@ librería, y usa una COPIA de su perfil de Chrome —una copia, porque dos Chrom
 no pueden abrir la misma carpeta de perfil a la vez y el daemon de Stake está
 corriendo—. El Burro no abre navegadores: solo lee el archivo que esto deja.
 
-    py herramientas/mirar_stake.py mañana
-    py herramientas/mirar_stake.py 2026-10-24
-    py herramientas/mirar_stake.py hoy mañana 2026-10-24     (varios de una)
-    py herramientas/mirar_stake.py --visible mañana          (para ver qué pasa)
+    py herramientas/traer_calendario.py mañana
+    py herramientas/traer_calendario.py 2026-10-24
+    py herramientas/traer_calendario.py hoy mañana 2026-10-24     (varios de una)
+    py herramientas/traer_calendario.py --visible mañana          (para ver qué pasa)
 
 Deja un archivo por día en `datos/stake/<fecha>.json`.
 
@@ -54,7 +54,7 @@ estar atada, funcionará solo.
 
 Así que es igual que cuando montaste el daemon de Stake:
 
-    py herramientas/mirar_stake.py --visible
+    py herramientas/traer_calendario.py --visible
 
 Se abre una ventana, marcas la casilla una vez, y ya. La sesión dura semanas
 —lo comprobaste tú con el daemon—, y a partir de ahí esto corre solo, sin
@@ -364,7 +364,7 @@ def mirar(dia: str, visible: bool = False, conductor=None) -> dict:
                     raise SystemExit(
                         "\nCloudflare está pidiendo la casilla de «no soy un bot»,\n"
                         "y ésa la tienes que marcar tú. Corre esto una vez:\n\n"
-                        "    py herramientas/mirar_stake.py --visible\n\n"
+                        "    py herramientas/traer_calendario.py --visible\n\n"
                         "Se abre una ventana, marcas la casilla y listo: la\n"
                         "sesión dura semanas y después esto corre solo."
                     )
@@ -420,13 +420,18 @@ def main() -> int:
     argumentos = [a for a in sys.argv[1:] if not a.startswith("--")]
     visible = "--visible" in sys.argv
 
-    # Por defecto, LOS PROXIMOS TRES DIAS de una sola vez, en el mismo Chrome.
-    # Con el programa del mismo dia no da tiempo a armar la polla, avisar,
-    # cobrar y confirmar; con tres dias, sí. Y abrir Chrome una vez para tres
-    # paginas cuesta lo mismo que abrirlo para una.
+    # Por defecto, HOY Y LOS TRES DIAS SIGUIENTES, de una sola vez y en el
+    # mismo Chrome.
+    #
+    # Hoy tambien, aunque el programa del dia lo traiga el otro sistema: sirve
+    # para empezar a probar sin esperar a mañana, y para ver en el panel que
+    # todo está funcionando. Con los tres siguientes es con lo que de verdad
+    # da tiempo a armar la polla, avisar, cobrar y confirmar.
+    #
+    # Abrir Chrome una vez para cuatro paginas cuesta lo mismo que para una.
     if not argumentos:
         argumentos = [
-            (date.today() + timedelta(days=n)).isoformat() for n in (1, 2, 3)
+            (date.today() + timedelta(days=n)).isoformat() for n in (0, 1, 2, 3)
         ]
 
     conductor = _abrir_chrome(visible)

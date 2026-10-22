@@ -29,9 +29,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.config import RAIZ, CARRERAS_POR_JORNADA
+from app.pistas import codigo_por_nombre
 
 CARPETA = RAIZ / "datos" / "stake"
-
 
 def _archivo(fecha: str) -> Path:
     return CARPETA / f"{fecha}.json"
@@ -53,15 +53,29 @@ def mirado(fecha: str) -> dict | None:
 
 
 def pistas_de(fecha: str, minimo: int = CARRERAS_POR_JORNADA) -> list[dict]:
-    """Las pistas de ese día con al menos `minimo` carreras.
+    """Las pistas de ese día que sirven: de Estados Unidos o Canadá, y con al
+    menos `minimo` carreras.
 
-    Igual que con StableTrackPro: una pista con 4 carreras no sirve, porque la
-    polla son las últimas 6.
+    Una pista con 4 carreras no sirve, porque la polla son las últimas 6. Y una
+    de Australia tampoco, aunque tenga doce.
+
+    El filtro se hace AQUÍ y no al guardar: el archivo se queda con todo lo que
+    publicó el calendario, así que si mañana hay que aceptar otro país se
+    cambia esta función y ya, sin volver a mirar nada.
     """
     datos = mirado(fecha)
     if not datos:
         return []
-    return [p for p in datos.get("pistas", []) if p.get("cuantas", 0) >= minimo]
+
+    salida = []
+    for p in datos.get("pistas", []):
+        if p.get("cuantas", 0) < minimo:
+            continue
+        codigo = codigo_por_nombre(p.get("nombre", ""))
+        if codigo is None:
+            continue
+        salida.append({**p, "codigo_pista": codigo})
+    return salida
 
 
 def resumen_proximos(dias: int = 4) -> list[dict]:
