@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "burro",
-      "runtimeExecutable": "C:/Users/valen05/Desktop/stabletrack/.claude/worktrees/hipodromos-horas-incorrectas-f697db/ElBurroMajesticPolla/.venv/Scripts/python.exe",
+      "runtimeExecutable": "C:/Users/valen05/Desktop/stabletrack/ElBurroMajesticPolla/.venv/Scripts/python.exe",
       "runtimeArgs": [
         "-m",
         "uvicorn",
@@ -11,10 +11,7 @@
         "--port",
         "8010",
         "--app-dir",
-        "ElBurroMajesticPolla",
-        "--reload",
-        "--reload-dir",
-        "ElBurroMajesticPolla/app"
+        "C:/Users/valen05/Desktop/stabletrack/ElBurroMajesticPolla"
       ],
       "port": 8010
     }
