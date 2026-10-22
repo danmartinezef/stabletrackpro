@@ -125,6 +125,9 @@ def pantalla_jornadas(
             "mis_pollas": sum(
                 1 for p in j.pollas if p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA
             ),
+            # Armada desde el calendario de Stake y todavia sin el programa:
+            # no se puede abrir, y conviene que se vea de un vistazo.
+            "sin_caballos": any(not c.caballos for c in j.carreras),
         }
         for j in jornadas
     ]
@@ -543,12 +546,15 @@ def pantalla_historial(
     db: Session = Depends(dame_db),
     usuario: Usuario | None = Depends(usuario_opcional),
 ):
-    """Lo que ya paso. Cada perfil ve lo suyo.
+    """Lo que ya paso, pero no lo mismo para los dos.
 
-    El jugador ve las jornadas en las que JUGO, con como le fue. El
-    administrador las ve todas, con lo que se cobro y quien gano. Es la misma
-    pantalla porque es la misma pregunta —"¿que ha pasado hasta ahora?"—, solo
-    que la respuesta no es la misma para los dos.
+    EL ADMINISTRADOR necesita el expediente: todas las jornadas, quien jugo,
+    que jugo, quien pago y quien gano. Es lo que mira cuando alguien reclama
+    tres semanas despues, y para eso no sirve un resumen bonito.
+
+    EL JUGADOR no quiere un expediente: quiere saber COMO LE HA IDO. Cuantas
+    ha jugado, cuantas gano, cuanta plata se llevo. Lo demas es ruido suyo que
+    ya vio en su momento.
     """
     if usuario is None:
         return _a_entrar()
@@ -562,19 +568,18 @@ def pantalla_historial(
         .all()
     )
 
-    lista, gane_cuantas, premio_total, jugadas_total = [], 0, 0.0, 0
+    lista, gane_cuantas, premio_total, jugadas_total, puntos_total = [], 0, 0.0, 0, 0
+    pagado_total = 0.0
     for j in jornadas:
         activas = [p for p in j.pollas if p.estado == POLLA_ACTIVA]
         pagadas = [p for p in activas if p.pago_estado == PAGO_PAGADO]
+        canceladas = [p for p in j.pollas if p.estado != POLLA_ACTIVA]
         mias = [p for p in activas if p.id_usuario == usuario.id]
 
         if not usuario.es_admin and not mias:
-            # Al jugador no le interesa una jornada que no jugo.
             continue
 
-        ganadores = (
-            db.query(Ganador).filter(Ganador.id_jornada == j.id).all()
-        )
+        ganadores = db.query(Ganador).filter(Ganador.id_jornada == j.id).all()
         gane = any(g.id_usuario == usuario.id for g in ganadores)
         if gane:
             gane_cuantas += 1
@@ -582,53 +587,73 @@ def pantalla_historial(
                 float(g.premio or 0) for g in ganadores if g.id_usuario == usuario.id
             )
         jugadas_total += len(mias)
-
-        lista.append(
-            {
-                "id": j.id,
-                "fecha": j.fecha,
-                "fecha_larga": fecha_larga(j.fecha),
-                "hipodromo": j.hipodromo_nombre,
-                "estado": j.estado,
-                "pozo": float(j.pozo or 0),
-                "moneda": j.moneda,
-                "participantes": len({p.id_usuario for p in pagadas}),
-                "pollas": len(pagadas),
-                "sin_confirmar": len(activas) - len(pagadas),
-                "cobrado": len(pagadas) * float(j.cuota or 0),
-                "mis_pollas": len(mias),
-                "mi_mejor": max((p.puntos for p in mias), default=None),
-                "gane": gane,
-                "ganadores": [
-                    {
-                        "etiqueta": g.polla.etiqueta,
-                        "puntos": g.puntos,
-                        "premio": float(g.premio or 0),
-                    }
-                    for g in ganadores
-                ],
-            }
+        puntos_total += sum(p.puntos for p in mias)
+        pagado_total += sum(
+            float(j.cuota or 0) for p in mias if p.pago_estado == PAGO_PAGADO
         )
+
+        fila = {
+            "id": j.id,
+            "fecha": j.fecha,
+            "fecha_larga": fecha_larga(j.fecha),
+            "hipodromo": j.hipodromo_nombre,
+            "estado": j.estado,
+            "pozo": float(j.pozo or 0),
+            "moneda": j.moneda,
+            "participantes": len({p.id_usuario for p in pagadas}),
+            "pollas": len(pagadas),
+            "sin_confirmar": len(activas) - len(pagadas),
+            "canceladas": len(canceladas),
+            "cobrado": len(pagadas) * float(j.cuota or 0),
+            "mis_pollas": len(mias),
+            "mi_mejor": max((p.puntos for p in mias), default=None),
+            "gane": gane,
+            "ganadores": [
+                {
+                    "etiqueta": g.polla.etiqueta,
+                    "puntos": g.puntos,
+                    "premio": float(g.premio or 0),
+                }
+                for g in ganadores
+            ],
+        }
+
+        if usuario.es_admin:
+            # El expediente: todo el que jugo esa jornada, con su jugada.
+            fila["quienes"] = [
+                {
+                    "etiqueta": p.etiqueta,
+                    "usuario": p.usuario.usuario,
+                    "nombre_real": p.usuario.nombre_real,
+                    "telefono": p.usuario.telefono,
+                    "caballos": " · ".join(s.numero_caballo for s in p.selecciones),
+                    "puntos": p.puntos,
+                    "pago_estado": p.pago_estado,
+                    "cancelada": p.estado != POLLA_ACTIVA,
+                    "la_lleno_el_admin": p.llenada_por is not None,
+                }
+                for p in sorted(j.pollas, key=lambda p: (-p.puntos, p.usuario.usuario))
+            ]
+
+        lista.append(fila)
 
     if usuario.es_admin:
         resumen = [
             {"cifra": len(lista), "etq": "JORNADAS"},
             {"cifra": sum(x["pollas"] for x in lista), "etq": "POLLAS PAGADAS"},
-            {
-                "cifra": f"{sum(x['cobrado'] for x in lista):,.0f}",
-                "etq": "COBRADO EN TOTAL",
-            },
-            {
-                "cifra": f"{sum(x['pozo'] for x in lista):,.0f}",
-                "etq": "REPARTIDO EN MONTOS",
-            },
+            {"cifra": f"{sum(x['cobrado'] for x in lista):,.0f}", "etq": "COBRADO EN TOTAL"},
+            {"cifra": f"{sum(x['pozo'] for x in lista):,.0f}", "etq": "REPARTIDO EN MONTOS"},
         ]
     else:
+        # Lo del jugador es un resumen, no un expediente: cuantas, cuantas
+        # gano, cuanto se llevo. Y si gano mas de lo que puso, que se vea.
+        balance = premio_total - pagado_total
         resumen = [
-            {"cifra": len(lista), "etq": "JORNADAS JUGADAS"},
-            {"cifra": jugadas_total, "etq": "POLLAS"},
-            {"cifra": gane_cuantas, "etq": "GANADAS"},
-            {"cifra": f"{premio_total:,.0f}", "etq": "COBRADO EN PREMIOS"},
+            {"cifra": jugadas_total, "etq": "POLLAS JUGADAS"},
+            {"cifra": gane_cuantas, "etq": "GANADAS", "gana": gane_cuantas > 0},
+            {"cifra": f"{premio_total:,.0f}", "etq": "COBRADO EN PREMIOS", "gana": premio_total > 0},
+            {"cifra": f"{balance:+,.0f}", "etq": "BALANCE (PREMIOS - PAGADO)", "gana": balance > 0},
+            {"cifra": puntos_total, "etq": "PUNTOS EN TOTAL"},
         ]
 
     return _pintar(

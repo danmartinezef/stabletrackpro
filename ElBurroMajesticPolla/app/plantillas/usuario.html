@@ -88,15 +88,15 @@
   <p class="ayuda" style="margin:0">Todavía no ha jugado ninguna.</p>
   {% else %}
   <div class="desliza">
-    <table class="lista-pollas" style="min-width:600px">
+    <table class="lista-pollas a-tarjetas" style="min-width:600px">
       <tr><th>Polla</th><th>Jornada</th><th>Caballos</th><th>Puntos</th><th>Pago</th></tr>
       {% for p in pollas %}
       <tr>
-        <td><b>{{ p.etiqueta }}</b>{% if p.llenada_por_admin %} <span class="sello gris">la cargó el admin</span>{% endif %}</td>
-        <td>{{ p.jornada }}</td>
-        <td>{% for s in p.selecciones %}{{ s }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
-        <td><b>{{ p.puntos }}</b></td>
-        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span></td>
+        <td data-etq="Polla"><b>{{ p.etiqueta }}</b>{% if p.llenada_por_admin %} <span class="sello gris">la cargó el admin</span>{% endif %}</td>
+        <td data-etq="Jornada">{{ p.jornada }}</td>
+        <td data-etq="Caballos">{% for s in p.selecciones %}{{ s }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
+        <td data-etq="Pago"><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span></td>
       </tr>
       {% endfor %}
     </table>

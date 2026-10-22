@@ -52,13 +52,13 @@
 {% if mis_pollas and not usuario.es_admin %}
 <div class="tarjeta no-imprimir" style="margin-top:12px">
   <h2>Mis pollas de esta jornada</h2>
-  <table class="lista-pollas">
+  <table class="lista-pollas a-tarjetas">
     <tr><th>Polla</th><th>Mis caballos</th><th>Puntos</th><th>Pago</th><th></th></tr>
     {% for p in mis_pollas %}
     <tr>
-      <td><b>{{ p.etiqueta }}</b></td>
-      <td>{% for s in p.selecciones %}{{ s.numero }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
-      <td><b>{{ p.puntos }}</b></td>
+      <td data-etq="Polla"><b>{{ p.etiqueta }}</b></td>
+      <td data-etq="Mis caballos">{% for s in p.selecciones %}{{ s.numero }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+      <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
       <td>
         <span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span>
       </td>

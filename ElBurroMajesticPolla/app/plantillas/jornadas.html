@@ -80,7 +80,8 @@
     {% else %}
       <span class="sello gris">SIN ABRIR</span>
     {% endif %}
-    {% if j.mis_pollas %}<span class="sello gris">{{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }} mía{{ '' if j.mis_pollas == 1 else 's' }}</span>{% endif %}
+    {% if j.sin_caballos %}<span class="sello ojo">SIN CABALLOS TODAVÍA</span>{% endif %}
+  {% if j.mis_pollas %}<span class="sello gris">{{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }} mía{{ '' if j.mis_pollas == 1 else 's' }}</span>{% endif %}
   </div>
 
   <div style="display:flex; gap:8px">
@@ -91,6 +92,9 @@
     {% if usuario.es_admin %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>
     {% if j.estado == 'borrador' %}
+    {% if j.sin_caballos %}
+    <button class="boton chico azul" onclick="accion({{ j.id }}, 'traer-caballos')">Traer caballos y horas</button>
+    {% endif %}
     <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>
     {% elif j.estado == 'abierta' %}
     <button class="boton chico gris" onclick="accion({{ j.id }}, 'cerrar')">Cerrar</button>
@@ -151,6 +155,12 @@ async function accion(id, que) {
         dice += " — Quedaron fuera por no tener el pago confirmado: " +
                 r.dejadas_fuera_por_pago.join(", ");
       }
+    }
+    if (que === "traer-caballos") {
+      dice = r.lista_para_abrir
+        ? "Listo: ya tiene caballos y horas. Puedes abrirla."
+        : "Completadas: " + (r.completadas.join(", ") || "ninguna") +
+          (r.sin_programa.length ? ". Todavía sin programa: " + r.sin_programa.join(", ") : "");
     }
     if (que === "traer-resultados") {
       dice = "Traídas: " + (r.traidas.join(", ") || "ninguna") +
