@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El Burro Majestic — {{ jornada.hipodromo }} {{ jornada.fecha }}</title>
+<style>
+  /* Los colores del diseno, en un solo sitio. */
+  :root {
+    --azul:   #0A2342;  /* encabezados y paneles */
+    --verde:  #228B22;  /* horarios */
+    --palido: #EAF0F7;  /* filas alternas */
+    --linea:  #0A2342;
+  }
+  @page { size: Letter landscape; margin: 10mm; }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8.5pt; color: #111; }
+
+  header { display: flex; justify-content: space-between; align-items: stretch;
+           background: var(--azul); color: #fff; padding: 8px 12px; }
+  header h1 { margin: 0; font-size: 18pt; letter-spacing: .5px; }
+  header .sub { font-size: 8pt; opacity: .85; margin-top: 2px; }
+  .pozo { text-align: right; border-left: 2px solid rgba(255,255,255,.3); padding-left: 14px; }
+  .pozo .cifra { font-size: 17pt; font-weight: bold; }
+  .pozo .etq { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; }
+
+  /* La franja de las 6 carreras: azul arriba, verde abajo. */
+  .franja { display: flex; margin: 0; }
+  .franja .casilla { flex: 1; border-right: 1px solid #fff; }
+  .franja .casilla:last-child { border-right: 0; }
+  .franja .arriba { background: var(--azul); color: #fff; text-align: center;
+                    padding: 3px 2px; font-size: 7.5pt; font-weight: bold; }
+  .franja .abajo  { background: var(--verde); color: #fff; text-align: center;
+                    padding: 3px 2px; font-size: 8pt; }
+  .franja .cancelada .arriba, .franja .cancelada .abajo { background: #8a8a8a; }
+
+  .cuerpo { display: flex; gap: 8px; margin-top: 8px; }
+  .izquierda { flex: 3; }
+  .derecha   { flex: 1; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { background: var(--azul); color: #fff; font-size: 7.5pt; padding: 3px;
+       border-right: 1px solid rgba(255,255,255,.25); }
+  td { padding: 3px 4px; border-bottom: 1px solid #d8dde4; }
+  tbody tr:nth-child(even) { background: var(--palido); }
+  .jugador { font-weight: bold; white-space: nowrap; }
+  .tot { background: var(--azul); color: #fff; font-weight: bold; text-align: center; }
+  .pts { text-align: center; width: 20px; color: #444; }
+  .cab { text-align: center; width: 26px; }
+  /* Linea gruesa separando cada una de las 6 carreras. */
+  .corte { border-left: 2px solid var(--linea); }
+  .nopago { color: #b00; font-size: 7pt; }
+
+  .panel { border: 1px solid var(--azul); margin-bottom: 8px; }
+  .panel h2 { background: var(--azul); color: #fff; margin: 0; padding: 3px 6px;
+              font-size: 8pt; text-transform: uppercase; letter-spacing: .5px; }
+  .panel .dentro { padding: 4px 6px; }
+  .panel li { margin: 0 0 2px 0; }
+  .empate { background: #FFF4CC; border-left: 3px solid #D9A400; padding: 2px 4px;
+            margin: 2px 0; font-size: 7.5pt; }
+  .lider { border-color: var(--verde); }
+  .lider h2 { background: var(--verde); }
+
+  .equiv { margin-top: 8px; border: 1px solid var(--azul); }
+  .equiv h2 { background: var(--azul); color: #fff; margin: 0; padding: 3px 6px; font-size: 8pt; }
+  .equiv table td, .equiv table th { font-size: 7.5pt; text-align: center; }
+  footer { margin-top: 6px; font-size: 7pt; color: #555; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>El Burro Majestic</h1>
+    <div class="sub">
+      {{ jornada.hipodromo }} ({{ jornada.codigo }}) &middot; {{ jornada.fecha }}
+      &middot; cierre {{ jornada.cierre_venezuela }} (Venezuela)
+      &middot; {{ jornada.pollas_activas }} polla(s)
+    </div>
+  </div>
+  <div class="pozo">
+    <div class="etq">Pozo</div>
+    <div class="cifra">{{ jornada.moneda }} {{ '%.2f'|format(jornada.pozo) }}</div>
+    <div class="etq">Cuota {{ jornada.moneda }} {{ '%.2f'|format(jornada.cuota) }}</div>
+  </div>
+</header>
+
+<div class="franja">
+  {% for c in carreras %}
+  <div class="casilla {{ 'cancelada' if c.cancelada }}">
+    <div class="arriba">{{ c.etiqueta }}</div>
+    <div class="abajo">{{ 'CANCELADA' if c.cancelada else c.hora_venezuela }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="cuerpo">
+  <div class="izquierda">
+    <table>
+      <thead>
+        <tr>
+          <th rowspan="2">#</th>
+          <th rowspan="2">Jugador</th>
+          {% for c in carreras %}
+          <th colspan="2" class="corte">{{ c.etiqueta }}</th>
+          {% endfor %}
+          <th rowspan="2">Pts</th>
+        </tr>
+        <tr>
+          {% for c in carreras %}
+          <th class="corte">Caballo</th><th>Pts</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in tabla %}
+        <tr>
+          <td class="pts">{{ fila.puesto }}</td>
+          <td class="jugador">
+            {{ fila.etiqueta }}
+            {% if not fila.pagada %}<span class="nopago">NO PAGADO</span>{% endif %}
+          </td>
+          {% for sel in fila.selecciones %}
+          <td class="cab corte">{{ sel.numero }}</td>
+          <td class="pts">{{ sel.puntos or '' }}</td>
+          {% endfor %}
+          <td class="tot">{{ fila.puntos }}</td>
+        </tr>
+        {% endfor %}
+        {% if not tabla %}
+        <tr><td colspan="{{ 3 + carreras|length * 2 }}">Todavia no hay pollas jugadas.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="derecha">
+    <div class="panel">
+      <h2>Pizarra</h2>
+      <div class="dentro">
+        {% for p in pizarra %}
+        <div>
+          <strong>{{ p.carrera }}</strong>
+          {% if p.cancelada %} — cancelada (0 pts)
+          {% elif not p.hay_resultado %} — sin resultado
+          {% else %}
+            {% for puesto in p.llegada %}
+              {{ puesto.puesto }}&deg;:
+              {% for cab in puesto.caballos %}{{ cab.numero }}{% if not loop.last %} y {% endif %}{% endfor %}
+              {% if not loop.last %}&middot;{% endif %}
+            {% endfor %}
+          {% endif %}
+        </div>
+        {% for e in p.empates %}
+        <div class="empate">
+          EMPATE en el {{ e.puesto }}&deg; ({{ e.puntos }} pts a cada uno):
+          {% for cab in e.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} y {% endif %}{% endfor %}
+        </div>
+        {% endfor %}
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Retirados</h2>
+      <div class="dentro">
+        {% if retirados %}
+        <ul>
+          {% for r in retirados %}
+          <li>{{ r.carrera }}: {{ r.numero }} {{ r.nombre }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        Ninguno.
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="panel lider">
+      <h2>{{ 'Lideres (empate)' if empate_en_punta else 'Lider actual' }}</h2>
+      <div class="dentro">
+        {% if lider %}
+        <ul>
+          {% for l in lider %}
+          <li><strong>{{ l.etiqueta }}</strong> — {{ l.puntos }} pts</li>
+          {% endfor %}
+        </ul>
+        {% if reparto %}
+        <div style="font-size:7.5pt">
+          {% if empate_en_punta %}Pozo repartido en partes iguales:{% else %}Pozo:{% endif %}
+          {% for r in reparto %}
+          {{ r.etiqueta }} {{ jornada.moneda }} {{ '%.2f'|format(r.premio) }}{% if not loop.last %} &middot; {% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% else %}
+        Sin pollas.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="equiv">
+  <h2>Equivalencias de horario — cierre de la polla</h2>
+  <table>
+    <tr>
+      {% for e in jornada.equivalencias %}<th>{{ e.etiqueta }}</th>{% endfor %}
+    </tr>
+    <tr>
+      {% for e in jornada.equivalencias %}<td>{{ e.hora }}<br><span style="color:#666">{{ e.fecha }}</span></td>{% endfor %}
+    </tr>
+  </table>
+</div>
+
+<footer>
+  Todas las horas de este informe estan en hora de Venezuela ({{ jornada.cierre_venezuela }} es el cierre).
+  La hora del hipodromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
+  Generado {{ generado_venezuela }}.
+</footer>
+
+</body>
+</html>

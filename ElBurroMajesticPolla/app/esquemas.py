@@ -1,0 +1,107 @@
+# -*- coding: utf-8 -*-
+"""Lo que entra y lo que sale por la API, dicho una sola vez."""
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class AltaUsuario(BaseModel):
+    usuario: str = Field(min_length=3, max_length=40)
+    nombre_real: str = Field(min_length=3, max_length=120)
+    telefono: str = Field(default="", max_length=40)
+    pais: str = Field(default="", max_length=60)
+    zona_horaria: str = Field(default="America/Caracas", max_length=60)
+    clave: str = Field(min_length=6, max_length=120)
+
+
+class Entrada(BaseModel):
+    usuario: str
+    clave: str
+
+
+class NuevaJornada(BaseModel):
+    fecha: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    hipodromo_codigo: str = Field(min_length=1, max_length=12)
+    pozo: float = Field(default=0, ge=0)
+    cuota: float = Field(default=0, ge=0)
+    moneda: str = Field(default="USD", max_length=8)
+    nota: str = ""
+    # Si no hay base de StableTrackPro, el admin manda el programa a mano.
+    carreras_manuales: list["CarreraManual"] | None = None
+
+
+class CaballoManual(BaseModel):
+    numero: str = Field(min_length=1, max_length=8)
+    nombre: str = ""
+    jinete: str = ""
+
+
+class CarreraManual(BaseModel):
+    numero: int = Field(ge=1, le=30)
+    # Hora de pared EN LA ZONA DEL HIPODROMO. "2026-10-24 14:10"
+    hora_pista: str
+    distancia: str = ""
+    superficie: str = ""
+    caballos: list[CaballoManual]
+
+
+class JugarPolla(BaseModel):
+    # {orden de la carrera (1..6): numero del caballo}
+    elecciones: dict[int, str]
+
+
+class CargarResultado(BaseModel):
+    # {numero de caballo: puesto}. Empate = dos numeros con el mismo puesto.
+    puestos: dict[str, int]
+    cancelada: bool = False
+    fuente: str = "manual"
+
+
+class CancelarPolla(BaseModel):
+    clave: str
+    motivo: str = ""
+
+
+class ConfirmarPago(BaseModel):
+    nota: str = ""
+
+
+class BorrarPolla(BaseModel):
+    clave: str
+    motivo: str = ""
+
+
+class SalidaUsuario(BaseModel):
+    id: int
+    usuario: str
+    nombre_real: str
+    pais: str
+    zona_horaria: str
+    es_admin: bool
+    victorias: int
+
+
+class SalidaCaballo(BaseModel):
+    numero: str
+    nombre: str
+    jinete: str = ""
+    retirado: bool = False
+    valido: bool = True
+
+
+class SalidaCarrera(BaseModel):
+    id: int
+    numero: int
+    orden: int
+    etiqueta: str
+    estado: str
+    hora_utc: datetime | None
+    hora_local: str
+    hora_venezuela: str
+    hora_hipodromo: str
+    caballos: list[SalidaCaballo] = []
+
+
+NuevaJornada.model_rebuild()

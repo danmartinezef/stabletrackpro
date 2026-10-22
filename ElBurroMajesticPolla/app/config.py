@@ -1,0 +1,55 @@
+# -*- coding: utf-8 -*-
+"""Lo que cambia de una maquina a otra, en un solo sitio.
+
+Hoy esto corre en Windows, en la maquina de Danny. Manana corre en el VPS, al
+lado de StableTrackPro. Para que mudarlo no sea reescribirlo, NADA en el codigo
+sabe rutas absolutas: todas salen de aqui, y todas salen del .env.
+
+La ruta de StableTrackPro es la unica que apunta fuera de este proyecto, y es de
+SOLO LECTURA. El Burro no escribe ni una letra en la base de StableTrack: si esa
+base no esta (porque todavia no se copio al VPS, o porque se esta respaldando),
+El Burro sigue funcionando y el admin carga el programa a mano.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+load_dotenv(RAIZ / ".env")
+
+
+def _ruta(valor: str, defecto: str) -> Path:
+    """Una ruta del .env. Si es relativa, es relativa a la raiz del proyecto."""
+    p = Path(os.getenv(valor, defecto))
+    return p if p.is_absolute() else (RAIZ / p)
+
+
+SECRETO: str = os.getenv("BURRO_SECRETO", "") or "burro-sin-secreto-solo-para-pruebas"
+BURRO_DB: Path = _ruta("BURRO_DB", "datos/burro.db")
+STABLETRACK_DB: Path = _ruta(
+    "STABLETRACK_DB", "C:/Users/valen05/Desktop/stabletrack/stabletrack.db"
+)
+SALIDAS: Path = RAIZ / "salidas"
+PLANTILLAS: Path = RAIZ / "app" / "plantillas"
+
+GRACIA_MIN: int = int(os.getenv("BURRO_GRACIA_MIN", "10"))
+VENTANA_PAGOS_MIN: int = int(os.getenv("BURRO_VENTANA_PAGOS_MIN", "10"))
+
+# Las 6 carreras de la polla son las ULTIMAS 6 del programa.
+CARRERAS_POR_JORNADA: int = 6
+
+# Puntuacion oficial.
+PUNTOS_POR_PUESTO: dict[int, int] = {1: 5, 2: 3, 3: 1}
+
+# Los PDFs se emiten en hora de Venezuela, siempre.
+ZONA_VENEZUELA: str = "America/Caracas"
+
+# Dias de jornada: viernes(4), sabado(5), domingo(6) de datetime.weekday()
+DIAS_DE_JORNADA: tuple[int, ...] = (4, 5, 6)
+
+SALIDAS.mkdir(exist_ok=True)
+BURRO_DB.parent.mkdir(parents=True, exist_ok=True)
