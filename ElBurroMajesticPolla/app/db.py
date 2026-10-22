@@ -38,10 +38,33 @@ class Base(DeclarativeBase):
     pass
 
 
+# Columnas que se agregaron DESPUES de que la base ya estaba andando.
+# `create_all` crea tablas que faltan, pero no toca las que ya existen: si una
+# columna nueva no se agrega a mano, la base de Danny sigue sin ella y todo
+# revienta al leerla. Cada linea es "tabla", "columna", "tipo".
+COLUMNAS_NUEVAS = [
+    ("pollas", "llenada_por", "INTEGER"),
+]
+
+
 def crear_tablas() -> None:
     from app import modelos  # noqa: F401  (registra los modelos antes de crear)
 
     Base.metadata.create_all(motor)
+    _poner_columnas_al_dia()
+
+
+def _poner_columnas_al_dia() -> None:
+    with motor.begin() as con:
+        for tabla, columna, tipo in COLUMNAS_NUEVAS:
+            existentes = {
+                f[1] for f in con.exec_driver_sql(f"PRAGMA table_info({tabla})").fetchall()
+            }
+            if not existentes:
+                continue  # la tabla todavia no existe: create_all la hara
+            if columna not in existentes:
+                con.exec_driver_sql(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
+                print(f"[base] agregada la columna {tabla}.{columna}")
 
 
 def dame_db() -> Iterator[Session]:

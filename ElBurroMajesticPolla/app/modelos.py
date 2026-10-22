@@ -241,6 +241,15 @@ class Polla(Base):
     cancelada_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     cancelada_motivo: Mapped[str] = mapped_column(Text, default="")
 
+    # Quien la LLENO, que no siempre es de quien ES. El administrador puede
+    # llenarle la polla a alguien que llamo por telefono o que no se maneja con
+    # la web. La polla es del jugador —el es quien cobra— pero queda escrito
+    # que la cargo el admin: el dia que alguien diga "yo no jugue eso", la
+    # respuesta tiene que estar guardada, no en la memoria de nadie.
+    llenada_por: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id"), nullable=True
+    )
+
     jornada: Mapped[Jornada] = relationship(back_populates="pollas")
     usuario: Mapped[Usuario] = relationship(
         back_populates="pollas", foreign_keys=[id_usuario]

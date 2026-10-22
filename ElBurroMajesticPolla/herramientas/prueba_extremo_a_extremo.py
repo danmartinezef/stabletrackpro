@@ -246,6 +246,53 @@ def main() -> int:
     assert r.status_code == 201, r.text
     polla_pedro = r.json()["id"]
 
+    # Pero SI puede llenarle la polla a alguien: al que llamo por telefono.
+    r = admin.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={
+            "elecciones": {"1": "7", "2": "7", "3": "7", "4": "7", "5": "7", "6": "6"},
+            "para": "Pedro",
+        },
+    )
+    revisar(
+        "pero SI puede llenarsela a un jugador",
+        r.status_code == 201 and r.json()["de"] == "Pedro",
+        f"dio {r.status_code}: {r.text[:90]}",
+    )
+    revisar(
+        "y queda escrito que la lleno el admin",
+        r.status_code == 201 and r.json()["la_lleno_el_admin"] is True,
+    )
+    revisar(
+        "la polla es del JUGADOR, no del admin",
+        r.status_code == 201 and r.json()["etiqueta"].startswith("Pedro"),
+        r.json().get("etiqueta", ""),
+    )
+    r = admin.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={
+            "elecciones": {"1": "6", "2": "7", "3": "7", "4": "7", "5": "7", "6": "6"},
+            "para": "danny",
+        },
+    )
+    revisar(
+        "no puede llenarsela a otro administrador (ni a si mismo por ahi)",
+        r.status_code == 403,
+        f"dio {r.status_code}",
+    )
+    r = juan.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={
+            "elecciones": {"1": "4", "2": "7", "3": "7", "4": "7", "5": "7", "6": "6"},
+            "para": "MariaG",
+        },
+    )
+    revisar(
+        "un jugador NO puede llenarle la polla a otro",
+        r.status_code == 403,
+        f"dio {r.status_code}",
+    )
+
     print("\n4) Cerrar y cargar resultados (con empate y con cancelada)")
     r = admin.post(f"/api/jornadas/{jornada}/cerrar")
     assert r.status_code == 200, r.text
@@ -502,12 +549,13 @@ def main() -> int:
         json={"elecciones": {"1": "7", "2": "7", "3": "7", "4": "7", "5": "7", "6": "7"}},
     )
     revisar(
-        "el administrador NO puede jugar una polla",
-        r.status_code == 403 and "no juega" in r.text,
+        "el administrador NO puede jugar para si mismo",
+        r.status_code == 403 and "para s" in r.text,
         f"dio {r.status_code}",
     )
+
     revisar(
-        "y no tiene pantalla de 'Mis pollas'",
+        "sigue sin tener pantalla de 'Mis pollas'",
         admin.get("/mis-pollas", follow_redirects=False).headers.get("location") == "/admin",
     )
     revisar(

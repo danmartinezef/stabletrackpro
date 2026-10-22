@@ -72,15 +72,41 @@ def jugar(
     Al guardar queda SELLADA: no hay ruta para modificarla. Si el jugador se
     equivoco, cancela y juega otra. Eso es a proposito.
     """
+    # DE QUIEN ES ESTA POLLA
+    #
+    # El administrador NO juega para si mismo: el que confirma los pagos,
+    # carga los resultados y reparte el monto no puede competir por el. Pero SI
+    # puede llenarle la polla a otro —al que llamo por telefono, al que no se
+    # maneja con la web—, y entonces la polla es de ESE jugador: el cobra, el
+    # paga y el aparece en la tabla. Del admin solo queda el rastro de que la
+    # cargo el.
+    #
+    # Un jugador normal no puede llenar por nadie, ni aunque mande el campo.
+    dueno = usuario
     if usuario.es_admin:
-        # EL ADMINISTRADOR NO JUEGA. No es una regla de pantalla, es una regla
-        # del negocio y por eso vive aqui, donde no se puede esquivar: el que
-        # confirma los pagos, carga los resultados y reparte el monto no puede
-        # estar tambien compitiendo por el. Administrar y jugar son dos cosas
-        # distintas; si Danny quiere jugar, se hace un usuario de jugador.
+        if not datos.para:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "El administrador no juega para si mismo. Di para qué jugador "
+                "es la polla.",
+            )
+        dueno = (
+            db.query(Usuario)
+            .filter(Usuario.usuario == datos.para.strip(), Usuario.activo.is_(True))
+            .one_or_none()
+        )
+        if dueno is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"No encuentro al jugador «{datos.para}»"
+            )
+        if dueno.es_admin:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Esa cuenta es de administrador, y los administradores no juegan.",
+            )
+    elif datos.para and datos.para.strip() != usuario.usuario:
         raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "El administrador no juega. Para jugar, usa un usuario de jugador.",
+            status.HTTP_403_FORBIDDEN, "No puedes llenarle la polla a otro jugador."
         )
 
     jornada = db.get(Jornada, id_jornada)
@@ -104,12 +130,14 @@ def jugar(
 
     polla = Polla(
         id_jornada=jornada.id,
-        id_usuario=usuario.id,
-        indice=siguiente_indice(jornada, usuario.id),
+        id_usuario=dueno.id,
+        indice=siguiente_indice(jornada, dueno.id),
         firma=firma,
         estado=POLLA_ACTIVA,
         sellada=True,
         pago_estado=PAGO_NO_PAGADO,
+        # Si la lleno el admin por encargo, queda escrito quien fue.
+        llenada_por=usuario.id if dueno.id != usuario.id else None,
     )
     db.add(polla)
     try:
@@ -156,6 +184,8 @@ def jugar(
     return {
         "id": polla.id,
         "etiqueta": polla.etiqueta,
+        "de": dueno.usuario,
+        "la_lleno_el_admin": polla.llenada_por is not None,
         "firma": polla.firma,
         "pago_estado": polla.pago_estado,
         "selecciones": [

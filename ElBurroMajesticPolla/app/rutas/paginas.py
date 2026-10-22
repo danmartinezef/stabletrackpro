@@ -175,13 +175,21 @@ def pantalla_jugar(
     if usuario is None:
         return _a_entrar()
 
-    if usuario.es_admin:
-        # El administrador no juega: no hay pantalla que ensenarle aqui.
-        return RedirectResponse(f"/jornada/{id_jornada}", status_code=303)
-
     jornada = db.get(Jornada, id_jornada)
     if jornada is None:
         return RedirectResponse("/", status_code=303)
+
+    # Para el admin, la lista de jugadores: el no juega para si mismo, llena
+    # la polla de otro. Para un jugador la lista va vacia y ni se pinta.
+    jugadores = []
+    if usuario.es_admin:
+        jugadores = [
+            {"usuario": u.usuario, "nombre_real": u.nombre_real}
+            for u in db.query(Usuario)
+            .filter(Usuario.es_admin.is_(False), Usuario.activo.is_(True))
+            .order_by(Usuario.usuario)
+            .all()
+        ]
 
     datos = armar(jornada, usuario.zona_horaria, publico=True)
     return _pintar(
@@ -189,6 +197,7 @@ def pantalla_jugar(
         "jugar.html",
         usuario,
         tomadas=sorted(combinaciones_tomadas(jornada)),
+        jugadores=jugadores,
         pagina="jornadas",
         **datos,
     )
