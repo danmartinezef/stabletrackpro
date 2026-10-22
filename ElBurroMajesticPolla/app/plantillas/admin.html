@@ -13,6 +13,21 @@
 </div>
 {% endif %}
 
+{% if not telegram.listo %}
+<div class="aviso ojo">
+  <b>Telegram no está configurado</b>, así que los avisos no están saliendo.
+  No se pierde ninguno: quedan guardados y salen todos de golpe cuando se
+  ponga el token en el <code>.env</code> y se corra
+  <code>herramientaseenviar_avisos.py</code>.
+</div>
+{% elif avisos_sin_salir %}
+<div class="aviso ojo">
+  Hay <b>{{ avisos_sin_salir }}</b> aviso{{ '' if avisos_sin_salir == 1 else 's' }}
+  que no logr{{ 'ó' if avisos_sin_salir == 1 else 'aron' }} salir por Telegram.
+  Corre <code>herramientaseenviar_avisos.py</code> para reintentarlo.
+</div>
+{% endif %}
+
 {% if solicitudes %}
 <div class="tarjeta" style="border-color:#C0392B">
   <h2>Cancelaciones esperando reembolso ({{ solicitudes|length }})</h2>

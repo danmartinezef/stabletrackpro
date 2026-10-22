@@ -38,6 +38,17 @@ sys.path.insert(0, str(RAIZ))
 
 BASE_DE_PRUEBA = RAIZ / "datos" / "prueba.db"
 os.environ["BURRO_DB"] = str(BASE_DE_PRUEBA)
+
+# TELEGRAM APAGADO A PROPOSITO. Correr las pruebas NO puede mandarle mensajes
+# de verdad al grupo: el dia que alguien las corra un sabado, veinte personas
+# reciben "Polla abierta" de una jornada que no existe.
+#
+# Apagarlo ademas prueba lo que de verdad importa: que SIN Telegram todo
+# funcione igual y que los avisos queden guardados con su texto, esperando.
+# (load_dotenv no pisa lo que ya este puesto, asi que esto manda sobre el .env)
+os.environ["TELEGRAM_BOT_TOKEN"] = ""
+os.environ["TELEGRAM_CHAT_ADMIN"] = ""
+os.environ["TELEGRAM_CHAT_GRUPO"] = ""
 for sufijo in ("", "-wal", "-shm"):
     Path(str(BASE_DE_PRUEBA) + sufijo).unlink(missing_ok=True)
 
@@ -45,7 +56,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import Sesion, crear_tablas  # noqa: E402
 from app.main import aplicacion  # noqa: E402
-from app.modelos import Caballo, Carrera, Usuario  # noqa: E402
+from app.modelos import Aviso, Caballo, Carrera, Usuario  # noqa: E402
 
 fallos: list[str] = []
 pasos = 0
@@ -489,6 +500,83 @@ def main() -> int:
     revisar(
         "la pantalla de pagos lleva nombre real y telefono",
         r.status_code == 200 and "Juan Perez" in r.text and "+58412" in r.text,
+    )
+
+    print("\n11) Los avisos de Telegram")
+
+    db = Sesion()
+    try:
+        avisos = db.query(Aviso).order_by(Aviso.id).all()
+    finally:
+        db.close()
+
+    def texto_de(clase):
+        # El ULTIMO de esa clase: calcular se corrio dos veces (la primera sin
+        # pagos confirmados), y lo que vale es el aviso que quedo al final.
+        return next((a.texto for a in reversed(avisos) if a.clase == clase), "")
+
+    revisar(
+        "sin token, NADA se cae: todo lo anterior paso igual",
+        len(fallos) == 0,
+        "algo se cayo antes",
+    )
+    revisar(
+        "y los avisos quedan guardados esperando, no se pierden",
+        all(a.estado == "sin configurar" for a in avisos) and len(avisos) > 0,
+        str({a.estado for a in avisos}),
+    )
+
+    # Hay una por cada polla jugada: se busca la de Juan, no "la ultima".
+    sellada = next(
+        (a.texto for a in avisos if a.clase == "polla_sellada" and "JuanPerez 1" in a.texto),
+        "",
+    )
+    revisar(
+        "al admin le llega nombre real, usuario, telefono y pais",
+        all(x in sellada for x in ("Juan Perez", "JuanPerez", "+58412", "Venezuela")),
+        sellada[:120],
+    )
+    revisar("y cuanto tiene que cobrar", "Cobrar" in sellada and "5.00" in sellada)
+
+    cancelada = texto_de("polla_cancelada")
+    revisar(
+        "la cancelacion le llega al admin con el telefono",
+        "Cancelaci" in cancelada and "+58412" in cancelada,
+        cancelada[:120],
+    )
+
+    abierta = texto_de("jornada_abierta")
+    revisar(
+        "al grupo le llega la jornada abierta con las 6 horas",
+        "Polla abierta" in abierta and abierta.count("Carrera") >= 6,
+        abierta[:120],
+    )
+    revisar(
+        "y el grupo NO recibe telefonos de nadie",
+        all("+58412" not in a.texto for a in avisos if a.destino == "grupo"),
+    )
+    revisar(
+        "ni los nombres reales de la gente",
+        all("Juan Perez" not in a.texto for a in avisos if a.destino == "grupo"),
+    )
+
+    resultados = texto_de("resultados")
+    revisar(
+        "los resultados al grupo dicen quien gano y cuanto",
+        "Resultados" in resultados and "JuanPerez" in resultados,
+        resultados[:150],
+    )
+    revisar(
+        "y dicen el empate en la meta y la carrera cancelada",
+        "Empates en la meta" in resultados and "canceladas" in resultados,
+        resultados[:200],
+    )
+
+    cobro = texto_de("resumen_cobro")
+    revisar(
+        "al cerrar, al admin le llega a quien le falta pagar",
+        "Falta cobrar" in cobro or "No falta cobrarle" in cobro,
+        cobro[:120],
     )
 
     print("\n" + "=" * 62)

@@ -25,13 +25,17 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app import programa
+from app import programa, telegram
 from app.config import PLANTILLAS
 from app.acceso import usuario_opcional
 from app.db import dame_db
 from app.horas import texto
 from app.jugadas import combinaciones_tomadas
 from app.modelos import (
+    AVISO_FALLIDO,
+    AVISO_PENDIENTE,
+    AVISO_SIN_CONFIGURAR,
+    Aviso,
     PAGO_PAGADO,
     POLLA_ACTIVA,
     Jornada,
@@ -288,6 +292,10 @@ def pantalla_admin(
         jornadas=lista,
         solicitudes=solicitudes,
         programa_disponible=programa.disponible(),
+        telegram=telegram.como_esta(),
+        avisos_sin_salir=db.query(Aviso)
+        .filter(Aviso.estado.in_([AVISO_PENDIENTE, AVISO_FALLIDO, AVISO_SIN_CONFIGURAR]))
+        .count(),
         hoy=date.today().isoformat(),
         pagina="admin",
     )

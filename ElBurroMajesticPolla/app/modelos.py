@@ -312,6 +312,40 @@ class MovimientoPago(Base):
     utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
 
 
+AVISO_PENDIENTE = "pendiente"
+AVISO_ENVIADO = "enviado"
+AVISO_FALLIDO = "fallido"
+AVISO_SIN_CONFIGURAR = "sin configurar"
+
+
+class Aviso(Base):
+    """CADA AVISO DE TELEGRAM DEJA RASTRO, SALGA O NO SALGA.
+
+    StableTrackPro ya pago esta: un vigilante que no deja rastro de haber
+    mirado es un vigilante que nadie sabe si esta vivo. Con los avisos es peor,
+    porque el silencio se parece muchisimo a "no habia nada que avisar".
+
+    Asi que el aviso se GUARDA PRIMERO y se manda despues. Si Telegram esta
+    caido, si el token esta vencido o si todavia no hay credenciales, el texto
+    queda aqui con el motivo, y `reenviar_avisos.py` lo manda cuando se pueda.
+    Lo que no puede pasar nunca es que una polla no se selle porque Telegram
+    tuvo un mal dia.
+    """
+
+    __tablename__ = "avisos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    destino: Mapped[str] = mapped_column(String(20))  # "admin" o "grupo"
+    clase: Mapped[str] = mapped_column(String(40), default="")  # para no repetir
+    texto: Mapped[str] = mapped_column(Text)
+    archivo: Mapped[str] = mapped_column(String(400), default="")
+    estado: Mapped[str] = mapped_column(String(20), default=AVISO_PENDIENTE, index=True)
+    intentos: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    creado_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+    enviado_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Ganador(Base):
     """Quien cobro el pozo de una jornada. Si empataron, hay varias filas."""
 

@@ -51,5 +51,14 @@ ZONA_VENEZUELA: str = "America/Caracas"
 # Dias de jornada: viernes(4), sabado(5), domingo(6) de datetime.weekday()
 DIAS_DE_JORNADA: tuple[int, ...] = (4, 5, 6)
 
+# ── Telegram ────────────────────────────────────────────────────────────────
+# Las credenciales SOLO salen del .env, que no se sube al repo. Aqui no hay
+# ningun valor por defecto a proposito: un token escrito en el codigo termina
+# en el historial de git para siempre, y de ahi no se saca.
+TELEGRAM_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_ADMIN: str = os.getenv("TELEGRAM_CHAT_ADMIN", "").strip()
+TELEGRAM_GRUPO: str = os.getenv("TELEGRAM_CHAT_GRUPO", "").strip()
+TELEGRAM_SEGUNDOS: int = int(os.getenv("TELEGRAM_SEGUNDOS", "15"))
+
 SALIDAS.mkdir(exist_ok=True)
 BURRO_DB.parent.mkdir(parents=True, exist_ok=True)

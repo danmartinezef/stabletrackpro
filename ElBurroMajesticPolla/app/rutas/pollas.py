@@ -2,10 +2,11 @@
 """JUGAR, VER Y CANCELAR UNA POLLA."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import avisos
 from app.acceso import exigir_clave, usuario_actual
 from app.db import dame_db
 from app.esquemas import CancelarPolla, JugarPolla
@@ -62,6 +63,7 @@ def tomadas(
 def jugar(
     id_jornada: int,
     datos: JugarPolla,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     usuario: Usuario = Depends(usuario_actual),
 ):
@@ -136,6 +138,10 @@ def jugar(
     recalcular_polla(polla)
     db.commit()
 
+    # El aviso al admin va DESPUES de responder: el jugador no tiene por que
+    # esperar a que Telegram conteste para ver que su polla quedo sellada.
+    luego.add_task(avisos.polla_sellada, polla.id)
+
     return {
         "id": polla.id,
         "etiqueta": polla.etiqueta,
@@ -198,6 +204,7 @@ def mis_pollas(
 def cancelar(
     id_polla: int,
     datos: CancelarPolla,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     usuario: Usuario = Depends(usuario_actual),
 ):
@@ -237,6 +244,7 @@ def cancelar(
         )
     )
     db.commit()
+    luego.add_task(avisos.polla_cancelada, polla.id, datos.motivo)
     return {
         "id": polla.id,
         "estado": polla.estado,
@@ -248,6 +256,6 @@ def cancelar(
             "polla": polla.etiqueta,
             "jornada": f"{polla.jornada.hipodromo_nombre} {polla.jornada.fecha}",
             "reembolso": float(polla.jornada.cuota or 0),
-            "pendiente_de_enviar": True,
+            "se_le_mando_al_admin": True,
         },
     }

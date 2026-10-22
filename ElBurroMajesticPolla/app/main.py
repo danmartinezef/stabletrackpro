@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import programa
+from app import programa, telegram
 from app.config import BURRO_DB, STABLETRACK_DB
 from app.db import crear_tablas
 from app.informe_pdf import como_se_imprime
@@ -60,4 +60,5 @@ def salud() -> dict:
         "programa_stabletrack": str(STABLETRACK_DB),
         "programa_disponible": programa.disponible(),
         "pdf_se_imprime_con": como_se_imprime(),
+        "telegram": telegram.como_esta(),
     }

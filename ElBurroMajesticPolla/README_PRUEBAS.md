@@ -55,13 +55,13 @@ Para ver si está todo en su sitio: **http://127.0.0.1:8010/api/salud**.
 .venv\Scripts\python.exe herramientas\prueba_extremo_a_extremo.py
 ```
 
-Juega una jornada entera contra la API de verdad y comprueba **64 cosas**: el
+Juega una jornada entera contra la API de verdad y comprueba **75 cosas**: el
 empate en la meta, la carrera cancelada, la polla duplicada, el caballo
 retirado, el reparto del pozo hasta el último centavo, los 10 minutos de pagos,
-el borrado con clave y el informe. Usa su propia base (`datos/prueba.db`) y no
-toca nada más.
+el borrado con clave y el informe. Usa su propia base (`datos/prueba.db`), **apaga Telegram** (correr las pruebas
+no puede mandarle mensajes de verdad al grupo) y no toca nada más.
 
-Hoy pasan las 64. Si algún día una falla, dice cuál y por qué.
+Hoy pasan las 75. Si algún día una falla, dice cuál y por qué.
 
 ### Ver cómo queda la hoja sin esperar a una jornada real
 
@@ -202,13 +202,69 @@ sumar lo que no se suma.
 
 ## 6. Lo que todavía NO está (y es a propósito)
 
-- **Fase 3**: Telegram.
-El código ya deja listo lo que Telegram tiene que mandar (`aviso_al_admin` con
-nombre real, usuario, teléfono y país), pero todavía no manda nada.
+Ya no falta nada de las tres fases. Lo que viene después es el VPS.
 
 > **Sobre el token del bot que me pasaste por chat:** quedó escrito en una
 > conversación, así que conviene **revocarlo en @BotFather y generar uno nuevo**
 > antes de la Fase 3. El nuevo va en `.env`, que no se sube al repo.
+
+---
+
+## 6.bis Telegram
+
+Probado contra tu bot: los mensajes llegan a los dos chats.
+
+```bash
+.venv\Scripts\python.exe herramientas\probar_telegram.py
+```
+
+Manda un mensaje de prueba al privado y otro al grupo, y si algo falla dice el
+motivo que da Telegram.
+
+### Qué se avisa y a quién
+
+**Al privado del administrador** (lo que lleva datos de una persona):
+
+| Cuándo | Qué lleva |
+|---|---|
+| Alguien sella una polla | nombre real, usuario, teléfono, país, cuánto cobrarle y qué jugó |
+| Alguien cancela su polla | los mismos datos, el motivo y cuánto devolverle |
+| Se cierra la jornada | a quién le falta pagar, con teléfono, y cuánto se cobró |
+
+**Al grupo** (lo que puede leer cualquiera):
+
+| Cuándo | Qué lleva |
+|---|---|
+| Se abre la jornada | hipódromo, monto, las 6 horas en hora de Venezuela y el cierre |
+| Se cierra la jornada | la hoja sellada, **en PDF** |
+| Se calculan los resultados | quién ganó, cuánto se lleva, los empates y las canceladas, **con el PDF** |
+
+En el grupo **no va el teléfono de nadie, ni el nombre real, ni quién no pagó**.
+Es la misma línea de la hoja, y la prueba de extremo a extremo lo comprueba.
+
+### Tres cosas que no se tocan
+
+1. **El aviso se guarda antes de mandarlo.** Si Telegram está caído, el texto
+   queda en la tabla `avisos` con el motivo del fallo, y sale después con:
+
+   ```bash
+   .venv\Scripts\python.exe herramientaseenviar_avisos.py
+   ```
+
+   En el VPS, eso va en una tarea programada cada 5 minutos.
+
+2. **Telegram no puede tumbar nada.** Una polla no se deja de sellar porque un
+   servidor tuvo un mal día. Los avisos salen *después* de responderle al
+   jugador, y si fallan sólo se anota el fallo.
+
+3. **El token no se escribe en ningún lado** salvo el `.env`, que no se sube.
+   Hasta los mensajes de error pasan por un filtro que lo borra, porque
+   Telegram devuelve la URL completa —con el token dentro— en algunos fallos
+   de red.
+
+> El `.env` de esta máquina ya quedó con tus credenciales. Recuerda que ese
+> token estuvo escrito en el chat: si algún día quieres cambiarlo, lo revocas
+> en @BotFather, pegas el nuevo en el `.env` y corres `reenviar_avisos.py`.
 
 ---
 

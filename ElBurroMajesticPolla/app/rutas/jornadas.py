@@ -13,11 +13,11 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import programa
+from app import avisos, programa
 from app.acceso import admin_actual, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
 from app.db import dame_db
@@ -217,6 +217,7 @@ def _fijar_cierre(db: Session, jornada: Jornada) -> None:
 @ruta.post("/jornadas/{id_jornada}/abrir")
 def abrir(
     id_jornada: int,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -239,12 +240,16 @@ def abrir(
         )
     jornada.estado = JORNADA_ABIERTA
     db.commit()
+    # Al grupo: que se juega, por cuanto y hasta que hora. Es el unico aviso
+    # que de verdad hace falta que salga temprano.
+    luego.add_task(avisos.jornada_abierta, jornada.id)
     return {"estado": jornada.estado, "vista": armar(jornada, admin.zona_horaria)}
 
 
 @ruta.post("/jornadas/{id_jornada}/cerrar")
 def cerrar(
     id_jornada: int,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -252,6 +257,10 @@ def cerrar(
     jornada.estado = JORNADA_CERRADA
     jornada.cerrada_utc = ahora_utc()
     db.commit()
+    # Al grupo, la hoja sellada; al admin, a quien le falta pagar y su
+    # telefono, que es justo lo que necesita en estos 10 minutos.
+    luego.add_task(avisos.jornada_cerrada, jornada.id)
+    luego.add_task(avisos.resumen_de_cobro, jornada.id)
     return {
         "estado": jornada.estado,
         # Los 10 minutos que tiene el admin para confirmar pagos sin clave
@@ -264,6 +273,7 @@ def cerrar(
 @ruta.post("/jornadas/{id_jornada}/cancelar")
 def cancelar_jornada(
     id_jornada: int,
+    luego: BackgroundTasks,
     motivo: str = "",
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
@@ -277,6 +287,7 @@ def cancelar_jornada(
     jornada.estado = JORNADA_CANCELADA
     jornada.nota = (jornada.nota + f" | Cancelada: {motivo}").strip(" |")
     db.commit()
+    luego.add_task(avisos.jornada_cancelada, jornada.id, motivo)
     return {"estado": jornada.estado, "vista": armar(jornada, admin.zona_horaria)}
 
 
@@ -412,6 +423,7 @@ def traer_resultados(
 @ruta.post("/jornadas/{id_jornada}/calcular")
 def calcular(
     id_jornada: int,
+    luego: BackgroundTasks,
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -485,6 +497,8 @@ def calcular(
     jornada.estado = JORNADA_CALCULADA
     jornada.calculada_utc = ahora_utc()
     db.commit()
+    # Los resultados al grupo, con el PDF final.
+    luego.add_task(avisos.resultados, jornada.id)
     return {
         "ganadores": ganadores,
         # Que no sea una sorpresa: si alguien quedo fuera por no tener el pago
