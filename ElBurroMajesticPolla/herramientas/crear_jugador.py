@@ -3,12 +3,11 @@
 
     py herramientas/crear_jugador.py DannySava "Luis Daniel Sava" +584120000000 Venezuela
 
-Si no pasas la clave como último argumento, se genera una y se imprime UNA
-sola vez. No queda escrita en ningún archivo.
+Imprime su CÓDIGO DE ACTIVACIÓN. La clave no la pones tú: se la pone su dueño
+la primera vez que entra, escribiéndola dos veces.
 
-Normalmente los jugadores se registran solos desde la pantalla de entrar. Esto
-es para cuando hace falta crear uno a mano: el tuyo para probar, o el de
-alguien que no se maneja con la web.
+Normalmente esto se hace desde la pantalla de Usuarios, que es más cómoda.
+Esta herramienta es para crear el primero, o cuando la web no está a mano.
 
 UN JUGADOR NO ES UN ADMINISTRADOR, Y NO SE MEZCLAN. El administrador no juega
 —el que reparte el monto no compite por él—, así que esta herramienta se niega
@@ -17,7 +16,6 @@ Si quieres jugar, te haces un usuario de jugador aparte, con otro nombre.
 """
 from __future__ import annotations
 
-import secrets
 import sys
 from pathlib import Path
 
@@ -26,7 +24,7 @@ sys.path.insert(0, str(RAIZ))
 
 from app.db import Sesion, crear_tablas  # noqa: E402
 from app.modelos import Usuario  # noqa: E402
-from app.seguridad import cifrar_clave  # noqa: E402
+from app.seguridad import codigo_nuevo  # noqa: E402
 
 
 def main() -> int:
@@ -38,8 +36,6 @@ def main() -> int:
     nombre = sys.argv[2].strip()
     telefono = sys.argv[3] if len(sys.argv) > 3 else ""
     pais = sys.argv[4] if len(sys.argv) > 4 else "Venezuela"
-    clave = sys.argv[5] if len(sys.argv) > 5 else secrets.token_urlsafe(9)
-
     crear_tablas()
     db = Sesion()
     try:
@@ -63,14 +59,18 @@ def main() -> int:
         fila.zona_horaria = "America/Caracas"
         fila.es_admin = False
         fila.activo = True
-        fila.clave_hash = cifrar_clave(clave)
+        if not fila.codigo_activacion:
+            fila.codigo_activacion = codigo_nuevo()
+        # La clave la pone su dueño la primera vez que entra.
+        fila.clave_hash = ""
+        codigo = fila.codigo_activacion
         db.commit()
     finally:
         db.close()
 
     print(f"Jugador {que_paso}: {usuario}")
-    print(f"Clave: {clave}")
-    print("Apúntala ahora: no se vuelve a mostrar y no queda escrita en ningún archivo.")
+    print(f"Código de activación: {codigo}")
+    print("Pásaselo: con él entra la primera vez y escribe su clave.")
     return 0
 
 

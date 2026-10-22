@@ -28,6 +28,35 @@ copy .env.example .env
 
 El último comando imprime la clave del administrador **una sola vez**. Apúntala.
 
+### Aquí nadie se registra solo
+
+Las cuentas las crea el administrador, porque esta polla es entre gente
+conocida: si cualquiera pudiera registrarse, habría que adivinar quién es cada
+usuario nuevo antes de cobrarle. El camino es éste:
+
+1. **Tú creas la cuenta** en *Usuarios → + Crear usuario*, con sus datos. El
+   sistema te da un **código de activación** (`UHBY-4G68`), hecho con letras y
+   números que no se confunden al dictarlos: ni O con 0 ni I con 1.
+2. **Se lo pasas** por WhatsApp o se lo dictas.
+3. **Esa persona entra** en *Es mi primera vez*, escribe el código y **su**
+   clave, dos veces. Desde entonces entra con su usuario y esa clave.
+4. De ahí en adelante, lo único que puede cambiar de su cuenta es **la clave**
+   (poniendo la anterior, en *Mi clave*). Sus datos los corriges tú.
+
+**Nadie conoce la clave de nadie, ni tú.** Sólo se guarda el hash.
+
+### Si se le olvida la clave
+
+Pulsa **«Se me olvidó mi clave»** en la pantalla de entrar. Te llega la
+petición —a la pantalla de administrar y a tu Telegram, con su teléfono— y tú
+pulsas **Reiniciar su clave** en su ficha. La cuenta se queda sin clave y esa
+persona **vuelve a entrar con el mismo código de siempre**, como el primer día,
+y escribe una nueva.
+
+Lo importante: **no se rehace la cuenta**. Sus pollas, sus puntos y sus
+victorias siguen donde estaban. Y tú nunca le inventas una clave ni se la
+mandas por ningún lado.
+
 ### El administrador no juega
 
 El que confirma los pagos, carga los resultados y reparte el monto no puede

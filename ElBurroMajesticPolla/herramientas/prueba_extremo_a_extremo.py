@@ -72,28 +72,53 @@ def revisar(que: str, condicion: bool, detalle: str = "") -> None:
         fallos.append(f"{que} {detalle}".strip())
 
 
-def alta(cliente: TestClient, usuario: str, nombre: str, clave: str, admin: bool = False):
-    r = cliente.post(
-        "/api/registro",
+def alta_admin(usuario: str, nombre: str, clave: str) -> None:
+    """El administrador se crea a mano, igual que con `crear_admin.py`."""
+    from app.seguridad import cifrar_clave
+
+    db = Sesion()
+    try:
+        db.add(
+            Usuario(
+                usuario=usuario,
+                nombre_real=nombre,
+                telefono="+584120000000",
+                pais="Venezuela",
+                zona_horaria="America/Caracas",
+                clave_hash=cifrar_clave(clave),
+                es_admin=True,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def alta(admin_cliente: TestClient, usuario: str, nombre: str, clave: str) -> str:
+    """Como pasa de verdad: el admin crea la cuenta y la persona la activa.
+
+    Devuelve el codigo de activacion, que es lo unico que el admin le pasa.
+    """
+    r = admin_cliente.post(
+        "/api/admin/usuarios",
         json={
             "usuario": usuario,
             "nombre_real": nombre,
             "telefono": "+58412" + usuario[:7].ljust(7, "0"),
             "pais": "Venezuela",
             "zona_horaria": "America/Caracas",
-            "clave": clave,
         },
     )
     assert r.status_code == 201, r.text
-    if admin:
-        db = Sesion()
-        try:
-            fila = db.query(Usuario).filter(Usuario.usuario == usuario).one()
-            fila.es_admin = True
-            db.commit()
-        finally:
-            db.close()
-    return r.json()
+    codigo = r.json()["codigo_activacion"]
+
+    activador = TestClient(aplicacion)
+    r = activador.post(
+        "/api/activar",
+        json={"codigo": codigo, "clave": clave, "clave_otra_vez": clave},
+    )
+    assert r.status_code == 200, r.text
+    return codigo
 
 
 def sesion_de(usuario: str, clave: str) -> TestClient:
@@ -106,15 +131,39 @@ def sesion_de(usuario: str, clave: str) -> TestClient:
 
 def main() -> int:
     crear_tablas()
-    publico = TestClient(aplicacion)
 
-    print("\n1) Altas y entrada")
-    alta(publico, "danny", "Luis Daniel Sava", "clave-admin-1", admin=True)
-    alta(publico, "JuanPerez", "Juan Perez", "clave-juan-1")
-    alta(publico, "MariaG", "Maria Gonzalez", "clave-maria-1")
-    alta(publico, "Pedro", "Pedro Ramirez", "clave-pedro-1")
-
+    print("\n1) Altas, codigo de activacion y entrada")
+    alta_admin("danny", "Luis Daniel Sava", "clave-admin-1")
     admin = sesion_de("danny", "clave-admin-1")
+
+    codigo_juan = alta(admin, "JuanPerez", "Juan Perez", "clave-juan-1")
+    alta(admin, "MariaG", "Maria Gonzalez", "clave-maria-1")
+    alta(admin, "Pedro", "Pedro Ramirez", "clave-pedro-1")
+
+    revisar(
+        "aqui nadie se registra solo: no existe esa puerta",
+        TestClient(aplicacion).post("/api/registro", json={}).status_code == 404,
+    )
+    revisar(
+        "un codigo ya usado no sirve otra vez",
+        TestClient(aplicacion)
+        .post(
+            "/api/activar",
+            json={"codigo": codigo_juan, "clave": "otra", "clave_otra_vez": "otra"},
+        )
+        .status_code
+        == 409,
+    )
+    revisar(
+        "un codigo inventado no abre nada",
+        TestClient(aplicacion)
+        .post(
+            "/api/activar",
+            json={"codigo": "XXXX-9999", "clave": "nueva", "clave_otra_vez": "nueva"},
+        )
+        .status_code
+        == 404,
+    )
     juan = sesion_de("JuanPerez", "clave-juan-1")
     maria = sesion_de("MariaG", "clave-maria-1")
     pedro = sesion_de("Pedro", "clave-pedro-1")
@@ -518,7 +567,16 @@ def main() -> int:
         TestClient(aplicacion).get("/", follow_redirects=False).headers.get("location") == "/entrar",
     )
     r = TestClient(aplicacion).get("/entrar")
-    revisar("la pantalla de entrar sale", r.status_code == 200 and "Crea tu usuario" in r.text)
+    revisar(
+        "la pantalla de entrar sale, y ya no ofrece registrarse solo",
+        r.status_code == 200
+        and "Es mi primera vez" in r.text
+        and "Crea tu usuario" not in r.text,
+    )
+    revisar(
+        "y ofrece pedir el reinicio de la clave",
+        "Se me olvidó mi clave" in r.text,
+    )
 
     r = juan.get("/")
     revisar("el jugador ve la lista de jornadas", r.status_code == 200 and "Jornadas" in r.text)
@@ -573,6 +631,13 @@ def main() -> int:
         juan.get("/admin/usuarios", follow_redirects=False).headers.get("location") == "/",
     )
 
+    r = admin.get("/admin/usuarios/nuevo")
+    revisar(
+        "la pantalla de crear usuario sale (y no la tapa la ruta del id)",
+        r.status_code == 200 and "Crear un usuario" in r.text,
+        f"dio {r.status_code}",
+    )
+
     gente = admin.get("/api/admin/usuarios").json()
     uno = next(u for u in gente if u["usuario"] == "JuanPerez")
     revisar("la ficha trae telefono y cuantas pollas tiene", bool(uno["telefono"]) and uno["pollas"] >= 1)
@@ -597,6 +662,81 @@ def main() -> int:
         json={"nombre_real": "Yo Mismo", "activo": True},
     )
     revisar("un jugador no puede editar a nadie", r.status_code == 403)
+
+    # ── El camino completo de una clave olvidada ───────────────────────────
+    r = TestClient(aplicacion).post(
+        "/api/olvide-mi-clave", json={"usuario": "MariaG"}
+    )
+    revisar("cualquiera puede pedir que le reinicien la clave", r.status_code == 200)
+    revisar(
+        "con un usuario inventado contesta IGUAL (no delata quien juega)",
+        TestClient(aplicacion)
+        .post("/api/olvide-mi-clave", json={"usuario": "NoExiste"})
+        .json()["pedido"]
+        is True,
+    )
+
+    pendientes = admin.get("/api/admin/claves-olvidadas").json()
+    revisar(
+        "al admin le queda la peticion con su telefono",
+        any(s["usuario"] == "MariaG" and s["telefono"] for s in pendientes),
+        str(pendientes)[:120],
+    )
+
+    id_maria = next(u["id"] for u in gente if u["usuario"] == "MariaG")
+    r = admin.post(f"/api/admin/usuarios/{id_maria}/reiniciar-clave")
+    revisar("el admin se la reinicia", r.status_code == 200, r.text[:80])
+    codigo_maria = r.json()["codigo_activacion"]
+
+    revisar(
+        "y con su clave vieja ya no entra",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "MariaG", "clave": "clave-maria-1"})
+        .status_code
+        == 409,
+    )
+
+    nueva = TestClient(aplicacion)
+    r = nueva.post(
+        "/api/activar",
+        json={"codigo": codigo_maria, "clave": "maria-2", "clave_otra_vez": "maria-2"},
+    )
+    revisar("vuelve a entrar con el MISMO codigo de siempre", r.status_code == 200, r.text[:80])
+    revisar(
+        "y NO pierde su historial",
+        len(nueva.get("/api/mis-pollas").json()) >= 1,
+    )
+    revisar(
+        "la peticion queda atendida",
+        not any(
+            s["usuario"] == "MariaG"
+            for s in admin.get("/api/admin/claves-olvidadas").json()
+        ),
+    )
+
+    # ── Cambiar la clave uno mismo ─────────────────────────────────────────
+    r = nueva.post(
+        "/api/mi-clave",
+        json={"actual": "mala", "nueva": "otra-mas", "nueva_otra_vez": "otra-mas"},
+    )
+    revisar("sin la clave anterior no se cambia nada", r.status_code == 403)
+    r = nueva.post(
+        "/api/mi-clave",
+        json={"actual": "maria-2", "nueva": "maria-3", "nueva_otra_vez": "maria-4"},
+    )
+    revisar("y las dos nuevas tienen que coincidir", r.status_code == 400)
+    r = nueva.post(
+        "/api/mi-clave",
+        json={"actual": "maria-2", "nueva": "maria-3", "nueva_otra_vez": "maria-3"},
+    )
+    revisar("con la anterior y las dos iguales, si", r.status_code == 200, r.text[:80])
+    revisar(
+        "entra con la nueva",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "MariaG", "clave": "maria-3"})
+        .status_code
+        == 200,
+    )
 
     r = admin.get(f"/admin/pagos/{jornada}")
     revisar(

@@ -11,6 +11,38 @@
 <div id="aviso" style="display:none"></div>
 
 <div class="tarjeta">
+  <h2>Entrada a la cuenta</h2>
+  <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
+    <div style="flex:1; min-width:240px">
+      {% if ficha.activada %}
+      <span class="sello si">ACTIVADA</span>
+      <p class="ayuda" style="margin:6px 0 0">
+        Ya puso su clave y entra con ella. Nadie más la conoce, ni tú.
+        Si se le olvidó, reiníciala: vuelve a entrar con su código de siempre
+        y escribe una nueva, <b>sin perder nada de su historial</b>.
+      </p>
+      {% else %}
+      <span class="sello no">SIN ACTIVAR</span>
+      <p class="ayuda" style="margin:6px 0 0">
+        Todavía no ha entrado. Pásale el código: con él entra la primera vez y
+        escribe su clave.
+      </p>
+      {% endif %}
+    </div>
+    <div style="text-align:center">
+      <div class="ayuda" style="margin:0; font-size:8.5pt">CÓDIGO DE ACTIVACIÓN</div>
+      <div id="codigo" style="font-size:17pt; font-weight:800; letter-spacing:3px; color:var(--azul)">
+        {{ ficha.codigo or '—' }}
+      </div>
+      <button class="boton gris chico" onclick="copiar()">Copiar</button>
+    </div>
+    {% if not ficha.es_admin %}
+    <button class="boton roja" onclick="reiniciar()">Reiniciar su clave</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tarjeta">
   <h2>Datos del usuario</h2>
   <form onsubmit="guardar(event)">
     <label class="campo">Nombre y apellido
@@ -31,9 +63,6 @@
           <option value="{{ z }}" {{ 'selected' if z == ficha.zona_horaria }}>{{ z }}</option>
           {% endfor %}
         </select>
-      </label>
-      <label class="campo">Clave nueva (déjalo vacío para no tocarla)
-        <input name="clave" type="text" placeholder="sin cambios" autocomplete="off">
       </label>
     </div>
     <label class="campo" style="display:flex; align-items:center; gap:8px">
@@ -85,11 +114,30 @@ async function guardar(e) {
   datos.activo = e.target.activo.checked;
   if (!datos.clave) delete datos.clave;
   try {
-    const r = await pedir("/api/admin/usuarios/{{ ficha.id }}",
-                          {method: "PUT", body: JSON.stringify(datos)});
-    avisar(
-      "Guardado." + (r.clave_cambiada ? " La clave quedó cambiada: díselo." : ""),
-      "bien");
+    await pedir("/api/admin/usuarios/{{ ficha.id }}",
+                {method: "PUT", body: JSON.stringify(datos)});
+    avisar("Guardado.", "bien");
+  } catch (err) { avisar(err.message); }
+}
+
+function copiar() {
+  navigator.clipboard.writeText(document.getElementById("codigo").textContent.trim())
+    .then(() => avisar("Código copiado.", "bien"));
+}
+
+async function reiniciar() {
+  /* No se le inventa una clave: se le vacía, y vuelve a entrar con su código
+     de siempre. La cuenta sigue siendo la suya, con todo su historial. */
+  const pregunta = "¿Reiniciarle la clave a {{ ficha.usuario }}?\n\n" +
+    "Se queda sin clave y vuelve a entrar con su código de activación, como " +
+    "la primera vez. No pierde sus pollas ni sus victorias.";
+  if (!confirm(pregunta)) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/admin/usuarios/{{ ficha.id }}/reiniciar-clave", {method: "POST"});
+    document.getElementById("codigo").textContent = r.codigo_activacion;
+    avisar(r.aviso + " Código: " + r.codigo_activacion, "bien");
+    setTimeout(() => location.reload(), 3500);
   } catch (err) { avisar(err.message); }
 }
 {% endblock %}

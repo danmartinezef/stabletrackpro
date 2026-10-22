@@ -1,8 +1,20 @@
 {% extends "base.html" %}
 {% block titulo %}Entrar — El Burro Majestic{% endblock %}
 
+{% block estilos %}
+.pestanas { display: flex; gap: 6px; margin-bottom: 12px; }
+.pestanas button {
+  flex: 1; padding: 10px; border: 1px solid var(--borde); background: #fff;
+  border-radius: 10px; cursor: pointer; font-family: inherit; font-size: 10.5pt;
+  font-weight: 700; color: #41536B;
+}
+.pestanas button.puesta { background: var(--azul); color: #fff; border-color: var(--azul); }
+.hoja { display: none; }
+.hoja.puesta { display: block; }
+{% endblock %}
+
 {% block cuerpo %}
-<div style="max-width:460px; margin:40px auto">
+<div style="max-width:470px; margin:34px auto">
   <div style="text-align:center; margin-bottom:18px">
     <div class="titulo">
       <div class="marca" style="font-size:10pt">EL BURRO MAJESTIC</div>
@@ -13,58 +25,68 @@
 
   <div id="aviso" style="display:none"></div>
 
-  <div class="tarjeta">
-    <h2>Entrar</h2>
-    <form onsubmit="entrar(event)">
-      <label class="campo">Usuario
-        <input name="usuario" autocomplete="username" required>
-      </label>
-      <label class="campo">Clave
-        <input name="clave" type="password" autocomplete="current-password" required>
-      </label>
-      <button class="boton" style="width:100%">Entrar</button>
-    </form>
+  <div class="pestanas">
+    <button class="puesta" onclick="ver('entrar', this)">Entrar</button>
+    <button onclick="ver('activar', this)">Es mi primera vez</button>
   </div>
 
-  <div class="tarjeta">
-    <h2>¿Primera vez? Crea tu usuario</h2>
-    <form onsubmit="registrarse(event)">
-      <div class="fila-campos">
+  <div class="hoja puesta" id="hoja-entrar">
+    <div class="tarjeta">
+      <h2>Entrar</h2>
+      <form onsubmit="entrar(event)">
         <label class="campo">Usuario
-          <input name="usuario" required minlength="3" placeholder="JuanPerez">
+          <input name="usuario" autocomplete="username" required>
         </label>
-        <label class="campo">Nombre y apellido
-          <input name="nombre_real" required minlength="3" placeholder="Juan Pérez">
+        <label class="campo">Clave
+          <input name="clave" type="password" autocomplete="current-password" required>
         </label>
-      </div>
-      <div class="fila-campos">
-        <label class="campo">Teléfono
-          <input name="telefono" placeholder="+58 412 000 0000">
-        </label>
-        <label class="campo">País
-          <input name="pais" placeholder="Venezuela">
-        </label>
-      </div>
-      <label class="campo">Tu hora
-        <select name="zona_horaria">
-          {% for z in zonas %}<option value="{{ z }}" {{ 'selected' if z == 'America/Caracas' }}>{{ z }}</option>{% endfor %}
-        </select>
-      </label>
-      <label class="campo">Clave (mínimo 6)
-        <input name="clave" type="password" required minlength="6" autocomplete="new-password">
-      </label>
-      <button class="boton azul" style="width:100%">Crear mi usuario</button>
-      <p class="ayuda" style="margin:10px 0 0; font-size:9pt">
-        El nombre y el teléfono son para que el administrador sepa a quién
-        cobrarle y a quién devolverle. En la hoja que ve el grupo sale sólo tu
-        usuario.
+        <button class="boton" style="width:100%">Entrar</button>
+      </form>
+      <p style="margin:12px 0 0; text-align:center">
+        <a href="#" onclick="pedirReinicio(); return false;" style="color:#41536B; font-size:10pt">
+          Se me olvidó mi clave
+        </a>
       </p>
-    </form>
+    </div>
+  </div>
+
+  <div class="hoja" id="hoja-activar">
+    <div class="tarjeta">
+      <h2>Entrar por primera vez</h2>
+      <p class="ayuda" style="margin:0 0 12px">
+        El administrador te dio un <b>código de activación</b>. Escríbelo aquí
+        y elige tu clave: desde entonces entras con tu usuario y esa clave.
+      </p>
+      <form onsubmit="activar(event)">
+        <label class="campo">Código de activación
+          <input name="codigo" placeholder="ABCD-2345" required
+                 style="text-transform:uppercase; letter-spacing:2px; font-weight:700">
+        </label>
+        <label class="campo">Tu clave nueva
+          <input name="clave" type="password" required minlength="4" autocomplete="new-password">
+        </label>
+        <label class="campo">Escríbela otra vez
+          <input name="clave_otra_vez" type="password" required minlength="4" autocomplete="new-password">
+        </label>
+        <button class="boton" style="width:100%">Activar y entrar</button>
+      </form>
+    </div>
+    <p class="ayuda" style="text-align:center">
+      ¿No tienes código? Las cuentas las crea el administrador. Pídesela a él.
+    </p>
   </div>
 </div>
 {% endblock %}
 
 {% block guion %}
+function ver(cual, boton) {
+  document.querySelectorAll(".hoja").forEach(h => h.classList.remove("puesta"));
+  document.getElementById("hoja-" + cual).classList.add("puesta");
+  document.querySelectorAll(".pestanas button").forEach(b => b.classList.remove("puesta"));
+  boton.classList.add("puesta");
+  document.getElementById("aviso").style.display = "none";
+}
+
 function datosDe(formulario) {
   const datos = {};
   new FormData(formulario).forEach((v, k) => datos[k] = v);
@@ -80,15 +102,25 @@ async function entrar(e) {
   } catch (err) { avisar(err.message); }
 }
 
-async function registrarse(e) {
+async function activar(e) {
   e.preventDefault();
   document.getElementById("aviso").style.display = "block";
   const datos = datosDe(e.target);
+  datos.codigo = datos.codigo.trim().toUpperCase();
   try {
-    await pedir("/api/registro", {method: "POST", body: JSON.stringify(datos)});
-    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(
-      {usuario: datos.usuario, clave: datos.clave})});
+    await pedir("/api/activar", {method: "POST", body: JSON.stringify(datos)});
     location.href = "/";
+  } catch (err) { avisar(err.message); }
+}
+
+async function pedirReinicio() {
+  const usuario = prompt("¿Cuál es tu usuario? El administrador te reinicia la clave.");
+  if (!usuario) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/olvide-mi-clave",
+                          {method: "POST", body: JSON.stringify({usuario: usuario})});
+    avisar(r.aviso, "bien");
   } catch (err) { avisar(err.message); }
 }
 {% endblock %}

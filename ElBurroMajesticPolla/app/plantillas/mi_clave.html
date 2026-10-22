@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block titulo %}Mi clave — El Burro Majestic{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Mi clave</h1>
+<p class="ayuda">Lo único de tu cuenta que cambias tú. El resto de tus datos los corrige el administrador.</p>
+
+<div id="aviso" style="display:none"></div>
+
+<div class="tarjeta" style="max-width:460px">
+  <h2>Cambiar la clave</h2>
+  <form onsubmit="cambiar(event)">
+    <label class="campo">Tu clave de ahora
+      <input name="actual" type="password" required autocomplete="current-password">
+    </label>
+    <label class="campo">Clave nueva
+      <input name="nueva" type="password" required minlength="4" autocomplete="new-password">
+    </label>
+    <label class="campo">Escríbela otra vez
+      <input name="nueva_otra_vez" type="password" required minlength="4" autocomplete="new-password">
+    </label>
+    <button class="boton" style="width:100%">Cambiar mi clave</button>
+  </form>
+</div>
+
+<div class="tarjeta" style="max-width:460px">
+  <h2>Mis datos</h2>
+  <table class="lista-pollas">
+    <tr><td>Usuario</td><td><b>{{ usuario.usuario }}</b></td></tr>
+    <tr><td>Nombre</td><td>{{ usuario.nombre_real }}</td></tr>
+    <tr><td>Teléfono</td><td>{{ usuario.telefono or '—' }}</td></tr>
+    <tr><td>País</td><td>{{ usuario.pais or '—' }}</td></tr>
+    <tr><td>Tu hora</td><td>{{ usuario.zona_horaria }}</td></tr>
+  </table>
+  <p class="ayuda" style="margin:10px 0 0">
+    ¿Algo está mal? Dile al administrador: él los corrige.
+  </p>
+</div>
+{% endblock %}
+
+{% block guion %}
+async function cambiar(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = {};
+  new FormData(e.target).forEach((v, k) => datos[k] = v);
+  try {
+    const r = await pedir("/api/mi-clave", {method: "POST", body: JSON.stringify(datos)});
+    avisar(r.aviso, "bien");
+    setTimeout(() => location.href = "/entrar", 2200);
+  } catch (err) { avisar(err.message); }
+}
+{% endblock %}

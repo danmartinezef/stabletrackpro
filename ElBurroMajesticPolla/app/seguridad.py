@@ -40,3 +40,15 @@ def clave_correcta(clave: str, guardado: str) -> bool:
 
 def ficha_nueva() -> str:
     return secrets.token_urlsafe(32)
+
+
+# Sin las letras y numeros que se confunden al dictarlos por telefono o al
+# copiarlos de una captura: O con 0, I con 1, S con 5. El codigo se lo va a
+# pasar Danny a la gente por WhatsApp o de viva voz.
+LETRAS_CLARAS = "ABCDEFGHJKLMNPQRTUVWXYZ2346789"
+
+
+def codigo_nuevo(largo: int = 8) -> str:
+    """Un codigo de activacion: BURRO-K7Q3-M9XF, legible y facil de dictar."""
+    bruto = "".join(secrets.choice(LETRAS_CLARAS) for _ in range(largo))
+    return "-".join(bruto[i : i + 4] for i in range(0, largo, 4))
