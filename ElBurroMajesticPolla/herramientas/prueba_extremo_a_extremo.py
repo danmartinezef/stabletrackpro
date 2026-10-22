@@ -60,18 +60,59 @@ from app.db import Sesion, crear_tablas  # noqa: E402
 from app.main import aplicacion  # noqa: E402
 from app.modelos import Aviso, Caballo, Carrera, Usuario  # noqa: E402
 
-fallos: list[str] = []
+fallos: list[tuple[str, str]] = []
 pasos = 0
+
+# DONDE QUEDA EL DETALLE CUANDO ALGO FALLA.
+#
+# La pantalla no puede llevar el mensaje entero de cada fallo: son parrafos, y
+# en una corrida de 135 comprobaciones no se leeria nada. Pero recortarlo a
+# 150 caracteres es justo lo que impide entender un fallo que no se repite.
+# Asi que en pantalla va el recorte y el detalle COMPLETO queda en un archivo,
+# uno por corrida fallada, con la fecha en el nombre.
+#
+# Esto nacio de un fallo que aparecio una vez de cada siete: el aviso de
+# resultados al grupo no nombraba al ganador. Con 150 caracteres no se podia
+# saber si es que no habia ganador o si el mensaje venia de otra jornada.
+CARPETA_FALLOS = RAIZ / "datos" / "fallos"
+A_LA_VISTA = 150
 
 
 def revisar(que: str, condicion: bool, detalle: str = "") -> None:
+    """Una comprobacion. `detalle` se guarda entero, pase lo que pase."""
     global pasos
     pasos += 1
     if condicion:
         print(f"  OK   {que}")
-    else:
-        print(f"  FALLA {que} {detalle}")
-        fallos.append(f"{que} {detalle}".strip())
+        return
+
+    # En pantalla, una sola linea: un detalle de varios parrafos desarma la
+    # lista de comprobaciones y entonces no se ve ni lo que paso ni lo demas.
+    de_una_linea = " ".join(detalle.split())
+    corto = (
+        de_una_linea
+        if len(de_una_linea) <= A_LA_VISTA
+        else de_una_linea[:A_LA_VISTA] + "…"
+    )
+    print(f"  FALLA {que} {corto}")
+    fallos.append((que, detalle))
+
+
+def guardar_los_fallos() -> Path | None:
+    """Deja en un archivo lo que no cabia en pantalla."""
+    if not fallos:
+        return None
+    CARPETA_FALLOS.mkdir(parents=True, exist_ok=True)
+    archivo = CARPETA_FALLOS / f"fallo_{datetime.now():%Y-%m-%d_%H%M%S}.txt"
+    partes = [
+        f"Prueba de extremo a extremo · {datetime.now():%d/%m/%Y %H:%M:%S}",
+        f"{len(fallos)} de {pasos} comprobaciones fallaron.",
+        "",
+    ]
+    for que, detalle in fallos:
+        partes += ["=" * 70, que, "-" * 70, detalle or "(sin detalle)", ""]
+    archivo.write_text("\n".join(partes), encoding="utf-8")
+    return archivo
 
 
 def alta_admin(usuario: str, nombre: str, clave: str) -> None:
@@ -905,15 +946,49 @@ def main() -> int:
     )
 
     resultados = texto_de("resultados")
+
+    def como_quedo_la_jornada() -> str:
+        """El estado que explica el mensaje de resultados, para cuando falle.
+
+        Este aviso nombra al ganador, y el ganador sale del reparto del pozo,
+        que SOLO mira las pollas con el pago confirmado. Asi que cuando el
+        mensaje no nombra a nadie hay dos culpables posibles —que no quedara
+        ninguna polla pagada, o que el mensaje sea de otra jornada— y el texto
+        a secas no distingue cual. Esto deja los dos a la vista.
+        """
+        from app.modelos import Jornada, Polla  # noqa: PLC0415
+
+        with Sesion() as s:
+            j = s.get(Jornada, jornada)
+            lineas = [
+                f"jornada {jornada}: {j.hipodromo_codigo} {j.fecha} · estado {j.estado}",
+                f"cierre_utc {j.cierre_utc} · cerrada_utc {j.cerrada_utc}",
+                "",
+                "pollas:",
+            ]
+            for polla in s.query(Polla).filter(Polla.id_jornada == jornada).all():
+                lineas.append(
+                    f"  {polla.etiqueta:14} {polla.usuario.usuario:12} "
+                    f"estado {polla.estado:10} pago {polla.pago_estado:14} "
+                    f"puntos {polla.puntos}"
+                )
+            lineas += ["", "avisos de resultados, del mas viejo al mas nuevo:"]
+            for a in avisos:
+                if a.clase == "resultados":
+                    lineas.append("-" * 60)
+                    lineas.append(a.texto)
+            lineas += ["", "el que se comprobo:", "-" * 60, resultados or "(ninguno)"]
+            return "\n".join(lineas)
+
     revisar(
         "los resultados al grupo dicen quien gano y cuanto",
         "Resultados" in resultados and "JuanPerez" in resultados,
-        resultados[:150],
+        como_quedo_la_jornada(),
     )
     revisar(
         "y dicen el empate en la meta y la carrera cancelada",
         "Empates en la meta" in resultados and "canceladas" in resultados,
-        resultados[:200],
+        resultados,
     )
 
     cobro = texto_de("resumen_cobro")
@@ -1055,8 +1130,11 @@ def main() -> int:
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
-        for f in fallos:
-            print(f"  - {f}")
+        for que, _ in fallos:
+            print(f"  - {que}")
+        archivo = guardar_los_fallos()
+        if archivo:
+            print(f"\nEl detalle completo de cada fallo esta en:\n  {archivo}")
         return 1
     print(f"Las {pasos} comprobaciones pasaron.")
     print(f"Base de la prueba: {BASE_DE_PRUEBA}")
