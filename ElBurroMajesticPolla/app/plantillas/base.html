@@ -71,8 +71,14 @@ async function pedir(url, opciones) {
   try { datos = await r.json(); } catch (e) { datos = null; }
   if (!r.ok) {
     // El servidor manda el motivo en castellano llano: se muestra tal cual.
-    const motivo = (datos && datos.detail) ? datos.detail : "No se pudo (" + r.status + ")";
-    throw new Error(motivo);
+    // A veces manda un objeto en vez de un texto -la pantalla de entrar lo
+    // usa para saber que esa cuenta hay que activarla-; eso viaja aparte en
+    // `datos` para que quien llame decida, y el texto se queda generico.
+    const d = datos ? datos.detail : null;
+    const esTexto = typeof d === "string";
+    const fallo = new Error(esTexto ? d : "No se pudo (" + r.status + ")");
+    if (d && !esTexto) fallo.datos = d;
+    throw fallo;
   }
   return datos;
 }

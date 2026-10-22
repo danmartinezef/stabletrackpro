@@ -22,7 +22,7 @@ Nadie, ni el administrador, conoce la clave de nadie: solo se guarda el hash.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.acceso import (
@@ -33,6 +33,7 @@ from app.acceso import (
     quien_entra,
     usuario_actual,
 )
+from app import intentos
 from app.db import dame_db
 from app.esquemas import (
     Activar,
@@ -43,7 +44,14 @@ from app.esquemas import (
     SalidaUsuario,
 )
 from app.modelos import SesionWeb, SolicitudClave, Usuario
-from app.seguridad import cifrar_clave, clave_correcta
+from app.horas import ahora_utc
+from app.seguridad import (
+    cifrar_clave,
+    clave_correcta,
+    codigo_nuevo,
+    iguales,
+    perder_el_tiempo,
+)
 
 ruta = APIRouter(prefix="/api", tags=["acceso"])
 
@@ -62,71 +70,134 @@ def _poner_cookie(respuesta: Response, ficha: str) -> None:
 
 
 @ruta.post("/entrar", response_model=SalidaUsuario)
-def entrar(datos: Entrada, respuesta: Response, db: Session = Depends(dame_db)):
-    usuario = quien_entra(db, datos.usuario, datos.clave)
-    if usuario is None:
-        # Si la cuenta existe pero esta sin activar, decirlo ayuda y no delata
-        # nada: el codigo lo tiene esa persona, no quien esta probando claves.
-        sin_activar = (
-            db.query(Usuario)
-            .filter(Usuario.usuario == datos.usuario.strip(), Usuario.clave_hash == "")
-            .one_or_none()
+def entrar(
+    datos: Entrada,
+    peticion: Request,
+    respuesta: Response,
+    db: Session = Depends(dame_db),
+):
+    """UNA SOLA PUERTA: usuario y clave.
+
+    No hay "es mi primera vez" ni ningun otro camino. La primera vez, la
+    clave que escribe la persona es el CODIGO DE UN SOLO USO que le dio el
+    administrador; el sistema lo reconoce, le enseña sus datos para que los
+    confirme y le pide poner su clave. De ahi en adelante entra igual, con lo
+    que puso.
+
+    Que haya un solo formulario no es solo comodidad: con dos, la persona
+    tenia que saber de antemano en cual de los dos estaba, y equivocarse de
+    pestaña daba un error que no explicaba nada.
+    """
+    # PROBAR CLAVES NO PUEDE SER GRATIS. A partir del quinto fallo esa cuenta
+    # queda cerrada un rato: una clave de seis letras se adivina probando, y
+    # probar sale gratis cuando el servidor contesta mil veces por segundo.
+    de_donde = peticion.client.host if peticion.client else "?"
+    falta = intentos.cuanto_falta(datos.usuario, de_donde)
+    if falta:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Demasiados intentos. Prueba otra vez en {max(1, falta // 60)} minuto(s).",
         )
-        if sin_activar is not None:
+
+    usuario = quien_entra(db, datos.usuario, datos.clave)
+    if usuario is not None:
+        intentos.acerto(datos.usuario, de_donde)
+        _poner_cookie(respuesta, abrir_sesion(db, usuario))
+        return usuario
+
+    # ¿Sera la primera vez? Hace falta el usuario Y su codigo; ni el codigo
+    # suelto ni el usuario suelto sirven de nada.
+    sin_activar = (
+        db.query(Usuario)
+        .filter(
+            Usuario.usuario == datos.usuario.strip(),
+            Usuario.clave_hash == "",
+            Usuario.activo.is_(True),
+        )
+        .one_or_none()
+    )
+    if sin_activar is not None and sin_activar.codigo_activacion:
+        # El codigo se compara sin mirar mayusculas a proposito: se dicta por
+        # telefono o se copia de un mensaje, y no esta hecho para recordarse.
+        # La CLAVE, en cambio, se compara tal cual se escribio.
+        if iguales(
+            sin_activar.codigo_activacion.strip().upper(), datos.clave.strip().upper()
+        ):
+            intentos.acerto(datos.usuario, de_donde)
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                "Esa cuenta todavía no está activada. Entra con el código de "
-                "activación que te dio el administrador y escribe tu clave.",
+                detail={
+                    "hay_que_activar": True,
+                    "usuario": sin_activar.usuario,
+                    "nombre_real": sin_activar.nombre_real,
+                    "telefono": sin_activar.telefono,
+                    "pais": sin_activar.pais,
+                },
             )
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario o clave incorrectos")
 
-    _poner_cookie(respuesta, abrir_sesion(db, usuario))
-    return usuario
+    # Todo lo demas es el MISMO error, siempre. Que el usuario no exista, que
+    # la clave este mal, que la cuenta este inhabilitada o que el codigo no
+    # sea el suyo: si cada caso dijera algo distinto, probando nombres se
+    # averiguaria quien juega en esta polla.
+    intentos.fallo(datos.usuario, de_donde)
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario o clave incorrectos")
 
 
 @ruta.post("/activar", response_model=SalidaUsuario)
 def activar(datos: Activar, respuesta: Response, db: Session = Depends(dame_db)):
-    """La primera entrada: con el código, la persona escribe su clave.
+    """El segundo paso de la primera entrada: confirmar y poner la clave.
 
     Sirve tambien cuando el admin le reinicia la clave a alguien que la
-    olvido: el codigo es el mismo de siempre y la cuenta sigue siendo la suya,
-    con todo su historial.
+    olvido: el codigo es el mismo de siempre y la cuenta sigue siendo la
+    suya, con todo su historial —sus pollas, sus puntos y sus victorias—.
     """
     if datos.clave != datos.clave_otra_vez:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Las dos claves no son iguales. Escríbelas de nuevo."
         )
-    if len(datos.clave) < 4:
+    if datos.clave.strip() != datos.clave:
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "La clave es muy corta: ponle 4 o más."
+            status.HTTP_400_BAD_REQUEST,
+            "La clave no puede empezar ni terminar con un espacio: se pierde al copiarla.",
         )
 
+    nombre = datos.usuario.strip()
     codigo = datos.codigo.strip().upper()
     usuario = (
         db.query(Usuario)
-        .filter(Usuario.codigo_activacion == codigo, Usuario.activo.is_(True))
+        .filter(Usuario.usuario == nombre, Usuario.activo.is_(True))
         .one_or_none()
     )
-    if usuario is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            "Ese código no es de ninguna cuenta. Pídeselo al administrador.",
-        )
+    # El mismo error para todo: codigo que no es, usuario que no existe,
+    # cuenta que ya tiene clave. No se dice cual de las tres.
+    malo = HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Ese código no sirve para esa cuenta. Pídele al administrador que te lo dé otra vez.",
+    )
+    if usuario is None or usuario.usuario != nombre:
+        perder_el_tiempo(datos.clave)
+        raise malo
     if usuario.clave_hash:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Esa cuenta ya tiene clave. Entra con tu usuario y tu clave; si la "
-            "olvidaste, pulsa «se me olvidó mi clave».",
-        )
+        raise malo
+    if not usuario.codigo_activacion or not iguales(
+        usuario.codigo_activacion.strip().upper(), codigo
+    ):
+        raise malo
 
+    # LA CLAVE DISTINGUE MAYUSCULAS, porque se guarda tal cual: lo que se
+    # cifra son los bytes que escribio su dueño.
     usuario.clave_hash = cifrar_clave(datos.clave)
+    # EL CODIGO ERA DE UN SOLO USO, y se gasta aqui. Si mañana esta persona
+    # olvida la clave, el administrador le genera uno nuevo: dejar el viejo
+    # vivo seria dejar una segunda llave dando vueltas por WhatsApp.
+    usuario.codigo_activacion = codigo_nuevo()
     # Lo que estuviera pedido queda atendido: ya entro.
     for s in (
         db.query(SolicitudClave)
         .filter(SolicitudClave.id_usuario == usuario.id, SolicitudClave.atendida_utc.is_(None))
         .all()
     ):
-        s.atendida_utc = usuario.creado_utc  # marca de atendida; el admin ya actuo
+        s.atendida_utc = ahora_utc()
     db.commit()
 
     _poner_cookie(respuesta, abrir_sesion(db, usuario))

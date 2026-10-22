@@ -38,6 +38,26 @@ def clave_correcta(clave: str, guardado: str) -> bool:
     return hmac.compare_digest(bruto.hex(), esperado_hex)
 
 
+# UN HASH DE MENTIRA, PARA PERDER EL MISMO TIEMPO CUANDO EL USUARIO NO EXISTE.
+#
+# Comprobar una clave cuesta 260.000 vueltas; decir "ese usuario no existe" no
+# cuesta nada. Esa diferencia se mide: probando mil nombres y cronometrando,
+# cualquiera averigua cuales son cuentas de verdad, y con la lista de usuarios
+# en la mano ya solo falta la clave. Asi que cuando el usuario no existe se
+# comprueba la clave contra esto, que nunca casa, y se tarda lo mismo.
+HASH_DE_MENTIRA = cifrar_clave(secrets.token_urlsafe(32))
+
+
+def perder_el_tiempo(clave: str) -> None:
+    """Tarda lo que tardaria comprobar una clave de verdad."""
+    clave_correcta(clave, HASH_DE_MENTIRA)
+
+
+def iguales(uno: str, otro: str) -> bool:
+    """Compara sin delatar en que letra dejaron de parecerse."""
+    return hmac.compare_digest(uno.encode("utf-8"), otro.encode("utf-8"))
+
+
 def ficha_nueva() -> str:
     return secrets.token_urlsafe(32)
 

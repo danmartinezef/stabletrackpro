@@ -158,10 +158,24 @@ def alta(admin_cliente: TestClient, usuario: str, nombre: str, clave: str) -> st
     assert r.status_code == 201, r.text
     codigo = r.json()["codigo_activacion"]
 
+    # LA PRIMERA ENTRADA, COMO PASA DE VERDAD: la persona escribe su usuario
+    # y, en lugar de la clave, el codigo. El sistema lo reconoce y contesta
+    # con sus datos para que los confirme antes de poner su clave.
     activador = TestClient(aplicacion)
+    r = activador.post("/api/entrar", json={"usuario": usuario, "clave": codigo})
+    assert r.status_code == 409, r.text
+    quien = r.json()["detail"]
+    assert quien["hay_que_activar"] is True, r.text
+    assert quien["nombre_real"] == nombre, r.text
+
     r = activador.post(
         "/api/activar",
-        json={"codigo": codigo, "clave": clave, "clave_otra_vez": clave},
+        json={
+            "usuario": usuario,
+            "codigo": codigo,
+            "clave": clave,
+            "clave_otra_vez": clave,
+        },
     )
     assert r.status_code == 200, r.text
     return codigo
@@ -183,33 +197,84 @@ def main() -> int:
     admin = sesion_de("danny", CLAVE_ADMIN)
 
     codigo_juan = alta(admin, "JuanPerez", "Juan Perez", "clave-juan-1")
-    alta(admin, "MariaG", "Maria Gonzalez", "clave-maria-1")
+    codigo_maria_viejo = alta(admin, "MariaG", "Maria Gonzalez", "clave-maria-1")
     alta(admin, "Pedro", "Pedro Ramirez", "clave-pedro-1")
 
     revisar(
         "aqui nadie se registra solo: no existe esa puerta",
         TestClient(aplicacion).post("/api/registro", json={}).status_code == 404,
     )
+    # EL CODIGO ES DE UN SOLO USO. Se gasta al activar la cuenta, y desde ahi
+    # no vale ni para esa cuenta ni para ninguna: el que anda dando vueltas
+    # por WhatsApp deja de ser una llave.
     revisar(
         "un codigo ya usado no sirve otra vez",
         TestClient(aplicacion)
         .post(
             "/api/activar",
-            json={"codigo": codigo_juan, "clave": "otra", "clave_otra_vez": "otra"},
+            json={
+                "usuario": "JuanPerez",
+                "codigo": codigo_juan,
+                "clave": "otra-mas",
+                "clave_otra_vez": "otra-mas",
+            },
         )
         .status_code
-        == 409,
+        == 403,
+    )
+    revisar(
+        "y entrar con el codigo gastado da el error de siempre",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "JuanPerez", "clave": codigo_juan})
+        .status_code
+        == 401,
     )
     revisar(
         "un codigo inventado no abre nada",
         TestClient(aplicacion)
         .post(
             "/api/activar",
-            json={"codigo": "XXXX-9999", "clave": "nueva", "clave_otra_vez": "nueva"},
+            json={
+                "usuario": "JuanPerez",
+                "codigo": "XXXX-9999",
+                "clave": "nueva-1",
+                "clave_otra_vez": "nueva-1",
+            },
         )
         .status_code
-        == 404,
+        == 403,
     )
+    # EL USUARIO DISTINGUE MAYUSCULAS, y no se pueden crear dos que solo se
+    # diferencien en eso: en la tabla de cobros nadie sabria cual es cual.
+    revisar(
+        "entrar con el usuario en otras mayusculas no vale",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "juanperez", "clave": "clave-juan-1"})
+        .status_code
+        == 401,
+    )
+    r = admin.post(
+        "/api/admin/usuarios",
+        json={
+            "usuario": "juanperez",
+            "nombre_real": "Otro Juan",
+            "telefono": "+584129999999",
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+        },
+    )
+    revisar("no se crea otro que solo cambie de mayusculas", r.status_code == 409, r.text[:120])
+    r = admin.post(
+        "/api/admin/usuarios",
+        json={
+            "usuario": "Juan Perez",
+            "nombre_real": "Con espacio",
+            "telefono": "+584129999998",
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+        },
+    )
+    revisar("ni uno con espacios en el nombre", r.status_code == 400, r.text[:120])
     juan = sesion_de("JuanPerez", "clave-juan-1")
     maria = sesion_de("MariaG", "clave-maria-1")
     pedro = sesion_de("Pedro", "clave-pedro-1")
@@ -651,8 +716,10 @@ def main() -> int:
     revisar(
         "la pantalla de entrar sale, y ya no ofrece registrarse solo",
         r.status_code == 200
-        and "Es mi primera vez" in r.text
-        and "Crea tu usuario" not in r.text,
+        and "Crea tu usuario" not in r.text
+        # Ya no hay dos pestañas: una sola puerta, y la primera vez se entra
+        # con el codigo en lugar de la clave.
+        and "Pon tu clave" in r.text,
     )
     revisar(
         "y ofrece pedir el reinicio de la clave",
@@ -837,20 +904,49 @@ def main() -> int:
     revisar("el admin se la reinicia", r.status_code == 200, r.text[:80])
     codigo_maria = r.json()["codigo_activacion"]
 
+    # El error es el GENERICO, no "esa cuenta esta sin activar". Antes lo
+    # decia, y eso delataba que la cuenta existe: probando nombres se sacaba
+    # la lista de quien juega en esta polla. Solo se reconoce la cuenta a
+    # quien escribe SU codigo, que lo tiene esa persona y nadie mas.
     revisar(
-        "y con su clave vieja ya no entra",
+        "y con su clave vieja ya no entra, sin decir por que",
         TestClient(aplicacion)
         .post("/api/entrar", json={"usuario": "MariaG", "clave": "clave-maria-1"})
         .status_code
-        == 409,
+        == 401,
     )
+
+    # AL REINICIAR, EL CODIGO ES OTRO. El anterior ya se uso y anda dando
+    # vueltas por ahi; reusarlo seria dejar una segunda llave suelta para
+    # siempre. Lo que NO cambia es la cuenta: su historial se queda.
+    revisar(
+        "el codigo del reinicio no es el que ya se habia usado",
+        codigo_maria != codigo_maria_viejo,
+        f"{codigo_maria} vs {codigo_maria_viejo}",
+    )
+    nueva = TestClient(aplicacion)
+    r = nueva.post(
+        "/api/activar",
+        json={
+            "usuario": "MariaG",
+            "codigo": codigo_maria_viejo,
+            "clave": "maria-2",
+            "clave_otra_vez": "maria-2",
+        },
+    )
+    revisar("el codigo viejo ya no sirve", r.status_code == 403, r.text[:90])
 
     nueva = TestClient(aplicacion)
     r = nueva.post(
         "/api/activar",
-        json={"codigo": codigo_maria, "clave": "maria-2", "clave_otra_vez": "maria-2"},
+        json={
+            "usuario": "MariaG",
+            "codigo": codigo_maria,
+            "clave": "maria-2",
+            "clave_otra_vez": "maria-2",
+        },
     )
-    revisar("vuelve a entrar con el MISMO codigo de siempre", r.status_code == 200, r.text[:80])
+    revisar("con el codigo nuevo vuelve a entrar", r.status_code == 200, r.text[:90])
     revisar(
         "y NO pierde su historial",
         len(nueva.get("/api/mis-pollas").json()) >= 1,
@@ -1191,6 +1287,73 @@ def main() -> int:
 
     r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
     revisar("borrar la que ya no esta avisa, no se cae", r.status_code == 404, f"dio {r.status_code}")
+
+    # ── 14) LA PUERTA NO SE DEJA EMPUJAR MIL VECES ───────────────────────
+    print("\n14) Seguridad de la entrada")
+
+    from app import intentos  # noqa: PLC0415
+
+    intentos.olvidar_todo()
+
+    # El nombre de usuario distingue mayusculas; la clave, tambien.
+    revisar(
+        "la clave distingue mayusculas",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "Pedro", "clave": "CLAVE-PEDRO-1"})
+        .status_code
+        == 401,
+    )
+    intentos.olvidar_todo()
+
+    # Al fallar, el error es SIEMPRE el mismo: no se dice si el usuario
+    # existe. Si lo dijera, probando nombres se saca la lista de quien juega.
+    cliente = TestClient(aplicacion)
+    r_existe = cliente.post("/api/entrar", json={"usuario": "Pedro", "clave": "no-es"})
+    intentos.olvidar_todo()
+    r_no = cliente.post("/api/entrar", json={"usuario": "NoExisteNadie", "clave": "no-es"})
+    revisar(
+        "falla igual exista el usuario o no",
+        r_existe.status_code == r_no.status_code == 401
+        and r_existe.json()["detail"] == r_no.json()["detail"],
+        f"{r_existe.text[:60]} / {r_no.text[:60]}",
+    )
+    intentos.olvidar_todo()
+
+    # Y a partir del quinto fallo, esa cuenta se cierra un rato.
+    cliente = TestClient(aplicacion)
+    codigos = [
+        cliente.post("/api/entrar", json={"usuario": "Pedro", "clave": "mal"}).status_code
+        for _ in range(6)
+    ]
+    revisar(
+        "al quinto intento fallido se cierra la puerta",
+        codigos[:4] == [401] * 4 and codigos[-1] == 429,
+        str(codigos),
+    )
+    revisar(
+        "y entonces ni la clave buena abre, hasta que pase el rato",
+        cliente.post(
+            "/api/entrar", json={"usuario": "Pedro", "clave": "clave-pedro-1"}
+        ).status_code
+        == 429,
+    )
+    intentos.olvidar_todo()
+    revisar(
+        "pasado el rato, vuelve a entrar con su clave",
+        cliente.post(
+            "/api/entrar", json={"usuario": "Pedro", "clave": "clave-pedro-1"}
+        ).status_code
+        == 200,
+    )
+
+    # La clave nunca viaja de vuelta, ni cifrada ni en claro.
+    gente = admin.get("/api/admin/usuarios").text
+    revisar(
+        "la lista de usuarios no lleva ninguna clave",
+        "clave_hash" not in gente and "pbkdf2" not in gente,
+    )
+    yo = juan.get("/api/yo").text
+    revisar("ni los datos propios la llevan", "clave" not in yo and "pbkdf2" not in yo)
 
     print("\n" + "=" * 62)
     if fallos:

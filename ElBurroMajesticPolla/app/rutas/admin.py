@@ -16,6 +16,8 @@ Lo que no se confirma queda "POR CONFIRMAR". No se asume nada.
 """
 from __future__ import annotations
 
+import re
+
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -439,6 +441,51 @@ def usuarios(
     return salida
 
 
+# Lo que se acepta como nombre de usuario. Letras y numeros sin acentos, y
+# punto, guion y guion bajo. Nada de espacios: "Juan Perez" y "Juan  Perez" se
+# ven iguales y no lo son.
+FORMA_DEL_USUARIO = re.compile(r"^[A-Za-z0-9._-]{3,40}$")
+
+
+def _nombre_de_usuario_valido(crudo: str, db: Session) -> str:
+    """Comprueba el nombre y devuelve el que se va a guardar.
+
+    DOS REGLAS QUE PARECEN CONTRARIAS Y NO LO SON:
+
+      al ENTRAR, el nombre distingue mayusculas: se compara tal cual se
+      escribio, porque es parte de la credencial;
+
+      al CREAR, no puede haber dos que solo se diferencien en mayusculas. Si
+      existieran "Danny" y "danny", en la tabla de participantes y en la
+      pantalla de cobros nadie sabria cual es cual, y cobrarle al equivocado
+      es un lio que no se arregla con codigo.
+
+    Lo mismo con los caracteres raros: se dejan fuera los que sirven para
+    hacer pasar una cuenta por otra.
+    """
+    nombre = crudo.strip()
+    if not FORMA_DEL_USUARIO.match(nombre):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "El usuario va de 3 a 40 letras o números, sin espacios ni acentos. "
+            "Se permiten punto, guion y guion bajo.",
+        )
+
+    parecidos = [
+        u.usuario
+        for u in db.query(Usuario).all()
+        if u.usuario.casefold() == nombre.casefold()
+    ]
+    if parecidos:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Ya existe «{parecidos[0]}», y «{nombre}» solo se diferencia en "
+            f"mayúsculas. Ponle otro nombre: dos cuentas que se ven iguales "
+            f"acaban en un cobro al equivocado.",
+        )
+    return nombre
+
+
 @ruta.post("/usuarios", status_code=status.HTTP_201_CREATED)
 def crear_usuario(
     datos: AltaUsuario,
@@ -453,9 +500,7 @@ def crear_usuario(
     """
     from app.seguridad import codigo_nuevo
 
-    nombre = datos.usuario.strip()
-    if db.query(Usuario).filter(Usuario.usuario == nombre).first():
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Ya existe el usuario «{nombre}»")
+    nombre = _nombre_de_usuario_valido(datos.usuario, db)
 
     # Un codigo que no choque con otro. Con 30 letras claras y 8 posiciones
     # hay de sobra, pero comprobarlo cuesta nada.
@@ -501,9 +546,7 @@ def crear_administrador(
     """
     from app.seguridad import codigo_nuevo
 
-    nombre = datos.usuario.strip()
-    if db.query(Usuario).filter(Usuario.usuario == nombre).first():
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Ya existe el usuario «{nombre}»")
+    nombre = _nombre_de_usuario_valido(datos.usuario, db)
 
     codigo = codigo_nuevo()
     while db.query(Usuario).filter(Usuario.codigo_activacion == codigo).first():
@@ -553,9 +596,11 @@ def reiniciar_clave(
 
     from app.seguridad import codigo_nuevo
 
-    if not u.codigo_activacion:
-        # Cuentas viejas, de antes de que existieran los codigos.
-        u.codigo_activacion = codigo_nuevo()
+    # UN CODIGO NUEVO CADA VEZ. El anterior ya se uso -y anda dando vueltas
+    # por WhatsApp o en la libreta de alguien-, asi que reusarlo seria dejar
+    # una segunda llave de esa cuenta suelta por ahi para siempre. El codigo
+    # es de un solo uso, y esto es lo que lo hace cierto.
+    u.codigo_activacion = codigo_nuevo()
 
     u.clave_hash = ""
     db.query(SesionWeb).filter(SesionWeb.id_usuario == u.id).delete()

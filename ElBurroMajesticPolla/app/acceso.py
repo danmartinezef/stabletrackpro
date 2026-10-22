@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.db import dame_db
 from app.horas import ahora_utc
 from app.modelos import SesionWeb, Usuario
-from app.seguridad import clave_correcta, ficha_nueva
+from app.seguridad import clave_correcta, perder_el_tiempo, ficha_nueva
 
 COOKIE = "burro_sesion"
 DIAS_DE_SESION = 30
@@ -45,15 +45,32 @@ def cerrar_sesion(db: Session, ficha: str | None) -> None:
 def quien_entra(db: Session, usuario: str, clave: str) -> Usuario | None:
     """Devuelve el usuario si la clave es correcta. Nada de pistas al fallar.
 
-    Da lo mismo si el usuario no existe o si la clave esta mal: el error es el
-    mismo. Si no, cualquiera puede averiguar que usuarios existen probando.
+    DA LO MISMO SI EL USUARIO NO EXISTE O SI LA CLAVE ESTA MAL: el error que
+    se devuelve es el mismo, y el tiempo que se tarda tambien. Lo segundo
+    importa tanto como lo primero: comprobar una clave cuesta 260.000 vueltas
+    y decir "no existe" no cuesta nada, asi que cronometrando las respuestas
+    se averigua que cuentas son de verdad. Por eso, cuando no hay usuario, se
+    pierde el mismo tiempo contra un hash que nunca casa.
+
+    EL NOMBRE DE USUARIO DISTINGUE MAYUSCULAS. "Danny" y "danny" no son el
+    mismo: se compara tal cual se escribio. Lo que no se permite es CREAR dos
+    cuentas que solo se diferencien en eso —de eso se encarga quien las crea—,
+    porque entonces nadie sabria a quien le esta cobrando.
     """
+    buscado = usuario.strip()
     fila = (
         db.query(Usuario)
-        .filter(Usuario.usuario == usuario.strip(), Usuario.activo.is_(True))
+        .filter(Usuario.usuario == buscado, Usuario.activo.is_(True))
         .one_or_none()
     )
-    if fila is None or not clave_correcta(clave, fila.clave_hash):
+    # Ojo: SQLite compara con la collation de la columna. Si alguna vez se
+    # pone NOCASE, esto seguiria casando de mas; se comprueba aparte.
+    if fila is not None and fila.usuario != buscado:
+        fila = None
+    if fila is None:
+        perder_el_tiempo(clave)
+        return None
+    if not clave_correcta(clave, fila.clave_hash):
         return None
     return fila
 

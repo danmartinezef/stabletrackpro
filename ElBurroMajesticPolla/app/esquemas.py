@@ -19,9 +19,17 @@ class AltaUsuario(BaseModel):
 
 
 class Activar(BaseModel):
+    """La primera entrada: el usuario y su codigo, y la clave que elige.
+
+    Van los dos —usuario y codigo— y no solo el codigo: asi el codigo por si
+    solo no abre ninguna cuenta, y quien lo intente tiene que saber ademas a
+    quien pertenece.
+    """
+
+    usuario: str = Field(min_length=1, max_length=40)
     codigo: str = Field(min_length=4, max_length=20)
-    clave: str = Field(min_length=4, max_length=120)
-    clave_otra_vez: str = Field(min_length=4, max_length=120)
+    clave: str = Field(min_length=6, max_length=120)
+    clave_otra_vez: str = Field(min_length=6, max_length=120)
 
 
 class CambiarClave(BaseModel):
