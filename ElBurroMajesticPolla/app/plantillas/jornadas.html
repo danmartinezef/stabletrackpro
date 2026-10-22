@@ -90,7 +90,14 @@
     <a class="boton chico" href="/jornada/{{ j.id }}/jugar">{{ 'Llenar por alguien' if usuario.es_admin else 'Jugar' }}</a>
     {% endif %}
     {% if usuario.es_admin %}
+    {# COBRAR TIENE QUE VERSE AQUI. Cuando hay plata pendiente el boton se
+       pone en ambar y dice cuantos faltan; cuando no falta nadie se queda
+       gris y discreto, que es lo que merece. #}
+    {% if j.sin_cobrar %}
+    <a class="boton chico ambar" href="/admin/pagos/{{ j.id }}">Cobrar ({{ j.sin_cobrar }})</a>
+    {% else %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>
+    {% endif %}
     {% if j.estado == 'borrador' %}
     <button class="boton chico azul" onclick="accion({{ j.id }}, 'revisar-retirados')">Revisar retirados</button>
     <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>

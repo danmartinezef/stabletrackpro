@@ -156,6 +156,15 @@ def pantalla_jornadas(
             "mis_pollas": sum(
                 1 for p in j.pollas if p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA
             ),
+            # LO QUE FALTA POR COBRAR, A LA VISTA EN LA LISTA. Antes solo se
+            # llegaba a cobrar por el aviso de la campana, y un aviso se lee
+            # una vez y se va; si no se atendia en ese momento, no quedaba
+            # ningun sitio donde volver a verlo.
+            "sin_cobrar": sum(
+                1
+                for p in j.pollas
+                if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
+            ),
             # Normalmente la jornada nace con todos sus caballos. Si a alguna
             # carrera le faltan, es que el hipodromo publico el cartel sin las
             # entradas: no se puede abrir, y conviene verlo de un vistazo.

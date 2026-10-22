@@ -391,6 +391,11 @@ def usuarios(
             for p in u.pollas
             if p.estado == POLLA_ACTIVA and p.pago_estado == PAGO_PAGADO
         ]
+        debiendo = [
+            p
+            for p in u.pollas
+            if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
+        ]
         pidio = (
             db.query(SolicitudClave)
             .filter(
@@ -415,10 +420,19 @@ def usuarios(
                 "activo": u.activo,
                 "victorias": u.victorias,
                 "pollas": len(activas),
-                "por_confirmar": sum(
-                    1
-                    for p in u.pollas
-                    if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
+                "por_confirmar": len(debiendo),
+                # CUANTO DEBE Y DONDE SE LE COBRA. Saber que alguien tiene
+                # "2 por confirmar" no sirve de nada si desde ahi no se puede
+                # ir a cobrarle: habia que acordarse de en que jornada fue.
+                "debe": round(
+                    sum(float(p.jornada.cuota or 0) for p in debiendo), 2
+                ),
+                "moneda": debiendo[0].jornada.moneda if debiendo else "",
+                # La jornada mas vieja en la que debe: es la que apura.
+                "cobrar_en": (
+                    min(debiendo, key=lambda p: p.jornada.fecha).id_jornada
+                    if debiendo
+                    else None
                 ),
             }
         )

@@ -62,7 +62,10 @@
     <div style="text-align:center; min-width:74px">
       <div class="ayuda" style="margin:0; font-size:8.5pt">POLLAS</div>
       <div style="font-size:13pt; font-weight:800">{{ u.pollas }}</div>
-      {% if u.por_confirmar %}<div class="sello ojo">{{ u.por_confirmar }} por confirmar</div>{% endif %}
+      {% if u.por_confirmar %}
+      <div class="sello ojo">{{ u.por_confirmar }} por confirmar</div>
+      {% if u.debe %}<div class="debe">{{ u.moneda | replace('USD', '$') }}{{ '%.2f'|format(u.debe) }}</div>{% endif %}
+      {% endif %}
     </div>
 
     <div style="text-align:center; min-width:70px">
@@ -71,6 +74,13 @@
     </div>
 
     <div style="display:flex; gap:8px">
+      {# Desde aqui se tiene que poder COBRAR. Saber que debe dos pollas no
+         sirve si hay que acordarse de en cual jornada fue para ir a cobrarle:
+         el boton lleva a la jornada mas vieja que tenga pendiente, que es la
+         que apura. #}
+      {% if u.cobrar_en %}
+      <a class="boton chico ambar" href="/admin/pagos/{{ u.cobrar_en }}">Cobrarle</a>
+      {% endif %}
       <a class="boton azul chico" href="/admin/usuarios/{{ u.id }}">Editar</a>
       {% if not u.es_admin %}
       <a class="boton chico" href="/admin/usuarios/{{ u.id }}/jugar">Llenarle una polla</a>
