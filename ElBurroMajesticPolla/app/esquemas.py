@@ -77,6 +77,23 @@ class BorrarPolla(BaseModel):
     motivo: str = ""
 
 
+class EditarUsuario(BaseModel):
+    """Lo que el administrador puede cambiarle a un jugador.
+
+    El NOMBRE DE USUARIO no esta: es con lo que entra y con lo que sale en la
+    tabla, y cambiarlo seria cambiarle la identidad a todas sus pollas viejas.
+    Si de verdad hay que cambiarlo, se hace un usuario nuevo.
+    """
+
+    nombre_real: str = Field(min_length=3, max_length=120)
+    telefono: str = Field(default="", max_length=40)
+    pais: str = Field(default="", max_length=60)
+    zona_horaria: str = Field(default="America/Caracas", max_length=60)
+    activo: bool = True
+    # Opcional: si viene, se le pone clave nueva.
+    clave: str | None = None
+
+
 class SalidaUsuario(BaseModel):
     id: int
     usuario: str

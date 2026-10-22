@@ -59,6 +59,14 @@ body {
   display: inline-block; margin-top: 6px; padding: 4px 16px; border-radius: 8px;
   background: var(--azul); color: #fff; font-size: 8pt; font-weight: 600; letter-spacing: 1px;
 }
+/* Hasta donde va esta hoja: cual carrera acaba de terminar. Va pegado a la
+   fecha porque las dos cosas contestan la misma pregunta —"¿de cuándo es este
+   papel?"— y separadas no sirven: dos hojas del mismo dia se confunden. */
+.titulo .corte {
+  margin-top: 4px; font-size: 8pt; color: #41536B;
+}
+.titulo .corte b { color: var(--verde); }
+
 .monto {
   width: 210px; background: var(--azul-hondo); color: #fff; border-radius: 12px;
   padding: 10px 14px; text-align: center; display: flex; flex-direction: column;
@@ -288,7 +296,15 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .cuerpo { flex-direction: column; }
   .derecha { width: 100%; }
   .cabecera { flex-direction: column; }
-  .monto { width: 100%; }
+  /* Hasta donde va esta hoja: cual carrera acaba de terminar. Va pegado a la
+   fecha porque las dos cosas contestan la misma pregunta —"¿de cuándo es este
+   papel?"— y separadas no sirven: dos hojas del mismo dia se confunden. */
+.titulo .corte {
+  margin-top: 4px; font-size: 8pt; color: #41536B;
+}
+.titulo .corte b { color: var(--verde); }
+
+.monto { width: 100%; }
   .identidad { flex-direction: column; text-align: center; gap: 8px; }
   .separador { width: 100%; height: 2px; }
   .franja { flex-wrap: wrap; }
@@ -312,7 +328,15 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .cuerpo { display: flex !important; flex-direction: row !important; }
   .derecha { width: 250px !important; }
   .cabecera { flex-direction: row !important; }
-  .monto { width: 210px !important; }
+  /* Hasta donde va esta hoja: cual carrera acaba de terminar. Va pegado a la
+   fecha porque las dos cosas contestan la misma pregunta —"¿de cuándo es este
+   papel?"— y separadas no sirven: dos hojas del mismo dia se confunden. */
+.titulo .corte {
+  margin-top: 4px; font-size: 8pt; color: #41536B;
+}
+.titulo .corte b { color: var(--verde); }
+
+.monto { width: 210px !important; }
   .identidad { flex-direction: row !important; text-align: left !important; }
   .separador { width: 2px !important; height: auto !important; }
   .franja { flex-wrap: nowrap !important; }

@@ -34,12 +34,19 @@ El que confirma los pagos, carga los resultados y reparte el monto no puede
 estar compitiendo por él. Así que el administrador **no tiene "Mis pollas" ni
 puede jugar para sí mismo**, y la regla está en la API, no sólo en la pantalla.
 
-Lo que **sí** puede es **llenarle la polla a otro**: al que llamó por teléfono,
-al que no se maneja con la web. Elige el jugador en la pantalla de llenar, y la
-polla queda a nombre de él — él paga, él cobra y él sale en la tabla. Del admin
-sólo queda el rastro de que la cargó él (columna `llenada_por` y una línea en
-el aviso de Telegram), porque el día que alguien diga "yo no jugué eso", la
-respuesta tiene que estar guardada.
+Lo que **sí** puede es **llenarle pollas a otro**: al que llamó por teléfono,
+al que no se maneja con la web. Se hace desde **Usuarios**:
+
+1. Lo buscas (por nombre, usuario, teléfono o país).
+2. **Editar** le corrige los datos, o **Llenarle una polla** abre las jugadas.
+3. Sale **una polla** lista para llenar y, abajo, **+ Agregar otra polla**: las
+   que quiera, todas de una vez. Cada una avisa si está completa o repetida
+   antes de guardar.
+
+Las pollas quedan a nombre del jugador — él paga, él cobra y él sale en la
+tabla. Del admin sólo queda el rastro de que las cargó él (columna
+`llenada_por` y una línea en el aviso de Telegram), porque el día que alguien
+diga "yo no jugué eso", la respuesta tiene que estar guardada.
 
 Para jugar tú, hazte un usuario de jugador aparte:
 
@@ -259,7 +266,14 @@ motivo que da Telegram.
 |---|---|
 | Se abre la jornada | hipódromo, monto, las 6 horas en hora de Venezuela y el cierre |
 | Se cierra la jornada | la hoja sellada, **en PDF** |
+| **Termina cada una de las 6** | la tabla al día y quién va arriba, **con el PDF** |
 | Se calculan los resultados | quién ganó, cuánto se lleva, los empates y las canceladas, **con el PDF** |
+
+Todos los PDF llevan en la cara **la fecha y la carrera que acaba de
+terminar** ("Al terminar la 3ª carrera — Carrera 7 del programa"), y lo mismo
+en el nombre del archivo (`polla_2026-10-17_GP_tras-3a.pdf`). En el teléfono de
+cada uno se van a juntar seis archivos del mismo día: sin eso, no se sabe cuál
+es cuál.
 
 En el grupo **no va el teléfono de nadie, ni el nombre real, ni quién no pagó**.
 Es la misma línea de la hoja, y la prueba de extremo a extremo lo comprueba.

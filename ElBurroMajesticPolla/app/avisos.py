@@ -296,6 +296,46 @@ def _resultados(db, id_jornada: int) -> None:
     )
 
 
+def tras_carrera(id_jornada: int, orden: int) -> None:
+    """Termino una de las 6: al grupo va la tabla al dia, con su PDF.
+
+    Es el momento en que todo el mundo quiere mirar, y es la razon por la que
+    el PDF lleva en la cara la fecha y la carrera que acaba de terminar: en el
+    telefono de cada uno se van a juntar seis archivos del mismo dia.
+    """
+    _con_sesion(lambda db: _tras_carrera(db, id_jornada, orden))
+
+
+def _tras_carrera(db, id_jornada: int, orden: int) -> None:
+    jornada: Jornada = db.get(Jornada, id_jornada)
+    if jornada is None:
+        return
+    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    corte = datos["corte"]
+    pdf = _pdf_de(jornada)
+
+    punta = datos["lider"]
+    if punta:
+        quien = " · ".join(
+            f"<b>{_limpio(p['como_sale'])}</b> {p['puntos']} pts" for p in punta[:3]
+        )
+        encabeza = "Van arriba" if len(punta) > 1 else "Va arriba"
+        cabeza = f"\n\n{encabeza}: {quien}"
+    else:
+        cabeza = ""
+
+    anunciar_grupo(
+        db,
+        f"<b>Terminó la {orden}ª carrera</b> — "
+        f"{_limpio(jornada.hipodromo_nombre)} {_limpio(jornada.fecha)}\n"
+        f"{_limpio(corte['texto'])}\n"
+        f"Van {corte['cuantas_van']} de 6."
+        f"{cabeza}",
+        archivo=pdf,
+        clase=f"tras_carrera_{orden}",
+    )
+
+
 def jornada_cancelada(id_jornada: int, motivo: str) -> None:
     _con_sesion(lambda db: _jornada_cancelada(db, id_jornada, motivo))
 

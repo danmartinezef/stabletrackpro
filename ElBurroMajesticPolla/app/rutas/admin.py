@@ -25,8 +25,8 @@ from app.acceso import exigir_clave
 from app.acceso import admin_actual
 from app.config import VENTANA_PAGOS_MIN
 from app.db import dame_db
-from app.esquemas import BorrarPolla, ConfirmarPago
-from app.horas import ahora_utc, texto
+from app.esquemas import BorrarPolla, ConfirmarPago, EditarUsuario
+from app.horas import ahora_utc, texto, zona_valida
 from app.modelos import (
     PAGO_NO_PAGADO,
     PAGO_PAGADO,
@@ -239,6 +239,76 @@ def borrar_polla(
     db.delete(polla)
     db.commit()
     return {"borrada": etiqueta}
+
+
+@ruta.get("/usuarios")
+def usuarios(
+    busca: str = "",
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """La lista de jugadores, con lo que hace falta para encontrarlos.
+
+    Se busca por usuario, nombre, telefono o pais: cuando Danny tiene a alguien
+    al telefono no siempre sabe su nombre de usuario, pero el numero lo tiene
+    delante.
+    """
+    texto_busca = busca.strip().lower()
+    filas = db.query(Usuario).order_by(Usuario.usuario).all()
+    salida = []
+    for u in filas:
+        if texto_busca and texto_busca not in " ".join(
+            [u.usuario, u.nombre_real, u.telefono, u.pais]
+        ).lower():
+            continue
+        activas = [p for p in u.pollas if p.estado == POLLA_ACTIVA]
+        salida.append(
+            {
+                "id": u.id,
+                "usuario": u.usuario,
+                "nombre_real": u.nombre_real,
+                "telefono": u.telefono,
+                "pais": u.pais,
+                "zona_horaria": u.zona_horaria,
+                "es_admin": u.es_admin,
+                "activo": u.activo,
+                "victorias": u.victorias,
+                "pollas": len(activas),
+                "sin_pagar": sum(1 for p in activas if p.pago_estado != PAGO_PAGADO),
+            }
+        )
+    return salida
+
+
+@ruta.put("/usuarios/{id_usuario}")
+def editar_usuario(
+    id_usuario: int,
+    datos: EditarUsuario,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Corrige los datos de un jugador. El nombre de usuario no se toca."""
+    u = db.get(Usuario, id_usuario)
+    if u is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Ese usuario no existe")
+    if u.es_admin and u.id != admin.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "No se edita a otro administrador desde aqui"
+        )
+
+    u.nombre_real = datos.nombre_real.strip()
+    u.telefono = datos.telefono.strip()
+    u.pais = datos.pais.strip()
+    u.zona_horaria = zona_valida(datos.zona_horaria)
+    u.activo = datos.activo
+    if datos.clave:
+        if len(datos.clave) < 4:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "La clave es muy corta")
+        from app.seguridad import cifrar_clave
+
+        u.clave_hash = cifrar_clave(datos.clave)
+    db.commit()
+    return {"id": u.id, "usuario": u.usuario, "clave_cambiada": bool(datos.clave)}
 
 
 @ruta.get("/solicitudes")

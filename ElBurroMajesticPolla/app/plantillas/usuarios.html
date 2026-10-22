@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios — El Burro Majestic{% endblock %}
+
+{% block estilos %}
+.buscador input {
+  width: 100%; padding: 12px 14px; font-size: 12pt; font-family: inherit;
+  border: 1px solid var(--borde); border-radius: 10px;
+}
+.ficha {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  border-top: 1px solid var(--borde); padding: 12px 4px;
+}
+.ficha:first-of-type { border-top: 0; }
+.ficha .quien { flex: 1; min-width: 210px; }
+.ficha .quien b { font-size: 11.5pt; color: var(--azul); }
+.ficha .quien div { color: #5A6B80; font-size: 9.5pt; }
+.ficha.apagado { opacity: .55; }
+{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Usuarios</h1>
+<p class="ayuda">
+  Todos los que están registrados. Búscalo por usuario, nombre, teléfono o
+  país, y desde su ficha le editas los datos o le llenas una polla.
+</p>
+
+<div id="aviso" style="display:none"></div>
+
+<div class="tarjeta buscador">
+  <input id="busca" placeholder="Escribe para buscar…  (nombre, usuario, teléfono o país)" autofocus>
+  <div class="ayuda" style="margin:8px 0 0" id="cuantos">{{ usuarios|length }} usuario{{ '' if usuarios|length == 1 else 's' }}</div>
+</div>
+
+<div class="tarjeta" id="lista">
+  {% for u in usuarios %}
+  <div class="ficha {{ 'apagado' if not u.activo }}"
+       data-busca="{{ (u.usuario ~ ' ' ~ u.nombre_real ~ ' ' ~ u.telefono ~ ' ' ~ u.pais)|lower }}">
+    <div class="quien">
+      <b>{{ u.usuario }}</b>
+      {% if u.es_admin %}<span class="sello gris">ADMINISTRADOR</span>{% endif %}
+      {% if not u.activo %}<span class="sello no">INHABILITADO</span>{% endif %}
+      <div>
+        {{ u.nombre_real }}
+        {% if u.telefono %} · {{ u.telefono }}{% endif %}
+        {% if u.pais %} · {{ u.pais }}{% endif %}
+      </div>
+    </div>
+
+    <div style="text-align:center; min-width:74px">
+      <div class="ayuda" style="margin:0; font-size:8.5pt">POLLAS</div>
+      <div style="font-size:13pt; font-weight:800">{{ u.pollas }}</div>
+      {% if u.sin_pagar %}<div class="sello no">{{ u.sin_pagar }} sin pagar</div>{% endif %}
+    </div>
+
+    <div style="text-align:center; min-width:70px">
+      <div class="ayuda" style="margin:0; font-size:8.5pt">VICTORIAS</div>
+      <div style="font-size:13pt; font-weight:800">{{ u.victorias }}</div>
+    </div>
+
+    <div style="display:flex; gap:8px">
+      <a class="boton azul chico" href="/admin/usuarios/{{ u.id }}">Editar</a>
+      {% if not u.es_admin %}
+      <a class="boton chico" href="/admin/usuarios/{{ u.id }}/jugar">Llenarle una polla</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  <div class="ayuda" id="nada" style="display:none; padding:14px 4px">
+    Ninguno coincide con eso.
+  </div>
+</div>
+{% endblock %}
+
+{% block guion %}
+/* El buscador filtra lo que YA esta en la pagina. Son los jugadores de una
+   polla entre amigos, no un padron: caben de sobra, y asi busca al instante
+   sin pedirle nada al servidor —que es lo que se agradece cuando lo tienes al
+   telefono esperando. */
+const caja = document.getElementById("busca");
+const fichas = Array.from(document.querySelectorAll(".ficha"));
+const cuantos = document.getElementById("cuantos");
+const nada = document.getElementById("nada");
+
+caja.addEventListener("input", () => {
+  const busca = caja.value.trim().toLowerCase();
+  let visibles = 0;
+  fichas.forEach(f => {
+    const cuadra = !busca || f.dataset.busca.includes(busca);
+    f.style.display = cuadra ? "" : "none";
+    if (cuadra) visibles++;
+  });
+  cuantos.textContent = visibles + (visibles === 1 ? " usuario" : " usuarios");
+  nada.style.display = visibles ? "none" : "block";
+});
+{% endblock %}

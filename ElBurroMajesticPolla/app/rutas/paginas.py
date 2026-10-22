@@ -30,7 +30,7 @@ from app.config import PLANTILLAS
 from app.acceso import usuario_opcional
 from app.db import dame_db
 from app.horas import texto
-from app.jugadas import combinaciones_tomadas
+from app.jugadas import combinaciones_tomadas, esta_abierta
 from app.modelos import (
     AVISO_FALLIDO,
     AVISO_PENDIENTE,
@@ -179,17 +179,12 @@ def pantalla_jugar(
     if jornada is None:
         return RedirectResponse("/", status_code=303)
 
-    # Para el admin, la lista de jugadores: el no juega para si mismo, llena
-    # la polla de otro. Para un jugador la lista va vacia y ni se pinta.
-    jugadores = []
     if usuario.es_admin:
-        jugadores = [
-            {"usuario": u.usuario, "nombre_real": u.nombre_real}
-            for u in db.query(Usuario)
-            .filter(Usuario.es_admin.is_(False), Usuario.activo.is_(True))
-            .order_by(Usuario.usuario)
-            .all()
-        ]
+        # El administrador no juega para si mismo: primero elige a quien le
+        # esta llenando la polla, y eso se hace desde Usuarios.
+        return RedirectResponse(
+            f"/admin/usuarios?jornada={id_jornada}", status_code=303
+        )
 
     datos = armar(jornada, usuario.zona_horaria, publico=True)
     return _pintar(
@@ -197,7 +192,7 @@ def pantalla_jugar(
         "jugar.html",
         usuario,
         tomadas=sorted(combinaciones_tomadas(jornada)),
-        jugadores=jugadores,
+        para=None,
         pagina="jornadas",
         **datos,
     )
@@ -337,3 +332,157 @@ def pantalla_pagos(
     datos = pagos_api(id_jornada, db, usuario)
     datos["ventana_abierta"] = _en_ventana(jornada)
     return _pintar(peticion, "pagos.html", usuario, datos=datos, pagina="admin")
+
+
+# ── Usuarios (solo el administrador) ────────────────────────────────────────
+
+
+def _solo_admin(usuario: Usuario | None):
+    """Devuelve una redireccion si quien mira no es el administrador."""
+    if usuario is None:
+        return _a_entrar()
+    if not usuario.es_admin:
+        return RedirectResponse("/", status_code=303)
+    return None
+
+
+@ruta.get("/admin/usuarios", response_class=HTMLResponse)
+def pantalla_usuarios(
+    peticion: Request,
+    jornada: int | None = None,
+    db: Session = Depends(dame_db),
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    """La lista de todos, con buscador. De aqui sale todo lo demas."""
+    fuera = _solo_admin(usuario)
+    if fuera is not None:
+        return fuera
+
+    from app.rutas.admin import usuarios as usuarios_api
+
+    return _pintar(
+        peticion,
+        "usuarios.html",
+        usuario,
+        usuarios=usuarios_api("", db, usuario),
+        jornada_pendiente=jornada,
+        pagina="usuarios",
+    )
+
+
+@ruta.get("/admin/usuarios/{id_usuario}", response_class=HTMLResponse)
+def pantalla_usuario(
+    id_usuario: int,
+    peticion: Request,
+    db: Session = Depends(dame_db),
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    fuera = _solo_admin(usuario)
+    if fuera is not None:
+        return fuera
+
+    u = db.get(Usuario, id_usuario)
+    if u is None:
+        return RedirectResponse("/admin/usuarios", status_code=303)
+
+    pollas = [
+        {
+            "etiqueta": p.etiqueta,
+            "jornada": f"{p.jornada.hipodromo_nombre} {p.jornada.fecha}",
+            "puntos": p.puntos,
+            "pago_estado": p.pago_estado,
+            "llenada_por_admin": p.llenada_por is not None,
+            "selecciones": [f"{s.numero_caballo}" for s in p.selecciones],
+        }
+        for p in sorted(u.pollas, key=lambda p: -p.id)
+    ]
+    return _pintar(
+        peticion,
+        "usuario.html",
+        usuario,
+        ficha={
+            "id": u.id,
+            "usuario": u.usuario,
+            "nombre_real": u.nombre_real,
+            "telefono": u.telefono,
+            "pais": u.pais,
+            "zona_horaria": u.zona_horaria,
+            "es_admin": u.es_admin,
+            "activo": u.activo,
+            "creado": texto(u.creado_utc, usuario.zona_horaria),
+        },
+        pollas=pollas,
+        zonas=ZONAS,
+        pagina="usuarios",
+    )
+
+
+@ruta.get("/admin/usuarios/{id_usuario}/jugar", response_class=HTMLResponse)
+def pantalla_jugar_por(
+    id_usuario: int,
+    peticion: Request,
+    jornada: int | None = None,
+    db: Session = Depends(dame_db),
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    """Llenarle pollas a un jugador. Las que quiera, de una vez.
+
+    Si hay una sola jornada abierta, se entra derecho; si hay varias, primero
+    se elige cual.
+    """
+    fuera = _solo_admin(usuario)
+    if fuera is not None:
+        return fuera
+
+    destinatario = db.get(Usuario, id_usuario)
+    if destinatario is None or destinatario.es_admin:
+        return RedirectResponse("/admin/usuarios", status_code=303)
+
+    abiertas = [
+        j
+        for j in db.query(Jornada).order_by(Jornada.fecha).all()
+        if esta_abierta(j)
+    ]
+    if not abiertas:
+        return _pintar(
+            peticion,
+            "elegir_jornada.html",
+            usuario,
+            destinatario=destinatario,
+            jornadas=[],
+            pagina="usuarios",
+        )
+
+    elegida = next((j for j in abiertas if j.id == jornada), None)
+    if elegida is None:
+        if len(abiertas) == 1:
+            elegida = abiertas[0]
+        else:
+            return _pintar(
+                peticion,
+                "elegir_jornada.html",
+                usuario,
+                destinatario=destinatario,
+                jornadas=[
+                    {
+                        "id": j.id,
+                        "hipodromo": j.hipodromo_nombre,
+                        "fecha_larga": fecha_larga(j.fecha),
+                        "pozo": float(j.pozo or 0),
+                        "moneda": j.moneda,
+                    }
+                    for j in abiertas
+                ],
+                pagina="usuarios",
+            )
+
+    datos = armar(elegida, usuario.zona_horaria, publico=True)
+    return _pintar(
+        peticion,
+        "jugar.html",
+        usuario,
+        tomadas=sorted(combinaciones_tomadas(elegida)),
+        para={"usuario": destinatario.usuario, "nombre_real": destinatario.nombre_real},
+        pagina="usuarios",
+        **datos,
+    )
