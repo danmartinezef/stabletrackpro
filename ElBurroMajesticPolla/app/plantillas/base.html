@@ -23,6 +23,7 @@
     {% else %}
     <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
     {% endif %}
+    <a href="/mi-clave" class="{{ 'activo' if pagina == 'mi-clave' }}">Mi clave</a>
     <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
     <a href="#" onclick="salir(); return false;">Salir</a>
   </nav>

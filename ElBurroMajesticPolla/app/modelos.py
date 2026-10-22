@@ -63,7 +63,18 @@ class Usuario(Base):
     telefono: Mapped[str] = mapped_column(String(40), default="")
     pais: Mapped[str] = mapped_column(String(60), default="")
     zona_horaria: Mapped[str] = mapped_column(String(60), default="America/Caracas")
-    clave_hash: Mapped[str] = mapped_column(String(200))
+    # LA CLAVE LA PONE SU DUEÑO, NO EL ADMINISTRADOR.
+    #
+    # El admin crea la cuenta y entrega un CODIGO DE ACTIVACION; con ese codigo
+    # la persona entra la primera vez y escribe su clave, dos veces. Mientras
+    # `clave_hash` este vacio, la cuenta esta sin activar y el codigo sirve.
+    #
+    # Asi nadie —ni Danny— conoce la clave de nadie. Y cuando alguien la
+    # olvida, el admin no se la inventa: le vacia la clave, y la persona vuelve
+    # a entrar con SU MISMO codigo de siempre y escribe una nueva. La cuenta no
+    # se rehace, asi que el historial, las victorias y las pollas se quedan.
+    clave_hash: Mapped[str] = mapped_column(String(200), default="")
+    codigo_activacion: Mapped[str] = mapped_column(String(16), default="", index=True)
     es_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     # Victorias historicas. Un empate suma +1 a CADA ganador (regla del pozo).
@@ -295,6 +306,25 @@ class SolicitudCancelacion(Base):
     atendida_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
 
     polla: Mapped[Polla] = relationship()
+
+
+class SolicitudClave(Base):
+    """«Se me olvidó la clave». El jugador lo pide, el administrador lo resuelve.
+
+    No se manda ninguna clave por ningun lado: el admin le vacia la clave y la
+    persona vuelve a entrar con su codigo de activacion de siempre, como la
+    primera vez, y escribe una nueva. Su historial no se toca.
+    """
+
+    __tablename__ = "solicitudes_clave"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_usuario: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    pedida_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+    atendida_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    atendida_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+
+    usuario: Mapped[Usuario] = relationship(foreign_keys=[id_usuario])
 
 
 class MovimientoPago(Base):

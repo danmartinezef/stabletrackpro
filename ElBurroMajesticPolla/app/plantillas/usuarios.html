@@ -26,6 +26,17 @@
 
 <div id="aviso" style="display:none"></div>
 
+<div class="tarjeta" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+  <div style="flex:1; min-width:220px">
+    <b style="font-size:11.5pt; color:var(--azul)">Crear un usuario</b>
+    <div class="ayuda" style="margin:2px 0 0">
+      Aquí nadie se registra solo: tú creas la cuenta y le das un código de
+      activación con el que esa persona entra y pone su clave.
+    </div>
+  </div>
+  <a class="boton" href="/admin/usuarios/nuevo">+ Crear usuario</a>
+</div>
+
 <div class="tarjeta buscador">
   <input id="busca" placeholder="Escribe para buscar…  (nombre, usuario, teléfono o país)" autofocus>
   <div class="ayuda" style="margin:8px 0 0" id="cuantos">{{ usuarios|length }} usuario{{ '' if usuarios|length == 1 else 's' }}</div>
@@ -38,6 +49,8 @@
     <div class="quien">
       <b>{{ u.usuario }}</b>
       {% if u.es_admin %}<span class="sello gris">ADMINISTRADOR</span>{% endif %}
+      {% if not u.activada %}<span class="sello no">SIN ACTIVAR</span>{% endif %}
+      {% if u.clave_olvidada %}<span class="sello no">PIDIÓ REINICIO</span>{% endif %}
       {% if not u.activo %}<span class="sello no">INHABILITADO</span>{% endif %}
       <div>
         {{ u.nombre_real }}

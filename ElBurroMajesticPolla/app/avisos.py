@@ -134,6 +134,27 @@ def _polla_cancelada(db, id_polla: int, motivo: str) -> None:
     )
 
 
+def clave_olvidada(id_usuario: int) -> None:
+    """«Se me olvidó la clave». Al privado del admin, con su teléfono."""
+    _con_sesion(lambda db: _clave_olvidada(db, id_usuario))
+
+
+def _clave_olvidada(db, id_usuario: int) -> None:
+    u: Usuario = db.get(Usuario, id_usuario)
+    if u is None:
+        return
+    avisar_admin(
+        db,
+        "<b>Se le olvidó la clave</b>\n"
+        f"<b>{_limpio(u.usuario)}</b> — {_limpio(u.nombre_real)}\n"
+        f"Teléfono: {_limpio(u.telefono) or '—'}\n\n"
+        "Entra en <b>Usuarios</b> y pulsa <b>Reiniciar clave</b>: vuelve a "
+        "entrar con su código de siempre y escribe una nueva. No pierde nada "
+        "de su historial.",
+        clase="clave_olvidada",
+    )
+
+
 def resumen_de_cobro(id_jornada: int) -> None:
     """Al cerrar: a quien le falta pagar, con telefono, para ir cobrando.
 

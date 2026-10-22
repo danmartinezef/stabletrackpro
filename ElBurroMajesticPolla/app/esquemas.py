@@ -8,12 +8,30 @@ from pydantic import BaseModel, Field
 
 
 class AltaUsuario(BaseModel):
+    """La crea el ADMINISTRADOR. Fijate que no lleva clave: la pone su dueño
+    la primera vez que entra, con el código de activación."""
+
     usuario: str = Field(min_length=3, max_length=40)
     nombre_real: str = Field(min_length=3, max_length=120)
     telefono: str = Field(default="", max_length=40)
     pais: str = Field(default="", max_length=60)
     zona_horaria: str = Field(default="America/Caracas", max_length=60)
-    clave: str = Field(min_length=6, max_length=120)
+
+
+class Activar(BaseModel):
+    codigo: str = Field(min_length=4, max_length=20)
+    clave: str = Field(min_length=4, max_length=120)
+    clave_otra_vez: str = Field(min_length=4, max_length=120)
+
+
+class CambiarClave(BaseModel):
+    actual: str
+    nueva: str = Field(min_length=4, max_length=120)
+    nueva_otra_vez: str = Field(min_length=4, max_length=120)
+
+
+class OlvideLaClave(BaseModel):
+    usuario: str = Field(min_length=1, max_length=40)
 
 
 class Entrada(BaseModel):

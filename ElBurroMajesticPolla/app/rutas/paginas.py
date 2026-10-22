@@ -85,7 +85,7 @@ def _a_entrar() -> RedirectResponse:
 def pantalla_entrar(peticion: Request, usuario: Usuario | None = Depends(usuario_opcional)):
     if usuario is not None:
         return RedirectResponse("/", status_code=303)
-    return _pintar(peticion, "entrar.html", None, zonas=ZONAS, pagina="entrar")
+    return _pintar(peticion, "entrar.html", None, pagina="entrar")
 
 
 @ruta.get("/", response_class=HTMLResponse)
@@ -295,12 +295,15 @@ def pantalla_admin(
         for s in pendientes
     ]
 
+    from app.rutas.admin import claves_olvidadas as claves_api
+
     return _pintar(
         peticion,
         "admin.html",
         usuario,
         jornadas=lista,
         solicitudes=solicitudes,
+        claves_olvidadas=claves_api(db, usuario),
         programa_disponible=programa.disponible(),
         telegram=telegram.como_esta(),
         avisos_sin_salir=db.query(Aviso)
@@ -370,6 +373,17 @@ def pantalla_usuarios(
     )
 
 
+@ruta.get("/admin/usuarios/nuevo", response_class=HTMLResponse)
+def pantalla_usuario_nuevo(  # ¡ojo! declarada antes que /{id_usuario}, a proposito
+    peticion: Request,
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    fuera = _solo_admin(usuario)
+    if fuera is not None:
+        return fuera
+    return _pintar(peticion, "usuario_nuevo.html", usuario, zonas=ZONAS, pagina="usuarios")
+
+
 @ruta.get("/admin/usuarios/{id_usuario}", response_class=HTMLResponse)
 def pantalla_usuario(
     id_usuario: int,
@@ -403,6 +417,8 @@ def pantalla_usuario(
         ficha={
             "id": u.id,
             "usuario": u.usuario,
+            "activada": bool(u.clave_hash),
+            "codigo": u.codigo_activacion,
             "nombre_real": u.nombre_real,
             "telefono": u.telefono,
             "pais": u.pais,
@@ -486,3 +502,14 @@ def pantalla_jugar_por(
         pagina="usuarios",
         **datos,
     )
+
+
+@ruta.get("/mi-clave", response_class=HTMLResponse)
+def pantalla_mi_clave(
+    peticion: Request,
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    """Lo unico de su cuenta que el jugador cambia: su clave."""
+    if usuario is None:
+        return _a_entrar()
+    return _pintar(peticion, "mi_clave.html", usuario, pagina="mi-clave")

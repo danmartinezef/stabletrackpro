@@ -25,10 +25,12 @@ from app.acceso import exigir_clave
 from app.acceso import admin_actual
 from app.config import VENTANA_PAGOS_MIN
 from app.db import dame_db
-from app.esquemas import BorrarPolla, ConfirmarPago, EditarUsuario
+from app.esquemas import AltaUsuario, BorrarPolla, ConfirmarPago, EditarUsuario
 from app.horas import ahora_utc, texto, zona_valida
 from app.modelos import (
     PAGO_NO_PAGADO,
+    SesionWeb,
+    SolicitudClave,
     PAGO_PAGADO,
     PAGO_REEMBOLSADO,
     POLLA_ACTIVA,
@@ -262,10 +264,22 @@ def usuarios(
         ).lower():
             continue
         activas = [p for p in u.pollas if p.estado == POLLA_ACTIVA]
+        pidio = (
+            db.query(SolicitudClave)
+            .filter(
+                SolicitudClave.id_usuario == u.id,
+                SolicitudClave.atendida_utc.is_(None),
+            )
+            .first()
+            is not None
+        )
         salida.append(
             {
                 "id": u.id,
                 "usuario": u.usuario,
+                "activada": bool(u.clave_hash),
+                "codigo": u.codigo_activacion,
+                "clave_olvidada": pidio,
                 "nombre_real": u.nombre_real,
                 "telefono": u.telefono,
                 "pais": u.pais,
@@ -278,6 +292,123 @@ def usuarios(
             }
         )
     return salida
+
+
+@ruta.post("/usuarios", status_code=status.HTTP_201_CREATED)
+def crear_usuario(
+    datos: AltaUsuario,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Crea la cuenta de un jugador y devuelve su CODIGO DE ACTIVACION.
+
+    La clave no se pone aqui: se la pone su dueño la primera vez que entra.
+    Asi el codigo es lo unico que viaja por WhatsApp, y un codigo que ya se
+    uso no sirve para nada.
+    """
+    from app.seguridad import codigo_nuevo
+
+    nombre = datos.usuario.strip()
+    if db.query(Usuario).filter(Usuario.usuario == nombre).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Ya existe el usuario «{nombre}»")
+
+    # Un codigo que no choque con otro. Con 30 letras claras y 8 posiciones
+    # hay de sobra, pero comprobarlo cuesta nada.
+    codigo = codigo_nuevo()
+    while db.query(Usuario).filter(Usuario.codigo_activacion == codigo).first():
+        codigo = codigo_nuevo()
+
+    nuevo = Usuario(
+        usuario=nombre,
+        nombre_real=datos.nombre_real.strip(),
+        telefono=datos.telefono.strip(),
+        pais=datos.pais.strip(),
+        zona_horaria=zona_valida(datos.zona_horaria),
+        clave_hash="",
+        codigo_activacion=codigo,
+        es_admin=False,
+        activo=True,
+    )
+    db.add(nuevo)
+    db.commit()
+    db.refresh(nuevo)
+    return {
+        "id": nuevo.id,
+        "usuario": nuevo.usuario,
+        "codigo_activacion": codigo,
+        "aviso": (
+            f"Pásale este código a {nuevo.nombre_real}. Con él entra la primera "
+            "vez y escribe su clave."
+        ),
+    }
+
+
+@ruta.post("/usuarios/{id_usuario}/reiniciar-clave")
+def reiniciar_clave(
+    id_usuario: int,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Se le olvido la clave: se le vacia y vuelve a entrar con su codigo.
+
+    No se le inventa una clave nueva ni se le manda nada: la cuenta queda como
+    el primer dia, pero SIN TOCARLE EL HISTORIAL. Sus pollas, sus puntos y sus
+    victorias siguen donde estaban.
+    """
+    u = db.get(Usuario, id_usuario)
+    if u is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Ese usuario no existe")
+    if u.es_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "La clave del administrador se cambia con herramientas/crear_admin.py",
+        )
+
+    from app.seguridad import codigo_nuevo
+
+    if not u.codigo_activacion:
+        # Cuentas viejas, de antes de que existieran los codigos.
+        u.codigo_activacion = codigo_nuevo()
+
+    u.clave_hash = ""
+    db.query(SesionWeb).filter(SesionWeb.id_usuario == u.id).delete()
+    for s in (
+        db.query(SolicitudClave)
+        .filter(SolicitudClave.id_usuario == u.id, SolicitudClave.atendida_utc.is_(None))
+        .all()
+    ):
+        s.atendida_utc = ahora_utc()
+        s.atendida_por = admin.id
+    db.commit()
+    return {
+        "usuario": u.usuario,
+        "codigo_activacion": u.codigo_activacion,
+        "aviso": f"Dile a {u.nombre_real} que entre con ese código y escriba una clave nueva.",
+    }
+
+
+@ruta.get("/claves-olvidadas")
+def claves_olvidadas(
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    pendientes = (
+        db.query(SolicitudClave)
+        .filter(SolicitudClave.atendida_utc.is_(None))
+        .order_by(SolicitudClave.id.desc())
+        .all()
+    )
+    return [
+        {
+            "id": s.id,
+            "id_usuario": s.id_usuario,
+            "usuario": s.usuario.usuario,
+            "nombre_real": s.usuario.nombre_real,
+            "telefono": s.usuario.telefono,
+            "pedida": texto(s.pedida_utc, admin.zona_horaria),
+        }
+        for s in pendientes
+    ]
 
 
 @ruta.put("/usuarios/{id_usuario}")

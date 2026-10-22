@@ -30,6 +30,28 @@ eenviar_avisos.py</code> para reintentarlo.
 </div>
 {% endif %}
 
+{% if claves_olvidadas %}
+<div class="tarjeta" style="border-color:#D9A400">
+  <h2>Se les olvidó la clave ({{ claves_olvidadas|length }})</h2>
+  <p class="ayuda" style="margin:0 0 10px">
+    Reiníciasela desde su ficha: vuelve a entrar con su código de activación de
+    siempre y escribe una nueva, sin perder nada de su historial.
+  </p>
+  <table class="lista-pollas">
+    <tr><th>Usuario</th><th>Nombre</th><th>Teléfono</th><th>Lo pidió</th><th></th></tr>
+    {% for s in claves_olvidadas %}
+    <tr>
+      <td><b>{{ s.usuario }}</b></td>
+      <td>{{ s.nombre_real }}</td>
+      <td>{{ s.telefono }}</td>
+      <td>{{ s.pedida }}</td>
+      <td><a class="boton chico" href="/admin/usuarios/{{ s.id_usuario }}">Ir a su ficha</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
 {% if solicitudes %}
 <div class="tarjeta" style="border-color:#C0392B">
   <h2>Cancelaciones esperando reembolso ({{ solicitudes|length }})</h2>

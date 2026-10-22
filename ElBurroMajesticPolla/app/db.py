@@ -44,6 +44,7 @@ class Base(DeclarativeBase):
 # revienta al leerla. Cada linea es "tabla", "columna", "tipo".
 COLUMNAS_NUEVAS = [
     ("pollas", "llenada_por", "INTEGER"),
+    ("usuarios", "codigo_activacion", "TEXT DEFAULT ''"),
 ]
 
 
