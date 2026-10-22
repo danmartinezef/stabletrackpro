@@ -28,6 +28,21 @@ copy .env.example .env
 
 El último comando imprime la clave del administrador **una sola vez**. Apúntala.
 
+### El administrador no juega
+
+El que confirma los pagos, carga los resultados y reparte el monto no puede
+estar compitiendo por él. Así que el administrador **no tiene "Mis pollas" ni
+botón de jugar**, y la regla está en la API, no sólo en la pantalla.
+
+Para jugar tú, hazte un usuario de jugador aparte:
+
+```bash
+.venv\Scripts\python.exe herramientas\crear_jugador.py DannySava "Luis Daniel Sava" +584120000000 Venezuela
+```
+
+Los demás jugadores se registran solos desde la pantalla de entrar; esto es
+para los que no se manejan con la web.
+
 ### Arrancar el servidor
 
 ```bash
@@ -248,7 +263,8 @@ Es la misma línea de la hoja, y la prueba de extremo a extremo lo comprueba.
    queda en la tabla `avisos` con el motivo del fallo, y sale después con:
 
    ```bash
-   .venv\Scripts\python.exe herramientaseenviar_avisos.py
+   .venv\Scripts\python.exe herramientas
+eenviar_avisos.py
    ```
 
    En el VPS, eso va en una tarea programada cada 5 minutos.
