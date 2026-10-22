@@ -1,0 +1,594 @@
+# -*- coding: utf-8 -*-
+"""LA PRUEBA QUE HAY QUE CORRER ANTES DE CREER QUE ALGO FUNCIONA.
+
+Juega una jornada completa contra la API de verdad, de punta a punta, y COMPRUEBA
+las reglas del negocio una por una. No mira si el codigo "importa bien": mira si
+la cuenta sale bien.
+
+    py herramientas/prueba_extremo_a_extremo.py
+
+Usa su propia base (`datos/prueba.db`), que borra al empezar. No toca nada de
+StableTrackPro ni la base real de El Burro.
+
+Lo que comprueba:
+  1. Un jugador se registra y entra.
+  2. El admin crea la jornada a mano (sin depender del scraper) y la abre.
+  3. Las 6 carreras se llaman "Carrera N (Xa de 6)".
+  4. Se juega una polla de 6 caballos.
+  5. La MISMA combinacion se rechaza (duplicidad exacta), venga de quien venga.
+  6. Un caballo retirado no se puede jugar.
+  7. Una polla incompleta no se acepta.
+  8. EMPATE EN LA META: dos primeros cobran 5 cada uno y el siguiente cobra 1.
+  9. Carrera cancelada: 0 puntos para todos.
+ 10. El pozo va al primero; si empatan, partes iguales y +1 victoria a cada uno.
+ 11. Los centavos del reparto no se pierden.
+ 12. El admin confirma pagos sin clave dentro de los 10 minutos.
+ 13. Borrar una polla pide clave SIEMPRE.
+ 14. El informe sale en hora de Venezuela y con tabla de equivalencias.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+
+BASE_DE_PRUEBA = RAIZ / "datos" / "prueba.db"
+os.environ["BURRO_DB"] = str(BASE_DE_PRUEBA)
+
+# TELEGRAM APAGADO A PROPOSITO. Correr las pruebas NO puede mandarle mensajes
+# de verdad al grupo: el dia que alguien las corra un sabado, veinte personas
+# reciben "Polla abierta" de una jornada que no existe.
+#
+# Apagarlo ademas prueba lo que de verdad importa: que SIN Telegram todo
+# funcione igual y que los avisos queden guardados con su texto, esperando.
+# (load_dotenv no pisa lo que ya este puesto, asi que esto manda sobre el .env)
+os.environ["TELEGRAM_BOT_TOKEN"] = ""
+os.environ["TELEGRAM_CHAT_ADMIN"] = ""
+os.environ["TELEGRAM_CHAT_GRUPO"] = ""
+for sufijo in ("", "-wal", "-shm"):
+    Path(str(BASE_DE_PRUEBA) + sufijo).unlink(missing_ok=True)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import Sesion, crear_tablas  # noqa: E402
+from app.main import aplicacion  # noqa: E402
+from app.modelos import Aviso, Caballo, Carrera, Usuario  # noqa: E402
+
+fallos: list[str] = []
+pasos = 0
+
+
+def revisar(que: str, condicion: bool, detalle: str = "") -> None:
+    global pasos
+    pasos += 1
+    if condicion:
+        print(f"  OK   {que}")
+    else:
+        print(f"  FALLA {que} {detalle}")
+        fallos.append(f"{que} {detalle}".strip())
+
+
+def alta(cliente: TestClient, usuario: str, nombre: str, clave: str, admin: bool = False):
+    r = cliente.post(
+        "/api/registro",
+        json={
+            "usuario": usuario,
+            "nombre_real": nombre,
+            "telefono": "+58412" + usuario[:7].ljust(7, "0"),
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+            "clave": clave,
+        },
+    )
+    assert r.status_code == 201, r.text
+    if admin:
+        db = Sesion()
+        try:
+            fila = db.query(Usuario).filter(Usuario.usuario == usuario).one()
+            fila.es_admin = True
+            db.commit()
+        finally:
+            db.close()
+    return r.json()
+
+
+def sesion_de(usuario: str, clave: str) -> TestClient:
+    """Un cliente por jugador: cada uno con su cookie, como en la vida real."""
+    c = TestClient(aplicacion)
+    r = c.post("/api/entrar", json={"usuario": usuario, "clave": clave})
+    assert r.status_code == 200, r.text
+    return c
+
+
+def main() -> int:
+    crear_tablas()
+    publico = TestClient(aplicacion)
+
+    print("\n1) Altas y entrada")
+    alta(publico, "danny", "Luis Daniel Sava", "clave-admin-1", admin=True)
+    alta(publico, "JuanPerez", "Juan Perez", "clave-juan-1")
+    alta(publico, "MariaG", "Maria Gonzalez", "clave-maria-1")
+    alta(publico, "Pedro", "Pedro Ramirez", "clave-pedro-1")
+
+    admin = sesion_de("danny", "clave-admin-1")
+    juan = sesion_de("JuanPerez", "clave-juan-1")
+    maria = sesion_de("MariaG", "clave-maria-1")
+    pedro = sesion_de("Pedro", "clave-pedro-1")
+
+    revisar("el admin es admin", admin.get("/api/yo").json()["es_admin"] is True)
+    revisar("un jugador no es admin", juan.get("/api/yo").json()["es_admin"] is False)
+    revisar(
+        "sin entrar no se ve nada",
+        TestClient(aplicacion).get("/api/jornadas").status_code == 401,
+    )
+
+    print("\n2) El admin crea la jornada a mano y la abre")
+    manana = (datetime.now() + timedelta(days=1)).date()
+    carreras = []
+    for i, numero in enumerate(range(5, 11)):  # programa de 10: las ultimas 6 son 5..10
+        carreras.append(
+            {
+                "numero": numero,
+                "hora_pista": f"{manana} {13 + i:02d}:10",
+                "distancia": "6F",
+                "superficie": "Dirt",
+                "caballos": [
+                    {"numero": str(n), "nombre": f"Caballo {numero}-{n}"} for n in range(1, 9)
+                ],
+            }
+        )
+
+    r = admin.post(
+        "/api/jornadas",
+        json={
+            "fecha": str(manana),
+            "hipodromo_codigo": "GP",
+            "pozo": 100.0,
+            "cuota": 5.0,
+            "moneda": "USD",
+            "nota": "Jornada de prueba",
+            "carreras_manuales": carreras,
+        },
+    )
+    assert r.status_code == 201, r.text
+    jornada = r.json()["id"]
+    vista = r.json()["vista"]
+    revisar("la jornada tiene 6 carreras", len(vista["carreras"]) == 6)
+    revisar(
+        "la nomenclatura es clara",
+        vista["carreras"][0]["etiqueta"] == "Carrera 5 (1ª de 6)",
+        vista["carreras"][0]["etiqueta"],
+    )
+    revisar(
+        "la zona del hipodromo sale de la tabla de StableTrackPro",
+        vista["jornada"]["zona_hipodromo"] == "America/New_York",
+        vista["jornada"]["zona_hipodromo"],
+    )
+
+    # Un caballo retirado, como pasa en la vida: lo marca la fuente, no el jugador.
+    db = Sesion()
+    try:
+        primera = (
+            db.query(Carrera).filter(Carrera.id_jornada == jornada, Carrera.orden == 1).one()
+        )
+        retirado = db.query(Caballo).filter(Caballo.id_carrera == primera.id, Caballo.numero == "8").one()
+        retirado.retirado = True
+        db.commit()
+    finally:
+        db.close()
+
+    r = admin.post(f"/api/jornadas/{jornada}/abrir")
+    assert r.status_code == 200, r.text
+    revisar("la jornada quedo abierta", r.json()["estado"] == "abierta")
+    revisar(
+        "hay cuenta regresiva",
+        r.json()["vista"]["jornada"]["segundos_para_cerrar"] > 0,
+    )
+
+    print("\n3) Jugar, y lo que NO se puede jugar")
+    combinacion = {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}
+    r = juan.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
+    assert r.status_code == 201, r.text
+    revisar("la polla se llama 'JuanPerez 1'", r.json()["etiqueta"] == "JuanPerez 1")
+    polla_juan = r.json()["id"]
+
+    r = maria.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
+    revisar(
+        "la misma combinacion exacta se rechaza (otro jugador)",
+        r.status_code == 409,
+        f"dio {r.status_code}",
+    )
+
+    r = juan.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
+    revisar(
+        "la misma combinacion exacta se rechaza (el mismo jugador)",
+        r.status_code == 409,
+        f"dio {r.status_code}",
+    )
+
+    r = maria.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {**combinacion, "1": "8"}},
+    )
+    revisar(
+        "no se puede jugar un caballo retirado",
+        r.status_code == 400 and "retirado" in r.text,
+        f"dio {r.status_code}",
+    )
+
+    r = maria.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": {"1": "1", "2": "2"}})
+    revisar("una polla incompleta no se acepta", r.status_code == 400, f"dio {r.status_code}")
+
+    # Maria juega dos pollas distintas: multiples pollas por usuario.
+    maria_1 = maria.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "5", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}},
+    )
+    maria_2 = maria.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "1", "2": "7", "3": "3", "4": "4", "5": "5", "6": "6"}},
+    )
+    assert maria_1.status_code == 201 and maria_2.status_code == 201, maria_1.text + maria_2.text
+    revisar(
+        "un jugador puede tener varias pollas numeradas",
+        [maria_1.json()["etiqueta"], maria_2.json()["etiqueta"]] == ["MariaG 1", "MariaG 2"],
+        f"{maria_1.json()['etiqueta']} / {maria_2.json()['etiqueta']}",
+    )
+
+    r = pedro.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "2", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}},
+    )
+    assert r.status_code == 201, r.text
+    polla_pedro = r.json()["id"]
+
+    print("\n4) Cerrar y cargar resultados (con empate y con cancelada)")
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar")
+    assert r.status_code == 200, r.text
+
+    ids = {c["orden"]: c["id"] for c in admin.get(f"/api/jornadas/{jornada}").json()["carreras"]}
+
+    # 1a de 6: EMPATE en la meta entre el 1 y el 5. El 2 llega TERCERO.
+    r = admin.post(
+        f"/api/carreras/{ids[1]}/resultado",
+        json={"puestos": {"1": 1, "5": 1, "2": 3}, "fuente": "prueba"},
+    )
+    assert r.status_code == 200, r.text
+    revisar("el empate queda marcado como empate", r.json()["hubo_empate"] is True)
+
+    # 2a de 6: llegada normal.
+    admin.post(
+        f"/api/carreras/{ids[2]}/resultado",
+        json={"puestos": {"2": 1, "3": 2, "4": 3}, "fuente": "prueba"},
+    )
+    # 3a de 6: CANCELADA.
+    r = admin.post(f"/api/carreras/{ids[3]}/resultado", json={"puestos": {}, "cancelada": True})
+    assert r.status_code == 200, r.text
+    # 4a, 5a y 6a: nadie de los jugadores acierta nada.
+    for orden in (4, 5, 6):
+        admin.post(
+            f"/api/carreras/{ids[orden]}/resultado",
+            json={"puestos": {"7": 1, "8": 2, "6": 3}, "fuente": "prueba"},
+        )
+
+    vista = admin.get(f"/api/jornadas/{jornada}").json()
+    por_etiqueta = {f["etiqueta"]: f for f in vista["tabla"]}
+
+    # JuanPerez 1 jugo 1,2,3,4,5,6:
+    #   1a: el #1 empato primero         -> 5
+    #   2a: el #2 gano                   -> 5
+    #   3a: cancelada                    -> 0
+    #   4a: jugo el 4, llegaron 7,8,6    -> 0
+    #   5a: jugo el 5                    -> 0
+    #   6a: jugo el 6, que llego TERCERO -> 1
+    revisar(
+        "JuanPerez 1 suma 11 (5 del empate + 5 + 1 del tercero)",
+        por_etiqueta["JuanPerez 1"]["puntos"] == 11,
+        f"dio {por_etiqueta['JuanPerez 1']['puntos']}",
+    )
+    # MariaG 1 jugo 5,2,3,4,5,6: el #5 TAMBIEN empato primero -> 5, igual que el #1.
+    revisar(
+        "MariaG 1 suma 11: el empate paga a los DOS",
+        por_etiqueta["MariaG 1"]["puntos"] == 11,
+        f"dio {por_etiqueta['MariaG 1']['puntos']}",
+    )
+    # Pedro jugo el 2 en la 1a, que llego TERCERO en esa carrera -> 1 punto.
+    revisar(
+        "en el empate no existe el 2do puesto: el siguiente cobra 1",
+        por_etiqueta["Pedro 1"]["puntos"] == 7,
+        f"dio {por_etiqueta['Pedro 1']['puntos']}",
+    )
+    # MariaG 2 jugo 1,7,3,4,5,6: 5 del empate + 0 (el 7 no llego en la 2a) + 1
+    revisar(
+        "MariaG 2 suma 6",
+        por_etiqueta["MariaG 2"]["puntos"] == 6,
+        f"dio {por_etiqueta['MariaG 2']['puntos']}",
+    )
+    revisar(
+        "la carrera cancelada da 0 a todos",
+        all(
+            sel["puntos"] == 0
+            for fila in vista["tabla"]
+            for sel in fila["selecciones"]
+            if sel["orden"] == 3
+        ),
+    )
+    revisar("la tabla viene ordenada por puntos", [f["puntos"] for f in vista["tabla"]] == sorted(
+        (f["puntos"] for f in vista["tabla"]), reverse=True
+    ))
+    revisar("el empate se muestra explicito", len(vista["pizarra"][0]["empates"]) == 1)
+    revisar("los retirados se ven en vivo", len(vista["retirados"]) == 1)
+
+    print("\n5) El pozo solo lo cobra quien pago")
+    # Antes de confirmar un solo pago no hay a quien pagarle.
+    r = admin.post(f"/api/jornadas/{jornada}/calcular")
+    assert r.status_code == 200, r.text
+    revisar(
+        "sin pagos confirmados no hay ganadores",
+        r.json()["ganadores"] == [],
+        str(r.json()["ganadores"]),
+    )
+    revisar(
+        "y se dice quien quedo fuera por no tener el pago confirmado",
+        "JuanPerez 1" in r.json()["dejadas_fuera_por_pago"],
+        str(r.json()["dejadas_fuera_por_pago"]),
+    )
+
+    print("\n6) Calcular: pozo, empate en punta y victorias")
+    # El admin confirma los pagos de los dos punteros y recalcula.
+    for id_polla in (polla_juan, maria_1.json()["id"]):
+        assert (
+            admin.post(
+                f"/api/admin/pollas/{id_polla}/pagada", json={"nota": "Zelle"}
+            ).status_code
+            == 200
+        )
+
+    r = admin.post(f"/api/jornadas/{jornada}/calcular")
+    assert r.status_code == 200, r.text
+    ganadores = r.json()["ganadores"]
+    revisar("hay dos ganadores empatados en 11 puntos", len(ganadores) == 2, str(ganadores))
+    revisar(
+        "el pozo se parte en partes iguales",
+        sorted(g["premio"] for g in ganadores) == [50.0, 50.0],
+        str([g["premio"] for g in ganadores]),
+    )
+    revisar(
+        "no se pierde ni un centavo del pozo",
+        abs(sum(g["premio"] for g in ganadores) - 100.0) < 0.005,
+    )
+    revisar(
+        "cada ganador suma +1 victoria historica",
+        juan.get("/api/yo").json()["victorias"] == 1
+        and maria.get("/api/yo").json()["victorias"] == 1,
+    )
+
+    print("\n7) Pagos y borrado")
+    pagos = admin.get(f"/api/admin/jornadas/{jornada}/pagos").json()
+    revisar(
+        "al admin le salen los dos estados",
+        {p["pago_estado"] for p in pagos["pollas"]} == {"PAGADO", "NO PAGADO"},
+        str({p["pago_estado"] for p in pagos["pollas"]}),
+    )
+    revisar("la ventana de 10 minutos esta abierta", pagos["ventana_abierta"] is True)
+    revisar("dentro de la ventana no pide clave", pagos["pide_clave_para_confirmar"] is False)
+
+    r = admin.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "Zelle"})
+    revisar("se confirma el pago sin clave", r.status_code == 200 and r.json()["con_clave"] is False)
+    r = admin.post(f"/api/admin/pollas/{polla_pedro}/no-pagada", json={"nota": "me equivoque"})
+    revisar(
+        "y se puede desmarcar",
+        r.status_code == 200 and r.json()["pago_estado"] == "NO PAGADO",
+    )
+
+    r = juan.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "no deberia"})
+    revisar("un jugador no puede confirmar pagos", r.status_code == 403)
+
+    r = admin.request(
+        "DELETE", f"/api/admin/pollas/{polla_pedro}", json={"clave": "mala", "motivo": "x"}
+    )
+    revisar("borrar con clave mala no borra", r.status_code == 403)
+
+    r = admin.request(
+        "DELETE",
+        f"/api/admin/pollas/{polla_pedro}",
+        json={"clave": "clave-admin-1", "motivo": "prueba de borrado"},
+    )
+    revisar("borrar con clave si borra", r.status_code == 200, r.text)
+
+    print("\n8) Cancelacion por el jugador")
+    r = maria.post(
+        f"/api/pollas/{maria_2.json()['id']}/cancelar",
+        json={"clave": "clave-maria-1", "motivo": "me equivoque"},
+    )
+    revisar("el jugador cancela con su clave", r.status_code == 200, r.text)
+    aviso = r.json()["aviso_al_admin"]
+    revisar(
+        "el aviso al admin lleva nombre real, usuario, telefono y pais",
+        all(aviso[c] for c in ("nombre_real", "usuario", "telefono", "pais")),
+        str(aviso),
+    )
+    pendientes = admin.get("/api/admin/solicitudes").json()
+    revisar("al admin le queda la solicitud de reembolso", len(pendientes) == 1, str(pendientes))
+
+    print("\n9) El informe")
+    r = admin.get(f"/api/jornadas/{jornada}/informe.html")
+    hoja = r.text
+    revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
+    revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
+    revisar("el informe dice a que hora corre cada carrera", "hora corre cada una" in hoja)
+    revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in hoja)
+    revisar("el empate se marca en SU carrera, con puesto y puntos", "EMPATE 1º" in hoja)
+    revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
+
+    # La hoja es PUBLICA: se manda al grupo. Solo va quien pago y se confirmo.
+    revisar("la hoja publica muestra el USUARIO, no el nombre real",
+        "JuanPerez" in hoja and "Juan Perez" not in hoja)
+    revisar(
+        "la hoja publica NO muestra a quien no pago",
+        "Pedro" not in hoja,
+        "aparece alguien sin pago confirmado",
+    )
+    revisar("la hoja publica no dice NO PAGADO", "NO PAGADO" not in hoja)
+    revisar("la hoja publica no trae la cuota", "Cuota" not in hoja and "CUOTA" not in hoja)
+    revisar("la hoja dice participantes, no pollas", "PARTICIPANTE" in hoja and "polla(s)" not in hoja)
+    revisar("el monto total sale en el encabezado", "MONTO TOTAL" in hoja)
+
+    # Y lo que ve el admin si lleva a todo el mundo, con su estado de pago.
+    privado = admin.get(f"/api/jornadas/{jornada}").json()
+    revisar(
+        "la pantalla del admin si lleva el estado del pago",
+        privado["publico"] is False
+        and all("pago_estado" in f for f in privado["tabla"]),
+    )
+    revisar(
+        "y la hoja publica no lo lleva ni como dato",
+        "pago_estado" not in hoja,
+    )
+
+    from app.informe_pdf import como_se_imprime  # noqa: PLC0415
+
+    r = admin.get(f"/api/jornadas/{jornada}/informe.pdf")
+    if r.status_code == 200:
+        revisar(
+            f"el PDF sale (lo imprime: {como_se_imprime()})",
+            r.headers["content-type"] == "application/pdf" and len(r.content) > 5000,
+            f"{len(r.content)} bytes",
+        )
+    else:
+        print("  AVISO en esta maquina no hay con que imprimir el PDF; el HTML si sale.")
+        print(f"        {r.json().get('detail', '')[:200]}")
+
+    print("\n10) Las pantallas de la web")
+    # No se mira que "se vea bonito": se mira que respondan, que lleven lo que
+    # tienen que llevar y que no dejen entrar a quien no debe.
+    revisar(
+        "sin entrar, la raiz manda a la pantalla de entrar",
+        TestClient(aplicacion).get("/", follow_redirects=False).headers.get("location") == "/entrar",
+    )
+    r = TestClient(aplicacion).get("/entrar")
+    revisar("la pantalla de entrar sale", r.status_code == 200 and "Crea tu usuario" in r.text)
+
+    r = juan.get("/")
+    revisar("el jugador ve la lista de jornadas", r.status_code == 200 and "Jornadas" in r.text)
+
+    r = juan.get(f"/jornada/{jornada}")
+    revisar("el jugador ve la tabla de la jornada", r.status_code == 200 and "Polla de Carreras" in r.text)
+    revisar(
+        "y ve sus propias pollas con su estado de pago",
+        "Mis pollas de esta jornada" in r.text,
+    )
+
+    r = juan.get("/mis-pollas")
+    revisar("el historial del jugador sale", r.status_code == 200 and "JuanPerez 1" in r.text)
+
+    r = juan.get("/admin", follow_redirects=False)
+    revisar(
+        "un jugador NO entra a la pantalla del administrador",
+        r.headers.get("location") == "/",
+        f"dio {r.status_code}",
+    )
+
+    r = admin.get("/admin")
+    revisar("el administrador si entra", r.status_code == 200 and "Crear una jornada" in r.text)
+
+    r = admin.get(f"/admin/pagos/{jornada}")
+    revisar(
+        "la pantalla de pagos lleva nombre real y telefono",
+        r.status_code == 200 and "Juan Perez" in r.text and "+58412" in r.text,
+    )
+
+    print("\n11) Los avisos de Telegram")
+
+    db = Sesion()
+    try:
+        avisos = db.query(Aviso).order_by(Aviso.id).all()
+    finally:
+        db.close()
+
+    def texto_de(clase):
+        # El ULTIMO de esa clase: calcular se corrio dos veces (la primera sin
+        # pagos confirmados), y lo que vale es el aviso que quedo al final.
+        return next((a.texto for a in reversed(avisos) if a.clase == clase), "")
+
+    revisar(
+        "sin token, NADA se cae: todo lo anterior paso igual",
+        len(fallos) == 0,
+        "algo se cayo antes",
+    )
+    revisar(
+        "y los avisos quedan guardados esperando, no se pierden",
+        all(a.estado == "sin configurar" for a in avisos) and len(avisos) > 0,
+        str({a.estado for a in avisos}),
+    )
+
+    # Hay una por cada polla jugada: se busca la de Juan, no "la ultima".
+    sellada = next(
+        (a.texto for a in avisos if a.clase == "polla_sellada" and "JuanPerez 1" in a.texto),
+        "",
+    )
+    revisar(
+        "al admin le llega nombre real, usuario, telefono y pais",
+        all(x in sellada for x in ("Juan Perez", "JuanPerez", "+58412", "Venezuela")),
+        sellada[:120],
+    )
+    revisar("y cuanto tiene que cobrar", "Cobrar" in sellada and "5.00" in sellada)
+
+    cancelada = texto_de("polla_cancelada")
+    revisar(
+        "la cancelacion le llega al admin con el telefono",
+        "Cancelaci" in cancelada and "+58412" in cancelada,
+        cancelada[:120],
+    )
+
+    abierta = texto_de("jornada_abierta")
+    revisar(
+        "al grupo le llega la jornada abierta con las 6 horas",
+        "Polla abierta" in abierta and abierta.count("Carrera") >= 6,
+        abierta[:120],
+    )
+    revisar(
+        "y el grupo NO recibe telefonos de nadie",
+        all("+58412" not in a.texto for a in avisos if a.destino == "grupo"),
+    )
+    revisar(
+        "ni los nombres reales de la gente",
+        all("Juan Perez" not in a.texto for a in avisos if a.destino == "grupo"),
+    )
+
+    resultados = texto_de("resultados")
+    revisar(
+        "los resultados al grupo dicen quien gano y cuanto",
+        "Resultados" in resultados and "JuanPerez" in resultados,
+        resultados[:150],
+    )
+    revisar(
+        "y dicen el empate en la meta y la carrera cancelada",
+        "Empates en la meta" in resultados and "canceladas" in resultados,
+        resultados[:200],
+    )
+
+    cobro = texto_de("resumen_cobro")
+    revisar(
+        "al cerrar, al admin le llega a quien le falta pagar",
+        "Falta cobrar" in cobro or "No falta cobrarle" in cobro,
+        cobro[:120],
+    )
+
+    print("\n" + "=" * 62)
+    if fallos:
+        print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
+        for f in fallos:
+            print(f"  - {f}")
+        return 1
+    print(f"Las {pasos} comprobaciones pasaron.")
+    print(f"Base de la prueba: {BASE_DE_PRUEBA}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Polla de Carreras — {{ jornada.hipodromo }} {{ jornada.fecha }}</title>
+<style>
+  /* Los estilos salen de `estilos.css`, que comparten el PDF y la pantalla de
+     la web. Aqui solo va lo que es del papel y nada mas: el tamaño de hoja. */
+{% include "estilos.css" %}
+  @page { size: Letter landscape; margin: 8mm; }
+</style>
+</head>
+<body>
+
+{% include "_hoja.html" %}
+
+</body>
+</html>

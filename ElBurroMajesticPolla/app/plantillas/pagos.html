@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block titulo %}Pagos — {{ datos.jornada.hipodromo }}{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Pagos — {{ datos.jornada.hipodromo }} {{ datos.jornada.fecha }}</h1>
+<p class="ayuda">
+  Cuota {{ datos.jornada.moneda }} {{ '%.2f'|format(datos.jornada.cuota) }} por polla ·
+  cobrado hasta ahora <b>{{ datos.jornada.moneda }} {{ '%.2f'|format(datos.total_cobrado) }}</b>
+</p>
+
+<div id="aviso" style="display:none"></div>
+
+{% if datos.ventana_abierta %}
+<div class="aviso bien">
+  Estás dentro de los {{ datos.ventana_minutos }} minutos que siguen al cierre:
+  marcar pagos <b>no pide clave</b>. La ventana termina a las {{ datos.ventana_hasta }}.
+</div>
+{% else %}
+<div class="aviso ojo">
+  Pasaron los {{ datos.ventana_minutos }} minutos de gracia: ahora cada cambio
+  de pago <b>te pide la clave</b>. Borrar una polla la pide siempre.
+</div>
+{% endif %}
+
+<div class="tarjeta">
+  <div class="desliza">
+    <table class="lista-pollas" style="min-width:760px">
+      <tr>
+        <th>Polla</th><th>Jugador</th><th>Teléfono</th><th>País</th>
+        <th>Puntos</th><th>Pago</th><th>Cobrado</th><th></th>
+      </tr>
+      {% for p in datos.pollas %}
+      <tr>
+        <td><b>{{ p.etiqueta }}</b>{% if p.estado == 'cancelada' %} <span class="sello gris">CANCELADA</span>{% endif %}</td>
+        <td>{{ p.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ p.jugador }}</div></td>
+        <td>{{ p.telefono }}</td>
+        <td>{{ p.pais }}</td>
+        <td><b>{{ p.puntos }}</b></td>
+        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'no') }}">{{ p.pago_estado }}</span></td>
+        <td>{{ p.cobrado }}</td>
+        <td style="white-space:nowrap">
+          {% if p.pago_estado != 'PAGADO' %}
+          <button class="boton chico" onclick="pago({{ p.id }}, 'pagada')">Marcar pagada</button>
+          {% else %}
+          <button class="boton chico gris" onclick="pago({{ p.id }}, 'no-pagada')">Desmarcar</button>
+          {% endif %}
+          <button class="boton chico roja" onclick="borrar({{ p.id }}, '{{ p.etiqueta }}')">Borrar</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<a class="boton gris" href="/admin">Volver</a>
+{% endblock %}
+
+{% block guion %}
+const PIDE_CLAVE = {{ 'true' if datos.pide_clave_para_confirmar else 'false' }};
+
+async function pago(id, que) {
+  document.getElementById("aviso").style.display = "block";
+  let url = "/api/admin/pollas/" + id + "/" + que;
+  if (PIDE_CLAVE) {
+    const clave = prompt("Pasaron los 10 minutos: escribe tu clave");
+    if (!clave) return;
+    url += "?clave=" + encodeURIComponent(clave);
+  }
+  try {
+    await pedir(url, {method: "POST", body: JSON.stringify({nota: ""})});
+    location.reload();
+  } catch (err) { avisar(err.message); }
+}
+
+async function borrar(id, etiqueta) {
+  /* Borrar NO se deshace, asi que pide clave siempre, dentro o fuera de la
+     ventana. Confirmar un pago se arregla marcandolo de nuevo; esto no. */
+  if (!confirm("¿Borrar " + etiqueta + " de la tabla? Esto no se deshace.")) return;
+  const motivo = prompt("¿Por qué la borras?");
+  if (motivo === null) return;
+  const clave = prompt("Escribe tu clave:");
+  if (!clave) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    await pedir("/api/admin/pollas/" + id,
+      {method: "DELETE", body: JSON.stringify({clave: clave, motivo: motivo})});
+    location.reload();
+  } catch (err) { avisar(err.message); }
+}
+{% endblock %}

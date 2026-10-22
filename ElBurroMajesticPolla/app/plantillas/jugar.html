@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block titulo %}Llenar mi polla — {{ jornada.hipodromo }}{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Llenar mi polla</h1>
+<p class="ayuda">
+  {{ jornada.hipodromo }} · {{ jornada.fecha_larga }} · un caballo en cada una de
+  las 6 carreras. <b>Una vez guardada no se puede cambiar</b>: si te
+  equivocas, la cancelas y juegas otra.
+</p>
+
+<div class="reloj" style="margin-bottom:12px">
+  <div>
+    <div class="dice">Cierra en</div>
+    <div class="cuenta" id="cuenta">—</div>
+  </div>
+  <div class="dice">
+    Hasta <b>{{ jornada.limite_local }}</b> en tu hora.<br>
+    El monto va completo para el primero: <b>{{ jornada.moneda }} {{ '%.2f'|format(jornada.pozo) }}</b>.
+  </div>
+</div>
+
+<div id="aviso" style="display:none"></div>
+
+<form id="polla">
+  {% for c in carreras %}
+  <div class="carrera-elegir">
+    <header>
+      <div>
+        <b>{{ c.orden }}ª de 6</b> — Carrera {{ c.numero }} del programa
+        {% if c.cancelada %}<span class="sello no" style="margin-left:6px">CANCELADA</span>{% endif %}
+      </div>
+      <div class="hora">{{ c.hora_local }}</div>
+    </header>
+    <div class="caballos">
+      {% for cab in c.caballos %}
+      <label class="caballo {{ 'retirado' if not cab.valido }}">
+        <input type="radio" name="carrera_{{ c.orden }}" value="{{ cab.numero }}"
+               {{ 'disabled' if not cab.valido }} onchange="marcar(this)">
+        <b>{{ cab.numero }}</b> {{ cab.nombre }}
+        {% if cab.retirado %}<small>(retirado)</small>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="tarjeta" style="position:sticky; bottom:8px">
+    <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+      <div>
+        <b id="llevas">0 de 6</b> carreras elegidas
+        <div class="ayuda" style="margin:0; font-size:9pt" id="aviso-repetida"></div>
+      </div>
+      <button class="boton" id="boton-guardar" style="margin-left:auto" disabled>Guardar y sellar</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block guion %}
+arrancarReloj({{ jornada.segundos_para_cerrar }});
+
+/* El manejador se engancha desde aqui y NO con un onsubmit="" en el HTML.
+   Motivo, que costo encontrarlo: dentro de un manejador escrito en el HTML el
+   navegador busca los nombres PRIMERO entre los elementos del formulario, y
+   como el boton se llamaba "guardar", `guardar(event)` apuntaba al boton y no
+   a la funcion. El formulario se enviaba solo, como en 1998. */
+document.getElementById("polla").addEventListener("submit", guardar);
+
+/* Las combinaciones ya jugadas, para avisar ANTES de llenar las 6 y no
+   despues de guardar. Ojo: esto es ayuda, no control. Quien de verdad impide
+   el duplicado es la base de datos, que tiene un indice unico; entre mirar
+   esta lista y guardar pasan segundos, y en el ultimo minuto dos personas
+   pueden pulsar a la vez. */
+const TOMADAS = new Set({{ tomadas | tojson }});
+
+function marcar(radio) {
+  const caja = radio.closest(".caballos");
+  caja.querySelectorAll(".caballo").forEach(e => e.classList.remove("elegido"));
+  radio.closest(".caballo").classList.add("elegido");
+  revisar();
+}
+
+function elecciones() {
+  const datos = {};
+  new FormData(document.getElementById("polla")).forEach((valor, nombre) => {
+    datos[nombre.replace("carrera_", "")] = valor;
+  });
+  return datos;
+}
+
+/* La misma firma que calcula el servidor: las 6 elecciones en orden, unidas,
+   hechas un hash. Si se calculara distinto, el aviso diria una cosa y el
+   servidor otra. */
+async function firmaDe(elegidas) {
+  const partes = Object.keys(elegidas).sort((a, b) => a - b)
+    .map(o => o + ":" + elegidas[o].trim().toUpperCase());
+  const bytes = new TextEncoder().encode(partes.join("|"));
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function revisar() {
+  const elegidas = elecciones();
+  const cuantas = Object.keys(elegidas).length;
+  document.getElementById("llevas").textContent = cuantas + " de 6";
+  const boton = document.getElementById("boton-guardar");
+  const nota = document.getElementById("aviso-repetida");
+
+  if (cuantas < 6) {
+    boton.disabled = true;
+    nota.textContent = "";
+    return;
+  }
+  const firma = await firmaDe(elegidas);
+  if (TOMADAS.has(firma)) {
+    boton.disabled = true;
+    nota.innerHTML = "<b style='color:#C0392B'>Esa combinación ya está jugada.</b> Cambia al menos un caballo.";
+  } else {
+    boton.disabled = false;
+    nota.textContent = "Combinación libre.";
+  }
+}
+
+async function guardar(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  document.getElementById("boton-guardar").disabled = true;
+  try {
+    const hecha = await pedir("/api/jornadas/{{ jornada.id }}/pollas",
+      {method: "POST", body: JSON.stringify({elecciones: elecciones()})});
+    avisar("Listo: " + hecha.etiqueta + " quedó sellada. Queda como NO PAGADO hasta que el administrador confirme tu pago.", "bien");
+    setTimeout(() => location.href = "/jornada/{{ jornada.id }}", 1800);
+  } catch (err) {
+    avisar(err.message);
+    revisar();
+  }
+}
+{% endblock %}
