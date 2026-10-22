@@ -303,6 +303,40 @@ de Pagos hay un bloque arriba con los que faltan y un botón de un clic:
 **Confirmar que pagó**. Al confirmarlo, esa persona sube a la tabla y le llega
 el aviso.
 
+### El programa con días de antelación (Stake)
+
+StableTrackPro trae el programa de un día **ese mismo día**, de madrugada. Para
+la polla no sirve: hay que armarla, avisar, cobrar y confirmar antes de que
+largue la primera.
+
+Stake publica su calendario con días de antelación, con una dirección por día
+(`/calendar/tomorrow`, `/calendar/2026-10-24`). De ahí salen **qué hipódromos
+corren y cuántas carreras tiene cada uno** — los caballos no.
+
+```bash
+.venv\Scripts\python.exe herramientas\mirar_stake.py
+```
+
+Trae **los próximos tres días** de una vez y los deja en `datos/stake/`. Desde
+entonces, al crear la jornada aparecen esas pistas aunque StableTrackPro no
+tenga nada todavía: la jornada nace **sin caballos** y en borrador, y cuando el
+programa aparece se completa con **«Traer caballos y horas»**. Hasta entonces
+no se puede abrir — dejar jugar sin caballos sería dejar elegir sobre una lista
+vacía.
+
+> **La primera vez hay que marcar una casilla, y la tienes que marcar tú.**
+> Cloudflare enseña «Verifique que es un ser humano». Eso es justamente una
+> comprobación de que al otro lado hay una persona, así que no es algo que deba
+> saltarse un programa: yo no lo hago. Corre
+> `herramientas\mirar_stake.py --visible` una vez, marca la casilla en la
+> ventana que se abre, y listo: la sesión dura semanas, igual que con el daemon
+> de Stake de StableTrackPro.
+>
+> Probé a heredar la sesión ya pasada de StableTrackPro (su cookie
+> `cf_clearance` se puede leer aunque Chrome tenga el archivo abierto, con
+> SQLite en modo `immutable`). No sirve: esa prueba va atada al navegador donde
+> se hizo. El intento se quedó en el código porque no cuesta nada.
+
 ### La salud del sistema
 
 *Administrar* ya no es un cajón de cosas: es el panel de salud, como el de

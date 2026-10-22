@@ -17,7 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import avisos, programa
+from app import avisos, programa, stake
 from app.acceso import admin_actual, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
 from app.db import dame_db
@@ -57,17 +57,66 @@ def _dame_jornada(db: Session, id_jornada: int) -> Jornada:
 
 @ruta.get("/hipodromos")
 def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
-    """Las pistas con programa ese dia. La lista sale del scraper, no a mano."""
-    if not programa.disponible():
+    """Las pistas que corren ese dia, vengan de donde vengan.
+
+    DOS FUENTES, Y SE USAN EN ESTE ORDEN:
+
+      1. StableTrackPro, que trae el programa COMPLETO —con caballos— pero
+         solo del dia en curso.
+      2. El calendario de Stake, que llega con dias de antelacion pero solo
+         dice que pistas corren y cuantas carreras: los caballos no.
+
+    Para el dia de hoy manda la primera. Para manana y pasado, que es cuando
+    hay que armar la polla para que de tiempo a cobrar, manda la segunda, y la
+    jornada nace sin caballos hasta que StableTrackPro los traiga.
+    """
+    if programa.disponible():
+        de_stabletrack = programa.hipodromos_con_programa(fecha)
+        if de_stabletrack:
+            return {
+                "fuente": "stabletrack",
+                "aviso": "",
+                "con_caballos": True,
+                "hipodromos": de_stabletrack,
+            }
+
+    de_stake = stake.pistas_de(fecha)
+    if de_stake:
         return {
-            "fuente": "no_disponible",
+            "fuente": "stake",
+            "con_caballos": False,
             "aviso": (
-                "No encuentro la base de StableTrackPro. Puedes crear la jornada "
-                "a mano mandando `carreras_manuales`."
+                "Esto viene del calendario de Stake: las pistas y cuántas "
+                "carreras corren, pero todavía SIN caballos. La jornada se crea "
+                "y queda en borrador; los caballos se traen cuando "
+                "StableTrackPro los tenga."
             ),
-            "hipodromos": [],
+            "hipodromos": [
+                {
+                    "codigo": p["codigo"].upper()[:12],
+                    "nombre": p["nombre"],
+                    "pais": "USA",
+                    "carreras": p["cuantas"],
+                }
+                for p in de_stake
+            ],
         }
-    return {"fuente": "stabletrack", "aviso": "", "hipodromos": programa.hipodromos_con_programa(fecha)}
+
+    mirado = stake.mirado(fecha)
+    return {
+        "fuente": "nada",
+        "con_caballos": False,
+        "aviso": (
+            "Para ese día no hay programa en StableTrackPro ni calendario de "
+            "Stake guardado."
+            + (
+                ""
+                if mirado
+                else " Corre `py herramientas/mirar_stake.py " + fecha + "`."
+            )
+        ),
+        "hipodromos": [],
+    }
 
 
 @ruta.post("/jornadas", status_code=status.HTTP_201_CREATED)
@@ -96,25 +145,55 @@ def crear_jornada(
         nombre_pista, pais = codigo, "USA"
         crudas = None
     else:
-        if not programa.disponible():
-            raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                "No hay base de StableTrackPro: manda el programa en `carreras_manuales`",
-            )
-        pistas = {h["codigo"]: h for h in programa.hipodromos_con_programa(datos.fecha)}
-        if codigo not in pistas:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND,
-                f"{codigo} no tiene {CARRERAS_POR_JORNADA} carreras el {datos.fecha}",
-            )
-        nombre_pista = pistas[codigo]["nombre"]
-        pais = pistas[codigo]["pais"]
-        crudas = programa.ultimas_seis(datos.fecha, codigo)
-        if len(crudas) < CARRERAS_POR_JORNADA:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                f"Solo encontre {len(crudas)} carreras en {codigo} el {datos.fecha}",
-            )
+        pistas = (
+            {h["codigo"]: h for h in programa.hipodromos_con_programa(datos.fecha)}
+            if programa.disponible()
+            else {}
+        )
+        if codigo in pistas:
+            nombre_pista = pistas[codigo]["nombre"]
+            pais = pistas[codigo]["pais"]
+            crudas = programa.ultimas_seis(datos.fecha, codigo)
+            if len(crudas) < CARRERAS_POR_JORNADA:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"Solo encontre {len(crudas)} carreras en {codigo} el {datos.fecha}",
+                )
+        else:
+            # NO ESTA EN STABLETRACKPRO: se arma con el calendario de Stake.
+            #
+            # Es el caso normal cuando se prepara la polla con un dia o dos de
+            # antelacion, que es lo que hace falta para que de tiempo a avisar,
+            # cobrar y confirmar. De Stake salen las pistas y cuantas carreras
+            # corre cada una; los caballos NO, y por eso la jornada nace sin
+            # ellos y no se puede abrir hasta traerlos.
+            de_stake = {p["codigo"].upper()[:12]: p for p in stake.pistas_de(datos.fecha)}
+            if codigo not in de_stake:
+                raise HTTPException(
+                    status.HTTP_404_NOT_FOUND,
+                    f"{codigo} no corre {CARRERAS_POR_JORNADA} carreras el "
+                    f"{datos.fecha}, ni en StableTrackPro ni en el calendario "
+                    f"de Stake. Si el día está lejos, mira primero el "
+                    f"calendario: py herramientas/mirar_stake.py {datos.fecha}",
+                )
+            pista_stake = de_stake[codigo]
+            nombre_pista = pista_stake["nombre"]
+            pais = "USA"
+            ultimas = sorted(pista_stake["carreras"])[-CARRERAS_POR_JORNADA:]
+            crudas = [
+                {
+                    "id_origen": None,
+                    "numero": numero,
+                    "orden": orden,
+                    "hora_utc": None,
+                    "hora_pista_texto": "",
+                    "distancia": "",
+                    "superficie": "",
+                    "estado_origen": "abierta",
+                    "caballos": [],
+                }
+                for orden, numero in enumerate(ultimas, start=1)
+            ]
 
     zona, origen = zona_de_pista(codigo, pais)
 
@@ -231,7 +310,10 @@ def abrir(
     if jornada.cierre_utc is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "La 1a de las 6 no tiene hora de salida: sin eso no hay cierre y no se abre",
+            "La 1ª de las 6 todavía no tiene hora de salida, así que no hay con "
+            "qué cerrar la polla. Si armaste la jornada desde el calendario de "
+            "Stake, pulsa «Traer caballos y horas» cuando StableTrackPro tenga "
+            "el programa de ese día.",
         )
     if len(jornada.carreras) != CARRERAS_POR_JORNADA:
         raise HTTPException(
@@ -361,6 +443,80 @@ def cargar_resultado(
         "etiqueta": carrera.etiqueta,
         "hubo_empate": carrera.resultado.hubo_empate,
         "vista": armar(carrera.jornada, admin.zona_horaria),
+    }
+
+
+@ruta.post("/jornadas/{id_jornada}/traer-caballos")
+def traer_caballos(
+    id_jornada: int,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Completa una jornada armada desde Stake con lo que falta.
+
+    Stake dice QUE se corre; StableTrackPro, QUIENES corren y A QUE HORA. Esto
+    es el momento en que se juntan las dos: cuando el programa del dia ya
+    aparecio, esta ruta le pone a cada carrera su hora y sus caballos.
+
+    No pisa lo que ya este: si una carrera ya tiene caballos, se deja. Asi se
+    puede llamar las veces que haga falta sin miedo —que es justo lo que uno
+    hace cuando esta esperando a que el programa salga—.
+    """
+    jornada = _dame_jornada(db, id_jornada)
+    if not programa.disponible():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "No encuentro la base de StableTrackPro"
+        )
+
+    crudas = {
+        c["numero"]: c
+        for c in programa.ultimas_seis(jornada.fecha, jornada.hipodromo_codigo)
+    }
+    if not crudas:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            f"StableTrackPro todavía no tiene el programa de "
+            f"{jornada.hipodromo_nombre} del {jornada.fecha}.",
+        )
+
+    completadas, ya_estaban, sin_programa = [], [], []
+    for carrera in jornada.carreras:
+        if carrera.caballos:
+            ya_estaban.append(carrera.etiqueta)
+            continue
+        cruda = crudas.get(carrera.numero)
+        if cruda is None:
+            sin_programa.append(carrera.etiqueta)
+            continue
+
+        carrera.hora_utc = cruda["hora_utc"]
+        carrera.distancia = cruda["distancia"]
+        carrera.superficie = cruda["superficie"]
+        carrera.id_origen = cruda["id_origen"]
+        for h in cruda["caballos"]:
+            db.add(
+                Caballo(
+                    id_carrera=carrera.id,
+                    numero=h["numero"],
+                    nombre=h["nombre"],
+                    jinete=h["jinete"],
+                    entrenador=h["entrenador"],
+                    retirado=h["retirado"],
+                )
+            )
+        completadas.append(carrera.etiqueta)
+
+    db.flush()
+    _fijar_cierre(db, jornada)
+    db.commit()
+    db.refresh(jornada)
+    return {
+        "completadas": completadas,
+        "ya_estaban": ya_estaban,
+        "sin_programa": sin_programa,
+        "lista_para_abrir": bool(jornada.cierre_utc)
+        and all(c.caballos for c in jornada.carreras),
+        "vista": armar(jornada, admin.zona_horaria),
     }
 
 

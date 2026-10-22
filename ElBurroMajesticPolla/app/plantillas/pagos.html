@@ -53,20 +53,20 @@
 <div class="tarjeta">
   <h2>Todas las pollas de esta jornada</h2>
   <div class="desliza">
-    <table class="lista-pollas" style="min-width:760px">
+    <table class="lista-pollas a-tarjetas" style="min-width:760px">
       <tr>
         <th>Polla</th><th>Jugador</th><th>Teléfono</th><th>País</th>
         <th>Puntos</th><th>Pago</th><th>Cobrado</th><th></th>
       </tr>
       {% for p in datos.pollas %}
       <tr>
-        <td><b>{{ p.etiqueta }}</b>{% if p.estado == 'cancelada' %} <span class="sello gris">CANCELADA</span>{% endif %}</td>
-        <td>{{ p.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ p.jugador }}</div></td>
-        <td>{{ p.telefono }}</td>
-        <td>{{ p.pais }}</td>
-        <td><b>{{ p.puntos }}</b></td>
-        <td><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'ojo') }}">{{ p.pago_estado | pago }}</span></td>
-        <td>{{ p.cobrado }}</td>
+        <td data-etq="Polla"><b>{{ p.etiqueta }}</b>{% if p.estado == 'cancelada' %} <span class="sello gris">CANCELADA</span>{% endif %}</td>
+        <td data-etq="Jugador">{{ p.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ p.jugador }}</div></td>
+        <td data-etq="Teléfono">{{ p.telefono }}</td>
+        <td data-etq="País">{{ p.pais }}</td>
+        <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
+        <td data-etq="Pago"><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'ojo') }}">{{ p.pago_estado | pago }}</span></td>
+        <td data-etq="Cobrado">{{ p.cobrado }}</td>
         <td style="white-space:nowrap">
           {% if p.pago_estado != 'PAGADO' %}
           <button class="boton chico" onclick="pago({{ p.id }}, 'pagada')">Marcar pagada</button>

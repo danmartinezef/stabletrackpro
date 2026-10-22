@@ -180,7 +180,7 @@ def _burro(db) -> dict:
 
 def todo(db) -> dict:
     """Todo junto, listo para pintar."""
-    from app import programa, telegram
+    from app import programa, stake, telegram
     from app.informe_pdf import como_se_imprime
 
     carpeta = STABLETRACK_DB.parent
@@ -193,5 +193,6 @@ def todo(db) -> dict:
         "latidos": _latidos(carpeta),
         "fuentes": _fuentes(carpeta),
         "programa": _programa(),
+        "stake": stake.resumen_proximos(),
         "mirado_utc": ahora_utc(),
     }

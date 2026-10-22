@@ -28,12 +28,12 @@
 {% if claves_olvidadas %}
 <div class="tarjeta" style="border-color:#D9A400">
   <h2>Se les olvidó la clave ({{ claves_olvidadas|length }})</h2>
-  <table class="lista-pollas">
+  <table class="lista-pollas a-tarjetas">
     <tr><th>Usuario</th><th>Nombre</th><th>Teléfono</th><th>Lo pidió</th><th></th></tr>
     {% for s in claves_olvidadas %}
     <tr>
-      <td><b>{{ s.usuario }}</b></td><td>{{ s.nombre_real }}</td>
-      <td>{{ s.telefono }}</td><td>{{ s.pedida }}</td>
+      <td data-etq="Usuario"><b>{{ s.usuario }}</b></td><td data-etq="Nombre">{{ s.nombre_real }}</td>
+      <td data-etq="Teléfono">{{ s.telefono }}</td><td data-etq="Lo pidió">{{ s.pedida }}</td>
       <td><a class="boton chico" href="/admin/usuarios/{{ s.id_usuario }}">Ir a su ficha</a></td>
     </tr>
     {% endfor %}
@@ -44,14 +44,14 @@
 {% if solicitudes %}
 <div class="tarjeta" style="border-color:#C0392B">
   <h2>Cancelaciones esperando reembolso ({{ solicitudes|length }})</h2>
-  <table class="lista-pollas">
+  <table class="lista-pollas a-tarjetas">
     <tr><th>Polla</th><th>Jugador</th><th>Teléfono</th><th>Jornada</th><th>Devolver</th><th>Motivo</th><th></th></tr>
     {% for s in solicitudes %}
     <tr>
-      <td><b>{{ s.polla }}</b></td>
+      <td data-etq="Polla"><b>{{ s.polla }}</b></td>
       <td>{{ s.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ s.usuario }}</div></td>
-      <td>{{ s.telefono }}</td><td>{{ s.jornada }}</td>
-      <td><b>{{ '%.2f'|format(s.reembolso) }}</b></td><td>{{ s.motivo }}</td>
+      <td data-etq="Teléfono">{{ s.telefono }}</td><td data-etq="Jornada">{{ s.jornada }}</td>
+      <td data-etq="Devolver"><b>{{ '%.2f'|format(s.reembolso) }}</b></td><td data-etq="Motivo">{{ s.motivo }}</td>
       <td><button class="boton chico" onclick="reembolsar({{ s.id_polla }})">Ya le devolví</button></td>
     </tr>
     {% endfor %}
@@ -89,6 +89,27 @@
     se puede armar desde el scraper (siempre queda cargarla a mano).
   </p>
   {% endif %}
+</div>
+
+<div class="tarjeta">
+  <h2>Lo que se corre mañana y pasado (calendario de Stake)</h2>
+  {% for d in salud.stake %}
+  <div class="semaforo">
+    <span class="luz {{ 'bien' if d.bien else 'tibio' }}"></span>
+    <span class="que">{{ d.cuando|capitalize }} · {{ d.fecha }}</span>
+    <span class="dice">{{ d.dice }}</span>
+  </div>
+  {% endfor %}
+  <p class="ayuda" style="margin:10px 0 0">
+    StableTrackPro trae el programa de un día <b>ese mismo día</b>, y eso no da
+    tiempo a cobrar. Stake publica su calendario con días de antelación, así que
+    de ahí salen las pistas para armar la jornada antes. Los caballos no vienen
+    de ahí: se traen después con <b>«Traer caballos y horas»</b>.
+    <br>Para ponerlo al día:
+    <code>py herramientas\mirar_stake.py mañana</code>
+    (la primera vez, con <code>--visible</code>: hay que marcar una vez la
+    casilla de Cloudflare, y la sesión dura semanas).
+  </p>
 </div>
 
 <div class="tarjeta">

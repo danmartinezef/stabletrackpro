@@ -331,15 +331,80 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
    imprimir se activaba el modo telefono y el PDF salia con los paneles debajo,
    la tabla espichada y todo repartido en tres paginas. El papel no es una
    pantalla angosta: es una hoja apaisada de ancho fijo. */
-/* En el telefono la barra de arriba se apretuja: las mismas seis entradas en
-   un tercio del ancho. Se encogen un poco y caben en dos lineas limpias. */
+/* ===========================================================================
+   EL TELEFONO NO ES UNA PANTALLA PEQUEÑA: ES OTRA MANERA DE MIRAR.
+   Encoger la de escritorio no sirve. Lo que cambia aqui:
+
+     - la barra de arriba se queda pegada y se desliza de lado, en UNA linea,
+       en vez de partirse en tres;
+     - las tablas anchas se vuelven FICHAS, una por fila, con su etiqueta
+       delante de cada dato (es lo que hace `.a-tarjetas`);
+     - la tabla de la polla si sigue siendo tabla —es una tabla y se lee como
+       tabla— pero el puesto y el nombre se quedan clavados a la izquierda
+       mientras se desliza, para no perder de vista de quien es cada fila;
+     - los botones y los campos crecen: un dedo no es un raton.
+   =========================================================================== */
 @media screen and (max-width: 620px) {
-  .barra { padding: 7px 10px; gap: 8px; }
-  .barra .marca { font-size: 9.5pt; }
-  .barra nav { gap: 2px; }
-  .barra nav a { padding: 5px 8px; font-size: 9.5pt; }
-  .barra .quien-soy { font-size: 8pt; }
-  .campana .buzon { width: 280px; right: -40px; }
+  .barra {
+    padding: 7px 10px; gap: 10px; position: sticky; top: 0; z-index: 40;
+    flex-wrap: nowrap;
+  }
+  .barra .marca { font-size: 9.5pt; flex: none; }
+  .barra nav {
+    gap: 2px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .barra nav::-webkit-scrollbar { display: none; }
+  .barra nav a { padding: 6px 9px; font-size: 9.5pt; white-space: nowrap; }
+  .barra .quien-soy { display: none; }
+  .campana { position: static; }
+  .campana .buzon { width: calc(100vw - 20px); right: 10px; left: 10px; top: 52px; }
+
+  .pantalla .envoltorio { padding: 10px 10px 30px; }
+  h1.pagina { font-size: 14pt; }
+  .tarjeta { padding: 12px; border-radius: 12px; }
+
+  /* Un dedo no es un raton. */
+  .boton { padding: 12px 18px; font-size: 11pt; width: 100%; text-align: center; }
+  .boton.chico { width: auto; padding: 8px 12px; font-size: 10pt; }
+  label.campo input, label.campo select { padding: 12px 10px; font-size: 12pt; }
+  .caballo { min-width: 46%; flex: 1 1 46%; padding: 11px; font-size: 11pt; }
+
+  /* La tabla de la polla: el puesto y el nombre no se van de la pantalla. */
+  .tabla-polla td.pos, .tabla-polla thead th:first-child {
+    position: sticky; left: 0; z-index: 2;
+  }
+  .tabla-polla td.nombre, .tabla-polla thead th:nth-child(2) {
+    position: sticky; left: 26px; z-index: 2;
+    box-shadow: 2px 0 0 rgba(10,35,66,.12);
+  }
+
+  /* Las tablas anchas de datos se vuelven fichas, una por fila.
+     El `min-width` va con !important porque varias de estas tablas lo traen
+     puesto en el propio HTML (para que en escritorio no se espichen). Sin
+     pisarlo, cada ficha medía 760 px y el dato se quedaba fuera de la
+     pantalla: se veían las etiquetas solas, sin nada al lado. */
+  table.a-tarjetas, table.a-tarjetas tbody, table.a-tarjetas tr, table.a-tarjetas td {
+    display: block; width: 100%;
+  }
+  table.a-tarjetas { min-width: 0 !important; }
+  .desliza:has(table.a-tarjetas) { overflow-x: visible; }
+  table.a-tarjetas thead { display: none; }
+  table.a-tarjetas tr {
+    border: 1px solid var(--borde); border-radius: 10px;
+    margin-bottom: 8px; padding: 6px 4px; background: #fff;
+  }
+  table.a-tarjetas td {
+    border: 0; text-align: right; padding: 6px 10px; font-size: 10.5pt;
+    display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
+  }
+  table.a-tarjetas td::before {
+    content: attr(data-etq); font-weight: 700; color: #5A6B80;
+    font-size: 9pt; text-transform: uppercase; letter-spacing: .4px;
+    text-align: left; flex: none;
+  }
+  table.a-tarjetas td:last-child { justify-content: flex-end; flex-wrap: wrap; }
+  table.a-tarjetas td:empty { display: none; }
 }
 
 @media screen and (max-width: 980px) {

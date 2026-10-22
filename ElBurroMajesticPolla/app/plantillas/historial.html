@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Historial — El Burro Majestic{% endblock %}
+{% block titulo %}{{ 'Historial' if usuario.es_admin else 'Mi resumen' }} — El Burro Majestic{% endblock %}
 
 {% block estilos %}
 .jornada-vieja { border-top: 1px solid var(--borde); padding: 14px 2px; }
@@ -7,39 +7,49 @@
 .jornada-vieja .cabeza { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .jornada-vieja .cabeza b { font-size: 12pt; color: var(--azul); }
 .gane { background: #E7F5EC; border-left: 3px solid var(--verde); border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+.quienes { margin-top: 10px; }
+.quienes summary { cursor: pointer; font-weight: 700; color: var(--azul); font-size: 10pt; }
+.resumen-grande { display: flex; gap: 10px; flex-wrap: wrap; text-align: center; }
+.resumen-grande > div { flex: 1; min-width: 140px; background: #F7FAFD; border: 1px solid var(--borde);
+                        border-radius: 12px; padding: 14px 8px; }
+.resumen-grande .cifra { font-size: 22pt; font-weight: 800; color: var(--azul); line-height: 1.1; }
+.resumen-grande .etq { font-size: 8.5pt; color: #5A6B80; letter-spacing: 1px; margin-top: 2px; }
+.resumen-grande .gana .cifra { color: var(--verde); }
 {% endblock %}
 
 {% block cuerpo %}
-<h1 class="pagina">Historial</h1>
+<h1 class="pagina">{{ 'Historial' if usuario.es_admin else 'Mi resumen' }}</h1>
 <p class="ayuda">
   {% if usuario.es_admin %}
-  Todas las jornadas que ya pasaron, con lo que se cobró y quién ganó.
+  Todas las jornadas, con quién jugó, qué jugó, quién pagó y quién ganó.
   {% else %}
-  Todo lo que has jugado y cómo te fue.
+  Cómo te ha ido desde que juegas.
   {% endif %}
 </p>
 
-<div class="cuadro-resumen tarjeta" style="display:flex; gap:10px; flex-wrap:wrap; text-align:center">
-  {% for c in resumen %}
-  <div style="flex:1; min-width:130px">
-    <div style="font-size:18pt; font-weight:800; color:var(--azul)">{{ c.cifra }}</div>
-    <div class="ayuda" style="margin:0; font-size:8.5pt; letter-spacing:1px">{{ c.etq }}</div>
+<div class="tarjeta">
+  <div class="resumen-grande">
+    {% for c in resumen %}
+    <div class="{{ 'gana' if c.gana }}">
+      <div class="cifra">{{ c.cifra }}</div>
+      <div class="etq">{{ c.etq }}</div>
+    </div>
+    {% endfor %}
   </div>
-  {% endfor %}
 </div>
 
 {% if not jornadas %}
 <div class="tarjeta">
-  <h2>Todavía no hay nada en el historial</h2>
+  <h2>Todavía no hay nada aquí</h2>
   <p class="ayuda" style="margin:0">
-    {% if usuario.es_admin %}Cuando cierres y calcules una jornada, aparece aquí.
+    {% if usuario.es_admin %}Cuando cierres tu primera jornada, aparece aquí.
     {% else %}Cuando juegues tu primera polla y termine la jornada, aparece aquí.{% endif %}
   </p>
 </div>
 {% endif %}
 
+{% for j in jornadas %}
 <div class="tarjeta">
-  {% for j in jornadas %}
   <div class="jornada-vieja">
     <div class="cabeza">
       <b>{{ j.hipodromo }}</b>
@@ -52,23 +62,49 @@
 
     <div class="ayuda" style="margin:4px 0 0">
       {% if usuario.es_admin %}
-      {{ j.participantes }} participantes · {{ j.pollas }} pollas ·
+      {{ j.participantes }} participantes · {{ j.pollas }} pollas pagadas ·
       cobrado {{ j.moneda }} {{ '%.2f'|format(j.cobrado) }}
-      {% if j.sin_confirmar %}· <b style="color:#8A6A00">{{ j.sin_confirmar }} por confirmar</b>{% endif %}
+      {% if j.sin_confirmar %}· <b style="color:#8A6A00">{{ j.sin_confirmar }} sin confirmar</b>{% endif %}
+      {% if j.canceladas %}· {{ j.canceladas }} cancelada{{ '' if j.canceladas == 1 else 's' }}{% endif %}
       {% else %}
-      {{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }} mía{{ '' if j.mis_pollas == 1 else 's' }}
-      {% if j.mi_mejor is not none %} · mi mejor: <b>{{ j.mi_mejor }} pts</b>{% endif %}
+      Jugué {{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }}
+      {% if j.mi_mejor is not none %}· mi mejor: <b>{{ j.mi_mejor }} pts</b>{% endif %}
       {% endif %}
     </div>
 
     {% if j.ganadores %}
     <div class="{{ 'gane' if j.gane else '' }}" style="margin-top:6px; font-size:10pt">
-      {% if j.gane %}🏆 <b>Ganaste esta jornada.</b> {% endif %}
+      {% if j.gane %}🏆 <b>Gané esta jornada.</b> {% endif %}
       {% if j.ganadores|length > 1 %}Empate en la punta: {% else %}Ganó: {% endif %}
       {% for g in j.ganadores %}
       <b>{{ g.etiqueta }}</b> ({{ g.puntos }} pts, {{ j.moneda }} {{ '%.2f'|format(g.premio) }}){% if not loop.last %} · {% endif %}
       {% endfor %}
     </div>
+    {% endif %}
+
+    {% if usuario.es_admin and j.quienes %}
+    <details class="quienes">
+      <summary>Quiénes jugaron ({{ j.quienes|length }})</summary>
+      <div class="desliza" style="margin-top:8px">
+        <table class="lista-pollas a-tarjetas" style="min-width:620px">
+          <tr>
+            <th>Polla</th><th>Jugador</th><th>Teléfono</th>
+            <th>Caballos</th><th>Pts</th><th>Pago</th><th>Quién la llenó</th>
+          </tr>
+          {% for p in j.quienes %}
+          <tr>
+            <td data-etq="Polla"><b>{{ p.etiqueta }}</b>{% if p.cancelada %} <span class="sello gris">CANCELADA</span>{% endif %}</td>
+            <td data-etq="Jugador">{{ p.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ p.usuario }}</div></td>
+            <td data-etq="Teléfono">{{ p.telefono or '—' }}</td>
+            <td data-etq="Caballos">{{ p.caballos }}</td>
+            <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
+            <td data-etq="Pago"><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'ojo') }}">{{ p.pago_estado | pago }}</span></td>
+            <td data-etq="La llenó">{{ 'el admin' if p.la_lleno_el_admin else 'él mismo' }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+    </details>
     {% endif %}
 
     <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap">
@@ -79,6 +115,6 @@
       {% endif %}
     </div>
   </div>
-  {% endfor %}
 </div>
+{% endfor %}
 {% endblock %}
