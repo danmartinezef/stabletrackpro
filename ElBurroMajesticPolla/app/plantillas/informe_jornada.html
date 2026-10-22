@@ -42,7 +42,11 @@
   .pista .lugar  { font-size: 8pt; color: #5A6B80; letter-spacing: 3px; margin-top: 3px; }
   .separador { width: 2px; background: var(--borde); align-self: stretch; border-radius: 2px; }
   .titulo { text-align: center; flex: 1; }
-  .titulo .grande { font-size: 17pt; font-weight: 800; color: var(--azul); }
+  .titulo .marca {
+    font-size: 8pt; font-weight: 800; color: var(--verde);
+    letter-spacing: 4px; margin-bottom: 1px;
+  }
+  .titulo .grande { font-size: 17pt; font-weight: 800; color: var(--azul); line-height: 1.1; }
   .titulo .chico  { font-size: 8.5pt; color: #41536B; letter-spacing: 3px; margin-top: 1px; }
   .titulo .fecha {
     display: inline-block; margin-top: 6px; padding: 4px 16px; border-radius: 8px;
@@ -101,6 +105,12 @@
   td.total { background: var(--azul-hondo); color: #fff; font-weight: 800; font-size: 9.5pt; width: 48px; }
   td.vacio { padding: 14px; color: #5A6B80; text-align: center; }
   .acierto { color: var(--verde); font-weight: 800; }
+  /* El numero de polla del jugador: "JuanPerez 2" es su segunda jugada. */
+  .polla-num {
+    display: inline-block; min-width: 15px; padding: 0 4px; margin-left: 2px;
+    border-radius: 4px; background: var(--pts-claro); color: var(--azul);
+    font-size: 7pt; font-weight: 800; text-align: center;
+  }
 
   /* ---- Paneles de la derecha ---- */
   .panel {
@@ -121,9 +131,13 @@
   .numeros.fuera { color: var(--rojo); }
   .numeros small { display: block; font-size: 6.5pt; font-weight: 400; letter-spacing: 0; color: #7A8795; }
   .sin { color: #8694A6; font-weight: 400; font-size: 8pt; letter-spacing: 0; }
-  .empate {
-    background: #FFF6DC; border-left: 3px solid #D9A400; border-radius: 4px;
-    padding: 3px 6px; margin: 3px 0 0; font-size: 7.5pt;
+  /* El empate se marca EN SU CARRERA, no en un recuadro aparte al final:
+     si hay que cruzar dos sitios para entenderlo, no se entiende. */
+  tr.con-empate td { background: #FFF8E3; }
+  .sello-empate {
+    display: inline-block; vertical-align: middle; margin-left: 5px;
+    padding: 1px 6px; border-radius: 999px; background: #D9A400; color: #fff;
+    font-size: 6.5pt; font-weight: 800; letter-spacing: .3px;
   }
   .panel.lideres > h2 { background: var(--verde); }
   .lider-fila { display: flex; justify-content: space-between; align-items: baseline;
@@ -138,8 +152,20 @@
   .equiv { margin-top: 8px; background: #fff; border: 1px solid var(--borde);
            border-radius: 12px; overflow: hidden; }
   .equiv h2 { margin: 0; padding: 5px 10px; background: var(--azul); color: #fff; font-size: 8.5pt; }
-  .equiv td, .equiv th { text-align: center; font-size: 8pt; padding: 4px; }
-  .equiv td span { color: #7A8795; font-size: 7pt; }
+  .equiv td, .equiv th { text-align: center; font-size: 8pt; padding: 4px 3px; }
+  .equiv thead th { background: var(--azul-hondo); color: #fff; font-size: 7.5pt; }
+  .equiv td.lugar, .equiv th.lugar { text-align: left; padding-left: 10px; font-weight: 700; width: 150px; }
+  .equiv td.lugar span { display: block; font-weight: 400; color: #7A8795; font-size: 6.5pt; }
+  .equiv tr.referencia td { background: #EAF4EC; }
+  .equiv tr.referencia td.lugar { color: var(--verde); }
+  /* La columna del cierre va siempre en azul, tambien en la fila de
+     Venezuela: si no, queda blanco sobre verde claro y no se lee. */
+  .equiv td.cierre, .equiv th.cierre, .equiv tr.referencia td.cierre {
+    background: var(--azul-hondo); color: #fff; font-weight: 700; width: 92px;
+  }
+  .equiv th.cierre { font-size: 7pt; }
+  .equiv tbody tr { border-bottom: 1px solid #EEF2F7; }
+  .aviso-horas { padding: 5px 10px; font-size: 7.5pt; color: #41536B; background: #F7FAFD; }
   footer { margin-top: 6px; font-size: 7pt; color: #5A6B80; text-align: center; }
 </style>
 </head>
@@ -153,6 +179,7 @@
     </div>
     <div class="separador"></div>
     <div class="titulo">
+      <div class="marca">EL BURRO MAJESTIC</div>
       <div class="grande">Polla de Carreras</div>
       <div class="chico">ÚLTIMAS 6 CARRERAS</div>
       <div class="fecha">{{ jornada.fecha_larga }}</div>
@@ -183,7 +210,7 @@
       <thead>
         <tr>
           <th rowspan="2">Nº</th>
-          <th rowspan="2" style="text-align:left; padding-left:10px">NOMBRE</th>
+          <th rowspan="2" style="text-align:left; padding-left:10px">USUARIO</th>
           {% for c in carreras %}
           <th colspan="2" class="corte">{{ c.orden }}ª</th>
           {% endfor %}
@@ -199,7 +226,9 @@
         {% for fila in tabla %}
         <tr>
           <td class="pos">{{ fila.puesto }}</td>
-          <td class="nombre">{{ fila.nombre }}{% if fila.indice > 1 %} <span style="color:#7A8795">#{{ fila.indice }}</span>{% endif %}</td>
+          <td class="nombre">
+            {{ fila.jugador }} <span class="polla-num">{{ fila.indice }}</span>
+          </td>
           {% for sel in fila.selecciones %}
           <td class="cab corte">{{ sel.numero }}</td>
           <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
@@ -240,29 +269,28 @@
     </div>
 
     <div class="panel">
-      <h2>Pizarra <small>Llegada oficial: 1º · 2º · 3º</small></h2>
+      <h2>Pizarra <small>Llegada oficial: 1º · 2º · 3º — el "=" es un empate</small></h2>
       <div class="dentro">
         <table>
           {% for p in pizarra %}
-          <tr>
+          <tr class="{{ 'con-empate' if p.hay_empate }}">
             <td class="etq-carrera">{{ p.titulo }} carrera<small>{{ p.del_programa }}</small></td>
             <td class="numeros">
               {% if p.cancelada %}<span class="sin">CANCELADA — 0 para todos</span>
               {% elif not p.hay_resultado %}<span class="sin">sin resultado</span>
-              {% else %}{{ p.numeros }}
-              <small>{% for puesto in p.llegada %}{{ puesto.puesto }}º {% for cab in puesto.caballos %}{{ cab.nombre or cab.numero }}{% if not loop.last %} y {% endif %}{% endfor %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</small>
+              {% else %}
+              {{ p.numeros }}
+              {% for e in p.empates %}<span class="sello-empate">EMPATE {{ e.puesto }}º · {{ e.puntos }} pts a cada uno</span>{% endfor %}
+              <small>
+                {% for puesto in p.llegada %}{{ puesto.puesto }}º
+                  {%- for cab in puesto.caballos %} {{ cab.numero }} {{ cab.nombre or '' }}{% if not loop.last %} <b>y</b>{% endif %}{% endfor %}
+                {%- if not loop.last %} &middot; {% endif %}{% endfor %}
+              </small>
               {% endif %}
             </td>
           </tr>
           {% endfor %}
         </table>
-        {% for p in pizarra %}{% for e in p.empates %}
-        <div class="empate">
-          <b>EMPATE</b> en el {{ e.puesto }}º de la {{ p.titulo }} carrera —
-          {{ e.puntos }} pts a cada uno:
-          {% for cab in e.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} y {% endif %}{% endfor %}
-        </div>
-        {% endfor %}{% endfor %}
       </div>
     </div>
 
@@ -272,7 +300,7 @@
         {% if lider %}
         {% for l in lider %}
         <div class="lider-fila">
-          <span class="quien">{{ l.nombre }}</span>
+          <span class="quien">{{ l.jugador }} <span class="polla-num">{{ l.etiqueta.split()[-1] }}</span></span>
           <span class="cuanto">{{ l.puntos }} pts</span>
         </div>
         {% endfor %}
@@ -280,7 +308,7 @@
         <div class="premio">
           {% if empate_en_punta %}
           El monto se reparte en partes iguales:
-          {% for r in reparto %}<b>{{ r.nombre }} {{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(r.premio) }}</b>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+          {% for r in reparto %}<b>{{ r.etiqueta }}: {{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(r.premio) }}</b>{% if not loop.last %} &middot; {% endif %}{% endfor %}
           {% else %}
           Se lleva el monto completo:
           <b>{{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(reparto[0].premio) }}</b>
@@ -297,11 +325,34 @@
 </div>
 
 <div class="equiv">
-  <h2>Equivalencias de horario — cierre de la polla</h2>
+  <h2>¿A qué hora corre cada una? — la misma carrera, en la hora de cada quien</h2>
   <table>
-    <tr>{% for e in jornada.equivalencias %}<th style="background:#F4F8FD; color:#41536B">{{ e.etiqueta }}</th>{% endfor %}</tr>
-    <tr>{% for e in jornada.equivalencias %}<td>{{ e.hora }}<br><span>{{ e.fecha }}</span></td>{% endfor %}</tr>
+    <thead>
+      <tr>
+        <th class="lugar">Dónde estás</th>
+        {% for t in horarios.titulos %}<th>{{ t }}</th>{% endfor %}
+        <th class="cierre">Cierre de la polla</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for f in horarios.filas %}
+      <tr class="{{ 'referencia' if f.es_referencia }}">
+        <td class="lugar">
+          {{ f.etiqueta }}
+          {% if f.aclara %}<span>{{ f.aclara }}</span>{% endif %}
+        </td>
+        {% for h in f.horas %}<td>{{ h }}</td>{% endfor %}
+        <td class="cierre">{{ f.cierre }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
   </table>
+  <div class="aviso-horas">
+    La polla cierra cuando larga la <b>1ª carrera</b>, con
+    <b>{{ horarios.gracia_min }} minutos</b> de gracia. Después de esa hora no
+    entran más jugadas, estés donde estés: es el mismo instante para todos,
+    sólo que cada reloj lo llama distinto.
+  </div>
 </div>
 
 <footer>

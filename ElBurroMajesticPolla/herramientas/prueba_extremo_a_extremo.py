@@ -408,16 +408,18 @@ def main() -> int:
     r = admin.get(f"/api/jornadas/{jornada}/informe.html")
     hoja = r.text
     revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
-    revisar("el informe trae la tabla de equivalencias", "Equivalencias de horario" in hoja)
+    revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
+    revisar("el informe dice a que hora corre cada carrera", "hora corre cada una" in hoja)
     revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in hoja)
-    revisar("el informe marca el empate", "<b>EMPATE</b>" in hoja)
+    revisar("el empate se marca en SU carrera, con puesto y puntos", "EMPATE 1º" in hoja)
     revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
 
     # La hoja es PUBLICA: se manda al grupo. Solo va quien pago y se confirmo.
-    revisar("la hoja publica muestra a quien pago", "Juan Perez" in hoja)
+    revisar("la hoja publica muestra el USUARIO, no el nombre real",
+        "JuanPerez" in hoja and "Juan Perez" not in hoja)
     revisar(
         "la hoja publica NO muestra a quien no pago",
-        "Pedro Ramirez" not in hoja,
+        "Pedro" not in hoja,
         "aparece alguien sin pago confirmado",
     )
     revisar("la hoja publica no dice NO PAGADO", "NO PAGADO" not in hoja)

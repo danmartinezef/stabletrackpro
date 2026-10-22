@@ -47,13 +47,13 @@ Para ver si está todo en su sitio: **http://127.0.0.1:8010/api/salud**.
 .venv\Scripts\python.exe herramientas\prueba_extremo_a_extremo.py
 ```
 
-Juega una jornada entera contra la API de verdad y comprueba **54 cosas**: el
+Juega una jornada entera contra la API de verdad y comprueba **55 cosas**: el
 empate en la meta, la carrera cancelada, la polla duplicada, el caballo
 retirado, el reparto del pozo hasta el último centavo, los 10 minutos de pagos,
 el borrado con clave y el informe. Usa su propia base (`datos/prueba.db`) y no
 toca nada más.
 
-Hoy pasan las 54. Si algún día una falla, dice cuál y por qué.
+Hoy pasan las 55. Si algún día una falla, dice cuál y por qué.
 
 ### Ver cómo queda la hoja sin esperar a una jornada real
 
@@ -61,7 +61,8 @@ Hoy pasan las 54. Si algún día una falla, dice cuál y por qué.
 .venv\Scripts\python.exe herramientas\hoja_de_ejemplo.py
 ```
 
-Arma una jornada de mentira con 27 jugadores (dos sin pago confirmado), un
+Arma una jornada de mentira con 27 jugadores y 36 pollas (varios juegan más
+de una, dos no tienen el pago confirmado), un
 empate en la meta, una carrera cancelada y tres con retirados, y deja
 `salidas/ejemplo.html` y su PDF. Sirve para discutir el diseño.
 
@@ -148,6 +149,8 @@ No pasa nada: `/api/salud` lo dice, y el admin crea la jornada a mano mandando
 | Web en hora local, PDF en hora de Venezuela | `app/horas.py` + `app/vista.py` |
 | Pagos: 10 min sin clave; borrar pide clave siempre | `app/rutas/admin.py` |
 | La hoja pública sólo muestra a quien pagó y se confirmó | `app/vista.py` (`publico=True`) |
+| En la tabla va el usuario, no el nombre real | `app/vista.py` |
+| El empate se marca en su propia carrera | `app/vista.py` + la plantilla |
 | El pozo sólo lo cobra quien pagó | `app/rutas/jornadas.py` → `calcular` |
 | Sin cuota en la hoja (el pozo no se calcula con ella) | `app/vista.py` |
 | Sellado: no hay ruta para modificar una polla | *(a propósito: no existe)* |

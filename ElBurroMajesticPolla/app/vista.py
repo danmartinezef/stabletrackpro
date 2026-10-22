@@ -115,8 +115,12 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         fila = {
             "puesto": puesto,
             "id": polla.id,
+            # En la tabla manda el USUARIO, no el nombre real: dos personas se
+            # pueden llamar igual, y entonces nadie sabe cual de las dos gano.
+            # El usuario es unico en todo el sistema. Y el numero de atras dice
+            # cual de SUS pollas es, que es la otra mitad del lio: un mismo
+            # jugador puede tener tres jugadas en la misma jornada.
             "etiqueta": polla.etiqueta,
-            "nombre": polla.usuario.nombre_real or polla.usuario.usuario,
             "jugador": polla.usuario.usuario,
             "indice": polla.indice,
             "puntos": polla.puntos,
@@ -131,8 +135,10 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             ],
         }
         if not publico:
-            # El estado del pago es cosa del administrador. En la hoja publica
-            # no viaja ni como dato: lo que no se manda no se puede filtrar.
+            # El estado del pago y el nombre real son cosa del administrador.
+            # En la hoja publica no viajan ni como dato: lo que no se manda no
+            # se puede filtrar.
+            fila["nombre_real"] = polla.usuario.nombre_real
             fila["pagada"] = polla.pago_estado == PAGO_PAGADO
             fila["pago_estado"] = polla.pago_estado
         tabla.append(fila)
@@ -154,10 +160,19 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             }
         )
 
-    # La pizarra: las 6 llegadas, con los empates dichos en voz alta.
+    # La pizarra: las 6 llegadas. EL EMPATE SE DICE EN SU PROPIA CARRERA.
+    #
+    # Antes los empates iban juntos en un recuadro al final del panel, y eso
+    # obliga a leer dos sitios y cruzarlos: ves "04-05-07" en la 1a y tienes que
+    # bajar a ver que el 04 y el 05 llegaron juntos. Ahora la fila de ESA
+    # carrera lo dice sola: los caballos que empataron van unidos con un "=",
+    # y al lado va el cartel con el puesto y los puntos que cobro cada uno.
     pizarra = []
     for c in carreras:
         llegada = _llegada(c)
+        grupos = []
+        for puesto in llegada:
+            grupos.append("=".join(_dos(cab["numero"]) for cab in puesto["caballos"]))
         pizarra.append(
             {
                 "orden": c["orden"],
@@ -167,13 +182,14 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
                 "cancelada": c["cancelada"],
                 "hay_resultado": c["tiene_resultado"],
                 "llegada": llegada,
-                # "04-05-07": los tres primeros, en orden, como se canta.
-                "numeros": "-".join(
-                    _dos(cab["numero"]) for puesto in llegada for cab in puesto["caballos"]
-                ),
+                # "04=05-07": el 04 y el 05 entraron juntos, el 07 fue tercero.
+                "numeros": "-".join(grupos),
                 "empates": c["empates"],
+                "hay_empate": bool(c["empates"]),
             }
         )
+
+    horarios = _horarios(carreras, jornada, zona)
 
     punteros = lideres(jornada, publico)
     reparto = reparto_del_pozo(jornada, publico) if punteros and punteros[0].puntos > 0 else []
@@ -223,10 +239,10 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "tabla": tabla,
         "pizarra": pizarra,
         "retirados": retirados,
+        "horarios": horarios,
         "lider": [
             {
                 "etiqueta": p.etiqueta,
-                "nombre": p.usuario.nombre_real or p.usuario.usuario,
                 "puntos": p.puntos,
                 "jugador": p.usuario.usuario,
             }
@@ -236,7 +252,6 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "reparto": [
             {
                 "etiqueta": r["polla"].etiqueta,
-                "nombre": r["polla"].usuario.nombre_real or r["polla"].usuario.usuario,
                 "jugador": r["polla"].usuario.usuario,
                 "puntos": r["puntos"],
                 "premio": r["premio"],
@@ -246,6 +261,54 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         ],
         "generado_utc": ahora_utc(),
         "generado_venezuela": texto(ahora_utc(), ZONA_VENEZUELA),
+    }
+
+
+def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
+    """LAS SEIS HORAS, DICHAS EN CADA SITIO, UNA FILA POR SITIO.
+
+    Lo que habia antes era una sola hora (la del cierre) repetida en cuatro
+    zonas, y no se entendia: quien lo leia no sabia si eso era la primera
+    carrera, la ultima o que. Esto dice lo unico que la gente quiere saber —
+    *a que hora corre cada una donde yo estoy*— y lo dice de corrido: una
+    columna por carrera, una fila por lugar.
+
+    La fila del hipodromo lleva el nombre de la pista, no el de la zona IANA:
+    "Gulfstream Park" se entiende, "America/New_York" no.
+    """
+    sitios: list[tuple[str, str, str]] = [
+        ("Venezuela", ZONA_VENEZUELA, "hora oficial de la polla"),
+        (jornada.hipodromo_nombre, jornada.zona_horaria, "hora de la pista"),
+        ("España", "Europe/Madrid", ""),
+    ]
+    if zona_vista not in {z for _, z, _ in sitios}:
+        sitios.insert(1, ("Tu hora", zona_vista, ""))
+
+    filas, puestas = [], set()
+    for etiqueta, z, aclara in sitios:
+        if z in puestas:
+            continue
+        puestas.add(z)
+        filas.append(
+            {
+                "etiqueta": etiqueta,
+                "zona": z,
+                "aclara": aclara,
+                "es_referencia": z == ZONA_VENEZUELA,
+                "horas": [
+                    "—" if c["cancelada"] else _hora(c["hora_utc"], z) for c in carreras
+                ],
+                "dia": en_zona(carreras[0]["hora_utc"], z).strftime("%d/%m")
+                if carreras and carreras[0]["hora_utc"]
+                else "",
+                "cierre": _hora(limite_utc(jornada), z) if limite_utc(jornada) else "—",
+            }
+        )
+
+    return {
+        "titulos": [c["titulo"] for c in carreras],
+        "filas": filas,
+        "gracia_min": jornada.gracia_min,
     }
 
 

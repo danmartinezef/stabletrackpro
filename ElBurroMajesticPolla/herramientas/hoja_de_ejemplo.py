@@ -141,7 +141,13 @@ def main() -> int:
             )
         db.flush()
 
-        # Los jugadores. Dos no pagaron: no tienen que salir en la hoja.
+        # Los jugadores. Algunos juegan VARIAS pollas, que es lo normal, y dos
+        # no tienen el pago confirmado: esos no salen en la hoja.
+        #
+        # {posicion en la lista: cuantas pollas juega}
+        VARIAS = {0: 3, 2: 2, 5: 2, 9: 4, 12: 2, 16: 2}
+        SIN_PAGAR = {7, 19}
+
         firmas: set[str] = set()
         for i, nombre in enumerate(NOMBRES):
             usuario = Usuario(
@@ -154,37 +160,38 @@ def main() -> int:
             db.add(usuario)
             db.flush()
 
-            while True:
-                elegidos = {c.orden: str(random.randint(1, 8)) for c in carreras}
-                firma = firma_de(list(elegidos.items()))
-                if firma not in firmas:
-                    firmas.add(firma)
-                    break
+            for indice in range(1, VARIAS.get(i, 1) + 1):
+                while True:
+                    elegidos = {c.orden: str(random.randint(1, 8)) for c in carreras}
+                    firma = firma_de(list(elegidos.items()))
+                    if firma not in firmas:
+                        firmas.add(firma)
+                        break
 
-            polla = Polla(
-                id_jornada=jornada.id,
-                id_usuario=usuario.id,
-                indice=1,
-                firma=firma,
-                pago_estado=PAGO_NO_PAGADO if i in (7, 19) else PAGO_PAGADO,
-            )
-            db.add(polla)
-            db.flush()
-            for c in carreras:
-                numero = elegidos[c.orden]
-                db.add(
-                    Seleccion(
-                        id_polla=polla.id,
-                        id_carrera=c.id,
-                        orden=c.orden,
-                        numero_caballo=numero,
-                        nombre_caballo=next(
-                            h.nombre for h in c.caballos if h.numero == numero
-                        ),
-                    )
+                polla = Polla(
+                    id_jornada=jornada.id,
+                    id_usuario=usuario.id,
+                    indice=indice,
+                    firma=firma,
+                    pago_estado=PAGO_NO_PAGADO if i in SIN_PAGAR else PAGO_PAGADO,
                 )
-            db.flush()
-            recalcular_polla(polla)
+                db.add(polla)
+                db.flush()
+                for c in carreras:
+                    numero = elegidos[c.orden]
+                    db.add(
+                        Seleccion(
+                            id_polla=polla.id,
+                            id_carrera=c.id,
+                            orden=c.orden,
+                            numero_caballo=numero,
+                            nombre_caballo=next(
+                                h.nombre for h in c.caballos if h.numero == numero
+                            ),
+                        )
+                    )
+                db.flush()
+                recalcular_polla(polla)
 
         db.commit()
         db.refresh(jornada)
@@ -192,7 +199,9 @@ def main() -> int:
         destino = RAIZ / "salidas" / "ejemplo.html"
         destino.write_text(html_de(jornada), encoding="utf-8")
         print(f"Hoja de ejemplo: {destino}")
-        print(f"  {len(NOMBRES)} jugadores, 2 sin pago confirmado (no salen en la hoja)")
+        total = sum(VARIAS.get(i, 1) for i in range(len(NOMBRES)))
+        print(f"  {len(NOMBRES)} jugadores y {total} pollas; varios juegan mas de una")
+        print("  2 jugadores sin pago confirmado: no salen en la hoja")
         print("  1a carrera con empate en la meta, 3a cancelada, 3 carreras con retirados")
 
         try:
