@@ -72,6 +72,17 @@ def jugar(
     Al guardar queda SELLADA: no hay ruta para modificarla. Si el jugador se
     equivoco, cancela y juega otra. Eso es a proposito.
     """
+    if usuario.es_admin:
+        # EL ADMINISTRADOR NO JUEGA. No es una regla de pantalla, es una regla
+        # del negocio y por eso vive aqui, donde no se puede esquivar: el que
+        # confirma los pagos, carga los resultados y reparte el monto no puede
+        # estar tambien compitiendo por el. Administrar y jugar son dos cosas
+        # distintas; si Danny quiere jugar, se hace un usuario de jugador.
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "El administrador no juega. Para jugar, usa un usuario de jugador.",
+        )
+
     jornada = db.get(Jornada, id_jornada)
     if jornada is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa jornada no existe")

@@ -175,6 +175,10 @@ def pantalla_jugar(
     if usuario is None:
         return _a_entrar()
 
+    if usuario.es_admin:
+        # El administrador no juega: no hay pantalla que ensenarle aqui.
+        return RedirectResponse(f"/jornada/{id_jornada}", status_code=303)
+
     jornada = db.get(Jornada, id_jornada)
     if jornada is None:
         return RedirectResponse("/", status_code=303)
@@ -198,6 +202,8 @@ def pantalla_mis_pollas(
 ):
     if usuario is None:
         return _a_entrar()
+    if usuario.es_admin:
+        return RedirectResponse("/admin", status_code=303)
 
     pollas = (
         db.query(Polla).filter(Polla.id_usuario == usuario.id).order_by(Polla.id.desc()).all()

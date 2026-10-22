@@ -14,7 +14,11 @@
     <div class="dice">Cierra cuando larga la 1ª carrera, con {{ jornada.gracia_min }} minutos de gracia.</div>
     <div class="dice"><b>{{ jornada.limite_local }}</b> en tu hora ({{ jornada.zona_vista }})</div>
   </div>
+  {% if usuario.es_admin %}
+  <a class="boton gris" style="margin-left:auto" href="/admin">Administrar</a>
+  {% else %}
   <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">Llenar mi polla</a>
+  {% endif %}
 </div>
 {% elif jornada.estado in ('cerrada', 'calculada') %}
 <div class="reloj cerrada no-imprimir" style="margin-bottom:10px">
@@ -33,7 +37,7 @@
 
 {% include "_hoja.html" %}
 
-{% if mis_pollas %}
+{% if mis_pollas and not usuario.es_admin %}
 <div class="tarjeta no-imprimir" style="margin-top:12px">
   <h2>Mis pollas de esta jornada</h2>
   <table class="lista-pollas">
