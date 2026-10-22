@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Llenar mi polla — {{ jornada.hipodromo }}{% endblock %}
+{% block titulo %}{{ 'Llenar por encargo' if usuario.es_admin else 'Llenar mi polla' }} — {{ jornada.hipodromo }}{% endblock %}
 
 {% block cuerpo %}
 <h1 class="pagina">{{ 'Llenar una polla por encargo' if usuario.es_admin else 'Llenar mi polla' }}</h1>
