@@ -25,6 +25,8 @@ Lo que comprueba:
  12. El admin confirma pagos sin clave dentro de los 10 minutos.
  13. Borrar una polla pide clave SIEMPRE.
  14. El informe sale en hora de Venezuela y con tabla de equivalencias.
+ 15. La jornada nace COMPLETA de lo que leyo el scraping: sus 6 carreras, con
+     hora y con caballos, y se abre de una. De un dia sin leer no sale nada.
 """
 from __future__ import annotations
 
