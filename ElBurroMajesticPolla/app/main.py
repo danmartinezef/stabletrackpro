@@ -84,14 +84,17 @@ async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
 
     # Que la direccion del telefono se vea al arrancar, y no haya que
     # buscarla en ningun lado ni acordarse de ella.
-    en_la_red = direccion_en_la_red()
+    en_la_red = direcciones_en_la_red()
     print("\n  EL BURRO MAJESTIC")
-    print("  En esta maquina:  http://127.0.0.1:8010/")
+    print("  En esta maquina:   http://127.0.0.1:8010/")
     if en_la_red:
-        print(f"  Desde el telefono: http://{en_la_red}:8010/")
-        print("  (el telefono tiene que estar en el mismo wifi)\n")
+        print(f"  Desde el telefono: http://{en_la_red[0]}:8010/")
+        print("  (el telefono tiene que estar en el mismo wifi)")
+        for otra in en_la_red[1:]:
+            print(f"  Si esa no abre, prueba: http://{otra}:8010/")
     else:
-        print("  No pude averiguar la direccion de esta maquina en el wifi.\n")
+        print("  No pude averiguar la direccion de esta maquina en el wifi.")
+    print("")
 
     mirando = asyncio.create_task(vigilante.mirar_el_programa())
     try:

@@ -17,6 +17,7 @@
 <div style="max-width:470px; margin:34px auto">
   <div style="text-align:center; margin-bottom:18px">
     <div class="titulo">
+      {% include "_caballito.html" %}
       <div class="marca" style="font-size:10pt">EL BURRO MAJESTIC</div>
       <div class="grande" style="font-size:20pt">Polla de Carreras</div>
       <div class="chico">ÚLTIMAS 6 CARRERAS</div>
@@ -42,10 +43,12 @@
         </label>
         <button class="boton" style="width:100%">Entrar</button>
       </form>
+      {# Esto PIDE algo al administrador: no es un enlace a otra pantalla, es
+         una accion. De texto gris nadie sabia que se podia pulsar. #}
       <p style="margin:12px 0 0; text-align:center">
-        <a href="#" onclick="pedirReinicio(); return false;" style="color:#41536B; font-size:10pt">
+        <button type="button" class="boton gris chico" onclick="pedirReinicio()">
           Se me olvidó mi clave
-        </a>
+        </button>
       </p>
     </div>
   </div>

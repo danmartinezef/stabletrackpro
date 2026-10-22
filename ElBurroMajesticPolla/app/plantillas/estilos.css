@@ -49,6 +49,11 @@ body {
 .pista .lugar  { font-size: 8pt; color: #5A6B80; letter-spacing: 3px; margin-top: 3px; }
 .separador { width: 2px; background: var(--borde); align-self: stretch; border-radius: 2px; }
 .titulo { text-align: center; flex: 1; }
+/* El caballito. Pequeño a proposito: acompaña al nombre, no compite con el
+   nombre del hipodromo, que es lo primero que hay que leer en esta hoja. */
+.caballito { width: 34px; height: 34px; display: block; margin: 0 auto 4px; }
+/* En la pantalla de entrar no compite con nada, asi que puede respirar. */
+.pantalla .titulo .caballito { width: 44px; height: 44px; margin-bottom: 8px; }
 .titulo .marca {
   font-size: 8pt; font-weight: 800; color: var(--verde);
   letter-spacing: 4px; margin-bottom: 1px;
@@ -255,6 +260,41 @@ p.ayuda { color: #5A6B80; font-size: 10pt; margin: 0 0 14px; }
   padding: 16px; margin-bottom: 12px;
 }
 .tarjeta h2 { margin: 0 0 10px; font-size: 12pt; color: var(--azul); }
+
+/* ── LA FLECHA DE VOLVER ───────────────────────────────────────────────────
+   Un boton de verdad, no una flechita suelta. Hasta ahora, para salir de una
+   jornada habia que usar la flecha del navegador —que en el telefono se
+   esconde al bajar— o volver a pulsar la opcion del menu. */
+.volver {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-bottom: 12px; padding: 9px 16px;
+  background: #fff; border: 1px solid var(--borde); border-radius: 10px;
+  color: var(--azul); text-decoration: none;
+  font-size: 10pt; font-weight: 700; font-family: inherit;
+}
+.volver:hover { background: var(--azul); border-color: var(--azul); color: #fff; }
+.volver span { font-size: 13pt; line-height: 1; }
+
+/* ── LO QUE SE PULSA TIENE QUE PARECER QUE SE PULSA ────────────────────────
+   "Salir" estaba escrito igual que "Jornadas" o "Historial", y no es lo
+   mismo: los otros te llevan a una pantalla y este te saca del sistema. */
+.boton-salir {
+  margin-left: 6px; padding: 6px 14px; cursor: pointer;
+  background: transparent; color: #FFD9D4;
+  border: 1px solid #5A7193; border-radius: 8px;
+  font-size: 10pt; font-weight: 700; font-family: inherit;
+}
+.boton-salir:hover { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+
+/* Los enlaces sueltos dentro de un texto: subrayados y en color. Sin eso son
+   letras puestas ahi y nadie adivina que se pueden pulsar. */
+.pantalla .envoltorio p a,
+.pantalla .ayuda a,
+.pantalla footer a,
+.pantalla .aviso-horas a {
+  color: var(--azul); font-weight: 700; text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* La linea del cierre. En el papel va pegada debajo de la tabla de
    equivalencias y puede ser letra chica; en la pantalla esa tabla no existe,

@@ -77,9 +77,40 @@ ZONAS = [
 ]
 
 
+# DE DONDE SE VINO, PARA PODER VOLVER.
+#
+# Las pantallas de la barra de arriba no llevan vuelta: ya estan a un clic.
+# Las que si la llevan son las que se abren DESDE otra —una jornada, llenar
+# una polla, los pagos de esa jornada, la ficha de un usuario— porque ahi,
+# hasta ahora, la unica salida era la flecha del navegador o volver a pulsar
+# la opcion del menu. En el telefono eso es peor todavia: la flecha del
+# navegador se esconde.
+#
+# Va aqui y no repetido en cada pantalla para que ninguna se quede sin ella.
+def _de_donde_vine(plantilla: str, datos: dict) -> dict | None:
+    def id_de_jornada() -> int | None:
+        cabecera = datos.get("jornada") or (datos.get("datos") or {}).get("jornada") or {}
+        return cabecera.get("id") if isinstance(cabecera, dict) else None
+
+    if plantilla in ("jornada.html", "elegir_jornada.html", "mis_pollas.html"):
+        return {"a": "/", "que": "Jornadas"}
+    if plantilla in ("usuario.html", "usuario_nuevo.html"):
+        return {"a": "/admin/usuarios", "que": "Usuarios"}
+    if plantilla in ("jugar.html", "pagos.html"):
+        cual = id_de_jornada()
+        # Sin el numero de la jornada no se puede volver a ella; antes que
+        # una flecha rota, la lista de jornadas.
+        if cual:
+            return {"a": f"/jornada/{cual}", "que": "la jornada"}
+        return {"a": "/", "que": "Jornadas"}
+    return None
+
+
 def _pintar(peticion: Request, plantilla: str, usuario: Usuario | None, **datos):
     return plantillas.TemplateResponse(
-        peticion, plantilla, {"usuario": usuario, **datos}
+        peticion,
+        plantilla,
+        {"usuario": usuario, "volver": _de_donde_vine(plantilla, datos), **datos},
     )
 
 

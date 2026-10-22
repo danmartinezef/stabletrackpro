@@ -38,12 +38,19 @@
       </div>
     </div>
     <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
-    <a href="#" onclick="salir(); return false;">Salir</a>
+    {# "Salir" es una accion, no un sitio: entre los enlaces del menu parecia
+       una pantalla mas. Como boton se distingue de un vistazo. #}
+    <button class="boton-salir" onclick="salir()">Salir</button>
   </nav>
   {% endif %}
 </div>
 
 <div class="envoltorio">
+{% if volver %}
+<a class="volver no-imprimir" href="{{ volver.a }}">
+  <span aria-hidden="true">&#8592;</span> Volver a {{ volver.que }}
+</a>
+{% endif %}
 {% block cuerpo %}{% endblock %}
 </div>
 
