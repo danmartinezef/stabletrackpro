@@ -591,14 +591,12 @@ def main() -> int:
     r = juan.get("/mis-pollas")
     revisar("el historial del jugador sale", r.status_code == 200 and "JuanPerez 1" in r.text)
 
-    r = juan.get("/admin", follow_redirects=False)
     revisar(
-        "un jugador NO entra a la pantalla del administrador",
-        r.headers.get("location") == "/",
-        f"dio {r.status_code}",
+        "«Administrar» ya no existe: lleva a Mi cuenta",
+        juan.get("/admin", follow_redirects=False).headers.get("location") == "/mi-cuenta",
     )
 
-    r = admin.get("/admin")
+    r = admin.get("/mi-cuenta")
     revisar(
         "la pantalla del admin no nombra ninguna fuente",
         not any(
@@ -608,16 +606,17 @@ def main() -> int:
         "se escapa un nombre de fuente",
     )
     revisar(
-        "al administrador le sale la salud del sistema",
+        "Mi cuenta junta los datos, la clave y lo del sistema",
         r.status_code == 200
-        and "Salud del sistema" in r.text
-        and "vigilantes de carreras" in r.text,
+        and "Mis datos" in r.text
+        and "Mi clave" in r.text
+        and "Administradores" in r.text
+        and "Salud del sistema" in r.text,
         f"dio {r.status_code}",
     )
     revisar(
-        "y crear la jornada esta en Jornadas, no en Administrar",
-        "Crear una jornada" in admin.get("/").text
-        and "Crear una jornada" not in r.text,
+        "crear la jornada esta en Jornadas",
+        "Crear una jornada" in admin.get("/").text,
     )
     revisar(
         "el historial sale en los dos perfiles",
@@ -638,8 +637,8 @@ def main() -> int:
         == 0,
     )
     revisar(
-        "los cobros por confirmar salen en Administrar, con el total",
-        "Cobros por confirmar" in admin.get("/admin").text,
+        "los cobros por confirmar salen en Mi cuenta, con el total",
+        "Cobros por confirmar" in admin.get("/mi-cuenta").text,
     )
     revisar(
         "la campana esta en los dos perfiles",
@@ -677,7 +676,8 @@ def main() -> int:
 
     revisar(
         "sigue sin tener pantalla de 'Mis pollas'",
-        admin.get("/mis-pollas", follow_redirects=False).headers.get("location") == "/admin",
+        admin.get("/mis-pollas", follow_redirects=False).headers.get("location")
+        == "/mi-cuenta",
     )
     revisar(
         "ni le sale en la barra de arriba",
@@ -692,6 +692,11 @@ def main() -> int:
     revisar(
         "un jugador NO entra a Usuarios",
         juan.get("/admin/usuarios", follow_redirects=False).headers.get("location") == "/",
+    )
+    revisar(
+        "el jugador tiene Mi cuenta, pero sin lo del sistema",
+        "Mi clave" in juan.get("/mi-cuenta").text
+        and "Salud del sistema" not in juan.get("/mi-cuenta").text,
     )
 
     r = admin.get("/admin/usuarios/nuevo")

@@ -236,7 +236,7 @@ def pantalla_mis_pollas(
     if usuario is None:
         return _a_entrar()
     if usuario.es_admin:
-        return RedirectResponse("/admin", status_code=303)
+        return RedirectResponse("/mi-cuenta", status_code=303)
 
     pollas = (
         db.query(Polla).filter(Polla.id_usuario == usuario.id).order_by(Polla.id.desc()).all()
@@ -270,16 +270,32 @@ def pantalla_mis_pollas(
     return _pintar(peticion, "mis_pollas.html", usuario, pollas=lista, pagina="mis-pollas")
 
 
-@ruta.get("/admin", response_class=HTMLResponse)
-def pantalla_admin(
+@ruta.get("/mi-cuenta", response_class=HTMLResponse)
+def pantalla_mi_cuenta(
     peticion: Request,
     db: Session = Depends(dame_db),
     usuario: Usuario | None = Depends(usuario_opcional),
 ):
     if usuario is None:
         return _a_entrar()
+
+    # El jugador también tiene cuenta: ve sus datos y cambia su clave. Lo
+    # demás —cobros, administradores, salud del sistema— es del administrador
+    # y no se le pinta.
     if not usuario.es_admin:
-        return RedirectResponse("/", status_code=303)
+        return _pintar(
+            peticion,
+            "mi_cuenta.html",
+            usuario,
+            zonas=ZONAS,
+            administradores=[],
+            por_cobrar=[],
+            solicitudes=[],
+            claves_olvidadas=[],
+            salud=None,
+            mirado="",
+            pagina="mi-cuenta",
+        )
 
     jornadas = db.query(Jornada).order_by(Jornada.fecha.desc(), Jornada.id.desc()).all()
     lista = []
@@ -344,16 +360,29 @@ def pantalla_admin(
                 }
             )
 
+    administradores = [
+        {
+            "usuario": a.usuario,
+            "nombre_real": a.nombre_real,
+            "activada": bool(a.clave_hash),
+            "codigo": a.codigo_activacion,
+            "soy_yo": a.id == usuario.id,
+        }
+        for a in db.query(Usuario).filter(Usuario.es_admin.is_(True)).order_by(Usuario.usuario)
+    ]
+
     return _pintar(
         peticion,
-        "admin.html",
+        "mi_cuenta.html",
         usuario,
+        zonas=ZONAS,
+        administradores=administradores,
         por_cobrar=por_cobrar,
         solicitudes=solicitudes,
         claves_olvidadas=claves_api(db, usuario),
         salud=salud_del_sistema.todo(db),
         mirado=texto(ahora_utc(), usuario.zona_horaria),
-        pagina="admin",
+        pagina="mi-cuenta",
     )
 
 
@@ -371,7 +400,7 @@ def pantalla_pagos(
 
     jornada = db.get(Jornada, id_jornada)
     if jornada is None:
-        return RedirectResponse("/admin", status_code=303)
+        return RedirectResponse("/mi-cuenta", status_code=303)
 
     from app.rutas.admin import pagos as pagos_api
 
@@ -548,14 +577,15 @@ def pantalla_jugar_por(
 
 
 @ruta.get("/mi-clave", response_class=HTMLResponse)
-def pantalla_mi_clave(
-    peticion: Request,
-    usuario: Usuario | None = Depends(usuario_opcional),
-):
-    """Lo unico de su cuenta que el jugador cambia: su clave."""
-    if usuario is None:
-        return _a_entrar()
-    return _pintar(peticion, "mi_clave.html", usuario, pagina="mi-clave")
+def pantalla_mi_clave_vieja():
+    """Estuvo separada un tiempo; ahora la clave vive dentro de Mi cuenta."""
+    return RedirectResponse("/mi-cuenta", status_code=301)
+
+
+@ruta.get("/admin", response_class=HTMLResponse)
+def pantalla_admin_vieja():
+    """«Administrar» ya no existe: todo lo suyo está en Mi cuenta."""
+    return RedirectResponse("/mi-cuenta", status_code=301)
 
 
 @ruta.get("/historial", response_class=HTMLResponse)

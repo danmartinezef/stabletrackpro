@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Administrar — El Burro Majestic{% endblock %}
+{% block titulo %}Mi cuenta — El Burro Majestic{% endblock %}
 
 {% block estilos %}
 .semaforo { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid #EEF2F7; }
@@ -18,18 +18,104 @@
 {% endblock %}
 
 {% block cuerpo %}
-<h1 class="pagina">Administrar</h1>
-<p class="ayuda">Lo que hay que hacer ahora, y cómo está el sistema. Mirado {{ mirado }}.</p>
+<h1 class="pagina">Mi cuenta</h1>
 
 <div id="aviso" style="display:none"></div>
+
+<div class="tarjeta">
+  <h2>Mis datos</h2>
+  <form onsubmit="guardarMisDatos(event)">
+    <div class="fila-campos">
+      <label class="campo">Usuario
+        <input value="{{ usuario.usuario }}" disabled>
+      </label>
+      <label class="campo">Nombre y apellido
+        <input name="nombre_real" value="{{ usuario.nombre_real }}"
+               {{ '' if usuario.es_admin else 'disabled' }} required minlength="3">
+      </label>
+    </div>
+    <div class="fila-campos">
+      <label class="campo">Teléfono
+        <input name="telefono" value="{{ usuario.telefono }}" {{ '' if usuario.es_admin else 'disabled' }}>
+      </label>
+      <label class="campo">País
+        <input name="pais" value="{{ usuario.pais }}" {{ '' if usuario.es_admin else 'disabled' }}>
+      </label>
+      <label class="campo">Mi hora
+        <select name="zona_horaria" {{ '' if usuario.es_admin else 'disabled' }}>
+          {% for z in zonas %}
+          <option value="{{ z }}" {{ 'selected' if z == usuario.zona_horaria }}>{{ z }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    {% if usuario.es_admin %}
+    <button class="boton">Guardar mis datos</button>
+    {% else %}
+    <p class="ayuda" style="margin:0">Tus datos los corrige el administrador.</p>
+    {% endif %}
+  </form>
+</div>
+
+<div class="tarjeta">
+  <h2>Mi clave</h2>
+  <form onsubmit="cambiarClave(event)">
+    <div class="fila-campos">
+      <label class="campo">La de ahora
+        <input name="actual" type="password" required autocomplete="current-password">
+      </label>
+      <label class="campo">La nueva
+        <input name="nueva" type="password" required minlength="4" autocomplete="new-password">
+      </label>
+      <label class="campo">La nueva otra vez
+        <input name="nueva_otra_vez" type="password" required minlength="4" autocomplete="new-password">
+      </label>
+    </div>
+    <button class="boton azul">Cambiar mi clave</button>
+  </form>
+</div>
+
+{% if usuario.es_admin %}
+<div class="tarjeta">
+  <h2>Administradores</h2>
+  <div id="lista-admins" style="margin-bottom:10px">
+    {% for a in administradores %}
+    <div style="display:flex; gap:10px; align-items:baseline; border-top:1px solid #EEF2F7; padding:7px 2px">
+      <b style="color:var(--azul)">{{ a.usuario }}</b>
+      <span class="ayuda" style="margin:0">{{ a.nombre_real }}</span>
+      {% if not a.activada %}<span class="sello no">sin activar · código {{ a.codigo }}</span>{% endif %}
+      {% if a.soy_yo %}<span class="sello gris">soy yo</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <details>
+    <summary style="cursor:pointer; font-weight:700; color:var(--azul)">Crear otro administrador</summary>
+    <form onsubmit="crearAdmin(event)" style="margin-top:10px">
+      <div class="fila-campos">
+        <label class="campo">Usuario
+          <input name="usuario" required minlength="3">
+        </label>
+        <label class="campo">Nombre y apellido
+          <input name="nombre_real" required minlength="3">
+        </label>
+      </div>
+      <div class="fila-campos">
+        <label class="campo">Teléfono
+          <input name="telefono">
+        </label>
+        <label class="campo">País
+          <input name="pais" value="Venezuela">
+        </label>
+      </div>
+      <button class="boton">Crear y darme el código</button>
+    </form>
+  </details>
+</div>
+{% endif %}
 
 {% if por_cobrar %}
 <div class="tarjeta" style="border-color:var(--ambar)">
   <h2>Cobros por confirmar ({{ por_cobrar|length }})</h2>
-  <p class="ayuda" style="margin:0 0 10px">
-    Hasta que no confirmes el pago, esa gente <b>no sale en la tabla</b> que ve
-    el grupo. Cada uno con el total de sus pollas.
-  </p>
   {% for c in por_cobrar %}
   <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;
               border-top:1px solid #EEF2F7; padding:10px 2px">
@@ -87,6 +173,7 @@
 </div>
 {% endif %}
 
+{% if usuario.es_admin %}
 <h2 style="font-size:12pt; color:#41536B; margin:22px 0 8px">Salud del sistema</h2>
 
 <div class="tarjeta">
@@ -101,15 +188,6 @@
     <span class="dice">{{ d.dice }}</span>
   </div>
   {% endfor %}
-  <p class="ayuda" style="margin:10px 0 0">
-    Son dos cosas distintas y hacen falta las dos: <b>qué pistas corren</b>
-    —eso se sabe con días de antelación, y con eso ya se arma la jornada— y
-    <b>los caballos</b>, que llegan el mismo día y hacen falta para abrirla.
-    Una jornada armada sin caballos se completa después con
-    <b>«Traer caballos y horas»</b>.
-    <br>Para poner al día el calendario:
-    <code>py herramientas/traer_calendario.py</code>
-  </p>
 </div>
 
 <div class="tarjeta">
@@ -128,10 +206,6 @@
     <span class="dice">{{ f.dice }}</span>
   </div>
   {% endfor %}
-  <p class="ayuda" style="margin:10px 0 0">
-    Un daemon callado es un daemon muerto, aunque el proceso siga en la lista
-    de tareas: lo que se mira es su último latido, no si existe.
-  </p>
 </div>
 
 <div class="tarjeta">
@@ -172,9 +246,46 @@
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block guion %}
+function datosDe(f) {
+  const d = {};
+  new FormData(f).forEach((v, k) => d[k] = v);
+  return d;
+}
+
+async function guardarMisDatos(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  try {
+    await pedir("/api/mis-datos", {method: "PUT", body: JSON.stringify(datosDe(e.target))});
+    avisar("Guardado.", "bien");
+  } catch (err) { avisar(err.message); }
+}
+
+async function cambiarClave(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/mi-clave", {method: "POST", body: JSON.stringify(datosDe(e.target))});
+    avisar(r.aviso, "bien");
+    setTimeout(() => location.href = "/entrar", 2200);
+  } catch (err) { avisar(err.message); }
+}
+
+async function crearAdmin(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/admin/administradores",
+                          {method: "POST", body: JSON.stringify(datosDe(e.target))});
+    avisar(r.aviso + "  Código: " + r.codigo_activacion, "bien");
+    setTimeout(() => location.reload(), 6000);
+  } catch (err) { avisar(err.message); }
+}
+
 async function reembolsar(idPolla) {
   document.getElementById("aviso").style.display = "block";
   try {

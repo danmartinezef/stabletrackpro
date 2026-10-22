@@ -38,6 +38,7 @@ from app.esquemas import (
     Activar,
     CambiarClave,
     Entrada,
+    MisDatos,
     OlvideLaClave,
     SalidaUsuario,
 )
@@ -247,3 +248,36 @@ def marcar_leidas(
     from app import notificaciones
 
     return {"leidas": notificaciones.marcar_leidas(db, usuario.id)}
+
+
+@ruta.put("/mis-datos", response_model=SalidaUsuario)
+def cambiar_mis_datos(
+    datos: MisDatos,
+    db: Session = Depends(dame_db),
+    usuario: Usuario = Depends(usuario_actual),
+):
+    """Corregir los datos de uno mismo.
+
+    SOLO EL ADMINISTRADOR. A un jugador se los corrige el admin, y es a
+    proposito: el telefono y el nombre son con lo que se le cobra y se le
+    paga, y si cada quien pudiera cambiarlos a media jornada el cuadre se
+    vuelve un juego de adivinanzas. El administrador no tiene a nadie encima,
+    asi que los suyos los arregla el mismo.
+
+    El NOMBRE DE USUARIO no se toca nunca: es con lo que se entra y con lo que
+    se sale en la tabla.
+    """
+    if not usuario.es_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Tus datos los corrige el administrador. Tú puedes cambiar tu clave.",
+        )
+
+    from app.horas import zona_valida
+
+    usuario.nombre_real = datos.nombre_real.strip()
+    usuario.telefono = datos.telefono.strip()
+    usuario.pais = datos.pais.strip()
+    usuario.zona_horaria = zona_valida(datos.zona_horaria)
+    db.commit()
+    return usuario

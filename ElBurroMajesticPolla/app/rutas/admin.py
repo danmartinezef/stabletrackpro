@@ -474,6 +474,48 @@ def crear_usuario(
     }
 
 
+@ruta.post("/administradores", status_code=status.HTTP_201_CREATED)
+def crear_administrador(
+    datos: AltaUsuario,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Crea otro administrador. Entra igual que todos: con su codigo.
+
+    Un administrador no juega, asi que esto no es un jugador con permisos: es
+    otra cuenta distinta. Y su clave tampoco la pone nadie por el.
+    """
+    from app.seguridad import codigo_nuevo
+
+    nombre = datos.usuario.strip()
+    if db.query(Usuario).filter(Usuario.usuario == nombre).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Ya existe el usuario «{nombre}»")
+
+    codigo = codigo_nuevo()
+    while db.query(Usuario).filter(Usuario.codigo_activacion == codigo).first():
+        codigo = codigo_nuevo()
+
+    nuevo = Usuario(
+        usuario=nombre,
+        nombre_real=datos.nombre_real.strip(),
+        telefono=datos.telefono.strip(),
+        pais=datos.pais.strip(),
+        zona_horaria=zona_valida(datos.zona_horaria),
+        clave_hash="",
+        codigo_activacion=codigo,
+        es_admin=True,
+        activo=True,
+    )
+    db.add(nuevo)
+    db.commit()
+    return {
+        "id": nuevo.id,
+        "usuario": nuevo.usuario,
+        "codigo_activacion": codigo,
+        "aviso": f"Pásale el código a {nuevo.nombre_real}: con él entra y pone su clave.",
+    }
+
+
 @ruta.post("/usuarios/{id_usuario}/reiniciar-clave")
 def reiniciar_clave(
     id_usuario: int,
@@ -563,14 +605,8 @@ def editar_usuario(
     u.pais = datos.pais.strip()
     u.zona_horaria = zona_valida(datos.zona_horaria)
     u.activo = datos.activo
-    if datos.clave:
-        if len(datos.clave) < 4:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "La clave es muy corta")
-        from app.seguridad import cifrar_clave
-
-        u.clave_hash = cifrar_clave(datos.clave)
     db.commit()
-    return {"id": u.id, "usuario": u.usuario, "clave_cambiada": bool(datos.clave)}
+    return {"id": u.id, "usuario": u.usuario}
 
 
 @ruta.get("/solicitudes")
