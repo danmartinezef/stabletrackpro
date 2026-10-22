@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import avisos, calendario, pistas, programa
-from app.acceso import admin_actual, usuario_actual
+from app.acceso import admin_actual, exigir_clave, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
 from app.db import dame_db
 from app.esquemas import CargarResultado, NuevaJornada
@@ -305,10 +305,18 @@ def abrir(
 def cerrar(
     id_jornada: int,
     luego: BackgroundTasks,
+    clave: str = "",
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
+    """Sella la jornada. PIDE LA CLAVE, siempre.
+
+    Cerrar no se deshace: a partir de aqui nadie mas puede jugar, y la hoja
+    que sale es la que vale. Un clic de mas en el telefono no puede acabar
+    con la polla cerrada media hora antes de tiempo.
+    """
     jornada = _dame_jornada(db, id_jornada)
+    exigir_clave(admin, clave)
     jornada.estado = JORNADA_CERRADA
     jornada.cerrada_utc = ahora_utc()
     db.commit()
@@ -323,6 +331,48 @@ def cerrar(
         "pagos_sin_clave_hasta": jornada.cerrada_utc,
         "vista": armar(jornada, admin.zona_horaria),
     }
+
+
+@ruta.delete("/jornadas/{id_jornada}")
+def borrar_jornada(
+    id_jornada: int,
+    clave: str = "",
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """BORRA la jornada entera: sus carreras, sus caballos y sus pollas.
+
+    Cancelar y borrar no son lo mismo, y conviene saber cual se quiere:
+
+      CANCELAR  la jornada se queda, marcada como cancelada, con sus pollas.
+                Es lo que se usa cuando el hipodromo suspende y hay que
+                devolver la plata: el reembolso necesita contra que
+                compararse.
+      BORRAR    no queda nada. Es para la jornada que se creo por error -la
+                pista equivocada, el dia equivocado- antes de que nadie
+                juegue de verdad.
+
+    Pide la clave SIEMPRE, y avisa si habia pollas de por medio. No se niega
+    a borrar una jornada con pollas, porque la que se crea por error a veces
+    ya tiene una jugada de prueba; pero dice cuantas se llevo por delante,
+    que es lo que uno necesita saber justo despues.
+    """
+    jornada = _dame_jornada(db, id_jornada)
+    exigir_clave(admin, clave)
+
+    cuantas = sum(1 for p in jornada.pollas if p.estado == POLLA_ACTIVA)
+    quienes = sorted({p.usuario.usuario for p in jornada.pollas if p.estado == POLLA_ACTIVA})
+    resumen = {
+        "fecha": jornada.fecha,
+        "hipodromo": jornada.hipodromo_nombre,
+        "pollas_borradas": cuantas,
+        "jugadores": quienes,
+    }
+    # Las carreras, los caballos y las pollas se van con ella: la jornada es
+    # su dueña en la base (cascade), asi que no quedan huerfanos sueltos.
+    db.delete(jornada)
+    db.commit()
+    return resumen
 
 
 @ruta.post("/jornadas/{id_jornada}/cancelar")

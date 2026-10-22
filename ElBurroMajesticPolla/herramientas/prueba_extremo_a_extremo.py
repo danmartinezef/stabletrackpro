@@ -60,6 +60,9 @@ from app.db import Sesion, crear_tablas  # noqa: E402
 from app.main import aplicacion  # noqa: E402
 from app.modelos import Aviso, Caballo, Carrera, Usuario  # noqa: E402
 
+# La clave del administrador de la prueba, en un solo sitio.
+CLAVE_ADMIN = "clave-admin-1"
+
 fallos: list[tuple[str, str]] = []
 pasos = 0
 
@@ -176,8 +179,8 @@ def main() -> int:
     crear_tablas()
 
     print("\n1) Altas, codigo de activacion y entrada")
-    alta_admin("danny", "Luis Daniel Sava", "clave-admin-1")
-    admin = sesion_de("danny", "clave-admin-1")
+    alta_admin("danny", "Luis Daniel Sava", CLAVE_ADMIN)
+    admin = sesion_de("danny", CLAVE_ADMIN)
 
     codigo_juan = alta(admin, "JuanPerez", "Juan Perez", "clave-juan-1")
     alta(admin, "MariaG", "Maria Gonzalez", "clave-maria-1")
@@ -386,7 +389,14 @@ def main() -> int:
     )
 
     print("\n4) Cerrar y cargar resultados (con empate y con cancelada)")
+    # CERRAR NO SE DESHACE: deja a todo el mundo fuera, asi que pide la clave.
     r = admin.post(f"/api/jornadas/{jornada}/cerrar")
+    revisar("sin clave no se cierra la jornada", r.status_code == 403, f"dio {r.status_code}")
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": "nada-que-ver"})
+    revisar("y con la clave equivocada tampoco", r.status_code == 403, f"dio {r.status_code}")
+
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": CLAVE_ADMIN})
+    revisar("con la clave buena si cierra", r.status_code == 200, r.text[:120])
     assert r.status_code == 200, r.text
 
     ids = {c["orden"]: c["id"] for c in admin.get(f"/api/jornadas/{jornada}").json()["carreras"]}
@@ -535,7 +545,7 @@ def main() -> int:
     r = admin.request(
         "DELETE",
         f"/api/admin/pollas/{polla_pedro}",
-        json={"clave": "clave-admin-1", "motivo": "prueba de borrado"},
+        json={"clave": CLAVE_ADMIN, "motivo": "prueba de borrado"},
     )
     revisar("borrar con clave si borra", r.status_code == 200, r.text)
 
@@ -1126,6 +1136,61 @@ def main() -> int:
         revisar("y tampoco se crea una jornada de la nada", r.status_code == 404, r.text[:160])
     finally:
         archivo.unlink(missing_ok=True)
+
+    # BORRAR UNA JORNADA ENTERA
+    # Es distinto de cancelarla: cancelar la deja ahi, marcada, con sus
+    # pollas, porque el reembolso necesita contra que compararse. Borrar no
+    # deja nada, y es para la que se creo por error.
+    print("\n13) Borrar una jornada entera")
+
+    otro_dia = (datetime.now() + timedelta(days=30)).date()
+    r = admin.post(
+        "/api/jornadas",
+        json={
+            "fecha": str(otro_dia),
+            "hipodromo_codigo": "LRL",
+            "pozo": 10,
+            "cuota": 1,
+            "moneda": "USD",
+            "carreras_manuales": [
+                {
+                    "numero": n,
+                    "hora_pista": f"{otro_dia} {13 + i:02d}:10",
+                    "distancia": "6F",
+                    "superficie": "Dirt",
+                    "caballos": [
+                        {"numero": str(k), "nombre": f"Caballo {n}-{k}"} for k in range(1, 5)
+                    ],
+                }
+                for i, n in enumerate(range(1, 7))
+            ],
+        },
+    )
+    revisar("se crea una jornada para borrarla", r.status_code == 201, r.text[:150])
+    de_mentira = r.json()["id"]
+
+    r = admin.delete(f"/api/jornadas/{de_mentira}")
+    revisar("sin clave NO se borra", r.status_code == 403, f"dio {r.status_code}")
+    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": "nada-que-ver"})
+    revisar("con la clave equivocada tampoco", r.status_code == 403, f"dio {r.status_code}")
+
+    r = juan.delete(f"/api/jornadas/{de_mentira}", params={"clave": "clave-juan-2"})
+    revisar("y un jugador no borra jornadas ni con su clave", r.status_code == 403, f"dio {r.status_code}")
+
+    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
+    revisar("con la clave buena si borra", r.status_code == 200, r.text[:150])
+
+    with Sesion() as s:
+        from app.modelos import Jornada  # noqa: PLC0415
+
+        revisar("la jornada ya no esta", s.get(Jornada, de_mentira) is None)
+        revisar(
+            "y no quedaron carreras huerfanas",
+            s.query(Carrera).filter(Carrera.id_jornada == de_mentira).count() == 0,
+        )
+
+    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
+    revisar("borrar la que ya no esta avisa, no se cae", r.status_code == 404, f"dio {r.status_code}")
 
     print("\n" + "=" * 62)
     if fallos:

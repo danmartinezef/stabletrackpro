@@ -14,16 +14,13 @@
 <div class="barra no-imprimir">
   <div class="marca">EL BURRO <span>MAJESTIC</span></div>
   {% if usuario %}
-  <nav>
-    <a href="/" class="{{ 'activo' if pagina == 'jornadas' }}">Jornadas</a>
-    {% if usuario.es_admin %}
-    {# El administrador no juega, asi que no tiene "Mis pollas" que mirar. #}
-    <a href="/admin/usuarios" class="{{ 'activo' if pagina == 'usuarios' }}">Usuarios</a>
-    {% else %}
-    <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
-    {% endif %}
-    <a href="/historial" class="{{ 'activo' if pagina == 'historial' }}">Historial</a>
-    <a href="/mi-cuenta" class="{{ 'activo' if pagina == 'mi-cuenta' }}">Mi cuenta</a>
+  {# EN EL TELEFONO, EL MENU VA ABAJO.
+     Arriba solo queda la marca y la campana. Antes el menu iba arriba en una
+     tira que se deslizaba de lado: se veian "Jornadas" y "Usuarios" y el
+     resto quedaba fuera de la pantalla, sin nada que avisara que habia que
+     arrastrar. En el telefono el pulgar vive abajo, asi que ahi va. #}
+  <div class="arriba-derecha">
+    <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
 
     <div class="campana">
       <button onclick="abrirCampana()" title="Notificaciones">
@@ -37,7 +34,18 @@
         <div id="buzon-lista"><div class="vacio">Cargando…</div></div>
       </div>
     </div>
-    <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
+  </div>
+
+  <nav>
+    <a href="/" class="{{ 'activo' if pagina == 'jornadas' }}">Jornadas</a>
+    {% if usuario.es_admin %}
+    {# El administrador no juega, asi que no tiene "Mis pollas" que mirar. #}
+    <a href="/admin/usuarios" class="{{ 'activo' if pagina == 'usuarios' }}">Usuarios</a>
+    {% else %}
+    <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
+    {% endif %}
+    <a href="/historial" class="{{ 'activo' if pagina == 'historial' }}">Historial</a>
+    <a href="/mi-cuenta" class="{{ 'activo' if pagina == 'mi-cuenta' }}">Mi cuenta</a>
     {# "Salir" es una accion, no un sitio: entre los enlaces del menu parecia
        una pantalla mas. Como boton se distingue de un vistazo. #}
     <button class="boton-salir" onclick="salir()">Salir</button>
