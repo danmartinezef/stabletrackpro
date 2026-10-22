@@ -14,11 +14,9 @@
     <div class="dice">Cierra cuando larga la 1ª carrera, con {{ jornada.gracia_min }} minutos de gracia.</div>
     <div class="dice"><b>{{ jornada.limite_local }}</b> en tu hora ({{ jornada.zona_vista }})</div>
   </div>
-  {% if usuario.es_admin %}
-  <a class="boton gris" style="margin-left:auto" href="/admin">Administrar</a>
-  {% else %}
-  <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">Llenar mi polla</a>
-  {% endif %}
+  <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">
+    {{ 'Llenar por un jugador' if usuario.es_admin else 'Llenar mi polla' }}
+  </a>
 </div>
 {% elif jornada.estado in ('cerrada', 'calculada') %}
 <div class="reloj cerrada no-imprimir" style="margin-bottom:10px">

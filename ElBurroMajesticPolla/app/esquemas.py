@@ -50,6 +50,10 @@ class CarreraManual(BaseModel):
 class JugarPolla(BaseModel):
     # {orden de la carrera (1..6): numero del caballo}
     elecciones: dict[int, str]
+    # Solo el administrador lo usa: el usuario del jugador para quien llena la
+    # polla. Un jugador no puede jugar por otro, y el admin no puede jugar
+    # para si mismo.
+    para: str | None = None
 
 
 class CargarResultado(BaseModel):

@@ -83,10 +83,14 @@ def _polla_sellada(db, id_polla: int) -> None:
     elegidos = " · ".join(
         f"{_limpio(s.numero_caballo)} {_limpio(s.nombre_caballo)}" for s in polla.selecciones
     )
+    # Si la cargo el admin por encargo, que el aviso lo diga: asi no se
+    # pregunta "y esto quien lo jugo?" dentro de dos semanas.
+    quien_la_lleno = "\n<i>La llenaste tú por encargo.</i>" if polla.llenada_por else ""
+
     avisar_admin(
         db,
         "<b>Polla nueva — falta cobrarla</b>\n"
-        f"<b>{_limpio(polla.etiqueta)}</b>\n\n"
+        f"<b>{_limpio(polla.etiqueta)}</b>{quien_la_lleno}\n\n"
         f"Nombre: {_limpio(u.nombre_real)}\n"
         f"Usuario: {_limpio(u.usuario)}\n"
         f"Teléfono: {_limpio(u.telefono) or '—'}\n"

@@ -51,8 +51,8 @@
 
   <div style="display:flex; gap:8px">
     <a class="boton azul chico" href="/jornada/{{ j.id }}">Ver la tabla</a>
-    {% if j.estado == 'abierta' and not usuario.es_admin %}
-    <a class="boton chico" href="/jornada/{{ j.id }}/jugar">Jugar</a>
+    {% if j.estado == 'abierta' %}
+    <a class="boton chico" href="/jornada/{{ j.id }}/jugar">{{ 'Llenar por alguien' if usuario.es_admin else 'Jugar' }}</a>
     {% endif %}
     {% if usuario.es_admin %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>

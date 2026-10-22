@@ -32,7 +32,14 @@ El último comando imprime la clave del administrador **una sola vez**. Apúntal
 
 El que confirma los pagos, carga los resultados y reparte el monto no puede
 estar compitiendo por él. Así que el administrador **no tiene "Mis pollas" ni
-botón de jugar**, y la regla está en la API, no sólo en la pantalla.
+puede jugar para sí mismo**, y la regla está en la API, no sólo en la pantalla.
+
+Lo que **sí** puede es **llenarle la polla a otro**: al que llamó por teléfono,
+al que no se maneja con la web. Elige el jugador en la pantalla de llenar, y la
+polla queda a nombre de él — él paga, él cobra y él sale en la tabla. Del admin
+sólo queda el rastro de que la cargó él (columna `llenada_por` y una línea en
+el aviso de Telegram), porque el día que alguien diga "yo no jugué eso", la
+respuesta tiene que estar guardada.
 
 Para jugar tú, hazte un usuario de jugador aparte:
 
