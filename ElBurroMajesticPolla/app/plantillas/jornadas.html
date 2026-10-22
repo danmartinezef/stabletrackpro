@@ -107,7 +107,12 @@
   </div>
 </div>
 {% endfor %}
+{% endblock %}
 
+{# El guion va en SU bloque. Estuvo dentro del cuerpo y el navegador lo pintó
+   como texto: no daba error, simplemente no existía ninguna función y el
+   selector de hipódromos se quedaba en «elige la fecha primero» para siempre. #}
+{% block guion %}
 {% if usuario.es_admin %}
 async function buscarPistas() {
   const fecha = document.getElementById("fecha").value;

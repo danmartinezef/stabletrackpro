@@ -600,10 +600,18 @@ def main() -> int:
 
     r = admin.get("/admin")
     revisar(
+        "la pantalla del admin no nombra ninguna fuente",
+        not any(
+            x in r.text
+            for x in ("StableTrackPro", "TwinSpires", "Stake", "TVG", "Cloudflare")
+        ),
+        "se escapa un nombre de fuente",
+    )
+    revisar(
         "al administrador le sale la salud del sistema",
         r.status_code == 200
         and "Salud del sistema" in r.text
-        and "scrapers de StableTrackPro" in r.text,
+        and "vigilantes de carreras" in r.text,
         f"dio {r.status_code}",
     )
     revisar(
@@ -615,6 +623,23 @@ def main() -> int:
         "el historial sale en los dos perfiles",
         admin.get("/historial").status_code == 200
         and juan.get("/historial").status_code == 200,
+    )
+    revisar(
+        "el admin ve el expediente de quien jugo; el jugador no",
+        "Quiénes jugaron" in admin.get("/historial").text
+        and "Quiénes jugaron" not in juan.get("/historial").text,
+    )
+    revisar(
+        "y puede pedir un periodo concreto",
+        admin.get("/historial?desde=2026-01-01&hasta=2026-12-31").status_code == 200
+        and admin.get("/historial?desde=1999-01-01&hasta=1999-12-31").text.count(
+            "Ver la tabla"
+        )
+        == 0,
+    )
+    revisar(
+        "los cobros por confirmar salen en Administrar, con el total",
+        "Cobros por confirmar" in admin.get("/admin").text,
     )
     revisar(
         "la campana esta en los dos perfiles",

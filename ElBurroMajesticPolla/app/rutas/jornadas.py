@@ -17,7 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import avisos, programa, stake
+from app import avisos, calendario, pistas, programa
 from app.acceso import admin_actual, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
 from app.db import dame_db
@@ -71,7 +71,13 @@ def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
     jornada nace sin caballos hasta que StableTrackPro los traiga.
     """
     if programa.disponible():
-        de_stabletrack = programa.hipodromos_con_programa(fecha)
+        # Sólo Estados Unidos y Canadá, también aquí: el programa del día trae
+        # pistas de medio mundo y la polla no es de medio mundo.
+        de_stabletrack = [
+            h
+            for h in programa.hipodromos_con_programa(fecha)
+            if pistas.es_de_alla(h["codigo"], h.get("pais", ""))
+        ]
         if de_stabletrack:
             return {
                 "fuente": "stabletrack",
@@ -80,20 +86,23 @@ def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
                 "hipodromos": de_stabletrack,
             }
 
-    de_stake = stake.pistas_de(fecha)
+    de_stake = calendario.pistas_de(fecha)
     if de_stake:
         return {
             "fuente": "stake",
             "con_caballos": False,
             "aviso": (
-                "Esto viene del calendario de Stake: las pistas y cuántas "
+                "Esto viene del calendario adelantado: las pistas y cuántas "
                 "carreras corren, pero todavía SIN caballos. La jornada se crea "
-                "y queda en borrador; los caballos se traen cuando "
-                "StableTrackPro los tenga."
+                "y queda en borrador; los caballos se traen cuando esté el "
+                "programa completo de ese día."
             ),
             "hipodromos": [
                 {
-                    "codigo": p["codigo"].upper()[:12],
+                    # El codigo del sistema (BEL), no el del calendario: es el
+                    # que hace falta despues para casar con el programa cuando
+                    # se traigan los caballos.
+                    "codigo": p["codigo_pista"],
                     "nombre": p["nombre"],
                     "pais": "USA",
                     "carreras": p["cuantas"],
@@ -102,18 +111,13 @@ def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
             ],
         }
 
-    mirado = stake.mirado(fecha)
+    mirado = calendario.mirado(fecha)
     return {
         "fuente": "nada",
         "con_caballos": False,
         "aviso": (
-            "Para ese día no hay programa en StableTrackPro ni calendario de "
-            "Stake guardado."
-            + (
-                ""
-                if mirado
-                else " Corre `py herramientas/mirar_stake.py " + fecha + "`."
-            )
+            "Para ese día no hay programa ni calendario guardado."
+            + ("" if mirado else " Corre `py herramientas/traer_calendario.py`.")
         ),
         "hipodromos": [],
     }
@@ -167,14 +171,13 @@ def crear_jornada(
             # cobrar y confirmar. De Stake salen las pistas y cuantas carreras
             # corre cada una; los caballos NO, y por eso la jornada nace sin
             # ellos y no se puede abrir hasta traerlos.
-            de_stake = {p["codigo"].upper()[:12]: p for p in stake.pistas_de(datos.fecha)}
+            de_stake = {p["codigo_pista"]: p for p in calendario.pistas_de(datos.fecha)}
             if codigo not in de_stake:
                 raise HTTPException(
                     status.HTTP_404_NOT_FOUND,
                     f"{codigo} no corre {CARRERAS_POR_JORNADA} carreras el "
-                    f"{datos.fecha}, ni en StableTrackPro ni en el calendario "
-                    f"de Stake. Si el día está lejos, mira primero el "
-                    f"calendario: py herramientas/mirar_stake.py {datos.fecha}",
+                    f"{datos.fecha}. Si el día está lejos, pon al día el "
+                    f"calendario: py herramientas/traer_calendario.py",
                 )
             pista_stake = de_stake[codigo]
             nombre_pista = pista_stake["nombre"]
@@ -310,10 +313,10 @@ def abrir(
     if jornada.cierre_utc is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "La 1ª de las 6 todavía no tiene hora de salida, así que no hay con "
-            "qué cerrar la polla. Si armaste la jornada desde el calendario de "
-            "Stake, pulsa «Traer caballos y horas» cuando StableTrackPro tenga "
-            "el programa de ese día.",
+            "La 1ª de las 6 todavía no tiene hora de salida, así que no hay "
+            "con qué cerrar la polla. Si armaste la jornada desde el calendario "
+            "adelantado, pulsa «Traer caballos y horas» cuando esté el programa "
+            "completo de ese día.",
         )
     if len(jornada.carreras) != CARRERAS_POR_JORNADA:
         raise HTTPException(
@@ -465,7 +468,7 @@ def traer_caballos(
     jornada = _dame_jornada(db, id_jornada)
     if not programa.disponible():
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "No encuentro la base de StableTrackPro"
+            status.HTTP_503_SERVICE_UNAVAILABLE, "No hay conexión con el programa de carreras"
         )
 
     crudas = {
@@ -475,7 +478,7 @@ def traer_caballos(
     if not crudas:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
-            f"StableTrackPro todavía no tiene el programa de "
+            f"Todavía no está el programa completo de "
             f"{jornada.hipodromo_nombre} del {jornada.fecha}.",
         )
 
@@ -535,7 +538,7 @@ def traer_resultados(
     jornada = _dame_jornada(db, id_jornada)
     if not programa.disponible():
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "No encuentro la base de StableTrackPro"
+            status.HTTP_503_SERVICE_UNAVAILABLE, "No hay conexión con el programa de carreras"
         )
 
     ids = [c.id_origen for c in jornada.carreras if c.id_origen]

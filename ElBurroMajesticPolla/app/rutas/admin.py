@@ -59,6 +59,107 @@ def _en_ventana(jornada: Jornada) -> bool:
     return ahora_utc() <= jornada.cerrada_utc + timedelta(minutes=VENTANA_PAGOS_MIN)
 
 
+def _por_cobrar(jornada: Jornada, admin: Usuario) -> list[dict]:
+    """Lo que falta por cobrar, agrupado por persona y con el total.
+
+    Es lo que hace falta para cobrar de verdad: a quien llamas, a que numero,
+    cuantas pollas jugo y CUANTO SUMA. La cuota por polla sola no sirve si la
+    persona metio tres.
+    """
+    por_persona: dict[int, dict] = {}
+    for p in jornada.pollas:
+        if p.estado != POLLA_ACTIVA or p.pago_estado == PAGO_PAGADO:
+            continue
+        ficha = por_persona.setdefault(
+            p.usuario.id,
+            {
+                "id_usuario": p.usuario.id,
+                "usuario": p.usuario.usuario,
+                "nombre_real": p.usuario.nombre_real,
+                "telefono": p.usuario.telefono,
+                "pollas": [],
+                "cuantas": 0,
+                "total": 0.0,
+            },
+        )
+        ficha["pollas"].append({"id": p.id, "etiqueta": p.etiqueta})
+        ficha["cuantas"] += 1
+        ficha["total"] = round(ficha["cuantas"] * float(jornada.cuota or 0), 2)
+
+    return sorted(por_persona.values(), key=lambda f: f["usuario"].lower())
+
+
+@ruta.post("/jornadas/{id_jornada}/cobrar-todo/{id_usuario}")
+def confirmar_todo_de(
+    id_jornada: int,
+    id_usuario: int,
+    datos: ConfirmarPago,
+    clave: str | None = None,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Confirma de una vez TODAS las pollas que esa persona tiene pendientes.
+
+    Porque asi es como se cobra: la persona paga el total de sus pollas de una
+    transferencia, no una por una.
+    """
+    jornada = db.get(Jornada, id_jornada)
+    if jornada is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa jornada no existe")
+
+    dentro = _en_ventana(jornada)
+    if not dentro:
+        if not clave:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                f"Pasaron los {VENTANA_PAGOS_MIN} minutos: manda tu clave en `clave`",
+            )
+        exigir_clave(admin, clave)
+
+    suyas = [
+        p
+        for p in jornada.pollas
+        if p.id_usuario == id_usuario
+        and p.estado == POLLA_ACTIVA
+        and p.pago_estado != PAGO_PAGADO
+    ]
+    if not suyas:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Esa persona no tiene nada pendiente aqui"
+        )
+
+    for polla in suyas:
+        polla.pago_estado = PAGO_PAGADO
+        polla.pago_utc = ahora_utc()
+        polla.pago_confirmado_por = admin.id
+        db.add(
+            MovimientoPago(
+                id_polla=polla.id,
+                estado=PAGO_PAGADO,
+                monto=jornada.cuota,
+                hecho_por=admin.id,
+                con_clave=not dentro,
+                nota=datos.nota or "Pago confirmado (todas sus pollas)",
+            )
+        )
+
+    notificaciones.para(
+        db,
+        id_usuario,
+        "pago_confirmado",
+        f"Pago confirmado: {len(suyas)} polla{'' if len(suyas) == 1 else 's'}",
+        "Ya estás en la tabla de participantes de "
+        f"{jornada.hipodromo_nombre} {jornada.fecha}.",
+        f"/jornada/{jornada.id}",
+    )
+    db.commit()
+    return {
+        "confirmadas": [p.etiqueta for p in suyas],
+        "cuantas": len(suyas),
+        "total": round(len(suyas) * float(jornada.cuota or 0), 2),
+    }
+
+
 @ruta.get("/jornadas/{id_jornada}/pagos")
 def pagos(
     id_jornada: int,
@@ -103,6 +204,12 @@ def pagos(
             }
             for p in sorted(jornada.pollas, key=lambda p: (p.usuario.usuario, p.indice))
         ],
+        # POR PERSONA, NO POR POLLA.
+        #
+        # A quien jugo tres pollas no se le cobra tres veces por separado: se
+        # le cobra la cuota por cada una, de una sola vez, y se confirma todo
+        # junto. Cobrar de a una es llamar tres veces a la misma persona.
+        "por_cobrar": _por_cobrar(jornada, admin),
         "total_cobrado": sum(
             float(jornada.cuota or 0)
             for p in jornada.pollas
@@ -275,7 +382,15 @@ def usuarios(
             [u.usuario, u.nombre_real, u.telefono, u.pais]
         ).lower():
             continue
-        activas = [p for p in u.pollas if p.estado == POLLA_ACTIVA]
+        # Las pollas de alguien son las que CUENTAN: activas y con el pago
+        # confirmado. Las que están por confirmar no son suyas todavía —ni
+        # salen en la tabla ni cobran—, así que sumarlas a su total es contar
+        # algo que no existe.
+        activas = [
+            p
+            for p in u.pollas
+            if p.estado == POLLA_ACTIVA and p.pago_estado == PAGO_PAGADO
+        ]
         pidio = (
             db.query(SolicitudClave)
             .filter(
@@ -300,7 +415,11 @@ def usuarios(
                 "activo": u.activo,
                 "victorias": u.victorias,
                 "pollas": len(activas),
-                "sin_pagar": sum(1 for p in activas if p.pago_estado != PAGO_PAGADO),
+                "por_confirmar": sum(
+                    1
+                    for p in u.pollas
+                    if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
+                ),
             }
         )
     return salida

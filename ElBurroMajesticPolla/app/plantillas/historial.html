@@ -27,6 +27,34 @@
   {% endif %}
 </p>
 
+{% if usuario.es_admin %}
+<div class="tarjeta no-imprimir">
+  <form method="get" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap">
+    <label class="campo" style="margin:0">Desde
+      <input type="date" name="desde" value="{{ desde }}">
+    </label>
+    <label class="campo" style="margin:0">Hasta
+      <input type="date" name="hasta" value="{{ hasta }}">
+    </label>
+    <button class="boton azul chico">Ver ese periodo</button>
+  </form>
+  <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px">
+    {% for a in atajos %}
+    <a class="boton chico {{ '' if (a.desde == desde and a.hasta == hasta) else 'gris' }}"
+       href="/historial?desde={{ a.desde }}&hasta={{ a.hasta }}">{{ a.etq }}</a>
+    {% endfor %}
+  </div>
+  {% if desde or hasta %}
+  <p class="ayuda" style="margin:10px 0 0">
+    Viendo {% if desde %}desde <b>{{ desde }}</b>{% endif %}
+    {% if hasta %}hasta <b>{{ hasta }}</b>{% endif %} ·
+    {{ jornadas|length }} jornada{{ '' if jornadas|length == 1 else 's' }}.
+    Los totales de abajo son de ese periodo.
+  </p>
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="tarjeta">
   <div class="resumen-grande">
     {% for c in resumen %}

@@ -50,7 +50,7 @@ def disponible() -> bool:
 
 def _conexion() -> sqlite3.Connection:
     if not disponible():
-        raise FileNotFoundError(f"No encuentro la base de StableTrackPro en {STABLETRACK_DB}")
+        raise FileNotFoundError("No hay conexión con el programa de carreras")
     # mode=ro: el propio SQLite rechaza cualquier escritura.
     uri = f"file:{STABLETRACK_DB.as_posix()}?mode=ro"
     con = sqlite3.connect(uri, uri=True, timeout=5)
