@@ -29,24 +29,47 @@ distribuirlo a otras máquinas.
 
 ## LO QUE FALTA / OJO antes de distribuir  ⚠️
 
-El punto grande pendiente es el **daemon de resultados / orquestador**, que es un
-proceso Python SEPARADO:
+**Actualizado el 23 oct 2026.** Lo que decía antes esta sección —que el daemon
+de resultados tenía una ruta escrita a mano y había que empaquetarlo— ya no
+aplica: se tomó la opción 2, el daemon vive en el VPS y la app solo lo consume
+por HTTP.
 
-- En `StableTrackPro.py`, el arranque del orquestador usa una **ruta HARDCODEADA**:
-  `C:\Users\ASUS\Desktop\STScrap\stabletrack_scraper\orquestador.py`, y busca un
-  `python.exe` instalado en el sistema. Esto **NO funcionará** en otra máquina tal
-  cual (esa ruta no existe y puede no haber Python instalado).
-- Para distribuir de verdad hay que decidir una de estas opciones:
-  1. **Empaquetar también el daemon** (`daemon_resultados.py` / `orquestador.py`)
-     como su propio .exe con PyInstaller e invocarlo por ruta relativa a la carpeta
-     del programa (no hardcodeada).
-  2. O mover el daemon a un **VPS** (ver pendientes del proyecto) y que la app solo
-     lo consuma por HTTP.
-- Mientras eso no se resuelva, el .exe **abre y funciona la interfaz**, pero la parte
-  de resultados automáticos dependerá de que el daemon exista en esa ruta.
+Lo que se encontró y se arregló ese día, probando una instalación limpia:
+
+- **El programa no arrancaba en una máquina nueva.** `init_db()` creaba un
+  índice sobre `carreras`, y esa tabla la creaba SOLO el orquestador
+  (`SCHEMA_SQL`), que ya no viaja con el cliente. Reventaba con
+  `no such table: main.carreras`. Ahora el cajero crea `hipodromos` y
+  `carreras`, que son las dos en las que escribe.
+- **Ningún código de activación podía funcionar.** La activación era toda
+  local: buscaba el código y el cliente en la base de la propia máquina, que
+  en una instalación nueva está vacía. Cualquier código, incluido el bueno,
+  decía "Código inválido". Ahora se pregunta a `/api/activar` en el servidor.
+- **Un código mal tecleado no decía nada.** `validar_codigo_activacion`
+  reventaba con `AttributeError` en vez de devolver `None`, y Tkinter se tragaba
+  el error: el botón ACTIVAR no hacía nada.
+
+### Lo que el instalador NO tiene que llevar
+
+- **Ninguna base de datos.** Se crea sola y se llena al activarse.
+- **Ningún secreto.** La llave del servidor central llega sola con la
+  activación. El que instala escribe UNA cosa: su código.
+- **STScrap.** El scraper vive en el VPS.
+
+### Lo único que la compilación tiene que saber
+
+`SERVIDOR_CENTRAL_POR_DEFECTO` en `StableTrackPro.py`
+(hoy `https://stabletrackpro.com`). Es la dirección a la que pregunta una caja
+recién instalada, antes de poder configurar nada. Si se compila para otro
+servidor, se cambia ahí.
 
 ## Checklist al probar el .exe
 
+- [ ] **En una máquina LIMPIA** (sin `stabletrack.db` y sin config):
+      abre, y el código de activación del cliente entra a la primera.
+- [ ] Tras activar, en `config.json` aparecen `servidor_central` y
+      `servidor_central_token` SIN que nadie los escriba.
+- [ ] Un código mal tecleado dice "Código inválido", no se queda mudo.
 - [ ] Abre sin consola negra y muestra el login.
 - [ ] Entra como superadmin / dueño / cajero.
 - [ ] Se crea `stabletrack.db` y los `.json` **junto al .exe** (no se pierden al reiniciar).

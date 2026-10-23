@@ -2375,6 +2375,49 @@ def init_db():
     #
     # Crearlos ahora cuesta milisegundos porque las tablas son chicas. Crearlos
     # dentro de dos anos costaria una espera con el negocio parado.
+    # LAS DOS TABLAS DE LA JORNADA, POR SI NADIE LAS CREO.
+    #
+    # `hipodromos` y `carreras` las creaba SOLO el orquestador (SCHEMA_SQL en
+    # STScrap/stabletrack_scraper/orquestador.py). Eso bastaba mientras el
+    # scraper corria en la misma maquina que el cajero. Ya no: desde la mudanza
+    # al VPS el scraper vive alla y la caja de un cliente no lo tiene -de hecho
+    # STScrap ni siquiera va dentro del .exe, ver StableTrackPro.spec-.
+    #
+    # Resultado medido el 23 oct 2026: en un computador recien instalado,
+    # init_db() reventaba en la linea de abajo -"no such table: main.carreras"-
+    # y el programa NO ARRANCABA. Se habria podido instalar y no abrir.
+    #
+    # La caja escribe en las dos (ver `asegurar_carrera_db`), asi que crearlas
+    # es suyo tambien. OJO: esto tiene que seguir cuadrando con SCHEMA_SQL del
+    # orquestador; son los dos extremos de la misma tabla y la base viaja entre
+    # ambos. Si se agrega una columna alla, va aca.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS hipodromos (
+            id      INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo  TEXT    UNIQUE NOT NULL,
+            nombre  TEXT    NOT NULL,
+            pais    TEXT    NOT NULL DEFAULT 'USA'
+        )""")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS carreras (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_hipodromo    INTEGER NOT NULL REFERENCES hipodromos(id),
+            fecha           TEXT    NOT NULL,
+            numero          INTEGER NOT NULL,
+            hora            TEXT,
+            hora_utc        TEXT,
+            distancia       TEXT,
+            superficie      TEXT,
+            -- `estado` y `mtp` NO estan en SCHEMA_SQL ni las agrega ninguna
+            -- migracion: aparecieron a mano en la base que se venia usando. El
+            -- cajero SI escribe `estado` al enlazar una carrera (ver
+            -- `asegurar_carrera_db`), asi que en una base nueva tienen que
+            -- existir o el primer ticket de una carrera reventaria.
+            estado          TEXT,
+            mtp             INTEGER,
+            UNIQUE(id_hipodromo, fecha, numero)
+        )""")
+
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_pin_caja "
                  "ON tickets(pin, caja_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_carreras_fecha "
@@ -6032,6 +6075,14 @@ def validar_codigo_activacion(codigo):
         conn.close()
     except Exception:
         return None
+    # EL CODIGO PUEDE NO EXISTIR, que es el caso mas normal de todos: alguien
+    # se equivoca al teclearlo. Faltaba comprobarlo, asi que en vez de devolver
+    # None -como promete la linea de arriba- reventaba con AttributeError en
+    # `r.keys()`. Dentro de Tkinter ese error se lo traga el callback: el
+    # cliente escribia un codigo malo, pulsaba ACTIVAR y no pasaba NADA, ni
+    # siquiera un mensaje de error.
+    if not r:
+        return None
     # Un código LIGADO a un cliente (lo generó el superadmin al dar de alta) NO se
     # "gasta": sirve para activar el equipo del dueño y hasta N dispositivos de cajero.
     # Un código viejo tipo plantilla (sin cliente) sí es de un solo uso.
@@ -6042,6 +6093,152 @@ def validar_codigo_activacion(codigo):
     return {"codigo": r["codigo"], "vendedor_id": r["vendedor_id"],
             "porcentaje": r["porcentaje"], "num_locales": r["num_locales"],
             "num_cajeros": r["num_cajeros"], "cliente_id": cid, "local_id": lid}
+
+
+# ── Activarse contra el servidor central ────────────────────────────────────
+#
+# QUE ESTABA ROTO. `validar_codigo_activacion()` (justo arriba) busca el codigo
+# en la base de ESTA maquina, y `usuario_dueno_por_id()` busca el cliente en la
+# base de ESTA maquina. En el computador de Danny eso funciona porque esa base
+# es la buena. En el computador de un cliente no: el instalador crea la base
+# vacia -"la base de datos se crea sola la primera vez", EMPAQUETADO_NOTAS.md-,
+# asi que no hay ningun codigo ni ningun cliente que encontrar y CUALQUIER
+# codigo, incluido el correcto, contestaba "Codigo invalido o ya no disponible".
+#
+# Se habria podido instalar el programa y no se habria podido usar.
+#
+# Ahora se le pregunta al servidor, que es donde viven los datos de verdad, y
+# el servidor devuelve con que arrancar: el cliente, sus locales, sus cajeros y
+# LA LLAVE del servidor central. Por eso el que instala escribe una sola cosa
+# -su codigo- y no tiene que pegar ningun secreto a mano ni saber que existe.
+#
+# Si no hay servidor o no contesta, se sigue por el camino de siempre (la base
+# local). Asi la maquina de Danny, que es la que tiene los datos, no cambia en
+# nada.
+
+# A donde se pregunta cuando nadie configuro nada. Una caja recien instalada no
+# puede traer la direccion escrita por el usuario: es lo primero que necesita y
+# todavia no ha podido entrar a ninguna pantalla para escribirla. La compilacion
+# oficial sabe cual es su propio servidor.
+SERVIDOR_CENTRAL_POR_DEFECTO = "https://stabletrackpro.com"
+
+
+def _url_central_para_activar() -> str:
+    """La direccion del servidor: la configurada, o la de la compilacion."""
+    try:
+        puesta = (_cargar_config().get("servidor_central") or "").strip()
+    except Exception:
+        puesta = ""
+    return (puesta or SERVIDOR_CENTRAL_POR_DEFECTO).rstrip("/")
+
+
+def _guardar_lo_que_mando_el_central(datos: dict) -> bool:
+    """Mete en la base de ESTA caja lo que hace falta para trabajar.
+
+    Se escribe con INSERT OR REPLACE y el mismo id que tiene el servidor: los
+    tickets que salgan de aqui llevan `cliente_id` y `local_id`, y si aca
+    tuvieran otros numeros, al subirlos quedarian colgados del cliente
+    equivocado. Los ids los manda el servidor justamente para que no haya dos
+    numeraciones.
+    """
+    cliente = dict(datos.get("cliente") or {})
+    if not cliente.get("id"):
+        return False
+    # LA CLAVE DEL DUEÑO NO VIAJA, pero la columna es NOT NULL, asi que algo hay
+    # que poner. NO puede ser vacio: `_verificar_clave_dueno` admite claves
+    # viejas sin cifrar y las compara tal cual, o sea que una vacia dejaria
+    # entrar escribiendo nada. Se pone un valor al azar que no es un hash ni se
+    # puede teclear: nadie entra con el, y el dueño pone la suya al activarse
+    # (la pantalla lo manda derecho a "Mi Cuenta", ver `_ir_a_cuenta`).
+    if not (cliente.get("password") or "").strip():
+        import secrets as _secrets
+        cliente["password"] = "!sin-clave-" + _secrets.token_urlsafe(24)
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        def _meter(tabla, fila):
+            if not fila:
+                return
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % tabla)}
+            usar = [k for k in fila if k in cols]
+            if not usar:
+                return
+            conn.execute("INSERT OR REPLACE INTO %s (%s) VALUES (%s)"
+                         % (tabla, ", ".join(usar), ", ".join("?" * len(usar))),
+                         [fila[k] for k in usar])
+
+        conn.execute("BEGIN")
+        _meter("clientes", cliente)
+        for l in datos.get("locales") or []:
+            _meter("locales", l)
+        for c in datos.get("cajeros") or []:
+            _meter("cajeros", c)
+        cod = datos.get("codigo") or {}
+        if cod.get("codigo"):
+            _meter("codigos_activacion", dict(cod, usado=0))
+        conn.commit()
+        return True
+    except Exception as e:
+        conn.rollback()
+        _log_error("activacion: no se pudo guardar lo que mando el central: %r" % (e,))
+        return False
+    finally:
+        conn.close()
+
+
+def activar_contra_central(codigo: str):
+    """Pide al servidor activar este equipo con ese codigo.
+
+    Devuelve (dict_del_dueño, "") si se pudo, o (None, "motivo") si no. Un
+    motivo vacio significa "no se pudo hablar con el servidor", que NO es lo
+    mismo que "el codigo esta mal": en ese caso quien llama debe seguir por el
+    camino local en vez de decirle al cliente que su codigo no sirve.
+    """
+    import urllib.request
+    import urllib.error
+    url = _url_central_para_activar()
+    cuerpo = json.dumps({
+        "codigo": (codigo or "").strip().upper(),
+        "device_id": _device_id(),
+        "equipo": _nombre_equipo(),
+    }).encode("utf-8")
+    pedido = urllib.request.Request(url + "/api/activar", data=cuerpo, method="POST")
+    pedido.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(pedido, timeout=25) as r:
+            datos = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # El servidor CONTESTO y dijo que no. Eso si es una respuesta: se le
+        # muestra al cliente tal cual, que para eso esta escrita en castellano.
+        try:
+            detalle = json.loads(e.read().decode("utf-8")).get("detail")
+        except Exception:
+            detalle = None
+        return None, (detalle or "No se pudo activar (error %s)." % e.code)
+    except Exception:
+        return None, ""      # no se pudo hablar: que lo intente en local
+
+    if not datos.get("ok") or not (datos.get("cliente") or {}).get("id"):
+        return None, "El servidor contestó algo que no se entiende."
+
+    if not _guardar_lo_que_mando_el_central(datos):
+        return None, "Se activó, pero no se pudo guardar en este equipo."
+
+    # LA LLAVE Y LA DIRECCION QUEDAN GUARDADAS. Es lo que evita que alguien
+    # tenga que pegar un secreto a mano en cada caja, que era el paso manual
+    # que esto viene a quitar.
+    nuevo = {"servidor_central": url}
+    tok = (datos.get("servidor_central_token") or "").strip()
+    if tok:
+        nuevo["servidor_central_token"] = tok
+    try:
+        _guardar_config(nuevo)
+    except Exception as e:
+        _log_error("activacion: no se pudo guardar la configuracion: %r" % (e,))
+
+    duenio = usuario_dueno_por_id(datos["cliente"]["id"])
+    if not duenio or duenio.get("_deshabilitado"):
+        return None, "No se pudo activar (cuenta no disponible)."
+    return duenio, ""
 
 
 # ── Locales ───────────────────────────────────────────────────────────────────
@@ -36063,6 +36260,27 @@ def _pantalla_activacion(root: tk.Tk):
         codigo = v_cod.get().strip().upper()
         if not codigo:
             lbl_e.configure(text="Escribe tu código."); return
+        # PRIMERO SE LE PREGUNTA AL SERVIDOR, que es donde viven los datos de
+        # verdad. En un computador recién instalado la base está vacía, así que
+        # el camino local de abajo diría "código inválido" hasta para el código
+        # bueno. Ver `activar_contra_central`.
+        lbl_e.configure(text="Comprobando tu código…")
+        try:
+            dlg.update_idletasks()      # que se vea el aviso antes de esperar
+        except Exception:
+            pass
+        _cli_central, _motivo = activar_contra_central(codigo)
+        if _cli_central:
+            _cli_central["_ir_a_cuenta"] = True
+            dlg.destroy()
+            resultado["usuario"] = _cli_central
+            return
+        if _motivo:
+            # El servidor contestó y dijo que no: eso es una respuesta.
+            lbl_e.configure(text=_motivo); return
+        # Motivo vacío = no se pudo hablar con el servidor. NO es lo mismo que
+        # un código malo, así que se sigue por el camino de siempre.
+        lbl_e.configure(text="")
         info = validar_codigo_activacion(codigo)
         if not info:
             lbl_e.configure(text="Código inválido o ya no disponible."); return

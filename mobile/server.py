@@ -418,6 +418,111 @@ def api_cartelera(authorization: str = Header(default="")):
             "campos_hora": list(CAMPOS_HORA)}
 
 
+# ── Activar una caja nueva, contra ESTE servidor ────────────────────────────
+#
+# POR QUE EXISTE. Hasta el 23 oct 2026 activar una caja era una operacion
+# puramente LOCAL: `validar_codigo_activacion()` buscaba el codigo en la base
+# de la propia caja y `usuario_dueno_por_id()` buscaba el cliente en la base de
+# la propia caja. Eso funcionaba cuando el programa corria en la maquina de
+# Danny, donde esa base YA tenia los clientes y los codigos.
+#
+# Pero el instalador crea la base vacia -"la base de datos se crea sola la
+# primera vez", dice EMPAQUETADO_NOTAS.md-, asi que en el computador de un
+# cliente no hay ningun codigo ni ningun cliente que encontrar: cualquier
+# codigo, incluido el bueno, contestaba "Codigo invalido o ya no disponible".
+# El programa se habria podido instalar y no se habria podido usar.
+#
+# Aca el codigo se comprueba contra la base de VERDAD, la del servidor, y se le
+# devuelve a la caja todo lo que necesita para trabajar: quien es el cliente,
+# sus locales, sus cajeros, y la llave del servidor central. Asi el que instala
+# escribe UNA cosa -su codigo- y no tiene que pegar ningun secreto a mano.
+#
+# NO LLEVA LLAVE, A PROPOSITO: una caja recien instalada todavia no la tiene, y
+# es justo lo que viene a buscar. La credencial aqui es el codigo de activacion.
+# Por eso se le pone el mismo freno que al login (_espera_pendiente /
+# _anotar_fallo): sin el, un codigo de pocos caracteres se adivina probando.
+
+
+class ActivarIn(BaseModel):
+    codigo: str
+    device_id: Optional[str] = None
+    equipo: Optional[str] = None
+
+
+@app.post("/api/activar")
+def activar_caja(datos: ActivarIn, request: Request):
+    """Valida un codigo de activacion y devuelve con que arrancar la caja."""
+    import sqlite3
+    ip = _ip_cliente(request)
+    clave_freno = "activar:%s" % ip
+    espera = _espera_pendiente(clave_freno)
+    if espera:
+        raise HTTPException(429, "Demasiados intentos. Probá de nuevo en %s."
+                                 % _texto_espera(espera))
+
+    codigo = (datos.codigo or "").strip().upper()
+    if not codigo:
+        raise HTTPException(400, "Escribí tu código.")
+
+    info = core.validar_codigo_activacion(codigo)
+    if not info or not info.get("cliente_id"):
+        _anotar_fallo(clave_freno)
+        raise HTTPException(404, "Código inválido o ya no disponible.")
+
+    cid = info["cliente_id"]
+    cli = core.usuario_dueno_por_id(cid)
+    if not cli or cli.get("_deshabilitado"):
+        # NO se cuenta como fallo: el codigo era bueno. Es la cuenta la que esta
+        # cerrada, y castigar a este cliente por eso seria dejarlo sin poder
+        # reintentar cuando se la vuelvan a abrir.
+        raise HTTPException(403, "No se pudo activar (cuenta no disponible).")
+
+    # EL LIMITE DE EQUIPOS SE CUENTA AQUI, no en cada caja. Antes vivia en la
+    # base local de cada computador, o sea que cada PC nueva se creia la unica y
+    # el limite no frenaba nada.
+    if datos.device_id:
+        try:
+            core.registrar_dispositivo(cid, core._LOGIN_EQUIPO,
+                                       str(datos.device_id)[:120],
+                                       (datos.equipo or "")[:80])
+        except Exception:
+            pass    # que no se pueda anotar el equipo no es razon para no activar
+
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        cliente = dict(conn.execute("SELECT * FROM clientes WHERE id=?", (cid,)).fetchone())
+        locales = [dict(r) for r in conn.execute(
+            "SELECT * FROM locales WHERE cliente_id=?", (cid,))]
+        try:
+            cajeros = [dict(r) for r in conn.execute(
+                "SELECT * FROM cajeros WHERE cliente_id=?", (cid,))]
+        except Exception:
+            cajeros = []
+    finally:
+        conn.close()
+
+    # La clave del dueño NO viaja. La caja no la necesita para nada: entra por
+    # el codigo, y despues el dueño pone la suya.
+    cliente.pop("password", None)
+
+    try:
+        token = (core._cargar_config().get("servidor_central_token") or "").strip()
+    except Exception:
+        token = ""
+
+    return {
+        "ok": True,
+        "cliente": cliente,
+        "locales": locales,
+        "cajeros": cajeros,
+        "codigo": {k: info.get(k) for k in
+                   ("codigo", "vendedor_id", "porcentaje", "num_locales",
+                    "num_cajeros", "cliente_id", "local_id")},
+        "servidor_central_token": token,
+    }
+
+
 # ── Los tickets SUBEN: de cada caja a este servidor ──────────────────────────
 #
 # POR QUE ESTO EXISTE. Hasta el 23 oct 2026 el flujo iba en un solo sentido: el
