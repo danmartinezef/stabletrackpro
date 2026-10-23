@@ -466,6 +466,41 @@ def _upsert_carrera(
         except Exception:
             pass          # si el instante viene ilegible, se deja lo que habia
 
+    # LA MISMA CARRERA NO PUEDE ESTAR EN DOS DIAS.
+    #
+    # Danny (22 oct 2026): "si tu dejas abierto el programa de un dia para otro,
+    # el no detecta que la fecha cambio con la hora".
+    #
+    # El fondo es peor que eso y no depende de dejarlo abierto. A TVG se le pide
+    # la jornada SIN decirle de que dia: `_cargar_desde_tvg` no manda fecha, y
+    # devuelve la que este sirviendo en ese momento. La carga diaria corre pasada
+    # la medianoche de Colombia —00:21— y a esa hora en Estados Unidos todavia es
+    # AYER: TVG sigue dando la jornada de ayer y nosotros la guardabamos con la
+    # fecha de hoy. Resultado: una jornada entera que nace con todas sus carreras
+    # ya pasadas, o sea cerradas, y que no se puede ni vender ni pagar. Es lo que
+    # Danny vio en dos pistas de Estados Unidos.
+    #
+    # Medido el 22 oct 2026: 5.683 carreras duplicadas en la base, cada una
+    # guardada bajo dos fechas distintas con el MISMO instante. Pasa todos los
+    # dias desde el principio.
+    #
+    # El instante es lo que decide: dos carreras de la misma pista con el mismo
+    # numero y el mismo instante no son dos carreras, son una. Si ya esta
+    # guardada con otra fecha, esta es la copia y no se crea.
+    if hora_utc:
+        _ya = conn.execute(
+            """SELECT fecha FROM carreras
+                WHERE id_hipodromo = ? AND numero = ? AND hora_utc = ?
+                  AND fecha <> ? LIMIT 1""",
+            (id_hip, numero, hora_utc, fecha)).fetchone()
+        if _ya:
+            log.info("   %s c%s ya esta guardada el %s con el mismo instante: "
+                     "no se duplica en %s", codigo or id_hip, numero, _ya[0], fecha)
+            return conn.execute(
+                """SELECT id FROM carreras
+                    WHERE id_hipodromo = ? AND fecha = ? AND numero = ?""",
+                (id_hip, _ya[0], numero)).fetchone()[0]
+
     conn.execute(
         """INSERT OR IGNORE INTO carreras
            (id_hipodromo, fecha, numero, hora, hora_utc, distancia, superficie)
