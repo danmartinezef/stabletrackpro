@@ -30,8 +30,22 @@ def _ruta(valor: str, defecto: str) -> Path:
 
 SECRETO: str = os.getenv("BURRO_SECRETO", "") or "burro-sin-secreto-solo-para-pruebas"
 BURRO_DB: Path = _ruta("BURRO_DB", "datos/burro.db")
+# LA BASE DEL OTRO SISTEMA, SI ES QUE ESTA.
+#
+# El Burro ya no la necesita -trae su programa y sus resultados por su
+# cuenta-, pero si los dos corren en la misma maquina la mira igual, porque da
+# una segunda opinion sobre retirados y suspensiones.
+#
+# El defecto es una ruta de Windows, y ahi hay una trampa: en Linux,
+# "C:/Users/..." NO cuenta como ruta absoluta, asi que se pegaba detras de la
+# carpeta del proyecto y salia "/opt/elburro/C:/Users/valen05/...". No rompia
+# nada, pero cualquiera que lo leyera pensaria que si. En Linux, si nadie dice
+# lo contrario, se apunta a una ruta que no existe y se acabo.
 STABLETRACK_DB: Path = _ruta(
-    "STABLETRACK_DB", "C:/Users/valen05/Desktop/stabletrack/stabletrack.db"
+    "STABLETRACK_DB",
+    "C:/Users/valen05/Desktop/stabletrack/stabletrack.db"
+    if os.name == "nt"
+    else "/no-esta/stabletrack.db",
 )
 SALIDAS: Path = RAIZ / "salidas"
 PLANTILLAS: Path = RAIZ / "app" / "plantillas"

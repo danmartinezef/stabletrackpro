@@ -138,7 +138,12 @@ def salud() -> dict:
         "sistema": "El Burro Majestic",
         "base_propia": str(BURRO_DB),
         "base_propia_existe": BURRO_DB.exists(),
-        "programa_stabletrack": str(STABLETRACK_DB),
+        # Solo se nombra si de verdad esta: una ruta a un archivo que no
+        # existe, puesta ahi como si fuera un dato, hace perder el tiempo a
+        # quien venga a mirar por que algo no va.
+        "programa_otro_sistema": (
+            str(STABLETRACK_DB) if STABLETRACK_DB.exists() else "no esta en esta maquina"
+        ),
         "programa_disponible": programa.disponible(),
         "pdf_se_imprime_con": como_se_imprime(),
         "telegram": telegram.como_esta(),
