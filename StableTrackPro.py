@@ -11840,6 +11840,32 @@ def _listar_procesos_cmdline(max_edad=_PROCS_CACHE_SEG):
     with _PROCS_LOCK:
         if max_edad and _PROCS_CACHE["txt"] and (_t.time() - _PROCS_CACHE["t"]) < max_edad:
             return _PROCS_CACHE["txt"]
+
+    # EN LINUX NO HAY POWERSHELL, Y NO HACE FALTA: los procesos estan en /proc,
+    # que es leer archivos. Ademas sale GRATIS comparado con Windows — aqui no
+    # hay que levantar ningun interprete, asi que el cache de arriba es casi
+    # innecesario y lo que en Windows tardaba segundos aqui son milisegundos.
+    if not sys.platform.startswith("win"):
+        _lineas = []
+        try:
+            for _d in os.listdir("/proc"):
+                if not _d.isdigit():
+                    continue
+                try:
+                    with open("/proc/%s/cmdline" % _d, "rb") as _f:
+                        _cmd = _f.read().replace(b"\x00", b" ").decode(
+                            "utf-8", "ignore").strip()
+                except Exception:
+                    continue          # murio mientras lo leiamos: normal
+                if _cmd:
+                    _lineas.append("%s\t%s" % (_d, _cmd))
+        except Exception:
+            pass
+        _txt = chr(10).join(_lineas)
+        with _PROCS_LOCK:
+            _PROCS_CACHE["txt"], _PROCS_CACHE["t"] = _txt, _t.time()
+        return _txt
+
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe' or "
           "Name='pythonw.exe' or Name='cmd.exe'\" | ForEach-Object "
           "{ \"$($_.ProcessId)`t$($_.CommandLine)\" }")
@@ -14974,13 +15000,28 @@ def _pid_existe(pid) -> bool:
     prendido).
     """
     try:
-        import ctypes
         pid = int(str(pid).strip())
     except Exception:
         return False
     if pid <= 0:
         return False
+
+    # EN LINUX, `os.kill(pid, 0)` ES LA FORMA CORRECTA — y en Windows es la
+    # forma de MATARLO, como avisa el parrafo de arriba. Es el mismo nombre
+    # para dos cosas opuestas, asi que la rama va por sistema y no por intento.
+    if not sys.platform.startswith("win"):
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True          # existe, pero es de otro usuario
+        except Exception:
+            return False
+
     try:
+        import ctypes
         k32 = ctypes.windll.kernel32
         h = k32.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
