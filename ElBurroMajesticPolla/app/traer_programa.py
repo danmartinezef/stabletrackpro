@@ -266,6 +266,63 @@ def _carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
     return carreras
 
 
+# Cuanto paga un caballo, o "-" si no pago nada en ese renglon.
+def _pago(celda) -> bool:
+    texto = " ".join(celda.get_text(" ").split())
+    return bool(texto) and texto != "-"
+
+
+def resultados_de(slug: str, fecha: str) -> dict[int, dict[str, int]]:
+    """Las llegadas de esa pista: {numero de carrera: {caballo: puesto}}.
+
+    EL PUESTO SALE DE LO QUE PAGO, NO DEL ORDEN DE LAS FILAS.
+    La tabla de pagos tiene tres columnas —ganador, place y show— y solo el
+    primero cobra en las tres, el segundo en dos y el tercero en una. Leerlo
+    asi, y no por el orden en que estan escritas las filas, es lo que hace
+    que LOS EMPATES SALGAN SOLOS: cuando dos caballos llegan juntos a la
+    meta, los dos cobran como ganador, y los dos quedan en el puesto 1 sin
+    que haya que adivinar nada.
+
+    Del cuarto para abajo no se devuelve nada: esta polla paga 5, 3 y 1, asi
+    que lo demas no cambia ninguna cuenta.
+    """
+    sopa = _pedir(f"{BASE}/{slug}/{fecha}")
+    if sopa is None:
+        return {}
+
+    salida: dict[dict] = {}
+    for tabla in sopa.find_all("table", class_="table-payouts"):
+        # A que carrera pertenece: el ancla <a id="race-N"> que va antes.
+        ancla = tabla.find_previous("a", class_="race-header")
+        if ancla is None or not (ancla.get("id") or "").startswith("race-"):
+            continue
+        try:
+            numero = int(ancla["id"].split("-")[-1])
+        except ValueError:
+            continue
+
+        puestos: dict[str, int] = {}
+        for fila in tabla.find_all("tr"):
+            celdas = fila.find_all("td")
+            if len(celdas) < 5:
+                continue
+            marca = fila.find("img")
+            caballo = (marca.get("alt") or "").strip() if marca else ""
+            if not caballo:
+                continue
+            gano, place, show = _pago(celdas[2]), _pago(celdas[3]), _pago(celdas[4])
+            if gano:
+                puestos[caballo] = 1
+            elif place:
+                puestos[caballo] = 2
+            elif show:
+                puestos[caballo] = 3
+
+        if puestos:
+            salida[numero] = puestos
+    return salida
+
+
 def traer(fecha: str) -> dict:
     print(f"Programa del {fecha}")
     pistas = _pistas_del_dia(fecha)

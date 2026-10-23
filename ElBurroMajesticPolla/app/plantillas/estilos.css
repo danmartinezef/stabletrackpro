@@ -392,7 +392,12 @@ label.campo input, label.campo select, label.campo textarea {
   display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
   border: 1px solid var(--borde); border-radius: 9px; font-size: 11pt;
   font-family: inherit; background: #fff; color: #16202E;
+  /* El campo de fecha trae dentro el calendario del sistema, que viene con
+     su propio ancho y no se deja encoger: sin esto se sale de la pantalla
+     del telefono aunque el resto de los campos quepan. */
+  min-width: 0; max-width: 100%;
 }
+label.campo input[type="date"] { -webkit-appearance: none; appearance: none; }
 label.campo input:focus, label.campo select:focus { outline: 2px solid var(--verde-claro); }
 .fila-campos { display: flex; gap: 12px; flex-wrap: wrap; }
 .fila-campos > * { flex: 1; min-width: 160px; }

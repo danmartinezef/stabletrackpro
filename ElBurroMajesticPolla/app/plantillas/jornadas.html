@@ -12,7 +12,7 @@
   <h2>Crear una jornada</h2>
   <div class="fila-campos">
     <label class="campo">Fecha
-      <input type="date" id="fecha" value="{{ hoy }}" onchange="buscarPistas()">
+      <input type="date" id="fecha" value="{{ hoy }}" min="{{ hoy }}">
     </label>
     <label class="campo">Hipódromo
       <select id="pista"><option value="">— elige la fecha primero —</option></select>
@@ -98,17 +98,19 @@
     {% else %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>
     {% endif %}
+    {# NI RETIRADOS NI RESULTADOS SE PIDEN A MANO. El servidor mira la
+       jornada del dia cada dos minutos y medio: marca al que se retira y
+       carga la llegada en cuanto sale, y manda la tabla al grupo. Un boton
+       aqui solo serviria para que el dia que nadie lo pulse, la pizarra se
+       quede vieja con la gente esperando. #}
     {% if j.estado == 'borrador' %}
-    <button class="boton chico azul" onclick="accion({{ j.id }}, 'revisar-retirados')">Revisar retirados</button>
     <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>
     {% elif j.estado == 'abierta' %}
-    <button class="boton chico azul" onclick="accion({{ j.id }}, 'revisar-retirados')">Revisar retirados</button>
     <button class="boton chico gris" onclick="accion({{ j.id }}, 'cerrar')">Cerrar</button>
     {% endif %}
     {# Borrar no se deshace: va al final, separado de lo demas y en rojo. #}
     <button class="boton chico rojo" onclick="borrar({{ j.id }}, '{{ j.hipodromo }}', '{{ j.fecha }}')">Borrar</button>
     {% if j.estado in ('cerrada', 'calculada') %}
-    <button class="boton chico azul" onclick="accion({{ j.id }}, 'traer-resultados')">Traer resultados</button>
     <button class="boton chico" onclick="accion({{ j.id }}, 'calcular')">Calcular</button>
     {% endif %}
     {% endif %}
@@ -203,20 +205,32 @@ async function accion(id, que) {
                 r.dejadas_fuera_por_pago.join(", ");
       }
     }
-    if (que === "revisar-retirados") {
-      dice = r.nuevos_retiros.length
-        ? "Se retiraron: " + r.nuevos_retiros.join(" · ")
-        : "Revisado: no hay retiros nuevos.";
-      if (r.completadas.length) dice += " — Completadas: " + r.completadas.join(", ");
-    }
-    if (que === "traer-resultados") {
-      dice = "Traídas: " + (r.traidas.join(", ") || "ninguna") +
-             (r.faltan.length ? ". Todavía faltan: " + r.faltan.join(", ") : "");
-    }
     avisar(dice, "bien");
     setTimeout(() => location.reload(), 2500);
   } catch (err) { avisar(err.message); }
 }
+
+/* EL CAMBIO DE FECHA, EN EL TELEFONO.
+   Estaba con onchange, y en el calendario de Android ese aviso no llega
+   cuando toca: se escogia otro dia y la lista de hipodromos se quedaba con
+   los del dia anterior. Se escuchan los dos avisos, y ademas se mira al
+   volver a la pantalla, porque algunos telefonos no mandan ninguno hasta que
+   se cierra el calendario. */
+const cajaFecha = document.getElementById("fecha");
+let ultimaFecha = cajaFecha.value;
+
+function siCambio() {
+  if (cajaFecha.value === ultimaFecha) return;
+  ultimaFecha = cajaFecha.value;
+  buscarPistas();
+}
+
+cajaFecha.addEventListener("change", siCambio);
+cajaFecha.addEventListener("input", siCambio);
+cajaFecha.addEventListener("blur", siCambio);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) siCambio();
+});
 
 buscarPistas();
 {% endif %}

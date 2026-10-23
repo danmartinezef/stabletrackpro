@@ -59,6 +59,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.db import Sesion, crear_tablas  # noqa: E402
 from app.main import aplicacion  # noqa: E402
 from app.modelos import Aviso, Caballo, Carrera, Usuario  # noqa: E402
+from app.puntos import hay_empate  # noqa: E402
 
 # La clave del administrador de la prueba, en un solo sitio.
 CLAVE_ADMIN = "clave-admin-1"
@@ -1361,6 +1362,71 @@ def main() -> int:
     )
     yo = juan.get("/api/yo").text
     revisar("ni los datos propios la llevan", "clave" not in yo and "pbkdf2" not in yo)
+
+    # ── 15) LEER LA LLEGADA DE UNA CARRERA ───────────────────────────────
+    # Esto es lo que carga los resultados solo, sin que nadie pulse nada, asi
+    # que conviene que este bien: de aqui salen los puntos.
+    print("\n15) Leer la llegada de una carrera")
+
+    from bs4 import BeautifulSoup  # noqa: PLC0415
+
+    from app import traer_programa  # noqa: PLC0415
+
+    def _llegada(filas: str):
+        """Lee una tabla de pagos de mentira, sin tocar internet."""
+        html = (
+            '<a class="race-header" id="race-3"></a>'
+            '<table class="table-payouts"><tbody>' + filas + "</tbody></table>"
+        )
+        sopa = BeautifulSoup(html, "html.parser")
+        traer_programa._pedir = lambda url: sopa  # noqa: SLF001
+        return traer_programa.resultados_de("pista", "2026-10-22").get(3, {})
+
+    def _fila(numero, gana, place, show):
+        return (
+            "<tr>"
+            "<td>Caballo</td>"
+            f'<td><img alt="{numero}"></td>'
+            f"<td>{gana}</td><td>{place}</td><td>{show}</td>"
+            "</tr>"
+        )
+
+    guardado = traer_programa._pedir  # noqa: SLF001
+    try:
+        normal = _llegada(
+            _fila("1", "$4.16", "$3.06", "$2.46")
+            + _fila("4", "-", "$10.00", "$4.30")
+            + _fila("6", "-", "-", "$2.88")
+            + _fila("7", "-", "-", "-")
+        )
+        revisar(
+            "una llegada normal da 1o, 2o y 3o",
+            normal == {"1": 1, "4": 2, "6": 3},
+            str(normal),
+        )
+
+        # EMPATE EN LA META: los dos cobran como ganador, y los dos son 1o.
+        # Sale solo de lo que pagaron; no hay que adivinarlo del orden.
+        empate = _llegada(
+            _fila("2", "$5.20", "$3.10", "$2.40")
+            + _fila("5", "$6.80", "$3.40", "$2.60")
+            + _fila("9", "-", "-", "$3.00")
+        )
+        revisar(
+            "un empate en la meta deja a los dos de primeros",
+            empate == {"2": 1, "5": 1, "9": 3},
+            str(empate),
+        )
+        revisar("y se reconoce como empate", hay_empate(empate) is True, str(empate))
+
+        revisar(
+            "del cuarto para abajo no se guarda nada",
+            "7" not in normal,
+            str(normal),
+        )
+        revisar("una carrera sin pagos no inventa llegada", _llegada("") == {})
+    finally:
+        traer_programa._pedir = guardado  # noqa: SLF001
 
     print("\n" + "=" * 62)
     if fallos:

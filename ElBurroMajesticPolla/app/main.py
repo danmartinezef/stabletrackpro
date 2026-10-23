@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import programa, telegram, vigilante
+from app import programa, telegram, vigilante, vigilante_jornada
 from app.config import BURRO_DB, STABLETRACK_DB
 from app.db import crear_tablas
 from app.informe_pdf import como_se_imprime
@@ -96,11 +96,19 @@ async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
         print("  No pude averiguar la direccion de esta maquina en el wifi.")
     print("")
 
-    mirando = asyncio.create_task(vigilante.mirar_el_programa())
+    # DOS VIGILANTES, A DOS VELOCIDADES.
+    # El del programa mira cada tres horas lo que va a correr en unos dias.
+    # El de la jornada mira cada dos minutos y medio lo que esta corriendo
+    # HOY: retiros de ultima hora y llegadas. Ninguno de los dos es un boton.
+    mirando = [
+        asyncio.create_task(vigilante.mirar_el_programa()),
+        asyncio.create_task(vigilante_jornada.mirar_la_jornada()),
+    ]
     try:
         yield
     finally:
-        mirando.cancel()
+        for tarea in mirando:
+            tarea.cancel()
 
 
 aplicacion = FastAPI(

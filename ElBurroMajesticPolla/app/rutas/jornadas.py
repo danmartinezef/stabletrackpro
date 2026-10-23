@@ -55,6 +55,40 @@ def _dame_jornada(db: Session, id_jornada: int) -> Jornada:
     return jornada
 
 
+def _separar_por_la_hora(fecha: str, pistas: list[dict]) -> tuple[list[dict], list[str]]:
+    """Aparta las pistas cuya 1a de las 6 ya largo. No se puede armar esa polla.
+
+    Una polla cierra cuando sale la primera de sus 6 carreras. Si esa hora ya
+    paso, armarla es armar una polla nacida cerrada: nadie podria jugar. Antes
+    salian igual en la lista y uno se daba cuenta al final, despues de ponerle
+    el monto.
+
+    Solo mira las que ya corrieron; las que faltan se quedan aunque el dia
+    este empezado, que es el caso normal de una jornada de tarde.
+    """
+    ahora = ahora_utc()
+    a_tiempo, tarde = [], []
+    for p in pistas:
+        carreras = sorted(p.get("carreras", []), key=lambda c: c["numero"])
+        ultimas = carreras[-CARRERAS_POR_JORNADA:]
+        primera = ultimas[0].get("hora_utc") if ultimas else ""
+        if not primera:
+            # Sin hora no se puede decir que ya paso: se deja, y al crearla
+            # ya avisara si algo no cuadra.
+            a_tiempo.append(p)
+            continue
+        try:
+            cuando = datetime.fromisoformat(primera)
+        except Exception:
+            a_tiempo.append(p)
+            continue
+        if cuando <= ahora:
+            tarde.append(p.get("nombre", p.get("codigo", "?")))
+        else:
+            a_tiempo.append(p)
+    return a_tiempo, tarde
+
+
 @ruta.get("/hipodromos")
 def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
     """Las pistas que corren ese dia, con sus carreras y sus caballos.
@@ -68,9 +102,18 @@ def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
     """
     del_scraping = calendario.pistas_de(fecha)
     if del_scraping:
+        a_tiempo, tarde = _separar_por_la_hora(fecha, del_scraping)
         return {
             "fuente": "scraping",
-            "aviso": "",
+            # Si se cayeron pistas por la hora se dice, en vez de dejar que
+            # alguien se pregunte por que no esta la que buscaba.
+            "aviso": (
+                f"{len(tarde)} pista(s) ya no se pueden armar hoy: "
+                + ", ".join(tarde)
+                + ". La polla cierra cuando larga la 1ª de las 6."
+                if tarde
+                else ""
+            ),
             "con_caballos": True,
             "hipodromos": [
                 {
@@ -79,7 +122,7 @@ def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
                     "pais": "USA",
                     "carreras": p["cuantas"],
                 }
-                for p in del_scraping
+                for p in a_tiempo
             ],
         }
 
