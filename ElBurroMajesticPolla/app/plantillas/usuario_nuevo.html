@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block titulo %}Crear usuario — El Burro Majestic{% endblock %}
+
+{% block estilos %}
+.codigo {
+  font-size: 26pt; font-weight: 800; letter-spacing: 4px; color: var(--azul);
+  background: #E7F5EC; border: 2px dashed var(--verde); border-radius: 12px;
+  padding: 16px; text-align: center; margin: 10px 0;
+}
+{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Crear un usuario</h1>
+<p class="ayuda">
+  Tú creas la cuenta con sus datos; la clave se la pone esa persona la primera
+  vez que entre, con el código que te va a salir aquí.
+</p>
+
+<div id="aviso" style="display:none"></div>
+
+<div class="tarjeta" id="formulario" style="max-width:620px">
+  <form onsubmit="crear(event)">
+    <div class="fila-campos">
+      <label class="campo">Usuario (con el que entra)
+        <input name="usuario" required minlength="3" placeholder="JuanPerez">
+      </label>
+      <label class="campo">Nombre y apellido
+        <input name="nombre_real" required minlength="3" placeholder="Juan Pérez">
+      </label>
+    </div>
+    <div class="fila-campos">
+      <label class="campo">Teléfono
+        <input name="telefono" placeholder="+58 412 000 0000">
+      </label>
+      <label class="campo">País
+        <input name="pais" value="Venezuela">
+      </label>
+    </div>
+    <label class="campo">Su hora
+      <select name="zona_horaria">
+        {% for z in zonas %}<option value="{{ z }}" {{ 'selected' if z == 'America/Caracas' }}>{{ z }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="boton">Crear y darme el código</button>
+    <a class="boton gris chico" style="margin-left:6px" href="/admin/usuarios">Volver</a>
+  </form>
+</div>
+
+<div class="tarjeta" id="listo" style="display:none; max-width:620px">
+  <h2>Listo: <span id="quien"></span></h2>
+  <p class="ayuda" style="margin:0">Pásale este código. Con él entra la primera vez y escribe su clave.</p>
+  <div class="codigo" id="codigo">—</div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap">
+    <button class="boton azul" onclick="copiar()">Copiar el código</button>
+    <a class="boton" href="/admin/usuarios/nuevo">Crear otro</a>
+    <a class="boton gris" href="/admin/usuarios">Ver usuarios</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block guion %}
+async function crear(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = {};
+  new FormData(e.target).forEach((v, k) => datos[k] = v);
+  try {
+    const r = await pedir("/api/admin/usuarios", {method: "POST", body: JSON.stringify(datos)});
+    document.getElementById("formulario").style.display = "none";
+    document.getElementById("listo").style.display = "block";
+    document.getElementById("quien").textContent = r.usuario;
+    document.getElementById("codigo").textContent = r.codigo_activacion;
+    avisar(r.aviso, "bien");
+  } catch (err) { avisar(err.message); }
+}
+
+function copiar() {
+  navigator.clipboard.writeText(document.getElementById("codigo").textContent)
+    .then(() => avisar("Código copiado.", "bien"));
+}
+{% endblock %}

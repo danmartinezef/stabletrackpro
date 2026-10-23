@@ -1,0 +1,264 @@
+{# LA HOJA. La misma en el PDF y en la pantalla del jugador.
+   Si alguna vez hay que cambiar la tabla, se cambia AQUI y cambia en los
+   dos sitios a la vez. Esa es toda la gracia: que nadie pueda decir "en
+   el PDF me da 16 y en la pagina 15". #}
+<div class="cabecera">
+  <div class="identidad">
+    <div class="pista">
+      <div class="nombre">{{ jornada.hipodromo }}</div>
+      <div class="lugar">{{ jornada.codigo }}{% if jornada.pais %} &middot; {{ jornada.pais }}{% endif %}</div>
+    </div>
+    <div class="separador"></div>
+    <div class="titulo">
+      {% include "_caballito.html" %}
+      <div class="marca">EL BURRO MAJESTIC</div>
+      <div class="grande">Polla de Carreras</div>
+      <div class="chico">ÚLTIMAS 6 CARRERAS</div>
+      <div class="fecha">{{ jornada.fecha_larga }}</div>
+      <div class="corte">
+        {% if corte.hay %}
+        Al terminar la <b>{{ corte.orden }}ª carrera</b>
+        (Carrera {{ corte.numero }} del programa{% if corte.cancelada %}, cancelada{% else %}, corrió {{ corte.hora }}{% endif %})
+        · van {{ corte.cuantas_van }} de 6
+        {% else %}
+        Antes de la 1ª carrera · todavía no ha corrido ninguna
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="monto">
+    <div class="etq">MONTO TOTAL</div>
+    <div class="cifra">{{ jornada.moneda | replace('USD', '$') }}{{ '{:,.0f}'.format(jornada.pozo) }}</div>
+    <div class="raya"></div>
+    <div class="etq" style="font-size:7.5pt; margin-top:4px">
+      {{ jornada.participantes }} PARTICIPANTE{{ '' if jornada.participantes == 1 else 'S' }}
+      {%- if jornada.pollas_en_juego != jornada.participantes %}
+      · {{ jornada.pollas_en_juego }} POLLAS
+      {%- endif %}
+    </div>
+  </div>
+</div>
+
+{# LA FRANJA DE LAS 6 CARRERAS.
+   En pantalla cada casilla se puede pulsar y se abre la carrera: sus caballos
+   —con los retirados tachados—, su distancia, su piso y su hora. Antes para
+   saber quien corria en la 3a habia que ir a la pantalla de jugar.
+   La hora: en pantalla la de quien mira, en el papel la de Venezuela, que es
+   la oficial de la polla. #}
+<div class="franja">
+  {% for c in carreras %}
+  <div class="casilla {{ 'cancelada' if c.cancelada }}{{ '' if papel else ' se-abre' }}"
+       {%- if not papel %} onclick="verCarrera({{ c.orden }})" role="button" tabindex="0"
+       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verCarrera({{ c.orden }})}"{% endif %}>
+    <div class="arriba">{{ c.titulo }}</div>
+    <div class="abajo">{{ 'CANCELADA' if c.cancelada else (c.hora_venezuela if papel else c.hora_local) | upper }}</div>
+    {% if not papel %}<div class="toca">ver caballos</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if not papel %}
+<div class="ventana no-imprimir" id="ventana-carrera" onclick="if(event.target===this) cerrarCarrera()">
+  <div class="dentro-ventana">
+    <header>
+      <div>
+        <div class="cual" id="vc-titulo">—</div>
+        <div class="datos" id="vc-datos"></div>
+      </div>
+      <button class="boton gris chico" onclick="cerrarCarrera()">Cerrar</button>
+    </header>
+    <div id="vc-caballos"></div>
+  </div>
+</div>
+<script type="application/json" id="carreras-al-detalle">{{ carreras_json | safe }}</script>
+{% endif %}
+
+<div class="cuerpo">
+  <div class="izquierda desliza">
+    <table class="tabla-polla">
+      <thead>
+        <tr>
+          <th rowspan="2">Nº</th>
+          <th rowspan="2" style="text-align:left; padding-left:10px">USUARIO</th>
+          {% for c in carreras %}
+          <th colspan="2" class="corte">{{ c.orden }}ª</th>
+          {% endfor %}
+          <th rowspan="2">TOTAL<br>PUNTOS</th>
+        </tr>
+        <tr>
+          {% for c in carreras %}
+          <th class="sub corte">Caballo</th><th class="sub">Pts</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in tabla %}
+        <tr>
+          <td class="pos">{{ fila.puesto }}</td>
+          <td class="nombre">
+            {{ fila.jugador }}{% if fila.varias %} <span class="polla-num">{{ fila.indice }}</span>{% endif %}
+          </td>
+          {% for sel in fila.selecciones %}
+          <td class="cab corte{{ ' se-retiro' if sel.retirado }}"
+              {%- if sel.retirado %} title="Este caballo se retiró: esta carrera vale 0"{% endif %}>{{ sel.numero }}</td>
+          <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
+          {% endfor %}
+          <td class="total">{{ fila.puntos }}</td>
+        </tr>
+        {% endfor %}
+        {% if not tabla %}
+        <tr><td class="vacio" colspan="{{ 3 + carreras|length * 2 }}">
+          Todavía no hay pollas con pago confirmado.
+        </td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="derecha">
+
+    <div class="panel">
+      <h2>Retirados <small>Antes de sellar — valen 0 puntos</small></h2>
+      <div class="dentro">
+        {% if retirados %}
+        <table>
+          {% for r in retirados %}
+          <tr>
+            <td class="etq-carrera">{{ r.titulo }} carrera<small>{{ r.del_programa }}</small></td>
+            <td class="numeros fuera">
+              {{ r.numeros }}
+              <small>{% for cab in r.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</small>
+            </td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% else %}
+        <div class="sin">Ningún caballo retirado.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Pizarra <small>Llegada oficial: 1º · 2º · 3º — el "=" es un empate</small></h2>
+      <div class="dentro">
+        <table>
+          {% for p in pizarra %}
+          <tr class="{{ 'con-empate' if p.hay_empate }}">
+            <td class="etq-carrera">{{ p.titulo }} carrera<small>{{ p.del_programa }}</small></td>
+            <td class="numeros">
+              {% if p.cancelada %}<span class="sin">CANCELADA — 0 para todos</span>
+              {% elif not p.hay_resultado %}<span class="sin">sin resultado</span>
+              {% else %}
+              {{ p.numeros }}
+              {% for e in p.empates %}<span class="sello-empate">EMPATE {{ e.puesto }}º · {{ e.puntos }} pts a cada uno</span>{% endfor %}
+              <small>
+                {% for puesto in p.llegada %}{{ puesto.puesto }}º
+                  {%- for cab in puesto.caballos %} {{ cab.numero }} {{ cab.nombre or '' }}{% if not loop.last %} <b>y</b>{% endif %}{% endfor %}
+                {%- if not loop.last %} &middot; {% endif %}{% endfor %}
+              </small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+    </div>
+
+    <div class="panel lideres">
+      <h2>{{ 'Líderes — van empatados' if empate_en_punta else 'Líder actual' }}</h2>
+      <div class="dentro">
+        {% if lider %}
+        {% for l in lider %}
+        <div class="lider-fila">
+          <span class="quien">{{ l.jugador }}{% if l.varias %} <span class="polla-num">{{ l.etiqueta.split()[-1] }}</span>{% endif %}</span>
+          <span class="cuanto">{{ l.puntos }} pts</span>
+        </div>
+        {% endfor %}
+        {% if reparto %}
+        <div class="premio">
+          {% if empate_en_punta %}
+          El monto se reparte en partes iguales:
+          {% for r in reparto %}<b>{{ r.etiqueta }}: {{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(r.premio) }}</b>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+          {% else %}
+          Se lleva el monto completo:
+          <b>{{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(reparto[0].premio) }}</b>
+          {% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="sin">Todavía no hay a quién poner.</div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# LA TABLA DE EQUIVALENCIAS ES DEL PAPEL, NO DE LA PANTALLA.
+
+   En la pantalla cada quien ya esta viendo SU hora: las seis carreras salen
+   convertidas a la zona de quien mira. Ponerle al lado la misma hora dicha en
+   Venezuela, en la pista y en España es decirle tres veces algo que no
+   pregunto, y encima invita a creer que esas son "las horas de verdad" y la
+   suya una aproximacion.
+
+   En el PDF si hace falta, y por lo contrario: ese papel sale una sola vez,
+   en hora de Venezuela, y lo lee gente en cuatro paises. #}
+{% if papel %}
+<div class="equiv">
+  <h2>¿A qué hora corre cada una? — la misma carrera, en la hora de cada quien</h2>
+  <table>
+    <thead>
+      <tr>
+        <th class="lugar">Dónde estás</th>
+        {% for t in horarios.titulos %}<th>{{ t }}</th>{% endfor %}
+        <th class="cierre">Cierre de la polla</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for f in horarios.filas %}
+      {# Una raya despues de las dos que mandan (Venezuela y la pista): de ahi
+         para abajo son horas para ubicarse, no para regirse. #}
+      <tr class="{{ 'referencia' if f.es_referencia }}{{ ' empieza-el-resto' if loop.index0 == horarios.desde_donde }}">
+        <td class="lugar">
+          {{ f.etiqueta }}
+          {% if f.aclara %}<span>{{ f.aclara }}</span>{% endif %}
+        </td>
+        {% for h in f.horas %}<td>{{ h }}</td>{% endfor %}
+        <td class="cierre">{{ f.cierre }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="aviso-horas">
+    La polla cierra cuando larga la <b>1ª carrera</b>. Después de esa hora no
+    entran más jugadas, estés donde estés: es el mismo instante para todos,
+    sólo que cada reloj lo llama distinto.
+  </div>
+</div>
+{# LOS 10 MINUTOS DE GRACIA NO SE DICEN. Son cosa de adentro: existen para
+   que a nadie se le caiga la jugada por el segundo exacto en que larga la
+   carrera, no para que se cuente con ellos. Anunciarlos los convierte en
+   parte del plazo —la gente apuntaria a esos diez minutos en vez de al
+   cierre— y entonces harian falta otros diez. Afuera se dice UNA hora: la
+   del cierre, que ya los lleva sumados. #}
+{% elif horarios.cierre_tuyo %}
+<div class="aviso-horas">
+  Cierra a las <b>{{ horarios.cierre_tuyo }}</b>, tu hora, cuando larga la
+  <b>1ª carrera</b>. Después de esa hora no entran más jugadas.
+</div>
+{% endif %}
+
+<footer>
+  <b>El Burro Majestic</b> &middot;
+  {% if papel %}
+  {# El papel no sabe quien lo va a leer, asi que tiene que decir en que hora
+     esta escrito. La pantalla si lo sabe: esta en la de quien mira. #}
+  Todas las horas de esta hoja están en hora de Venezuela.
+  La hora del hipódromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
+  Generado {{ generado_venezuela }}.
+  {% else %}
+  Las horas que ves son las tuyas{% if horarios.zona_tuya %} ({{ horarios.zona_tuya }}){% endif %}.
+  Puedes cambiarlas en <a href="/mi-cuenta">Mi cuenta</a>.
+  {% endif %}
+</footer>

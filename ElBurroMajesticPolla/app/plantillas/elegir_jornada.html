@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}¿En qué jornada? — El Burro Majestic{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">Llenarle pollas a {{ destinatario.usuario }}</h1>
+<p class="ayuda">{{ destinatario.nombre_real }} · elige en qué jornada.</p>
+
+{% if not jornadas %}
+<div class="tarjeta">
+  <h2>No hay ninguna jornada abierta</h2>
+  <p class="ayuda" style="margin:0">
+    Sólo se puede llenar mientras la polla esté abierta. Abre una desde <a href="/">Jornadas</a>.
+  </p>
+</div>
+{% endif %}
+
+{% for j in jornadas %}
+<div class="tarjeta" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+  <div style="flex:1; min-width:220px">
+    <div style="font-size:13pt; font-weight:800; color:var(--azul)">{{ j.hipodromo }}</div>
+    <div class="ayuda" style="margin:2px 0 0">{{ j.fecha_larga }}</div>
+  </div>
+  <div style="text-align:center">
+    <div class="ayuda" style="margin:0; font-size:8.5pt">MONTO</div>
+    <div style="font-size:14pt; font-weight:800">{{ j.moneda }} {{ '%.2f'|format(j.pozo) }}</div>
+  </div>
+  <a class="boton" href="/admin/usuarios/{{ destinatario.id }}/jugar?jornada={{ j.id }}">Llenar aquí</a>
+</div>
+{% endfor %}
+
+<a class="boton gris" href="/admin/usuarios">Volver a usuarios</a>
+{% endblock %}

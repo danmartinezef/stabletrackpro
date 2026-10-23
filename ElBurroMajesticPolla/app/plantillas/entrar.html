@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar — El Burro Majestic{% endblock %}
+
+{% block estilos %}
+.paso { display: none; }
+.paso.puesto { display: block; }
+.sus-datos {
+  background: #F4F8FD; border: 1px solid var(--borde); border-radius: 10px;
+  padding: 12px 14px; margin-bottom: 12px;
+}
+.sus-datos div { display: flex; gap: 10px; padding: 3px 0; font-size: 10pt; }
+.sus-datos .etq { color: #8694A6; min-width: 86px; }
+.sus-datos .val { font-weight: 700; color: #16202E; }
+{% endblock %}
+
+{% block cuerpo %}
+<div style="max-width:470px; margin:34px auto">
+  <div style="text-align:center; margin-bottom:18px">
+    <div class="titulo">
+      {% include "_caballito.html" %}
+      <div class="marca" style="font-size:10pt">EL BURRO MAJESTIC</div>
+      <div class="grande" style="font-size:20pt">Polla de Carreras</div>
+    </div>
+  </div>
+
+  <div id="aviso" style="display:none"></div>
+
+  {# UNA SOLA PUERTA.
+     Antes habia dos pestañas, «Entrar» y «Es mi primera vez», y la persona
+     tenia que saber de antemano en cual de las dos estaba: equivocarse daba
+     un error que no explicaba nada. Ahora todo el mundo escribe su usuario y
+     su clave. La primera vez esa «clave» es el codigo de un solo uso que le
+     dio el administrador; el sistema lo reconoce solo y sigue al paso 2. #}
+  <div class="paso puesto" id="paso-entrar">
+    <div class="tarjeta">
+      <h2>Entrar</h2>
+      <form onsubmit="entrar(event)">
+        <label class="campo">Usuario
+          <input name="usuario" autocomplete="username" autocapitalize="none"
+                 spellcheck="false" required>
+        </label>
+        <label class="campo">Clave
+          <input name="clave" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="boton" style="width:100%">Entrar</button>
+      </form>
+      <p class="ayuda" style="margin:10px 0 0">
+        ¿Es tu primera vez? Escribe tu usuario y, en lugar de la clave, el
+        <b>código</b> que te dio el administrador.
+      </p>
+      {# Esto PIDE algo al administrador: no es un enlace a otra pantalla, es
+         una accion. De texto gris nadie sabia que se podia pulsar. #}
+      <p style="margin:12px 0 0; text-align:center">
+        <button type="button" class="boton gris chico" onclick="pedirReinicio()">
+          Se me olvidó mi clave
+        </button>
+      </p>
+    </div>
+  </div>
+
+  {# PASO 2: confirma que la cuenta es la suya y elige su clave. #}
+  <div class="paso" id="paso-clave">
+    <div class="tarjeta">
+      <h2>Pon tu clave</h2>
+      <p class="ayuda" style="margin:0 0 12px">
+        Esta cuenta es tuya y todavía no tiene clave. Mira que tus datos estén
+        bien —si hay algo mal, díselo al administrador— y elige tu clave.
+      </p>
+
+      <div class="sus-datos" id="sus-datos"></div>
+
+      <form onsubmit="ponerClave(event)">
+        <label class="campo">Tu clave
+          <input name="clave" type="password" required minlength="6"
+                 autocomplete="new-password">
+        </label>
+        <label class="campo">Escríbela otra vez
+          <input name="clave_otra_vez" type="password" required minlength="6"
+                 autocomplete="new-password">
+        </label>
+        <p class="ayuda" style="margin:0 0 10px">
+          Seis letras o más. Distingue mayúsculas de minúsculas, así que
+          escríbela como la vayas a escribir siempre.
+        </p>
+        <button class="boton" style="width:100%">Guardar mi clave y entrar</button>
+      </form>
+      <p style="margin:12px 0 0; text-align:center">
+        <button type="button" class="boton gris chico" onclick="volverAEntrar()">
+          No soy yo, volver
+        </button>
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block guion %}
+/* El codigo con el que entro, para el segundo paso. Vive en memoria y nada
+   mas: no se escribe en la pantalla ni se guarda en el telefono. */
+let laLlave = null;
+let elUsuario = null;
+
+function datosDe(formulario) {
+  const datos = {};
+  new FormData(formulario).forEach((v, k) => datos[k] = v);
+  return datos;
+}
+
+function verPaso(cual) {
+  document.querySelectorAll(".paso").forEach(p => p.classList.remove("puesto"));
+  document.getElementById("paso-" + cual).classList.add("puesto");
+  document.getElementById("aviso").style.display = "none";
+}
+
+function volverAEntrar() {
+  laLlave = null;
+  elUsuario = null;
+  verPaso("entrar");
+}
+
+function sinEtiquetas(texto) {
+  return String(texto)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function fila(etq, val) {
+  if (!val) return "";
+  return '<div><span class="etq">' + etq + '</span>' +
+         '<span class="val">' + sinEtiquetas(val) + '</span></div>';
+}
+
+async function entrar(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = datosDe(e.target);
+  try {
+    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datos)});
+    location.href = "/";
+  } catch (err) {
+    /* Cuando lo que escribio era su codigo de activacion, el servidor
+       contesta con sus datos. Eso no es un error: es el primer paso, que
+       salio bien. */
+    const quien = err.datos;
+    if (quien && quien.hay_que_activar) {
+      laLlave = datos.clave;
+      elUsuario = quien.usuario;
+      document.getElementById("sus-datos").innerHTML =
+        fila("Usuario", quien.usuario) +
+        fila("Nombre", quien.nombre_real) +
+        fila("Teléfono", quien.telefono) +
+        fila("País", quien.pais);
+      verPaso("clave");
+      return;
+    }
+    avisar(err.message);
+  }
+}
+
+async function ponerClave(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = datosDe(e.target);
+  if (datos.clave !== datos.clave_otra_vez) {
+    avisar("Las dos claves no son iguales. Escríbelas de nuevo.");
+    return;
+  }
+  try {
+    await pedir("/api/activar", {method: "POST", body: JSON.stringify({
+      usuario: elUsuario,
+      codigo: laLlave,
+      clave: datos.clave,
+      clave_otra_vez: datos.clave_otra_vez
+    })});
+    laLlave = null;
+    location.href = "/";
+  } catch (err) { avisar(err.message); }
+}
+
+async function pedirReinicio() {
+  const usuario = prompt("¿Cuál es tu usuario? El administrador te reinicia la clave.");
+  if (!usuario) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/olvide-mi-clave",
+                          {method: "POST", body: JSON.stringify({usuario: usuario})});
+    avisar(r.aviso, "bien");
+  } catch (err) { avisar(err.message); }
+}
+{% endblock %}

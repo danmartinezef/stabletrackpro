@@ -1,0 +1,24 @@
+# El Burro Majestic - Fase 1 (nucleo y backend)
+# Instalar con:  py -m pip install -r requirements.txt
+fastapi==0.141.1
+uvicorn[standard]==0.52.1
+SQLAlchemy==2.0.44
+pydantic==2.13.4
+python-multipart==0.0.32
+python-dotenv==1.2.2
+jinja2==3.1.6
+
+# PDF. En el VPS (Linux) imprime WeasyPrint. En Windows le falta el runtime
+# GTK3, que no viene con pip, asi que alli imprime Edge o Chrome ocultos: no
+# hay que instalar nada y el papel sale igual. Ver README_PRUEBAS.md.
+weasyprint==62.3
+
+# Zonas horarias: Windows no trae la base IANA. Sin esto no hay horas.
+tzdata
+
+# Habla con Telegram, lee el programa de carreras y corre la prueba de
+# extremo a extremo (TestClient). Hace falta siempre, no solo para probar.
+httpx==0.28.1
+
+# El scraping del programa: HTML publico, sin navegador y sin reto de bot.
+beautifulsoup4==4.12.3

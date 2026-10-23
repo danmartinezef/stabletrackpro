@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block titulo %}{{ ficha.usuario }} — El Burro Majestic{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">{{ ficha.usuario }}</h1>
+<p class="ayuda">
+  {% if ficha.es_admin %}Administrador del sistema.{% else %}Jugador.{% endif %}
+  Registrado {{ ficha.creado }}.
+</p>
+
+<div id="aviso" style="display:none"></div>
+
+<div class="tarjeta">
+  <h2>Entrada a la cuenta</h2>
+  <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
+    <div style="flex:1; min-width:240px">
+      {% if ficha.activada %}
+      <span class="sello si">ACTIVADA</span>
+      <p class="ayuda" style="margin:6px 0 0">
+        Ya puso su clave y entra con ella. Nadie más la conoce, ni tú.
+        Si se le olvidó, reiníciala: aquí sale <b>un código nuevo</b>, ella
+        entra con ese código en lugar de la clave y pone una nueva,
+        <b>sin perder nada de su historial</b>.
+      </p>
+      {% else %}
+      <span class="sello no">SIN ACTIVAR</span>
+      <p class="ayuda" style="margin:6px 0 0">
+        Todavía no ha entrado. Pásale el código: entra con su usuario y ese
+        código en lugar de la clave, y ahí pone la suya.
+      </p>
+      {% endif %}
+    </div>
+    {# EL CODIGO SOLO SE ENSEÑA CUANDO SIRVE.
+       Mientras la cuenta tenga clave, el codigo guardado no abre nada -el
+       sistema lo rechaza- y tenerlo ahi en pantalla solo confunde: parece una
+       llave y no lo es. Aparece cuando la cuenta esta esperando que su dueño
+       entre, que es cuando hay algo que pasarle. #}
+    <div style="text-align:center">
+      <div class="ayuda" style="margin:0; font-size:8.5pt">CÓDIGO DE UN SOLO USO</div>
+      <div id="codigo" style="font-size:17pt; font-weight:800; letter-spacing:3px; color:var(--azul)">
+        {{ '••••-••••' if ficha.activada else (ficha.codigo or '—') }}
+      </div>
+      {% if ficha.activada %}
+      <div class="ayuda" style="margin:2px 0 0; font-size:8.5pt">
+        ya tiene clave · reinicia para dar uno nuevo
+      </div>
+      {% else %}
+      <button class="boton gris chico" onclick="copiar()">Copiar</button>
+      {% endif %}
+    </div>
+    {% if not ficha.es_admin %}
+    <button class="boton roja" onclick="reiniciar()">Reiniciar su clave</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tarjeta">
+  <h2>Datos del usuario</h2>
+  <form onsubmit="guardar(event)">
+    <label class="campo">Nombre y apellido
+      <input name="nombre_real" value="{{ ficha.nombre_real }}" required minlength="3">
+    </label>
+    <div class="fila-campos">
+      <label class="campo">Teléfono
+        <input name="telefono" value="{{ ficha.telefono }}">
+      </label>
+      <label class="campo">País
+        <input name="pais" value="{{ ficha.pais }}">
+      </label>
+    </div>
+    <div class="fila-campos">
+      <label class="campo">Su hora
+        <select name="zona_horaria">
+          {% for z in zonas %}
+          <option value="{{ z }}" {{ 'selected' if z == ficha.zona_horaria }}>{{ z }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="campo" style="display:flex; align-items:center; gap:8px">
+      <input type="checkbox" name="activo" {{ 'checked' if ficha.activo }} style="width:auto">
+      Puede entrar y jugar
+    </label>
+    <p class="ayuda" style="margin:0 0 12px">
+      El <b>nombre de usuario</b> no se cambia: es con lo que entra y con lo que
+      sale en la tabla, y cambiarlo le cambiaría la identidad a todas sus
+      pollas viejas.
+    </p>
+    <button class="boton">Guardar los cambios</button>
+    {% if not ficha.es_admin %}
+    <a class="boton chico" style="margin-left:8px" href="/admin/usuarios/{{ ficha.id }}/jugar">Llenarle una polla</a>
+    {% endif %}
+    <a class="boton gris chico" style="margin-left:4px" href="/admin/usuarios">Volver</a>
+  </form>
+</div>
+
+<div class="tarjeta">
+  <h2>Sus pollas ({{ pollas|length }})</h2>
+  {% if not pollas %}
+  <p class="ayuda" style="margin:0">Todavía no ha jugado ninguna.</p>
+  {% else %}
+  <div class="desliza">
+    <table class="lista-pollas a-tarjetas" style="min-width:600px">
+      <tr><th>Polla</th><th>Jornada</th><th>Caballos</th><th>Puntos</th><th>Pago</th></tr>
+      {% for p in pollas %}
+      <tr>
+        <td data-etq="Polla"><b>{{ p.etiqueta }}</b>{% if p.llenada_por_admin %} <span class="sello gris">la cargó el admin</span>{% endif %}</td>
+        <td data-etq="Jornada">{{ p.jornada }}</td>
+        <td data-etq="Caballos">{% for s in p.selecciones %}{{ s }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
+        <td data-etq="Pago"><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block guion %}
+async function guardar(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = {};
+  new FormData(e.target).forEach((v, k) => datos[k] = v);
+  datos.activo = e.target.activo.checked;
+  if (!datos.clave) delete datos.clave;
+  try {
+    await pedir("/api/admin/usuarios/{{ ficha.id }}",
+                {method: "PUT", body: JSON.stringify(datos)});
+    avisar("Guardado.", "bien");
+  } catch (err) { avisar(err.message); }
+}
+
+function copiar() {
+  navigator.clipboard.writeText(document.getElementById("codigo").textContent.trim())
+    .then(() => avisar("Código copiado.", "bien"));
+}
+
+async function reiniciar() {
+  /* No se le inventa una clave: se le vacía, y vuelve a entrar con su código
+     de siempre. La cuenta sigue siendo la suya, con todo su historial. */
+  const pregunta = "¿Reiniciarle la clave a {{ ficha.usuario }}?\n\n" +
+    "Se queda sin clave y vuelve a entrar con su código de activación, como " +
+    "la primera vez. No pierde sus pollas ni sus victorias.";
+  if (!confirm(pregunta)) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    const r = await pedir("/api/admin/usuarios/{{ ficha.id }}/reiniciar-clave", {method: "POST"});
+    document.getElementById("codigo").textContent = r.codigo_activacion;
+    avisar(r.aviso + "  CÓDIGO NUEVO: " + r.codigo_activacion, "bien");
+    /* Sin recargar: si la pantalla se refresca sola, el codigo se va de la
+       vista antes de que a uno le de tiempo de copiarlo. */
+  } catch (err) { avisar(err.message); }
+}
+{% endblock %}

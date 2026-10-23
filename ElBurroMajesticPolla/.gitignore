@@ -1,0 +1,24 @@
+# Secretos
+.env
+
+# Base de datos y estado de la maquina
+datos/*.db
+datos/*.db-journal
+datos/*.db-wal
+datos/*.db-shm
+salidas/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# El .gitignore de StableTrackPro (la carpeta de arriba) ignora "_*.py", que se
+# come los __init__.py y deja el paquete roto al clonar. Aqui se rescatan.
+!**/__init__.py
+
+# El Chrome y el calendario que deja el lector de Stake: estado de la maquina
+datos/chrome_stake/
+datos/stake/

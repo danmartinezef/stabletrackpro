@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block titulo %}
+{{ 'Llenar pollas de ' ~ para.usuario if para else 'Llenar mi polla' }} — {{ jornada.hipodromo }}
+{% endblock %}
+
+{% block estilos %}
+.polla-caja { border: 2px solid var(--azul); border-radius: 12px; margin-bottom: 14px; background: #fff; }
+.polla-caja > header {
+  background: var(--azul); color: #fff; padding: 8px 14px;
+  border-radius: 10px 10px 0 0; display: flex; align-items: center; gap: 12px;
+}
+.polla-caja > header .nombre { font-size: 12pt; font-weight: 800; }
+.polla-caja > header .estado { margin-left: auto; font-size: 9.5pt; }
+.polla-caja > header .estado.lista { color: #9BE3B4; font-weight: 700; }
+.polla-caja > header .estado.repetida { color: #FFC9C2; font-weight: 700; }
+.polla-caja > .dentro { padding: 10px; }
+.quitar {
+  background: none; border: 1px solid rgba(255,255,255,.5); color: #fff;
+  border-radius: 8px; padding: 3px 10px; cursor: pointer; font-family: inherit; font-size: 9pt;
+}
+.carrera-elegir { margin-bottom: 8px; }
+{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">
+  {% if para %}Llenarle pollas a {{ para.usuario }}{% else %}Llenar mi polla{% endif %}
+</h1>
+<p class="ayuda">
+  {{ jornada.hipodromo }} · {{ jornada.fecha_larga }} · un caballo en cada una de
+  las 6 carreras. <b>Una vez guardada no se puede cambiar</b>: si te equivocas,
+  se cancela y se juega otra.
+</p>
+
+{% if para %}
+<div class="aviso bien">
+  Estas pollas van a nombre de <b>{{ para.usuario }}</b> ({{ para.nombre_real }}).
+  Él paga, él cobra y él sale en la tabla; queda anotado que las llenaste tú.
+</div>
+{% endif %}
+
+<div class="reloj" style="margin-bottom:12px">
+  <div>
+    <div class="dice">Cierra en</div>
+    <div class="cuenta" id="cuenta">—</div>
+  </div>
+  <div class="dice">
+    Hasta <b>{{ jornada.limite_local }}</b> en tu hora.<br>
+    El monto va completo para el primero: <b>{{ jornada.moneda }} {{ '%.2f'|format(jornada.pozo) }}</b>.
+  </div>
+</div>
+
+<div id="aviso" style="display:none"></div>
+
+<form id="formulario">
+  <div id="pollas"></div>
+
+  <div class="tarjeta" style="position:sticky; bottom:8px">
+    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
+      <button type="button" class="boton azul" onclick="agregarPolla()">+ Agregar otra polla</button>
+      <div>
+        <b id="resumen">1 polla</b>
+        <div class="ayuda" style="margin:0; font-size:9pt" id="pendiente"></div>
+      </div>
+      <button class="boton" id="boton-guardar" style="margin-left:auto" disabled>
+        Guardar y sellar
+      </button>
+    </div>
+  </div>
+</form>
+
+<!-- El molde de UNA polla: las 6 carreras con sus caballos. Se clona cada vez
+     que se pulsa "Agregar otra polla", cambiando __P__ por el número. -->
+<template id="molde">
+  {% for c in carreras %}
+  <div class="carrera-elegir">
+    <header>
+      <div>
+        <b>{{ c.orden }}ª de 6</b> — Carrera {{ c.numero }} del programa
+        {% if c.cancelada %}<span class="sello no" style="margin-left:6px">CANCELADA</span>{% endif %}
+      </div>
+      <div class="hora">{{ c.hora_local }}</div>
+    </header>
+    <div class="caballos">
+      {% for cab in c.caballos %}
+      <label class="caballo {{ 'retirado' if not cab.valido }}">
+        <input type="radio" name="p__P___c{{ c.orden }}" value="{{ cab.numero }}"
+               {{ 'disabled' if not cab.valido }} onchange="marcar(this)">
+        <b>{{ cab.numero }}</b> {{ cab.nombre }}
+        {% if cab.retirado %}<small>(retirado)</small>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</template>
+{% endblock %}
+
+{% block guion %}
+arrancarReloj({{ jornada.segundos_para_cerrar }});
+
+const PARA = {{ (para.usuario if para else None) | tojson }};
+const JORNADA = {{ jornada.id }};
+
+/* Las combinaciones ya jugadas, para avisar ANTES de llenar las 6 y no
+   después de guardar. Ojo: esto es ayuda, no control. Quien de verdad impide
+   el duplicado es la base de datos, que tiene un índice único; entre mirar
+   esta lista y guardar pasan segundos, y en el último minuto dos personas
+   pueden pulsar a la vez. */
+const TOMADAS = new Set({{ tomadas | tojson }});
+
+let cuantas = 0;
+
+function agregarPolla() {
+  cuantas += 1;
+  const numero = cuantas;
+  const caja = document.createElement("div");
+  caja.className = "polla-caja";
+  caja.dataset.numero = numero;
+
+  const molde = document.getElementById("molde").innerHTML.replaceAll("__P__", numero);
+  caja.innerHTML =
+    '<header>' +
+      '<span class="nombre">Polla ' + numero + '</span>' +
+      '<span class="estado">0 de 6</span>' +
+    '</header>' +
+    '<div class="dentro">' + molde + '</div>';
+
+  document.getElementById("pollas").appendChild(caja);
+  ponerBotonQuitar();
+  revisar();
+  if (numero > 1) caja.scrollIntoView({behavior: "smooth", block: "center"});
+}
+
+function ponerBotonQuitar() {
+  /* La primera polla no se puede quitar: si no, el formulario se queda vacío
+     y "guardar" no significa nada. */
+  document.querySelectorAll(".polla-caja").forEach((caja, i) => {
+    const viejo = caja.querySelector(".quitar");
+    if (viejo) viejo.remove();
+    if (i === 0) return;
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "quitar";
+    boton.textContent = "Quitar";
+    boton.onclick = () => { caja.remove(); renumerar(); };
+    caja.querySelector("header").appendChild(boton);
+  });
+}
+
+function renumerar() {
+  document.querySelectorAll(".polla-caja").forEach((caja, i) => {
+    caja.querySelector(".nombre").textContent = "Polla " + (i + 1);
+  });
+  ponerBotonQuitar();
+  revisar();
+}
+
+function marcar(radio) {
+  const caja = radio.closest(".caballos");
+  caja.querySelectorAll(".caballo").forEach(e => e.classList.remove("elegido"));
+  radio.closest(".caballo").classList.add("elegido");
+  revisar();
+}
+
+function eleccionesDe(caja) {
+  const datos = {};
+  caja.querySelectorAll("input[type=radio]:checked").forEach(r => {
+    datos[r.name.split("_c")[1]] = r.value;
+  });
+  return datos;
+}
+
+/* La misma firma que calcula el servidor: las 6 elecciones en orden, unidas,
+   hechas un hash. Si se calculara distinto, el aviso diría una cosa y el
+   servidor otra. */
+async function firmaDe(elegidas) {
+  const partes = Object.keys(elegidas).sort((a, b) => a - b)
+    .map(o => o + ":" + elegidas[o].trim().toUpperCase());
+  const bytes = new TextEncoder().encode(partes.join("|"));
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function revisar() {
+  const cajas = Array.from(document.querySelectorAll(".polla-caja"));
+  const firmas = [];
+  let completas = 0, repetidas = 0, faltan = 0;
+
+  for (const caja of cajas) {
+    const elegidas = eleccionesDe(caja);
+    const llenas = Object.keys(elegidas).length;
+    const estado = caja.querySelector(".estado");
+
+    if (llenas < 6) {
+      estado.textContent = llenas + " de 6";
+      estado.className = "estado";
+      faltan += 1;
+      continue;
+    }
+    const firma = await firmaDe(elegidas);
+    /* Repetida contra las ya jugadas Y contra las otras que estoy llenando
+       ahora mismo: si no, se mandan dos iguales y la segunda la rebota el
+       servidor cuando ya es tarde para mirar la pantalla. */
+    if (TOMADAS.has(firma) || firmas.includes(firma)) {
+      estado.textContent = "repetida — cambia un caballo";
+      estado.className = "estado repetida";
+      repetidas += 1;
+    } else {
+      estado.textContent = "lista";
+      estado.className = "estado lista";
+      completas += 1;
+    }
+    firmas.push(firma);
+  }
+
+  document.getElementById("resumen").textContent =
+    cajas.length + (cajas.length === 1 ? " polla" : " pollas");
+
+  const nota = document.getElementById("pendiente");
+  if (repetidas) {
+    nota.innerHTML = "<b style='color:#C0392B'>" + repetidas +
+      (repetidas === 1 ? " está repetida." : " están repetidas.") + "</b>";
+  } else if (faltan) {
+    nota.textContent = faltan + " sin terminar.";
+  } else {
+    nota.textContent = "Todas listas.";
+  }
+  document.getElementById("boton-guardar").disabled =
+    !(cajas.length > 0 && completas === cajas.length);
+}
+
+async function guardar(e) {
+  e.preventDefault();
+  document.getElementById("boton-guardar").disabled = true;
+  document.getElementById("aviso").style.display = "block";
+
+  const cajas = Array.from(document.querySelectorAll(".polla-caja"));
+  const hechas = [];
+  try {
+    /* De una en una y en orden, no todas a la vez: así los números que les
+       tocan ("JuanPerez 1", "JuanPerez 2") salen en el orden en que están en
+       la pantalla, y si una falla se sabe exactamente cuál. */
+    for (const caja of cajas) {
+      const cuerpo = {elecciones: eleccionesDe(caja), para: PARA};
+      const hecha = await pedir("/api/jornadas/" + JORNADA + "/pollas",
+                                {method: "POST", body: JSON.stringify(cuerpo)});
+      hechas.push(hecha.etiqueta);
+      TOMADAS.add(hecha.firma);
+    }
+    avisar(
+      (hechas.length === 1 ? "Sellada: " : "Selladas " + hechas.length + ": ") +
+      hechas.join(", ") + ". Quedan por confirmar hasta que el administrador vea el pago.",
+      "bien");
+    setTimeout(() => location.href = "/jornada/" + JORNADA, 2000);
+  } catch (err) {
+    const antes = hechas.length
+      ? "Se sellaron " + hechas.join(", ") + ", pero la siguiente no: " : "";
+    avisar(antes + err.message);
+    revisar();
+  }
+}
+
+document.getElementById("formulario").addEventListener("submit", guardar);
+agregarPolla();
+{% endblock %}

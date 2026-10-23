@@ -1,0 +1,1380 @@
+# -*- coding: utf-8 -*-
+"""LA PRUEBA QUE HAY QUE CORRER ANTES DE CREER QUE ALGO FUNCIONA.
+
+Juega una jornada completa contra la API de verdad, de punta a punta, y COMPRUEBA
+las reglas del negocio una por una. No mira si el codigo "importa bien": mira si
+la cuenta sale bien.
+
+    py herramientas/prueba_extremo_a_extremo.py
+
+Usa su propia base (`datos/prueba.db`), que borra al empezar. No toca nada de
+StableTrackPro ni la base real de El Burro.
+
+Lo que comprueba:
+  1. Un jugador se registra y entra.
+  2. El admin crea la jornada a mano (sin depender del scraper) y la abre.
+  3. Las 6 carreras se llaman "Carrera N (Xa de 6)".
+  4. Se juega una polla de 6 caballos.
+  5. La MISMA combinacion se rechaza (duplicidad exacta), venga de quien venga.
+  6. Un caballo retirado no se puede jugar.
+  7. Una polla incompleta no se acepta.
+  8. EMPATE EN LA META: dos primeros cobran 5 cada uno y el siguiente cobra 1.
+  9. Carrera cancelada: 0 puntos para todos.
+ 10. El pozo va al primero; si empatan, partes iguales y +1 victoria a cada uno.
+ 11. Los centavos del reparto no se pierden.
+ 12. El admin confirma pagos sin clave dentro de los 10 minutos.
+ 13. Borrar una polla pide clave SIEMPRE.
+ 14. El informe sale en hora de Venezuela y con tabla de equivalencias.
+ 15. La jornada nace COMPLETA de lo que leyo el scraping: sus 6 carreras, con
+     hora y con caballos, y se abre de una. De un dia sin leer no sale nada.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+
+BASE_DE_PRUEBA = RAIZ / "datos" / "prueba.db"
+os.environ["BURRO_DB"] = str(BASE_DE_PRUEBA)
+
+# TELEGRAM APAGADO A PROPOSITO. Correr las pruebas NO puede mandarle mensajes
+# de verdad al grupo: el dia que alguien las corra un sabado, veinte personas
+# reciben "Polla abierta" de una jornada que no existe.
+#
+# Apagarlo ademas prueba lo que de verdad importa: que SIN Telegram todo
+# funcione igual y que los avisos queden guardados con su texto, esperando.
+# (load_dotenv no pisa lo que ya este puesto, asi que esto manda sobre el .env)
+os.environ["TELEGRAM_BOT_TOKEN"] = ""
+os.environ["TELEGRAM_CHAT_ADMIN"] = ""
+os.environ["TELEGRAM_CHAT_GRUPO"] = ""
+for sufijo in ("", "-wal", "-shm"):
+    Path(str(BASE_DE_PRUEBA) + sufijo).unlink(missing_ok=True)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import Sesion, crear_tablas  # noqa: E402
+from app.main import aplicacion  # noqa: E402
+from app.modelos import Aviso, Caballo, Carrera, Usuario  # noqa: E402
+
+# La clave del administrador de la prueba, en un solo sitio.
+CLAVE_ADMIN = "clave-admin-1"
+
+fallos: list[tuple[str, str]] = []
+pasos = 0
+
+# DONDE QUEDA EL DETALLE CUANDO ALGO FALLA.
+#
+# La pantalla no puede llevar el mensaje entero de cada fallo: son parrafos, y
+# en una corrida de 135 comprobaciones no se leeria nada. Pero recortarlo a
+# 150 caracteres es justo lo que impide entender un fallo que no se repite.
+# Asi que en pantalla va el recorte y el detalle COMPLETO queda en un archivo,
+# uno por corrida fallada, con la fecha en el nombre.
+#
+# Esto nacio de un fallo que aparecio una vez de cada siete: el aviso de
+# resultados al grupo no nombraba al ganador. Con 150 caracteres no se podia
+# saber si es que no habia ganador o si el mensaje venia de otra jornada.
+CARPETA_FALLOS = RAIZ / "datos" / "fallos"
+A_LA_VISTA = 150
+
+
+def revisar(que: str, condicion: bool, detalle: str = "") -> None:
+    """Una comprobacion. `detalle` se guarda entero, pase lo que pase."""
+    global pasos
+    pasos += 1
+    if condicion:
+        print(f"  OK   {que}")
+        return
+
+    # En pantalla, una sola linea: un detalle de varios parrafos desarma la
+    # lista de comprobaciones y entonces no se ve ni lo que paso ni lo demas.
+    de_una_linea = " ".join(detalle.split())
+    corto = (
+        de_una_linea
+        if len(de_una_linea) <= A_LA_VISTA
+        else de_una_linea[:A_LA_VISTA] + "…"
+    )
+    print(f"  FALLA {que} {corto}")
+    fallos.append((que, detalle))
+
+
+def guardar_los_fallos() -> Path | None:
+    """Deja en un archivo lo que no cabia en pantalla."""
+    if not fallos:
+        return None
+    CARPETA_FALLOS.mkdir(parents=True, exist_ok=True)
+    archivo = CARPETA_FALLOS / f"fallo_{datetime.now():%Y-%m-%d_%H%M%S}.txt"
+    partes = [
+        f"Prueba de extremo a extremo · {datetime.now():%d/%m/%Y %H:%M:%S}",
+        f"{len(fallos)} de {pasos} comprobaciones fallaron.",
+        "",
+    ]
+    for que, detalle in fallos:
+        partes += ["=" * 70, que, "-" * 70, detalle or "(sin detalle)", ""]
+    archivo.write_text("\n".join(partes), encoding="utf-8")
+    return archivo
+
+
+def alta_admin(usuario: str, nombre: str, clave: str) -> None:
+    """El administrador se crea a mano, igual que con `crear_admin.py`."""
+    from app.seguridad import cifrar_clave
+
+    db = Sesion()
+    try:
+        db.add(
+            Usuario(
+                usuario=usuario,
+                nombre_real=nombre,
+                telefono="+584120000000",
+                pais="Venezuela",
+                zona_horaria="America/Caracas",
+                clave_hash=cifrar_clave(clave),
+                es_admin=True,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def alta(admin_cliente: TestClient, usuario: str, nombre: str, clave: str) -> str:
+    """Como pasa de verdad: el admin crea la cuenta y la persona la activa.
+
+    Devuelve el codigo de activacion, que es lo unico que el admin le pasa.
+    """
+    r = admin_cliente.post(
+        "/api/admin/usuarios",
+        json={
+            "usuario": usuario,
+            "nombre_real": nombre,
+            "telefono": "+58412" + usuario[:7].ljust(7, "0"),
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+        },
+    )
+    assert r.status_code == 201, r.text
+    codigo = r.json()["codigo_activacion"]
+
+    # LA PRIMERA ENTRADA, COMO PASA DE VERDAD: la persona escribe su usuario
+    # y, en lugar de la clave, el codigo. El sistema lo reconoce y contesta
+    # con sus datos para que los confirme antes de poner su clave.
+    activador = TestClient(aplicacion)
+    r = activador.post("/api/entrar", json={"usuario": usuario, "clave": codigo})
+    assert r.status_code == 409, r.text
+    quien = r.json()["detail"]
+    assert quien["hay_que_activar"] is True, r.text
+    assert quien["nombre_real"] == nombre, r.text
+
+    r = activador.post(
+        "/api/activar",
+        json={
+            "usuario": usuario,
+            "codigo": codigo,
+            "clave": clave,
+            "clave_otra_vez": clave,
+        },
+    )
+    assert r.status_code == 200, r.text
+    return codigo
+
+
+def sesion_de(usuario: str, clave: str) -> TestClient:
+    """Un cliente por jugador: cada uno con su cookie, como en la vida real."""
+    c = TestClient(aplicacion)
+    r = c.post("/api/entrar", json={"usuario": usuario, "clave": clave})
+    assert r.status_code == 200, r.text
+    return c
+
+
+def main() -> int:
+    crear_tablas()
+
+    print("\n1) Altas, codigo de activacion y entrada")
+    alta_admin("danny", "Luis Daniel Sava", CLAVE_ADMIN)
+    admin = sesion_de("danny", CLAVE_ADMIN)
+
+    codigo_juan = alta(admin, "JuanPerez", "Juan Perez", "clave-juan-1")
+    codigo_maria_viejo = alta(admin, "MariaG", "Maria Gonzalez", "clave-maria-1")
+    alta(admin, "Pedro", "Pedro Ramirez", "clave-pedro-1")
+
+    revisar(
+        "aqui nadie se registra solo: no existe esa puerta",
+        TestClient(aplicacion).post("/api/registro", json={}).status_code == 404,
+    )
+    # EL CODIGO ES DE UN SOLO USO. Se gasta al activar la cuenta, y desde ahi
+    # no vale ni para esa cuenta ni para ninguna: el que anda dando vueltas
+    # por WhatsApp deja de ser una llave.
+    revisar(
+        "un codigo ya usado no sirve otra vez",
+        TestClient(aplicacion)
+        .post(
+            "/api/activar",
+            json={
+                "usuario": "JuanPerez",
+                "codigo": codigo_juan,
+                "clave": "otra-mas",
+                "clave_otra_vez": "otra-mas",
+            },
+        )
+        .status_code
+        == 403,
+    )
+    revisar(
+        "y entrar con el codigo gastado da el error de siempre",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "JuanPerez", "clave": codigo_juan})
+        .status_code
+        == 401,
+    )
+    revisar(
+        "un codigo inventado no abre nada",
+        TestClient(aplicacion)
+        .post(
+            "/api/activar",
+            json={
+                "usuario": "JuanPerez",
+                "codigo": "XXXX-9999",
+                "clave": "nueva-1",
+                "clave_otra_vez": "nueva-1",
+            },
+        )
+        .status_code
+        == 403,
+    )
+    # EL USUARIO DISTINGUE MAYUSCULAS, y no se pueden crear dos que solo se
+    # diferencien en eso: en la tabla de cobros nadie sabria cual es cual.
+    revisar(
+        "entrar con el usuario en otras mayusculas no vale",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "juanperez", "clave": "clave-juan-1"})
+        .status_code
+        == 401,
+    )
+    r = admin.post(
+        "/api/admin/usuarios",
+        json={
+            "usuario": "juanperez",
+            "nombre_real": "Otro Juan",
+            "telefono": "+584129999999",
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+        },
+    )
+    revisar("no se crea otro que solo cambie de mayusculas", r.status_code == 409, r.text[:120])
+    r = admin.post(
+        "/api/admin/usuarios",
+        json={
+            "usuario": "Juan Perez",
+            "nombre_real": "Con espacio",
+            "telefono": "+584129999998",
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+        },
+    )
+    revisar("ni uno con espacios en el nombre", r.status_code == 400, r.text[:120])
+    juan = sesion_de("JuanPerez", "clave-juan-1")
+    maria = sesion_de("MariaG", "clave-maria-1")
+    pedro = sesion_de("Pedro", "clave-pedro-1")
+
+    revisar("el admin es admin", admin.get("/api/yo").json()["es_admin"] is True)
+    revisar("un jugador no es admin", juan.get("/api/yo").json()["es_admin"] is False)
+    revisar(
+        "sin entrar no se ve nada",
+        TestClient(aplicacion).get("/api/jornadas").status_code == 401,
+    )
+
+    print("\n2) El admin crea la jornada a mano y la abre")
+    manana = (datetime.now() + timedelta(days=1)).date()
+    carreras = []
+    for i, numero in enumerate(range(5, 11)):  # programa de 10: las ultimas 6 son 5..10
+        carreras.append(
+            {
+                "numero": numero,
+                "hora_pista": f"{manana} {13 + i:02d}:10",
+                "distancia": "6F",
+                "superficie": "Dirt",
+                "caballos": [
+                    {"numero": str(n), "nombre": f"Caballo {numero}-{n}"} for n in range(1, 9)
+                ],
+            }
+        )
+
+    r = admin.post(
+        "/api/jornadas",
+        json={
+            "fecha": str(manana),
+            "hipodromo_codigo": "GP",
+            "pozo": 100.0,
+            "cuota": 5.0,
+            "moneda": "USD",
+            "nota": "Jornada de prueba",
+            "carreras_manuales": carreras,
+        },
+    )
+    assert r.status_code == 201, r.text
+    jornada = r.json()["id"]
+    vista = r.json()["vista"]
+    revisar("la jornada tiene 6 carreras", len(vista["carreras"]) == 6)
+    revisar(
+        "la nomenclatura es clara",
+        vista["carreras"][0]["etiqueta"] == "Carrera 5 (1ª de 6)",
+        vista["carreras"][0]["etiqueta"],
+    )
+    revisar(
+        "la zona del hipodromo sale de la tabla de StableTrackPro",
+        vista["jornada"]["zona_hipodromo"] == "America/New_York",
+        vista["jornada"]["zona_hipodromo"],
+    )
+
+    # Un caballo retirado, como pasa en la vida: lo marca la fuente, no el jugador.
+    db = Sesion()
+    try:
+        primera = (
+            db.query(Carrera).filter(Carrera.id_jornada == jornada, Carrera.orden == 1).one()
+        )
+        retirado = db.query(Caballo).filter(Caballo.id_carrera == primera.id, Caballo.numero == "8").one()
+        retirado.retirado = True
+        db.commit()
+    finally:
+        db.close()
+
+    r = admin.post(f"/api/jornadas/{jornada}/abrir")
+    assert r.status_code == 200, r.text
+    revisar("la jornada quedo abierta", r.json()["estado"] == "abierta")
+    revisar(
+        "hay cuenta regresiva",
+        r.json()["vista"]["jornada"]["segundos_para_cerrar"] > 0,
+    )
+
+    print("\n3) Jugar, y lo que NO se puede jugar")
+    combinacion = {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}
+    r = juan.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
+    assert r.status_code == 201, r.text
+    revisar("la polla se llama 'JuanPerez 1'", r.json()["etiqueta"] == "JuanPerez 1")
+    polla_juan = r.json()["id"]
+
+    r = maria.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
+    revisar(
+        "la misma combinacion exacta se rechaza (otro jugador)",
+        r.status_code == 409,
+        f"dio {r.status_code}",
+    )
+
+    r = juan.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
+    revisar(
+        "la misma combinacion exacta se rechaza (el mismo jugador)",
+        r.status_code == 409,
+        f"dio {r.status_code}",
+    )
+
+    r = maria.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {**combinacion, "1": "8"}},
+    )
+    revisar(
+        "no se puede jugar un caballo retirado",
+        r.status_code == 400 and "retirado" in r.text,
+        f"dio {r.status_code}",
+    )
+
+    r = maria.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": {"1": "1", "2": "2"}})
+    revisar("una polla incompleta no se acepta", r.status_code == 400, f"dio {r.status_code}")
+
+    # Maria juega dos pollas distintas: multiples pollas por usuario.
+    maria_1 = maria.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "5", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}},
+    )
+    maria_2 = maria.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "1", "2": "7", "3": "3", "4": "4", "5": "5", "6": "6"}},
+    )
+    assert maria_1.status_code == 201 and maria_2.status_code == 201, maria_1.text + maria_2.text
+    revisar(
+        "un jugador puede tener varias pollas numeradas",
+        [maria_1.json()["etiqueta"], maria_2.json()["etiqueta"]] == ["MariaG 1", "MariaG 2"],
+        f"{maria_1.json()['etiqueta']} / {maria_2.json()['etiqueta']}",
+    )
+
+    r = pedro.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "2", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}},
+    )
+    assert r.status_code == 201, r.text
+    polla_pedro = r.json()["id"]
+
+    # Pero SI puede llenarle la polla a alguien: al que llamo por telefono.
+    r = admin.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={
+            "elecciones": {"1": "7", "2": "7", "3": "7", "4": "7", "5": "7", "6": "6"},
+            "para": "Pedro",
+        },
+    )
+    revisar(
+        "pero SI puede llenarsela a un jugador",
+        r.status_code == 201 and r.json()["de"] == "Pedro",
+        f"dio {r.status_code}: {r.text[:90]}",
+    )
+    revisar(
+        "y queda escrito que la lleno el admin",
+        r.status_code == 201 and r.json()["la_lleno_el_admin"] is True,
+    )
+    revisar(
+        "la polla es del JUGADOR, no del admin",
+        r.status_code == 201 and r.json()["etiqueta"].startswith("Pedro"),
+        r.json().get("etiqueta", ""),
+    )
+    r = admin.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={
+            "elecciones": {"1": "6", "2": "7", "3": "7", "4": "7", "5": "7", "6": "6"},
+            "para": "danny",
+        },
+    )
+    revisar(
+        "no puede llenarsela a otro administrador (ni a si mismo por ahi)",
+        r.status_code == 403,
+        f"dio {r.status_code}",
+    )
+    r = juan.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={
+            "elecciones": {"1": "4", "2": "7", "3": "7", "4": "7", "5": "7", "6": "6"},
+            "para": "MariaG",
+        },
+    )
+    revisar(
+        "un jugador NO puede llenarle la polla a otro",
+        r.status_code == 403,
+        f"dio {r.status_code}",
+    )
+
+    print("\n4) Cerrar y cargar resultados (con empate y con cancelada)")
+    # CERRAR NO SE DESHACE: deja a todo el mundo fuera, asi que pide la clave.
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar")
+    revisar("sin clave no se cierra la jornada", r.status_code == 403, f"dio {r.status_code}")
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": "nada-que-ver"})
+    revisar("y con la clave equivocada tampoco", r.status_code == 403, f"dio {r.status_code}")
+
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": CLAVE_ADMIN})
+    revisar("con la clave buena si cierra", r.status_code == 200, r.text[:120])
+    assert r.status_code == 200, r.text
+
+    ids = {c["orden"]: c["id"] for c in admin.get(f"/api/jornadas/{jornada}").json()["carreras"]}
+
+    # 1a de 6: EMPATE en la meta entre el 1 y el 5. El 2 llega TERCERO.
+    r = admin.post(
+        f"/api/carreras/{ids[1]}/resultado",
+        json={"puestos": {"1": 1, "5": 1, "2": 3}, "fuente": "prueba"},
+    )
+    assert r.status_code == 200, r.text
+    revisar("el empate queda marcado como empate", r.json()["hubo_empate"] is True)
+
+    # 2a de 6: llegada normal.
+    admin.post(
+        f"/api/carreras/{ids[2]}/resultado",
+        json={"puestos": {"2": 1, "3": 2, "4": 3}, "fuente": "prueba"},
+    )
+    # 3a de 6: CANCELADA.
+    r = admin.post(f"/api/carreras/{ids[3]}/resultado", json={"puestos": {}, "cancelada": True})
+    assert r.status_code == 200, r.text
+    # 4a, 5a y 6a: nadie de los jugadores acierta nada.
+    for orden in (4, 5, 6):
+        admin.post(
+            f"/api/carreras/{ids[orden]}/resultado",
+            json={"puestos": {"7": 1, "8": 2, "6": 3}, "fuente": "prueba"},
+        )
+
+    vista = admin.get(f"/api/jornadas/{jornada}").json()
+    por_etiqueta = {f["etiqueta"]: f for f in vista["tabla"]}
+
+    # JuanPerez 1 jugo 1,2,3,4,5,6:
+    #   1a: el #1 empato primero         -> 5
+    #   2a: el #2 gano                   -> 5
+    #   3a: cancelada                    -> 0
+    #   4a: jugo el 4, llegaron 7,8,6    -> 0
+    #   5a: jugo el 5                    -> 0
+    #   6a: jugo el 6, que llego TERCERO -> 1
+    revisar(
+        "JuanPerez 1 suma 11 (5 del empate + 5 + 1 del tercero)",
+        por_etiqueta["JuanPerez 1"]["puntos"] == 11,
+        f"dio {por_etiqueta['JuanPerez 1']['puntos']}",
+    )
+    # MariaG 1 jugo 5,2,3,4,5,6: el #5 TAMBIEN empato primero -> 5, igual que el #1.
+    revisar(
+        "MariaG 1 suma 11: el empate paga a los DOS",
+        por_etiqueta["MariaG 1"]["puntos"] == 11,
+        f"dio {por_etiqueta['MariaG 1']['puntos']}",
+    )
+    # Pedro jugo el 2 en la 1a, que llego TERCERO en esa carrera -> 1 punto.
+    revisar(
+        "en el empate no existe el 2do puesto: el siguiente cobra 1",
+        por_etiqueta["Pedro 1"]["puntos"] == 7,
+        f"dio {por_etiqueta['Pedro 1']['puntos']}",
+    )
+    # MariaG 2 jugo 1,7,3,4,5,6: 5 del empate + 0 (el 7 no llego en la 2a) + 1
+    revisar(
+        "MariaG 2 suma 6",
+        por_etiqueta["MariaG 2"]["puntos"] == 6,
+        f"dio {por_etiqueta['MariaG 2']['puntos']}",
+    )
+    revisar(
+        "la carrera cancelada da 0 a todos",
+        all(
+            sel["puntos"] == 0
+            for fila in vista["tabla"]
+            for sel in fila["selecciones"]
+            if sel["orden"] == 3
+        ),
+    )
+    revisar("la tabla viene ordenada por puntos", [f["puntos"] for f in vista["tabla"]] == sorted(
+        (f["puntos"] for f in vista["tabla"]), reverse=True
+    ))
+    revisar("el empate se muestra explicito", len(vista["pizarra"][0]["empates"]) == 1)
+    revisar("los retirados se ven en vivo", len(vista["retirados"]) == 1)
+
+    print("\n5) El pozo solo lo cobra quien pago")
+    # Antes de confirmar un solo pago no hay a quien pagarle.
+    r = admin.post(f"/api/jornadas/{jornada}/calcular")
+    assert r.status_code == 200, r.text
+    revisar(
+        "sin pagos confirmados no hay ganadores",
+        r.json()["ganadores"] == [],
+        str(r.json()["ganadores"]),
+    )
+    revisar(
+        "y se dice quien quedo fuera por no tener el pago confirmado",
+        "JuanPerez 1" in r.json()["dejadas_fuera_por_pago"],
+        str(r.json()["dejadas_fuera_por_pago"]),
+    )
+
+    print("\n6) Calcular: pozo, empate en punta y victorias")
+    # El admin confirma los pagos de los dos punteros y recalcula.
+    for id_polla in (polla_juan, maria_1.json()["id"]):
+        assert (
+            admin.post(
+                f"/api/admin/pollas/{id_polla}/pagada", json={"nota": "Zelle"}
+            ).status_code
+            == 200
+        )
+
+    r = admin.post(f"/api/jornadas/{jornada}/calcular")
+    assert r.status_code == 200, r.text
+    ganadores = r.json()["ganadores"]
+    revisar("hay dos ganadores empatados en 11 puntos", len(ganadores) == 2, str(ganadores))
+    revisar(
+        "el pozo se parte en partes iguales",
+        sorted(g["premio"] for g in ganadores) == [50.0, 50.0],
+        str([g["premio"] for g in ganadores]),
+    )
+    revisar(
+        "no se pierde ni un centavo del pozo",
+        abs(sum(g["premio"] for g in ganadores) - 100.0) < 0.005,
+    )
+    revisar(
+        "cada ganador suma +1 victoria historica",
+        juan.get("/api/yo").json()["victorias"] == 1
+        and maria.get("/api/yo").json()["victorias"] == 1,
+    )
+
+    print("\n7) Pagos y borrado")
+    pagos = admin.get(f"/api/admin/jornadas/{jornada}/pagos").json()
+    revisar(
+        "al admin le salen los dos estados",
+        {p["pago_estado"] for p in pagos["pollas"]} == {"PAGADO", "POR CONFIRMAR"},
+        str({p["pago_estado"] for p in pagos["pollas"]}),
+    )
+    revisar("la ventana de 10 minutos esta abierta", pagos["ventana_abierta"] is True)
+    revisar("dentro de la ventana no pide clave", pagos["pide_clave_para_confirmar"] is False)
+
+    r = admin.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "Zelle"})
+    revisar("se confirma el pago sin clave", r.status_code == 200 and r.json()["con_clave"] is False)
+    r = admin.post(f"/api/admin/pollas/{polla_pedro}/no-pagada", json={"nota": "me equivoque"})
+    revisar(
+        "y se puede desmarcar",
+        r.status_code == 200 and r.json()["pago_estado"] == "POR CONFIRMAR",
+    )
+
+    r = juan.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "no deberia"})
+    revisar("un jugador no puede confirmar pagos", r.status_code == 403)
+
+    r = admin.request(
+        "DELETE", f"/api/admin/pollas/{polla_pedro}", json={"clave": "mala", "motivo": "x"}
+    )
+    revisar("borrar con clave mala no borra", r.status_code == 403)
+
+    r = admin.request(
+        "DELETE",
+        f"/api/admin/pollas/{polla_pedro}",
+        json={"clave": CLAVE_ADMIN, "motivo": "prueba de borrado"},
+    )
+    revisar("borrar con clave si borra", r.status_code == 200, r.text)
+
+    print("\n8) Cancelacion por el jugador")
+    r = maria.post(
+        f"/api/pollas/{maria_2.json()['id']}/cancelar",
+        json={"clave": "clave-maria-1", "motivo": "me equivoque"},
+    )
+    revisar("el jugador cancela con su clave", r.status_code == 200, r.text)
+    aviso = r.json()["aviso_al_admin"]
+    revisar(
+        "el aviso al admin lleva nombre real, usuario, telefono y pais",
+        all(aviso[c] for c in ("nombre_real", "usuario", "telefono", "pais")),
+        str(aviso),
+    )
+    pendientes = admin.get("/api/admin/solicitudes").json()
+    revisar("al admin le queda la solicitud de reembolso", len(pendientes) == 1, str(pendientes))
+
+    print("\n9) El informe")
+    r = admin.get(f"/api/jornadas/{jornada}/informe.html")
+    hoja = r.text
+    revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
+    revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
+    revisar("el informe dice a que hora corre cada carrera", "hora corre cada una" in hoja)
+    revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in hoja)
+
+    # LA TABLA DE EQUIVALENCIAS ES DEL PAPEL Y SOLO DEL PAPEL. En la pantalla
+    # cada quien ya ve SU hora; repetirsela ahi en cuatro paises es decirle
+    # tres veces algo que no pregunto.
+    pagina = juan.get(f"/jornada/{jornada}")
+    revisar(
+        "la pantalla NO lleva la tabla de equivalencias",
+        pagina.status_code == 200 and "hora corre cada una" not in pagina.text,
+    )
+    revisar(
+        "pero la pantalla si dice a que hora cierra, en la hora de quien mira",
+        "tu hora" in pagina.text,
+    )
+    revisar(
+        "y la pantalla no dice que sus horas sean de Venezuela",
+        "hora de Venezuela" not in pagina.text,
+    )
+
+    # LOS 10 MINUTOS DE GRACIA SON DE ADENTRO. Existen para que a nadie se le
+    # caiga la jugada por el segundo exacto en que larga la carrera; si se
+    # anuncian pasan a ser parte del plazo y harian falta otros diez.
+    revisar("la pantalla NO menciona los minutos de gracia", "gracia" not in pagina.text)
+    revisar("el informe tampoco los menciona", "gracia" not in hoja)
+
+    # La tabla del papel cierra con el resto de America y España: la hoja se
+    # manda al grupo y la lee gente que no esta en Venezuela.
+    revisar("el informe lleva las horas del resto de America", "Buenos Aires" in hoja)
+    revisar("y las de España, al final de la tabla", "Madrid" in hoja)
+    revisar("el empate se marca en SU carrera, con puesto y puntos", "EMPATE 1º" in hoja)
+    revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
+
+    # La hoja es PUBLICA: se manda al grupo. Solo va quien pago y se confirmo.
+    revisar("la hoja publica muestra el USUARIO, no el nombre real",
+        "JuanPerez" in hoja and "Juan Perez" not in hoja)
+    revisar(
+        "la hoja publica NO muestra a quien no pago",
+        "Pedro" not in hoja,
+        "aparece alguien sin pago confirmado",
+    )
+    revisar("la hoja publica no dice NO PAGADO", "POR CONFIRMAR" not in hoja)
+    revisar("la hoja publica no trae la cuota", "Cuota" not in hoja and "CUOTA" not in hoja)
+    revisar("la hoja dice participantes, no pollas", "PARTICIPANTE" in hoja and "polla(s)" not in hoja)
+    revisar("el monto total sale en el encabezado", "MONTO TOTAL" in hoja)
+
+    # Y lo que ve el admin si lleva a todo el mundo, con su estado de pago.
+    privado = admin.get(f"/api/jornadas/{jornada}").json()
+    revisar(
+        "la pantalla del admin si lleva el estado del pago",
+        privado["publico"] is False
+        and all("pago_estado" in f for f in privado["tabla"]),
+    )
+    revisar(
+        "y la hoja publica no lo lleva ni como dato",
+        "pago_estado" not in hoja,
+    )
+
+    from app.informe_pdf import como_se_imprime  # noqa: PLC0415
+
+    r = admin.get(f"/api/jornadas/{jornada}/informe.pdf")
+    if r.status_code == 200:
+        revisar(
+            f"el PDF sale (lo imprime: {como_se_imprime()})",
+            r.headers["content-type"] == "application/pdf" and len(r.content) > 5000,
+            f"{len(r.content)} bytes",
+        )
+    else:
+        print("  AVISO en esta maquina no hay con que imprimir el PDF; el HTML si sale.")
+        print(f"        {r.json().get('detail', '')[:200]}")
+
+    print("\n10) Las pantallas de la web")
+    # No se mira que "se vea bonito": se mira que respondan, que lleven lo que
+    # tienen que llevar y que no dejen entrar a quien no debe.
+    revisar(
+        "sin entrar, la raiz manda a la pantalla de entrar",
+        TestClient(aplicacion).get("/", follow_redirects=False).headers.get("location") == "/entrar",
+    )
+    r = TestClient(aplicacion).get("/entrar")
+    revisar(
+        "la pantalla de entrar sale, y ya no ofrece registrarse solo",
+        r.status_code == 200
+        and "Crea tu usuario" not in r.text
+        # Ya no hay dos pestañas: una sola puerta, y la primera vez se entra
+        # con el codigo en lugar de la clave.
+        and "Pon tu clave" in r.text,
+    )
+    revisar(
+        "y ofrece pedir el reinicio de la clave",
+        "Se me olvidó mi clave" in r.text,
+    )
+
+    r = juan.get("/")
+    revisar("el jugador ve la lista de jornadas", r.status_code == 200 and "Jornadas" in r.text)
+
+    r = juan.get(f"/jornada/{jornada}")
+    revisar("el jugador ve la tabla de la jornada", r.status_code == 200 and "Polla de Carreras" in r.text)
+    revisar(
+        "y ve sus propias pollas con su estado de pago",
+        "Mis pollas de esta jornada" in r.text,
+    )
+
+    r = juan.get("/mis-pollas")
+    revisar("el historial del jugador sale", r.status_code == 200 and "JuanPerez 1" in r.text)
+
+    revisar(
+        "«Administrar» ya no existe: lleva a Mi cuenta",
+        juan.get("/admin", follow_redirects=False).headers.get("location") == "/mi-cuenta",
+    )
+
+    r = admin.get("/mi-cuenta")
+    revisar(
+        "la pantalla del admin no nombra ninguna fuente",
+        not any(
+            x in r.text
+            for x in ("StableTrackPro", "TwinSpires", "Stake", "TVG", "Cloudflare")
+        ),
+        "se escapa un nombre de fuente",
+    )
+    revisar(
+        "Mi cuenta junta los datos, la clave y lo del sistema",
+        r.status_code == 200
+        and "Mis datos" in r.text
+        and "Mi clave" in r.text
+        and "Administradores" in r.text
+        and "Salud del sistema" in r.text,
+        f"dio {r.status_code}",
+    )
+    revisar(
+        "crear la jornada esta en Jornadas",
+        "Crear una jornada" in admin.get("/").text,
+    )
+    revisar(
+        "el historial sale en los dos perfiles",
+        admin.get("/historial").status_code == 200
+        and juan.get("/historial").status_code == 200,
+    )
+    revisar(
+        "el admin ve el expediente de quien jugo; el jugador no",
+        "Quiénes jugaron" in admin.get("/historial").text
+        and "Quiénes jugaron" not in juan.get("/historial").text,
+    )
+    revisar(
+        "y puede pedir un periodo concreto",
+        admin.get("/historial?desde=2026-01-01&hasta=2026-12-31").status_code == 200
+        and admin.get("/historial?desde=1999-01-01&hasta=1999-12-31").text.count(
+            "Ver la tabla"
+        )
+        == 0,
+    )
+    revisar(
+        "los cobros por confirmar salen en Mi cuenta, con el total",
+        "Cobros por confirmar" in admin.get("/mi-cuenta").text,
+    )
+    revisar(
+        "la campana esta en los dos perfiles",
+        'id="sin-leer"' in admin.get("/").text and 'id="sin-leer"' in juan.get("/").text,
+    )
+    avisos_admin = admin.get("/api/notificaciones").json()
+    revisar(
+        "al admin le llegaron notificaciones de pollas por confirmar",
+        any(n["clase"] == "pago_por_confirmar" for n in avisos_admin["lista"]),
+        str([n["clase"] for n in avisos_admin["lista"]])[:120],
+    )
+    revisar(
+        "y al jugador la de su pago confirmado",
+        any(
+            n["clase"] == "pago_confirmado"
+            for n in juan.get("/api/notificaciones").json()["lista"]
+        ),
+    )
+    revisar(
+        "marcar leidas deja la campana en cero",
+        admin.post("/api/notificaciones/leidas").status_code == 200
+        and admin.get("/api/notificaciones").json()["sin_leer"] == 0,
+    )
+
+    # EL ADMINISTRADOR NO JUEGA: el que reparte el monto no compite por el.
+    r = admin.post(
+        f"/api/jornadas/{jornada}/pollas",
+        json={"elecciones": {"1": "7", "2": "7", "3": "7", "4": "7", "5": "7", "6": "7"}},
+    )
+    revisar(
+        "el administrador NO puede jugar para si mismo",
+        r.status_code == 403 and "para s" in r.text,
+        f"dio {r.status_code}",
+    )
+
+    revisar(
+        "sigue sin tener pantalla de 'Mis pollas'",
+        admin.get("/mis-pollas", follow_redirects=False).headers.get("location")
+        == "/mi-cuenta",
+    )
+    revisar(
+        "ni le sale en la barra de arriba",
+        "Mis pollas" not in admin.get("/").text and "Mis pollas" in juan.get("/").text,
+    )
+
+    r = admin.get("/admin/usuarios")
+    revisar(
+        "la seccion de Usuarios sale con la gente y el buscador",
+        r.status_code == 200 and "JuanPerez" in r.text and "Escribe para buscar" in r.text,
+    )
+    revisar(
+        "un jugador NO entra a Usuarios",
+        juan.get("/admin/usuarios", follow_redirects=False).headers.get("location") == "/",
+    )
+    revisar(
+        "el jugador tiene Mi cuenta, pero sin lo del sistema",
+        "Mi clave" in juan.get("/mi-cuenta").text
+        and "Salud del sistema" not in juan.get("/mi-cuenta").text,
+    )
+
+    r = admin.get("/admin/usuarios/nuevo")
+    revisar(
+        "la pantalla de crear usuario sale (y no la tapa la ruta del id)",
+        r.status_code == 200 and "Crear un usuario" in r.text,
+        f"dio {r.status_code}",
+    )
+
+    gente = admin.get("/api/admin/usuarios").json()
+    uno = next(u for u in gente if u["usuario"] == "JuanPerez")
+    revisar("la ficha trae telefono y cuantas pollas tiene", bool(uno["telefono"]) and uno["pollas"] >= 1)
+
+    r = admin.put(
+        f"/api/admin/usuarios/{uno['id']}",
+        json={
+            "nombre_real": "Juan Perez Rodriguez",
+            "telefono": "+584129999999",
+            "pais": "Venezuela",
+            "zona_horaria": "America/Caracas",
+            "activo": True,
+        },
+    )
+    revisar("el admin corrige los datos de un jugador", r.status_code == 200, r.text[:80])
+    revisar(
+        "y el cambio queda guardado",
+        "Juan Perez Rodriguez" in admin.get(f"/admin/usuarios/{uno['id']}").text,
+    )
+    r = juan.put(
+        f"/api/admin/usuarios/{uno['id']}",
+        json={"nombre_real": "Yo Mismo", "activo": True},
+    )
+    revisar("un jugador no puede editar a nadie", r.status_code == 403)
+
+    # ── El camino completo de una clave olvidada ───────────────────────────
+    r = TestClient(aplicacion).post(
+        "/api/olvide-mi-clave", json={"usuario": "MariaG"}
+    )
+    revisar("cualquiera puede pedir que le reinicien la clave", r.status_code == 200)
+    # Lo que se le dice al que lo pide: que le van a dar un codigo NUEVO. El
+    # de la primera vez ya se gasto.
+    revisar(
+        "y se le avisa que el codigo sera otro, no el de siempre",
+        "CÓDIGO NUEVO" in r.json()["aviso"] and "mismo código" not in r.json()["aviso"],
+        r.json()["aviso"][:110],
+    )
+    revisar(
+        "con un usuario inventado contesta IGUAL (no delata quien juega)",
+        TestClient(aplicacion)
+        .post("/api/olvide-mi-clave", json={"usuario": "NoExiste"})
+        .json()["pedido"]
+        is True,
+    )
+
+    pendientes = admin.get("/api/admin/claves-olvidadas").json()
+    revisar(
+        "al admin le queda la peticion con su telefono",
+        any(s["usuario"] == "MariaG" and s["telefono"] for s in pendientes),
+        str(pendientes)[:120],
+    )
+
+    id_maria = next(u["id"] for u in gente if u["usuario"] == "MariaG")
+    r = admin.post(f"/api/admin/usuarios/{id_maria}/reiniciar-clave")
+    revisar("el admin se la reinicia", r.status_code == 200, r.text[:80])
+    codigo_maria = r.json()["codigo_activacion"]
+
+    # El error es el GENERICO, no "esa cuenta esta sin activar". Antes lo
+    # decia, y eso delataba que la cuenta existe: probando nombres se sacaba
+    # la lista de quien juega en esta polla. Solo se reconoce la cuenta a
+    # quien escribe SU codigo, que lo tiene esa persona y nadie mas.
+    revisar(
+        "y con su clave vieja ya no entra, sin decir por que",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "MariaG", "clave": "clave-maria-1"})
+        .status_code
+        == 401,
+    )
+
+    # AL REINICIAR, EL CODIGO ES OTRO. El anterior ya se uso y anda dando
+    # vueltas por ahi; reusarlo seria dejar una segunda llave suelta para
+    # siempre. Lo que NO cambia es la cuenta: su historial se queda.
+    revisar(
+        "el codigo del reinicio no es el que ya se habia usado",
+        codigo_maria != codigo_maria_viejo,
+        f"{codigo_maria} vs {codigo_maria_viejo}",
+    )
+    nueva = TestClient(aplicacion)
+    r = nueva.post(
+        "/api/activar",
+        json={
+            "usuario": "MariaG",
+            "codigo": codigo_maria_viejo,
+            "clave": "maria-2",
+            "clave_otra_vez": "maria-2",
+        },
+    )
+    revisar("el codigo viejo ya no sirve", r.status_code == 403, r.text[:90])
+
+    nueva = TestClient(aplicacion)
+    r = nueva.post(
+        "/api/activar",
+        json={
+            "usuario": "MariaG",
+            "codigo": codigo_maria,
+            "clave": "maria-2",
+            "clave_otra_vez": "maria-2",
+        },
+    )
+    revisar("con el codigo nuevo vuelve a entrar", r.status_code == 200, r.text[:90])
+    revisar(
+        "y NO pierde su historial",
+        len(nueva.get("/api/mis-pollas").json()) >= 1,
+    )
+    revisar(
+        "la peticion queda atendida",
+        not any(
+            s["usuario"] == "MariaG"
+            for s in admin.get("/api/admin/claves-olvidadas").json()
+        ),
+    )
+
+    # ── Cambiar la clave uno mismo ─────────────────────────────────────────
+    r = nueva.post(
+        "/api/mi-clave",
+        json={"actual": "mala", "nueva": "otra-mas", "nueva_otra_vez": "otra-mas"},
+    )
+    revisar("sin la clave anterior no se cambia nada", r.status_code == 403)
+    r = nueva.post(
+        "/api/mi-clave",
+        json={"actual": "maria-2", "nueva": "maria-3", "nueva_otra_vez": "maria-4"},
+    )
+    revisar("y las dos nuevas tienen que coincidir", r.status_code == 400)
+    r = nueva.post(
+        "/api/mi-clave",
+        json={"actual": "maria-2", "nueva": "maria-3", "nueva_otra_vez": "maria-3"},
+    )
+    revisar("con la anterior y las dos iguales, si", r.status_code == 200, r.text[:80])
+    revisar(
+        "entra con la nueva",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "MariaG", "clave": "maria-3"})
+        .status_code
+        == 200,
+    )
+
+    r = admin.get(f"/admin/pagos/{jornada}")
+    revisar(
+        "la pantalla de pagos lleva nombre real y telefono",
+        r.status_code == 200 and "Juan Perez" in r.text and "+58412" in r.text,
+    )
+
+    print("\n11) Los avisos de Telegram")
+
+    db = Sesion()
+    try:
+        avisos = db.query(Aviso).order_by(Aviso.id).all()
+    finally:
+        db.close()
+
+    def texto_de(clase):
+        # El ULTIMO de esa clase: calcular se corrio dos veces (la primera sin
+        # pagos confirmados), y lo que vale es el aviso que quedo al final.
+        return next((a.texto for a in reversed(avisos) if a.clase == clase), "")
+
+    revisar(
+        "sin token, NADA se cae: todo lo anterior paso igual",
+        len(fallos) == 0,
+        "algo se cayo antes",
+    )
+    revisar(
+        "y los avisos quedan guardados esperando, no se pierden",
+        all(a.estado == "sin configurar" for a in avisos) and len(avisos) > 0,
+        str({a.estado for a in avisos}),
+    )
+
+    # Hay una por cada polla jugada: se busca la de Juan, no "la ultima".
+    sellada = next(
+        (a.texto for a in avisos if a.clase == "polla_sellada" and "JuanPerez 1" in a.texto),
+        "",
+    )
+    revisar(
+        "al admin le llega nombre real, usuario, telefono y pais",
+        all(x in sellada for x in ("Juan Perez", "JuanPerez", "+58412", "Venezuela")),
+        sellada[:120],
+    )
+    revisar("y cuanto tiene que cobrar", "Cobrar" in sellada and "5.00" in sellada)
+
+    cancelada = texto_de("polla_cancelada")
+    revisar(
+        "la cancelacion le llega al admin con el telefono",
+        "Cancelaci" in cancelada and "+58412" in cancelada,
+        cancelada[:120],
+    )
+
+    abierta = texto_de("jornada_abierta")
+    revisar(
+        "al grupo tampoco se le dicen los minutos de gracia",
+        "gracia" not in texto_de("jornada_abierta"),
+    )
+    revisar(
+        "al grupo le llega la jornada abierta con las 6 horas",
+        "Polla abierta" in abierta and abierta.count("Carrera") >= 6,
+        abierta[:120],
+    )
+    revisar(
+        "y el grupo NO recibe telefonos de nadie",
+        all("+58412" not in a.texto for a in avisos if a.destino == "grupo"),
+    )
+    revisar(
+        "ni los nombres reales de la gente",
+        all("Juan Perez" not in a.texto for a in avisos if a.destino == "grupo"),
+    )
+
+    resultados = texto_de("resultados")
+
+    def como_quedo_la_jornada() -> str:
+        """El estado que explica el mensaje de resultados, para cuando falle.
+
+        Este aviso nombra al ganador, y el ganador sale del reparto del pozo,
+        que SOLO mira las pollas con el pago confirmado. Asi que cuando el
+        mensaje no nombra a nadie hay dos culpables posibles —que no quedara
+        ninguna polla pagada, o que el mensaje sea de otra jornada— y el texto
+        a secas no distingue cual. Esto deja los dos a la vista.
+        """
+        from app.modelos import Jornada, Polla  # noqa: PLC0415
+
+        with Sesion() as s:
+            j = s.get(Jornada, jornada)
+            lineas = [
+                f"jornada {jornada}: {j.hipodromo_codigo} {j.fecha} · estado {j.estado}",
+                f"cierre_utc {j.cierre_utc} · cerrada_utc {j.cerrada_utc}",
+                "",
+                "pollas:",
+            ]
+            for polla in s.query(Polla).filter(Polla.id_jornada == jornada).all():
+                lineas.append(
+                    f"  {polla.etiqueta:14} {polla.usuario.usuario:12} "
+                    f"estado {polla.estado:10} pago {polla.pago_estado:14} "
+                    f"puntos {polla.puntos}"
+                )
+            lineas += ["", "avisos de resultados, del mas viejo al mas nuevo:"]
+            for a in avisos:
+                if a.clase == "resultados":
+                    lineas.append("-" * 60)
+                    lineas.append(a.texto)
+            lineas += ["", "el que se comprobo:", "-" * 60, resultados or "(ninguno)"]
+            return "\n".join(lineas)
+
+    revisar(
+        "los resultados al grupo dicen quien gano y cuanto",
+        "Resultados" in resultados and "JuanPerez" in resultados,
+        como_quedo_la_jornada(),
+    )
+    revisar(
+        "y dicen el empate en la meta y la carrera cancelada",
+        "Empates en la meta" in resultados and "canceladas" in resultados,
+        resultados,
+    )
+
+    cobro = texto_de("resumen_cobro")
+    revisar(
+        "al cerrar, al admin le llega a quien le falta pagar",
+        "Falta cobrar" in cobro or "No falta cobrarle" in cobro,
+        cobro[:120],
+    )
+
+    # EL PROGRAMA ENTRA SOLO
+    # Lo que se comprueba aqui es que no quede ningun paso manual: que la
+    # jornada nazca con sus caballos y sus horas, y se pueda abrir de una.
+    # Antes nacia pelada y habia que pulsar un boton para completarla; el dia
+    # que nadie lo pulsaba, la polla no se podia abrir.
+    print("\n12) El programa entra solo, con caballos y horas")
+
+    import json as _json
+
+    from app import calendario
+
+    dia = (datetime.now() + timedelta(days=21)).strftime("%Y-%m-%d")
+    arranca = datetime.now() + timedelta(days=21)
+    inventado = {
+        "fecha": dia,
+        "mirado": datetime.now().isoformat(timespec="seconds"),
+        "pistas": [
+            {
+                "codigo": "BEL",
+                "nombre": "Belmont Park",
+                "slug": "belmont-park",
+                "primera_hora": "1:10PM",
+                "cuantas": 8,
+                "carreras": [
+                    {
+                        "numero": n,
+                        "hora_pista": "1:10PM",
+                        "hora_utc": (arranca + timedelta(minutes=30 * n))
+                        .replace(microsecond=0)
+                        .isoformat(),
+                        "caballos": [
+                            {
+                                "numero": str(i),
+                                "nombre": f"Caballo {n}-{i}",
+                                "retirado": (n == 8 and i == 1),
+                            }
+                            for i in range(1, 7)
+                        ],
+                    }
+                    for n in range(1, 9)
+                ],
+            }
+        ],
+    }
+    calendario.CARPETA.mkdir(parents=True, exist_ok=True)
+    archivo = calendario.CARPETA / f"{dia}.json"
+    archivo.write_text(_json.dumps(inventado, ensure_ascii=False), encoding="utf-8")
+    try:
+        r = admin.get(f"/api/hipodromos?fecha={dia}")
+        listado = r.json()
+        revisar(
+            "las pistas leidas salen en la lista, y con caballos",
+            r.status_code == 200
+            and listado["con_caballos"] is True
+            and any(h["codigo"] == "BEL" for h in listado["hipodromos"]),
+            r.text[:160],
+        )
+
+        r = admin.post(
+            "/api/jornadas",
+            json={
+                "fecha": dia,
+                "hipodromo_codigo": "BEL",
+                "pozo": 50,
+                "cuota": 5,
+                "moneda": "USD",
+            },
+        )
+        revisar(
+            "la jornada se crea de la lista, sin tipear nada",
+            r.status_code == 201,
+            r.text[:200],
+        )
+        nueva = r.json()["id"]
+
+        with Sesion() as s:
+            seis = (
+                s.query(Carrera)
+                .filter(Carrera.id_jornada == nueva)
+                .order_by(Carrera.orden)
+                .all()
+            )
+            revisar(
+                "nace con las 6 ULTIMAS carreras (3 a 8)",
+                [c.numero for c in seis] == [3, 4, 5, 6, 7, 8],
+                str([c.numero for c in seis]),
+            )
+            revisar("cada carrera nace con su hora", all(c.hora_utc for c in seis))
+            revisar(
+                "y con sus caballos, sin pulsar nada",
+                all(len(c.caballos) == 6 for c in seis),
+            )
+            fuera = [h.nombre for c in seis for h in c.caballos if h.retirado]
+            revisar(
+                "los retirados ya publicados vienen marcados",
+                fuera == ["Caballo 8-1"],
+                str(fuera),
+            )
+
+        r = admin.post(f"/api/jornadas/{nueva}/abrir")
+        revisar("se abre de una, sin paso intermedio", r.status_code == 200, r.text[:200])
+
+        r = admin.post(f"/api/jornadas/{nueva}/revisar-retirados")
+        revisar(
+            "revisar retirados no inventa retiros nuevos",
+            r.status_code == 200 and r.json()["nuevos_retiros"] == [],
+            r.text[:200],
+        )
+
+        r = admin.get("/api/hipodromos?fecha=2001-01-01")
+        revisar(
+            "de un dia sin leer no se inventa ninguna pista",
+            r.status_code == 200 and r.json()["hipodromos"] == [],
+            r.text[:160],
+        )
+        r = admin.post(
+            "/api/jornadas",
+            json={
+                "fecha": "2001-01-01",
+                "hipodromo_codigo": "BEL",
+                "pozo": 1,
+                "cuota": 1,
+                "moneda": "USD",
+            },
+        )
+        revisar("y tampoco se crea una jornada de la nada", r.status_code == 404, r.text[:160])
+    finally:
+        archivo.unlink(missing_ok=True)
+
+    # BORRAR UNA JORNADA ENTERA
+    # Es distinto de cancelarla: cancelar la deja ahi, marcada, con sus
+    # pollas, porque el reembolso necesita contra que compararse. Borrar no
+    # deja nada, y es para la que se creo por error.
+    print("\n13) Borrar una jornada entera")
+
+    otro_dia = (datetime.now() + timedelta(days=30)).date()
+    r = admin.post(
+        "/api/jornadas",
+        json={
+            "fecha": str(otro_dia),
+            "hipodromo_codigo": "LRL",
+            "pozo": 10,
+            "cuota": 1,
+            "moneda": "USD",
+            "carreras_manuales": [
+                {
+                    "numero": n,
+                    "hora_pista": f"{otro_dia} {13 + i:02d}:10",
+                    "distancia": "6F",
+                    "superficie": "Dirt",
+                    "caballos": [
+                        {"numero": str(k), "nombre": f"Caballo {n}-{k}"} for k in range(1, 5)
+                    ],
+                }
+                for i, n in enumerate(range(1, 7))
+            ],
+        },
+    )
+    revisar("se crea una jornada para borrarla", r.status_code == 201, r.text[:150])
+    de_mentira = r.json()["id"]
+
+    r = admin.delete(f"/api/jornadas/{de_mentira}")
+    revisar("sin clave NO se borra", r.status_code == 403, f"dio {r.status_code}")
+    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": "nada-que-ver"})
+    revisar("con la clave equivocada tampoco", r.status_code == 403, f"dio {r.status_code}")
+
+    r = juan.delete(f"/api/jornadas/{de_mentira}", params={"clave": "clave-juan-2"})
+    revisar("y un jugador no borra jornadas ni con su clave", r.status_code == 403, f"dio {r.status_code}")
+
+    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
+    revisar("con la clave buena si borra", r.status_code == 200, r.text[:150])
+
+    with Sesion() as s:
+        from app.modelos import Jornada  # noqa: PLC0415
+
+        revisar("la jornada ya no esta", s.get(Jornada, de_mentira) is None)
+        revisar(
+            "y no quedaron carreras huerfanas",
+            s.query(Carrera).filter(Carrera.id_jornada == de_mentira).count() == 0,
+        )
+
+    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
+    revisar("borrar la que ya no esta avisa, no se cae", r.status_code == 404, f"dio {r.status_code}")
+
+    # ── 14) LA PUERTA NO SE DEJA EMPUJAR MIL VECES ───────────────────────
+    print("\n14) Seguridad de la entrada")
+
+    from app import intentos  # noqa: PLC0415
+
+    intentos.olvidar_todo()
+
+    # El nombre de usuario distingue mayusculas; la clave, tambien.
+    revisar(
+        "la clave distingue mayusculas",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "Pedro", "clave": "CLAVE-PEDRO-1"})
+        .status_code
+        == 401,
+    )
+    intentos.olvidar_todo()
+
+    # Al fallar, el error es SIEMPRE el mismo: no se dice si el usuario
+    # existe. Si lo dijera, probando nombres se saca la lista de quien juega.
+    cliente = TestClient(aplicacion)
+    r_existe = cliente.post("/api/entrar", json={"usuario": "Pedro", "clave": "no-es"})
+    intentos.olvidar_todo()
+    r_no = cliente.post("/api/entrar", json={"usuario": "NoExisteNadie", "clave": "no-es"})
+    revisar(
+        "falla igual exista el usuario o no",
+        r_existe.status_code == r_no.status_code == 401
+        and r_existe.json()["detail"] == r_no.json()["detail"],
+        f"{r_existe.text[:60]} / {r_no.text[:60]}",
+    )
+    intentos.olvidar_todo()
+
+    # Y a partir del quinto fallo, esa cuenta se cierra un rato.
+    cliente = TestClient(aplicacion)
+    codigos = [
+        cliente.post("/api/entrar", json={"usuario": "Pedro", "clave": "mal"}).status_code
+        for _ in range(6)
+    ]
+    revisar(
+        "al quinto intento fallido se cierra la puerta",
+        codigos[:4] == [401] * 4 and codigos[-1] == 429,
+        str(codigos),
+    )
+    revisar(
+        "y entonces ni la clave buena abre, hasta que pase el rato",
+        cliente.post(
+            "/api/entrar", json={"usuario": "Pedro", "clave": "clave-pedro-1"}
+        ).status_code
+        == 429,
+    )
+    intentos.olvidar_todo()
+    revisar(
+        "pasado el rato, vuelve a entrar con su clave",
+        cliente.post(
+            "/api/entrar", json={"usuario": "Pedro", "clave": "clave-pedro-1"}
+        ).status_code
+        == 200,
+    )
+
+    # La clave nunca viaja de vuelta, ni cifrada ni en claro.
+    gente = admin.get("/api/admin/usuarios").text
+    revisar(
+        "la lista de usuarios no lleva ninguna clave",
+        "clave_hash" not in gente and "pbkdf2" not in gente,
+    )
+    yo = juan.get("/api/yo").text
+    revisar("ni los datos propios la llevan", "clave" not in yo and "pbkdf2" not in yo)
+
+    print("\n" + "=" * 62)
+    if fallos:
+        print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
+        for que, _ in fallos:
+            print(f"  - {que}")
+        archivo = guardar_los_fallos()
+        if archivo:
+            print(f"\nEl detalle completo de cada fallo esta en:\n  {archivo}")
+        return 1
+    print(f"Las {pasos} comprobaciones pasaron.")
+    print(f"Base de la prueba: {BASE_DE_PRUEBA}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

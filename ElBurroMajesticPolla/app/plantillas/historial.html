@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Historial' if usuario.es_admin else 'Mi resumen' }} — El Burro Majestic{% endblock %}
+
+{% block estilos %}
+.jornada-vieja { border-top: 1px solid var(--borde); padding: 14px 2px; }
+.jornada-vieja:first-of-type { border-top: 0; }
+.jornada-vieja .cabeza { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.jornada-vieja .cabeza b { font-size: 12pt; color: var(--azul); }
+.gane { background: #E7F5EC; border-left: 3px solid var(--verde); border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+.quienes { margin-top: 10px; }
+.quienes summary { cursor: pointer; font-weight: 700; color: var(--azul); font-size: 10pt; }
+.resumen-grande { display: flex; gap: 10px; flex-wrap: wrap; text-align: center; }
+.resumen-grande > div { flex: 1; min-width: 140px; background: #F7FAFD; border: 1px solid var(--borde);
+                        border-radius: 12px; padding: 14px 8px; }
+.resumen-grande .cifra { font-size: 22pt; font-weight: 800; color: var(--azul); line-height: 1.1; }
+.resumen-grande .etq { font-size: 8.5pt; color: #5A6B80; letter-spacing: 1px; margin-top: 2px; }
+.resumen-grande .gana .cifra { color: var(--verde); }
+{% endblock %}
+
+{% block cuerpo %}
+<h1 class="pagina">{{ 'Historial' if usuario.es_admin else 'Mi resumen' }}</h1>
+<p class="ayuda">
+  {% if usuario.es_admin %}
+  Todas las jornadas, con quién jugó, qué jugó, quién pagó y quién ganó.
+  {% else %}
+  Cómo te ha ido desde que juegas.
+  {% endif %}
+</p>
+
+{% if usuario.es_admin %}
+<div class="tarjeta no-imprimir">
+  <form method="get" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap">
+    <label class="campo" style="margin:0">Desde
+      <input type="date" name="desde" value="{{ desde }}">
+    </label>
+    <label class="campo" style="margin:0">Hasta
+      <input type="date" name="hasta" value="{{ hasta }}">
+    </label>
+    <button class="boton azul chico">Ver ese periodo</button>
+  </form>
+  <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px">
+    {% for a in atajos %}
+    <a class="boton chico {{ '' if (a.desde == desde and a.hasta == hasta) else 'gris' }}"
+       href="/historial?desde={{ a.desde }}&hasta={{ a.hasta }}">{{ a.etq }}</a>
+    {% endfor %}
+  </div>
+  {% if desde or hasta %}
+  <p class="ayuda" style="margin:10px 0 0">
+    Viendo {% if desde %}desde <b>{{ desde }}</b>{% endif %}
+    {% if hasta %}hasta <b>{{ hasta }}</b>{% endif %} ·
+    {{ jornadas|length }} jornada{{ '' if jornadas|length == 1 else 's' }}.
+    Los totales de abajo son de ese periodo.
+  </p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="tarjeta">
+  <div class="resumen-grande">
+    {% for c in resumen %}
+    <div class="{{ 'gana' if c.gana }}">
+      <div class="cifra">{{ c.cifra }}</div>
+      <div class="etq">{{ c.etq }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if not jornadas %}
+<div class="tarjeta">
+  <h2>Todavía no hay nada aquí</h2>
+  <p class="ayuda" style="margin:0">
+    {% if usuario.es_admin %}Cuando cierres tu primera jornada, aparece aquí.
+    {% else %}Cuando juegues tu primera polla y termine la jornada, aparece aquí.{% endif %}
+  </p>
+</div>
+{% endif %}
+
+{% for j in jornadas %}
+<div class="tarjeta">
+  <div class="jornada-vieja">
+    <div class="cabeza">
+      <b>{{ j.hipodromo }}</b>
+      <span class="ayuda" style="margin:0">{{ j.fecha_larga }}</span>
+      <span class="sello {{ 'si' if j.estado == 'calculada' else 'gris' }}">{{ j.estado|upper }}</span>
+      <span style="margin-left:auto; font-weight:800; color:var(--azul)">
+        {{ j.moneda }} {{ '%.2f'|format(j.pozo) }}
+      </span>
+    </div>
+
+    <div class="ayuda" style="margin:4px 0 0">
+      {% if usuario.es_admin %}
+      {{ j.participantes }} participantes · {{ j.pollas }} pollas pagadas ·
+      cobrado {{ j.moneda }} {{ '%.2f'|format(j.cobrado) }}
+      {% if j.sin_confirmar %}· <b style="color:#8A6A00">{{ j.sin_confirmar }} sin confirmar</b>{% endif %}
+      {% if j.canceladas %}· {{ j.canceladas }} cancelada{{ '' if j.canceladas == 1 else 's' }}{% endif %}
+      {% else %}
+      Jugué {{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }}
+      {% if j.mi_mejor is not none %}· mi mejor: <b>{{ j.mi_mejor }} pts</b>{% endif %}
+      {% endif %}
+    </div>
+
+    {% if j.ganadores %}
+    <div class="{{ 'gane' if j.gane else '' }}" style="margin-top:6px; font-size:10pt">
+      {% if j.gane %}🏆 <b>Gané esta jornada.</b> {% endif %}
+      {% if j.ganadores|length > 1 %}Empate en la punta: {% else %}Ganó: {% endif %}
+      {% for g in j.ganadores %}
+      <b>{{ g.etiqueta }}</b> ({{ g.puntos }} pts, {{ j.moneda }} {{ '%.2f'|format(g.premio) }}){% if not loop.last %} · {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if usuario.es_admin and j.quienes %}
+    <details class="quienes">
+      <summary>Quiénes jugaron ({{ j.quienes|length }})</summary>
+      <div class="desliza" style="margin-top:8px">
+        <table class="lista-pollas a-tarjetas" style="min-width:620px">
+          <tr>
+            <th>Polla</th><th>Jugador</th><th>Teléfono</th>
+            <th>Caballos</th><th>Pts</th><th>Pago</th><th>Quién la llenó</th>
+          </tr>
+          {% for p in j.quienes %}
+          <tr>
+            <td data-etq="Polla"><b>{{ p.etiqueta }}</b>{% if p.cancelada %} <span class="sello gris">CANCELADA</span>{% endif %}</td>
+            <td data-etq="Jugador">{{ p.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ p.usuario }}</div></td>
+            <td data-etq="Teléfono">{{ p.telefono or '—' }}</td>
+            <td data-etq="Caballos">{{ p.caballos }}</td>
+            <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
+            <td data-etq="Pago"><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else ('gris' if p.pago_estado == 'REEMBOLSADO' else 'ojo') }}">{{ p.pago_estado | pago }}</span></td>
+            <td data-etq="La llenó">{{ 'el admin' if p.la_lleno_el_admin else 'él mismo' }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+    </details>
+    {% endif %}
+
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap">
+      <a class="boton azul chico" href="/jornada/{{ j.id }}">Ver la tabla</a>
+      <a class="boton gris chico" href="/api/jornadas/{{ j.id }}/informe.pdf">Bajar el PDF</a>
+      {% if usuario.es_admin %}
+      <a class="boton gris chico" href="/admin/pagos/{{ j.id }}">Pagos</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

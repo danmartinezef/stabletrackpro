@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Polla de Carreras — {{ jornada.hipodromo }} {{ jornada.fecha }}</title>
+<style>
+  /* Los estilos salen de `estilos.css`, que comparten el PDF y la pantalla de
+     la web. Aqui solo va lo que es del papel y nada mas: el tamaño de hoja. */
+{% include "estilos.css" %}
+  /* Letter apaisado, dicho de las dos maneras: WeasyPrint entiende la
+     palabra "landscape" y el navegador se fia mas de las medidas. Si sale
+     vertical, la hoja se desarma entera. */
+  @page { size: Letter landscape; size: 11in 8.5in; margin: 8mm; }
+</style>
+</head>
+<body>
+
+{% include "_hoja.html" %}
+
+</body>
+</html>

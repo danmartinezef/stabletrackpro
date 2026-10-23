@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}El Burro Majestic{% endblock %}</title>
+<style>
+{% include "estilos.css" %}
+{% block estilos %}{% endblock %}
+</style>
+</head>
+<body class="pantalla">
+
+<div class="barra no-imprimir">
+  <div class="marca">EL BURRO <span>MAJESTIC</span></div>
+  {% if usuario %}
+  {# EN EL TELEFONO, EL MENU VA ABAJO.
+     Arriba solo queda la marca y la campana. Antes el menu iba arriba en una
+     tira que se deslizaba de lado: se veian "Jornadas" y "Usuarios" y el
+     resto quedaba fuera de la pantalla, sin nada que avisara que habia que
+     arrastrar. En el telefono el pulgar vive abajo, asi que ahi va. #}
+  <div class="arriba-derecha">
+    <span class="quien-soy">{{ usuario.usuario }}{% if usuario.es_admin %} · administrador{% endif %}{% if usuario.victorias %} · {{ usuario.victorias }} victoria{{ '' if usuario.victorias == 1 else 's' }}{% endif %}</span>
+
+    <div class="campana">
+      <button onclick="abrirCampana()" title="Notificaciones">
+        🔔<span class="cuantas" id="sin-leer" style="display:none">0</span>
+      </button>
+      <div class="buzon" id="buzon">
+        <header>
+          Notificaciones
+          <button onclick="marcarLeidas()">Marcar todas leídas</button>
+        </header>
+        <div id="buzon-lista"><div class="vacio">Cargando…</div></div>
+      </div>
+    </div>
+  </div>
+
+  <nav>
+    <a href="/" class="{{ 'activo' if pagina == 'jornadas' }}">Jornadas</a>
+    {% if usuario.es_admin %}
+    {# El administrador no juega, asi que no tiene "Mis pollas" que mirar. #}
+    <a href="/admin/usuarios" class="{{ 'activo' if pagina == 'usuarios' }}">Usuarios</a>
+    {% else %}
+    <a href="/mis-pollas" class="{{ 'activo' if pagina == 'mis-pollas' }}">Mis pollas</a>
+    {% endif %}
+    <a href="/historial" class="{{ 'activo' if pagina == 'historial' }}">Historial</a>
+    <a href="/mi-cuenta" class="{{ 'activo' if pagina == 'mi-cuenta' }}">Mi cuenta</a>
+    {# "Salir" es una accion, no un sitio: entre los enlaces del menu parecia
+       una pantalla mas. Como boton se distingue de un vistazo. #}
+    <button class="boton-salir" onclick="salir()">Salir</button>
+  </nav>
+  {% endif %}
+</div>
+
+<div class="envoltorio">
+{% if volver %}
+<a class="volver no-imprimir" href="{{ volver.a }}">
+  <span aria-hidden="true">&#8592;</span> Volver a {{ volver.que }}
+</a>
+{% endif %}
+{% block cuerpo %}{% endblock %}
+</div>
+
+<script>
+/* Lo que necesitan todas las pantallas, y nada mas. */
+
+async function pedir(url, opciones) {
+  const r = await fetch(url, Object.assign({headers: {"Content-Type": "application/json"}}, opciones));
+  let datos = null;
+  try { datos = await r.json(); } catch (e) { datos = null; }
+  if (!r.ok) {
+    // El servidor manda el motivo en castellano llano: se muestra tal cual.
+    // A veces manda un objeto en vez de un texto -la pantalla de entrar lo
+    // usa para saber que esa cuenta hay que activarla-; eso viaja aparte en
+    // `datos` para que quien llame decida, y el texto se queda generico.
+    const d = datos ? datos.detail : null;
+    const esTexto = typeof d === "string";
+    const fallo = new Error(esTexto ? d : "No se pudo (" + r.status + ")");
+    if (d && !esTexto) fallo.datos = d;
+    throw fallo;
+  }
+  return datos;
+}
+
+function avisar(texto, tipo) {
+  const caja = document.getElementById("aviso");
+  if (!caja) { alert(texto); return; }
+  caja.className = "aviso " + (tipo || "mal");
+  caja.textContent = texto;
+  caja.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+async function salir() {
+  await fetch("/api/salir", {method: "POST"});
+  location.href = "/entrar";
+}
+
+/* El reloj del cierre. Cuenta hacia atras desde los segundos que mando el
+   servidor, NO desde la hora del telefono: el reloj de un telefono puede
+   estar cinco minutos adelantado y entonces el jugador cree que todavia le
+   queda tiempo. Al llegar a cero se recarga, y quien manda es el servidor. */
+function arrancarReloj(segundos) {
+  const caja = document.getElementById("cuenta");
+  if (!caja) return;
+  let quedan = segundos;
+  function pintar() {
+    if (quedan <= 0) { caja.textContent = "CERRADA"; location.reload(); return; }
+    const h = Math.floor(quedan / 3600);
+    const m = Math.floor((quedan % 3600) / 60);
+    const s = quedan % 60;
+    caja.textContent =
+      (h > 0 ? h + "h " : "") +
+      String(m).padStart(2, "0") + "m " + String(s).padStart(2, "0") + "s";
+    caja.classList.toggle("poco", quedan < 600);
+    quedan -= 1;
+  }
+  pintar();
+  setInterval(pintar, 1000);
+}
+/* ── La campana ───────────────────────────────────────────────────────────
+   Se consulta al entrar y cada minuto. No hace falta nada en tiempo real: lo
+   urgente de verdad ya sale por Telegram, y una peticion por minuto no se
+   nota ni en el telefono mas lento. */
+let buzonAbierto = false;
+
+async function mirarCampana() {
+  try {
+    const d = await pedir("/api/notificaciones");
+    const marca = document.getElementById("sin-leer");
+    if (!marca) return;
+    marca.textContent = d.sin_leer;
+    marca.style.display = d.sin_leer ? "inline-block" : "none";
+    pintarBuzon(d.lista);
+  } catch (e) { /* si no hay sesion, la campana no existe y ya */ }
+}
+
+function pintarBuzon(lista) {
+  const caja = document.getElementById("buzon-lista");
+  if (!caja) return;
+  if (!lista.length) {
+    caja.innerHTML = '<div class="vacio">Nada todavía.</div>';
+    return;
+  }
+  caja.innerHTML = lista.map(n =>
+    '<a class="nota' + (n.leida ? '' : ' nueva') + '" href="' + (n.enlace || '#') + '">' +
+      '<b>' + n.titulo + '</b>' +
+      (n.texto ? '<div>' + n.texto + '</div>' : '') +
+      '<small>' + n.cuando + '</small>' +
+    '</a>').join("");
+}
+
+function abrirCampana() {
+  buzonAbierto = !buzonAbierto;
+  document.getElementById("buzon").style.display = buzonAbierto ? "block" : "none";
+  if (buzonAbierto) mirarCampana();
+}
+
+async function marcarLeidas() {
+  await pedir("/api/notificaciones/leidas", {method: "POST"});
+  mirarCampana();
+}
+
+document.addEventListener("click", e => {
+  if (buzonAbierto && !e.target.closest(".campana")) {
+    buzonAbierto = false;
+    document.getElementById("buzon").style.display = "none";
+  }
+});
+
+if (document.getElementById("sin-leer")) {
+  mirarCampana();
+  setInterval(mirarCampana, 60000);
+}
+
+/* ── LA VENTANA DE UNA CARRERA ─────────────────────────────────────────────
+   Se abre al pulsar una casilla de la franja. Ensena quien corre, con los
+   retirados tachados, y los datos de la carrera. Los datos ya vienen en la
+   pagina: no se le pregunta nada al servidor. */
+let carrerasAlDetalle = null;
+
+function datosDeCarreras() {
+  if (carrerasAlDetalle === null) {
+    const caja = document.getElementById("carreras-al-detalle");
+    try { carrerasAlDetalle = caja ? JSON.parse(caja.textContent) : []; }
+    catch (e) { carrerasAlDetalle = []; }
+  }
+  return carrerasAlDetalle;
+}
+
+function verCarrera(orden) {
+  const c = datosDeCarreras().find(x => x.orden === orden);
+  const ventana = document.getElementById("ventana-carrera");
+  if (!c || !ventana) return;
+
+  document.getElementById("vc-titulo").textContent = c.titulo;
+
+  const datos = [];
+  if (c.hora_local) datos.push("Larga a las " + c.hora_local + ", tu hora");
+  if (c.hora_hipodromo && c.hora_hipodromo !== c.hora_local) {
+    datos.push(c.hora_hipodromo + " en la pista");
+  }
+  if (c.distancia) datos.push(c.distancia);
+  if (c.superficie) datos.push(c.superficie);
+  datos.push(c.del_programa);
+  if (c.cancelada) datos.push("CANCELADA");
+  document.getElementById("vc-datos").textContent = datos.join(" · ");
+
+  const corren = c.caballos.filter(h => !h.retirado).length;
+  const lista = c.caballos.map(h =>
+    '<div class="corredor' + (h.retirado ? ' fuera' : '') + '">' +
+      '<span class="num">' + h.numero + '</span>' +
+      '<span class="nom">' + h.nombre + '</span>' +
+      '<span class="gente">' +
+        (h.jinete ? h.jinete : "") +
+        (h.entrenador ? '<small>' + h.entrenador + '</small>' : "") +
+      '</span>' +
+      (h.retirado ? '<span class="sello no">RETIRADO</span>' : '') +
+    '</div>').join("");
+
+  document.getElementById("vc-caballos").innerHTML =
+    '<div class="cuantos-corren">' + corren + " de " + c.caballos.length +
+    " corren</div>" + lista;
+
+  ventana.style.display = "flex";
+  document.body.style.overflow = "hidden";
+}
+
+function cerrarCarrera() {
+  const ventana = document.getElementById("ventana-carrera");
+  if (ventana) ventana.style.display = "none";
+  document.body.style.overflow = "";
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") cerrarCarrera();
+});
+
+{% block guion %}{% endblock %}
+</script>
+</body>
+</html>
