@@ -563,8 +563,52 @@ def auditoria():
         _ok(not _sin_ruteo, "todos los avisos saben a que grupo van",
             "caerian al grupo TECNICO: %s" % _sin_ruteo)
 
-        _ok(not _rep, "ninguna pista esta cargada dos veces",
-            "repetidas: %s" % dict(list(_rep.items())[:5]))
+        # PISTAS DE AFUERA CON EL PAIS MAL: conocidas, y aplazadas A PROPOSITO.
+        #
+        # Danny (23 oct 2026): "necesitamos enfocarnos en las pistas de USA y
+        # Canada nada mas, las demas sinceramente no son importantes en este
+        # momento pero si estaria bien que tuvieras en cuenta que hay que
+        # arreglar eso en el futuro".
+        #
+        # Comprobado ese dia: hay 8 nombres repetidos, y NINGUNO es de USA ni
+        # de Canada. Este chequeo agrupa por nombre Y pais, asi que solo salta
+        # con los tres donde los dos codigos comparten pais: Ascot (AOD, A04,
+        # ASP), Gore (GOE, Z4N) y Warwick (WWD, L40), los tres como "USA".
+        #
+        # Los otros cinco -York, Newcastle, Mildura, Murtoa y Selangor- no
+        # saltan porque sus dos codigos tienen paises distintos, pero siguen
+        # mal igual: en varios es la MISMA pista real con dos codigos, uno de
+        # ellos marcado "USA" porque Equibase y HRN le ponen USA a todo lo que
+        # listan y antes el pais no se podia corregir nunca. Tampoco son de
+        # USA ni de Canada, asi que tambien esperan.
+        #
+        # POR QUE UNA LISTA Y NO QUITAR EL CHEQUEO. Un gate que siempre esta en
+        # rojo deja de proteger: uno aprende a pasarlo con --no-verify y deja
+        # de leerlo, que es como estas ocho llevaban semanas. Lo que se aplaza
+        # queda escrito con nombre y fecha, y CUALQUIER pista repetida que no
+        # este aqui -una de USA o Canada, por ejemplo- sigue parando el commit.
+        _REPETIDAS_APLAZADAS = {"ascot", "gore", "warwick"}
+        _nombre_de = lambda k: k.rsplit(" (", 1)[0].strip().lower()
+        _nuevas   = {k: v for k, v in _rep.items()
+                     if _nombre_de(k) not in _REPETIDAS_APLAZADAS}
+        _conocidas = {k: v for k, v in _rep.items()
+                      if _nombre_de(k) in _REPETIDAS_APLAZADAS}
+
+        _ok(not _nuevas, "ninguna pista NUEVA esta cargada dos veces",
+            "repetidas: %s" % dict(list(_nuevas.items())[:5]))
+
+        if _conocidas:
+            print("   %sAVISO%s  %d pista(s) de afuera siguen con el pais mal "
+                  "(aplazado el 23 oct 2026): %s"
+                  % (AMAR, FIN, len(_conocidas),
+                     ", ".join(sorted(_nombre_de(k) for k in _conocidas))))
+        # Y LA LISTA SE LIMPIA SOLA. Si una de estas ya se arreglo, no puede
+        # quedarse aqui tapando una recaida futura con el mismo nombre.
+        _ya_resueltas = sorted(_REPETIDAS_APLAZADAS
+                               - {_nombre_de(k) for k in _rep})
+        if _ya_resueltas:
+            print("   %sAVISO%s  ya no estan repetidas, quitalas de "
+                  "_REPETIDAS_APLAZADAS: %s" % (AMAR, FIN, ", ".join(_ya_resueltas)))
 
         # Si el cliente tiene un solo local se le crea otro EN LA COPIA: el
         # aislamiento entre locales es justo lo que hay que probar, y saltarselo
