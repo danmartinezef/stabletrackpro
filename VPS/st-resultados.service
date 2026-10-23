@@ -1,0 +1,19 @@
+[Unit]
+Description=StableTrack - daemon de resultados y dividendos
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/st/STScrap/stabletrack_scraper
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=UTC
+ExecStart=/home/azureuser/venv/bin/python daemon_resultados.py
+# En Windows esto es un .bat con un `goto loop` que lo relanza cada 5 s.
+# Aqui lo hace systemd, que ademas lo registra y lo arranca con la maquina.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

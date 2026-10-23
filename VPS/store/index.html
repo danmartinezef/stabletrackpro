@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StableTrack Pro</title>
+<meta name="description" content="Sistema de cajas para hipismo: vende, cierra en el segundo exacto y paga con los dividendos oficiales.">
+<meta name="theme-color" content="#0F172A">
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --fondo:#0F172A; --panel:#1E293B; --borde:#334155;
+    --texto:#E2E8F0; --suave:#94A3B8; --azul:#2563EB; --verde:#22C55E;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--fondo); color:var(--texto);
+    font:16px/1.65 "Segoe UI",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .envoltura{max-width:760px;margin:0 auto;padding:0 16px}
+  header{padding:72px 0 48px;text-align:center}
+  .marca{
+    font-size:13px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--suave);margin-bottom:18px;
+  }
+  h1{font-size:clamp(32px,6vw,52px);line-height:1.12;font-weight:700;letter-spacing:-.02em}
+  h1 .acento{color:var(--verde)}
+  .bajada{margin-top:20px;font-size:clamp(17px,2.4vw,20px);color:var(--suave);max-width:560px;margin-inline:auto}
+
+  .caja{
+    background:var(--panel);border:1px solid var(--borde);border-radius:14px;
+    padding:28px;margin:18px 0;
+  }
+  .caja h2{font-size:19px;margin-bottom:12px;font-weight:650}
+  .caja p{color:var(--suave)}
+
+  .descarga{text-align:center;border-color:#3B4C66}
+  .boton{
+    display:inline-block;margin-top:6px;padding:15px 38px;border-radius:10px;
+    background:var(--azul);color:#fff;font-weight:650;font-size:17px;
+    text-decoration:none;border:0;cursor:pointer;
+  }
+  .boton[aria-disabled="true"]{background:#334155;color:#94A3B8;cursor:not-allowed}
+  .nota{margin-top:14px;font-size:14px;color:var(--suave)}
+
+  .lista{list-style:none;display:grid;gap:14px;margin-top:4px}
+  .lista li{display:flex;gap:12px;align-items:flex-start;color:var(--suave)}
+  .lista .punto{color:var(--verde);flex:0 0 auto;font-weight:700}
+  .lista b{color:var(--texto);font-weight:600}
+
+  footer{padding:44px 0 64px;text-align:center;color:var(--suave);font-size:14px}
+  footer a{color:var(--texto)}
+  @media (max-width:480px){ header{padding:52px 0 36px} .caja{padding:22px} }
+</style>
+</head>
+<body>
+<div class="envoltura">
+
+  <header>
+    <div class="marca">StableTrack Pro</div>
+    <h1>El sistema de cajas<br>para <span class="acento">hipismo</span></h1>
+    <p class="bajada">
+      Vende, cierra en el segundo exacto en que el tote cierra, y paga con los
+      dividendos oficiales. Sin planillas y sin cuentas a mano.
+    </p>
+  </header>
+
+  <section class="caja descarga">
+    <h2>Descargar para Windows</h2>
+    <p style="margin-bottom:18px">El programa de caja se instala en el computador de cada local.</p>
+    <a class="boton" href="#" aria-disabled="true">Próximamente</a>
+    <p class="nota">
+      El instalador todavía no está publicado. Si ya eres cliente, pídelo por el
+      canal de siempre y te llega hoy mismo.
+    </p>
+  </section>
+
+  <section class="caja">
+    <h2>Qué hace</h2>
+    <ul class="lista">
+      <li><span class="punto">·</span><span><b>Cierra cuando cierra la pista.</b> Toma la señal de varias casas a la vez, no un reloj aproximado.</span></li>
+      <li><span class="punto">·</span><span><b>Paga con los dividendos oficiales.</b> El ticket se resuelve solo en cuanto salen.</span></li>
+      <li><span class="punto">·</span><span><b>Varias cajas y varios locales,</b> cada uno con su cuadre y su historial.</span></li>
+      <li><span class="punto">·</span><span><b>Consulta desde el teléfono,</b> sin instalar nada.</span></li>
+    </ul>
+  </section>
+
+  <section class="caja">
+    <h2>¿Ya tienes cuenta?</h2>
+    <p>
+      Entra al sistema desde el teléfono en
+      <a href="https://stabletrackpro.com" style="color:#60A5FA">stabletrackpro.com</a>.
+    </p>
+  </section>
+
+  <footer>
+    StableTrack Pro · <a href="https://stabletrackpro.com">stabletrackpro.com</a>
+  </footer>
+
+</div>
+</body>
+</html>

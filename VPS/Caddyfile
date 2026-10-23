@@ -40,3 +40,19 @@ elburromajestic.com, www.elburromajestic.com {
 		}
 	}
 }
+
+# ── La pagina de descarga ───────────────────────────────────────────────────
+# Aqui no hay programa detras: son archivos. El instalador, cuando exista, se
+# deja en /var/www/store/descargas/ y ya queda servido.
+stabletrackpro.store, www.stabletrackpro.store {
+	encode gzip zstd
+	root * /var/www/store
+	file_server
+
+	log {
+		output file /var/log/caddy/store.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}

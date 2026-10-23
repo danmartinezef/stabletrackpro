@@ -1,0 +1,24 @@
+[Unit]
+Description=StableTrack - lector de Stake (Chrome en pantalla virtual)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/st/STScrap
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=UTC
+# AQUI ESTA LA DIFERENCIA CON WINDOWS. Alla Chrome necesita un escritorio con
+# sesion abierta, y al cerrar Escritorio Remoto la sesion se bloquea y Stake
+# deja de leer. `xvfb-run` le da una pantalla que no necesita que nadie este
+# conectado: por eso se eligio Linux.
+# OJO CON LAS COMILLAS. systemd parte ExecStart por espacios, asi que sin
+# ellas `-screen 0 1200x860x24` se rompe y el `0` queda como un comando
+# suelto: "/usr/bin/xvfb-run: 184: 0: not found".
+ExecStart=/usr/bin/xvfb-run -a --server-args="-screen 0 1200x860x24" /home/azureuser/venv/bin/python daemon_stake.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
