@@ -45,15 +45,15 @@
    En pantalla cada casilla se puede pulsar y se abre la carrera: sus caballos
    —con los retirados tachados—, su distancia, su piso y su hora. Antes para
    saber quien corria en la 3a habia que ir a la pantalla de jugar.
-   La hora: en pantalla la de quien mira, en el papel la de Venezuela, que es
-   la oficial de la polla. #}
+   La hora: en pantalla la del aparato de quien mira, en el papel la oficial
+   de la polla. #}
 <div class="franja">
   {% for c in carreras %}
   <div class="casilla {{ 'cancelada' if c.cancelada }}{{ '' if papel else ' se-abre' }}"
        {%- if not papel %} onclick="verCarrera({{ c.orden }})" role="button" tabindex="0"
        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verCarrera({{ c.orden }})}"{% endif %}>
     <div class="arriba">{{ c.titulo }}</div>
-    <div class="abajo">{{ 'CANCELADA' if c.cancelada else (c.hora_venezuela if papel else c.hora_local) | upper }}</div>
+    <div class="abajo">{{ 'CANCELADA' if c.cancelada else (c.hora_oficial if papel else c.hora_local) | upper }}</div>
     {% if not papel %}<div class="toca">ver caballos</div>{% endif %}
   </div>
   {% endfor %}
@@ -256,11 +256,12 @@
   {% if papel %}
   {# El papel no sabe quien lo va a leer, asi que tiene que decir en que hora
      esta escrito. La pantalla si lo sabe: esta en la de quien mira. #}
-  Todas las horas de esta hoja están en hora de Venezuela.
+  Todas las horas de esta hoja están en hora de {{ pais_oficial }}.
   La hora del hipódromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
-  Generado {{ generado_venezuela }}.
+  Generado {{ generado_oficial }}.
   {% else %}
-  Las horas que ves son las tuyas{% if horarios.zona_tuya %} ({{ horarios.zona_tuya }}){% endif %}.
-  Puedes cambiarlas en <a href="/mi-cuenta">Mi cuenta</a>.
+  {# La zona sale del aparato desde el que se mira, asi que no hay nada que
+     cambiar en ninguna ficha: si viajas, la pagina viaja contigo. #}
+  Las horas que ves son las de este aparato{% if horarios.zona_tuya %} ({{ horarios.zona_tuya }}){% endif %}.
   {% endif %}
 </footer>

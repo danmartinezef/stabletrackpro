@@ -25,7 +25,7 @@ from __future__ import annotations
 from html import escape
 from pathlib import Path
 
-from app.config import ZONA_VENEZUELA
+from app.config import PAIS_OFICIAL, ZONA_OFICIAL
 from app.db import Sesion
 from app.horas import texto as hora_texto
 from app.modelos import Jornada, Polla, Usuario
@@ -102,7 +102,7 @@ def _polla_sellada(db, id_polla: int) -> None:
         f"Jornada: {_limpio(j.hipodromo_nombre)} {_limpio(j.fecha)}\n"
         f"Cobrar: <b>{_plata(j, j.cuota)}</b>\n"
         f"Jugada: {elegidos}\n"
-        f"Sellada: {hora_texto(polla.creada_utc, ZONA_VENEZUELA)} (Venezuela)",
+        f"Sellada: {hora_texto(polla.creada_utc, ZONA_OFICIAL)} ({PAIS_OFICIAL})",
         clase="polla_sellada",
     )
     notificaciones.para_el_admin(
@@ -238,9 +238,9 @@ def _jornada_abierta(db, id_jornada: int) -> None:
     jornada: Jornada = db.get(Jornada, id_jornada)
     if jornada is None:
         return
-    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    datos = armar(jornada, ZONA_OFICIAL, publico=True)
     carreras = "\n".join(
-        f"• {c['titulo']} — Carrera {c['numero']} — <b>{c['hora_venezuela']}</b>"
+        f"• {c['titulo']} — Carrera {c['numero']} — <b>{c['hora_oficial']}</b>"
         for c in datos["carreras"]
     )
     anunciar_grupo(
@@ -249,13 +249,13 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         f"<b>{_limpio(jornada.hipodromo_nombre)}</b>\n"
         f"{_limpio(datos['jornada']['fecha_larga'])}\n\n"
         f"Monto: <b>{_plata(jornada, jornada.pozo)}</b>\n\n"
-        f"Las 6 carreras (hora de Venezuela):\n{carreras}\n\n"
+        f"Las 6 carreras (hora de {PAIS_OFICIAL}):\n{carreras}\n\n"
         # LOS 10 MINUTOS DE GRACIA NO SE DICEN AFUERA. Son de adentro: estan
         # para que a nadie se le caiga la jugada por el segundo exacto en que
         # larga la carrera, no para que la gente cuente con ellos. Si se
         # anuncian pasan a ser parte del plazo y harian falta otros diez. La
         # hora que va aqui ya los lleva sumados.
-        f"<b>Cierra a las {datos['jornada']['cierre_venezuela']}</b>, cuando "
+        f"<b>Cierra a las {datos['jornada']['cierre_oficial']}</b>, cuando "
         f"larga la 1ª carrera.",
         clase="jornada_abierta",
     )
@@ -264,7 +264,7 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         "jornada_abierta",
         f"¡Polla abierta! {jornada.hipodromo_nombre}",
         f"{datos['jornada']['fecha_larga']} · monto {_plata(jornada, jornada.pozo)}. "
-        f"Cierra a las {datos['jornada']['cierre_venezuela']} (Venezuela).",
+        f"Cierra a las {datos['jornada']['cierre_oficial']} ({PAIS_OFICIAL}).",
         f"/jornada/{jornada.id}/jugar",
     )
 
@@ -279,7 +279,7 @@ def _jornada_cerrada(db, id_jornada: int) -> None:
     if jornada is None:
         return
     pdf = _pdf_de(jornada)
-    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    datos = armar(jornada, ZONA_OFICIAL, publico=True)
     anunciar_grupo(
         db,
         f"<b>Polla cerrada — {_limpio(jornada.hipodromo_nombre)} {_limpio(jornada.fecha)}</b>\n"
@@ -313,7 +313,7 @@ def _resultados(db, id_jornada: int) -> None:
         for r in reparto_del_pozo(jornada, solo_pagadas=True)
         if r["puntos"] > 0
     ]
-    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    datos = armar(jornada, ZONA_OFICIAL, publico=True)
 
     empates = [
         f"{c['titulo']} carrera: empate en el {e['puesto']}º "
@@ -395,7 +395,7 @@ def _tras_carrera(db, id_jornada: int, orden: int) -> None:
     jornada: Jornada = db.get(Jornada, id_jornada)
     if jornada is None:
         return
-    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    datos = armar(jornada, ZONA_OFICIAL, publico=True)
     corte = datos["corte"]
     pdf = _pdf_de(jornada)
 

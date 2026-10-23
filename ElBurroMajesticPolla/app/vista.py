@@ -8,7 +8,8 @@ distintas (StableTrackPro tiene una auditoria entera para eso,
 
 DOS COSAS CAMBIAN SEGUN QUIEN MIRE
 ----------------------------------
-`zona_vista`  -> la web va en la hora del jugador; el PDF, en hora de Venezuela.
+`zona_vista`  -> la web va en la hora del aparato de cada quien; el PDF, en
+                 la hora oficial de la polla.
 
 `publico`     -> LA HOJA QUE VE TODO EL MUNDO SOLO MUESTRA A QUIEN PAGO.
                  Quien no pago no aparece: ni su nombre, ni sus caballos, ni un
@@ -24,7 +25,7 @@ import json
 
 from datetime import date
 
-from app.config import ZONA_VENEZUELA
+from app.config import PAIS_OFICIAL, ZONA_OFICIAL
 from app.horas import ahora_utc, en_zona, equivalencias, texto, zona_valida
 from app.jugadas import caballos_validos, limite_utc, segundos_para_cerrar
 from app.modelos import (
@@ -83,7 +84,7 @@ def _dos(numero: str) -> str:
 
 def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False) -> dict:
     """Todo lo que la pantalla necesita. Sin consultas sueltas por el camino."""
-    zona = zona_valida(zona_vista or ZONA_VENEZUELA)
+    zona = zona_valida(zona_vista or ZONA_OFICIAL)
     zona_pista = jornada.zona_horaria
 
     carreras = []
@@ -102,7 +103,7 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
                 "hora_utc": c.hora_utc,
                 "hora_local": _hora(c.hora_utc, zona),
                 "hora_hipodromo": _hora(c.hora_utc, zona_pista),
-                "hora_venezuela": _hora(c.hora_utc, ZONA_VENEZUELA),
+                "hora_oficial": _hora(c.hora_utc, ZONA_OFICIAL),
                 "distancia": c.distancia,
                 "superficie": c.superficie,
                 "caballos": caballos_validos(c),
@@ -254,7 +255,7 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "zona_vista": zona,
         "cierre_local": texto(jornada.cierre_utc, zona),
         "cierre_hipodromo": texto(jornada.cierre_utc, zona_pista),
-        "cierre_venezuela": texto(jornada.cierre_utc, ZONA_VENEZUELA),
+        "cierre_oficial": texto(jornada.cierre_utc, ZONA_OFICIAL),
         "gracia_min": jornada.gracia_min,
         "limite_local": texto(tope, zona),
         "segundos_para_cerrar": segundos_para_cerrar(jornada),
@@ -286,6 +287,9 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         # porque esa hoja se manda al grupo y la lee gente en cuatro paises.
         # Lo pone a True `informe_pdf.datos_de`.
         "papel": False,
+        # Como se llama el sitio cuya hora lleva el papel. Va aqui y no
+        # escrito en la plantilla para que cambiarlo sea cambiar una linea.
+        "pais_oficial": PAIS_OFICIAL,
         # Las 6 carreras con sus caballos, para la ventana que se abre al
         # pulsar una casilla. Va como JSON y no como otra consulta porque ya
         # esta todo aqui: pedirlo otra vez seria pedir dos veces lo mismo.
@@ -339,7 +343,7 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             for r in reparto
         ],
         "generado_utc": ahora_utc(),
-        "generado_venezuela": texto(ahora_utc(), ZONA_VENEZUELA),
+        "generado_oficial": texto(ahora_utc(), ZONA_OFICIAL),
     }
 
 
@@ -359,7 +363,7 @@ def _corte(carreras: list[dict], jornada: Jornada) -> dict:
         }
 
     ultima = corridas[-1]
-    cuando = ultima["hora_venezuela"]
+    cuando = ultima["hora_oficial"]
     return {
         "hay": True,
         "orden": ultima["orden"],
@@ -378,7 +382,7 @@ def _corte(carreras: list[dict], jornada: Jornada) -> dict:
 
 # LAS OTRAS HORAS DEL PAPEL.
 #
-# Van al final de la tabla, despues de Venezuela y de la pista, para quien lee
+# Van al final de la tabla, despues de la oficial y de la pista, para quien lee
 # la hoja desde afuera. No es una lista de paises: es una lista de RELOJES, y
 # por eso cada fila nombra ciudades. "Colombia" y "Peru" son el mismo reloj, y
 # ponerlos en dos filas con la misma hora hace dudar de que esten bien.
@@ -412,9 +416,10 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
     *a que hora corre cada una donde yo estoy*— y lo dice de corrido: una
     columna por carrera, una fila por lugar.
 
-    EL ORDEN IMPORTA. Arriba van las dos horas que mandan —la de Venezuela,
-    que es la oficial de la polla, y la de la pista— y de ahi para abajo el
-    resto de America y España, que son para ubicarse, no para regirse.
+    EL ORDEN IMPORTA. Arriba van las dos horas que mandan —la OFICIAL de la
+    polla, que es la que lleva el papel, y la de la pista— y de ahi para
+    abajo el resto de America y España, que son para ubicarse, no para
+    regirse.
 
     La fila del hipodromo lleva el nombre de la pista, no el de la zona IANA:
     "Gulfstream Park" se entiende, "America/New_York" no.
@@ -425,7 +430,7 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
             "etiqueta": etiqueta,
             "zona": zona,
             "aclara": aclara,
-            "es_referencia": zona == ZONA_VENEZUELA,
+            "es_referencia": zona == ZONA_OFICIAL,
             "horas": [
                 "—" if c["cancelada"] else _hora(c["hora_utc"], zona) for c in carreras
             ],
@@ -436,12 +441,12 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
         }
 
     # 1) Las que mandan. La de la pista va siempre, aunque marque lo mismo que
-    #    Venezuela: hoy coinciden y en noviembre, cuando alla atrasen el
+    #    la oficial: a veces coinciden y en noviembre, cuando alla atrasen el
     #    reloj, se separan. Quitarla el dia que coinciden seria enseñar a no
     #    buscarla.
-    filas = [_fila("Venezuela", ZONA_VENEZUELA, "hora oficial de la polla")]
+    filas = [_fila(PAIS_OFICIAL, ZONA_OFICIAL, "hora oficial de la polla")]
     filas.append(_fila(jornada.hipodromo_nombre, jornada.zona_horaria, "hora de la pista"))
-    puestas = {ZONA_VENEZUELA, jornada.zona_horaria}
+    puestas = {ZONA_OFICIAL, jornada.zona_horaria}
 
     cabeza = len(filas)
 

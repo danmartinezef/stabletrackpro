@@ -655,7 +655,15 @@ def main() -> int:
     revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
     revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
     revisar("el informe dice a que hora corre cada carrera", "hora corre cada una" in hoja)
-    revisar("el informe dice que va en hora de Venezuela", "hora de Venezuela" in hoja)
+    # El papel dice en que hora esta escrito, y esa es la OFICIAL de la polla
+    # -hoy Colombia-, no la de quien lo abra.
+    from app.config import PAIS_OFICIAL  # noqa: PLC0415
+
+    revisar(
+        "el informe dice en que hora esta escrito",
+        f"hora de {PAIS_OFICIAL}" in hoja,
+        hoja[-400:],
+    )
 
     # LA TABLA DE EQUIVALENCIAS ES DEL PAPEL Y SOLO DEL PAPEL. En la pantalla
     # cada quien ya ve SU hora; repetirsela ahi en cuatro paises es decirle
@@ -670,8 +678,8 @@ def main() -> int:
         "tu hora" in pagina.text,
     )
     revisar(
-        "y la pantalla no dice que sus horas sean de Venezuela",
-        "hora de Venezuela" not in pagina.text,
+        "y la pantalla no dice que sus horas sean las oficiales",
+        f"hora de {PAIS_OFICIAL}" not in pagina.text,
     )
 
     # LOS 10 MINUTOS DE GRACIA SON DE ADENTRO. Existen para que a nadie se le
@@ -1054,7 +1062,7 @@ def main() -> int:
     # decimales, y el simbolo de la moneda delante.
     revisar(
         "y cuanto tiene que cobrar, escrito como se escribe aqui",
-        "Cobrar" in sellada and "$ 5,00" in sellada,
+        "Cobrar" in sellada and "USD 5,00" in sellada,
         sellada[:160],
     )
 
@@ -1467,9 +1475,11 @@ def main() -> int:
     revisar("cero no se rompe", dinero.cifra(0) == "0,00", dinero.cifra(0))
     revisar("y lo que no es un numero tampoco", dinero.cifra(None) == "0,00")
 
-    revisar("los dolares llevan $", dinero.plata(50, "USD") == "$ 50,00", dinero.plata(50, "USD"))
-    revisar("los bolivares llevan Bs.", dinero.plata(50, "VES") == "Bs. 50,00", dinero.plata(50, "VES"))
-    revisar("los pesos llevan COL$", dinero.plata(50, "COP") == "COL$ 50,00", dinero.plata(50, "COP"))
+    # DELANTE DE LA CIFRA VA LA SIGLA, no el simbolo: el peso colombiano y el
+    # dolar usan los dos el "$", asi que "$ 1.200" no dice cual de los dos es.
+    revisar("los dolares llevan USD", dinero.plata(50, "USD") == "USD 50,00", dinero.plata(50, "USD"))
+    revisar("los bolivares llevan VES", dinero.plata(50, "VES") == "VES 50,00", dinero.plata(50, "VES"))
+    revisar("los pesos llevan COP", dinero.plata(50, "COP") == "COP 50,00", dinero.plata(50, "COP"))
 
     # Escribir la moneda a mano dejaba entrar cuatro formas de decir lo mismo.
     revisar('"bs" se guarda como VES', dinero.moneda_valida("bs") == "VES")
@@ -1479,12 +1489,50 @@ def main() -> int:
     r = admin.get("/")
     revisar(
         "la pantalla ofrece las tres monedas para escoger",
-        all(m in r.text for m in ("Dólares", "Bolívares", "Pesos colombianos")),
+        all(m in r.text for m in ("Dólares (USD)", "Bolívares (VES)", "Pesos colombianos (COP)")),
     )
     revisar(
         "y ya no se escribe a mano",
         'id="moneda"' in r.text and '<input id="moneda"' not in r.text,
     )
+
+    # ── 17) LA HORA DE LA PANTALLA ES LA DEL APARATO ─────────────────────
+    print("\n17) La hora de la pantalla es la del aparato")
+
+    from app.config import ZONA_OFICIAL  # noqa: PLC0415
+
+    # Juan tiene Caracas apuntado en su ficha, pero mira desde un aparato
+    # puesto en Bogota: manda el aparato, no la ficha.
+    # Se reusa la sesion que ya esta abierta y se le pone la galleta encima,
+    # que es justo lo que hace el navegador al abrir la pagina.
+    desde_bogota = juan
+    desde_bogota.cookies.set("burro_zona", "America/Bogota")
+    r = desde_bogota.get(f"/jornada/{jornada}")
+    revisar(
+        "la pantalla dice que las horas son las del aparato",
+        r.status_code == 200 and "las de este aparato" in r.text,
+        r.text[-300:],
+    )
+    revisar(
+        "y nombra la zona del aparato, no la de la ficha",
+        "Bogota" in r.text and "Caracas" not in r.text,
+    )
+
+    # Una galleta con basura no tumba nada: se vuelve a la de la ficha.
+    desde_bogota.cookies.set("burro_zona", "Luna/Cara_Oculta")
+    revisar(
+        "una zona inventada no rompe la pantalla",
+        desde_bogota.get(f"/jornada/{jornada}").status_code == 200,
+    )
+    desde_bogota.cookies.set("burro_zona", "America/Bogota")
+
+    # El PAPEL no sigue al aparato: va siempre en la hora oficial.
+    papel = desde_bogota.get(f"/api/jornadas/{jornada}/informe.html")
+    revisar(
+        "el papel no cambia con el aparato de quien lo pide",
+        papel.status_code == 200 and "las de este aparato" not in papel.text,
+    )
+    revisar("y la hora oficial es la que dice la configuracion", ZONA_OFICIAL == "America/Bogota")
 
     print("\n" + "=" * 62)
     if fallos:

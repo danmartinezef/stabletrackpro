@@ -27,7 +27,7 @@ def informe_html(
     db: Session = Depends(dame_db),
     _: Usuario = Depends(usuario_actual),
 ):
-    """El mismo informe del PDF, en el navegador. Tambien en hora de Venezuela.
+    """El mismo informe del PDF, en el navegador. Tambien en la hora oficial.
 
     Sirve para dos cosas: ver como va a salir el PDF sin generarlo, y tener algo
     que mandar si WeasyPrint todavia no esta instalado en la maquina.

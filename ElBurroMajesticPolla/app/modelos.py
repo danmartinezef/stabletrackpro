@@ -4,7 +4,7 @@
 Tres cosas estan puestas a proposito y conviene no deshacerlas:
 
 1. TODA hora es UTC. Las columnas se llaman `_utc` para que no haya duda. La
-   hora de Venezuela y la del hipodromo son vistas, no datos.
+   hora oficial y la del hipodromo son vistas, no datos.
 
 2. UNA POLLA SELLADA NO SE TOCA. Por eso la seleccion guarda tambien el NOMBRE
    del caballo, no solo su numero: si manana el programa cambia o el caballo se

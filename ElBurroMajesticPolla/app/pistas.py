@@ -2,7 +2,7 @@
 """DE DÓNDE ES CADA HIPÓDROMO. Aquí sólo corren Estados Unidos y Canadá.
 
 Esta polla es de allá y de ningún otro sitio. No es un capricho: las pistas de
-Australia o Suecia corren de madrugada hora de Venezuela, con caballos que
+Australia o Suecia corren de madrugada hora de aqui, con caballos que
 nadie del grupo conoce. Ofrecerlas es invitar a un lío.
 
 CÓMO SE SABE, QUE TIENE SU MIGA

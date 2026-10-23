@@ -63,6 +63,33 @@
 </div>
 
 <script>
+/* ── LA HORA ES LA DEL APARATO DE QUIEN MIRA ───────────────────────────────
+   No la que tenga apuntada en su ficha: esa se queda vieja en cuanto alguien
+   viaja, y entonces la pagina dice "las horas que ves son las tuyas" de una
+   hora que no es la suya.
+
+   El navegador sabe en que zona esta. Se deja en una galleta y, si el
+   servidor escribio la pagina en otra, se recarga UNA vez para que salga
+   bien. Solo una: se compara con la que el servidor dice que uso, asi que no
+   puede quedarse dando vueltas. */
+(function () {
+  let zona = "";
+  try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return; }
+  if (!zona) return;
+
+  const laDeLaPagina = {{ (zona_en_pantalla or '') | tojson }};
+  const yaPuesta = (document.cookie.match(/(?:^|; )burro_zona=([^;]*)/) || [])[1];
+
+  if (decodeURIComponent(yaPuesta || "") !== zona) {
+    document.cookie = "burro_zona=" + encodeURIComponent(zona) +
+                      "; path=/; max-age=" + (365 * 24 * 3600) + "; samesite=lax";
+  }
+  if (laDeLaPagina && laDeLaPagina !== zona && !sessionStorage.getItem("zona-ya-recargada")) {
+    try { sessionStorage.setItem("zona-ya-recargada", "1"); } catch (e) {}
+    location.reload();
+  }
+})();
+
 /* Lo que necesitan todas las pantallas, y nada mas. */
 
 async function pedir(url, opciones) {

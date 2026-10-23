@@ -11,7 +11,7 @@ Tres zonas distintas entran en juego, y conviene no confundirlas nunca:
   HORA DEL HIPODROMO  -> manda para el cierre y los 10 minutos de gracia.
                          Es la hora de salida real de la carrera.
   HORA DEL JUGADOR    -> la web se muestra en la zona de cada jugador.
-  HORA DE VENEZUELA   -> los PDFs van en esta, con tabla de equivalencias.
+  HORA OFICIAL        -> los PDFs van en esta, con tabla de equivalencias.
 
 La zona de cada pista NO se adivina: sale de la tabla que StableTrackPro ya
 tiene escrita a mano (`STScrap/stabletrack_scraper/config.py`). Si esa tabla no
@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app.config import ZONA_VENEZUELA
+from app.config import PAIS_OFICIAL, ZONA_OFICIAL
 
 ZONA_POR_DEFECTO = "America/New_York"
 
@@ -107,6 +107,43 @@ def zona_de_pista(codigo: str, pais: str = "") -> tuple[str, str]:
     return ZONA_POR_DEFECTO, "defecto"
 
 
+# La galleta donde el navegador deja la zona del aparato de quien mira.
+GALLETA_ZONA = "burro_zona"
+
+
+def zona_de_quien_mira(peticion, usuario=None) -> str:
+    """La hora que hay que usar EN LA PANTALLA, para esta persona y ahora.
+
+    MANDA EL APARATO DESDE EL QUE SE MIRA, no una zona guardada en la ficha.
+    La guardada se queda vieja en cuanto alguien viaja: Danny vive en
+    Colombia, tenia "Caracas" apuntado de cuando se creo la cuenta, y la
+    pagina le decia "las horas que ves son las tuyas (Caracas)" cuando no lo
+    eran. Una hora equivocada que ademas afirma ser la tuya es peor que no
+    decir nada.
+
+    El navegador deja su zona en una galleta al abrir la pagina. Si no hay
+    galleta todavia -la primera vez- se usa la de la ficha, y si tampoco, la
+    oficial de la polla.
+
+    Esto es SOLO PARA MIRAR. En la base no se guarda nada y la ficha no se
+    toca: el dia que vuelva a Venezuela, la pagina le hablara en hora de
+    Venezuela sin que nadie cambie nada.
+    """
+    try:
+        cruda = peticion.cookies.get(GALLETA_ZONA, "")
+    except Exception:
+        cruda = ""
+    if cruda:
+        buena = zona_valida(cruda)
+        # `zona_valida` devuelve la oficial cuando no reconoce la que le dan;
+        # si la galleta traia basura, mejor seguir con la de la ficha.
+        if buena == cruda:
+            return buena
+    if usuario is not None and getattr(usuario, "zona_horaria", ""):
+        return zona_valida(usuario.zona_horaria)
+    return ZONA_OFICIAL
+
+
 def ahora_utc() -> datetime:
     """Ahora, en UTC y SIN tzinfo.
 
@@ -141,8 +178,8 @@ def texto(instante: datetime | None, zona: str, formato: str = "%d/%m/%Y %I:%M %
     return en_zona(instante, zona).strftime(formato).replace("AM", "am").replace("PM", "pm")
 
 
-def hora_venezuela(instante: datetime | None) -> str:
-    return texto(instante, ZONA_VENEZUELA, "%I:%M %p")
+def hora_oficial(instante: datetime | None) -> str:
+    return texto(instante, ZONA_OFICIAL, "%I:%M %p")
 
 
 def equivalencias(instante: datetime, zona_pista: str, zona_jugador: str | None = None) -> list[dict]:
@@ -151,7 +188,7 @@ def equivalencias(instante: datetime, zona_pista: str, zona_jugador: str | None 
     Mismo instante, dicho en las zonas que le importan a quien lo lee.
     """
     zonas = [
-        ("Venezuela", ZONA_VENEZUELA),
+        (PAIS_OFICIAL, ZONA_OFICIAL),
         ("Hipódromo", zona_pista),
         ("Este (EE. UU.)", "America/New_York"),
         ("España", "Europe/Madrid"),
@@ -180,9 +217,9 @@ def equivalencias(instante: datetime, zona_pista: str, zona_jugador: str | None 
 def zona_valida(zona: str | None) -> str:
     """Nunca devolver una zona que haga reventar un strftime mas adelante."""
     if not zona:
-        return ZONA_VENEZUELA
+        return ZONA_OFICIAL
     try:
         ZoneInfo(zona)
     except Exception:
-        return ZONA_VENEZUELA
+        return ZONA_OFICIAL
     return zona

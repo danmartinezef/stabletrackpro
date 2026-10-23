@@ -30,11 +30,26 @@ cuatro monedas distintas, y después no hay manera de sumar lo cobrado.
 """
 from __future__ import annotations
 
+# DELANTE DE LA CIFRA VA LA SIGLA, NO EL SÍMBOLO.
+#
+# Se probó con símbolos y no sirve: el peso colombiano y el dólar usan los dos
+# el signo «$», así que «$ 1.200» no dice si son mil doscientos dólares o mil
+# doscientos pesos, que no se parecen en nada. Inventarse un «COL$» tampoco
+# vale: COL no es la sigla de ninguna moneda y el que la lea va a dudar.
+#
+# Las siglas de verdad son tres letras y están en una norma internacional
+# (ISO 4217). Son las que usa un banco, las que salen en una transferencia y
+# las que no se pueden confundir:
+#
+#     USD   dólares estadounidenses
+#     VES   bolívares
+#     COP   pesos colombianos
+#
 # {código: (cómo se llama, qué se pone delante de la cifra)}
 MONEDAS: dict[str, tuple[str, str]] = {
-    "USD": ("Dólares", "$"),
-    "VES": ("Bolívares", "Bs."),
-    "COP": ("Pesos colombianos", "COL$"),
+    "USD": ("Dólares", "USD"),
+    "VES": ("Bolívares", "VES"),
+    "COP": ("Pesos colombianos", "COP"),
 }
 
 POR_DEFECTO = "USD"
@@ -75,13 +90,13 @@ def cifra(monto, decimales: int = 2) -> str:
 
 
 def plata(monto, codigo: str = POR_DEFECTO, decimales: int = 2) -> str:
-    """«Bs. 1.200,00». Lo que se enseña en pantalla y se manda por Telegram."""
+    """«COP 1.200,00». Lo que se enseña en pantalla y se manda por Telegram."""
     return f"{simbolo(codigo)} {cifra(monto, decimales)}"
 
 
 def para_escoger() -> list[dict]:
     """La lista para el desplegable: código y cómo se lee."""
     return [
-        {"codigo": c, "nombre": n, "simbolo": s, "etiqueta": f"{n} ({s})"}
+        {"codigo": c, "nombre": n, "simbolo": s, "etiqueta": f"{n} ({c})"}
         for c, (n, s) in MONEDAS.items()
     ]

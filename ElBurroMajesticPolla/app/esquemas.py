@@ -157,7 +157,7 @@ class SalidaCarrera(BaseModel):
     estado: str
     hora_utc: datetime | None
     hora_local: str
-    hora_venezuela: str
+    hora_oficial: str
     hora_hipodromo: str
     caballos: list[SalidaCaballo] = []
 

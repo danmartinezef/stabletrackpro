@@ -59,8 +59,21 @@ CARRERAS_POR_JORNADA: int = 6
 # Puntuacion oficial.
 PUNTOS_POR_PUESTO: dict[int, int] = {1: 5, 2: 3, 3: 1}
 
-# Los PDFs se emiten en hora de Venezuela, siempre.
-ZONA_VENEZUELA: str = "America/Caracas"
+# Los PDFs se emiten en la hora oficial de la polla, siempre.
+# LA HORA OFICIAL DE LA POLLA: la que lleva el papel.
+#
+# El PDF sale una sola vez y lo lee gente en varios paises, asi que tiene que
+# ir escrito en UNA hora y decir cual. Esa es Colombia, que es donde esta
+# quien lleva la polla. La pantalla es otra cosa: ahi cada quien ve la hora de
+# SU aparato, y por eso no hay ninguna zona guardada que mande sobre ella.
+#
+# Se llama ZONA_OFICIAL y no "zona de Colombia" a proposito: el dia que la
+# polla se lleve desde otro sitio, se cambia aqui y cambia en todas partes.
+ZONA_OFICIAL: str = os.getenv("BURRO_ZONA_OFICIAL", "America/Bogota").strip()
+PAIS_OFICIAL: str = os.getenv("BURRO_PAIS_OFICIAL", "Colombia").strip()
+
+# El nombre viejo, por si queda algo apuntando a el.
+ZONA_VENEZUELA: str = ZONA_OFICIAL
 
 # Dias de jornada: viernes(4), sabado(5), domingo(6) de datetime.weekday()
 DIAS_DE_JORNADA: tuple[int, ...] = (4, 5, 6)

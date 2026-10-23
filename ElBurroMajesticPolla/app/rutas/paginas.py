@@ -29,7 +29,7 @@ from app.config import PLANTILLAS
 from app import dinero
 from app.acceso import usuario_opcional
 from app.db import dame_db
-from app.horas import ahora_utc, texto
+from app.horas import ahora_utc, texto, zona_de_quien_mira
 from app.jugadas import combinaciones_tomadas, esta_abierta
 from app.modelos import (
     PAGO_PAGADO,
@@ -116,7 +116,15 @@ def _pintar(peticion: Request, plantilla: str, usuario: Usuario | None, **datos)
     return plantillas.TemplateResponse(
         peticion,
         plantilla,
-        {"usuario": usuario, "volver": _de_donde_vine(plantilla, datos), **datos},
+        {
+            "usuario": usuario,
+            "volver": _de_donde_vine(plantilla, datos),
+            # En que hora esta escrita esta pantalla. La plantilla lo dice al
+            # pie, y el guion lo compara con la del aparato: si no es la
+            # misma, deja la galleta y recarga UNA vez.
+            "zona_en_pantalla": zona_de_quien_mira(peticion, usuario),
+            **datos,
+        },
     )
 
 
@@ -209,7 +217,7 @@ def pantalla_jornada(
     if jornada is None:
         return RedirectResponse("/", status_code=303)
 
-    datos = armar(jornada, usuario.zona_horaria, publico=not usuario.es_admin)
+    datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=not usuario.es_admin)
 
     mias = [
         {
@@ -263,7 +271,7 @@ def pantalla_jugar(
             f"/admin/usuarios?jornada={id_jornada}", status_code=303
         )
 
-    datos = armar(jornada, usuario.zona_horaria, publico=True)
+    datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=True)
     return _pintar(
         peticion,
         "jugar.html",
@@ -296,7 +304,7 @@ def pantalla_mis_pollas(
             "estado": p.estado,
             "pago_estado": p.pago_estado,
             "puntos": p.puntos,
-            "creada": texto(p.creada_utc, usuario.zona_horaria),
+            "creada": texto(p.creada_utc, zona_de_quien_mira(peticion, usuario)),
             "jornada": {
                 "id": p.jornada.id,
                 "fecha": p.jornada.fecha,
@@ -429,7 +437,7 @@ def pantalla_mi_cuenta(
         solicitudes=solicitudes,
         claves_olvidadas=claves_api(db, usuario),
         salud=salud_del_sistema.todo(db),
-        mirado=texto(ahora_utc(), usuario.zona_horaria),
+        mirado=texto(ahora_utc(), zona_de_quien_mira(peticion, usuario)),
         pagina="mi-cuenta",
     )
 
@@ -545,7 +553,7 @@ def pantalla_usuario(
             "zona_horaria": u.zona_horaria,
             "es_admin": u.es_admin,
             "activo": u.activo,
-            "creado": texto(u.creado_utc, usuario.zona_horaria),
+            "creado": texto(u.creado_utc, zona_de_quien_mira(peticion, usuario)),
         },
         pollas=pollas,
         zonas=ZONAS,
@@ -612,7 +620,7 @@ def pantalla_jugar_por(
                 pagina="usuarios",
             )
 
-    datos = armar(elegida, usuario.zona_horaria, publico=True)
+    datos = armar(elegida, zona_de_quien_mira(peticion, usuario), publico=True)
     return _pintar(
         peticion,
         "jugar.html",

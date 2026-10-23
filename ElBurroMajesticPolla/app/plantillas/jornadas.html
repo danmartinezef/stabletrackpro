@@ -19,11 +19,16 @@
     </label>
   </div>
   <div class="fila-campos">
+    {# LAS CIFRAS SE PUNTUAN SOLAS MIENTRAS SE ESCRIBEN.
+       Eran campos de tipo "number", y esos no saben de puntos: se escribia
+       1200000 de corrido y no habia forma de ver si sobraba o faltaba un
+       cero justo donde mas duele. Ahora son de texto y se puntuan al
+       teclear; al mandarlos se vuelven a convertir en numero. #}
     <label class="campo">Monto total del pozo
-      <input type="number" id="pozo" min="0" step="0.01" value="0">
+      <input type="text" id="pozo" inputmode="decimal" value="0" class="plata">
     </label>
     <label class="campo">Cuota por polla (no sale en la hoja)
-      <input type="number" id="cuota" min="0" step="0.01" value="0">
+      <input type="text" id="cuota" inputmode="decimal" value="0" class="plata">
     </label>
     {# ESCOGER, NO ESCRIBIR. A mano entraban "usd", "Usd", "dolares" y "$"
        como si fueran cuatro monedas distintas, y despues no hay manera de
@@ -147,13 +152,53 @@ async function buscarPistas() {
   } catch (err) { avisar(err.message); }
 }
 
+/* ── PUNTUAR LAS CIFRAS MIENTRAS SE ESCRIBEN ───────────────────────────────
+   Punto para los miles y coma para los decimales, igual que las enseña el
+   resto del sistema. Se hace a mano y no con el formateador del navegador
+   porque ese sigue el idioma del aparato: en un telefono en ingles escribiria
+   1,200.00 en la misma pantalla donde el servidor escribe 1.200,00, y
+   entonces la misma cifra sale de dos formas a la vez. */
+function soloNumeros(texto) {
+  return String(texto).replace(/[^\d,]/g, "");
+}
+
+function puntuar(texto) {
+  const limpio = soloNumeros(texto);
+  const [enteros, ...resto] = limpio.split(",");
+  const conPuntos = (enteros || "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return resto.length ? conPuntos + "," + resto.join("").slice(0, 2) : conPuntos;
+}
+
+function aNumero(texto) {
+  const limpio = soloNumeros(texto).replace(/\./g, "").replace(",", ".");
+  const n = parseFloat(limpio);
+  return isNaN(n) ? 0 : n;
+}
+
+document.querySelectorAll("input.plata").forEach(caja => {
+  caja.value = puntuar(caja.value);
+  caja.addEventListener("input", () => {
+    /* Que el cursor no se vaya al final cada vez que entra un punto: se
+       cuenta cuantos digitos habia antes de el y se vuelve a poner ahi. */
+    const antes = caja.selectionStart;
+    const digitosAntes = soloNumeros(caja.value.slice(0, antes)).length;
+    caja.value = puntuar(caja.value);
+    let puesto = 0, digitos = 0;
+    while (puesto < caja.value.length && digitos < digitosAntes) {
+      if (/[\d,]/.test(caja.value[puesto])) digitos++;
+      puesto++;
+    }
+    caja.setSelectionRange(puesto, puesto);
+  });
+});
+
 async function crear() {
   document.getElementById("aviso").style.display = "block";
   const cuerpo = {
     fecha: document.getElementById("fecha").value,
     hipodromo_codigo: document.getElementById("pista").value,
-    pozo: parseFloat(document.getElementById("pozo").value || "0"),
-    cuota: parseFloat(document.getElementById("cuota").value || "0"),
+    pozo: aNumero(document.getElementById("pozo").value),
+    cuota: aNumero(document.getElementById("cuota").value),
     moneda: document.getElementById("moneda").value || "USD"
   };
   if (!cuerpo.hipodromo_codigo) { avisar("Elige un hipódromo."); return; }

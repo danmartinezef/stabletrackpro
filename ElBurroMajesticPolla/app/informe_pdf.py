@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""EL PDF DE LA JORNADA. En hora de Venezuela, con tabla de equivalencias.
+"""EL PDF DE LA JORNADA. En la hora oficial, con tabla de equivalencias.
 
-POR QUE HORA DE VENEZUELA Y NO LA DEL QUE LO ABRE
+POR QUE UNA HORA FIJA Y NO LA DEL QUE LO ABRE
 -------------------------------------------------
 El PDF se manda al grupo: lo abren veinte personas en cinco paises y TODAS tienen
 que leer lo mismo. Un PDF "en tu hora" seria veinte papeles distintos y nadie
-podria decir "la carrera de las 3:10". Por eso el PDF va en hora de Venezuela,
+podria decir "la carrera de las 3:10". Por eso el PDF va en UNA sola hora,
 fijo, y al pie lleva la tabla de equivalencias para que cada uno traduzca.
 
 DOS MANERAS DE IMPRIMIR, Y POR QUE
@@ -34,7 +34,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from app.config import PLANTILLAS, SALIDAS, ZONA_VENEZUELA
+from app.config import PLANTILLAS, SALIDAS, ZONA_OFICIAL
 from app.modelos import Jornada
 from app import dinero
 from app.vista import armar
@@ -71,7 +71,7 @@ def datos_de(jornada: Jornada) -> dict:
     convertirla a cuatro paises delante de el es ruido. En el papel hace
     falta, porque esta hoja se manda al grupo entero.
     """
-    datos = armar(jornada, ZONA_VENEZUELA, publico=True)
+    datos = armar(jornada, ZONA_OFICIAL, publico=True)
     datos["papel"] = True
     return datos
 
