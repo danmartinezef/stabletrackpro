@@ -22,7 +22,7 @@
   </div>
   <div style="text-align:center">
     <div class="ayuda" style="margin:0; font-size:8.5pt">MONTO</div>
-    <div style="font-size:14pt; font-weight:800">{{ j.moneda }} {{ '%.2f'|format(j.pozo) }}</div>
+    <div style="font-size:14pt; font-weight:800">{{ j.pozo | plata(j.moneda) }}</div>
   </div>
   <a class="boton" href="/admin/usuarios/{{ destinatario.id }}/jugar?jornada={{ j.id }}">Llenar aquí</a>
 </div>

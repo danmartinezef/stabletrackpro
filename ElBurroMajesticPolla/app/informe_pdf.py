@@ -36,12 +36,17 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.config import PLANTILLAS, SALIDAS, ZONA_VENEZUELA
 from app.modelos import Jornada
+from app import dinero
 from app.vista import armar
 
 _entorno = Environment(
     loader=FileSystemLoader(str(PLANTILLAS)),
     autoescape=select_autoescape(["html", "xml"]),
 )
+# El mismo filtro que usa la pantalla: la plata se escribe igual en el papel
+# que en la web, que para eso la hoja es la misma.
+_entorno.filters["plata"] = dinero.plata
+_entorno.filters["cifra"] = dinero.cifra
 
 # Donde suelen estar. El primero que exista, gana.
 NAVEGADORES = (

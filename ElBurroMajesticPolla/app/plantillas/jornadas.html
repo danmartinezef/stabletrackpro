@@ -25,8 +25,15 @@
     <label class="campo">Cuota por polla (no sale en la hoja)
       <input type="number" id="cuota" min="0" step="0.01" value="0">
     </label>
+    {# ESCOGER, NO ESCRIBIR. A mano entraban "usd", "Usd", "dolares" y "$"
+       como si fueran cuatro monedas distintas, y despues no hay manera de
+       sumar lo cobrado de una jornada con lo de otra. #}
     <label class="campo">Moneda
-      <input id="moneda" value="USD" maxlength="8">
+      <select id="moneda">
+        {% for m in monedas %}
+        <option value="{{ m.codigo }}"{{ ' selected' if m.codigo == 'USD' }}>{{ m.etiqueta }}</option>
+        {% endfor %}
+      </select>
     </label>
   </div>
   <p class="ayuda" style="margin:0 0 10px">
@@ -59,7 +66,7 @@
   <div style="text-align:center">
     <div class="ayuda" style="margin:0; font-size:8.5pt">MONTO</div>
     <div style="font-size:14pt; font-weight:800; color:var(--azul)">
-      {{ j.moneda }} {{ '%.2f'|format(j.pozo) }}
+      {{ j.pozo | plata(j.moneda) }}
     </div>
   </div>
 

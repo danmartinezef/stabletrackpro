@@ -28,7 +28,9 @@
   </div>
   <div class="monto">
     <div class="etq">MONTO TOTAL</div>
-    <div class="cifra">{{ jornada.moneda | replace('USD', '$') }}{{ '{:,.0f}'.format(jornada.pozo) }}</div>
+    {# Sin decimales: en la cabecera manda el numero gordo, y "1.200" se lee de
+       un golpe donde "1.200,00" obliga a mirar dos veces. #}
+    <div class="cifra">{{ jornada.pozo | plata(jornada.moneda, 0) }}</div>
     <div class="raya"></div>
     <div class="etq" style="font-size:7.5pt; margin-top:4px">
       {{ jornada.participantes }} PARTICIPANTE{{ '' if jornada.participantes == 1 else 'S' }}
@@ -178,10 +180,10 @@
         <div class="premio">
           {% if empate_en_punta %}
           El monto se reparte en partes iguales:
-          {% for r in reparto %}<b>{{ r.etiqueta }}: {{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(r.premio) }}</b>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+          {% for r in reparto %}<b>{{ r.etiqueta }}: {{ r.premio | plata(jornada.moneda) }}</b>{% if not loop.last %} &middot; {% endif %}{% endfor %}
           {% else %}
           Se lleva el monto completo:
-          <b>{{ jornada.moneda | replace('USD', '$') }}{{ '%.2f'|format(reparto[0].premio) }}</b>
+          <b>{{ reparto[0].premio | plata(jornada.moneda) }}</b>
           {% endif %}
         </div>
         {% endif %}

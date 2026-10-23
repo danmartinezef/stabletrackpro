@@ -65,7 +65,10 @@ def _limpio(valor) -> str:
 
 
 def _plata(jornada: Jornada, monto) -> str:
-    return f"{_limpio(jornada.moneda)} {float(monto or 0):,.2f}"
+    """La plata, escrita como en todo el resto del sistema (ver `dinero.py`)."""
+    from app import dinero
+
+    return _limpio(dinero.plata(monto, jornada.moneda))
 
 
 # ── Al privado del administrador ────────────────────────────────────────────

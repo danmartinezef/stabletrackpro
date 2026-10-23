@@ -16,8 +16,8 @@
 {% block cuerpo %}
 <h1 class="pagina">Cobros — {{ datos.jornada.hipodromo }} {{ datos.jornada.fecha }}</h1>
 <p class="ayuda">
-  Cuota {{ datos.jornada.moneda }} {{ '%.2f'|format(datos.jornada.cuota) }} por polla ·
-  cobrado hasta ahora <b>{{ datos.jornada.moneda }} {{ '%.2f'|format(datos.total_cobrado) }}</b>
+  Cuota {{ datos.jornada.cuota | plata(datos.jornada.moneda) }} por polla ·
+  cobrado hasta ahora <b>{{ datos.total_cobrado | plata(datos.jornada.moneda) }}</b>
 </p>
 
 <div id="aviso" style="display:none"></div>
@@ -52,10 +52,10 @@
       </div>
     </div>
     <div class="cuanto">
-      <div class="total">{{ datos.jornada.moneda }} {{ '%.2f'|format(d.total) }}</div>
+      <div class="total">{{ d.total | plata(datos.jornada.moneda) }}</div>
       <div class="detalle">
         {{ d.cuantas }} polla{{ '' if d.cuantas == 1 else 's' }} ×
-        {{ '%.2f'|format(datos.jornada.cuota) }}
+        {{ datos.jornada.cuota | cifra }}
       </div>
     </div>
     <button class="boton" onclick="cobrarTodo({{ d.id_usuario }}, '{{ d.usuario }}', {{ d.cuantas }})">

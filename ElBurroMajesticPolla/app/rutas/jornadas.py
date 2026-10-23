@@ -17,7 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import avisos, calendario, pistas, programa
+from app import avisos, calendario, dinero, pistas, programa
 from app.acceso import admin_actual, exigir_clave, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
 from app.db import dame_db
@@ -223,7 +223,7 @@ def crear_jornada(
         zona_origen=origen,
         pozo=datos.pozo,
         cuota=datos.cuota,
-        moneda=datos.moneda,
+        moneda=dinero.moneda_valida(datos.moneda),
         nota=(datos.nota + (" " + aviso if aviso else "")).strip(),
         gracia_min=GRACIA_MIN,
         estado=JORNADA_BORRADOR,

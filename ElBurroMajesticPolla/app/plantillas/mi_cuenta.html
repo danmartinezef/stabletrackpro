@@ -130,7 +130,7 @@
     </div>
     <div style="text-align:right">
       <div style="font-size:15pt; font-weight:800; color:var(--azul)">
-        {{ c.moneda }} {{ '%.2f'|format(c.total) }}
+        {{ c.total | plata(c.moneda) }}
       </div>
     </div>
     <a class="boton" href="/admin/pagos/{{ c.id_jornada }}">Ir a cobrar</a>
@@ -165,7 +165,7 @@
       <td data-etq="Polla"><b>{{ s.polla }}</b></td>
       <td>{{ s.nombre_real }}<div class="ayuda" style="margin:0; font-size:8.5pt">{{ s.usuario }}</div></td>
       <td data-etq="Teléfono">{{ s.telefono }}</td><td data-etq="Jornada">{{ s.jornada }}</td>
-      <td data-etq="Devolver"><b>{{ '%.2f'|format(s.reembolso) }}</b></td><td data-etq="Motivo">{{ s.motivo }}</td>
+      <td data-etq="Devolver"><b>{{ s.reembolso | cifra }}</b></td><td data-etq="Motivo">{{ s.motivo }}</td>
       <td><button class="boton chico" onclick="reembolsar({{ s.id_polla }})">Ya le devolví</button></td>
     </tr>
     {% endfor %}

@@ -26,6 +26,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import PLANTILLAS
+from app import dinero
 from app.acceso import usuario_opcional
 from app.db import dame_db
 from app.horas import ahora_utc, texto
@@ -55,6 +56,11 @@ COMO_SE_LEE = {
     "REEMBOLSADO": "Reembolsada",
 }
 plantillas.env.filters["pago"] = lambda estado: COMO_SE_LEE.get(estado, estado)
+# LA PLATA SE ESCRIBE EN UN SOLO SITIO (`dinero.py`) y de ahi la piden la
+# pantalla, el PDF y Telegram. Si cada uno la escribiera a su manera, un dia
+# una dice 1,200 y otra 1.200 y alguien pregunta si son mil doscientos.
+plantillas.env.filters["plata"] = dinero.plata
+plantillas.env.filters["cifra"] = dinero.cifra
 
 # Las zonas que de verdad usa esta gente. La lista entera de IANA son 600 y
 # nadie encuentra la suya; estas son las de los paises donde hay jugadores.
@@ -176,6 +182,7 @@ def pantalla_jornadas(
         peticion,
         "jornadas.html",
         usuario,
+        monedas=dinero.para_escoger(),
         jornadas=lista,
         hoy=date.today().isoformat(),
         pagina="jornadas",

@@ -84,14 +84,14 @@
       <span class="ayuda" style="margin:0">{{ j.fecha_larga }}</span>
       <span class="sello {{ 'si' if j.estado == 'calculada' else 'gris' }}">{{ j.estado|upper }}</span>
       <span style="margin-left:auto; font-weight:800; color:var(--azul)">
-        {{ j.moneda }} {{ '%.2f'|format(j.pozo) }}
+        {{ j.pozo | plata(j.moneda) }}
       </span>
     </div>
 
     <div class="ayuda" style="margin:4px 0 0">
       {% if usuario.es_admin %}
       {{ j.participantes }} participantes · {{ j.pollas }} pollas pagadas ·
-      cobrado {{ j.moneda }} {{ '%.2f'|format(j.cobrado) }}
+      cobrado {{ j.cobrado | plata(j.moneda) }}
       {% if j.sin_confirmar %}· <b style="color:#8A6A00">{{ j.sin_confirmar }} sin confirmar</b>{% endif %}
       {% if j.canceladas %}· {{ j.canceladas }} cancelada{{ '' if j.canceladas == 1 else 's' }}{% endif %}
       {% else %}
@@ -105,7 +105,7 @@
       {% if j.gane %}🏆 <b>Gané esta jornada.</b> {% endif %}
       {% if j.ganadores|length > 1 %}Empate en la punta: {% else %}Ganó: {% endif %}
       {% for g in j.ganadores %}
-      <b>{{ g.etiqueta }}</b> ({{ g.puntos }} pts, {{ j.moneda }} {{ '%.2f'|format(g.premio) }}){% if not loop.last %} · {% endif %}
+      <b>{{ g.etiqueta }}</b> ({{ g.puntos }} pts, {{ g.premio | plata(j.moneda) }}){% if not loop.last %} · {% endif %}
       {% endfor %}
     </div>
     {% endif %}

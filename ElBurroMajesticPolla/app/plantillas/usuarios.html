@@ -64,7 +64,7 @@
       <div style="font-size:13pt; font-weight:800">{{ u.pollas }}</div>
       {% if u.por_confirmar %}
       <div class="sello ojo">{{ u.por_confirmar }} por confirmar</div>
-      {% if u.debe %}<div class="debe">{{ u.moneda | replace('USD', '$') }}{{ '%.2f'|format(u.debe) }}</div>{% endif %}
+      {% if u.debe %}<div class="debe">{{ u.debe | plata(u.moneda) }}</div>{% endif %}
       {% endif %}
     </div>
 

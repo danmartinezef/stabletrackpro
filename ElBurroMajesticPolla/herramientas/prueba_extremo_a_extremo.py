@@ -1050,7 +1050,13 @@ def main() -> int:
         all(x in sellada for x in ("Juan Perez", "JuanPerez", "+58412", "Venezuela")),
         sellada[:120],
     )
-    revisar("y cuanto tiene que cobrar", "Cobrar" in sellada and "5.00" in sellada)
+    # La cifra va como se escribe aqui: punto para los miles, coma para los
+    # decimales, y el simbolo de la moneda delante.
+    revisar(
+        "y cuanto tiene que cobrar, escrito como se escribe aqui",
+        "Cobrar" in sellada and "$ 5,00" in sellada,
+        sellada[:160],
+    )
 
     cancelada = texto_de("polla_cancelada")
     revisar(
@@ -1446,6 +1452,39 @@ def main() -> int:
         revisar("una carrera sin pagos no inventa llegada", _llegada("") == {})
     finally:
         traer_programa._pedir = guardado  # noqa: SLF001
+
+    # ── 16) COMO SE ESCRIBE LA PLATA ─────────────────────────────────────
+    print("\n16) Como se escribe la plata")
+
+    from app import dinero  # noqa: PLC0415
+
+    revisar("mil doscientos se escribe 1.200,00", dinero.cifra(1200) == "1.200,00", dinero.cifra(1200))
+    revisar(
+        "y un millon largo tambien",
+        dinero.cifra(1234567.5) == "1.234.567,50",
+        dinero.cifra(1234567.5),
+    )
+    revisar("cero no se rompe", dinero.cifra(0) == "0,00", dinero.cifra(0))
+    revisar("y lo que no es un numero tampoco", dinero.cifra(None) == "0,00")
+
+    revisar("los dolares llevan $", dinero.plata(50, "USD") == "$ 50,00", dinero.plata(50, "USD"))
+    revisar("los bolivares llevan Bs.", dinero.plata(50, "VES") == "Bs. 50,00", dinero.plata(50, "VES"))
+    revisar("los pesos llevan COL$", dinero.plata(50, "COP") == "COL$ 50,00", dinero.plata(50, "COP"))
+
+    # Escribir la moneda a mano dejaba entrar cuatro formas de decir lo mismo.
+    revisar('"bs" se guarda como VES', dinero.moneda_valida("bs") == "VES")
+    revisar('"dolares" se guarda como USD', dinero.moneda_valida("dolares") == "USD")
+    revisar("una moneda que no existe cae en USD", dinero.moneda_valida("xyz") == "USD")
+
+    r = admin.get("/")
+    revisar(
+        "la pantalla ofrece las tres monedas para escoger",
+        all(m in r.text for m in ("Dólares", "Bolívares", "Pesos colombianos")),
+    )
+    revisar(
+        "y ya no se escribe a mano",
+        'id="moneda"' in r.text and '<input id="moneda"' not in r.text,
+    )
 
     print("\n" + "=" * 62)
     if fallos:
