@@ -111,36 +111,21 @@ def _podar_cache(perfil):
 
 
 
-_MUTEX_HANDLE = None   # se conserva viva toda la vida del proceso (no cerrar)
 
 def _adquirir_instancia_unica() -> bool:
-    """Instancia única vía MUTEX de Windows (objeto del kernel): atómico e
-    instantáneo, sin depender de tasklist/PID-files (que en esta máquina son
-    lentos y erráticos y dejaban correr duplicados). Solo UN proceso posee el
-    mutex; los demás salen al instante. Al morir el dueño, Windows libera el
-    mutex solo, así que no hay locks huérfanos. Devuelve True si somos el único."""
-    global _MUTEX_HANDLE
-    ERROR_ALREADY_EXISTS = 183
-    try:
-        import ctypes
-        from ctypes import wintypes
-        # WinDLL con use_last_error para leer GetLastError de forma fiable.
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.CreateMutexW.restype = wintypes.HANDLE
-        k32.CreateMutexW.argtypes = [wintypes.LPCVOID, wintypes.BOOL, wintypes.LPCWSTR]
-        # "Local\\" = espacio de nombres de la SESIÓN (no requiere privilegios de
-        # admin, a diferencia de "Global\\"). Todos los daemons los lanza la app en
-        # la misma sesión del usuario, así que Local\ basta y sí garantiza unicidad.
-        _MUTEX_HANDLE = k32.CreateMutexW(None, False, "Local\\stabletrack_ts_daemon_v1")
-        err = ctypes.get_last_error()
-        if not _MUTEX_HANDLE:
-            return True   # si el SO no pudo crear el mutex, mejor correr que no correr
-        if err == ERROR_ALREADY_EXISTS:
-            return False  # ya hay un daemon dueño del mutex → salir
-        return True
-    except Exception:
-        return True       # sin ctypes (no-Windows) → no bloquear
+    """UN SOLO daemon de TwinSpires a la vez, en Windows y en Linux.
 
+    El comentario viejo explicaba muy bien por que un mutex es mejor que un
+    archivo de PID —"al morir el dueño, Windows libera el mutex solo, asi que no
+    hay locks huerfanos"— y todo eso sigue valiendo. Lo que no decia es que ese
+    mutex no existe fuera de Windows, y que el `except` del final dejaba
+    arrancar sin candado en vez de avisar.
+
+    `flock` en Linux tiene la misma virtud que se alababa del mutex: el nucleo
+    suelta el candado cuando el proceso muere, aunque muera de golpe.
+    """
+    import candado_unico
+    return candado_unico.adquirir("twinspires")
 
 def _nuestros_chrome_pids():
     """PIDs de los chrome.exe de NUESTRO perfil (marcador), vía PowerShell (wmic

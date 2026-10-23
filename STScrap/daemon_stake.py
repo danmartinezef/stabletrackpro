@@ -110,7 +110,6 @@ def _podar_cache(perfil):
     return fuera
 
 
-_MUTEX_HANDLE = None   # se conserva viva toda la vida del proceso (no cerrar)
 
 
 def _leer_proxy():
@@ -145,24 +144,19 @@ def _leer_urls():
 
 
 def _adquirir_instancia_unica() -> bool:
-    """Instancia única vía MUTEX de Windows (atómico). Solo UN daemon Stake corre."""
-    global _MUTEX_HANDLE
-    ERROR_ALREADY_EXISTS = 183
-    try:
-        import ctypes
-        from ctypes import wintypes
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.CreateMutexW.restype = wintypes.HANDLE
-        k32.CreateMutexW.argtypes = [wintypes.LPCVOID, wintypes.BOOL, wintypes.LPCWSTR]
-        _MUTEX_HANDLE = k32.CreateMutexW(None, False, "Local\\stabletrack_stake_daemon_v1")
-        err = ctypes.get_last_error()
-        if not _MUTEX_HANDLE:
-            return True
-        if err == ERROR_ALREADY_EXISTS:
-            return False
-        return True
-    except Exception:
-        return True
+    """UN SOLO daemon de Stake a la vez, en Windows y en Linux.
+
+    Esto era un mutex de Windows con `except Exception: return True` al final.
+    En Windows funciona; en Linux la primera linea revienta —no existe
+    `ctypes.WinDLL`— y esa captura dejaba arrancar SIN candado, callada. O sea
+    que al mudarnos al servidor podrian correr dos lectores a la vez, que es la
+    forma exacta del problema que costo una IP.
+
+    Ahora el candado vive en `candado_unico`, que usa el mutex en Windows y
+    `flock` en Linux, y DICE por la salida cuando no puede ponerlo.
+    """
+    import candado_unico
+    return candado_unico.adquirir("stake")
 
 
 def _nuestros_chrome_pids():
