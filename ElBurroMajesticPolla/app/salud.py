@@ -75,7 +75,22 @@ def _lee_json(ruta: Path):
 
 
 def _latidos(carpeta: Path) -> list[dict]:
+    """Los vigilantes que NO son de El Burro, si es que estan en esta maquina.
+
+    Estos tres son del otro sistema, y El Burro ya no depende de ellos: trae
+    su programa y sus resultados por su cuenta. Si ese sistema corre al lado
+    -como en la maquina de casa- se enseñan, porque dan una segunda opinion y
+    conviene saber si estan vivos. Si no esta -como en el servidor- no se
+    enseñan EN ABSOLUTO.
+
+    Antes salian igual, y en el servidor decian "nunca ha latido" los tres,
+    en rojo, para siempre. Tres luces rojas que no significan nada enseñan a
+    no mirar las luces, y el dia que una se ponga roja de verdad nadie le va
+    a hacer caso.
+    """
     salida = []
+    if not carpeta.exists() or not any((carpeta / a).exists() for a in LATIDOS):
+        return _mis_vigilantes()
     for archivo, (nombre, tope) in LATIDOS.items():
         ruta = carpeta / archivo
         if not ruta.exists():
@@ -103,7 +118,9 @@ def _latidos(carpeta: Path) -> list[dict]:
                 "tope": tope,
             }
         )
-    return salida
+    # Y al final, los dos de El Burro, que estan siempre: de ellos depende
+    # el sistema ahora.
+    return salida + _mis_vigilantes()
 
 
 def _fuentes(carpeta: Path) -> list[dict]:
@@ -132,41 +149,67 @@ def _fuentes(carpeta: Path) -> list[dict]:
             }
         )
 
-    # El scraping del programa vive dentro de este mismo servidor, así que no
-    # deja archivo de latido: se le pregunta directamente.
-    from app.vigilante import CADA_HORAS, ultima_ronda
+    return salida
 
-    if ultima_ronda["cuando"] is None:
-        salida.append(
-            {
-                "nombre": "Programa de los próximos días",
+
+def _mis_vigilantes() -> list[dict]:
+    """Los dos que son de El Burro. Estos si estan siempre.
+
+    Van los dos juntos porque contestan a la misma pregunta —¿el sistema se
+    esta enterando solo de lo que pasa?— a dos velocidades: uno trae lo que
+    va a correr en unos dias, el otro mira lo que esta corriendo ahora.
+    """
+    from app.vigilante import CADA_HORAS, ultima_ronda
+    from app.vigilante_jornada import CADA_SEGUNDOS, ultima_vuelta
+
+    def _como_va(cuando: str | None, tope_min: int, nombre: str, dice: str) -> dict:
+        if cuando is None:
+            return {
+                "nombre": nombre,
                 "estado": "arrancando",
                 "bien": False,
-                "dice": "leyendo los próximos días, aún no termina la primera vuelta",
+                "dice": "todavía no ha dado su primera vuelta",
             }
-        )
-    else:
         try:
-            visto = datetime.fromisoformat(ultima_ronda["cuando"])
+            visto = datetime.fromisoformat(cuando)
             minutos = int((datetime.now() - visto).total_seconds() // 60)
         except Exception:
             minutos = 0
-        tope = CADA_HORAS * 60 + 30
-        salida.append(
-            {
-                "nombre": "Programa de los próximos días",
-                "estado": "latiendo" if minutos <= tope else "callado",
-                "bien": minutos <= tope,
-                "dice": (
-                    f"{ultima_ronda['dias']} días leídos, "
-                    f"{ultima_ronda['pistas']} pistas · hace {minutos} min"
-                    + (f" · último tropiezo: {ultima_ronda['error']}" if ultima_ronda["error"] else "")
-                ),
-                "minutos": minutos,
-                "tope": tope,
-            }
-        )
-    return salida
+        return {
+            "nombre": nombre,
+            "estado": "latiendo" if minutos <= tope_min else "callado",
+            "bien": minutos <= tope_min,
+            "dice": f"{dice} · hace {minutos} min",
+            "minutos": minutos,
+            "tope": tope_min,
+        }
+
+    programa = _como_va(
+        ultima_ronda["cuando"],
+        CADA_HORAS * 60 + 30,
+        "Programa de los próximos días",
+        f"{ultima_ronda['dias']} días leídos, {ultima_ronda['pistas']} pistas",
+    )
+    if ultima_ronda["error"]:
+        programa["dice"] += f" · último tropiezo: {ultima_ronda['error']}"
+
+    # El de la jornada da la vuelta aunque no haya nada que mirar, asi que si
+    # lleva rato callado es que se murio, no que hoy no haya carreras.
+    jornada = _como_va(
+        ultima_vuelta["cuando"],
+        max(10, (CADA_SEGUNDOS // 60) * 3),
+        "Retirados y llegadas de hoy",
+        (
+            f"{ultima_vuelta['jornadas']} jornada(s) de hoy · "
+            f"{ultima_vuelta['retiros']} retiros · {ultima_vuelta['llegadas']} llegadas"
+            if ultima_vuelta["jornadas"]
+            else "sin jornadas hoy: nada que mirar"
+        ),
+    )
+    if ultima_vuelta["error"]:
+        jornada["dice"] += f" · último tropiezo: {ultima_vuelta['error']}"
+
+    return [programa, jornada]
 
 
 def _dias(cuantos: int = 4) -> list[dict]:
