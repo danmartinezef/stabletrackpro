@@ -1,27 +1,40 @@
-# Caddy — el portero del VPS.
+# Caddy — el portero del servidor.
 #
-# Hace tres cosas, sin que haya que configurarle nada más:
-#   1. Consigue el certificado de HTTPS solo (Let's Encrypt) y lo renueva solo.
-#   2. Manda a todo el que entre por http:// hacia https://.
-#   3. Le pasa los pedidos al servidor de StableTrack, que escucha puertas
-#      adentro en el 8100 y no está expuesto a internet.
-#
-# Cambiá "movil.tudominio.com" por tu dominio real. Es lo ÚNICO que hay que tocar.
+# Consigue los certificados de HTTPS solo (Let's Encrypt) y los renueva solo,
+# manda a todo el que entre por http:// hacia https://, y le pasa cada dominio
+# al programa que le toca, que escucha puertas adentro y no esta expuesto.
 
-movil.tudominio.com {
-	# El servidor de StableTrack, puertas adentro.
-	reverse_proxy 127.0.0.1:8100
-
-	# Le avisa al servidor de dónde viene cada visitante de verdad (y no del
-	# proxy), que es lo que usa el freno a los intentos de clave.
-	header_up X-Forwarded-For {remote_host}
-
-	# Comprime lo que se manda al teléfono: entra más rápido con datos móviles.
+# ── El sistema de StableTrack ───────────────────────────────────────────────
+stabletrackpro.com, www.stabletrackpro.com {
 	encode gzip zstd
 
-	# Registro de accesos, por si algún día hay que revisar quién entró.
+	# TODAVIA NO ESTA MONTADO el programa. Mientras tanto, una pagina honesta
+	# en vez de un error feo: un 502 pelado parece que el servidor se rompio.
+	respond "StableTrack Pro - el servidor se esta montando. Vuelve pronto." 200
+
+	# Cuando el servidor central este corriendo, se reemplaza el `respond` de
+	# arriba por:    reverse_proxy 127.0.0.1:8100
+
 	log {
 		output file /var/log/caddy/stabletrack.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}
+
+# ── El Burro Majestic ───────────────────────────────────────────────────────
+elburromajestic.com, www.elburromajestic.com {
+	encode gzip zstd
+
+	# Sin `header_up X-Forwarded-For`: Caddy ya pasa la IP del visitante de
+	# verdad por su cuenta, y ponerlo a mano solo saca un aviso de "sobra".
+	# (En VPS/Caddyfile estaba escrito ademas FUERA del bloque, donde Caddy ni
+	# siquiera arranca: "unrecognized directive".)
+	reverse_proxy 127.0.0.1:8010
+
+	log {
+		output file /var/log/caddy/elburro.log {
 			roll_size 10mb
 			roll_keep 5
 		}

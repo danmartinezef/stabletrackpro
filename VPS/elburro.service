@@ -1,0 +1,31 @@
+[Unit]
+Description=El Burro Majestic - pollas hipicas
+# Despues de la red: si arranca antes, no puede atar su puerto.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=elburro
+Group=elburro
+WorkingDirectory=/opt/elburro
+Environment=PYTHONUNBUFFERED=1
+# El programa convierte las horas el mismo; el sistema va en UTC.
+Environment=TZ=UTC
+ExecStart=/opt/elburro/venv/bin/uvicorn app.main:aplicacion --host 127.0.0.1 --port 8010
+
+# QUE SE LEVANTE SOLO. Es la mitad del motivo de usar systemd: si el proceso
+# muere a las 3 de la mañana, vuelve en 5 segundos sin que nadie se entere.
+Restart=always
+RestartSec=5
+
+# Solo escucha en 127.0.0.1: a internet sale por Caddy, que es quien tiene el
+# certificado. El puerto 8010 no esta abierto en el cortafuegos de Azure.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/elburro
+
+[Install]
+WantedBy=multi-user.target
