@@ -16,8 +16,15 @@
 #       vuelve a como estaba, y en la pantalla sale que paso.
 #
 #  QUE NO TOCA
-#    La base de datos, la carpeta `datos`, el entorno de Python, Caddy ni
-#    nada de StableTrackPro. Solo copia archivos de programa.
+#    La base de datos, la carpeta `datos`, el entorno de Python, Caddy, el
+#    archivo `.env` ni nada de StableTrackPro. Solo copia archivos de
+#    programa.
+#
+#  EL .env NO VIAJA, A PROPOSITO
+#    Ahi viven las llaves -el token del bot- y las rutas, que en Windows y en
+#    Linux no son las mismas: subir el de casa romperia el servidor. Pero SI
+#    se avisa si alla no hay ninguno, porque sin el no hay Telegram y eso se
+#    descubre tarde: el dia que termina una carrera y no llega el mensaje.
 #
 #  CUANTO SE CAE
 #    Lo que tarda el reinicio: dos o tres segundos. En ese momento, quien
@@ -86,6 +93,15 @@ sudo chown -R elburro:elburro "$DONDE/app" "$DONDE/herramientas" "$DONDE/require
 sudo find "$DONDE/app" "$DONDE/herramientas" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null
 rm -f /tmp/elburro_nuevo.tar.gz
 echo "  Codigo nuevo puesto"
+
+# ¿Tiene sus llaves? Si no, el sitio funciona pero se queda mudo.
+if [ ! -f "$DONDE/.env" ]; then
+  echo
+  echo "  OJO: en el servidor no hay archivo .env."
+  echo "  El sitio va a funcionar, pero SIN TELEGRAM: no saldra ningun aviso"
+  echo "  ni ningun PDF al grupo. Hay que crearlo con el token del bot."
+  echo
+fi
 
 sudo systemctl restart elburro
 sleep 4
