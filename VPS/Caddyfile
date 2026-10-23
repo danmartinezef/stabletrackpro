@@ -10,7 +10,7 @@ stabletrackpro.com, www.stabletrackpro.com {
 
 	# TODAVIA NO ESTA MONTADO el programa. Mientras tanto, una pagina honesta
 	# en vez de un error feo: un 502 pelado parece que el servidor se rompio.
-	respond "StableTrack Pro - el servidor se esta montando. Vuelve pronto." 200
+	reverse_proxy 127.0.0.1:8100
 
 	# Cuando el servidor central este corriendo, se reemplaza el `respond` de
 	# arriba por:    reverse_proxy 127.0.0.1:8100

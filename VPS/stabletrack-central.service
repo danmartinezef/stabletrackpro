@@ -1,0 +1,22 @@
+[Unit]
+Description=StableTrack Pro - servidor central
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+WorkingDirectory=/home/azureuser/st
+Environment=PYTHONUNBUFFERED=1
+# El programa convierte las horas el mismo; el sistema va en UTC.
+Environment=TZ=UTC
+ExecStart=/home/azureuser/venv/bin/python mobile/server.py
+
+# QUE SE LEVANTE SOLO. Es la mitad del motivo de haber elegido Linux: si el
+# proceso muere de madrugada, vuelve en 10 segundos sin que nadie lo toque.
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
