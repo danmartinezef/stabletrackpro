@@ -7167,7 +7167,135 @@ def pct_de_local(cliente_id, local_id, pct_cliente=None) -> float:
     return float(pct_cliente or 0)
 
 
-def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None) -> float:
+DIAS_PRUEBA = 5          # lo que dura la prueba gratis, en un solo sitio
+
+
+def prueba_inicio(cliente_id):
+    """Cuando empezo la prueba gratis de este cliente, o None si nunca tuvo.
+
+    Danny (22 oct 2026): "la posibilidad de entregar un periodo de prueba de 5
+    dias en el que yo pueda ver lo que producen pero que eso no se cobre, es
+    decir no va al historial como tal y cuando finalizan los 5 dias, se reinicia
+    el contador".
+
+    Se guarda en `negocio_config` y no en una columna nueva: es un dato de un
+    cliente, que es exactamente para lo que existe esa tabla, y asi no hay que
+    tocar el esquema de `clientes` en todas las instalaciones.
+    """
+    v = neg_get(cliente_id, "prueba_desde", None)
+    if not v:
+        return None
+    try:
+        return datetime.strptime(str(v)[:19], "%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return None
+
+
+def prueba_ventana(cliente_id):
+    """(desde, hasta) de la prueba en texto de SQL, o None si no hay prueba.
+
+    `hasta` es el instante en que se acaba, aunque todavia no haya llegado: lo
+    que entra en la ventana no se cobra NUNCA, ni durante ni despues. Si se
+    cobrara al terminar, no seria una prueba gratis: seria un aplazamiento.
+    """
+    ini = prueba_inicio(cliente_id)
+    if ini is None:
+        return None
+    fin = ini + timedelta(days=DIAS_PRUEBA)
+    return (ini.strftime("%Y-%m-%d %H:%M:%S"), fin.strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def prueba_activa(cliente_id) -> bool:
+    """True si el cliente esta DENTRO de sus 5 dias ahora mismo."""
+    ini = prueba_inicio(cliente_id)
+    return bool(ini and datetime.now() < ini + timedelta(days=DIAS_PRUEBA))
+
+
+def prueba_dias_restantes(cliente_id) -> float:
+    """Dias que le quedan de prueba (0 si ya se acabo o nunca empezo)."""
+    ini = prueba_inicio(cliente_id)
+    if ini is None:
+        return 0.0
+    quedan = (ini + timedelta(days=DIAS_PRUEBA) - datetime.now()).total_seconds()
+    return max(0.0, round(quedan / 86400.0, 2))
+
+
+def iniciar_prueba(cliente_id, quien="") -> bool:
+    """Le arranca los 5 dias de prueba a un cliente. Devuelve False si ya tuvo.
+
+    No se puede repetir: una prueba por cliente. Si hiciera falta dar otra, hay
+    que quitar la anterior a proposito (`cancelar_prueba`), para que regalar
+    produccion sea siempre un acto deliberado y quede registrado.
+    """
+    if prueba_inicio(cliente_id) is not None:
+        return False
+    neg_set(cliente_id, "prueba_desde", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    neg_set(cliente_id, "prueba_la_dio", str(quien or ""))
+    return True
+
+
+def cancelar_prueba(cliente_id) -> bool:
+    """Quita la prueba. Lo apostado en esos dias VUELVE a contar para el cobro."""
+    if prueba_inicio(cliente_id) is None:
+        return False
+    neg_set(cliente_id, "prueba_desde", None)
+    return True
+
+
+def produccion_en_prueba(cliente_id) -> dict:
+    """Lo que el cliente movio durante su prueba: lo que NO se le cobro.
+
+    Es el numero que Danny queria ver —"que yo pueda ver lo que producen"— y por
+    eso se calcula aparte en vez de simplemente desaparecer. Una prueba cuyo
+    resultado no se puede mirar no sirve para decidir nada.
+    """
+    vac = {"apostado": 0.0, "tickets": 0, "comision_perdonada": 0.0,
+           "desde": None, "hasta": None, "activa": False, "dias_restantes": 0.0}
+    v = prueba_ventana(cliente_id)
+    if not v:
+        return vac
+    desde, hasta = v
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        fila = conn.execute(
+            "SELECT COALESCE(SUM(monto),0) m, COUNT(*) n FROM tickets "
+            "WHERE cliente_id=? AND fecha >= ? AND fecha < ?",
+            (cliente_id, desde, hasta)).fetchone()
+        conn.close()
+    except Exception:
+        return vac
+    apostado = float(fila["m"] or 0)
+    # Lo perdonado se calcula con la MISMA formula del cobro, pidiendole a
+    # `comision_generada` justo ese periodo pero sin el descuento de la prueba.
+    perdonada = comision_generada(cliente_id, desde=desde, hasta=hasta,
+                                  incluir_prueba=True)
+    return {"apostado": round(apostado, 2), "tickets": int(fila["n"] or 0),
+            "comision_perdonada": round(perdonada, 2),
+            "desde": desde, "hasta": hasta,
+            "activa": prueba_activa(cliente_id),
+            "dias_restantes": prueba_dias_restantes(cliente_id)}
+
+
+def _filtro_prueba(cliente_id, incluir_prueba=False):
+    """(trozo de SQL, argumentos) que deja fuera lo apostado durante la prueba.
+
+    Va pegado a la consulta de los dos sitios que suman comision, y no en una
+    tercera funcion que "ya la descuente": el verificador tiene un centinela que
+    canta cuando una cuenta de dinero se hace por su lado, y tiene razon en
+    cantarlo. Son dos consultas distintas porque miran cosas distintas (un
+    cliente entero y un local), pero el criterio de que NO se cobra es uno solo
+    y esta escrito aqui.
+    """
+    if incluir_prueba:
+        return "", []
+    v = prueba_ventana(cliente_id)
+    if not v:
+        return "", []
+    return " AND NOT (fecha >= ? AND fecha < ?)", [v[0], v[1]]
+
+
+def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None,
+                      incluir_prueba=False) -> float:
     """Lo que este cliente DEBE por todo lo que ha apostado.
 
     `desde`/`hasta` (YYYY-MM-DD HH:MM:SS) acotan a un periodo. Se agregaron aca y
@@ -7208,6 +7336,10 @@ def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None) -> f
         if hasta:
             _sql += " AND fecha <= ?"
             _args.append(hasta)
+        # LA PRUEBA GRATIS NO SE COBRA. Ver `_filtro_prueba`.
+        _fp, _ap = _filtro_prueba(cliente_id, incluir_prueba)
+        _sql += _fp
+        _args += _ap
         _sql += " GROUP BY local_id"
         for r in conn.execute(_sql, tuple(_args)):
             total += float(r["m"] or 0) * por_local.get(r["local_id"], pct_cliente) / 100.0
@@ -7238,9 +7370,13 @@ def generado_de_local(cliente_id, local_id) -> float:
                           (local_id, cliente_id)).fetchone()
         if _l and _l["porcentaje"] is not None:
             pct = float(_l["porcentaje"])
+        # LA PRUEBA GRATIS NO SE COBRA, tambien aca. Si solo se descontara en
+        # `comision_generada`, la deuda del cliente y la suma de sus locales
+        # darian cifras distintas — y `cuadre_deuda` compara justo esas dos.
+        _fp, _ap = _filtro_prueba(cliente_id)
         fila = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets "
-                            "WHERE cliente_id=? AND local_id=?",
-                            (cliente_id, local_id)).fetchone()
+                            "WHERE cliente_id=? AND local_id=?" + _fp,
+                            tuple([cliente_id, local_id] + _ap)).fetchone()
         conn.close()
         return round(float(fila[0] or 0) * pct / 100.0, 2)
     except Exception:
@@ -33915,6 +34051,71 @@ class SuperAdminApp:
             tk.Entry(frm, textvariable=v, font=self.f_norm, width=26, bg="#1E293B",
                      fg="white", insertbackground="white", relief="flat").grid(
                      row=i, column=1, sticky="w", pady=3, ipady=3)
+        # ── PRUEBA GRATIS DE 5 DÍAS ─────────────────────────────────────────
+        #
+        # Danny (22 oct 2026): "la posibilidad de entregar un periodo de prueba de
+        # 5 dias en el que yo pueda ver lo que producen pero que eso no se cobre".
+        #
+        # Se pone acá, pegado al porcentaje, porque es la misma decisión: cuánto
+        # —y desde cuándo— se le cobra a este cliente.
+        _frm_pr = tk.Frame(dlg, bg="#0F172A"); _frm_pr.pack(fill="x", padx=24, pady=(8, 0))
+        _lbl_pr = tk.Label(_frm_pr, text="", bg="#0F172A", fg="#CBD5E1",
+                           font=self.f_norm, justify="left", wraplength=430)
+        _lbl_pr.pack(anchor="w")
+
+        def _pintar_prueba():
+            info = produccion_en_prueba(cliente_id)
+            if not info["desde"]:
+                _lbl_pr.configure(
+                    text="Prueba gratis: no se le ha dado.", fg="#CBD5E1")
+                _bt_pr.configure(text="DAR %d DÍAS DE PRUEBA" % DIAS_PRUEBA,
+                                 bg=COLOR_AZUL)
+                return
+            _cab = ("Prueba gratis: ACTIVA, quedan %.1f días"
+                    % info["dias_restantes"]) if info["activa"] else \
+                   "Prueba gratis: ya terminó"
+            _lbl_pr.configure(
+                text=("%s\nDesde %s · %d ticket(s) · movió %s · NO se le cobraron %s"
+                      % (_cab, info["desde"][:16], info["tickets"],
+                         formato_monto(info["apostado"]),
+                         formato_monto(info["comision_perdonada"]))),
+                fg=("#4ADE80" if info["activa"] else "#CBD5E1"))
+            _bt_pr.configure(text="QUITAR LA PRUEBA (se le cobrará eso)",
+                             bg=COLOR_ROJO)
+
+        def _toca_prueba():
+            info = produccion_en_prueba(cliente_id)
+            if info["desde"]:
+                # Quitarla NO es gratis para el cliente: lo de esos días vuelve a
+                # contar. Se dice con la cifra delante, no en abstracto.
+                if not messagebox.askyesno(
+                        "Quitar la prueba",
+                        "Si quitas la prueba, lo que movió en esos días vuelve a "
+                        "contar y se le cobrarán %s.\n\n¿Seguro?"
+                        % formato_monto(info["comision_perdonada"]), parent=dlg):
+                    return
+                cancelar_prueba(cliente_id)
+            else:
+                if not messagebox.askyesno(
+                        "Dar prueba gratis",
+                        "Durante %d días podrás ver lo que produce, pero no se le "
+                        "cobrará nada de eso — ni ahora ni después.\n\n¿Seguro?"
+                        % DIAS_PRUEBA, parent=dlg):
+                    return
+                iniciar_prueba(cliente_id, "superadmin" if not getattr(
+                    self, "es_admin", False) else str(getattr(self, "actor_id", "")))
+            _pintar_prueba()
+            try:
+                self._refrescar()
+            except Exception:
+                pass
+
+        _bt_pr = RoundedButton(_frm_pr, text="", bg=COLOR_AZUL, fg="white",
+                               font=self.f_norm, pady=6, cursor="hand2",
+                               command=_toca_prueba)
+        _bt_pr.pack(fill="x", pady=(6, 0))
+        _pintar_prueba()
+
         lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm); lbl_e.pack()
         def _guardar():
             usr = vs["usuario"].get().strip()
