@@ -4070,9 +4070,26 @@ def _iniciar_colectores():
                 # evitar. Refrescandola aca, la peticion siempre encuentra algo
                 # hecho y contesta en dos decimas.
                 try:
-                    _cartelera_al_dia()
+                    _hips_hoy, _ = _cartelera_al_dia()
                 except Exception:
-                    pass
+                    _hips_hoy = None
+
+                # ── ¿SE CAYO UNA JORNADA? ───────────────────────────────────
+                #
+                # Danny (22 oct 2026): "hay unos hipodromos del dia de hoy que se
+                # quedaron con todas las carreras cerradas... en caso de que
+                # fuera que los cancelaron, nunca dio el aviso".
+                #
+                # El aviso de suspension vivia dentro del repintado de la
+                # pantalla, asi que sin nadie mirando no salia. Gosford e
+                # Ipswich se cayeron enteros —32 carreras— y silencio. Es la
+                # tercera vez que el mismo fallo muerde: antes fue el vigilante
+                # de fuentes y antes el sondeo de TVG, y los dos acabaron aqui.
+                try:
+                    core._vigilar_suspensiones(_hips_hoy)
+                except Exception as _e:
+                    _log_movil.error("El vigilante de suspensiones reventó: %r",
+                                     _e, exc_info=True)
 
                 # ── Y AVISAR SI UNA FUENTE SE CAE ───────────────────────────
                 #

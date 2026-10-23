@@ -10661,8 +10661,16 @@ def _aplicar_posttime_tvg(races: list):
         if not carrera:
             continue
 
-        # Hora original y retraso de esta carrera
-        original = carrera.get("_cierre_original") or carrera.get("cierre")
+        # Hora original y retraso de esta carrera.
+        #
+        # SOLO `_cierre_original`, por lo mismo de siempre: `cierre` se pisa con
+        # el instante en que se cerro la carrera, asi que el "retraso" salia
+        # medido contra el momento en que la cerramos y no contra su hora
+        # pautada. Sin hora pautada no hay retraso que calcular, y se dice
+        # diciendo nada en vez de un numero inventado.
+        original = carrera.get("_cierre_original")
+        if original is None:
+            continue
         delta = max(timedelta(0), loc - original)
 
         carrera["cierre"]    = loc
@@ -11170,9 +11178,37 @@ def asegurar_carrera_db(carrera, hipodromo=None):
         if fila:
             cid = fila[0]
         else:
+            # SOLO LA HORA PAUTADA. NUNCA `cierre`.
+            #
+            # `cierre` significa dos cosas segun el momento: la hora pautada al
+            # construir la carrera, y el INSTANTE EN QUE SE CERRO despues —hay
+            # seis sitios en `estado_carrera` que hacen `carrera["cierre"] =
+            # ahora`—. Esta linea se caia a `cierre`, asi que a una carrera sin
+            # hora conocida le guardaba en `hora_utc` el momento en que la
+            # cerramos. Y `hora_utc` es justo el campo con el que se decide si
+            # una carrera ya corrio: queda diciendo que corrio en el instante en
+            # que la cerramos, que es un circulo del que no se sale.
+            #
+            # Se ve a simple vista en la base: las 8 carreras de Gosford del
+            # 22 oct quedaron con horas separadas un minuto entre si —9:24, 9:25,
+            # 9:26 PM...—, que no es una jornada, es el tiempo que tardo el
+            # programa en recorrerlas. Y las 6 de Ipswich, separadas 25 segundos.
+            # Nacieron cerradas y nunca se pudieron pagar. Medido el 22 oct 2026:
+            # 18 jornadas y 165 carreras con esa forma desde agosto, entre ellas
+            # Albuquerque, Gore y Monmouth at Meadowlands — tres de las que
+            # aparecian en la lista de "nunca resuelven".
+            #
+            # La misma leccion esta escrita entera en `_suspension_despues_de_
+            # correr`; alli se corrigio y aqui quedo viva.
+            #
+            # Si no sabemos la hora pautada, se deja VACIA a proposito: el
+            # orquestador rellena las vacias en su siguiente vuelta con la hora
+            # de verdad. Una hora inventada, en cambio, ya no la corrige nadie
+            # —su UPDATE solo rellena las vacias— y se queda mintiendo para
+            # siempre.
             _hu = ""
             try:
-                _c = carrera.get("_cierre_original") or carrera.get("cierre")
+                _c = carrera.get("_cierre_original")
                 if _c is not None:
                     _hu = (_c.replace(tzinfo=ZONA_COLOMBIA)
                            .astimezone(_dt_timezone.utc).isoformat())
@@ -15820,6 +15856,48 @@ def _avisar_pista_suspendida(codigo, nombre, numeros):
         ("%s: se suspendió la jornada (%d carreras)" % (nombre, len(numeros)))
         + (" DESPUÉS DE CORRER" if _corridas else ""),
         _cliente_avisable(codigo), _det)
+
+
+def _vigilar_suspensiones(hipodromos=None):
+    """Recorre la jornada buscando suspensiones, SIN que nadie tenga que mirar.
+
+    Danny (22 oct 2026): "hay unos hipodromos del dia de hoy que se quedaron con
+    todas las carreras cerradas... en caso de que fuera que los cancelaron, nunca
+    dio el aviso".
+
+    No dio el aviso porque el aviso vivia DENTRO del repintado de la pantalla:
+    `_avisar_suspendida` solo se llama desde `_estado_carrera_calculo`, o sea
+    cuando alguien abre el Cajero o un telefono pide esa pista. Con nadie
+    mirando, Gosford e Ipswich se cayeron enteros —32 carreras— y no salio un
+    solo mensaje. El archivo de avisos lo delata: no se escribia desde el 7 de
+    septiembre.
+
+    Es la MISMA forma del fallo que ya habia mordido dos veces: el vigilante de
+    fuentes caidas vivia en el watchdog del Cajero, y el sondeo de TVG tambien.
+    Los dos se mudaron al servidor central. Este se habia quedado atras.
+
+    Devuelve cuantas carreras vio cerradas (para medir, no para decidir).
+    """
+    global HIPODROMOS
+    hips = hipodromos if hipodromos is not None else HIPODROMOS
+    if not hips:
+        return 0
+    # `_avisar_suspendida` cuenta las carreras de la pista mirando HIPODROMOS
+    # para decidir si se cayo la JORNADA ENTERA (un mensaje) o una carrera suelta
+    # (uno por carrera). En el servidor central esa lista esta vacia —solo la
+    # llenan las pantallas—, asi que sin esto mandaria treinta mensajes en vez de
+    # uno. Se rellena solo si esta vacia: donde hay pantalla, manda la pantalla.
+    if not HIPODROMOS:
+        HIPODROMOS = hips
+    cerradas = 0
+    for h in hips or []:
+        for c in h.get("carreras") or []:
+            try:
+                if estado_carrera(c) == "finished":
+                    cerradas += 1
+            except Exception:
+                pass          # una carrera rara no puede parar la vigilancia
+    return cerradas
 
 
 def _avisar_demorada(codigo, numero, key, minutos):
