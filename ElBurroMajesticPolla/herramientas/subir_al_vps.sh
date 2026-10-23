@@ -11,7 +11,7 @@
 #    3. ALLA: guarda una copia de lo que hay ahora -codigo y base de datos-
 #       antes de tocar nada.
 #    4. Pone el codigo nuevo y reinicia el servicio.
-#    5. Comprueba que https://elburromajestic.com conteste 200.
+#    5. Comprueba que la pantalla de entrar conteste 200.
 #    6. SI NO CONTESTA, devuelve el codigo viejo y reinicia otra vez. El sitio
 #       vuelve a como estaba, y en la pantalla sale que paso.
 #
@@ -91,9 +91,13 @@ sudo systemctl restart elburro
 sleep 4
 
 # ── Comprobar que volvio ───────────────────────────────────────────────────
+# SE MIRA /entrar, NO LA RAIZ.
+# La raiz contesta 303 cuando no hay sesion, porque manda a la pantalla de
+# entrar: eso es que esta VIVO, no que este roto. La primera version de esto
+# exigia un 200 en la raiz y deshizo una actualizacion que estaba perfecta.
 bien=0
 for intento in 1 2 3 4 5 6; do
-  codigo="$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "$SITIO" || echo 000)"
+  codigo="$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "$SITIO/entrar" || echo 000)"
   if [ "$codigo" = "200" ]; then bien=1; break; fi
   echo "  todavia no ($codigo), espero..."
   sleep 4
@@ -101,7 +105,7 @@ done
 
 if [ "$bien" = "1" ]; then
   echo
-  echo "  LISTO. $SITIO contesta 200."
+  echo "  LISTO. $SITIO/entrar contesta 200."
   systemctl is-active elburro >/dev/null && echo "  El servicio esta corriendo."
   exit 0
 fi
@@ -114,7 +118,7 @@ sudo chown -R elburro:elburro "$DONDE/app" "$DONDE/herramientas"
 sudo find "$DONDE/app" "$DONDE/herramientas" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null
 sudo systemctl restart elburro
 sleep 4
-codigo="$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "$SITIO" || echo 000)"
+codigo="$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "$SITIO/entrar" || echo 000)"
 echo "  Con la version de antes, el sitio contesta: $codigo"
 echo
 echo "  Lo que dijo el programa al fallar:"

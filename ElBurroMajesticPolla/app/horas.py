@@ -80,9 +80,21 @@ _ST = _tabla_de_stabletrack()
 
 
 def zona_de_pista(codigo: str, pais: str = "") -> tuple[str, str]:
-    """(zona IANA, de donde salio). El segundo valor es para no mentir."""
+    """(zona IANA, de donde salio). El segundo valor es para no mentir.
+
+    EL ORDEN IMPORTA, y lo aprendimos mudandonos: primero la lista propia de
+    El Burro, que viaja con el. Antes se preguntaba al otro sistema y, en un
+    servidor donde ese sistema no esta, la respuesta era siempre la zona por
+    defecto: las horas de todas las pistas salian de Nueva York aunque la
+    carrera fuera en California, y ninguna pista pasaba el filtro de pais.
+    """
     cod = (codigo or "").strip().upper()
     pa = (pais or "").strip().upper()
+
+    from app.hipodromos import DE_ALLA  # noqa: PLC0415  (evita import circular)
+
+    if cod in DE_ALLA:
+        return DE_ALLA[cod][1], "lista"
 
     if _ST is not None:
         try:

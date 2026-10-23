@@ -21,6 +21,7 @@ se cuele una de Nueva Zelanda.
 from __future__ import annotations
 
 from app.config import STABLETRACK_DB
+from app.hipodromos import DE_ALLA
 from app.horas import zona_de_pista
 
 ZONAS_DE_ALLA = (
@@ -35,8 +36,21 @@ ZONAS_DE_ALLA = (
 
 
 def es_de_alla(codigo: str, pais: str = "") -> bool:
-    """¿Esta pista es de Estados Unidos o Canadá?"""
-    zona, origen = zona_de_pista(codigo, pais)
+    """¿Esta pista es de Estados Unidos o Canadá?
+
+    MANDA LA LISTA PROPIA (`hipodromos.py`), que viaja con El Burro. Antes
+    esto se preguntaba al otro sistema, y el día de la mudanza al servidor
+    aquella base no estaba: la respuesta era «no» para todas, sin un solo
+    error en el registro, y no se podía crear ninguna jornada.
+
+    Si la pista no está en la lista propia se pregunta igual al otro sistema,
+    por si está corriendo al lado y sabe de alguna que aquí no esté. Pero ya
+    no hace falta que esté.
+    """
+    cod = (codigo or "").strip().upper()
+    if cod in DE_ALLA:
+        return True
+    zona, origen = zona_de_pista(cod, pais)
     return origen == "lista" and zona in ZONAS_DE_ALLA
 
 
@@ -57,7 +71,11 @@ def conocidas() -> dict[str, str]:
     if _conocidas is not None:
         return _conocidas
 
-    _conocidas = {}
+    # PRIMERO LA LISTA PROPIA: es la que siempre está, viva o no la otra.
+    _conocidas = {pelado(nombre): codigo for codigo, (nombre, _z) in DE_ALLA.items()}
+
+    # Y después, si el otro sistema anda por aquí, lo que él sepa de más. No
+    # pisa lo propio: si los dos conocen la misma pista, manda la de casa.
     if not STABLETRACK_DB.exists():
         return _conocidas
     try:
@@ -70,7 +88,7 @@ def conocidas() -> dict[str, str]:
             "SELECT codigo, nombre, pais FROM hipodromos"
         ):
             if es_de_alla(codigo, pais):
-                _conocidas[pelado(nombre)] = codigo
+                _conocidas.setdefault(pelado(nombre), codigo)
         con.close()
     except Exception:
         pass
