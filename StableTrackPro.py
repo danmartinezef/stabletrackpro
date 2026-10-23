@@ -1744,82 +1744,209 @@ def _log_error(msg):
         pass
 
 
-def _enviar_ticket_central(ticket_id) -> bool:
-    """Envía un ticket al servidor central de StableTrack Pro. STUB: todavía NO hay
-    endpoint configurado, así que devuelve False y el ticket queda en cola para
-    reintento. Cuando exista la URL/credenciales del servidor, implementar aquí el
-    POST (con requests) y devolver True solo si el servidor confirma la recepción."""
-    return False
+# ── Los tickets SUBEN al servidor central ────────────────────────────────────
+#
+# QUE ESTABA ROTO. `_enviar_ticket_central()` era un stub: `return False` y un
+# comentario diciendo "todavia NO hay endpoint configurado". O sea que cada
+# ticket se encolaba, reintentaba cinco veces contra nada y quedaba 'fallido'.
+# El 23 oct 2026 habia 403 filas 'fallido' en la base. Del lado del servidor no
+# se veia la produccion de ningun local, y la produccion es sobre lo que se
+# cobra la comision.
+#
+# POR QUE UN BARRIDO Y NO UN AVISO EN CADA CAMBIO. Un ticket no cambia solo al
+# emitirse: se cobra, se anula, entra el resultado, se calcula el premio, se
+# vence. Hay ONCE sitios en este archivo que hacen UPDATE sobre tickets. Poner
+# un "avisa al servidor" en cada uno es exactamente el error que ya se cometio
+# tres veces en este proyecto -arreglar en un sitio y olvidar los otros- y el
+# doceavo UPDATE que alguien escriba el año que viene volveria a romperlo en
+# silencio.
+#
+# Asi que no se avisa: se COMPARA. Cada 30 segundos se mira que tickets tienen
+# hoy un contenido distinto del que se mando la ultima vez, y se mandan esos.
+# Un UPDATE nuevo, escrito por quien sea y donde sea, queda cubierto sin que
+# nadie se acuerde de nada.
+#
+# Y NO SE RINDE NUNCA. Lo de "cinco intentos y fallido" perdia tickets de un
+# local que pasara un dia sin internet. Mientras la huella no coincida, el
+# ticket se sigue mandando. Reenviar no hace daño: el servidor actualiza la
+# fila que ya tenia.
+
+# Cuantos dias hacia atras se vigilan. Los tickets se resuelven en horas (el
+# plazo de cobro son 24 h por defecto), asi que 30 dias es holgura de sobra; lo
+# que no cambia no viaja, porque la huella es la misma.
+_SYNC_DIAS  = 30
+_SYNC_LOTE  = 200     # tickets por paquete; el servidor acepta hasta 500
+
+# Los mismos campos que guarda el servidor, en el mismo orden. Si se agrega una
+# columna a tickets que el dueño deba ver, va aca Y en _CAMPOS_TICKET de
+# mobile/server.py: son los dos extremos de un mismo tubo.
+_SYNC_CAMPOS = (
+    "codigo", "pin", "fecha", "hipodromo", "carrera_id", "carrera_nombre",
+    "tipo", "caballos", "monto", "premio", "anulado", "cobrado", "cajero_id",
+    "caja_id", "cajero_nombre", "num_caja", "resultado", "caballos_por_puesto",
+    "total_apuesta", "reembolso_monto", "db_carrera_id", "cliente_id",
+    "caja_num", "local_id", "pick_legs", "prueba_resultado",
+)
 
 
-def _init_cola_sync(conn):
-    conn.execute("""CREATE TABLE IF NOT EXISTS cola_sincronizacion (
-        id             INTEGER PRIMARY KEY AUTOINCREMENT,
-        ticket_id      INTEGER,
-        intentos       INTEGER DEFAULT 0,
-        ultimo_intento TEXT,
-        estado         TEXT DEFAULT 'pendiente'
+def _init_sync_enviado(conn):
+    """La libreta de lo ya mandado: por cada ticket, la huella de como estaba."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS sync_enviado (
+        cliente_id INTEGER,
+        codigo     TEXT,
+        huella     TEXT,
+        cuando     TEXT,
+        PRIMARY KEY (cliente_id, codigo)
     )""")
 
 
-def _encolar_sincronizacion(ticket_id):
-    """Tras guardar el ticket en 'tickets', intenta enviarlo al servidor central; si
-    falla, lo deja 'pendiente' en la cola. Se llama en un HILO: la emisión nunca se
-    bloquea por la red."""
+def _huella_ticket(fila) -> str:
+    """Una firma corta del contenido del ticket. Si cambia un campo, cambia."""
+    import hashlib
+    crudo = "\x1f".join("" if fila[k] is None else str(fila[k]) for k in _SYNC_CAMPOS)
+    return hashlib.sha256(crudo.encode("utf-8")).hexdigest()[:32]
+
+
+def _enviar_lote_central(url, token, paquete) -> bool:
+    """Manda un paquete de tickets. True solo si el servidor confirma."""
+    import urllib.request
+    cuerpo = json.dumps({"tickets": paquete}, ensure_ascii=False).encode("utf-8")
+    pedido = urllib.request.Request(url.rstrip("/") + "/api/caja/tickets",
+                                    data=cuerpo, method="POST")
+    pedido.add_header("Content-Type", "application/json")
+    if token:
+        pedido.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(pedido, timeout=30) as r:
+        respuesta = json.loads(r.read().decode("utf-8"))
+    return bool(respuesta.get("ok"))
+
+
+def _enviar_ticket_central(ticket_id) -> bool:
+    """Manda UN ticket, ya. Se usa justo al emitirlo, para que el dueño lo vea
+    en el telefono en el momento y no dentro de medio minuto. Si falla no pasa
+    nada: el barrido lo recoge igual."""
     try:
+        cfg   = _cargar_config()
+        url   = (cfg.get("servidor_central") or "").strip()
+        if not url:
+            return False
+        token = (cfg.get("servidor_central_token") or "").strip()
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        _init_cola_sync(conn)
-        enviado = False
-        try:
-            enviado = _enviar_ticket_central(ticket_id)
-        except Exception:
-            enviado = False
-        if not enviado:
-            conn.execute(
-                "INSERT INTO cola_sincronizacion (ticket_id, intentos, ultimo_intento, estado) "
-                "VALUES (?, 0, ?, 'pendiente')",
-                (ticket_id, datetime.now().isoformat(timespec="seconds")))
+        conn.row_factory = sqlite3.Row
+        fila = conn.execute("SELECT * FROM tickets WHERE id=?", (ticket_id,)).fetchone()
+        if not fila:
+            conn.close(); return False
+        datos = {k: fila[k] for k in _SYNC_CAMPOS}
+        if not _enviar_lote_central(url, token, [datos]):
+            conn.close(); return False
+        _init_sync_enviado(conn)
+        conn.execute("INSERT OR REPLACE INTO sync_enviado VALUES (?,?,?,?)",
+                     (fila["cliente_id"], fila["codigo"], _huella_ticket(fila),
+                      datetime.now().isoformat(timespec="seconds")))
         conn.commit(); conn.close()
+        return True
+    except Exception:
+        # Sin ruido: que no haya internet en este segundo es normal, y el
+        # barrido lo va a reintentar. Lo que SI se avisa es que lleve mucho
+        # tiempo sin poder (ver _procesar_cola_sincronizacion).
+        return False
+
+
+def _encolar_sincronizacion(ticket_id):
+    """Al emitir un ticket se intenta mandarlo en el acto. Si no se puede, no se
+    anota nada en ningun lado: el barrido lo encuentra solo comparando huellas,
+    que es justamente lo que lo hace imposible de olvidar."""
+    try:
+        _enviar_ticket_central(ticket_id)
     except Exception as e:
         _log_error(f"encolar_sincronizacion ticket {ticket_id}: {e}")
 
 
+# Desde cuando no se consigue mandar nada. Sirve para avisar una sola vez
+# cuando la cosa deja de ser "un fallo de red" y pasa a ser "llevamos horas sin
+# mandar la produccion al servidor", que es algo que Danny tiene que saber.
+_sync_sin_poder_desde = 0.0
+_sync_avisado = False
+_SYNC_AVISAR_TRAS = 3600.0     # una hora
+
+
 def _procesar_cola_sincronizacion():
-    """Reintenta los tickets pendientes de sincronizar. 'enviado' si OK; si no,
-    incrementa intentos; con >5 intentos → 'fallido' + log en errores.log. No bloquea
-    (correr en un hilo)."""
+    """EL BARRIDO. Manda al servidor todo ticket cuyo contenido no coincida con
+    lo ultimo que se le mando. Corre cada 30 s desde el tick del Cajero.
+
+    No distingue entre "nuevo" y "cambiado": los dos casos son lo mismo -la
+    huella no coincide- y por eso no hay forma de que un cambio se escape.
+    """
+    import time as _t
+    global _sync_sin_poder_desde, _sync_avisado
     try:
+        cfg = _cargar_config()
+        url = (cfg.get("servidor_central") or "").strip()
+        if not url:
+            return                       # caja suelta: no hay a donde mandar
+        token = (cfg.get("servidor_central_token") or "").strip()
+
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        _init_cola_sync(conn)
         conn.row_factory = sqlite3.Row
+        _init_sync_enviado(conn)
+        desde = (datetime.now() - timedelta(days=_SYNC_DIAS)).strftime("%Y-%m-%d")
         filas = conn.execute(
-            "SELECT * FROM cola_sincronizacion WHERE estado='pendiente' "
-            "ORDER BY id LIMIT 50").fetchall()
-        for r in filas:
-            ok = False
-            try:
-                ok = _enviar_ticket_central(r["ticket_id"])
-            except Exception:
-                ok = False
+            "SELECT t.* FROM tickets t WHERE t.fecha >= ? ORDER BY t.fecha", (desde,)
+        ).fetchall()
+        ya = {(r[0], r[1]): r[2] for r in
+              conn.execute("SELECT cliente_id, codigo, huella FROM sync_enviado")}
+
+        pendientes = []
+        for f in filas:
+            h = _huella_ticket(f)
+            if ya.get((f["cliente_id"], f["codigo"])) != h:
+                pendientes.append((f, h))
+
+        if not pendientes:
+            conn.close()
+            _sync_sin_poder_desde = 0.0; _sync_avisado = False
+            return
+
+        mandados = 0
+        for i in range(0, len(pendientes), _SYNC_LOTE):
+            trozo = pendientes[i:i + _SYNC_LOTE]
+            paquete = [{k: f[k] for k in _SYNC_CAMPOS} for f, _h in trozo]
+            if not _enviar_lote_central(url, token, paquete):
+                break                     # el resto queda para la proxima vuelta
             ahora_iso = datetime.now().isoformat(timespec="seconds")
-            if ok:
-                conn.execute("UPDATE cola_sincronizacion SET estado='enviado', "
-                             "ultimo_intento=? WHERE id=?", (ahora_iso, r["id"]))
-            else:
-                intentos = (r["intentos"] or 0) + 1
-                if intentos > 5:
-                    conn.execute("UPDATE cola_sincronizacion SET estado='fallido', "
-                                 "intentos=?, ultimo_intento=? WHERE id=?",
-                                 (intentos, ahora_iso, r["id"]))
-                    _log_error(f"Ticket {r['ticket_id']} FALLIDO al sincronizar "
-                               f"tras {intentos} intentos.")
-                else:
-                    conn.execute("UPDATE cola_sincronizacion SET intentos=?, "
-                                 "ultimo_intento=? WHERE id=?",
-                                 (intentos, ahora_iso, r["id"]))
-        conn.commit(); conn.close()
+            conn.executemany(
+                "INSERT OR REPLACE INTO sync_enviado VALUES (?,?,?,?)",
+                [(f["cliente_id"], f["codigo"], h, ahora_iso) for f, h in trozo])
+            conn.commit()
+            mandados += len(trozo)
+        conn.close()
+
+        if mandados:
+            _sync_sin_poder_desde = 0.0; _sync_avisado = False
+        else:
+            # NO SE CALLA. Que un local lleve horas sin poder mandar su
+            # produccion no se nota por ningun lado -las pantallas del dueño
+            # simplemente muestran menos- y por eso hay que decirlo.
+            ahora = _t.time()
+            if not _sync_sin_poder_desde:
+                _sync_sin_poder_desde = ahora
+            elif (not _sync_avisado) and (ahora - _sync_sin_poder_desde) > _SYNC_AVISAR_TRAS:
+                _sync_avisado = True
+                horas = (ahora - _sync_sin_poder_desde) / 3600.0
+                _log_error("Llevamos %.1f h sin poder mandar tickets al servidor "
+                           "central (%d pendientes)." % (horas, len(pendientes)))
+                try:
+                    _equipo_tg_push(
+                        "⚠️ Una caja lleva %.0f h sin poder mandar sus tickets al "
+                        "servidor.\n\nHay %d sin subir. No se pierde ninguno: se "
+                        "siguen reintentando solos. Pero mientras tanto, en el "
+                        "panel del dueño falta esa produccion."
+                        % (horas, len(pendientes)))
+                except Exception:
+                    pass
     except Exception as e:
         _log_error(f"procesar_cola_sincronizacion: {e}")
+
 
 # ── Base de datos SQLite ──────────────────────────────────────────────────────
 DB_PATH = os.path.join(_DIR, "stabletrack.db")

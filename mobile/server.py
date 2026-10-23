@@ -418,6 +418,110 @@ def api_cartelera(authorization: str = Header(default="")):
             "campos_hora": list(CAMPOS_HORA)}
 
 
+# ── Los tickets SUBEN: de cada caja a este servidor ──────────────────────────
+#
+# POR QUE ESTO EXISTE. Hasta el 23 oct 2026 el flujo iba en un solo sentido: el
+# servidor le bajaba la jornada a las cajas, pero lo que la caja producia no
+# volvia nunca. `_enviar_ticket_central()` en StableTrackPro.py era un stub con
+# `return False` y un comentario que lo admitia: "todavia NO hay endpoint
+# configurado". Cada ticket entraba en `cola_sincronizacion`, reintentaba cinco
+# veces y quedaba 'fallido'. Medido ese dia en la base del VPS: 403 filas
+# 'fallido', y los 277 tickets que el central mostraba eran los que habian
+# viajado en la mudanza desde la PC de Danny, no los que mando ningun local.
+#
+# Consecuencia: de un local remoto no se veia produccion, ni comision, ni
+# historial. Y la comision es lo que se cobra.
+#
+# LA IDENTIDAD DE UN TICKET es (cliente_id, codigo). No es una eleccion nueva:
+# el codigo se arma como "{caja_id}-{num_caja:04d}", unico dentro de un cliente,
+# y el resto del programa ya lo trata asi (ver el DELETE por codigo+cliente_id
+# en StableTrackPro.py). El `id` local NO sirve: es un autoincrement de cada
+# caja y dos cajas distintas repiten el mismo numero.
+#
+# SE ACEPTA EL MISMO TICKET MUCHAS VECES. La caja lo reenvia cada vez que algo
+# suyo cambia -se cobra, se anula, entra el resultado, se calcula el premio-,
+# asi que esto tiene que poder repetirse sin hacer dano: se actualiza la fila
+# que ya estaba en vez de crear otra.
+
+_CAMPOS_TICKET = (
+    "codigo", "pin", "fecha", "hipodromo", "carrera_id", "carrera_nombre",
+    "tipo", "caballos", "monto", "premio", "anulado", "cobrado", "cajero_id",
+    "caja_id", "cajero_nombre", "num_caja", "resultado", "caballos_por_puesto",
+    "total_apuesta", "reembolso_monto", "db_carrera_id", "cliente_id",
+    "caja_num", "local_id", "pick_legs", "prueba_resultado",
+)
+
+
+@app.post("/api/caja/tickets")
+def recibir_tickets(lote: dict, authorization: str = Header(default="")):
+    """Recibe un paquete de tickets de una caja y los guarda.
+
+    Va protegido con la MISMA llave que la cartelera (`servidor_central_token`),
+    que es la que ya tiene configurada cada caja: una sola llave que repartir, no
+    dos. Y aca la llave importa de verdad, porque esto ESCRIBE en la base,
+    mientras que la cartelera solo entregaba datos publicos de TVG.
+
+    Se contesta cuantos se guardaron para que la caja sepa que puede dejar de
+    reintentarlos. Si algo falla a mitad no se guarda nada del paquete: la caja
+    lo manda entero otra vez en el proximo barrido, que es lo correcto
+    justamente porque reenviar es inofensivo.
+    """
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+
+    filas = lote.get("tickets")
+    if not isinstance(filas, list):
+        raise HTTPException(status_code=400, detail="falta la lista 'tickets'")
+    if len(filas) > 500:
+        raise HTTPException(status_code=413, detail="maximo 500 tickets por paquete")
+
+    guardados = nuevos = 0
+    conn = sqlite3.connect(core.DB_PATH, timeout=30)
+    try:
+        conn.execute("BEGIN")
+        for t in filas:
+            if not isinstance(t, dict):
+                continue
+            codigo = str(t.get("codigo") or "").strip()
+            cid    = t.get("cliente_id")
+            # Sin estos dos no hay forma de saber de quien es el ticket ni de
+            # reconocerlo la proxima vez. Se descarta en vez de inventarle una
+            # identidad: un ticket mal identificado ensucia la plata de alguien.
+            if not codigo or cid in (None, ""):
+                continue
+            datos = {k: t.get(k) for k in _CAMPOS_TICKET}
+            datos["codigo"], datos["cliente_id"] = codigo, cid
+            # Listas y diccionarios viajan como JSON; en la base son texto.
+            for k in ("caballos", "caballos_por_puesto", "pick_legs"):
+                if isinstance(datos.get(k), (list, dict)):
+                    datos[k] = json.dumps(datos[k], ensure_ascii=False)
+
+            ya = conn.execute(
+                "SELECT id FROM tickets WHERE cliente_id=? AND codigo=?",
+                (cid, codigo)).fetchone()
+            if ya:
+                sets = ", ".join("%s=?" % k for k in _CAMPOS_TICKET)
+                conn.execute("UPDATE tickets SET %s WHERE id=?" % sets,
+                             [datos[k] for k in _CAMPOS_TICKET] + [ya[0]])
+            else:
+                cols = ", ".join(_CAMPOS_TICKET)
+                hue  = ", ".join("?" * len(_CAMPOS_TICKET))
+                conn.execute("INSERT INTO tickets (%s) VALUES (%s)" % (cols, hue),
+                             [datos[k] for k in _CAMPOS_TICKET])
+                nuevos += 1
+            guardados += 1
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500,
+                            detail="no se pudo guardar el paquete: %r" % (e,))
+    finally:
+        conn.close()
+
+    return {"ok": True, "guardados": guardados, "nuevos": nuevos}
+
+
 @app.get("/api/version")
 def version_disponible():
     """Que version hay publicada para los equipos de escritorio."""
