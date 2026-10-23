@@ -876,6 +876,27 @@ def main() -> int:
     )
 
     r = admin.get("/admin/usuarios/nuevo")
+    # EL ADMINISTRADOR NO JUEGA, y la pantalla no puede sugerir lo contrario:
+    # salia con su contador de pollas y de victorias en cero, como una cuenta
+    # a la que simplemente no le ha dado por jugar todavia.
+    lista = admin.get("/admin/usuarios").text
+    revisar(
+        "en la lista, el admin no lleva contador de pollas ni victorias",
+        "No juega: lleva la polla" in lista,
+    )
+    cuentas = admin.get("/api/admin/usuarios").json()
+    id_admin = next(u["id"] for u in cuentas if u["usuario"] == "danny")
+    ficha_admin = admin.get(f"/admin/usuarios/{id_admin}").text
+    revisar(
+        "y su ficha no tiene la tarjeta de sus pollas",
+        "Sus pollas" not in ficha_admin,
+    )
+    id_juan = next(u["id"] for u in cuentas if u["usuario"] == "JuanPerez")
+    revisar(
+        "pero la de un jugador si la tiene",
+        "Sus pollas" in admin.get(f"/admin/usuarios/{id_juan}").text,
+    )
+
     revisar(
         "la pantalla de crear usuario sale (y no la tapa la ruta del id)",
         r.status_code == 200 and "Crear un usuario" in r.text,

@@ -94,6 +94,11 @@
   </form>
 </div>
 
+{# El administrador no juega: el que confirma los pagos, carga los resultados
+   y reparte el monto no puede competir por el. Asi que no tiene esta tarjeta,
+   y la que salia vacia parecia una cuenta a la que simplemente no le ha dado
+   por jugar todavia. #}
+{% if not ficha.es_admin %}
 <div class="tarjeta">
   <h2>Sus pollas ({{ pollas|length }})</h2>
   {% if not pollas %}
@@ -115,6 +120,7 @@
   </div>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}
 
 {% block guion %}

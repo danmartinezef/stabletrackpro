@@ -59,6 +59,15 @@
       </div>
     </div>
 
+    {# EL ADMINISTRADOR NO JUEGA, asi que no tiene pollas ni victorias que
+       contar. Salian en cero al lado de su nombre y eso no es un dato: es
+       una casilla vacia que invita a preguntarse por que esta vacia, y de
+       paso hace pensar que algun dia podria no estarlo. #}
+    {% if u.es_admin %}
+    <div style="text-align:center; min-width:150px">
+      <div class="ayuda" style="margin:0; font-size:9pt">No juega: lleva la polla</div>
+    </div>
+    {% else %}
     <div style="text-align:center; min-width:74px">
       <div class="ayuda" style="margin:0; font-size:8.5pt">POLLAS</div>
       <div style="font-size:13pt; font-weight:800">{{ u.pollas }}</div>
@@ -72,6 +81,7 @@
       <div class="ayuda" style="margin:0; font-size:8.5pt">VICTORIAS</div>
       <div style="font-size:13pt; font-weight:800">{{ u.victorias }}</div>
     </div>
+    {% endif %}
 
     <div style="display:flex; gap:8px">
       {# Desde aqui se tiene que poder COBRAR. Saber que debe dos pollas no
