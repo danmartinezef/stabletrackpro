@@ -12,6 +12,13 @@ jinja2==3.1.6
 # GTK3, que no viene con pip, asi que alli imprime Edge o Chrome ocultos: no
 # hay que instalar nada y el papel sale igual. Ver README_PRUEBAS.md.
 weasyprint==62.3
+# PYDYF VA CLAVADO, Y ESTO NO ES UN CAPRICHO.
+# WeasyPrint 62.3 usa pydyf por dentro, y pydyf 0.11 le cambio el suelo: a
+# partir de ahi, imprimir revienta con "'super' object has no attribute
+# 'transform'". Sin version fijada, pip instala la ultima y el dia que
+# alguien rehaga el entorno se queda sin PDF, que es lo que va al grupo
+# despues de cada carrera. En Windows no se notaba: alli imprime Edge.
+pydyf==0.10.0
 
 # Zonas horarias: Windows no trae la base IANA. Sin esto no hay horas.
 tzdata
