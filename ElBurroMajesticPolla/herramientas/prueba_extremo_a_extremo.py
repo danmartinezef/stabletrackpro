@@ -247,10 +247,29 @@ def main() -> int:
     )
     # EL USUARIO DISTINGUE MAYUSCULAS, y no se pueden crear dos que solo se
     # diferencien en eso: en la tabla de cobros nadie sabria cual es cual.
+    # EL NOMBRE DA IGUAL EN MAYUSCULAS; LA CLAVE NO.
+    # El teclado del telefono pone mayuscula a la primera letra de cualquier
+    # campo de texto: "Danny" no entraba y el error no decia por que. Como al
+    # crear no se deja que dos cuentas se diferencien solo en eso, buscar sin
+    # mirar mayusculas nunca es ambiguo.
     revisar(
-        "entrar con el usuario en otras mayusculas no vale",
+        "el usuario entra escrito en otras mayusculas",
         TestClient(aplicacion)
         .post("/api/entrar", json={"usuario": "juanperez", "clave": "clave-juan-1"})
+        .status_code
+        == 200,
+    )
+    revisar(
+        "y con espacios de sobra tambien",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "  JuanPerez  ", "clave": "clave-juan-1"})
+        .status_code
+        == 200,
+    )
+    revisar(
+        "pero la CLAVE en otras mayusculas no entra",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "JuanPerez", "clave": "CLAVE-JUAN-1"})
         .status_code
         == 401,
     )

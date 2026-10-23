@@ -52,21 +52,32 @@ def quien_entra(db: Session, usuario: str, clave: str) -> Usuario | None:
     se averigua que cuentas son de verdad. Por eso, cuando no hay usuario, se
     pierde el mismo tiempo contra un hash que nunca casa.
 
-    EL NOMBRE DE USUARIO DISTINGUE MAYUSCULAS. "Danny" y "danny" no son el
-    mismo: se compara tal cual se escribio. Lo que no se permite es CREAR dos
-    cuentas que solo se diferencien en eso —de eso se encarga quien las crea—,
-    porque entonces nadie sabria a quien le esta cobrando.
+    EL NOMBRE DA IGUAL EN MAYUSCULAS; LA CLAVE NO.
+
+    Esto lo aprendimos el primer dia en el servidor: "danny" no entraba, y la
+    clave estaba bien. El teclado del telefono pone mayuscula a la primera
+    letra de cualquier campo de texto, asi que escribia "Danny" y la cuenta
+    no aparecia. El error era el de siempre -"usuario o clave incorrectos"- y
+    no habia forma de adivinar que lo que fallaba era una letra grande.
+
+    Buscar el nombre sin mirar mayusculas no afloja nada, porque al CREAR una
+    cuenta no se deja que dos se diferencien solo en eso: si existe "danny",
+    "Danny" no se puede crear. Como no hay dos, la busqueda nunca es
+    ambigua, y quien no sepa la clave sigue sin entrar.
+
+    LA CLAVE SI DISTINGUE, y ahi no se toca nada: es la credencial de
+    verdad, se guarda cifrada tal cual la escribio su dueño, y aflojarla si
+    seria aflojar la puerta.
     """
     buscado = usuario.strip()
-    fila = (
-        db.query(Usuario)
-        .filter(Usuario.usuario == buscado, Usuario.activo.is_(True))
-        .one_or_none()
+    fila = next(
+        (
+            u
+            for u in db.query(Usuario).filter(Usuario.activo.is_(True)).all()
+            if u.usuario.casefold() == buscado.casefold()
+        ),
+        None,
     )
-    # Ojo: SQLite compara con la collation de la columna. Si alguna vez se
-    # pone NOCASE, esto seguiria casando de mas; se comprueba aparte.
-    if fila is not None and fila.usuario != buscado:
-        fila = None
     if fila is None:
         perder_el_tiempo(clave)
         return None

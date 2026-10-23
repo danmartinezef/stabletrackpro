@@ -113,14 +113,18 @@ def entrar(
 
     # ¿Sera la primera vez? Hace falta el usuario Y su codigo; ni el codigo
     # suelto ni el usuario suelto sirven de nada.
-    sin_activar = (
-        db.query(Usuario)
-        .filter(
-            Usuario.usuario == datos.usuario.strip(),
-            Usuario.clave_hash == "",
-            Usuario.activo.is_(True),
-        )
-        .one_or_none()
+    # Sin mirar mayusculas, por lo mismo que al entrar: el teclado del
+    # telefono pone mayuscula a la primera letra y la cuenta no aparecia.
+    buscado = datos.usuario.strip().casefold()
+    sin_activar = next(
+        (
+            u
+            for u in db.query(Usuario)
+            .filter(Usuario.clave_hash == "", Usuario.activo.is_(True))
+            .all()
+            if u.usuario.casefold() == buscado
+        ),
+        None,
     )
     if sin_activar is not None and sin_activar.codigo_activacion:
         # El codigo se compara sin mirar mayusculas a proposito: se dicta por
@@ -145,6 +149,26 @@ def entrar(
     # la clave este mal, que la cuenta este inhabilitada o que el codigo no
     # sea el suyo: si cada caso dijera algo distinto, probando nombres se
     # averiguaria quien juega en esta polla.
+    # QUE QUEDE ESCRITO QUE FALLO, Y CON QUE.
+    #
+    # NUNCA la clave, ni entera ni en trozos: en el registro de un servidor
+    # la lee cualquiera que entre a mirar por que algo no arranca. Lo que si
+    # queda es el nombre tal como llego y CUANTAS LETRAS traia la clave, que
+    # es lo que hace falta para distinguir los tres fallos de siempre y que
+    # no se pueden distinguir de otra forma:
+    #
+    #   el nombre venia con mayuscula del teclado del telefono,
+    #   la clave se pego con un espacio detras,
+    #   o la clave se pego a medias.
+    #
+    # Sin esto, "usuario o clave incorrectos" es todo lo que hay, y se acaba
+    # adivinando por mensajes de ida y vuelta.
+    print(
+        f"ENTRADA FALLIDA · usuario recibido: {datos.usuario!r} "
+        f"· letras de la clave: {len(datos.clave)} "
+        f"· desde: {de_donde}",
+        flush=True,
+    )
     intentos.fallo(datos.usuario, de_donde)
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario o clave incorrectos")
 
@@ -169,10 +193,13 @@ def activar(datos: Activar, respuesta: Response, db: Session = Depends(dame_db))
 
     nombre = datos.usuario.strip()
     codigo = datos.codigo.strip().upper()
-    usuario = (
-        db.query(Usuario)
-        .filter(Usuario.usuario == nombre, Usuario.activo.is_(True))
-        .one_or_none()
+    usuario = next(
+        (
+            u
+            for u in db.query(Usuario).filter(Usuario.activo.is_(True)).all()
+            if u.usuario.casefold() == nombre.casefold()
+        ),
+        None,
     )
     # El mismo error para todo: codigo que no es, usuario que no existe,
     # cuenta que ya tiene clave. No se dice cual de las tres.
@@ -180,7 +207,7 @@ def activar(datos: Activar, respuesta: Response, db: Session = Depends(dame_db))
         status.HTTP_403_FORBIDDEN,
         "Ese código no sirve para esa cuenta. Pídele al administrador que te lo dé otra vez.",
     )
-    if usuario is None or usuario.usuario != nombre:
+    if usuario is None:
         perder_el_tiempo(datos.clave)
         raise malo
     if usuario.clave_hash:
