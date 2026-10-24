@@ -3275,3 +3275,56 @@ setInterval(refrescoEnVivo, 15000);
 
 // ── Arranque ──────────────────────────────────────────────────────────────
 if (SESION) entrarApp();
+
+// ── El cartel de "esto es la version de telefono" ───────────────────────────
+// Se dibuja solo en un computador (lo decide el CSS: raton + pantalla ancha).
+// Aca solo se rellena el boton de descarga con lo que el servidor tenga
+// publicado, y se deja una salida para abrir igual la version de telefono.
+//
+// EL BOTON NO MIENTE: si no hay ninguna version publicada lo dice en vez de
+// ofrecer un enlace que daria error. Hoy -23 oct 2026- no hay ninguna.
+(function carteldeEscritorio() {
+  const caja = document.getElementById("pantalla-escritorio");
+  if (!caja) return;
+  // Si el CSS no lo esta mostrando, estamos en un telefono: no se pide nada.
+  if (getComputedStyle(caja).display === "none") return;
+
+  const boton  = document.getElementById("esc-descargar");
+  const estado = document.getElementById("esc-estado");
+
+  const seguir = document.getElementById("esc-seguir");
+  if (seguir) {
+    seguir.addEventListener("click", () => {
+      document.body.classList.add("ver-igual");
+      // Se recuerda, pero solo en este navegador: quien de verdad trabaja en el
+      // telefono nunca pasa por aca.
+      try { localStorage.setItem("st_ver_igual", "1"); } catch (e) {}
+    });
+  }
+  try {
+    if (localStorage.getItem("st_ver_igual") === "1") {
+      document.body.classList.add("ver-igual");
+    }
+  } catch (e) {}
+
+  fetch("/api/version")
+    .then(r => r.json())
+    .then(v => {
+      if (v && v.version && v.archivo) {
+        boton.href = "/api/descargar/" + encodeURIComponent(v.archivo);
+        boton.textContent = "Descargar para Windows";
+        const mb = v.bytes ? (v.bytes / 1048576).toFixed(0) + " MB · " : "";
+        estado.textContent = mb + "versión " + v.version;
+      } else {
+        boton.removeAttribute("href");
+        boton.classList.add("btn-secundario");
+        boton.textContent = "Próximamente";
+        estado.textContent = "Todavía no hay una versión publicada para descargar.";
+      }
+    })
+    .catch(() => {
+      boton.removeAttribute("href");
+      boton.textContent = "Próximamente";
+      estado.textContent = "No se pudo consultar la última versión.";
+    });
+})();

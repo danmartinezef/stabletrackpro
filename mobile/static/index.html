@@ -14,6 +14,36 @@
 <body>
   <div id="app">
 
+    <!-- ── ESTO ES LA VERSION DE TELEFONO ──────────────────────────────────
+         Danny (23 oct 2026): "la version web solo la estamos haciendo para que
+         puedan abrirlo en el telefono. Entonces en todo caso la version de
+         escritorio seria la que se usa para descargar el programa".
+
+         Entrando desde un monitor salia el panel de telefono -una columna de
+         640px en medio de la pantalla, ver el @media de style.css-, y eso
+         parecia un error del programa cuando en realidad era la pantalla
+         equivocada. Ahora en un computador se dice y se ofrece el programa.
+
+         Se muestra con RATON + PANTALLA ANCHA, no solo por ancho: una tableta
+         tactil de 1024px es un telefono grande y debe seguir viendo la app. -->
+    <div id="pantalla-escritorio">
+      <div class="esc-caja">
+        <div class="login-logo">🖥️</div>
+        <div class="login-titulo">StableTrack Pro</div>
+        <p class="esc-texto">
+          Lo que estás viendo es la versión para <strong>teléfono</strong>.
+          En un computador se usa el <strong>programa de escritorio</strong>,
+          que tiene las pantallas completas del Cajero, el Dueño y la
+          administración.
+        </p>
+        <a id="esc-descargar" class="btn" href="#">Descargar para Windows</a>
+        <div id="esc-estado" class="esc-nota"></div>
+        <button type="button" id="esc-seguir" class="esc-link">
+          Abrir igual la versión de teléfono
+        </button>
+      </div>
+    </div>
+
     <!-- ── LOGIN ── -->
     <div id="pantalla-login">
       <div class="login-logo">🏇</div>
