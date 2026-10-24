@@ -104,18 +104,41 @@ def _base_de_pruebas(*candidatas):
     si — y despues las pantallas revientan con "no such table" y eso se cuenta
     como un defecto que no existe.
     """
+    # UNA BASE SIN CLIENTES SIGUE SIRVIENDO, y antes no lo contemplaba.
+    #
+    # Esto exigia `COUNT(*) FROM clientes` distinto de cero. El 24 oct 2026 se
+    # vacio la base para empezar de cero -Danny: "borrar todo el historial
+    # actual, todos los usuarios"- y entonces NINGUNA candidata tenia clientes:
+    # se devolvia "", el programa se quedaba apuntando a la base vacia que crea
+    # al importarse -que no tiene ni la tabla `vendedores`- y el bloque de
+    # avisos moria con "no such table: vendedores". El gate quedo en rojo por
+    # haber hecho exactamente lo que se pidio.
+    #
+    # Lo que de verdad hace inservible una base es que le falte el ESQUEMA. Los
+    # bloques que necesitan clientes ya se saltan solos y lo dicen; los que se
+    # fabrican sus propios datos -como el de avisos- solo necesitan las tablas.
+    #
+    # Asi que se busca en dos pasadas: primero una con clientes de verdad, que
+    # es lo mejor porque prueba contra datos reales; y si no hay, una que al
+    # menos tenga el esquema completo.
+    con_esquema = ""
     for ruta in candidatas:
         if not ruta or not os.path.exists(ruta):
             continue
         try:
             cn = sqlite3.connect(ruta, timeout=5)
             n = cn.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+            tablas = {r[0] for r in cn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
             cn.close()
         except Exception:
             continue
         if n:
             return ruta
-    return ""
+        if not con_esquema and {"clientes", "vendedores", "locales", "tickets",
+                                "carreras"} <= tablas:
+            con_esquema = ruta
+    return con_esquema
 
 
 
@@ -804,7 +827,24 @@ def bloque_avisos():
         uno = core.crear_vendedor("vf_admin_uno", "1234", nombre="Uno", tipo="admin")
         dos = core.crear_vendedor("vf_admin_dos", "1234", nombre="Dos", tipo="admin")
         if not uno or not dos:
-            print("   %sFALLA%s  no se pudieron crear los 2 Admins de prueba." % (ROJO, FIN))
+            # QUE DIGA POR QUE. Este aviso decia solo "no se pudieron crear" y con
+            # eso no se puede arreglar nada: `crear_vendedor` devuelve None tanto
+            # si el usuario ya existe como si revienta por cualquier otro motivo,
+            # y los dos casos se ven igual. Paso el 24 oct 2026, al vaciar la base
+            # para empezar de cero: el gate quedo en rojo sin decir de que.
+            import sqlite3 as _sq
+            try:
+                _c = _sq.connect(core.DB_PATH)
+                _n = _c.execute("SELECT COUNT(*) FROM vendedores").fetchone()[0]
+                _ya = [r[0] for r in _c.execute(
+                    "SELECT usuario FROM vendedores WHERE usuario LIKE 'vf_admin%'")]
+                _c.close()
+                _porque = "en %s hay %d vendedores; con ese nombre: %s" % (
+                    core.DB_PATH, _n, _ya or "ninguno")
+            except Exception as _e:
+                _porque = "no se pudo ni mirar la tabla: %r" % (_e,)
+            print("   %sFALLA%s  no se pudieron crear los 2 Admins de prueba "
+                  "(uno=%r dos=%r) -> %s" % (ROJO, FIN, uno, dos, _porque))
             fallos.append("no se pudieron crear los Admins de prueba")
             return fallos
         core.set_vendedor_tg_chat(uno, "CH_UNO"); core.set_vendedor_tg_chat(dos, "CH_DOS")
@@ -1134,8 +1174,30 @@ def bloque_solo_mirar():
             return {"Authorization": "Bearer %s" % (j.get("token") or j.get("access_token"))}
 
         SA = tok("superadmin")
+        # EL CLIENTE LO PONE LA PRUEBA, no se toma el que haya.
+        #
+        # Esto era `core.listar_clientes()[0]["id"]` y reventaba con un
+        # IndexError en cuanto la base no tenia clientes — que es justo lo que
+        # paso el 24 oct 2026 al vaciarla para empezar de cero. El fallo salia
+        # como "no se pudo probar el telefono", que suena a que el telefono esta
+        # roto, cuando lo unico que faltaba era un cliente de prueba.
+        #
+        # Es la misma leccion que el bloque de avisos ya aprendio: una prueba que
+        # depende de lo que encuentre no corre igual en todas las maquinas, y
+        # cuando no corre suele callarse o mentir. Esto es una COPIA de la base,
+        # asi que crear aqui no ensucia nada.
+        if not core.listar_clientes():
+            _c = core.crear_cliente("vf_tel", "1234", "Verif telefono",
+                                    nombre="T", contacto="+57")
+            core.crear_local(_c, "Local", encargado="E", telefono="+57",
+                             porcentaje=0.45)
         cid = core.listar_clientes()[0]["id"]
-        lid = core.listar_locales(cid)[0]["id"]
+        _locs = core.listar_locales(cid)
+        if not _locs:
+            core.crear_local(cid, "Local", encargado="E", telefono="+57",
+                             porcentaje=0.45)
+            _locs = core.listar_locales(cid)
+        lid = _locs[0]["id"]
         vid = ([v["id"] for v in core.listar_vendedores()] or [1])[0]
         cerradas = [
             ("crear cliente", "post", "/api/superadmin/clientes"),
