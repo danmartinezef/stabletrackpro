@@ -1948,6 +1948,157 @@ def _procesar_cola_sincronizacion():
         _log_error(f"procesar_cola_sincronizacion: {e}")
 
 
+# ── El interruptor del servidor llega hasta la caja ──────────────────────────
+#
+# Danny (23 oct 2026): "es obvio que yo debo poder bloquear el programa si una
+# persona no me paga, para eso existen los botones de deshabilitar o eliminar
+# en superadmin y admin".
+#
+# Los botones estaban y funcionaban en la base del SERVIDOR. Pero la caja lee
+# `habilitado` de su propia base y, despues de activarse, no volvia a preguntar
+# nunca: no habia en todo el programa ningun mecanismo de licencia, vencimiento
+# ni comprobacion periodica. Deshabilitar a alguien no le apagaba nada.
+#
+# Esto NO inventa un bloqueo nuevo. El programa YA sabe que hacer con un cliente
+# deshabilitado: al entrar contesta "Sistema deshabilitado. Contacte al
+# administrador." Lo que faltaba era que la caja supiera la verdad. Asi que aca
+# solo se copia el dato del servidor a la base local, y el codigo que ya existia
+# hace el resto. Un solo interruptor, no dos.
+#
+# LO DELICADO ES QUE HACER CUANDO NO SE PUEDE PREGUNTAR, y tiene dos lados:
+#
+#   · Apagar al primer fallo de red seria cruel y falso: un corte de internet
+#     de diez minutos dejaria a un local que SI paga sin poder vender.
+#   · No apagar nunca es lo que tenemos hoy, y es justo lo que se viene a
+#     arreglar: bastaria con desconectar el cable para no pagar mas.
+#
+# Entonces hay PLAZO DE GRACIA: mientras no se logre hablar con el servidor, la
+# caja sigue con lo ultimo que le dijeron. Pasado el plazo, se apaga. Cuatro
+# dias aguantan un fin de semana largo con la oficina cerrada y siguen siendo
+# poco para quien pretenda vivir desconectado.
+#
+# El plazo se cuenta desde la ULTIMA respuesta buena, no desde el primer fallo:
+# asi un reinicio del programa no regala dias nuevos.
+DIAS_GRACIA_SIN_SERVIDOR = 4
+
+_ESTADO_PATH = _ruta_datos("estado_cuenta.json")
+
+
+def _leer_estado_cuenta() -> dict:
+    try:
+        with open(_ESTADO_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _guardar_estado_cuenta(d: dict):
+    try:
+        with open(_ESTADO_PATH, "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def _fijar_habilitado_local(cliente_id, habilitado: bool) -> bool:
+    """Escribe el interruptor en la base de esta caja. True si cambio algo."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        antes = conn.execute("SELECT habilitado FROM clientes WHERE id=?",
+                             (cliente_id,)).fetchone()
+        nuevo = 1 if habilitado else 0
+        if antes is None or (1 if antes[0] else 0) == nuevo:
+            conn.close()
+            return False
+        conn.execute("UPDATE clientes SET habilitado=? WHERE id=?", (nuevo, cliente_id))
+        conn.commit(); conn.close()
+        return True
+    except Exception as e:
+        _log_error("habilitacion: no se pudo escribir el interruptor: %r" % (e,))
+        return False
+
+
+def cuenta_apagada() -> tuple:
+    """(apagada, motivo) segun lo ultimo que dijo el servidor y el plazo.
+
+    Se usa para no dejar vender a una caja que lleva abierta todo el dia: el
+    control del login no la toca, porque nadie vuelve a entrar hasta mañana.
+    """
+    d = _leer_estado_cuenta()
+    if d.get("habilitado") == 0:
+        return True, (d.get("motivo") or "La cuenta está deshabilitada.")
+    ultimo = d.get("ultima_respuesta_ts")
+    if not ultimo:
+        return False, ""          # nunca se ha podido preguntar: no se castiga
+    import time as _t
+    dias = (_t.time() - float(ultimo)) / 86400.0
+    if dias > DIAS_GRACIA_SIN_SERVIDOR:
+        return True, ("Llevamos %.0f días sin poder confirmar la cuenta con el "
+                      "servidor. Conectá este equipo a internet." % dias)
+    return False, ""
+
+
+def _vigilar_habilitacion():
+    """Le pregunta al servidor si este cliente sigue habilitado, y obedece.
+
+    Corre en el mismo pulso de 30 s que la subida de tickets. Es una peticion de
+    unos cien bytes.
+    """
+    import time as _t
+    import urllib.request
+    try:
+        cfg = _cargar_config()
+        url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+        if not url:
+            return                      # caja suelta: no hay a quien preguntarle
+        token = (cfg.get("servidor_central_token") or "").strip()
+
+        cid = cliente_en_sesion()
+        if not cid:
+            return
+
+        pedido = urllib.request.Request(
+            "%s/api/caja/estado?cliente_id=%d" % (url, int(cid)))
+        if token:
+            pedido.add_header("Authorization", "Bearer " + token)
+        with urllib.request.urlopen(pedido, timeout=20) as r:
+            datos = json.loads(r.read().decode("utf-8"))
+
+        hab = 1 if datos.get("habilitado") else 0
+        d = _leer_estado_cuenta()
+        antes = d.get("habilitado")
+        d.update({
+            "cliente_id": int(cid),
+            "habilitado": hab,
+            "existe": bool(datos.get("existe", True)),
+            "motivo": datos.get("motivo") or "",
+            "ultima_respuesta_ts": _t.time(),
+        })
+        _guardar_estado_cuenta(d)
+        _fijar_habilitado_local(cid, bool(hab))
+
+        # SE AVISA AL EQUIPO CUANDO CAMBIA, en los dos sentidos. Que una caja se
+        # apague sin que nadie lo sepa es tan malo como que no se apague: si
+        # alguien deshabilito a un cliente por error, esto es lo que lo cuenta.
+        if antes is not None and antes != hab:
+            try:
+                _equipo_tg_push(
+                    "%s La cuenta de «%s» quedó %s en su caja.%s"
+                    % ("🔓" if hab else "⛔",
+                       datos.get("nombre") or ("cliente %s" % cid),
+                       "HABILITADA" if hab else "DESHABILITADA",
+                       "" if hab else "\n\nNo podrá emitir tickets ni volver a entrar."))
+            except Exception:
+                pass
+    except Exception:
+        # Sin internet no se hace nada ni se escribe nada: el plazo de gracia lo
+        # cuenta `cuenta_apagada()` desde la ultima respuesta BUENA, asi que no
+        # hace falta anotar los fallos -y anotarlos permitiria regalar dias
+        # borrando el archivo-.
+        pass
+
+
 # ── Base de datos SQLite ──────────────────────────────────────────────────────
 DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
@@ -16102,6 +16253,12 @@ def fijar_cliente_en_sesion(cliente_id):
     _CLIENTE_EN_SESION = cliente_id
 
 
+def cliente_en_sesion():
+    """Quién está usando el programa, o None. Habia solo el que lo FIJA; esto
+    hace falta para preguntarle al servidor si esa cuenta sigue habilitada."""
+    return _CLIENTE_EN_SESION
+
+
 def _hipodromo_activo_para_el_cliente(codigo) -> bool:
     """Si este hipódromo está entre los que el dueño tiene habilitados.
 
@@ -20599,10 +20756,14 @@ class CarreraManagerMixin:
                     except Exception: pass
                 self._internet_prev = internet_actual
             # Reintento de la cola de sincronización cada 30s (en hilo, no bloquea).
+            # En el mismo pulso se le pregunta al servidor si esta cuenta sigue
+            # habilitada: es una peticion de cien bytes y es lo que hace que el
+            # botón "deshabilitar" del Superadmin apague de verdad esta caja.
             self._sync_tick = getattr(self, "_sync_tick", 0) + 1
             if self._sync_tick >= 30:
                 self._sync_tick = 0
                 threading.Thread(target=_procesar_cola_sincronizacion, daemon=True).start()
+                threading.Thread(target=_vigilar_habilitacion, daemon=True).start()
         except tk.TclError:
             return  # ventana destruida → terminar el tick limpio
         except Exception:
@@ -21599,6 +21760,26 @@ class TicketManagerMixin:
         motivo = self._validar_apuesta()
         if motivo is not None:
             self._mostrar_aviso(f"No se emitió: {motivo}")
+            return
+
+        # LA CUENTA TIENE QUE ESTAR AL DIA. El control del login ya rechaza a un
+        # cliente deshabilitado, pero una caja no vuelve a entrar hasta mañana:
+        # sin esto, deshabilitar a alguien a las nueve de la mañana lo dejaba
+        # vendiendo todo el dia. Aca se mira lo ultimo que dijo el servidor (ver
+        # `_vigilar_habilitacion`, que pregunta cada 30 s).
+        #
+        # Se frena EMITIR, no cobrar ni anular: un ticket ya vendido es dinero de
+        # un apostador que no tiene nada que ver con esto, y dejarlo sin poder
+        # cobrar seria castigar a quien no debe. Sin poder vender, el local no
+        # produce, que es de lo que se trata.
+        _apagada, _porque = cuenta_apagada()
+        if _apagada:
+            from tkinter import messagebox as _mb
+            _mb.showerror(
+                "No se puede emitir",
+                "%s\n\nLos tickets ya emitidos se pueden cobrar y anular con "
+                "normalidad." % _porque,
+                parent=self.root)
             return
 
         # SIN IMPRESORA NO SE EMITE. Se comprueba ACÁ, antes de crear el ticket:

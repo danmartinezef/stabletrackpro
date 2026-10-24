@@ -627,6 +627,57 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
     return {"ok": True, "guardados": guardados, "nuevos": nuevos}
 
 
+# ── ¿Este cliente sigue habilitado? ─────────────────────────────────────────
+#
+# POR QUE EXISTE. Danny (23 oct 2026): "es obvio que yo debo poder bloquear el
+# programa si una persona no me paga, para eso existen los botones de
+# deshabilitar o eliminar en superadmin y admin".
+#
+# Los botones existian y funcionaban... en la base del servidor. La caja leia
+# `habilitado` de SU PROPIA base y no volvia a preguntar nunca mas despues de
+# activarse. Comprobado ese dia: no habia ningun mecanismo de licencia,
+# vencimiento ni comprobacion periodica en todo el programa. O sea que
+# deshabilitar a alguien no le apagaba nada: su copia seguia trabajando igual.
+#
+# Esto NO inventa una forma nueva de bloquear. El programa ya sabe que hacer con
+# un cliente deshabilitado -al entrar dice "Sistema deshabilitado. Contacte al
+# administrador."-; lo que faltaba era que la caja supiera la verdad. Aca se le
+# dice, y ella copia el dato en su base.
+#
+# Es barato a proposito (dos enteros y un nombre) porque lo va a pedir cada caja
+# cada 30 segundos.
+
+
+@app.get("/api/caja/estado")
+def estado_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
+    """Si el cliente sigue habilitado, y si esta bloqueado por deuda."""
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        fila = conn.execute(
+            "SELECT habilitado, bloqueado, nombre_negocio FROM clientes WHERE id=?",
+            (cliente_id,)).fetchone()
+    finally:
+        conn.close()
+
+    if not fila:
+        # BORRADO es mas fuerte que deshabilitado: el boton "eliminar" del
+        # superadmin tambien tiene que apagar la caja, y si se contestara 404 a
+        # secas la caja no sabria distinguir "no existe" de "no hay servidor".
+        return {"ok": True, "existe": False, "habilitado": 0, "bloqueado": 1,
+                "nombre": "", "motivo": "La cuenta ya no existe."}
+
+    hab, blo, nombre = fila[0], fila[1], fila[2]
+    return {"ok": True, "existe": True,
+            "habilitado": 1 if hab else 0,
+            "bloqueado": 1 if blo else 0,
+            "nombre": nombre or "",
+            "motivo": "" if hab else "La cuenta esta deshabilitada."}
+
+
 @app.get("/api/version")
 def version_disponible():
     """Que version hay publicada para los equipos de escritorio."""
