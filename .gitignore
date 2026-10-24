@@ -123,3 +123,11 @@ vigilancia_fuentes.json
 # El Burro Majestic: su base y lo que el scraping deja leido. Son datos del
 # negocio y fotos del programa de cada dia, no codigo; se vuelven a leer solos.
 ElBurroMajesticPolla/datos/
+
+# Lo genera empaquetar.py para cada compilacion y se borra al terminar.
+build_info.py
+
+# Los paquetes que se entregan: pesan decenas de MB y se vuelven a generar.
+entregas/
+dist/
+build/

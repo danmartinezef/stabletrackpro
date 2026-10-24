@@ -140,18 +140,31 @@ def banderas():
     if not os.path.exists(ruta):
         return
     texto = io.open(ruta, encoding="utf-8").read()
-    exigidas = {
-        "EXIGIR_IMPRESORA": ("sin impresora NO se emite el ticket; en False el "
-                             "cajero puede sacar tickets que nadie se lleva"),
-    }
-    for nombre, porque in exigidas.items():
-        prendida = ("%s = True" % nombre) in texto
-        apagada = ("%s = False" % nombre) in texto
-        if prendida and not apagada:
-            print("   %sOK%s  %s esta en True." % (VERDE, FIN, nombre))
-        else:
-            print("   %sAVISO%s  %s esta en False — %s" % (AMAR, FIN, nombre, porque))
-            print("          >>> ANTES DE ENTREGAR: ponerlo en True. <<<")
+    # LA IMPRESORA YA NO ES UNA CONSTANTE QUE HAYA QUE ACORDARSE DE CAMBIAR.
+    #
+    # Este aviso llevaba semanas saliendo y decia la verdad: EXIGIR_IMPRESORA
+    # estaba en False y habia que ponerlo en True antes de entregar. Pero Danny
+    # tambien necesita una version DEMO que SI deje emitir sin impresora (24 oct
+    # 2026). Las dos cosas son ciertas; lo que hacia falta era que no fuera la
+    # misma version.
+    #
+    # Ahora lo decide la compilacion: `build_info.py` trae DEMO, y
+    # `EXIGIR_IMPRESORA = not ES_DEMO`. Desde el codigo fuente no existe ese
+    # archivo y se trabaja como demo, que es lo que hace falta para desarrollar.
+    #
+    # Asi que lo que hay que vigilar ya no es el valor, sino que el interruptor
+    # siga ATADO a la compilacion. Si alguien vuelve a escribir un True o un
+    # False fijo, se avisa: eso es volver a lo de acordarse.
+    if "EXIGIR_IMPRESORA = not ES_DEMO" in texto:
+        print("   %sOK%s  la impresora la decide la compilacion "
+              "(produccion la exige; la demo no)." % (VERDE, FIN))
+    elif "EXIGIR_IMPRESORA = True" in texto:
+        print("   %sAVISO%s  EXIGIR_IMPRESORA esta fijo en True: la version DEMO "
+              "no podra emitir sin impresora." % (AMAR, FIN))
+    else:
+        print("   %sAVISO%s  EXIGIR_IMPRESORA esta fijo en False — sin impresora "
+              "NO se deberia emitir." % (AMAR, FIN))
+        print("          >>> deberia ser `not ES_DEMO`, no un valor fijo. <<<")
 
 
 def claves_de_verdad():

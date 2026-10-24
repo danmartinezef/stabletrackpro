@@ -616,7 +616,40 @@ def listar_impresoras_windows():
 #
 # TIENE QUE VOLVER A True ANTES DE ENTREGAR. El verificador lo grita en cada
 # commit para que no se escape.
-EXIGIR_IMPRESORA = False
+# ── DEMO O DE VERDAD: LO DECIDE LA COMPILACION ──────────────────────────────
+#
+# Danny (24 oct 2026): "vas a dejar una version DEMO donde no exija la
+# impresora para poder seguir haciendo pruebas".
+#
+# Y al mismo tiempo el gate del dinero lleva semanas avisando: "EXIGIR_IMPRESORA
+# esta en False -- sin impresora NO se emite el ticket; en False el cajero puede
+# sacar tickets que nadie se lleva. ANTES DE ENTREGAR: ponerlo en True".
+#
+# Las dos cosas son ciertas y no se contradicen: lo que hace falta es que no sea
+# la MISMA version. Asi que no se edita este archivo para cada compilacion -eso
+# se olvida, y se entrega una demo pensando que es la buena-: el guion de
+# compilacion escribe `build_info.py` y aqui se lee.
+#
+#   produccion  ->  DEMO = False  ->  sin impresora NO se emite
+#   demo        ->  DEMO = True   ->  se puede probar sin impresora
+#
+# DESDE EL CODIGO FUENTE no existe `build_info.py`, y entonces se trabaja como
+# DEMO: es lo que habia hasta hoy y es lo que hace falta para desarrollar. La
+# version que se entrega NO sale del codigo fuente, sale de una compilacion.
+try:
+    from build_info import DEMO as _DEMO_DE_LA_COMPILACION
+except Exception:
+    _DEMO_DE_LA_COMPILACION = True
+
+ES_DEMO = bool(_DEMO_DE_LA_COMPILACION)
+
+# Un solo sitio decide. Antes era una constante suelta que habia que acordarse
+# de cambiar.
+EXIGIR_IMPRESORA = not ES_DEMO
+
+# Lo que se le añade al titulo de cada ventana. Una demo TIENE que decir que lo
+# es: si no, dos carpetas iguales en el escritorio y nadie sabe cual entregar.
+SUFIJO_DEMO = "  ·  VERSIÓN DEMO (sin impresora)" if ES_DEMO else ""
 
 
 def impresora_disponible():
@@ -24853,7 +24886,7 @@ class NetworkManagerMixin:
 class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, PagoManagerMixin, TicketManagerMixin, UIManagerMixin):
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
-        self.root.title("StableTrack Pro — Cajero de Apuestas")
+        self.root.title("StableTrack Pro — Cajero de Apuestas" + SUFIJO_DEMO)
         # El tamaño "restaurado" no puede pedir más de lo que hay: 1560x880 se
         # diseñó para una pantalla de 1920x1080, y en una de 1600x900 el alto (880)
         # ya no cabe en el área útil (860 sin la barra de tareas), así que la
@@ -25140,7 +25173,7 @@ class DueñoApp:
 
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
-        self.root.title("StableTrack Pro — Panel del Dueño")
+        self.root.title("StableTrack Pro — Panel del Dueño" + SUFIJO_DEMO)
         geom(self.root, 1280, 840)
         self.root.minsize(960, 640)
         self.root.state("zoomed")
@@ -30838,7 +30871,7 @@ class SuperAdminApp:
         self.rol = self.usuario_actual.get("rol", "superadmin")
         self.es_admin = (self.rol == "admin")
         self.actor_id = self.usuario_actual.get("admin_id")   # None para el superadmin
-        self.root.title("StableTrack Pro — " + ("Admin" if self.es_admin else "Super Administrador"))
+        self.root.title("StableTrack Pro — " + ("Admin" if self.es_admin else "Super Administrador") + SUFIJO_DEMO)
         try: self.root.configure(bg="#0F172A")
         except Exception: pass
         # Faltaba: era el ÚNICO perfil que no abría maximizado (por eso los botones

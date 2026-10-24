@@ -7,7 +7,16 @@
 # Construir:   .venv\Scripts\python.exe -m PyInstaller --noconfirm StableTrackPro.spec
 # (o ejecutar build_stabletrack.bat)
 
-block_cipher = None
+# PyInstaller 6 QUITO el cifrado de bytecode: el argumento `cipher=` ya no
+# existe y hace reventar la compilacion. Se quito de Analysis y de PYZ.
+#
+# Conviene saber lo que eso significa, porque Danny pregunto por las copias
+# (23 oct 2026): el empaquetado NO va cifrado y nunca lo estuvo de verdad -la
+# clave viajaba dentro del propio ejecutable-. Cualquiera con las herramientas
+# publicas de PyInstaller saca los .pyc y los descompila. Eso es inherente a
+# Python; lo que de verdad protege es que el programa no sirva sin activarse
+# contra el servidor y que se pueda apagar desde alla (ver `activar_contra_central`
+# y `_vigilar_habilitacion`).
 
 a = Analysis(
     ['StableTrackPro.py'],
@@ -17,6 +26,12 @@ a = Analysis(
     datas=[('iconostabletrack.ico', '.')],
     # curl_cffi y requests se importan de forma dinámica (importlib) → hay que declararlos.
     hiddenimports=[
+        # QUE VERSION ES ESTA. `build_info` lo escribe el guion de compilacion
+        # (empaquetar.py) y trae DEMO=True/False. Se importa dentro de un `try`,
+        # asi que PyInstaller no lo ve solo y hay que nombrarlo: sin esto, el
+        # .exe de produccion arrancaria como DEMO y se entregaria sin exigir
+        # impresora.
+        'build_info',
         'curl_cffi', 'curl_cffi.requests', 'requests',
         # IMPRESION. Sin esto el .exe NO VE la impresora aunque Windows la tenga
         # instalada, y falla EN SILENCIO: paso el 13 ago 2026 en el equipo de
@@ -40,11 +55,10 @@ a = Analysis(
     excludes=[],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
-    cipher=block_cipher,
     noarchive=False,
 )
 
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+pyz = PYZ(a.pure, a.zipped_data)
 
 exe = EXE(
     pyz,

@@ -5,6 +5,46 @@ distribuirlo a otras máquinas.
 
 ## Cómo compilar (rápido)
 
+**Desde el 24 oct 2026 no se compila a mano.** Un solo comando deja las dos
+versiones listas para entregar:
+
+```
+.venv\Scripts\python.exe empaquetar.py
+```
+
+Deja en `entregas/`:
+
+| archivo | qué es |
+|---|---|
+| `StableTrackPro-<version>.zip` | **producción**. Exige impresora. Es el que se publica y el que va al pendrive. |
+| `StableTrackPro-<version>-DEMO.zip` | igual pero **sin exigir impresora**, para probar. Todas sus ventanas dicen "VERSIÓN DEMO". No se entrega a un cliente. |
+
+Lo único que las distingue es `build_info.py`, que el guion escribe antes de
+cada compilación y borra al terminar. **No se edita `EXIGIR_IMPRESORA` a mano**:
+vale `not ES_DEMO`, y el gate del dinero avisa si alguien vuelve a ponerle un
+valor fijo.
+
+Después, para que se pueda descargar de la página:
+
+```
+.venv\Scripts\python.exe publicar_en_el_vps.py
+```
+
+Sube sólo el de producción (la demo no: el servidor sólo mira nombres con
+números, y "1.0.0-DEMO" no lo es), comprueba que llegó entero, que
+`/api/version` ya lo anuncia y que el servidor lo entrega con el tamaño
+correcto.
+
+Y para comprobar que los paquetes son lo que dicen ser —entrar al `.exe` y leer
+qué versión trae dentro, porque las dos carpetas pesan igual y se llaman igual:
+
+```
+.venv\Scripts\python.exe auditoria_entregables.py
+```
+
+### A mano, si hace falta
+
+
 1. Doble clic en **`build_stabletrack.bat`** (o desde consola):
    ```
    .venv\Scripts\python.exe -m PyInstaller --noconfirm StableTrackPro.spec

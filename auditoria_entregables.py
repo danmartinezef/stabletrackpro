@@ -1,0 +1,159 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""Comprueba que los paquetes de `entregas/` son lo que dicen ser.
+
+POR QUE EXISTE. Hay dos carpetas de 27 MB con el mismo nombre de programa y la
+unica diferencia entre ellas es un archivo de tres lineas que se genera al
+compilar. Equivocarse es facil y el error es caro en los dos sentidos:
+
+  · entregar la DEMO a un cliente -> vende sin impresora, y el apostador se
+    queda sin el ticket en la mano.
+  · dar a Danny la de produccion para probar -> no puede emitir nada y parece
+    que el programa esta roto.
+
+Mirar la carpeta no lo dice: los dos .exe pesan igual y se llaman igual. Asi
+que esto ENTRA al ejecutable, encuentra el modulo `build_info` que quedo dentro
+y lee lo que de verdad trae.
+
+Es la leccion del 23 oct 2026 aplicada: Danny pregunto como no habia visto
+fallos en sesenta auditorias, y la respuesta era que probaban el codigo en la
+maquina donde ya funcionaba, nunca el producto que se entrega.
+
+Se corre:   python auditoria_entregables.py
+"""
+
+import marshal
+import os
+import sys
+import zipfile
+
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+ENTREGAS = os.path.join(_AQUI, "entregas")
+
+_fallos = []
+
+
+def bien(q, det=""):
+    print(u"   [ok]    %s%s" % (q, ("  -- %s" % det) if det else ""))
+
+
+def mal(q, det=""):
+    _fallos.append(q)
+    print(u"   [MAL]   %s%s" % (q, ("  -- %s" % det) if det else ""))
+
+
+def check(q, cond, det=""):
+    bien(q, det) if cond else mal(q, det)
+    return cond
+
+
+def build_info_del_exe(carpeta):
+    """Lo que trae `build_info` DENTRO del ejecutable compilado.
+
+    En PyInstaller 6 el PYZ NO es un archivo aparte: va embebido en el .exe -se
+    busco un `*.pyz` en la carpeta y no hay ninguno-. Hay que abrir el archivo
+    contenedor del ejecutable, sacar de ahi el "PYZ.pyz", y de ese el modulo.
+    Se ejecuta en un diccionario vacio: lo que quede ahi es exactamente lo que
+    leera el programa al arrancar.
+    """
+    exe = os.path.join(carpeta, "StableTrackPro.exe")
+    if not os.path.isfile(exe):
+        return None, "no hay StableTrackPro.exe"
+    try:
+        from PyInstaller.archive.readers import CArchiveReader
+    except Exception as e:
+        return None, "hace falta PyInstaller para leer el .exe: %r" % (e,)
+    try:
+        contenedor = CArchiveReader(exe)
+        pyz = contenedor.open_embedded_archive("PYZ.pyz")
+        crudo = pyz.extract("build_info")
+        # Segun la version devuelve el code object, o (tipo, datos).
+        if isinstance(crudo, tuple):
+            crudo = crudo[1]
+        if isinstance(crudo, (bytes, bytearray)):
+            crudo = marshal.loads(crudo)
+        ns = {}
+        exec(crudo, ns)
+        return ns, ""
+    except Exception as e:
+        return None, "no se pudo leer build_info de dentro del .exe: %r" % (e,)
+
+
+print(u"\nAUDITORIA DE LOS PAQUETES QUE SE ENTREGAN")
+print(u"=" * 62)
+
+if not os.path.isdir(ENTREGAS):
+    print(u"   No hay carpeta entregas/. Corre primero:  python empaquetar.py")
+    sys.stdout.flush()
+    sys.exit(0)
+
+paquetes = sorted(d for d in os.listdir(ENTREGAS)
+                  if os.path.isdir(os.path.join(ENTREGAS, d)))
+if not paquetes:
+    print(u"   entregas/ esta vacia. Corre primero:  python empaquetar.py")
+    sys.stdout.flush()
+    sys.exit(0)
+
+vistos = {}
+for nombre in paquetes:
+    carpeta = os.path.join(ENTREGAS, nombre)
+    es_demo_por_nombre = nombre.upper().endswith("-DEMO")
+    print(u"\n%s   (%s por el nombre)"
+          % (nombre, "DEMO" if es_demo_por_nombre else "produccion"))
+
+    exe = os.path.join(carpeta, "StableTrackPro.exe")
+    check(u"tiene el ejecutable", os.path.isfile(exe))
+
+    # Los datos del cliente viven junto al .exe: si el paquete viene con una
+    # base de datos dentro, se le estaria entregando la de otro.
+    for prohibido in ("stabletrack.db", "config.json", "clave_movil.txt",
+                      "errores.log"):
+        check(u"NO lleva %s dentro" % prohibido,
+              not os.path.isfile(os.path.join(carpeta, prohibido)))
+
+    check(u"lleva las instrucciones (INSTALAR.txt)",
+          os.path.isfile(os.path.join(carpeta, "INSTALAR.txt")))
+
+    info, err = build_info_del_exe(carpeta)
+    if info is None:
+        mal(u"no se pudo leer que version es", err)
+        continue
+
+    demo = bool(info.get("DEMO"))
+    vistos[nombre] = demo
+    check(u"lo que trae DENTRO coincide con el nombre",
+          demo == es_demo_por_nombre,
+          "dentro dice DEMO=%s" % demo)
+    check(u"trae version", bool(info.get("VERSION")), info.get("VERSION"))
+
+    # Y lo que de verdad importa de la distincion.
+    if demo:
+        bien(u"es DEMO: deja emitir sin impresora (NO entregar a un cliente)")
+    else:
+        bien(u"es de produccion: sin impresora NO emite")
+
+    txt = os.path.join(carpeta, "INSTALAR.txt")
+    if os.path.isfile(txt):
+        cuerpo = open(txt, encoding="utf-8").read()
+        check(u"las instrucciones dicen si es demo o no",
+              ("DEMO" in cuerpo) == demo)
+        check(u"las instrucciones hablan del codigo de activacion",
+              "CODIGO DE ACTIVACION" in cuerpo.upper())
+
+print(u"\n" + u"=" * 62)
+# Que no haya dos paquetes iguales: si las dos compilaciones salieron con el
+# mismo DEMO, una de las dos no es lo que dice y nadie lo notaria mirando.
+if len(vistos) >= 2 and len(set(vistos.values())) == 1:
+    mal(u"TODOS los paquetes son lo mismo (DEMO=%s): una compilacion salio mal"
+        % list(vistos.values())[0])
+
+if _fallos:
+    print(u"%d COSA(S) MAL:" % len(_fallos))
+    for f in _fallos:
+        print(u"   - %s" % f)
+else:
+    print(u"Los paquetes son lo que dicen ser.")
+print(u"\nLO QUE ESTO NO VE: si el programa funciona al abrirlo en otro Windows.")
+print(u"Eso solo se sabe abriendolo; la lista esta en EMPAQUETADO_NOTAS.md.")
+sys.stdout.flush()
+sys.exit(1 if _fallos else 0)
