@@ -61,20 +61,58 @@ DB = os.path.join(RAIZ, "stabletrack.db")
 
 
 def copias(con):
-    """[(id_a_borrar, codigo, nombre, numero, fecha_copia, fecha_buena)]."""
+    """[(id_a_borrar, codigo, nombre, numero, fecha_copia, fecha_buena, id_buena)].
+
+    CUAL ES LA BUENA: LA QUE CUADRA CON EL INSTANTE, no la mas antigua.
+
+    Esto se quedaba con la fecha mas antigua, razonando que esa era "la que
+    coincide con el dia en que de verdad corrio". Es casi siempre cierto, porque
+    el fallo tipico es que la carga de medianoche guarda la jornada de AYER con
+    la fecha de HOY — y entonces la buena es la vieja.
+
+    Pero no siempre. Medido el 24 oct 2026 sobre los 290 grupos que quedaban:
+
+        fecha 22 oct, instante del 21  -> 187 copias   (la buena es la vieja)
+        fecha 11 sep, instante del 10  ->  41 copias   (la buena es la vieja)
+        fecha 21 oct, instante del 22  ->  22 copias   (la buena es la NUEVA)
+        fecha 11 oct, instante del 12  ->   8 copias   (la buena es la NUEVA)
+        fecha 10 sep, instante del 11  ->   8 copias   (la buena es la NUEVA)
+
+    En esos 38 ultimos, quedarse con la mas antigua borraba la BUENA y conservaba
+    la equivocada. Asi que se usa el unico dato que no opina: el instante. La
+    fila cuya fecha es el dia de `hora_utc` es la de verdad.
+
+    Si NINGUNA cuadra con el instante -no deberia pasar- se deja la mas antigua,
+    como antes, y se dice en el informe: es mejor no tocarlo que adivinar.
+    """
     filas = con.execute("""
         SELECT c.id, c.fecha, c.numero, c.hora_utc, h.codigo, h.nombre, c.id_hipodromo
           FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo
          WHERE c.hora_utc IS NOT NULL AND c.hora_utc <> ''
          ORDER BY c.id_hipodromo, c.numero, c.hora_utc, c.fecha, c.id""").fetchall()
-    salida, visto = [], {}
+    grupos = {}
     for r in filas:
-        clave = (r["id_hipodromo"], r["numero"], r["hora_utc"])
-        if clave in visto:
-            salida.append((r["id"], r["codigo"], r["nombre"] or "", r["numero"],
-                           r["fecha"], visto[clave]))
+        grupos.setdefault((r["id_hipodromo"], r["numero"], r["hora_utc"]), []).append(r)
+
+    salida, sin_referencia = [], 0
+    for (_hip, _num, hora_utc), rs in grupos.items():
+        if len(rs) < 2:
+            continue
+        dia = (hora_utc or "")[:10]
+        cuadran = [r for r in rs if r["fecha"] == dia]
+        if cuadran:
+            buena = cuadran[0]
         else:
-            visto[clave] = r["fecha"]
+            buena = rs[0]          # la mas antigua, como antes
+            sin_referencia += 1
+        for r in rs:
+            if r["id"] == buena["id"]:
+                continue
+            salida.append((r["id"], r["codigo"], r["nombre"] or "", r["numero"],
+                           r["fecha"], buena["fecha"], buena["id"]))
+    if sin_referencia:
+        print("  AVISO: en %d grupos NINGUNA fecha cuadra con el instante; en esos"
+              " se dejo la mas antigua." % sin_referencia)
     return salida
 
 
@@ -92,21 +130,61 @@ def main():
         con.close()
         return 0
 
-    # NUNCA SE BORRA ALGO CON PLATA ENCIMA.
-    con_plata, limpias = [], []
+    # UN TICKET ENCIMA ES INTOCABLE. UN DIVIDENDO, DEPENDE.
+    #
+    # Antes esto metia tickets y dividendos en el mismo saco y no borraba nada
+    # que tuviera ninguno de los dos. Con los tickets es la unica postura
+    # posible: es plata de un apostador. Con los dividendos resulto ser
+    # demasiado: por eso quedaban 290 copias sin tocar, 277 de ellas solo porque
+    # tenian un dividendo.
+    #
+    # Medido el 24 oct 2026, comparando el dividendo de la buena con el de la
+    # copia en los 290 grupos:
+    #
+    #     identicos .................................. 208
+    #     DISTINTOS .................................   69
+    #     solo la buena tiene ........................  13
+    #     SOLO LA COPIA tiene ........................    0
+    #
+    # Ninguna copia tenia un dividendo que no estuviera ya en la buena, asi que
+    # borrarlas no pierde ni un resultado. Y los 69 distintos son el motivo de
+    # mas peso para borrarlas: una copia con la fecha equivocada recibio el
+    # resultado de la carrera que SI corrio ese dia con ese numero. No es un
+    # duplicado, es el resultado de otra carrera pegado a esta.
+    #
+    # Aun asi, si alguna vez una copia trae un dividendo que la buena no tiene,
+    # NO se tira: se MUEVE a la buena y despues se borra la copia. Perder un
+    # resultado por limpiar seria peor que la suciedad.
+    con_tickets, mover, limpias, distintos = [], [], [], 0
     for fila in cop:
-        _id = fila[0]
-        n = con.execute("SELECT COUNT(*) FROM tickets WHERE db_carrera_id=?",
-                        (_id,)).fetchone()[0]
-        n += con.execute("SELECT COUNT(*) FROM pagos_carrera WHERE id_carrera=?",
+        _id, _buena = fila[0], fila[6]
+        tk = con.execute("SELECT COUNT(*) FROM tickets WHERE db_carrera_id=?",
                          (_id,)).fetchone()[0]
-        (con_plata if n else limpias).append(fila)
+        if tk:
+            con_tickets.append(fila)
+            continue
+        mio = con.execute("SELECT ganador_num, pago_win, pago_place, pago_show "
+                          "FROM pagos_carrera WHERE id_carrera=?", (_id,)).fetchone()
+        suyo = con.execute("SELECT ganador_num, pago_win, pago_place, pago_show "
+                           "FROM pagos_carrera WHERE id_carrera=?", (_buena,)).fetchone()
+        if mio and not suyo:
+            mover.append(fila)
+        else:
+            if mio and suyo and tuple(mio) != tuple(suyo):
+                distintos += 1
+            limpias.append(fila)
 
     print("  copias encontradas : %d" % len(cop))
     print("  se pueden borrar   : %d" % len(limpias))
-    if con_plata:
-        print("  NO se tocan (tienen tickets o dividendos): %d" % len(con_plata))
-        for f in con_plata[:8]:
+    if distintos:
+        print("     de esas, %d traen un resultado DISTINTO al de la carrera buena:"
+              % distintos)
+        print("     son resultados de otra carrera pegados por la fecha mala." )
+    if mover:
+        print("  se les mueve el resultado a la buena antes de borrar: %d" % len(mover))
+    if con_tickets:
+        print("  NO se tocan (tienen TICKETS encima): %d" % len(con_tickets))
+        for f in con_tickets[:8]:
             print("     %-6s c%-3s %s (la buena es la del %s)"
                   % (f[1], f[3], f[4], f[5]))
     print()
@@ -127,10 +205,23 @@ def main():
     shutil.copy(DB, resp)
     print()
     print("  copia de seguridad: %s" % os.path.basename(resp))
-    ids = [(f[0],) for f in limpias]
-    # Lo que cuelga de la carrera se va con ella; nada de esto tiene plata.
+    # PRIMERO SE RESCATA LO QUE NO ESTA EN LA BUENA. Si se borrara antes, el
+    # resultado se iria con la copia y no habria vuelta atras.
+    for f in mover:
+        con.execute("UPDATE pagos_carrera SET id_carrera=? WHERE id_carrera=?",
+                    (f[6], f[0]))
+    if mover:
+        con.commit()
+        print("  resultados movidos a la carrera buena: %d" % len(mover))
+
+    ids = [(f[0],) for f in limpias + mover]
+    # Lo que cuelga de la carrera se va con ella. `pagos_carrera` FALTABA: sin
+    # esto quedaban dividendos apuntando a una carrera que ya no existe, o sea
+    # resultados invisibles que ninguna pantalla puede mostrar y que la
+    # auditoria de datos cuenta como huerfanos.
     con.executemany("DELETE FROM participantes WHERE id_carrera=?", ids)
     con.executemany("DELETE FROM mercados WHERE id_carrera=?", ids)
+    con.executemany("DELETE FROM pagos_carrera WHERE id_carrera=?", ids)
     con.executemany("DELETE FROM carreras WHERE id=?", ids)
     con.commit()
 
@@ -151,7 +242,10 @@ def main():
     print("  copias que quedan  : %d  (0 es lo bueno)" % len(quedan))
     print("  dividendos intactos: %d · huerfanos: %d" % (_pagos, _huerf))
     print("  tickets huerfanos  : %d  (tiene que ser 0)" % _tk)
-    bien = (len(quedan) <= len(con_plata) and _huerf == 0 and _tk == 0)
+    # Lo unico que puede quedar repetido son las copias con TICKETS encima, que
+    # no se tocan a proposito. (Se llamaba `con_plata` cuando los dividendos
+    # tambien frenaban el borrado; ahora solo lo frenan los tickets.)
+    bien = (len(quedan) <= len(con_tickets) and _huerf == 0 and _tk == 0)
     print("  " + ("LISTO" if bien else "REVISAR"))
     return 0 if bien else 1
 
