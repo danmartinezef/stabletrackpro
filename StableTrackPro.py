@@ -11704,8 +11704,19 @@ def dejar_listo_el_instalador(ruta_zip, version):
             "  timeout /t 2 /nobreak >nul",
             "  goto esperar",
             ")",
-            "powershell -NoProfile -Command \"Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force\""
-            % (ruta_zip, _DIR),
+            # EL ZIP TRAE UNA CARPETA DENTRO ("StableTrackPro\..."). Antes se
+            # descomprimia tal cual encima del programa, quedaba todo en una
+            # subcarpeta nueva y se volvia a abrir el .exe viejo: la
+            # actualizacion "se instalaba" y no cambiaba nada. Ahora se
+            # descomprime aparte y se copia lo de DENTRO de esa carpeta.
+            "powershell -NoProfile -Command \"$t = Join-Path '%s' 'nuevo'; "
+            "Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; "
+            "Expand-Archive -LiteralPath '%s' -DestinationPath $t -Force; "
+            "$d = Get-ChildItem -LiteralPath $t -Directory; "
+            "$o = if (@($d).Count -eq 1 -and -not (Get-ChildItem -LiteralPath $t -File)) { $d[0].FullName } else { $t }; "
+            "Copy-Item -Path (Join-Path $o '*') -Destination '%s' -Recurse -Force; "
+            "Remove-Item -LiteralPath $t -Recurse -Force\""
+            % (carpeta, ruta_zip, _DIR),
             "start \"\" \"%s\"" % exe,
             "del \"%s\"" % ruta_zip,
             "(goto) 2>nul & del \"%~f0\"",
@@ -11744,6 +11755,10 @@ def _revisar_actualizacion_en_segundo_plano():
     —sin internet, servidor apagado, paquete roto— no pasa nada y se reintenta la
     proxima vez que se abra el programa.
     """
+    if ES_DEMO:
+        # La DEMO no se actualiza sola: lo que hay publicado es la de produccion,
+        # y al instalarla encima la DEMO dejaria de ser DEMO sin avisar.
+        return
     try:
         hay, ver, url = buscar_actualizacion()
         if not hay:

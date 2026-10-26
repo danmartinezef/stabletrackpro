@@ -102,9 +102,8 @@ A) DESDE LA PÁGINA
      fija, por ejemplo  C:\\StableTrackPro
 
 B) CON EL PENDRIVE
-  1. En el pendrive está la carpeta  StableTrackPro Instalador. Copie la
-     carpeta  StableTrackPro  que hay dentro al computador, por ejemplo a
-     C:\\StableTrackPro
+  1. Copie la carpeta  StableTrackPro Instalador  del pendrive al computador,
+     por ejemplo a  C:\\
   2. NO lo abra desde el pendrive: el programa guarda sus datos en su propia
      carpeta, y si el pendrive se saca se queda sin ellos.
 

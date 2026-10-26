@@ -138,12 +138,17 @@ def construir(demo: bool):
     destino = os.path.join(SALIDA, nombre)
     shutil.rmtree(destino, ignore_errors=True)
     shutil.move(hecho, destino)
+    if demo:
+        # QUE SE VEA DE LEJOS: "StableTrackPro DEMO.exe". Dos carpetas con el
+        # mismo .exe y nadie sabe cual entregar.
+        os.rename(os.path.join(destino, "StableTrackPro.exe"),
+                  os.path.join(destino, "StableTrackPro DEMO.exe"))
     leeme(destino, demo)
 
     zip_final = destino + ".zip"
     if os.path.exists(zip_final):
         os.remove(zip_final)
-    peso = comprimir(destino, zip_final)
+    peso = comprimir(destino, zip_final, "StableTrackPro DEMO" if demo else "StableTrackPro")
     print("    %s  (%.1f MB)" % (os.path.basename(zip_final), peso / 1048576.0))
     return zip_final
 
@@ -154,14 +159,26 @@ def construir(demo: bool):
 PENDRIVE = os.path.join(_AQUI, "StableTrackPro Instalador")
 
 
+# La DEMO, aparte y con su nombre a la vista: es la que usa Danny para probar
+# sin impresora, y no se puede confundir con la que se entrega.
+DEMO_SUELTA = os.path.join(_AQUI, "StableTrackPro DEMO")
+
+
 def armar_pendrive(carpeta_produccion):
-    """La carpeta del pendrive: el programa, con sus dos documentos dentro, y
-    nada mas. Es la misma carpeta que trae el zip de la pagina."""
+    """La carpeta del pendrive ES el programa: el .exe, lo suyo y los dos
+    documentos, una vez. Sin otra carpeta dentro -Danny (26 oct 2026): "dentro
+    de la carpeta hay otra carpeta mas que no entiendo"-. Es lo mismo que trae
+    el zip de la pagina."""
     shutil.rmtree(os.path.join(_AQUI, "PARA_EL_PENDRIVE"), ignore_errors=True)  # el nombre viejo
     shutil.rmtree(PENDRIVE, ignore_errors=True)
-    os.makedirs(PENDRIVE)
-    shutil.copytree(carpeta_produccion, os.path.join(PENDRIVE, "StableTrackPro"))
+    shutil.copytree(carpeta_produccion, PENDRIVE)
     return PENDRIVE
+
+
+def armar_demo_suelta(carpeta_demo):
+    shutil.rmtree(DEMO_SUELTA, ignore_errors=True)
+    shutil.copytree(carpeta_demo, DEMO_SUELTA)
+    return DEMO_SUELTA
 
 
 def main():
@@ -186,6 +203,8 @@ def main():
     if not solo_demo:
         produccion = os.path.join(SALIDA, "StableTrackPro-%s" % VERSION)
         paso("La carpeta del pendrive: %s" % armar_pendrive(produccion))
+    paso("La DEMO, para probar sin impresora: %s"
+         % armar_demo_suelta(os.path.join(SALIDA, "StableTrackPro-%s-DEMO" % VERSION)))
 
     paso("Listo. En entregas/:")
     for z in hechos:

@@ -47,6 +47,14 @@ def check(q, cond, det=""):
     return cond
 
 
+def _exe_de(carpeta):
+    """El .exe de la carpeta: StableTrackPro.exe, o StableTrackPro DEMO.exe."""
+    for n in ("StableTrackPro.exe", "StableTrackPro DEMO.exe"):
+        if os.path.isfile(os.path.join(carpeta, n)):
+            return os.path.join(carpeta, n)
+    return os.path.join(carpeta, "StableTrackPro.exe")
+
+
 def build_info_del_exe(carpeta):
     """Lo que trae `build_info` DENTRO del ejecutable compilado.
 
@@ -56,7 +64,7 @@ def build_info_del_exe(carpeta):
     Se ejecuta en un diccionario vacio: lo que quede ahi es exactamente lo que
     leera el programa al arrancar.
     """
-    exe = os.path.join(carpeta, "StableTrackPro.exe")
+    exe = _exe_de(carpeta)
     if not os.path.isfile(exe):
         return None, "no hay StableTrackPro.exe"
     try:
@@ -101,7 +109,7 @@ for nombre in paquetes:
     print(u"\n%s   (%s por el nombre)"
           % (nombre, "DEMO" if es_demo_por_nombre else "produccion"))
 
-    exe = os.path.join(carpeta, "StableTrackPro.exe")
+    exe = _exe_de(carpeta)
     check(u"tiene el ejecutable", os.path.isfile(exe))
 
     # Los datos del cliente viven junto al .exe: si el paquete viene con una
@@ -129,8 +137,12 @@ for nombre in paquetes:
         import zipfile as _zf
         with _zf.ZipFile(_zip) as _z:
             _raices = {n.split("/")[0] for n in _z.namelist()}
-        check(u"dentro del zip la carpeta se llama StableTrackPro, sin version",
-              _raices == {"StableTrackPro"}, sorted(_raices))
+        _esperada = "StableTrackPro DEMO" if es_demo_por_nombre else "StableTrackPro"
+        check(u"dentro del zip la carpeta se llama %s, sin version" % _esperada,
+              _raices == {_esperada}, sorted(_raices))
+    check(u"el .exe dice DEMO si es la demo, y no lo dice si no",
+          ("DEMO" in os.path.basename(_exe_de(carpeta))) == es_demo_por_nombre,
+          os.path.basename(_exe_de(carpeta)))
 
     info, err = build_info_del_exe(carpeta)
     if info is None:
