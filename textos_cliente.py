@@ -10,35 +10,49 @@ donde la persona acepta" y "una especie de tutorial de instalacion y uso de
 como se pone y se cambia la informacion y todo, eso debe estar en la ventana de
 login NO en la pagina web".
 
-LO QUE TIENE QUE COMPLETAR DANNY: los datos del RESPONSABLE de abajo. La ley
-colombiana (Ley 1581 de 2012, Decreto 1377 de 2013) exige que la politica diga
-quien responde por los datos y como contactarlo. Mientras digan "COMPLETAR",
-el programa los muestra asi, a la vista.
+EL RESPONSABLE de abajo lo dio Danny (26 oct 2026): "StableTrack Pro, sin
+numero de nit o cedula, bogota colombia, sin correo y sin numero de telefono por
+ahora pero si lo pondremos luego". Lo que este vacio NO sale en la politica, y
+mientras no haya correo ni telefono el contacto es «Soporte» dentro del
+programa. Cuando lleguen, se ponen aqui y se cambia POLITICA_VERSION.
 """
 
 # ── QUIEN RESPONDE POR LOS DATOS ─────────────────────────────────────────────
 RESPONSABLE = {
-    "nombre": "COMPLETAR: nombre o razón social del responsable",
-    "documento": "COMPLETAR: NIT o cédula",
-    "ciudad": "COMPLETAR: ciudad y dirección",
-    "correo": "COMPLETAR: correo para temas de datos personales",
-    "telefono": "COMPLETAR: teléfono o WhatsApp",
+    "nombre": "StableTrack Pro",
+    "documento": "",
+    "ciudad": "Bogotá, Colombia",
+    "correo": "",
+    "telefono": "",
 }
 
 # Cambiar este numero hace que todos vuelvan a aceptar la politica la proxima vez
 # que entren: hay que hacerlo cada vez que el texto cambie en algo de fondo.
-POLITICA_VERSION = "2026-10-26"
+POLITICA_VERSION = "2026-10-26.2"
 POLITICA_VIGENTE_DESDE = "26 de octubre de 2026"
 
 
-def politica_texto() -> str:
+def _quien_y_contacto():
     r = RESPONSABLE
+    quien = r["nombre"] + (" (%s)" % r["documento"] if r["documento"] else "")
+    if r["ciudad"]:
+        quien += ", " + r["ciudad"]
+    medios = [m for m in (r["correo"], r["telefono"]) if m]
+    contacto = (" · ".join(medios) + ", o por «Soporte» dentro del programa"
+                if medios else "por «Soporte» dentro del programa")
+    donde = (("escriba a %s o por «Soporte» dentro del programa" % r["correo"])
+             if r["correo"] else "escriba por «Soporte» dentro del programa")
+    return quien, contacto, donde
+
+
+def politica_texto() -> str:
+    quien, contacto, donde = _quien_y_contacto()
     return f"""POLÍTICA DE TRATAMIENTO DE DATOS PERSONALES
 StableTrack Pro · vigente desde el {POLITICA_VIGENTE_DESDE}
 
 1. QUIÉN ES EL RESPONSABLE
-{r['nombre']} ({r['documento']}), {r['ciudad']}.
-Contacto para todo lo relacionado con sus datos: {r['correo']} · {r['telefono']}.
+{quien}.
+Contacto para todo lo relacionado con sus datos: {contacto}.
 
 2. QUÉ DATOS SE RECOGEN
 · Del dueño del negocio: nombre y apellido, usuario, teléfono o contacto, correo,
@@ -76,7 +90,7 @@ Como titular de los datos usted puede, en cualquier momento:
   obligación legal o contractual de conservarlos.
 · Pedir prueba de que dio esta autorización.
 · Quejarse ante la Superintendencia de Industria y Comercio.
-Para ejercerlos escriba a {r['correo']}. Se responde en un máximo de 10 días
+Para ejercerlos {donde}. Se responde en un máximo de 10 días
 hábiles a las consultas y de 15 días hábiles a los reclamos.
 
 6. CUÁNTO TIEMPO
