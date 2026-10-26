@@ -326,88 +326,173 @@ html, body {
 .esc-link:hover { color: #94A3B8; }
 
 /* ── EN UN COMPUTADOR, COMO EL PROGRAMA ─────────────────────────────────────
-   Danny (26 oct 2026): "sigue siendo un error que en la computadora se vea con
-   el diseño de la version movil... se debe ver es con el diseño que se ven en
-   el programa como tal".
-   Es el mismo dibujo del panel de escritorio (DueñoApp._construir_ui): barra
-   lateral oscura de 224 px con el logo y el menu, y a la derecha el titulo de la
-   seccion y el contenido en claro (#F3F4F6, tarjetas blancas), a todo lo ancho.
-   Solo con CSS y con la misma condicion que el cartel de descarga (raton +
-   pantalla ancha): en un telefono no cambia ni un pixel. */
+   Danny (26 oct 2026): en un computador la pagina se abre, pero con "la version
+   que es de navegador de computadora y no la de telefono", y ese diseño "ya
+   estaba creado pero DENTRO DEL PROGRAMA QUE UNO INSTALA".
+   Asi que no se inventa nada: cada perfil se ve como SU pantalla del programa.
+     · Dueño       -> DueñoApp: barra lateral oscura de 224 px (logo, menu, y al
+                      pie su nombre y «Cerrar sesión» en rojo) y el contenido en
+                      claro (#F3F4F6) con tarjetas blancas.
+     · Superadmin  -> SuperAdminApp: todo oscuro, barra azul (#1E3A8A) arriba con
+       y Admin        el titulo y los botones de colores, y tarjetas con la raya
+                      de color a la izquierda.
+   Con la misma condicion que el cartel (raton + pantalla ancha): en un
+   telefono no cambia ni un pixel. El perfil lo pone entrarApp en data-rol. */
+.lado-cabeza, .lado-pie { display: none; }
+
 @media (pointer: fine) and (min-width: 900px) {
-  #pantalla-app {
+  #pantalla-app.oculto { display: none !important; }
+  #pantalla-app { height: 100vh !important; }
+  #contenido { max-width: none; margin: 0; }
+
+  /* ═══ DUEÑO ═══════════════════════════════════════════════════════════════ */
+  #pantalla-app[data-rol="dueno"] {
     display: grid !important;
     grid-template-columns: 224px 1fr;
     grid-template-rows: auto 1fr;
     grid-template-areas: "lado cabeza" "lado cuerpo";
-    height: 100vh !important;
     background: #F3F4F6;
     --fondo: #F3F4F6; --panel: #FFFFFF; --borde: #E5E7EB;
     --texto: #111827; --texto-sec: #6B7280;
     color: var(--texto);
   }
-  #pantalla-app.oculto { display: none !important; }
-
-  /* La barra lateral */
-  #barra-inferior, #barra-inferior.rol-superadmin, #barra-inferior.rol-vendedor {
+  [data-rol="dueno"] #barra-inferior {
     grid-area: lado; flex-direction: column; overflow-x: hidden; overflow-y: auto;
-    background: #0F172A; border-top: 0; border-right: 1px solid #1E293B;
-    padding: 0 8px 12px;
+    background: #0F172A; border-top: 0; padding: 0 8px 10px;
   }
-  #barra-inferior::before {
-    content: "🏇  StableTrack Pro"; display: block; color: white;
-    font-weight: 700; font-size: 15px; padding: 18px 8px 18px; margin: 0 -8px 8px;
-    border-bottom: 2px solid #B45309;
+  [data-rol="dueno"] .lado-cabeza {
+    display: flex; align-items: center; gap: 9px; padding: 14px 4px 12px;
+    border-bottom: 2px solid #B45309; margin-bottom: 8px;
   }
-  #barra-inferior .tab {
+  .lado-logo {
+    width: 32px; height: 32px; border-radius: 6px; background: #1E3A8A; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+  }
+  .lado-nombre { color: white; font-weight: 700; font-size: 14px; }
+  .lado-sub { color: #64748B; font-size: 12px; }
+  [data-rol="dueno"] #barra-inferior .tab {
     flex: 0 0 auto; flex-direction: row; justify-content: flex-start; gap: 12px;
     min-width: 0; padding: 10px 14px; margin: 1px 0; border-radius: 10px;
-    font-size: 14px; color: #CBD5E1; text-align: left;
+    font-size: 15px; color: #CBD5E1; background: transparent;
   }
-  #barra-inferior .tab .icono { font-size: 16px; width: 20px; text-align: center; }
-  #barra-inferior .tab:hover { background: #1E293B; }
-  #barra-inferior .tab.activo,
-  #barra-inferior.rol-superadmin .tab.activo,
-  #barra-inferior.rol-vendedor .tab.activo { background: #1E3A8A; color: white; }
-
-  /* La cabeza: titulo de la seccion, como en el programa */
-  #barra-superior, #barra-superior.rol-superadmin, #barra-superior.rol-vendedor {
-    grid-area: cabeza; background: transparent; color: #111827;
-    padding: 18px 28px 6px;
+  [data-rol="dueno"] #barra-inferior .tab .icono { font-size: 17px; width: 22px; text-align: center; }
+  [data-rol="dueno"] #barra-inferior .tab:hover { background: #1E293B; }
+  [data-rol="dueno"] #barra-inferior .tab.activo { background: #1E3A8A; color: white; }
+  [data-rol="dueno"] .lado-pie {
+    display: block; margin-top: auto; padding: 10px 4px 0; border-top: 1px solid #1E293B;
   }
-  #titulo-vista { font-size: 22px; font-weight: 800; }
-  #sub-vista { font-size: 13px; color: #6B7280; opacity: 1; margin-top: 2px; }
-  #btn-salir {
-    font-size: 0; background: #991B1B; border-radius: 10px; padding: 9px 16px;
+  .lado-quien { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+  .lado-avatar {
+    width: 32px; height: 32px; background: #334155; color: white; font-size: 12px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
-  #btn-salir::after { content: "Cerrar sesión"; font-size: 13px; font-weight: 700; color: white; }
-
-  /* El cuerpo: a todo lo ancho */
-  #contenido { grid-area: cuerpo; max-width: none; margin: 0; padding: 10px 28px 28px; }
-  .kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .card { border-radius: 12px; box-shadow: 0 1px 2px rgba(15,23,42,0.06); }
-  .fila { box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
-  .fila:hover, .hip-fila:hover { border-color: #93C5FD; }
-
+  .lado-salir {
+    width: 100%; padding: 9px; border: 0; border-radius: 11px; cursor: pointer;
+    background: #991B1B; color: white; font-weight: 700; font-size: 14px;
+  }
+  [data-rol="dueno"] #barra-superior {
+    grid-area: cabeza; background: transparent; color: #111827; padding: 16px 22px 4px;
+  }
+  [data-rol="dueno"] #titulo-vista { font-size: 21px; font-weight: 800; }
+  [data-rol="dueno"] #sub-vista { font-size: 13px; color: #6B7280; opacity: 1; }
+  [data-rol="dueno"] #btn-salir { display: none; }       /* va al pie de la barra */
+  [data-rol="dueno"] #contenido { grid-area: cuerpo; padding: 8px 22px 22px; }
+  [data-rol="dueno"] .kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  [data-rol="dueno"] .card { border-radius: 4px; }
+  /* Las tarjetas de arriba con su tinte, como Tickets / Apostado / Pagado / Utilidad */
+  [data-rol="dueno"] .kpi-grid .card:nth-child(1) { background: #F8FAFC; }
+  [data-rol="dueno"] .kpi-grid .card:nth-child(2) { background: #FEF2F2; }
+  [data-rol="dueno"] .kpi-grid .card:nth-child(3) { background: #F0FDF4; }
+  [data-rol="dueno"] .kpi-grid .card:nth-child(4) { background: #FFFBEB; }
+  [data-rol="dueno"] .card-titulo { text-transform: none; font-weight: 400; font-size: 13px; letter-spacing: 0; }
+  [data-rol="dueno"] .card-valor { font-size: 26px; }
   /* Lo que estaba en letra clara para el fondo oscuro, oscuro sobre blanco */
-  #contenido .campo input, #contenido .campo select, #contenido .buscador input,
-  #contenido .chat-envio input { color: #111827; }
-  #contenido .filtros-grid input[type="date"] { color-scheme: light; }
-  #contenido .hip-card-nombre { color: #1E3A8A; }
-  #contenido .hip-fila.on .fila-nombre { color: #047857; }
-  #contenido .hip-fila.on .hip-marca { color: #047857; }
-  #contenido .chip-verde   { background: rgba(6,95,70,0.12);  color: #065F46; }
-  #contenido .chip-rojo    { background: rgba(153,27,27,0.10); color: #991B1B; }
-  #contenido .chip-ambar   { background: rgba(146,64,14,0.12); color: #92400E; }
-  #contenido .chip-azul    { background: rgba(30,58,138,0.10); color: #1E3A8A; }
-  #contenido .chip-naranja { background: rgba(154,52,18,0.12); color: #9A3412; }
-  #contenido .chip-gris    { background: rgba(51,65,85,0.10);  color: #334155; }
-  #contenido .chip-negro   { background: rgba(15,23,42,0.06);  color: #0F172A;
-                             border-color: rgba(15,23,42,0.2); }
-  /* Colores escritos a mano en app.js para el fondo oscuro */
-  #contenido [style*="#4ADE80"] { color: #047857 !important; }
-  #contenido [style*="#FBBF24"], #contenido [style*="#F59E0B"] { color: #B45309 !important; }
-  #contenido [style*="#FCA5A5"] { color: #B91C1C !important; }
-  #contenido [style*="#93C5FD"] { color: #1E3A8A !important; }
-  #contenido .btn-gris { background: #FFFFFF; }
+  [data-rol="dueno"] .campo input, [data-rol="dueno"] .campo select,
+  [data-rol="dueno"] .buscador input, [data-rol="dueno"] .chat-envio input { color: #111827; }
+  [data-rol="dueno"] .filtros-grid input[type="date"] { color-scheme: light; }
+  [data-rol="dueno"] .hip-card-nombre { color: #1E3A8A; }
+  [data-rol="dueno"] .hip-fila.on .fila-nombre,
+  [data-rol="dueno"] .hip-fila.on .hip-marca { color: #047857; }
+  [data-rol="dueno"] .chip-verde   { background: rgba(6,95,70,0.12);  color: #065F46; }
+  [data-rol="dueno"] .chip-rojo    { background: rgba(153,27,27,0.10); color: #991B1B; }
+  [data-rol="dueno"] .chip-ambar   { background: rgba(146,64,14,0.12); color: #92400E; }
+  [data-rol="dueno"] .chip-azul    { background: rgba(30,58,138,0.10); color: #1E3A8A; }
+  [data-rol="dueno"] .chip-naranja { background: rgba(154,52,18,0.12); color: #9A3412; }
+  [data-rol="dueno"] .chip-gris    { background: rgba(51,65,85,0.10);  color: #334155; }
+  [data-rol="dueno"] .chip-negro   { background: rgba(15,23,42,0.06);  color: #0F172A;
+                                     border-color: rgba(15,23,42,0.2); }
+  [data-rol="dueno"] #contenido [style*="#4ADE80"] { color: #047857 !important; }
+  [data-rol="dueno"] #contenido [style*="#FBBF24"],
+  [data-rol="dueno"] #contenido [style*="#F59E0B"] { color: #B45309 !important; }
+  [data-rol="dueno"] #contenido [style*="#FCA5A5"] { color: #B91C1C !important; }
+  [data-rol="dueno"] #contenido [style*="#93C5FD"] { color: #1E3A8A !important; }
+
+  /* ═══ SUPERADMIN Y ADMIN ═════════════════════════════════════════════════ */
+  #pantalla-app[data-rol="superadmin"], #pantalla-app[data-rol="admin"] {
+    display: grid !important;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "titulo botones salir" "cuerpo cuerpo cuerpo";
+    background: #0F172A;
+  }
+  [data-rol="superadmin"] #barra-superior, [data-rol="admin"] #barra-superior { display: contents; }
+  [data-rol="superadmin"] #barra-superior > div:first-child,
+  [data-rol="admin"] #barra-superior > div:first-child {
+    grid-area: titulo; background: #1E3A8A; padding: 12px 20px; align-self: stretch;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  [data-rol="superadmin"] #barra-superior > div:first-child::before { content: "🛡  SUPER ADMINISTRADOR"; }
+  [data-rol="admin"] #barra-superior > div:first-child::before { content: "🛡  ADMINISTRADOR"; }
+  [data-rol="superadmin"] #barra-superior > div:first-child::before,
+  [data-rol="admin"] #barra-superior > div:first-child::before {
+    color: white; font-size: 18px; font-weight: 800; white-space: nowrap;
+  }
+  [data-rol="superadmin"] #titulo-vista, [data-rol="admin"] #titulo-vista {
+    font-size: 12px; font-weight: 600; color: #BFDBFE; margin-top: 2px;
+  }
+  [data-rol="superadmin"] #sub-vista, [data-rol="admin"] #sub-vista { display: none; }
+  [data-rol="superadmin"] #barra-inferior, [data-rol="admin"] #barra-inferior {
+    grid-area: botones; background: #1E3A8A; border-top: 0; align-self: stretch;
+    flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px;
+    padding: 10px; overflow: visible;
+  }
+  [data-rol="superadmin"] .tab, [data-rol="admin"] .tab {
+    flex: 0 0 auto; flex-direction: row; gap: 5px; min-width: 0;
+    padding: 6px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 700;
+    color: white !important; background: #475569;
+  }
+  [data-rol="superadmin"] .tab .icono, [data-rol="admin"] .tab .icono { font-size: 13px; }
+  [data-rol="superadmin"] .tab:hover, [data-rol="admin"] .tab:hover { filter: brightness(1.12); }
+  [data-rol="superadmin"] .tab.activo, [data-rol="admin"] .tab.activo { box-shadow: 0 0 0 2px white; }
+  /* Los colores de los botones de la barra del programa */
+  [data-rol="superadmin"] .tab[data-vista$="_resumen"],      [data-rol="admin"] .tab[data-vista$="_resumen"]      { background: #334155; }
+  [data-rol="superadmin"] .tab[data-vista="sa_clientes"],    [data-rol="admin"] .tab[data-vista="admin_cartera"]  { background: #10B981; }
+  [data-rol="superadmin"] .tab[data-vista="sa_cobranza"],    [data-rol="admin"] .tab[data-vista="sa_cobranza"]    { background: #B45309; }
+  [data-rol="superadmin"] .tab[data-vista="sa_vendedores"]   { background: #047857; }
+  [data-rol="superadmin"] .tab[data-vista$="_pagos"],        [data-rol="admin"] .tab[data-vista$="_pagos"]        { background: #0EA5E9; }
+  [data-rol="superadmin"] .tab[data-vista="sa_notificaciones"], [data-rol="admin"] .tab[data-vista="sa_notificaciones"] { background: #7C3AED; }
+  [data-rol="superadmin"] .tab[data-vista="staff_carreras"], [data-rol="admin"] .tab[data-vista="staff_carreras"] { background: #C2410C; }
+  [data-rol="superadmin"] .tab[data-vista="sa_salud"],       [data-rol="admin"] .tab[data-vista="sa_salud"]       { background: #0891B2; }
+  [data-rol="superadmin"] #btn-salir, [data-rol="admin"] #btn-salir {
+    grid-area: salir; background: #1E3A8A; padding: 0 16px 0 4px; align-self: stretch;
+    font-size: 0; border-radius: 0;
+  }
+  [data-rol="superadmin"] #btn-salir::after, [data-rol="admin"] #btn-salir::after {
+    content: "Cerrar sesión"; font-size: 12.5px; font-weight: 700; color: white;
+    background: #EF4444; padding: 6px 11px; border-radius: 6px; display: inline-block;
+  }
+  [data-rol="superadmin"] #contenido, [data-rol="admin"] #contenido {
+    grid-area: cuerpo; padding: 14px 18px 22px;
+  }
+  [data-rol="superadmin"] .kpi-grid, [data-rol="admin"] .kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;
+  }
+  /* Las tarjetas con la raya de color a la izquierda */
+  [data-rol="superadmin"] .kpi-grid .card, [data-rol="admin"] .kpi-grid .card {
+    border-radius: 2px; border-left: 4px solid #3B82F6;
+  }
+  [data-rol="superadmin"] .kpi-grid .card:nth-child(2), [data-rol="admin"] .kpi-grid .card:nth-child(2) { border-left-color: #8B5CF6; }
+  [data-rol="superadmin"] .kpi-grid .card:nth-child(3), [data-rol="admin"] .kpi-grid .card:nth-child(3) { border-left-color: #F59E0B; }
+  [data-rol="superadmin"] .kpi-grid .card:nth-child(4), [data-rol="admin"] .kpi-grid .card:nth-child(4) { border-left-color: #10B981; }
+  [data-rol="superadmin"] .kpi-grid .card:nth-child(5), [data-rol="admin"] .kpi-grid .card:nth-child(5) { border-left-color: #059669; }
 }

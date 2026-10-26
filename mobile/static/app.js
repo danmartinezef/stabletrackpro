@@ -352,10 +352,29 @@ function entrarApp() {
   barraSup.className = "rol-" + SESION.rol;
   barraInf.className = "rol-" + SESION.rol;
 
+  // En un computador cada perfil se ve como SU pantalla del programa (ver el
+  // final de style.css). En el telefono esto no cambia nada.
+  document.getElementById("pantalla-app").dataset.rol =
+    SESION.rol === "dueño" ? "dueno" : SESION.rol;
+
   const tabs = TABS[SESION.rol] || [];
-  barraInf.innerHTML = tabs.map(t =>
-    `<button class="tab" data-vista="${t.id}"><span class="icono">${t.icono}</span><span>${t.nombre}</span></button>`
-  ).join("");
+  const iniciales = (SESION.nombre || "D").split(/\s+/).slice(0, 2)
+    .map(p => p.charAt(0)).join("").toUpperCase();
+  // Cabeza y pie de la barra lateral del Dueño en el computador (en el
+  // telefono no se ven): el logo arriba, y abajo quien es y «Cerrar sesión».
+  barraInf.innerHTML =
+    `<div class="lado-cabeza"><div class="lado-logo">🏇</div><div>` +
+    `<div class="lado-nombre">StableTrack Pro</div><div class="lado-sub">Panel del Dueño</div></div></div>` +
+    tabs.map(t =>
+      `<button class="tab" data-vista="${t.id}"><span class="icono">${t.icono}</span><span>${t.nombre}</span></button>`
+    ).join("") +
+    `<div class="lado-pie"><div class="lado-quien"><div class="lado-avatar">${esc(iniciales)}</div>` +
+    `<div><div class="lado-nombre" style="font-weight:400;font-size:13px">${esc(SESION.nombre || "Dueño")}</div>` +
+    `<div class="lado-sub">Dueño</div></div></div>` +
+    `<button type="button" class="lado-salir">Cerrar sesión</button></div>`;
+  const salirLado = barraInf.querySelector(".lado-salir");
+  if (salirLado) salirLado.addEventListener("click",
+    () => document.getElementById("btn-salir").click());
   barraInf.querySelectorAll(".tab").forEach(btn => {
     btn.addEventListener("click", () => irA(btn.dataset.vista));
   });
