@@ -296,17 +296,20 @@ html, body {
    Y si no se cumple la condicion, este cartel no existe para nada -queda en
    display:none-, o sea que en el telefono no cuesta ni un pixel. */
 #pantalla-escritorio { display: none; }
+.solo-pc { display: none; }
 
 @media (pointer: fine) and (min-width: 900px) {
-  #pantalla-escritorio {
+  .solo-pc { display: block; text-align: center; }
+  body.ver-igual #pantalla-escritorio { display: none; }
+  body:not(.ver-igual) #pantalla-escritorio {
     display: flex; align-items: center; justify-content: center;
     position: fixed; inset: 0; z-index: 9999;
     background: var(--fondo); padding: 24px;
   }
   /* El resto de la app no se dibuja debajo: no se trata de taparla, se trata
      de no estar en la pantalla equivocada. */
-  #pantalla-login,
-  #pantalla-app { display: none !important; }
+  body:not(.ver-igual) #pantalla-login,
+  body:not(.ver-igual) #pantalla-app { display: none !important; }
 }
 
 .esc-caja {
