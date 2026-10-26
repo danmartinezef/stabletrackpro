@@ -3314,17 +3314,18 @@ if (SESION) entrarApp();
         boton.href = "/api/descargar/" + encodeURIComponent(v.archivo);
         boton.textContent = "Descargar para Windows";
         const mb = v.bytes ? (v.bytes / 1048576).toFixed(0) + " MB · " : "";
-        estado.textContent = mb + "versión " + v.version;
+        // Sin numero de version: al cliente no le dice nada (Danny, 26 oct 2026).
+        estado.textContent = mb.replace(/ · $/, "");
       } else {
         boton.removeAttribute("href");
         boton.classList.add("btn-secundario");
         boton.textContent = "Próximamente";
-        estado.textContent = "Todavía no hay una versión publicada para descargar.";
+        estado.textContent = "Todavía no está disponible para descargar.";
       }
     })
     .catch(() => {
       boton.removeAttribute("href");
       boton.textContent = "Próximamente";
-      estado.textContent = "No se pudo consultar la última versión.";
+      estado.textContent = "No se pudo consultar la descarga.";
     });
 })();

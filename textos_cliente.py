@@ -28,12 +28,13 @@ RESPONSABLE = {
 # Cambiar este numero hace que todos vuelvan a aceptar la politica la proxima vez
 # que entren: hay que hacerlo cada vez que el texto cambie en algo de fondo.
 POLITICA_VERSION = "2026-10-26"
+POLITICA_VIGENTE_DESDE = "26 de octubre de 2026"
 
 
 def politica_texto() -> str:
     r = RESPONSABLE
     return f"""POLÍTICA DE TRATAMIENTO DE DATOS PERSONALES
-StableTrack Pro · versión {POLITICA_VERSION}
+StableTrack Pro · vigente desde el {POLITICA_VIGENTE_DESDE}
 
 1. QUIÉN ES EL RESPONSABLE
 {r['nombre']} ({r['documento']}), {r['ciudad']}.
@@ -101,8 +102,9 @@ A) DESDE LA PÁGINA
      fija, por ejemplo  C:\\StableTrackPro
 
 B) CON EL PENDRIVE
-  1. Copie la carpeta  StableTrackPro-<versión>  del pendrive al computador,
-     por ejemplo a  C:\\StableTrackPro
+  1. En el pendrive está la carpeta  StableTrackPro Instalador. Copie la
+     carpeta  StableTrackPro  que hay dentro al computador, por ejemplo a
+     C:\\StableTrackPro
   2. NO lo abra desde el pendrive: el programa guarda sus datos en su propia
      carpeta, y si el pendrive se saca se queda sin ellos.
 

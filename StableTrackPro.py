@@ -6895,13 +6895,12 @@ PREGUNTAS_FRECUENTES = [
     ]),
     ("Carreras y resultados", [
         ("Una carrera no cierra",
-         "Las carreras cierran SOLAS en cuanto arrancan, con lo que reportan Stake, "
-         "TwinSpires y TVG. Si una no cierra, casi siempre es la conexión: revisa "
-         "que la VPN y el internet estén activos."),
+         "Las carreras cierran SOLAS en cuanto arrancan. Si una no cierra, casi "
+         "siempre es la conexión: revisa que el internet de la caja esté activo."),
         ("No salen los resultados ni los dividendos",
-         "Llegan de TVG automáticamente al terminar la carrera, y solo cuando son "
-         "oficiales. Que tarden unos segundos es normal; en cuanto llegan, tus "
-         "cajeros ya pueden pagar."),
+         "Llegan solos al terminar la carrera, y solo cuando son oficiales. Que "
+         "tarden unos segundos es normal; en cuanto llegan, tus cajeros ya pueden "
+         "pagar."),
         ("¿Por qué se suspendió una carrera sola?",
          "Por uno de dos motivos: la fuente la reportó como suspendida o abandonada, "
          "o quedó con menos caballos de los que tú pusiste como mínimo en la "
@@ -7011,11 +7010,11 @@ _MARCE_FAQ = [
      "«Comisión». Puede ser por porcentaje o por cada $1000 apostado."),
     (["no cierra", "no cierran", "no se cierra", "sigue abierta", "queda abierta", "cerrar la carrera",
       "cerrar apuestas", "cerro", "aun abierta", "no cerraron"],
-     "Las carreras se cierran SOLAS por Stake/TwinSpires/TVG cuando arrancan. Si una no cierra, revisa "
-     "que tu VPN y la conexión estén activos. (El cierre manual se quitó a propósito.)"),
+     "Las carreras se cierran SOLAS cuando arrancan. Si una no cierra, revisa que el internet de "
+     "la caja esté activo. (El cierre manual se quitó a propósito.)"),
     (["resultado", "no salen", "no aparece", "quien gano", "ganador", "dividendo", "no cargan"],
-     "Los resultados y dividendos llegan de TVG automáticamente cuando termina la carrera. Si tardan "
-     "unos segundos es normal; en cuanto llegan, los cajeros ya pueden pagar."),
+     "Los resultados y dividendos llegan solos cuando termina la carrera. Si tardan unos segundos "
+     "es normal; en cuanto llegan, los cajeros ya pueden pagar."),
     (["cierre de caja", "cierres", "reporte", "cuanto vendi", "cuanto se aposto", "ventas del dia",
       "cuanto lleva", "resumen del dia"],
      "Los cierres y reportes están en «Cierres». Filtras por Hoy, Ayer, Semana, Mes o un rango con "
@@ -21033,8 +21032,7 @@ class UIManagerMixin:
                  relief="flat", highlightthickness=1,
                  highlightbackground=T["borde"], width=28
                  ).grid(row=4, column=1, padx=8, pady=6)
-        tk.Label(frm, text=("Vacío = esta caja le pregunta directo a TVG, como hasta ahora.\n"
-                            "Con servidor, la jornada abre al instante en vez de esperar."),
+        tk.Label(frm, text=("Lo pone solo la activación. No hace falta tocarlo."),
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                  justify="left").grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
@@ -38123,8 +38121,8 @@ if __name__ == "__main__":
         messagebox.showwarning(
             "StableTrack Pro ya está abierto",
             "Ya hay una ventana de StableTrack Pro abierta en este equipo.\n\n"
-            "Usa esa. Tener dos abiertas a la vez hace que el cierre por Stake y los "
-            "servicios en segundo plano choquen entre sí.")
+            "Usa esa. Tener dos abiertas a la vez hace que los cierres de carreras y "
+            "los servicios en segundo plano choquen entre sí.")
         root.destroy()
         raise SystemExit
 

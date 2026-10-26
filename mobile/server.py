@@ -1237,6 +1237,11 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
         tickets = filas("SELECT * FROM tickets WHERE cambio > ?%s ORDER BY cambio LIMIT %d"
                         % (filtro, _TANDA_ESPEJO), args)
         hasta = tickets[-1]["cambio"] if tickets else int(desde)
+        if u.get("rol") not in ("superadmin", "admin"):
+            # Con que se decidio el resultado nombra la fuente, y un dueño no ve
+            # de donde salen los datos. Su pantalla no la usa.
+            for t in tickets:
+                t.pop("prueba_resultado", None)
         mas = len(tickets) == _TANDA_ESPEJO
         # Los borrados hasta donde llega esta tanda, ni uno mas: si no, uno que
         # se borro DESPUES de la tanda se aplicaria antes de que llegue su alta.
@@ -1917,7 +1922,9 @@ def descargar_actualizacion(nombre: str):
     ruta = os.path.join(_DIR_ACTUALIZACIONES, seguro)
     if not os.path.isfile(ruta):
         raise HTTPException(404, "No existe.")
-    return FileResponse(ruta, media_type="application/zip", filename=seguro)
+    # El archivo de aqui lleva la version (asi se sabe cual es la mas nueva);
+    # el que se baja el cliente se llama solo "StableTrackPro.zip".
+    return FileResponse(ruta, media_type="application/zip", filename="StableTrackPro.zip")
 
 
 @app.get("/api/config/dias")

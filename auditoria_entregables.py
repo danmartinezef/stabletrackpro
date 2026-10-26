@@ -111,8 +111,26 @@ for nombre in paquetes:
         check(u"NO lleva %s dentro" % prohibido,
               not os.path.isfile(os.path.join(carpeta, prohibido)))
 
-    check(u"lleva las instrucciones (INSTALAR.txt)",
-          os.path.isfile(os.path.join(carpeta, "INSTALAR.txt")))
+    for doc in ("COMO_INSTALAR_Y_USAR.txt", "POLITICA_DE_DATOS_PERSONALES.txt"):
+        check(u"lleva %s" % doc, os.path.isfile(os.path.join(carpeta, doc)))
+    # NINGUNA FUENTE A LA VISTA (Danny, 26 oct 2026): ni en los documentos que lee
+    # el cliente ni en los nombres de lo que trae.
+    import re as _re
+    _fuentes = _re.compile(r"TVG|Stake|TwinSpires|Equibase|Racing ?Post|Oddschecker", _re.I)
+    for doc in ("COMO_INSTALAR_Y_USAR.txt", "POLITICA_DE_DATOS_PERSONALES.txt"):
+        _r = os.path.join(carpeta, doc)
+        if os.path.isfile(_r):
+            check(u"%s no nombra ninguna fuente" % doc,
+                  not _fuentes.search(open(_r, encoding="utf-8").read()))
+    check(u"ningun archivo de primer nivel nombra una fuente",
+          not [a for a in os.listdir(carpeta) if _fuentes.search(a)])
+    _zip = carpeta + ".zip"
+    if os.path.isfile(_zip):
+        import zipfile as _zf
+        with _zf.ZipFile(_zip) as _z:
+            _raices = {n.split("/")[0] for n in _z.namelist()}
+        check(u"dentro del zip la carpeta se llama StableTrackPro, sin version",
+              _raices == {"StableTrackPro"}, sorted(_raices))
 
     info, err = build_info_del_exe(carpeta)
     if info is None:
@@ -132,13 +150,13 @@ for nombre in paquetes:
     else:
         bien(u"es de produccion: sin impresora NO emite")
 
-    txt = os.path.join(carpeta, "INSTALAR.txt")
+    txt = os.path.join(carpeta, "COMO_INSTALAR_Y_USAR.txt")
     if os.path.isfile(txt):
         cuerpo = open(txt, encoding="utf-8").read()
         check(u"las instrucciones dicen si es demo o no",
               ("DEMO" in cuerpo) == demo)
         check(u"las instrucciones hablan del codigo de activacion",
-              "CODIGO DE ACTIVACION" in cuerpo.upper())
+              "CÓDIGO DE ACTIVACIÓN" in cuerpo.upper())
 
 print(u"\n" + u"=" * 62)
 # Que no haya dos paquetes iguales: si las dos compilaciones salieron con el

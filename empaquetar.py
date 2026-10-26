@@ -18,7 +18,7 @@ QUE DEJA, en `entregas/`:
 
 UN SOLO ARCHIVO PARA EL PENDRIVE. El zip ES ese archivo: se copia al pendrive,
 se descomprime en el computador del cliente y se abre `StableTrackPro.exe`.
-Dentro va `INSTALAR.txt` con esos tres pasos escritos.
+Dentro van `COMO_INSTALAR_Y_USAR.txt` y la politica de datos, una sola vez.
 
 POR QUE UN ZIP Y NO UN .EXE DE UN SOLO ARCHIVO. PyInstaller puede hacer un
 ejecutable unico (`--onefile`), y seria mas bonito, pero se descomprime en una
@@ -92,48 +92,23 @@ def leeme(destino, demo):
     El tutorial y la politica de datos salen de textos_cliente.py, que es lo
     MISMO que muestra la ventana de entrada: un solo texto, en todos lados."""
     import textos_cliente as tx
+    aviso_demo = ("ESTA ES LA VERSION DEMO: deja emitir sin impresora, para probar.\n"
+                  "NO se le entrega a un cliente.\n\n" if demo else "")
+    # UNA SOLA VEZ cada documento. Antes iban tambien un INSTALAR.txt que
+    # repetia el tutorial y, en el pendrive, otra copia de los dos al lado.
     for nombre, texto in (("COMO_INSTALAR_Y_USAR.txt",
-                           tx.TUTORIAL_INSTALACION + "\n\n" + tx.TUTORIAL_USO),
+                           aviso_demo + tx.TUTORIAL_INSTALACION + "\n\n" + tx.TUTORIAL_USO),
                           ("POLITICA_DE_DATOS_PERSONALES.txt", tx.politica_texto())):
         with open(os.path.join(destino, nombre), "w", encoding="utf-8") as f:
             f.write(texto)
-    txt = (
-        "StableTrack Pro %s%s\n"
-        "%s\n\n"
-        "COMO INSTALARLO (tres pasos)\n\n"
-        "  1. Copia esta carpeta completa a donde la quieras tener.\n"
-        "     Por ejemplo:  C:\\StableTrackPro\n"
-        "     NO la dejes dentro del pendrive: el programa guarda sus datos\n"
-        "     aqui mismo, y si el pendrive se saca se queda sin ellos.\n\n"
-        "  2. Abre  StableTrackPro.exe  (doble clic).\n"
-        "     Windows puede avisar que no conoce el programa: Mas informacion ->\n"
-        "     Ejecutar de todas formas. Es porque el archivo no esta firmado.\n\n"
-        "  3. Escribe tu CODIGO DE ACTIVACION, el que te dieron.\n"
-        "     Con eso se configura solo: no hay que escribir ninguna direccion\n"
-        "     ni ninguna contrasena de servidor.\n\n"
-        "QUE HACE FALTA\n\n"
-        "  · Internet. El programa pide la jornada al servidor y le manda lo que\n"
-        "    vende. Si se queda sin internet sigue funcionando, pero hay que\n"
-        "    volver a conectarlo: pasados unos dias deja de emitir.\n"
-        "  · Windows 10 o mas nuevo.\n"
-        "%s\n"
-        "SI ALGO NO FUNCIONA\n\n"
-        "  Dentro de la carpeta se va escribiendo  errores.log  (puede estar\n"
-        "  oculto). Mandalo y con eso se ve que paso.\n"
-        % (VERSION,
-           "  —  VERSION DEMO" if demo else "",
-           "=" * 60,
-           ("  · Una impresora de tickets.\n"
-            if not demo else
-            "  · Impresora: NO hace falta. Esta es la version DEMO y deja emitir\n"
-            "    sin impresora, para poder probar. NO se entrega a un cliente.\n")))
-    with open(os.path.join(destino, "INSTALAR.txt"), "w", encoding="utf-8") as f:
-        f.write(txt)
 
 
-def comprimir(carpeta, zip_destino):
-    """Un zip con la carpeta dentro, para que al descomprimir no se desparrame."""
-    raiz = os.path.basename(carpeta)
+def comprimir(carpeta, zip_destino, raiz="StableTrackPro"):
+    """Un zip con la carpeta dentro, para que al descomprimir no se desparrame.
+
+    La carpeta de dentro se llama solo "StableTrackPro": el numero de version no
+    le dice nada al cliente. El nombre del zip si lo lleva, porque es con lo que
+    el servidor sabe cual es el mas nuevo."""
     with zipfile.ZipFile(zip_destino, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for base, _dirs, archivos in os.walk(carpeta):
             for a in archivos:
@@ -176,27 +151,16 @@ def construir(demo: bool):
 # LA CARPETA DEL PENDRIVE. Danny (26 oct 2026): "una carpeta que vas a meter
 # dentro de stabletrack que incluya el programa para guardar la carpeta en un
 # pendrive y yo poder instalarlo manualmente". Se copia ENTERA al pendrive.
-PENDRIVE = os.path.join(_AQUI, "PARA_EL_PENDRIVE")
+PENDRIVE = os.path.join(_AQUI, "StableTrackPro Instalador")
 
 
 def armar_pendrive(carpeta_produccion):
-    import textos_cliente as tx
+    """La carpeta del pendrive: el programa, con sus dos documentos dentro, y
+    nada mas. Es la misma carpeta que trae el zip de la pagina."""
+    shutil.rmtree(os.path.join(_AQUI, "PARA_EL_PENDRIVE"), ignore_errors=True)  # el nombre viejo
     shutil.rmtree(PENDRIVE, ignore_errors=True)
     os.makedirs(PENDRIVE)
-    shutil.copytree(carpeta_produccion,
-                    os.path.join(PENDRIVE, os.path.basename(carpeta_produccion)))
-    with open(os.path.join(PENDRIVE, "LEEME_PRIMERO.txt"), "w", encoding="utf-8") as f:
-        f.write("StableTrack Pro %s — para instalar a mano\n%s\n\n"
-                "Copie esta carpeta ENTERA al pendrive. En el computador de la caja\n"
-                "siga  COMO_INSTALAR_Y_USAR.txt  (forma B, con el pendrive).\n\n"
-                "Es la MISMA version que se descarga de la pagina: instalar por un\n"
-                "camino o por el otro deja exactamente lo mismo.\n"
-                % (VERSION, "=" * 60))
-    for nombre, texto in (("COMO_INSTALAR_Y_USAR.txt",
-                           tx.TUTORIAL_INSTALACION + "\n\n" + tx.TUTORIAL_USO),
-                          ("POLITICA_DE_DATOS_PERSONALES.txt", tx.politica_texto())):
-        with open(os.path.join(PENDRIVE, nombre), "w", encoding="utf-8") as f:
-            f.write(texto)
+    shutil.copytree(carpeta_produccion, os.path.join(PENDRIVE, "StableTrackPro"))
     return PENDRIVE
 
 
@@ -228,8 +192,8 @@ def main():
         print("    %s" % os.path.basename(z))
     print("\nPara publicarlo en la pagina:")
     print("    python publicar_en_el_vps.py")
-    print("\nPara el pendrive: copia el .zip de produccion y nada mas. Dentro va")
-    print("INSTALAR.txt con los tres pasos.")
+    print("\nPara el pendrive: la carpeta  StableTrackPro Instalador  entera. Dentro va")
+    print("el programa con COMO_INSTALAR_Y_USAR.txt y la politica de datos.")
 
 
 if __name__ == "__main__":

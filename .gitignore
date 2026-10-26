@@ -141,3 +141,4 @@ ANTES_*.db
 
 # La carpeta del pendrive la arma empaquetar.py: pesa y se vuelve a generar.
 PARA_EL_PENDRIVE/
+StableTrackPro Instalador/
