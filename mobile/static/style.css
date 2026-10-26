@@ -315,8 +315,7 @@ html, body {
   background: var(--panel); border: 1px solid var(--borde);
   border-radius: 16px; padding: 36px 32px;
 }
-.esc-texto { color: #CBD5E1; line-height: 1.6; margin: 14px 0 22px; }
-.esc-caja .btn { display: inline-block; text-decoration: none; }
+.esc-caja .btn { display: inline-block; text-decoration: none; margin-top: 22px; }
 .esc-nota { color: #94A3B8; font-size: 13px; margin-top: 12px; min-height: 18px; }
 .esc-link {
   display: block; margin: 18px auto 0; background: none; border: 0;
