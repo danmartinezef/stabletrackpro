@@ -126,3 +126,11 @@ ElBurroMajesticPolla/datos/
 
 # Las copias que se bajan del servidor: son datos, no codigo.
 respaldos_del_servidor/
+
+# Lo genera empaquetar.py para cada compilacion y se borra al terminar.
+build_info.py
+
+# Los paquetes que se entregan: pesan decenas de MB y se vuelven a generar.
+entregas/
+dist/
+build/

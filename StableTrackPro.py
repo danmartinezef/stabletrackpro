@@ -616,7 +616,40 @@ def listar_impresoras_windows():
 #
 # TIENE QUE VOLVER A True ANTES DE ENTREGAR. El verificador lo grita en cada
 # commit para que no se escape.
-EXIGIR_IMPRESORA = False
+# ── DEMO O DE VERDAD: LO DECIDE LA COMPILACION ──────────────────────────────
+#
+# Danny (24 oct 2026): "vas a dejar una version DEMO donde no exija la
+# impresora para poder seguir haciendo pruebas".
+#
+# Y al mismo tiempo el gate del dinero lleva semanas avisando: "EXIGIR_IMPRESORA
+# esta en False -- sin impresora NO se emite el ticket; en False el cajero puede
+# sacar tickets que nadie se lleva. ANTES DE ENTREGAR: ponerlo en True".
+#
+# Las dos cosas son ciertas y no se contradicen: lo que hace falta es que no sea
+# la MISMA version. Asi que no se edita este archivo para cada compilacion -eso
+# se olvida, y se entrega una demo pensando que es la buena-: el guion de
+# compilacion escribe `build_info.py` y aqui se lee.
+#
+#   produccion  ->  DEMO = False  ->  sin impresora NO se emite
+#   demo        ->  DEMO = True   ->  se puede probar sin impresora
+#
+# DESDE EL CODIGO FUENTE no existe `build_info.py`, y entonces se trabaja como
+# DEMO: es lo que habia hasta hoy y es lo que hace falta para desarrollar. La
+# version que se entrega NO sale del codigo fuente, sale de una compilacion.
+try:
+    from build_info import DEMO as _DEMO_DE_LA_COMPILACION
+except Exception:
+    _DEMO_DE_LA_COMPILACION = True
+
+ES_DEMO = bool(_DEMO_DE_LA_COMPILACION)
+
+# Un solo sitio decide. Antes era una constante suelta que habia que acordarse
+# de cambiar.
+EXIGIR_IMPRESORA = not ES_DEMO
+
+# Lo que se le añade al titulo de cada ventana. Una demo TIENE que decir que lo
+# es: si no, dos carpetas iguales en el escritorio y nadie sabe cual entregar.
+SUFIJO_DEMO = "  ·  VERSIÓN DEMO (sin impresora)" if ES_DEMO else ""
 
 
 def impresora_disponible():
@@ -1744,82 +1777,360 @@ def _log_error(msg):
         pass
 
 
-def _enviar_ticket_central(ticket_id) -> bool:
-    """Envía un ticket al servidor central de StableTrack Pro. STUB: todavía NO hay
-    endpoint configurado, así que devuelve False y el ticket queda en cola para
-    reintento. Cuando exista la URL/credenciales del servidor, implementar aquí el
-    POST (con requests) y devolver True solo si el servidor confirma la recepción."""
-    return False
+# ── Los tickets SUBEN al servidor central ────────────────────────────────────
+#
+# QUE ESTABA ROTO. `_enviar_ticket_central()` era un stub: `return False` y un
+# comentario diciendo "todavia NO hay endpoint configurado". O sea que cada
+# ticket se encolaba, reintentaba cinco veces contra nada y quedaba 'fallido'.
+# El 23 oct 2026 habia 403 filas 'fallido' en la base. Del lado del servidor no
+# se veia la produccion de ningun local, y la produccion es sobre lo que se
+# cobra la comision.
+#
+# POR QUE UN BARRIDO Y NO UN AVISO EN CADA CAMBIO. Un ticket no cambia solo al
+# emitirse: se cobra, se anula, entra el resultado, se calcula el premio, se
+# vence. Hay ONCE sitios en este archivo que hacen UPDATE sobre tickets. Poner
+# un "avisa al servidor" en cada uno es exactamente el error que ya se cometio
+# tres veces en este proyecto -arreglar en un sitio y olvidar los otros- y el
+# doceavo UPDATE que alguien escriba el año que viene volveria a romperlo en
+# silencio.
+#
+# Asi que no se avisa: se COMPARA. Cada 30 segundos se mira que tickets tienen
+# hoy un contenido distinto del que se mando la ultima vez, y se mandan esos.
+# Un UPDATE nuevo, escrito por quien sea y donde sea, queda cubierto sin que
+# nadie se acuerde de nada.
+#
+# Y NO SE RINDE NUNCA. Lo de "cinco intentos y fallido" perdia tickets de un
+# local que pasara un dia sin internet. Mientras la huella no coincida, el
+# ticket se sigue mandando. Reenviar no hace daño: el servidor actualiza la
+# fila que ya tenia.
+
+# Cuantos dias hacia atras se vigilan. Los tickets se resuelven en horas (el
+# plazo de cobro son 24 h por defecto), asi que 30 dias es holgura de sobra; lo
+# que no cambia no viaja, porque la huella es la misma.
+_SYNC_DIAS  = 30
+_SYNC_LOTE  = 200     # tickets por paquete; el servidor acepta hasta 500
+
+# Los mismos campos que guarda el servidor, en el mismo orden. Si se agrega una
+# columna a tickets que el dueño deba ver, va aca Y en _CAMPOS_TICKET de
+# mobile/server.py: son los dos extremos de un mismo tubo.
+_SYNC_CAMPOS = (
+    "codigo", "pin", "fecha", "hipodromo", "carrera_id", "carrera_nombre",
+    "tipo", "caballos", "monto", "premio", "anulado", "cobrado", "cajero_id",
+    "caja_id", "cajero_nombre", "num_caja", "resultado", "caballos_por_puesto",
+    "total_apuesta", "reembolso_monto", "db_carrera_id", "cliente_id",
+    "caja_num", "local_id", "pick_legs", "prueba_resultado",
+)
 
 
-def _init_cola_sync(conn):
-    conn.execute("""CREATE TABLE IF NOT EXISTS cola_sincronizacion (
-        id             INTEGER PRIMARY KEY AUTOINCREMENT,
-        ticket_id      INTEGER,
-        intentos       INTEGER DEFAULT 0,
-        ultimo_intento TEXT,
-        estado         TEXT DEFAULT 'pendiente'
+def _init_sync_enviado(conn):
+    """La libreta de lo ya mandado: por cada ticket, la huella de como estaba."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS sync_enviado (
+        cliente_id INTEGER,
+        codigo     TEXT,
+        huella     TEXT,
+        cuando     TEXT,
+        PRIMARY KEY (cliente_id, codigo)
     )""")
 
 
-def _encolar_sincronizacion(ticket_id):
-    """Tras guardar el ticket en 'tickets', intenta enviarlo al servidor central; si
-    falla, lo deja 'pendiente' en la cola. Se llama en un HILO: la emisión nunca se
-    bloquea por la red."""
+def _huella_ticket(fila) -> str:
+    """Una firma corta del contenido del ticket. Si cambia un campo, cambia."""
+    import hashlib
+    crudo = "\x1f".join("" if fila[k] is None else str(fila[k]) for k in _SYNC_CAMPOS)
+    return hashlib.sha256(crudo.encode("utf-8")).hexdigest()[:32]
+
+
+def _enviar_lote_central(url, token, paquete) -> bool:
+    """Manda un paquete de tickets. True solo si el servidor confirma."""
+    import urllib.request
+    cuerpo = json.dumps({"tickets": paquete}, ensure_ascii=False).encode("utf-8")
+    pedido = urllib.request.Request(url.rstrip("/") + "/api/caja/tickets",
+                                    data=cuerpo, method="POST")
+    pedido.add_header("Content-Type", "application/json")
+    if token:
+        pedido.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(pedido, timeout=30) as r:
+        respuesta = json.loads(r.read().decode("utf-8"))
+    return bool(respuesta.get("ok"))
+
+
+def _enviar_ticket_central(ticket_id) -> bool:
+    """Manda UN ticket, ya. Se usa justo al emitirlo, para que el dueño lo vea
+    en el telefono en el momento y no dentro de medio minuto. Si falla no pasa
+    nada: el barrido lo recoge igual."""
     try:
+        cfg   = _cargar_config()
+        url   = (cfg.get("servidor_central") or "").strip()
+        if not url:
+            return False
+        token = (cfg.get("servidor_central_token") or "").strip()
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        _init_cola_sync(conn)
-        enviado = False
-        try:
-            enviado = _enviar_ticket_central(ticket_id)
-        except Exception:
-            enviado = False
-        if not enviado:
-            conn.execute(
-                "INSERT INTO cola_sincronizacion (ticket_id, intentos, ultimo_intento, estado) "
-                "VALUES (?, 0, ?, 'pendiente')",
-                (ticket_id, datetime.now().isoformat(timespec="seconds")))
+        conn.row_factory = sqlite3.Row
+        fila = conn.execute("SELECT * FROM tickets WHERE id=?", (ticket_id,)).fetchone()
+        if not fila:
+            conn.close(); return False
+        datos = {k: fila[k] for k in _SYNC_CAMPOS}
+        if not _enviar_lote_central(url, token, [datos]):
+            conn.close(); return False
+        _init_sync_enviado(conn)
+        conn.execute("INSERT OR REPLACE INTO sync_enviado VALUES (?,?,?,?)",
+                     (fila["cliente_id"], fila["codigo"], _huella_ticket(fila),
+                      datetime.now().isoformat(timespec="seconds")))
         conn.commit(); conn.close()
+        return True
+    except Exception:
+        # Sin ruido: que no haya internet en este segundo es normal, y el
+        # barrido lo va a reintentar. Lo que SI se avisa es que lleve mucho
+        # tiempo sin poder (ver _procesar_cola_sincronizacion).
+        return False
+
+
+def _encolar_sincronizacion(ticket_id):
+    """Al emitir un ticket se intenta mandarlo en el acto. Si no se puede, no se
+    anota nada en ningun lado: el barrido lo encuentra solo comparando huellas,
+    que es justamente lo que lo hace imposible de olvidar."""
+    try:
+        _enviar_ticket_central(ticket_id)
     except Exception as e:
         _log_error(f"encolar_sincronizacion ticket {ticket_id}: {e}")
 
 
+# Desde cuando no se consigue mandar nada. Sirve para avisar una sola vez
+# cuando la cosa deja de ser "un fallo de red" y pasa a ser "llevamos horas sin
+# mandar la produccion al servidor", que es algo que Danny tiene que saber.
+_sync_sin_poder_desde = 0.0
+_sync_avisado = False
+_SYNC_AVISAR_TRAS = 3600.0     # una hora
+
+
 def _procesar_cola_sincronizacion():
-    """Reintenta los tickets pendientes de sincronizar. 'enviado' si OK; si no,
-    incrementa intentos; con >5 intentos → 'fallido' + log en errores.log. No bloquea
-    (correr en un hilo)."""
+    """EL BARRIDO. Manda al servidor todo ticket cuyo contenido no coincida con
+    lo ultimo que se le mando. Corre cada 30 s desde el tick del Cajero.
+
+    No distingue entre "nuevo" y "cambiado": los dos casos son lo mismo -la
+    huella no coincide- y por eso no hay forma de que un cambio se escape.
+    """
+    import time as _t
+    global _sync_sin_poder_desde, _sync_avisado
     try:
+        cfg = _cargar_config()
+        url = (cfg.get("servidor_central") or "").strip()
+        if not url:
+            return                       # caja suelta: no hay a donde mandar
+        token = (cfg.get("servidor_central_token") or "").strip()
+
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        _init_cola_sync(conn)
         conn.row_factory = sqlite3.Row
+        _init_sync_enviado(conn)
+        desde = (datetime.now() - timedelta(days=_SYNC_DIAS)).strftime("%Y-%m-%d")
         filas = conn.execute(
-            "SELECT * FROM cola_sincronizacion WHERE estado='pendiente' "
-            "ORDER BY id LIMIT 50").fetchall()
-        for r in filas:
-            ok = False
-            try:
-                ok = _enviar_ticket_central(r["ticket_id"])
-            except Exception:
-                ok = False
+            "SELECT t.* FROM tickets t WHERE t.fecha >= ? ORDER BY t.fecha", (desde,)
+        ).fetchall()
+        ya = {(r[0], r[1]): r[2] for r in
+              conn.execute("SELECT cliente_id, codigo, huella FROM sync_enviado")}
+
+        pendientes = []
+        for f in filas:
+            h = _huella_ticket(f)
+            if ya.get((f["cliente_id"], f["codigo"])) != h:
+                pendientes.append((f, h))
+
+        if not pendientes:
+            conn.close()
+            _sync_sin_poder_desde = 0.0; _sync_avisado = False
+            return
+
+        mandados = 0
+        for i in range(0, len(pendientes), _SYNC_LOTE):
+            trozo = pendientes[i:i + _SYNC_LOTE]
+            paquete = [{k: f[k] for k in _SYNC_CAMPOS} for f, _h in trozo]
+            if not _enviar_lote_central(url, token, paquete):
+                break                     # el resto queda para la proxima vuelta
             ahora_iso = datetime.now().isoformat(timespec="seconds")
-            if ok:
-                conn.execute("UPDATE cola_sincronizacion SET estado='enviado', "
-                             "ultimo_intento=? WHERE id=?", (ahora_iso, r["id"]))
-            else:
-                intentos = (r["intentos"] or 0) + 1
-                if intentos > 5:
-                    conn.execute("UPDATE cola_sincronizacion SET estado='fallido', "
-                                 "intentos=?, ultimo_intento=? WHERE id=?",
-                                 (intentos, ahora_iso, r["id"]))
-                    _log_error(f"Ticket {r['ticket_id']} FALLIDO al sincronizar "
-                               f"tras {intentos} intentos.")
-                else:
-                    conn.execute("UPDATE cola_sincronizacion SET intentos=?, "
-                                 "ultimo_intento=? WHERE id=?",
-                                 (intentos, ahora_iso, r["id"]))
-        conn.commit(); conn.close()
+            conn.executemany(
+                "INSERT OR REPLACE INTO sync_enviado VALUES (?,?,?,?)",
+                [(f["cliente_id"], f["codigo"], h, ahora_iso) for f, h in trozo])
+            conn.commit()
+            mandados += len(trozo)
+        conn.close()
+
+        if mandados:
+            _sync_sin_poder_desde = 0.0; _sync_avisado = False
+        else:
+            # NO SE CALLA. Que un local lleve horas sin poder mandar su
+            # produccion no se nota por ningun lado -las pantallas del dueño
+            # simplemente muestran menos- y por eso hay que decirlo.
+            ahora = _t.time()
+            if not _sync_sin_poder_desde:
+                _sync_sin_poder_desde = ahora
+            elif (not _sync_avisado) and (ahora - _sync_sin_poder_desde) > _SYNC_AVISAR_TRAS:
+                _sync_avisado = True
+                horas = (ahora - _sync_sin_poder_desde) / 3600.0
+                _log_error("Llevamos %.1f h sin poder mandar tickets al servidor "
+                           "central (%d pendientes)." % (horas, len(pendientes)))
+                try:
+                    _equipo_tg_push(
+                        "⚠️ Una caja lleva %.0f h sin poder mandar sus tickets al "
+                        "servidor.\n\nHay %d sin subir. No se pierde ninguno: se "
+                        "siguen reintentando solos. Pero mientras tanto, en el "
+                        "panel del dueño falta esa produccion."
+                        % (horas, len(pendientes)))
+                except Exception:
+                    pass
     except Exception as e:
         _log_error(f"procesar_cola_sincronizacion: {e}")
+
+
+# ── El interruptor del servidor llega hasta la caja ──────────────────────────
+#
+# Danny (23 oct 2026): "es obvio que yo debo poder bloquear el programa si una
+# persona no me paga, para eso existen los botones de deshabilitar o eliminar
+# en superadmin y admin".
+#
+# Los botones estaban y funcionaban en la base del SERVIDOR. Pero la caja lee
+# `habilitado` de su propia base y, despues de activarse, no volvia a preguntar
+# nunca: no habia en todo el programa ningun mecanismo de licencia, vencimiento
+# ni comprobacion periodica. Deshabilitar a alguien no le apagaba nada.
+#
+# Esto NO inventa un bloqueo nuevo. El programa YA sabe que hacer con un cliente
+# deshabilitado: al entrar contesta "Sistema deshabilitado. Contacte al
+# administrador." Lo que faltaba era que la caja supiera la verdad. Asi que aca
+# solo se copia el dato del servidor a la base local, y el codigo que ya existia
+# hace el resto. Un solo interruptor, no dos.
+#
+# LO DELICADO ES QUE HACER CUANDO NO SE PUEDE PREGUNTAR, y tiene dos lados:
+#
+#   · Apagar al primer fallo de red seria cruel y falso: un corte de internet
+#     de diez minutos dejaria a un local que SI paga sin poder vender.
+#   · No apagar nunca es lo que tenemos hoy, y es justo lo que se viene a
+#     arreglar: bastaria con desconectar el cable para no pagar mas.
+#
+# Entonces hay PLAZO DE GRACIA: mientras no se logre hablar con el servidor, la
+# caja sigue con lo ultimo que le dijeron. Pasado el plazo, se apaga. Cuatro
+# dias aguantan un fin de semana largo con la oficina cerrada y siguen siendo
+# poco para quien pretenda vivir desconectado.
+#
+# El plazo se cuenta desde la ULTIMA respuesta buena, no desde el primer fallo:
+# asi un reinicio del programa no regala dias nuevos.
+DIAS_GRACIA_SIN_SERVIDOR = 4
+
+_ESTADO_PATH = _ruta_datos("estado_cuenta.json")
+
+
+def _leer_estado_cuenta() -> dict:
+    try:
+        with open(_ESTADO_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _guardar_estado_cuenta(d: dict):
+    try:
+        with open(_ESTADO_PATH, "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def _fijar_habilitado_local(cliente_id, habilitado: bool) -> bool:
+    """Escribe el interruptor en la base de esta caja. True si cambio algo."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        antes = conn.execute("SELECT habilitado FROM clientes WHERE id=?",
+                             (cliente_id,)).fetchone()
+        nuevo = 1 if habilitado else 0
+        if antes is None or (1 if antes[0] else 0) == nuevo:
+            conn.close()
+            return False
+        conn.execute("UPDATE clientes SET habilitado=? WHERE id=?", (nuevo, cliente_id))
+        conn.commit(); conn.close()
+        return True
+    except Exception as e:
+        _log_error("habilitacion: no se pudo escribir el interruptor: %r" % (e,))
+        return False
+
+
+def cuenta_apagada() -> tuple:
+    """(apagada, motivo) segun lo ultimo que dijo el servidor y el plazo.
+
+    Se usa para no dejar vender a una caja que lleva abierta todo el dia: el
+    control del login no la toca, porque nadie vuelve a entrar hasta mañana.
+    """
+    d = _leer_estado_cuenta()
+    if d.get("habilitado") == 0:
+        return True, (d.get("motivo") or "La cuenta está deshabilitada.")
+    ultimo = d.get("ultima_respuesta_ts")
+    if not ultimo:
+        return False, ""          # nunca se ha podido preguntar: no se castiga
+    import time as _t
+    dias = (_t.time() - float(ultimo)) / 86400.0
+    if dias > DIAS_GRACIA_SIN_SERVIDOR:
+        return True, ("Llevamos %.0f días sin poder confirmar la cuenta con el "
+                      "servidor. Conectá este equipo a internet." % dias)
+    return False, ""
+
+
+def _vigilar_habilitacion():
+    """Le pregunta al servidor si este cliente sigue habilitado, y obedece.
+
+    Corre en el mismo pulso de 30 s que la subida de tickets. Es una peticion de
+    unos cien bytes.
+    """
+    import time as _t
+    import urllib.request
+    try:
+        cfg = _cargar_config()
+        url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+        if not url:
+            return                      # caja suelta: no hay a quien preguntarle
+        token = (cfg.get("servidor_central_token") or "").strip()
+
+        cid = cliente_en_sesion()
+        if not cid:
+            return
+
+        pedido = urllib.request.Request(
+            "%s/api/caja/estado?cliente_id=%d" % (url, int(cid)))
+        if token:
+            pedido.add_header("Authorization", "Bearer " + token)
+        with urllib.request.urlopen(pedido, timeout=20) as r:
+            datos = json.loads(r.read().decode("utf-8"))
+
+        hab = 1 if datos.get("habilitado") else 0
+        d = _leer_estado_cuenta()
+        antes = d.get("habilitado")
+        d.update({
+            "cliente_id": int(cid),
+            "habilitado": hab,
+            "existe": bool(datos.get("existe", True)),
+            "motivo": datos.get("motivo") or "",
+            "ultima_respuesta_ts": _t.time(),
+        })
+        _guardar_estado_cuenta(d)
+        _fijar_habilitado_local(cid, bool(hab))
+
+        # SE AVISA AL EQUIPO CUANDO CAMBIA, en los dos sentidos. Que una caja se
+        # apague sin que nadie lo sepa es tan malo como que no se apague: si
+        # alguien deshabilito a un cliente por error, esto es lo que lo cuenta.
+        if antes is not None and antes != hab:
+            try:
+                _equipo_tg_push(
+                    "%s La cuenta de «%s» quedó %s en su caja.%s"
+                    % ("🔓" if hab else "⛔",
+                       datos.get("nombre") or ("cliente %s" % cid),
+                       "HABILITADA" if hab else "DESHABILITADA",
+                       "" if hab else "\n\nNo podrá emitir tickets ni volver a entrar."))
+            except Exception:
+                pass
+    except Exception:
+        # Sin internet no se hace nada ni se escribe nada: el plazo de gracia lo
+        # cuenta `cuenta_apagada()` desde la ultima respuesta BUENA, asi que no
+        # hace falta anotar los fallos -y anotarlos permitiria regalar dias
+        # borrando el archivo-.
+        pass
+
 
 # ── Base de datos SQLite ──────────────────────────────────────────────────────
 DB_PATH = os.path.join(_DIR, "stabletrack.db")
@@ -2248,6 +2559,49 @@ def init_db():
     #
     # Crearlos ahora cuesta milisegundos porque las tablas son chicas. Crearlos
     # dentro de dos anos costaria una espera con el negocio parado.
+    # LAS DOS TABLAS DE LA JORNADA, POR SI NADIE LAS CREO.
+    #
+    # `hipodromos` y `carreras` las creaba SOLO el orquestador (SCHEMA_SQL en
+    # STScrap/stabletrack_scraper/orquestador.py). Eso bastaba mientras el
+    # scraper corria en la misma maquina que el cajero. Ya no: desde la mudanza
+    # al VPS el scraper vive alla y la caja de un cliente no lo tiene -de hecho
+    # STScrap ni siquiera va dentro del .exe, ver StableTrackPro.spec-.
+    #
+    # Resultado medido el 23 oct 2026: en un computador recien instalado,
+    # init_db() reventaba en la linea de abajo -"no such table: main.carreras"-
+    # y el programa NO ARRANCABA. Se habria podido instalar y no abrir.
+    #
+    # La caja escribe en las dos (ver `asegurar_carrera_db`), asi que crearlas
+    # es suyo tambien. OJO: esto tiene que seguir cuadrando con SCHEMA_SQL del
+    # orquestador; son los dos extremos de la misma tabla y la base viaja entre
+    # ambos. Si se agrega una columna alla, va aca.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS hipodromos (
+            id      INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo  TEXT    UNIQUE NOT NULL,
+            nombre  TEXT    NOT NULL,
+            pais    TEXT    NOT NULL DEFAULT 'USA'
+        )""")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS carreras (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_hipodromo    INTEGER NOT NULL REFERENCES hipodromos(id),
+            fecha           TEXT    NOT NULL,
+            numero          INTEGER NOT NULL,
+            hora            TEXT,
+            hora_utc        TEXT,
+            distancia       TEXT,
+            superficie      TEXT,
+            -- `estado` y `mtp` NO estan en SCHEMA_SQL ni las agrega ninguna
+            -- migracion: aparecieron a mano en la base que se venia usando. El
+            -- cajero SI escribe `estado` al enlazar una carrera (ver
+            -- `asegurar_carrera_db`), asi que en una base nueva tienen que
+            -- existir o el primer ticket de una carrera reventaria.
+            estado          TEXT,
+            mtp             INTEGER,
+            UNIQUE(id_hipodromo, fecha, numero)
+        )""")
+
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_pin_caja "
                  "ON tickets(pin, caja_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_carreras_fecha "
@@ -5905,6 +6259,14 @@ def validar_codigo_activacion(codigo):
         conn.close()
     except Exception:
         return None
+    # EL CODIGO PUEDE NO EXISTIR, que es el caso mas normal de todos: alguien
+    # se equivoca al teclearlo. Faltaba comprobarlo, asi que en vez de devolver
+    # None -como promete la linea de arriba- reventaba con AttributeError en
+    # `r.keys()`. Dentro de Tkinter ese error se lo traga el callback: el
+    # cliente escribia un codigo malo, pulsaba ACTIVAR y no pasaba NADA, ni
+    # siquiera un mensaje de error.
+    if not r:
+        return None
     # Un código LIGADO a un cliente (lo generó el superadmin al dar de alta) NO se
     # "gasta": sirve para activar el equipo del dueño y hasta N dispositivos de cajero.
     # Un código viejo tipo plantilla (sin cliente) sí es de un solo uso.
@@ -5915,6 +6277,152 @@ def validar_codigo_activacion(codigo):
     return {"codigo": r["codigo"], "vendedor_id": r["vendedor_id"],
             "porcentaje": r["porcentaje"], "num_locales": r["num_locales"],
             "num_cajeros": r["num_cajeros"], "cliente_id": cid, "local_id": lid}
+
+
+# ── Activarse contra el servidor central ────────────────────────────────────
+#
+# QUE ESTABA ROTO. `validar_codigo_activacion()` (justo arriba) busca el codigo
+# en la base de ESTA maquina, y `usuario_dueno_por_id()` busca el cliente en la
+# base de ESTA maquina. En el computador de Danny eso funciona porque esa base
+# es la buena. En el computador de un cliente no: el instalador crea la base
+# vacia -"la base de datos se crea sola la primera vez", EMPAQUETADO_NOTAS.md-,
+# asi que no hay ningun codigo ni ningun cliente que encontrar y CUALQUIER
+# codigo, incluido el correcto, contestaba "Codigo invalido o ya no disponible".
+#
+# Se habria podido instalar el programa y no se habria podido usar.
+#
+# Ahora se le pregunta al servidor, que es donde viven los datos de verdad, y
+# el servidor devuelve con que arrancar: el cliente, sus locales, sus cajeros y
+# LA LLAVE del servidor central. Por eso el que instala escribe una sola cosa
+# -su codigo- y no tiene que pegar ningun secreto a mano ni saber que existe.
+#
+# Si no hay servidor o no contesta, se sigue por el camino de siempre (la base
+# local). Asi la maquina de Danny, que es la que tiene los datos, no cambia en
+# nada.
+
+# A donde se pregunta cuando nadie configuro nada. Una caja recien instalada no
+# puede traer la direccion escrita por el usuario: es lo primero que necesita y
+# todavia no ha podido entrar a ninguna pantalla para escribirla. La compilacion
+# oficial sabe cual es su propio servidor.
+SERVIDOR_CENTRAL_POR_DEFECTO = "https://stabletrackpro.com"
+
+
+def _url_central_para_activar() -> str:
+    """La direccion del servidor: la configurada, o la de la compilacion."""
+    try:
+        puesta = (_cargar_config().get("servidor_central") or "").strip()
+    except Exception:
+        puesta = ""
+    return (puesta or SERVIDOR_CENTRAL_POR_DEFECTO).rstrip("/")
+
+
+def _guardar_lo_que_mando_el_central(datos: dict) -> bool:
+    """Mete en la base de ESTA caja lo que hace falta para trabajar.
+
+    Se escribe con INSERT OR REPLACE y el mismo id que tiene el servidor: los
+    tickets que salgan de aqui llevan `cliente_id` y `local_id`, y si aca
+    tuvieran otros numeros, al subirlos quedarian colgados del cliente
+    equivocado. Los ids los manda el servidor justamente para que no haya dos
+    numeraciones.
+    """
+    cliente = dict(datos.get("cliente") or {})
+    if not cliente.get("id"):
+        return False
+    # LA CLAVE DEL DUEÑO NO VIAJA, pero la columna es NOT NULL, asi que algo hay
+    # que poner. NO puede ser vacio: `_verificar_clave_dueno` admite claves
+    # viejas sin cifrar y las compara tal cual, o sea que una vacia dejaria
+    # entrar escribiendo nada. Se pone un valor al azar que no es un hash ni se
+    # puede teclear: nadie entra con el, y el dueño pone la suya al activarse
+    # (la pantalla lo manda derecho a "Mi Cuenta", ver `_ir_a_cuenta`).
+    if not (cliente.get("password") or "").strip():
+        import secrets as _secrets
+        cliente["password"] = "!sin-clave-" + _secrets.token_urlsafe(24)
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        def _meter(tabla, fila):
+            if not fila:
+                return
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % tabla)}
+            usar = [k for k in fila if k in cols]
+            if not usar:
+                return
+            conn.execute("INSERT OR REPLACE INTO %s (%s) VALUES (%s)"
+                         % (tabla, ", ".join(usar), ", ".join("?" * len(usar))),
+                         [fila[k] for k in usar])
+
+        conn.execute("BEGIN")
+        _meter("clientes", cliente)
+        for l in datos.get("locales") or []:
+            _meter("locales", l)
+        for c in datos.get("cajeros") or []:
+            _meter("cajeros", c)
+        cod = datos.get("codigo") or {}
+        if cod.get("codigo"):
+            _meter("codigos_activacion", dict(cod, usado=0))
+        conn.commit()
+        return True
+    except Exception as e:
+        conn.rollback()
+        _log_error("activacion: no se pudo guardar lo que mando el central: %r" % (e,))
+        return False
+    finally:
+        conn.close()
+
+
+def activar_contra_central(codigo: str):
+    """Pide al servidor activar este equipo con ese codigo.
+
+    Devuelve (dict_del_dueño, "") si se pudo, o (None, "motivo") si no. Un
+    motivo vacio significa "no se pudo hablar con el servidor", que NO es lo
+    mismo que "el codigo esta mal": en ese caso quien llama debe seguir por el
+    camino local en vez de decirle al cliente que su codigo no sirve.
+    """
+    import urllib.request
+    import urllib.error
+    url = _url_central_para_activar()
+    cuerpo = json.dumps({
+        "codigo": (codigo or "").strip().upper(),
+        "device_id": _device_id(),
+        "equipo": _nombre_equipo(),
+    }).encode("utf-8")
+    pedido = urllib.request.Request(url + "/api/activar", data=cuerpo, method="POST")
+    pedido.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(pedido, timeout=25) as r:
+            datos = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # El servidor CONTESTO y dijo que no. Eso si es una respuesta: se le
+        # muestra al cliente tal cual, que para eso esta escrita en castellano.
+        try:
+            detalle = json.loads(e.read().decode("utf-8")).get("detail")
+        except Exception:
+            detalle = None
+        return None, (detalle or "No se pudo activar (error %s)." % e.code)
+    except Exception:
+        return None, ""      # no se pudo hablar: que lo intente en local
+
+    if not datos.get("ok") or not (datos.get("cliente") or {}).get("id"):
+        return None, "El servidor contestó algo que no se entiende."
+
+    if not _guardar_lo_que_mando_el_central(datos):
+        return None, "Se activó, pero no se pudo guardar en este equipo."
+
+    # LA LLAVE Y LA DIRECCION QUEDAN GUARDADAS. Es lo que evita que alguien
+    # tenga que pegar un secreto a mano en cada caja, que era el paso manual
+    # que esto viene a quitar.
+    nuevo = {"servidor_central": url}
+    tok = (datos.get("servidor_central_token") or "").strip()
+    if tok:
+        nuevo["servidor_central_token"] = tok
+    try:
+        _guardar_config(nuevo)
+    except Exception as e:
+        _log_error("activacion: no se pudo guardar la configuracion: %r" % (e,))
+
+    duenio = usuario_dueno_por_id(datos["cliente"]["id"])
+    if not duenio or duenio.get("_deshabilitado"):
+        return None, "No se pudo activar (cuenta no disponible)."
+    return duenio, ""
 
 
 # ── Locales ───────────────────────────────────────────────────────────────────
@@ -15778,6 +16286,12 @@ def fijar_cliente_en_sesion(cliente_id):
     _CLIENTE_EN_SESION = cliente_id
 
 
+def cliente_en_sesion():
+    """Quién está usando el programa, o None. Habia solo el que lo FIJA; esto
+    hace falta para preguntarle al servidor si esa cuenta sigue habilitada."""
+    return _CLIENTE_EN_SESION
+
+
 def _hipodromo_activo_para_el_cliente(codigo) -> bool:
     """Si este hipódromo está entre los que el dueño tiene habilitados.
 
@@ -20275,10 +20789,14 @@ class CarreraManagerMixin:
                     except Exception: pass
                 self._internet_prev = internet_actual
             # Reintento de la cola de sincronización cada 30s (en hilo, no bloquea).
+            # En el mismo pulso se le pregunta al servidor si esta cuenta sigue
+            # habilitada: es una peticion de cien bytes y es lo que hace que el
+            # botón "deshabilitar" del Superadmin apague de verdad esta caja.
             self._sync_tick = getattr(self, "_sync_tick", 0) + 1
             if self._sync_tick >= 30:
                 self._sync_tick = 0
                 threading.Thread(target=_procesar_cola_sincronizacion, daemon=True).start()
+                threading.Thread(target=_vigilar_habilitacion, daemon=True).start()
         except tk.TclError:
             return  # ventana destruida → terminar el tick limpio
         except Exception:
@@ -21275,6 +21793,26 @@ class TicketManagerMixin:
         motivo = self._validar_apuesta()
         if motivo is not None:
             self._mostrar_aviso(f"No se emitió: {motivo}")
+            return
+
+        # LA CUENTA TIENE QUE ESTAR AL DIA. El control del login ya rechaza a un
+        # cliente deshabilitado, pero una caja no vuelve a entrar hasta mañana:
+        # sin esto, deshabilitar a alguien a las nueve de la mañana lo dejaba
+        # vendiendo todo el dia. Aca se mira lo ultimo que dijo el servidor (ver
+        # `_vigilar_habilitacion`, que pregunta cada 30 s).
+        #
+        # Se frena EMITIR, no cobrar ni anular: un ticket ya vendido es dinero de
+        # un apostador que no tiene nada que ver con esto, y dejarlo sin poder
+        # cobrar seria castigar a quien no debe. Sin poder vender, el local no
+        # produce, que es de lo que se trata.
+        _apagada, _porque = cuenta_apagada()
+        if _apagada:
+            from tkinter import messagebox as _mb
+            _mb.showerror(
+                "No se puede emitir",
+                "%s\n\nLos tickets ya emitidos se pueden cobrar y anular con "
+                "normalidad." % _porque,
+                parent=self.root)
             return
 
         # SIN IMPRESORA NO SE EMITE. Se comprueba ACÁ, antes de crear el ticket:
@@ -24348,7 +24886,7 @@ class NetworkManagerMixin:
 class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, PagoManagerMixin, TicketManagerMixin, UIManagerMixin):
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
-        self.root.title("StableTrack Pro — Cajero de Apuestas")
+        self.root.title("StableTrack Pro — Cajero de Apuestas" + SUFIJO_DEMO)
         # El tamaño "restaurado" no puede pedir más de lo que hay: 1560x880 se
         # diseñó para una pantalla de 1920x1080, y en una de 1600x900 el alto (880)
         # ya no cabe en el área útil (860 sin la barra de tareas), así que la
@@ -24635,7 +25173,7 @@ class DueñoApp:
 
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
-        self.root.title("StableTrack Pro — Panel del Dueño")
+        self.root.title("StableTrack Pro — Panel del Dueño" + SUFIJO_DEMO)
         geom(self.root, 1280, 840)
         self.root.minsize(960, 640)
         self.root.state("zoomed")
@@ -30333,7 +30871,7 @@ class SuperAdminApp:
         self.rol = self.usuario_actual.get("rol", "superadmin")
         self.es_admin = (self.rol == "admin")
         self.actor_id = self.usuario_actual.get("admin_id")   # None para el superadmin
-        self.root.title("StableTrack Pro — " + ("Admin" if self.es_admin else "Super Administrador"))
+        self.root.title("StableTrack Pro — " + ("Admin" if self.es_admin else "Super Administrador") + SUFIJO_DEMO)
         try: self.root.configure(bg="#0F172A")
         except Exception: pass
         # Faltaba: era el ÚNICO perfil que no abría maximizado (por eso los botones
@@ -35936,6 +36474,27 @@ def _pantalla_activacion(root: tk.Tk):
         codigo = v_cod.get().strip().upper()
         if not codigo:
             lbl_e.configure(text="Escribe tu código."); return
+        # PRIMERO SE LE PREGUNTA AL SERVIDOR, que es donde viven los datos de
+        # verdad. En un computador recién instalado la base está vacía, así que
+        # el camino local de abajo diría "código inválido" hasta para el código
+        # bueno. Ver `activar_contra_central`.
+        lbl_e.configure(text="Comprobando tu código…")
+        try:
+            dlg.update_idletasks()      # que se vea el aviso antes de esperar
+        except Exception:
+            pass
+        _cli_central, _motivo = activar_contra_central(codigo)
+        if _cli_central:
+            _cli_central["_ir_a_cuenta"] = True
+            dlg.destroy()
+            resultado["usuario"] = _cli_central
+            return
+        if _motivo:
+            # El servidor contestó y dijo que no: eso es una respuesta.
+            lbl_e.configure(text=_motivo); return
+        # Motivo vacío = no se pudo hablar con el servidor. NO es lo mismo que
+        # un código malo, así que se sigue por el camino de siempre.
+        lbl_e.configure(text="")
         info = validar_codigo_activacion(codigo)
         if not info:
             lbl_e.configure(text="Código inválido o ya no disponible."); return

@@ -418,6 +418,266 @@ def api_cartelera(authorization: str = Header(default="")):
             "campos_hora": list(CAMPOS_HORA)}
 
 
+# ── Activar una caja nueva, contra ESTE servidor ────────────────────────────
+#
+# POR QUE EXISTE. Hasta el 23 oct 2026 activar una caja era una operacion
+# puramente LOCAL: `validar_codigo_activacion()` buscaba el codigo en la base
+# de la propia caja y `usuario_dueno_por_id()` buscaba el cliente en la base de
+# la propia caja. Eso funcionaba cuando el programa corria en la maquina de
+# Danny, donde esa base YA tenia los clientes y los codigos.
+#
+# Pero el instalador crea la base vacia -"la base de datos se crea sola la
+# primera vez", dice EMPAQUETADO_NOTAS.md-, asi que en el computador de un
+# cliente no hay ningun codigo ni ningun cliente que encontrar: cualquier
+# codigo, incluido el bueno, contestaba "Codigo invalido o ya no disponible".
+# El programa se habria podido instalar y no se habria podido usar.
+#
+# Aca el codigo se comprueba contra la base de VERDAD, la del servidor, y se le
+# devuelve a la caja todo lo que necesita para trabajar: quien es el cliente,
+# sus locales, sus cajeros, y la llave del servidor central. Asi el que instala
+# escribe UNA cosa -su codigo- y no tiene que pegar ningun secreto a mano.
+#
+# NO LLEVA LLAVE, A PROPOSITO: una caja recien instalada todavia no la tiene, y
+# es justo lo que viene a buscar. La credencial aqui es el codigo de activacion.
+# Por eso se le pone el mismo freno que al login (_espera_pendiente /
+# _anotar_fallo): sin el, un codigo de pocos caracteres se adivina probando.
+
+
+class ActivarIn(BaseModel):
+    codigo: str
+    device_id: Optional[str] = None
+    equipo: Optional[str] = None
+
+
+@app.post("/api/activar")
+def activar_caja(datos: ActivarIn, request: Request):
+    """Valida un codigo de activacion y devuelve con que arrancar la caja."""
+    import sqlite3
+    ip = _ip_cliente(request)
+    clave_freno = "activar:%s" % ip
+    espera = _espera_pendiente(clave_freno)
+    if espera:
+        raise HTTPException(429, "Demasiados intentos. Probá de nuevo en %s."
+                                 % _texto_espera(espera))
+
+    codigo = (datos.codigo or "").strip().upper()
+    if not codigo:
+        raise HTTPException(400, "Escribí tu código.")
+
+    info = core.validar_codigo_activacion(codigo)
+    if not info or not info.get("cliente_id"):
+        _anotar_fallo(clave_freno)
+        raise HTTPException(404, "Código inválido o ya no disponible.")
+
+    cid = info["cliente_id"]
+    cli = core.usuario_dueno_por_id(cid)
+    if not cli or cli.get("_deshabilitado"):
+        # NO se cuenta como fallo: el codigo era bueno. Es la cuenta la que esta
+        # cerrada, y castigar a este cliente por eso seria dejarlo sin poder
+        # reintentar cuando se la vuelvan a abrir.
+        raise HTTPException(403, "No se pudo activar (cuenta no disponible).")
+
+    # EL LIMITE DE EQUIPOS SE CUENTA AQUI, no en cada caja. Antes vivia en la
+    # base local de cada computador, o sea que cada PC nueva se creia la unica y
+    # el limite no frenaba nada.
+    if datos.device_id:
+        try:
+            core.registrar_dispositivo(cid, core._LOGIN_EQUIPO,
+                                       str(datos.device_id)[:120],
+                                       (datos.equipo or "")[:80])
+        except Exception:
+            pass    # que no se pueda anotar el equipo no es razon para no activar
+
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        cliente = dict(conn.execute("SELECT * FROM clientes WHERE id=?", (cid,)).fetchone())
+        locales = [dict(r) for r in conn.execute(
+            "SELECT * FROM locales WHERE cliente_id=?", (cid,))]
+        try:
+            cajeros = [dict(r) for r in conn.execute(
+                "SELECT * FROM cajeros WHERE cliente_id=?", (cid,))]
+        except Exception:
+            cajeros = []
+    finally:
+        conn.close()
+
+    # La clave del dueño NO viaja. La caja no la necesita para nada: entra por
+    # el codigo, y despues el dueño pone la suya.
+    cliente.pop("password", None)
+
+    try:
+        token = (core._cargar_config().get("servidor_central_token") or "").strip()
+    except Exception:
+        token = ""
+
+    return {
+        "ok": True,
+        "cliente": cliente,
+        "locales": locales,
+        "cajeros": cajeros,
+        "codigo": {k: info.get(k) for k in
+                   ("codigo", "vendedor_id", "porcentaje", "num_locales",
+                    "num_cajeros", "cliente_id", "local_id")},
+        "servidor_central_token": token,
+    }
+
+
+# ── Los tickets SUBEN: de cada caja a este servidor ──────────────────────────
+#
+# POR QUE ESTO EXISTE. Hasta el 23 oct 2026 el flujo iba en un solo sentido: el
+# servidor le bajaba la jornada a las cajas, pero lo que la caja producia no
+# volvia nunca. `_enviar_ticket_central()` en StableTrackPro.py era un stub con
+# `return False` y un comentario que lo admitia: "todavia NO hay endpoint
+# configurado". Cada ticket entraba en `cola_sincronizacion`, reintentaba cinco
+# veces y quedaba 'fallido'. Medido ese dia en la base del VPS: 403 filas
+# 'fallido', y los 277 tickets que el central mostraba eran los que habian
+# viajado en la mudanza desde la PC de Danny, no los que mando ningun local.
+#
+# Consecuencia: de un local remoto no se veia produccion, ni comision, ni
+# historial. Y la comision es lo que se cobra.
+#
+# LA IDENTIDAD DE UN TICKET es (cliente_id, codigo). No es una eleccion nueva:
+# el codigo se arma como "{caja_id}-{num_caja:04d}", unico dentro de un cliente,
+# y el resto del programa ya lo trata asi (ver el DELETE por codigo+cliente_id
+# en StableTrackPro.py). El `id` local NO sirve: es un autoincrement de cada
+# caja y dos cajas distintas repiten el mismo numero.
+#
+# SE ACEPTA EL MISMO TICKET MUCHAS VECES. La caja lo reenvia cada vez que algo
+# suyo cambia -se cobra, se anula, entra el resultado, se calcula el premio-,
+# asi que esto tiene que poder repetirse sin hacer dano: se actualiza la fila
+# que ya estaba en vez de crear otra.
+
+_CAMPOS_TICKET = (
+    "codigo", "pin", "fecha", "hipodromo", "carrera_id", "carrera_nombre",
+    "tipo", "caballos", "monto", "premio", "anulado", "cobrado", "cajero_id",
+    "caja_id", "cajero_nombre", "num_caja", "resultado", "caballos_por_puesto",
+    "total_apuesta", "reembolso_monto", "db_carrera_id", "cliente_id",
+    "caja_num", "local_id", "pick_legs", "prueba_resultado",
+)
+
+
+@app.post("/api/caja/tickets")
+def recibir_tickets(lote: dict, authorization: str = Header(default="")):
+    """Recibe un paquete de tickets de una caja y los guarda.
+
+    Va protegido con la MISMA llave que la cartelera (`servidor_central_token`),
+    que es la que ya tiene configurada cada caja: una sola llave que repartir, no
+    dos. Y aca la llave importa de verdad, porque esto ESCRIBE en la base,
+    mientras que la cartelera solo entregaba datos publicos de TVG.
+
+    Se contesta cuantos se guardaron para que la caja sepa que puede dejar de
+    reintentarlos. Si algo falla a mitad no se guarda nada del paquete: la caja
+    lo manda entero otra vez en el proximo barrido, que es lo correcto
+    justamente porque reenviar es inofensivo.
+    """
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+
+    filas = lote.get("tickets")
+    if not isinstance(filas, list):
+        raise HTTPException(status_code=400, detail="falta la lista 'tickets'")
+    if len(filas) > 500:
+        raise HTTPException(status_code=413, detail="maximo 500 tickets por paquete")
+
+    guardados = nuevos = 0
+    conn = sqlite3.connect(core.DB_PATH, timeout=30)
+    try:
+        conn.execute("BEGIN")
+        for t in filas:
+            if not isinstance(t, dict):
+                continue
+            codigo = str(t.get("codigo") or "").strip()
+            cid    = t.get("cliente_id")
+            # Sin estos dos no hay forma de saber de quien es el ticket ni de
+            # reconocerlo la proxima vez. Se descarta en vez de inventarle una
+            # identidad: un ticket mal identificado ensucia la plata de alguien.
+            if not codigo or cid in (None, ""):
+                continue
+            datos = {k: t.get(k) for k in _CAMPOS_TICKET}
+            datos["codigo"], datos["cliente_id"] = codigo, cid
+            # Listas y diccionarios viajan como JSON; en la base son texto.
+            for k in ("caballos", "caballos_por_puesto", "pick_legs"):
+                if isinstance(datos.get(k), (list, dict)):
+                    datos[k] = json.dumps(datos[k], ensure_ascii=False)
+
+            ya = conn.execute(
+                "SELECT id FROM tickets WHERE cliente_id=? AND codigo=?",
+                (cid, codigo)).fetchone()
+            if ya:
+                sets = ", ".join("%s=?" % k for k in _CAMPOS_TICKET)
+                conn.execute("UPDATE tickets SET %s WHERE id=?" % sets,
+                             [datos[k] for k in _CAMPOS_TICKET] + [ya[0]])
+            else:
+                cols = ", ".join(_CAMPOS_TICKET)
+                hue  = ", ".join("?" * len(_CAMPOS_TICKET))
+                conn.execute("INSERT INTO tickets (%s) VALUES (%s)" % (cols, hue),
+                             [datos[k] for k in _CAMPOS_TICKET])
+                nuevos += 1
+            guardados += 1
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500,
+                            detail="no se pudo guardar el paquete: %r" % (e,))
+    finally:
+        conn.close()
+
+    return {"ok": True, "guardados": guardados, "nuevos": nuevos}
+
+
+# ── ¿Este cliente sigue habilitado? ─────────────────────────────────────────
+#
+# POR QUE EXISTE. Danny (23 oct 2026): "es obvio que yo debo poder bloquear el
+# programa si una persona no me paga, para eso existen los botones de
+# deshabilitar o eliminar en superadmin y admin".
+#
+# Los botones existian y funcionaban... en la base del servidor. La caja leia
+# `habilitado` de SU PROPIA base y no volvia a preguntar nunca mas despues de
+# activarse. Comprobado ese dia: no habia ningun mecanismo de licencia,
+# vencimiento ni comprobacion periodica en todo el programa. O sea que
+# deshabilitar a alguien no le apagaba nada: su copia seguia trabajando igual.
+#
+# Esto NO inventa una forma nueva de bloquear. El programa ya sabe que hacer con
+# un cliente deshabilitado -al entrar dice "Sistema deshabilitado. Contacte al
+# administrador."-; lo que faltaba era que la caja supiera la verdad. Aca se le
+# dice, y ella copia el dato en su base.
+#
+# Es barato a proposito (dos enteros y un nombre) porque lo va a pedir cada caja
+# cada 30 segundos.
+
+
+@app.get("/api/caja/estado")
+def estado_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
+    """Si el cliente sigue habilitado, y si esta bloqueado por deuda."""
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        fila = conn.execute(
+            "SELECT habilitado, bloqueado, nombre_negocio FROM clientes WHERE id=?",
+            (cliente_id,)).fetchone()
+    finally:
+        conn.close()
+
+    if not fila:
+        # BORRADO es mas fuerte que deshabilitado: el boton "eliminar" del
+        # superadmin tambien tiene que apagar la caja, y si se contestara 404 a
+        # secas la caja no sabria distinguir "no existe" de "no hay servidor".
+        return {"ok": True, "existe": False, "habilitado": 0, "bloqueado": 1,
+                "nombre": "", "motivo": "La cuenta ya no existe."}
+
+    hab, blo, nombre = fila[0], fila[1], fila[2]
+    return {"ok": True, "existe": True,
+            "habilitado": 1 if hab else 0,
+            "bloqueado": 1 if blo else 0,
+            "nombre": nombre or "",
+            "motivo": "" if hab else "La cuenta esta deshabilitada."}
+
+
 @app.get("/api/version")
 def version_disponible():
     """Que version hay publicada para los equipos de escritorio."""

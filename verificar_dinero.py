@@ -104,18 +104,41 @@ def _base_de_pruebas(*candidatas):
     si — y despues las pantallas revientan con "no such table" y eso se cuenta
     como un defecto que no existe.
     """
+    # UNA BASE SIN CLIENTES SIGUE SIRVIENDO, y antes no lo contemplaba.
+    #
+    # Esto exigia `COUNT(*) FROM clientes` distinto de cero. El 24 oct 2026 se
+    # vacio la base para empezar de cero -Danny: "borrar todo el historial
+    # actual, todos los usuarios"- y entonces NINGUNA candidata tenia clientes:
+    # se devolvia "", el programa se quedaba apuntando a la base vacia que crea
+    # al importarse -que no tiene ni la tabla `vendedores`- y el bloque de
+    # avisos moria con "no such table: vendedores". El gate quedo en rojo por
+    # haber hecho exactamente lo que se pidio.
+    #
+    # Lo que de verdad hace inservible una base es que le falte el ESQUEMA. Los
+    # bloques que necesitan clientes ya se saltan solos y lo dicen; los que se
+    # fabrican sus propios datos -como el de avisos- solo necesitan las tablas.
+    #
+    # Asi que se busca en dos pasadas: primero una con clientes de verdad, que
+    # es lo mejor porque prueba contra datos reales; y si no hay, una que al
+    # menos tenga el esquema completo.
+    con_esquema = ""
     for ruta in candidatas:
         if not ruta or not os.path.exists(ruta):
             continue
         try:
             cn = sqlite3.connect(ruta, timeout=5)
             n = cn.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+            tablas = {r[0] for r in cn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
             cn.close()
         except Exception:
             continue
         if n:
             return ruta
-    return ""
+        if not con_esquema and {"clientes", "vendedores", "locales", "tickets",
+                                "carreras"} <= tablas:
+            con_esquema = ruta
+    return con_esquema
 
 
 
@@ -140,18 +163,31 @@ def banderas():
     if not os.path.exists(ruta):
         return
     texto = io.open(ruta, encoding="utf-8").read()
-    exigidas = {
-        "EXIGIR_IMPRESORA": ("sin impresora NO se emite el ticket; en False el "
-                             "cajero puede sacar tickets que nadie se lleva"),
-    }
-    for nombre, porque in exigidas.items():
-        prendida = ("%s = True" % nombre) in texto
-        apagada = ("%s = False" % nombre) in texto
-        if prendida and not apagada:
-            print("   %sOK%s  %s esta en True." % (VERDE, FIN, nombre))
-        else:
-            print("   %sAVISO%s  %s esta en False — %s" % (AMAR, FIN, nombre, porque))
-            print("          >>> ANTES DE ENTREGAR: ponerlo en True. <<<")
+    # LA IMPRESORA YA NO ES UNA CONSTANTE QUE HAYA QUE ACORDARSE DE CAMBIAR.
+    #
+    # Este aviso llevaba semanas saliendo y decia la verdad: EXIGIR_IMPRESORA
+    # estaba en False y habia que ponerlo en True antes de entregar. Pero Danny
+    # tambien necesita una version DEMO que SI deje emitir sin impresora (24 oct
+    # 2026). Las dos cosas son ciertas; lo que hacia falta era que no fuera la
+    # misma version.
+    #
+    # Ahora lo decide la compilacion: `build_info.py` trae DEMO, y
+    # `EXIGIR_IMPRESORA = not ES_DEMO`. Desde el codigo fuente no existe ese
+    # archivo y se trabaja como demo, que es lo que hace falta para desarrollar.
+    #
+    # Asi que lo que hay que vigilar ya no es el valor, sino que el interruptor
+    # siga ATADO a la compilacion. Si alguien vuelve a escribir un True o un
+    # False fijo, se avisa: eso es volver a lo de acordarse.
+    if "EXIGIR_IMPRESORA = not ES_DEMO" in texto:
+        print("   %sOK%s  la impresora la decide la compilacion "
+              "(produccion la exige; la demo no)." % (VERDE, FIN))
+    elif "EXIGIR_IMPRESORA = True" in texto:
+        print("   %sAVISO%s  EXIGIR_IMPRESORA esta fijo en True: la version DEMO "
+              "no podra emitir sin impresora." % (AMAR, FIN))
+    else:
+        print("   %sAVISO%s  EXIGIR_IMPRESORA esta fijo en False — sin impresora "
+              "NO se deberia emitir." % (AMAR, FIN))
+        print("          >>> deberia ser `not ES_DEMO`, no un valor fijo. <<<")
 
 
 def claves_de_verdad():
@@ -563,8 +599,52 @@ def auditoria():
         _ok(not _sin_ruteo, "todos los avisos saben a que grupo van",
             "caerian al grupo TECNICO: %s" % _sin_ruteo)
 
-        _ok(not _rep, "ninguna pista esta cargada dos veces",
-            "repetidas: %s" % dict(list(_rep.items())[:5]))
+        # PISTAS DE AFUERA CON EL PAIS MAL: conocidas, y aplazadas A PROPOSITO.
+        #
+        # Danny (23 oct 2026): "necesitamos enfocarnos en las pistas de USA y
+        # Canada nada mas, las demas sinceramente no son importantes en este
+        # momento pero si estaria bien que tuvieras en cuenta que hay que
+        # arreglar eso en el futuro".
+        #
+        # Comprobado ese dia: hay 8 nombres repetidos, y NINGUNO es de USA ni
+        # de Canada. Este chequeo agrupa por nombre Y pais, asi que solo salta
+        # con los tres donde los dos codigos comparten pais: Ascot (AOD, A04,
+        # ASP), Gore (GOE, Z4N) y Warwick (WWD, L40), los tres como "USA".
+        #
+        # Los otros cinco -York, Newcastle, Mildura, Murtoa y Selangor- no
+        # saltan porque sus dos codigos tienen paises distintos, pero siguen
+        # mal igual: en varios es la MISMA pista real con dos codigos, uno de
+        # ellos marcado "USA" porque Equibase y HRN le ponen USA a todo lo que
+        # listan y antes el pais no se podia corregir nunca. Tampoco son de
+        # USA ni de Canada, asi que tambien esperan.
+        #
+        # POR QUE UNA LISTA Y NO QUITAR EL CHEQUEO. Un gate que siempre esta en
+        # rojo deja de proteger: uno aprende a pasarlo con --no-verify y deja
+        # de leerlo, que es como estas ocho llevaban semanas. Lo que se aplaza
+        # queda escrito con nombre y fecha, y CUALQUIER pista repetida que no
+        # este aqui -una de USA o Canada, por ejemplo- sigue parando el commit.
+        _REPETIDAS_APLAZADAS = {"ascot", "gore", "warwick"}
+        _nombre_de = lambda k: k.rsplit(" (", 1)[0].strip().lower()
+        _nuevas   = {k: v for k, v in _rep.items()
+                     if _nombre_de(k) not in _REPETIDAS_APLAZADAS}
+        _conocidas = {k: v for k, v in _rep.items()
+                      if _nombre_de(k) in _REPETIDAS_APLAZADAS}
+
+        _ok(not _nuevas, "ninguna pista NUEVA esta cargada dos veces",
+            "repetidas: %s" % dict(list(_nuevas.items())[:5]))
+
+        if _conocidas:
+            print("   %sAVISO%s  %d pista(s) de afuera siguen con el pais mal "
+                  "(aplazado el 23 oct 2026): %s"
+                  % (AMAR, FIN, len(_conocidas),
+                     ", ".join(sorted(_nombre_de(k) for k in _conocidas))))
+        # Y LA LISTA SE LIMPIA SOLA. Si una de estas ya se arreglo, no puede
+        # quedarse aqui tapando una recaida futura con el mismo nombre.
+        _ya_resueltas = sorted(_REPETIDAS_APLAZADAS
+                               - {_nombre_de(k) for k in _rep})
+        if _ya_resueltas:
+            print("   %sAVISO%s  ya no estan repetidas, quitalas de "
+                  "_REPETIDAS_APLAZADAS: %s" % (AMAR, FIN, ", ".join(_ya_resueltas)))
 
         # Si el cliente tiene un solo local se le crea otro EN LA COPIA: el
         # aislamiento entre locales es justo lo que hay que probar, y saltarselo
@@ -747,7 +827,24 @@ def bloque_avisos():
         uno = core.crear_vendedor("vf_admin_uno", "1234", nombre="Uno", tipo="admin")
         dos = core.crear_vendedor("vf_admin_dos", "1234", nombre="Dos", tipo="admin")
         if not uno or not dos:
-            print("   %sFALLA%s  no se pudieron crear los 2 Admins de prueba." % (ROJO, FIN))
+            # QUE DIGA POR QUE. Este aviso decia solo "no se pudieron crear" y con
+            # eso no se puede arreglar nada: `crear_vendedor` devuelve None tanto
+            # si el usuario ya existe como si revienta por cualquier otro motivo,
+            # y los dos casos se ven igual. Paso el 24 oct 2026, al vaciar la base
+            # para empezar de cero: el gate quedo en rojo sin decir de que.
+            import sqlite3 as _sq
+            try:
+                _c = _sq.connect(core.DB_PATH)
+                _n = _c.execute("SELECT COUNT(*) FROM vendedores").fetchone()[0]
+                _ya = [r[0] for r in _c.execute(
+                    "SELECT usuario FROM vendedores WHERE usuario LIKE 'vf_admin%'")]
+                _c.close()
+                _porque = "en %s hay %d vendedores; con ese nombre: %s" % (
+                    core.DB_PATH, _n, _ya or "ninguno")
+            except Exception as _e:
+                _porque = "no se pudo ni mirar la tabla: %r" % (_e,)
+            print("   %sFALLA%s  no se pudieron crear los 2 Admins de prueba "
+                  "(uno=%r dos=%r) -> %s" % (ROJO, FIN, uno, dos, _porque))
             fallos.append("no se pudieron crear los Admins de prueba")
             return fallos
         core.set_vendedor_tg_chat(uno, "CH_UNO"); core.set_vendedor_tg_chat(dos, "CH_DOS")
@@ -1077,8 +1174,30 @@ def bloque_solo_mirar():
             return {"Authorization": "Bearer %s" % (j.get("token") or j.get("access_token"))}
 
         SA = tok("superadmin")
+        # EL CLIENTE LO PONE LA PRUEBA, no se toma el que haya.
+        #
+        # Esto era `core.listar_clientes()[0]["id"]` y reventaba con un
+        # IndexError en cuanto la base no tenia clientes — que es justo lo que
+        # paso el 24 oct 2026 al vaciarla para empezar de cero. El fallo salia
+        # como "no se pudo probar el telefono", que suena a que el telefono esta
+        # roto, cuando lo unico que faltaba era un cliente de prueba.
+        #
+        # Es la misma leccion que el bloque de avisos ya aprendio: una prueba que
+        # depende de lo que encuentre no corre igual en todas las maquinas, y
+        # cuando no corre suele callarse o mentir. Esto es una COPIA de la base,
+        # asi que crear aqui no ensucia nada.
+        if not core.listar_clientes():
+            _c = core.crear_cliente("vf_tel", "1234", "Verif telefono",
+                                    nombre="T", contacto="+57")
+            core.crear_local(_c, "Local", encargado="E", telefono="+57",
+                             porcentaje=0.45)
         cid = core.listar_clientes()[0]["id"]
-        lid = core.listar_locales(cid)[0]["id"]
+        _locs = core.listar_locales(cid)
+        if not _locs:
+            core.crear_local(cid, "Local", encargado="E", telefono="+57",
+                             porcentaje=0.45)
+            _locs = core.listar_locales(cid)
+        lid = _locs[0]["id"]
         vid = ([v["id"] for v in core.listar_vendedores()] or [1])[0]
         cerradas = [
             ("crear cliente", "post", "/api/superadmin/clientes"),

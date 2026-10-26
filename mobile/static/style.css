@@ -288,3 +288,38 @@ html, body {
   flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px;
   border: 1px solid var(--borde); background: var(--panel); color: white; font-size: 15px;
 }
+
+/* ── "Esto es la version de telefono" ────────────────────────────────────────
+   Solo aparece en un COMPUTADOR: raton (pointer: fine) y pantalla ancha. Una
+   tableta tactil tiene pointer: coarse, asi que sigue viendo la app, que es lo
+   correcto: es un telefono grande.
+   Y si no se cumple la condicion, este cartel no existe para nada -queda en
+   display:none-, o sea que en el telefono no cuesta ni un pixel. */
+#pantalla-escritorio { display: none; }
+
+@media (pointer: fine) and (min-width: 900px) {
+  body.ver-igual #pantalla-escritorio { display: none; }
+  body:not(.ver-igual) #pantalla-escritorio {
+    display: flex; align-items: center; justify-content: center;
+    position: fixed; inset: 0; z-index: 9999;
+    background: var(--fondo); padding: 24px;
+  }
+  /* El resto de la app no se dibuja debajo: no se trata de taparla, se trata
+     de no estar en la pantalla equivocada. */
+  body:not(.ver-igual) #pantalla-login,
+  body:not(.ver-igual) #pantalla-app { display: none !important; }
+}
+
+.esc-caja {
+  max-width: 520px; text-align: center;
+  background: var(--panel); border: 1px solid var(--borde);
+  border-radius: 16px; padding: 36px 32px;
+}
+.esc-texto { color: #CBD5E1; line-height: 1.6; margin: 14px 0 22px; }
+.esc-caja .btn { display: inline-block; text-decoration: none; }
+.esc-nota { color: #94A3B8; font-size: 13px; margin-top: 12px; min-height: 18px; }
+.esc-link {
+  display: block; margin: 18px auto 0; background: none; border: 0;
+  color: #64748B; font-size: 13px; text-decoration: underline; cursor: pointer;
+}
+.esc-link:hover { color: #94A3B8; }

@@ -16,7 +16,16 @@ $ErrorActionPreference = "Stop"
 $Llave   = "C:\Users\valen05\.ssh\stabletrack_key.pem"
 $Servidor = "azureuser@20.55.34.81"
 $Destino = "C:\Users\valen05\Desktop\stabletrack\respaldos_del_servidor"
-$Guardar = 14          # cuantos dias de copias se conservan aqui
+# CUANTAS COPIAS SE QUEDAN AQUI. Danny (23 oct 2026): "a mi computador en todo
+# caso solo respalda el historial, pero no todo porque me llenas la memoria de
+# cosas inutiles". Tiene razon: antes esto guardaba 14 dias seguidos, que son
+# catorce archivos casi identicos de 13 MB.
+#
+# Ahora guarda SIETE dias seguidos -para volver atras si algo sale mal esta
+# semana- y ademas el primero de cada mes para siempre. Doce meses son ~160 MB
+# y permiten volver a un mes concreto del año pasado. Lo de en medio sobra:
+# dos copias de dias consecutivos se diferencian en unas pocas carreras.
+$Guardar = 7
 
 New-Item -ItemType Directory -Force -Path $Destino | Out-Null
 $log = Join-Path $Destino "_traer_respaldo.log"
@@ -50,9 +59,18 @@ try {
     $ok = & ssh -i $Llave -o StrictHostKeyChecking=no $Servidor "gzip -t '$ultimo' && echo BIEN"
     if ($ok -notmatch "BIEN") { Apunta "AVISO: el respaldo del servidor esta corrupto." }
 
-    # Limpieza: se dejan los ultimos N.
-    $viejos = Get-ChildItem $Destino -Filter "*.gz" | Sort-Object LastWriteTime -Descending | Select-Object -Skip $Guardar
-    foreach ($v in $viejos) { Remove-Item $v.FullName -Force; Apunta "Borrado por viejo: $($v.Name)" }
+    # LIMPIEZA. Se conservan los ultimos $Guardar dias Y el primero de cada
+    # mes. El del dia 1 no se borra nunca: es el que permite volver a un mes
+    # concreto sin guardar los otros 29 casi iguales.
+    $todas  = Get-ChildItem $Destino -Filter "*.gz" | Sort-Object LastWriteTime -Descending
+    $salvar = @($todas | Select-Object -First $Guardar)
+    $salvar += @($todas | Where-Object { $_.Name -match "-01\.db\.gz$" })
+    $nombres = $salvar | ForEach-Object { $_.FullName } | Select-Object -Unique
+    foreach ($v in $todas) {
+        if ($nombres -notcontains $v.FullName) {
+            Remove-Item $v.FullName -Force; Apunta "Borrado por viejo: $($v.Name)"
+        }
+    }
 
     $n = (Get-ChildItem $Destino -Filter "*.gz" | Measure-Object).Count
     Apunta "Listo. Copias guardadas aqui: $n"

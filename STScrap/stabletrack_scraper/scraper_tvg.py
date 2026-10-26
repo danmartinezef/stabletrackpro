@@ -80,15 +80,48 @@ def _hipodromos(fecha: str):
     return _cache["hips"]
 
 
+# Prefijos que TVG escribe con el nombre entero en vez de con las dos letras.
+# Visto en vivo: "Japan - Hanshin RC" quedaba como USA porque "JAPAN" tiene
+# cinco letras y el filtro solo aceptaba de una a tres. Una pista japonesa con
+# hora de Nueva York se equivoca en trece horas.
+_PAIS_POR_NOMBRE = {
+    "JAPAN": "JP", "FRANCE": "FR", "IRELAND": "IE", "GERMANY": "DE",
+    "SWEDEN": "SE", "NORWAY": "NO", "DENMARK": "DK", "AUSTRALIA": "AU",
+    "ENGLAND": "GB", "BRITAIN": "GB", "SCOTLAND": "GB", "CANADA": "CA",
+    "CHILE": "CL", "ARGENTINA": "AR", "URUGUAY": "UY", "PERU": "PE",
+    "BRAZIL": "BR", "MEXICO": "MX", "JAMAICA": "JM", "MALAYSIA": "MY",
+    "SINGAPORE": "SG", "KOREA": "KR", "INDIA": "IN", "DUBAI": "AE",
+}
+
+
 def _pais(nombre: str) -> str:
-    """TVG antepone el país en los de afuera ('AU - Taree', 'GB - Lingfield'). Los
-    de Estados Unidos y Canadá vienen sin prefijo."""
+    """El pais de la pista, sacado del nombre que manda TVG.
+
+    TVG antepone el pais en MUCHOS de afuera ('AU - Taree', 'GB - Lingfield') y
+    los de Estados Unidos y Canada vienen sin prefijo. Pero NO siempre: medido
+    el 23 oct 2026, TVG mandaba 'Ascot' y 'Selangor Turf Club' pelados, sin
+    prefijo, siendo uno australiano o britanico y el otro malasio.
+
+    Por eso aca se devuelve "" -no se sabe- en vez de "USA" cuando hay un
+    prefijo que no se entiende. "USA" es una respuesta con la misma cara de
+    seguridad que una correcta, y aguas abajo elige huso horario: `zona_de_pista`
+    con pais="USA" contesta Nueva York y nadie se entera, mientras que con "" el
+    orquestador escribe un aviso diciendo que no lo sabe. Un valor por defecto
+    que se aplica en silencio es una mentira que nadie puede ver.
+
+    Sin prefijo se sigue devolviendo "USA": esa es la convencion real de TVG
+    para Estados Unidos y Canada, y son la gran mayoria. Lo que cambia es que un
+    prefijo RARO ya no se traga como si fuera de Kentucky.
+    """
     n = (nombre or "").strip()
-    if " - " in n:
-        pref = n.split(" - ", 1)[0].strip().upper()
-        if 1 <= len(pref) <= 3 and pref.isalpha():
-            return pref
-    return "USA"
+    if " - " not in n:
+        return "USA"
+    pref = n.split(" - ", 1)[0].strip().upper()
+    if 1 <= len(pref) <= 3 and pref.isalpha():
+        return pref
+    if pref in _PAIS_POR_NOMBRE:
+        return _PAIS_POR_NOMBRE[pref]
+    return ""     # hay prefijo y no se entiende: se dice que no se sabe
 
 
 def get_tracks() -> list[dict]:

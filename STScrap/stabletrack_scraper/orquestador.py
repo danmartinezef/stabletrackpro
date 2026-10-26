@@ -303,10 +303,37 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 
 def _upsert_hipodromo(conn: sqlite3.Connection, codigo: str, nombre: str, pais: str = "USA") -> int:
+    """Guarda la pista, y CORRIGE el pais si el que llega es mejor que el guardado.
+
+    Antes esto era solo `INSERT OR IGNORE`: la primera fuente que nombrara una
+    pista le fijaba el pais PARA SIEMPRE. Y dos de las fuentes -Equibase y HRN-
+    le ponen "USA" a todo lo que listan sin mirar, porque sus listas son de
+    Estados Unidos. Resultado medido el 23 oct 2026: tres pistas llamadas
+    "Ascot", dos "Gore", dos "Warwick" y un "Japan - Hanshin RC", todas
+    guardadas como USA. El pais elige huso horario cuando la pista no esta en
+    la lista exacta (ver `zona_de_pista`), asi que eso son horas de error.
+
+    La regla para corregir es estrecha a proposito, para que una fuente que no
+    sabe no pise a una que si:
+      · si lo guardado esta vacio, entra cualquier cosa que no lo este;
+      · si lo guardado es "USA" y llega algo distinto y concreto, gana lo nuevo,
+        porque "USA" es justamente el valor que esas fuentes ponen por defecto;
+      · "USA" que llega NUNCA pisa un pais ya concreto.
+    """
     conn.execute(
         "INSERT OR IGNORE INTO hipodromos (codigo, nombre, pais) VALUES (?, ?, ?)",
         (codigo, nombre, pais),
     )
+    nuevo = (pais or "").strip().upper()
+    if nuevo and nuevo != "USA":
+        fila = conn.execute("SELECT pais FROM hipodromos WHERE codigo = ?",
+                            (codigo,)).fetchone()
+        viejo = ((fila[0] if fila else "") or "").strip().upper()
+        if viejo in ("", "USA") and viejo != nuevo:
+            conn.execute("UPDATE hipodromos SET pais = ? WHERE codigo = ?",
+                         (nuevo, codigo))
+            log.info("Pista %s: el pais pasa de %r a %r (lo dijo la fuente).",
+                     codigo, viejo or "(vacio)", nuevo)
     conn.commit()
     return conn.execute(
         "SELECT id FROM hipodromos WHERE codigo = ?", (codigo,)
