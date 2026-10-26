@@ -2532,7 +2532,11 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.0.0"
 
-ESQUEMA_VERSION = 9   # 9: tickets.prueba_resultado (con que se decidio que gano o perdio)
+ESQUEMA_VERSION = 10  # 10: los indices de tickets por (cliente, local, fecha, monto) y
+                      #     (cliente, fecha, monto). Sin subir este numero, init_db sale
+                      #     antes de crearlos en una base que ya existia -paso el 26 oct
+                      #     2026: el servidor arranco con el codigo nuevo y sin ellos-.
+                      # 9: tickets.prueba_resultado (con que se decidio que gano o perdio)
 # 8: tickets.pick_legs (un Pick releido no se podia resolver)
 # 6: el pais sale del nombre de la pista y queda como dato
 #
