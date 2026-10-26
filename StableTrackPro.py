@@ -2788,6 +2788,22 @@ def init_db():
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_pin_caja "
                  "ON tickets(pin, caja_id)")
+    # LAS CUENTAS NO PUEDEN DEPENDER DE CUANTO HISTORIAL HAY.
+    #
+    # Medido el 26 oct 2026 con medir_memoria_tickets.py: con un millon de
+    # tickets en el servidor (50 negocios) el resumen del Superadmin tardaba 76
+    # segundos y la lista de clientes 87. La memoria estaba bien (91 MB); lo que
+    # fallaba era esto. Solo habia indice por (cliente_id, codigo), asi que para
+    # sumar lo apostado de un local la base encontraba los tickets del cliente y
+    # despues iba a buscar CADA UNO a la tabla para leerle el monto: miles de
+    # lecturas sueltas por local, y cada vez mas con el tiempo.
+    #
+    # Con fecha y monto DENTRO del indice la suma se hace sin tocar la tabla, y
+    # las pantallas "de hoy" o "del mes" saltan directo al dia que piden.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_cliente_local_fecha "
+                 "ON tickets(cliente_id, local_id, fecha, monto)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_cliente_fecha "
+                 "ON tickets(cliente_id, fecha, monto)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_carreras_fecha "
                  "ON carreras(fecha)")
 
@@ -3863,7 +3879,7 @@ def hipodromos_con_tickets(cliente_id=None):
 
 
 def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
-                 local_id=None, limite=None, pendientes=False):
+                 local_id=None, limite=None, pendientes=False, antes_de_id=None):
     """Los tickets, y SOLO los que hagan falta.
 
     QUE SE FILTRE ACA Y NO DESPUES.
@@ -3881,6 +3897,8 @@ def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
         pendientes     los que faltan por resolver o por cobrar (de cualquier
                        fecha): es lo que necesita el resolutor
         limite         los mas nuevos primero, hasta N
+        antes_de_id    solo los de id menor: con `limite`, la tanda siguiente
+                       hacia atras (ver _buscar_por_tandas en mobile/server.py)
 
     Sin argumentos se comporta EXACTAMENTE como siempre: todos los del cliente,
     en orden de id.
@@ -3906,6 +3924,8 @@ def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
         # ticket de las 8 de la noche entre en su propia fecha.
         _h = str(hasta)
         _donde.append("fecha<=?"); _args.append(_h if len(_h) > 10 else _h + " 23:59:59")
+    if antes_de_id:
+        _donde.append("id<?"); _args.append(int(antes_de_id))
     if pendientes:
         _donde.append("(resultado IS NULL OR resultado='pendiente' "
                       "OR (cobrado=0 AND anulado=0))")

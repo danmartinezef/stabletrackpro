@@ -3140,20 +3140,45 @@ def sa_eliminar_ticket(datos: TicketEliminarIn, u: dict = Depends(solo_superadmi
     return {"ok": True, "mensaje": f"Ticket {codigo} eliminado."}
 
 
+_TANDA_BUSQUEDA = 2000
+
+
+def _buscar_por_tandas(cid, sirve, limite):
+    """Los `limite` tickets mas nuevos del cliente que cumplan `sirve(t)`.
+
+    Antes se traia el historial ENTERO del cliente a memoria para filtrarlo.
+    Medido el 26 oct 2026 (medir_memoria_tickets.py): con 20.000 tickets por
+    cliente, buscar uno subia el servidor de 90 a 142 MB, y eso crece con cada
+    dia de historial. Aca se recorre de lo mas nuevo a lo mas viejo, de a 2.000,
+    y se para en cuanto hay suficientes: la memoria ya no depende de los años.
+    """
+    hallados, cursor = [], None
+    while len(hallados) < limite:
+        tanda = core.load_tickets(cid, limite=_TANDA_BUSQUEDA, antes_de_id=cursor)
+        if not tanda:
+            break
+        hallados.extend(t for t in reversed(tanda) if sirve(t))
+        if len(tanda) < _TANDA_BUSQUEDA:
+            break
+        cursor = tanda[0]["id"]
+    return hallados[:limite]
+
+
 @app.get("/api/superadmin/clientes/{cid}/tickets")
 def sa_cliente_tickets(cid: int, local_id: Optional[int] = None, estado: Optional[str] = None,
                        buscar: Optional[str] = None, limite: int = 100,
                        u: dict = Depends(solo_superadmin)):
-    _acotan = bool(buscar or local_id or (estado and estado != "Todos"))
-    tickets = core.load_tickets(cid, limite=(None if _acotan else limite))
-    if local_id:
-        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
-    if buscar:
-        q = buscar.strip().lower()
-        tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
-                  or q in str(t.get("hipodromo", "")).lower()]
-    if estado and estado != "Todos":
-        tickets = [t for t in tickets if _estado_ticket(t) == estado]
+    q = (buscar or "").strip().lower()
+
+    def sirve(t):
+        if local_id and t.get("local_id") not in (local_id, None):
+            return False
+        if q and not (q in str(t.get("codigo", "")).lower()
+                      or q in str(t.get("hipodromo", "")).lower()):
+            return False
+        return not (estado and estado != "Todos" and _estado_ticket(t) != estado)
+
+    tickets = _buscar_por_tandas(cid, sirve, limite)
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
     return [_ficha_ticket(t) for t in tickets]
 
@@ -3729,14 +3754,15 @@ def admin_eliminar_cliente(cid: int, datos: ClaveConfirmIn, u: dict = Depends(so
 def admin_cliente_tickets(cid: int, buscar: Optional[str] = None, estado: Optional[str] = None,
                           limite: int = 100, u: dict = Depends(solo_admin)):
     _cliente_en_cartera_admin(u["admin_id"], cid)
-    _acotan = bool(buscar or (estado and estado != "Todos"))
-    tickets = core.load_tickets(cid, limite=(None if _acotan else limite))
-    if buscar:
-        q = buscar.strip().lower()
-        tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
-                  or q in str(t.get("hipodromo", "")).lower()]
-    if estado and estado != "Todos":
-        tickets = [t for t in tickets if _estado_ticket(t) == estado]
+    q = (buscar or "").strip().lower()
+
+    def sirve(t):
+        if q and not (q in str(t.get("codigo", "")).lower()
+                      or q in str(t.get("hipodromo", "")).lower()):
+            return False
+        return not (estado and estado != "Todos" and _estado_ticket(t) != estado)
+
+    tickets = _buscar_por_tandas(cid, sirve, limite)
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
     return [_ficha_ticket(t) for t in tickets]
 
