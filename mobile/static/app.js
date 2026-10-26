@@ -3296,16 +3296,21 @@ if (SESION) entrarApp();
   if (seguir) {
     seguir.addEventListener("click", () => {
       document.body.classList.add("ver-igual");
-      // Se recuerda, pero solo en este navegador: quien de verdad trabaja en el
-      // telefono nunca pasa por aca.
-      try { localStorage.setItem("st_ver_igual", "1"); } catch (e) {}
     });
   }
-  try {
-    if (localStorage.getItem("st_ver_igual") === "1") {
-      document.body.classList.add("ver-igual");
-    }
-  } catch (e) {}
+  // YA NO SE RECUERDA. Antes quedaba guardado en el navegador y la descarga no
+  // volvia a salir nunca -Danny (26 oct 2026): "solo me da un chance para
+  // hacerlo y eso no tiene sentido, yo deberia poder descargarlo siempre que
+  // quiera"-. Se borra lo que dejo la version anterior, y desde la entrada hay
+  // un enlace fijo para volver a la descarga.
+  try { localStorage.removeItem("st_ver_igual"); } catch (e) {}
+  const volver = document.getElementById("login-descargar");
+  if (volver) {
+    volver.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      document.body.classList.remove("ver-igual");
+    });
+  }
 
   fetch("/api/version")
     .then(r => r.json())
