@@ -532,6 +532,89 @@ def main():
         check("y la cajera creada en otro lado ya puede entrar a vender",
               core._es_cajero_local("lucia_caja"))
 
+        print(u"\n14. BORRAR Y EDITAR, DESDE EL ESCRITORIO")
+
+        def no_se_deja(fn, *a, **k):
+            """True si el servidor no lo permitio (y la pantalla lo diria)."""
+            try:
+                r = fn(*a, **k)
+            except core.DatosIncompletos:
+                return True
+            return r is False or (isinstance(r, tuple) and r and r[0] is False)
+
+        def uno(sql, args=()):
+            return (servidor(sql, args) or [{}])[0]
+
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        core.actualizar_local(lid, telefono="+57 300")
+        check("el Superadmin edita un local y queda en el servidor",
+              uno("SELECT telefono FROM locales WHERE id=?", (lid,)).get("telefono") == "+57 300")
+        core.set_local_activo(lid2, False)
+        check("desactivar un local queda en el servidor",
+              uno("SELECT activo FROM locales WHERE id=?", (lid2,)).get("activo") == 0)
+
+        entrar("cliente_nuevo", "clave-nueva", "dueño")
+        core.actualizar_local(lid, encargado="Ana Maria")
+        check("el dueño corrige los datos de su local",
+              uno("SELECT encargado FROM locales WHERE id=?", (lid,)).get("encargado") == "Ana Maria")
+        check("pero no su porcentaje", no_se_deja(core.actualizar_local, lid, porcentaje=0.1)
+              and uno("SELECT porcentaje FROM locales WHERE id=?", (lid,)).get("porcentaje") == 0.5)
+        check("ni desactivarlo", no_se_deja(core.set_local_activo, lid, False))
+        core.editar_cajero(cid, "CAJ001", nombre="Pedro Pablo")
+        core.editar_cajero(cid, "CAJ001", password="clave-nueva-cajero")
+        caj = uno("SELECT nombre, password FROM cajeros WHERE cliente_id=? AND login='CAJ001'", (cid,))
+        check("el dueño edita a su cajero, nombre y clave, en el servidor",
+              caj.get("nombre") == "Pedro Pablo"
+              and core._verificar_password("clave-nueva-cajero", caj.get("password")), caj.get("nombre"))
+        check("no puede editar cajeros de otro negocio",
+              no_se_deja(core.editar_cajero, OTRO, "CAJ001", nombre="X"))
+        login_l = uno("SELECT login FROM cajeros WHERE usuario_login='lucia_caja'").get("login")
+        check("borra a una cajera", core.eliminar_cajero_db(cid, login_l) is True
+              and not servidor("SELECT 1 FROM cajeros WHERE usuario_login='lucia_caja'"))
+        core.DB_PATH = caja_db
+        core.refrescar_mi_cliente()
+        check("y la caja, al refrescar, ya no la deja entrar", not core._es_cajero_local("lucia_caja"))
+
+        entrar("admin_nuevo", "clave-admin", "admin")
+        ok, _m = core.actualizar_vendedor(vid, password="clave-admin-2")
+        check("el Admin cambia su propia clave, en el servidor",
+              ok and login_servidor("admin_nuevo", "clave-admin-2") == "admin")
+        check("pero no se cambia otras cosas suyas que no le tocan",
+              no_se_deja(core.actualizar_vendedor, vid, tipo="superadmin"))
+
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        ok, _m = core.actualizar_vendedor(vid, email="beto@prueba")
+        check("el Superadmin edita a un Admin",
+              ok and uno("SELECT email FROM vendedores WHERE id=?", (vid,)).get("email") == "beto@prueba")
+        core.set_vendedor_habilitado(vid, False)
+        check("y deshabilitarlo le cierra la puerta en el servidor",
+              login_servidor("admin_nuevo", "clave-admin-2") is None)
+        core.set_vendedor_habilitado(vid, True)
+        check("habilitarlo se la abre", login_servidor("admin_nuevo", "clave-admin-2") == "admin")
+        check("borrar un local que no es de ese cliente no se deja",
+              no_se_deja(core.eliminar_local_db, lid2, OTRO)
+              and bool(servidor("SELECT 1 FROM locales WHERE id=?", (lid2,))))
+        check("borrar un local queda en el servidor", core.eliminar_local_db(lid2, cid) is True
+              and not servidor("SELECT 1 FROM locales WHERE id=?", (lid2,)))
+
+        core._SESION_CENTRAL.token = ""
+        core._SESION_CENTRAL.motivo = "No hay conexión con el servidor."
+        check("sin conexion no se edita y SE AVISA",
+              no_se_deja(core.actualizar_local, lid, telefono="+57 999")
+              and uno("SELECT telefono FROM locales WHERE id=?", (lid,)).get("telefono") == "+57 300")
+
+        entrar("admin_nuevo", "clave-admin-2", "admin")
+        check("el Admin no puede borrar un cliente que no es suyo",
+              no_se_deja(core.eliminar_cliente_db, OTRO)
+              and bool(servidor("SELECT 1 FROM clientes WHERE id=?", (OTRO,))))
+        check("el Admin borra uno de su cartera",
+              core.eliminar_cliente_db(cid2) is True
+              and not servidor("SELECT 1 FROM clientes WHERE id=?", (cid2,)))
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        check("el Superadmin borra a un Admin",
+              core.eliminar_vendedor(vid) is True
+              and not servidor("SELECT 1 FROM vendedores WHERE id=?", (vid,)))
+
         print(u"\n11. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",
               core._es_cajero_local("pedro_caja"))

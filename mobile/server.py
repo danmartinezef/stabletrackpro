@@ -1252,6 +1252,20 @@ def _solo_staff_sobre(u, cid):
     _puede_tocar_cliente(u, cid)
 
 
+def _copia_de_vendedor(vid):
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        filas = [dict(r) for r in conn.execute("SELECT * FROM vendedores WHERE id=?",
+                                                (int(vid),))]
+    finally:
+        conn.close()
+    for f in filas:
+        f.pop("password", None)
+    return {"vendedores": filas}
+
+
 def _copia_de_entrega(entrega_id):
     import sqlite3
     conn = sqlite3.connect(core.DB_PATH, timeout=15)
@@ -1352,9 +1366,87 @@ def _eliminar_ticket(codigo, cliente_id):
     return borrado
 
 
+def _cliente_del_local(lid):
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        r = conn.execute("SELECT cliente_id FROM locales WHERE id=?", (int(lid),)).fetchone()
+    finally:
+        conn.close()
+    if not r:
+        raise HTTPException(404, "Ese local ya no existe.")
+    return r[0]
+
+
+def _staff_del_cliente_arg1(u, a):
+    """eliminar_local_db(local_id, cliente_id): el cliente va segundo, y tiene
+    que ser de verdad el dueño de ese local -si no, se borraria el de otro-."""
+    if int(_cliente_del_local(a[0])) != int(a[1]):
+        raise HTTPException(400, "Ese local no es de ese cliente.")
+    _solo_staff_sobre(u, a[1])
+    return a[1]
+
+
+def _staff_del_local_arg0(u, a):
+    cid = _cliente_del_local(a[0])
+    _solo_staff_sobre(u, cid)
+    return cid
+
+
+# Lo que un dueño puede corregir de su local: lo mismo que su pantalla del
+# telefono (LocalEditarIn). El porcentaje, el dia de cobro y si esta activo son
+# de su proveedor.
+_CAMPOS_LOCAL_DEL_DUENO = {"nombre", "encargado", "direccion", "ciudad", "pais", "telefono",
+                           "email", "limite_cajeros"}
+
+
+def _editar_local_permiso(u, a, k=None):
+    cid = _cliente_del_local(a[0])
+    _puede_tocar_cliente(u, cid)
+    if u.get("rol") == "dueño" and set(k or {}) - _CAMPOS_LOCAL_DEL_DUENO:
+        raise HTTPException(403, "Eso de tu local lo cambia tu proveedor.")
+    return cid
+
+
+_CAMPOS_ADMIN_DE_SI_MISMO = {"password", "nombre", "apellido", "email", "telefono", "pais"}
+
+
+def _editar_admin_permiso(u, a, k=None):
+    """El Superadmin edita a cualquiera; un Admin, solo sus propios datos."""
+    if u.get("rol") == "superadmin":
+        return None
+    if (u.get("rol") == "admin" and int(a[0]) == int(u["admin_id"])
+            and not set(k or {}) - _CAMPOS_ADMIN_DE_SI_MISMO):
+        return None
+    raise HTTPException(403, "Eso lo hace el Superadmin.")
+
+
+def _solo_superadmin_admins(u, a):
+    if u.get("rol") != "superadmin":
+        raise HTTPException(403, "Eso lo hace el Superadmin.")
+    return None
+
+
+def _staff_borra_cliente(u, a):
+    # Borrar PARA SIEMPRE: el Superadmin, o el Admin sobre su cartera (igual que
+    # en su pantalla). No hay copia que devolver: ya no existe.
+    _solo_staff_sobre(u, a[0])
+    return None
+
+
 # accion -> (funcion, quien puede: (u, args) -> cliente_id, que copia)
 # La funcion es el NOMBRE de una del nucleo, o una de las de arriba.
 _ACCIONES_ESCRITORIO = {
+    # Borrar y editar: clientes, locales, cajeros y Admins.
+    "eliminar_cliente_db":       ("eliminar_cliente_db", _staff_borra_cliente, None),
+    "eliminar_local_db":         ("eliminar_local_db", _staff_del_cliente_arg1, "cliente"),
+    "set_local_activo":          ("set_local_activo", _staff_del_local_arg0, "cliente"),
+    "actualizar_local":          ("actualizar_local", _editar_local_permiso, "cliente"),
+    "editar_cajero":             ("editar_cajero", _el_cliente_arg0, "cliente"),
+    "eliminar_cajero_db":        ("eliminar_cajero_db", _el_cliente_arg0, "cliente"),
+    "actualizar_vendedor":       ("actualizar_vendedor", _editar_admin_permiso, "vendedor"),
+    "set_vendedor_habilitado":   ("set_vendedor_habilitado", _solo_superadmin_admins, "vendedor"),
+    "eliminar_vendedor":         ("eliminar_vendedor", _solo_superadmin_admins, None),
     # Cerrar o suspender una carrera para todos: el respaldo de Admin y Superadmin.
     "cerrar_carrera_global":     (_cerrar_global, _solo_staff_permiso, None),
     "suspender_carrera_global":  (_suspender_global, _solo_staff_permiso, None),
@@ -1384,7 +1476,10 @@ def esc_accion(accion: str, d: EscritorioIn, u: dict = Depends(usuario_actual)):
     fn = getattr(core, nombre_fn) if isinstance(nombre_fn, str) else nombre_fn
     args = list(d.args)
     try:
-        cid = permiso(u, args)
+        if permiso in (_editar_local_permiso, _editar_admin_permiso):
+            cid = permiso(u, args, d.kwargs)
+        else:
+            cid = permiso(u, args)
     except IndexError:
         raise HTTPException(400, "Faltan datos.")
     try:
@@ -1393,6 +1488,8 @@ def esc_accion(accion: str, d: EscritorioIn, u: dict = Depends(usuario_actual)):
         raise HTTPException(400, str(e))
     if copia == "entrega":
         salida_copia = _copia_de_entrega(args[0])
+    elif copia == "vendedor":
+        salida_copia = _copia_de_vendedor(args[0])
     elif copia == "cliente":
         salida_copia = _copia_del_cliente(cid) if cid else None
     else:

@@ -6031,6 +6031,16 @@ def listar_vendedores():
 
 
 def actualizar_vendedor(vid, **campos):
+    if _escritorio_en_central():
+        try:
+            ok, motivo = _en_central('actualizar_vendedor', [vid], campos)
+        except DatosIncompletos as e:
+            return False, str(e)
+        # SU clave nueva: el espejo la vuelve a poner en cada bajada (ver
+        # _aplicar_espejo), y sin esto pondria la vieja.
+        if ok and campos.get("password") and vid == _SESION_CENTRAL.admin_id:
+            _SESION_CENTRAL.clave_hash = _hash_password(campos["password"])
+        return ok, motivo
     permitidos = {"usuario", "password", "nombre", "apellido", "email",
                   "telefono", "pais"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
@@ -6052,6 +6062,11 @@ def actualizar_vendedor(vid, **campos):
 
 
 def set_vendedor_habilitado(vid, habilitado: bool):
+    if _escritorio_en_central():
+        # Sin servidor no se hace, y se levanta el error: la ventana
+        # lo muestra (ver _avisar_si_no_se_hizo).
+        _en_central('set_vendedor_habilitado', [vid, habilitado], {})
+        return
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE vendedores SET habilitado=? WHERE id=?",
@@ -6075,6 +6090,12 @@ def eliminar_vendedor(vid):
     deuda seguía contándose en "clientes de Admins" aunque ningún Admin la
     debiera. Encontrado el 18 sep 2026 midiendo qué pasa DESPUÉS de borrar.
     """
+    if _escritorio_en_central():
+        try:
+            return bool(_en_central('eliminar_vendedor', [vid], {}))
+        except DatosIncompletos as e:
+            _log_error("eliminar_vendedor: %s" % e)
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE clientes SET vendedor_id=0 WHERE vendedor_id=?", (vid,))
@@ -7338,6 +7359,11 @@ def listar_locales(cliente_id):
 
 
 def actualizar_local(local_id, **campos):
+    if _escritorio_en_central():
+        # Sin servidor no se hace, y se levanta el error: la ventana
+        # lo muestra (ver _avisar_si_no_se_hizo).
+        _en_central('actualizar_local', [local_id], campos)
+        return
     permitidos = {"nombre", "direccion", "ciudad", "pais", "telefono",
                   "limite_cajeros", "activo", "encargado", "email", "porcentaje"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
@@ -7359,6 +7385,11 @@ def actualizar_local(local_id, **campos):
 
 
 def set_local_activo(local_id, activo: bool):
+    if _escritorio_en_central():
+        # Sin servidor no se hace, y se levanta el error: la ventana
+        # lo muestra (ver _avisar_si_no_se_hizo).
+        _en_central('set_local_activo', [local_id, activo], {})
+        return
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE locales SET activo=? WHERE id=?",
@@ -8037,6 +8068,11 @@ def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None
 
 
 def editar_cajero(cliente_id, login, nombre=None, password=None, activo=None, usuario_login=None):
+    if _escritorio_en_central():
+        # Sin servidor no se hace, y se levanta el error: la ventana
+        # lo muestra (ver _avisar_si_no_se_hizo).
+        _en_central('editar_cajero', [cliente_id, login, nombre, password, activo, usuario_login], {})
+        return
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         if nombre is not None:
@@ -8064,6 +8100,12 @@ def eliminar_cajero_db(cliente_id, login) -> bool:
     reversible). Los tickets que ya emitió NO se borran — quedan en el historial
     con su `caja_id`/`cajero_nombre` de siempre, como registro. Quien llama a esto
     debe pedir la clave del dueño ANTES; esta función no vuelve a preguntar nada."""
+    if _escritorio_en_central():
+        try:
+            return bool(_en_central('eliminar_cajero_db', [cliente_id, login], {}))
+        except DatosIncompletos as e:
+            _log_error("eliminar_cajero_db: %s" % e)
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         cur = conn.execute("DELETE FROM cajeros WHERE cliente_id=? AND login=?", (cliente_id, login))
@@ -8460,6 +8502,12 @@ def eliminar_cliente_db(cliente_id) -> bool:
     a preguntar nada. Los códigos de activación que este cliente usó quedan
     (con su cliente_id desvinculado) como registro de que el vendedor los
     generó, en vez de borrarse."""
+    if _escritorio_en_central():
+        try:
+            return bool(_en_central('eliminar_cliente_db', [cliente_id], {}))
+        except DatosIncompletos as e:
+            _log_error("eliminar_cliente_db: %s" % e)
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         # CADA TABLA EN SU PROPIO try. Si una no existe —"mensajes_soporte" se
@@ -8489,6 +8537,12 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
     se borra el local y se liberan sus cajeros (quedan sin local asignado,
     el dueño puede reasignarlos). Acotado por cliente_id para no poder borrar
     por error el local de otro negocio."""
+    if _escritorio_en_central():
+        try:
+            return bool(_en_central('eliminar_local_db', [local_id, cliente_id], {}))
+        except DatosIncompletos as e:
+            _log_error("eliminar_local_db: %s" % e)
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE cajeros SET local_id=NULL WHERE local_id=? AND cliente_id=?",
@@ -16228,6 +16282,23 @@ def _anotar_en_archivo(ruta, clave, valor, cache):
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, ruta)
     cache["mtime"] = None            # forzar recarga
+
+
+def _avisar_si_no_se_hizo(exc, val, tb):
+    """Para los botones de las ventanas: si fallo porque el servidor no lo hizo,
+    se muestra el motivo; cualquier otro error se anota, como en la caja."""
+    if isinstance(val, DatosIncompletos):
+        try:
+            from tkinter import messagebox
+            messagebox.showerror("No se hizo", str(val))
+        except Exception:
+            pass
+        return
+    try:
+        import traceback as _tb
+        _log_error("".join(_tb.format_exception(exc, val, tb)))
+    except Exception:
+        pass
 
 
 def _carrera_minima(carrera) -> dict:
@@ -37665,6 +37736,11 @@ if __name__ == "__main__":
         raise SystemExit        # cerró sin loguearse
 
     fijar_sesion_central(usuario)
+    # Lo que no se pudo hacer en el servidor SE DICE. Tkinter se traga los
+    # errores de los botones; sin esto, "guardar" un local o un cajero sin
+    # conexion no hacia nada y no decia nada. La caja tiene su propio blindaje
+    # (CajeroApp._on_tk_error) y lo pone encima de este.
+    root.report_callback_exception = _avisar_si_no_se_hizo
     # Las señales de cierre de Stake y TwinSpires vienen del servidor. Ver
     # "Las SEÑALES DE CIERRE en vivo bajan del servidor".
     seguir_senales_del_central()
