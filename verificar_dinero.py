@@ -35,6 +35,12 @@ import tempfile
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RAIZ)
 
+# NI UNA PRUEBA EN EL %APPDATA% DE VERDAD. Abrir las pantallas crea la carpeta de
+# datos y, sin clave guardada, sortea una del superadmin nueva: el 26 oct 2026
+# dejaba el PC de Danny "instalado" cada vez que se corria esto, justo cuando lo
+# habia desinstalado para probar de cero. Lo hereda todo lo que se lance desde aqui.
+os.environ["APPDATA"] = tempfile.mkdtemp(prefix="st_appdata_prueba_")
+
 # La consola de Windows suele venir en cp1252 y revienta con acentos y flechas.
 # Sin esto el verificador fallaba por el ACENTO, no por el dinero.
 try:
