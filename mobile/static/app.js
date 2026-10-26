@@ -3279,7 +3279,8 @@ if (SESION) entrarApp();
 // ── El cartel de "esto es la version de telefono" ───────────────────────────
 // Se dibuja solo en un computador (lo decide el CSS: raton + pantalla ancha).
 // Aca solo se rellena el boton de descarga con lo que el servidor tenga
-// publicado, y se deja una salida para abrir igual la version de telefono.
+// publicado. No hay salida a la version de telefono: en un computador se usa el
+// programa.
 //
 // EL BOTON NO MIENTE: si no hay ninguna version publicada lo dice en vez de
 // ofrecer un enlace que daria error. Hoy -23 oct 2026- no hay ninguna.
@@ -3292,25 +3293,11 @@ if (SESION) entrarApp();
   const boton  = document.getElementById("esc-descargar");
   const estado = document.getElementById("esc-estado");
 
-  const seguir = document.getElementById("esc-seguir");
-  if (seguir) {
-    seguir.addEventListener("click", () => {
-      document.body.classList.add("ver-igual");
-    });
-  }
-  // YA NO SE RECUERDA. Antes quedaba guardado en el navegador y la descarga no
-  // volvia a salir nunca -Danny (26 oct 2026): "solo me da un chance para
-  // hacerlo y eso no tiene sentido, yo deberia poder descargarlo siempre que
-  // quiera"-. Se borra lo que dejo la version anterior, y desde la entrada hay
-  // un enlace fijo para volver a la descarga.
+  // EN UN COMPUTADOR NO HAY VERSION DEL NAVEGADOR: solo la descarga. Danny
+  // (26 oct 2026): "en un computador no debe abrirse la version del navegador,
+  // solo debe ofrecer descargar el programa". Se trabaja con el programa
+  // instalado. Se borra lo que guardaba la salida vieja ("Seguir en el navegador").
   try { localStorage.removeItem("st_ver_igual"); } catch (e) {}
-  const volver = document.getElementById("login-descargar");
-  if (volver) {
-    volver.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      document.body.classList.remove("ver-igual");
-    });
-  }
 
   fetch("/api/version")
     .then(r => r.json())
