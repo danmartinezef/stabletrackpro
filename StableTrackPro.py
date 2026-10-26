@@ -2811,12 +2811,14 @@ def init_db():
         _hay_tickets = conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0] > 0
     except Exception:
         _hay_tickets = False
-    _hay_cfg_cajeros = False
-    try:
-        _hay_cfg_cajeros = bool((_cargar_config().get("cajeros") or {}))
-    except Exception:
-        pass
-    if hay == 0 and (_hay_tickets or _hay_cfg_cajeros):
+    # SOLO SI HAY TICKETS QUE RESCATAR. Aca tambien valia "hay cajeros en la
+    # configuracion", y eso es SIEMPRE verdad: _cargar_config() pone un CAJ001
+    # de fabrica (clave 1234) cuando no hay ninguno. Asi que cualquier base sin
+    # clientes -una caja recien instalada, el servidor despues de empezar de
+    # cero- recibia un Dueño de mentira con su local, su cajero CAJ001/1234 y un
+    # codigo de activacion que funcionaba. Paso el 26 oct 2026 en el servidor
+    # de verdad, al subir ESQUEMA_VERSION a 10.
+    if hay == 0 and _hay_tickets:
         # Rescate de instalaciones viejas: había tickets pero todavía no existía la
         # tabla de clientes. Se crea el Dueño con una clave sorteada (antes estaba
         # escrita en el código, o sea que la sabía cualquiera) y se anota aparte
