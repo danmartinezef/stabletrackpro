@@ -337,6 +337,50 @@ def main():
         print(u"\n6. EL NEGOCIO B NO SE ENTERA DE NADA DE A")
         _, para_b = http("/api/caja/ordenes?cliente_id=%d" % B, llave=True)
         check("ninguna orden de tickets de A le llega a B", not para_b.get("ordenes"))
+
+        print(u"\n7. LAS SEÑALES DE CIERRE EN VIVO (Stake y TwinSpires) LLEGAN A LA CAJA")
+        # Lo que escriben los lectores del servidor, en la carpeta del servidor.
+        nn = core._norm_pista("Pista de Prueba")
+        ya = time.time()
+
+        def escribir_en_servidor(nombre, datos, edad=0):
+            ruta = os.path.join(srv, nombre)
+            with open(ruta, "w", encoding="utf-8") as f:
+                json.dump(datos, f)
+            if edad:
+                os.utime(ruta, (ya - edad, ya - edad))
+
+        escribir_en_servidor("twinspires_off.json",
+                             {"ts": ya, "pistas": {nn: {"5": "Off"}}, "off_desde": {}})
+        escribir_en_servidor("stake_cerradas.json", {"%s|6" % nn: ya})
+        escribir_en_servidor("stake_pistas.json", {"ts": ya, "pistas": [nn], "vistas": {}})
+        escribir_en_servidor("multi_fuente_off.json",
+                             {"ts": ya - 3600, "pistas": {nn: {"7": "Off"}}}, edad=3600)
+        time.sleep(1.2)       # el servidor guarda la respuesta 1 s
+        core.HIPODROMOS = [{"codigo": "ZZP", "nombre": "Pista de Prueba", "id": "zzp",
+                            "carreras": []}]
+        check("la caja recibe las señales", core._copiar_senales_del_central())
+        check("TwinSpires: la carrera 5 ya arranco, segun la caja",
+              core._esta_corriendo("ZZP", 5))
+        check("Stake: la carrera 6 cerro, segun la caja", core._stake_esta_cerrada("ZZP", 6))
+        check("y sabe que Stake cubre esa pista", core._stake_cubre("ZZP"))
+        check("lo que alla ya estaba viejo no se copia",
+              "7" not in json.dumps(core._leer_json_dict(
+                  os.path.join(os.path.dirname(core.DB_PATH), "multi_fuente_off.json"))))
+        # Con el reloj de la caja 40 s adelantado: TwinSpires vale 30 s, asi que
+        # sin corregir la hora la caja tiraria la señal por vieja.
+        _reloj = time.time
+        time.time = lambda: _reloj() + 40
+        try:
+            escribir_en_servidor("twinspires_off.json",
+                                 {"ts": _reloj(), "pistas": {nn: {"8": "Off"}}, "off_desde": {}})
+            time.sleep(1.2)
+            core._copiar_senales_del_central()
+            core._ts_ult_chk = 0
+            check("con el reloj de la caja 40 s adelantado, la señal sigue valiendo",
+                  core._esta_corriendo("ZZP", 8))
+        finally:
+            time.time = _reloj
     finally:
         if proc:
             proc.terminate()

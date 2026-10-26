@@ -762,6 +762,54 @@ def _ordenes_que_mandan(conn, cliente_id, codigo, fecha):
     return borrado, campos
 
 
+# ── Las SEÑALES DE CIERRE en vivo, para las cajas ──────────────────────────────
+#
+# Danny (26 oct 2026): "TODO debe salir de este computador... las cajas y dueño
+# deben funcionar desde el servidor".
+#
+# Los lectores de Stake y de TwinSpires corren AQUI (st-stake, st-twinspires) y
+# escriben lo que ven en archivos de este disco: que carrera marco "Closed" Stake,
+# que pistas cubre, cual paso a "Off" en TwinSpires. La caja decide si una carrera
+# sigue abierta leyendo esos MISMOS archivos... de SU disco, donde en otro
+# computador no existen. Asi que una caja fuera de aqui cerraba solo con TVG y el
+# reloj, que llegan mas tarde: el riesgo era vender una carrera ya largada.
+#
+# Esto le entrega a cada caja una copia, tal cual, con la edad de cada archivo.
+# La caja la escribe en su disco y el codigo que ya decide los cierres no cambia.
+# Se pregunta cada 2 s: se guarda la respuesta 1 s para que muchas cajas a la vez
+# no lean el disco cada una.
+
+_SENALES = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
+            "multi_fuente_off.json", "carreras_suspendidas.json")
+_senales_cache = {"ts": 0.0, "respuesta": None}
+_senales_lock = threading.Lock()
+
+
+@app.get("/api/caja/senales")
+def senales_para_la_caja(authorization: str = Header(default="")):
+    import time as _t
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    with _senales_lock:
+        ahora = _t.time()
+        if _senales_cache["respuesta"] and ahora - _senales_cache["ts"] < 1.0:
+            return _senales_cache["respuesta"]
+        archivos = {}
+        base = os.path.dirname(core.DB_PATH)
+        for nombre in _SENALES:
+            ruta = os.path.join(base, nombre)
+            try:
+                with open(ruta, encoding="utf-8") as f:
+                    datos = json.load(f)
+                archivos[nombre] = {"edad": max(0.0, ahora - os.path.getmtime(ruta)),
+                                    "datos": datos}
+            except Exception:
+                continue          # no existe todavia, o se esta escribiendo
+        respuesta = {"ok": True, "ahora": ahora, "archivos": archivos}
+        _senales_cache.update(ts=ahora, respuesta=respuesta)
+        return respuesta
+
+
 @app.get("/api/caja/ordenes")
 def ordenes_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
     """Lo que la caja tiene que aplicar a sus tickets."""

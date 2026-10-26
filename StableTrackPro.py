@@ -2320,6 +2320,116 @@ def _aplicar_ordenes_del_servidor():
         _log_error("aplicar_ordenes_del_servidor: %r" % (e,))
 
 
+# ── Las SEÑALES DE CIERRE en vivo bajan del servidor ──────────────────────────
+#
+# Danny (26 oct 2026): "TODO debe salir de este computador... las cajas y dueño
+# deben funcionar desde el servidor".
+#
+# Quien decide si una carrera sigue abierta (estado_carrera) mira archivos de
+# este disco: stake_cerradas.json, stake_pistas.json, twinspires_off.json... Los
+# escriben los lectores de Stake y TwinSpires, que desde la mudanza corren en el
+# SERVIDOR. En una caja de otro computador esos archivos no existian, y la caja
+# cerraba solo con TVG y el reloj: mas tarde. El riesgo era vender una carrera
+# que ya largo.
+#
+# Aca se copian del servidor cada 2 s, en los mismos archivos y con el mismo
+# formato, y el codigo de los cierres no se toca. Dos cuidados:
+#   · LA HORA. Los archivos guardan instantes, y quien los lee los compara con
+#     el reloj DE ESTE computador (TwinSpires deja de valer a los 30 s). Con un
+#     reloj atrasado medio minuto, la caja tiraria todas las señales por viejas.
+#     Asi que se corrigen con la diferencia contra el reloj del servidor.
+#   · LO VIEJO NO SE ESCRIBE. Si alla un archivo ya no es fresco -se cayo su
+#     lector-, aca no se copia: es la misma regla que aplicaria el servidor.
+#     Las listas de Stake cerradas y de suspendidas se FUNDEN con lo que haya,
+#     porque esta caja tambien puede anotar las suyas.
+
+_SENALES_CADA = 2.0
+# Cuanto puede tener un archivo alla para que todavia valga la pena copiarlo.
+_SENALES_FRESCO = {"twinspires_off.json": 30, "multi_fuente_off.json": 30,
+                   "stake_pistas.json": 900}
+_senales_hilo = {"arrancado": False}
+
+
+def _correr_reloj(dato, diferencia):
+    """Suma `diferencia` a cada instante (segundos desde 1970) del archivo."""
+    if isinstance(dato, dict):
+        return {k: _correr_reloj(v, diferencia) for k, v in dato.items()}
+    if isinstance(dato, list):
+        return [_correr_reloj(v, diferencia) for v in dato]
+    if isinstance(dato, (int, float)) and not isinstance(dato, bool) and 1.5e9 < dato < 4e9:
+        return dato + diferencia
+    return dato
+
+
+def _escribir_json(ruta, datos):
+    tmp = ruta + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False)
+    os.replace(tmp, ruta)
+
+
+def _copiar_senales_del_central():
+    """Una vuelta: pide las señales y las deja en este disco. True si llegaron."""
+    global _stake_cache_ts, _susp_cache_ts
+    import time as _t
+    pedido_en = _t.time()
+    datos = _hablar_con_central("/api/caja/senales", timeout=5)
+    if not datos or not datos.get("ok"):
+        return False
+    # La respuesta salio del servidor a mitad de camino.
+    diferencia = (pedido_en + _t.time()) / 2.0 - float(datos.get("ahora") or 0)
+    base = os.path.dirname(DB_PATH)
+    for nombre, info in (datos.get("archivos") or {}).items():
+        if nombre not in _SENALES_DE_LA_CAJA:
+            continue
+        contenido = _correr_reloj(info.get("datos"), diferencia)
+        ruta = os.path.join(base, nombre)
+        if nombre in ("stake_cerradas.json", "carreras_suspendidas.json"):
+            with _stake_lock:
+                actual = _leer_json_dict(ruta)
+                for k, v in (contenido or {}).items():
+                    if not isinstance(v, (int, float)) or v > float(actual.get(k) or 0):
+                        actual[k] = v
+                # Lo de mas de _STAKE_TTL ya no lo mira nadie: fuera, para que
+                # el archivo no crezca para siempre.
+                ahora = _t.time()
+                actual = {k: v for k, v in actual.items()
+                          if not isinstance(v, (int, float)) or ahora - v < _STAKE_TTL}
+                _escribir_json(ruta, actual)
+            continue
+        if float(info.get("edad") or 0) > _SENALES_FRESCO.get(nombre, 30):
+            continue
+        _escribir_json(ruta, contenido)
+    _stake_cache_ts = 0.0
+    _susp_cache_ts = 0.0
+    return True
+
+
+_SENALES_DE_LA_CAJA = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
+                       "multi_fuente_off.json", "carreras_suspendidas.json")
+
+
+def seguir_senales_del_central():
+    """Arranca, una sola vez, el hilo que copia las señales cada 2 s. Solo en un
+    computador conectado a un servidor central (en el servidor no hace nada)."""
+    if _senales_hilo["arrancado"] or not _central_configurado():
+        return
+    _senales_hilo["arrancado"] = True
+
+    def _ciclo():
+        import time as _t
+        fallos = 0
+        while True:
+            try:
+                fallos = 0 if _copiar_senales_del_central() else fallos + 1
+            except Exception:
+                fallos += 1
+            # Sin servidor no se insiste cada 2 s: se espera un poco mas.
+            _t.sleep(_SENALES_CADA if fallos < 5 else 15)
+
+    threading.Thread(target=_ciclo, daemon=True, name="senales-central").start()
+
+
 # ── El ESCRITORIO del Superadmin, el Admin y el Dueño trabaja contra el servidor ─
 #
 # Danny (26 oct 2026): "Los tickets deben guardarse en el servidor para poder
@@ -37170,6 +37280,9 @@ if __name__ == "__main__":
         raise SystemExit        # cerró sin loguearse
 
     fijar_sesion_central(usuario)
+    # Las señales de cierre de Stake y TwinSpires vienen del servidor. Ver
+    # "Las SEÑALES DE CIERRE en vivo bajan del servidor".
+    seguir_senales_del_central()
     if _SESION_CENTRAL.activa and not _SESION_CENTRAL.token and _SESION_CENTRAL.motivo:
         # SE DICE AL ENTRAR, no al intentar crear: enterarse a mitad de dar de
         # alta un cliente de que no se iba a guardar en el servidor es peor.
