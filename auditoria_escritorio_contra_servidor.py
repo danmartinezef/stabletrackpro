@@ -249,7 +249,74 @@ def main():
               not servidor("SELECT 1 FROM clientes WHERE usuario='solo_aqui'"))
         check("y la pantalla recibe el motivo", bool(dijo), dijo)
 
-        print(u"\n7. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
+        print(u"\n8. APAGAR A UN CLIENTE Y LOS PAGOS, DESDE EL ESCRITORIO")
+
+        def estado_de_la_caja(c):
+            r = urllib.request.Request(url + "/api/caja/estado?cliente_id=%d" % c)
+            r.add_header("Authorization", "Bearer " + LLAVE)
+            with urllib.request.urlopen(r, timeout=20) as resp:
+                return json.loads(resp.read().decode())
+
+        check("el Superadmin vuelve a entrar", entrar("SUPERADMIN", CLAVE_SA, "superadmin") == "ok")
+        core.set_cliente_habilitado(cid, False)
+        check("deshabilitar en el escritorio APAGA LA CAJA (lo dice el servidor)",
+              estado_de_la_caja(cid).get("habilitado") == 0)
+        core.set_cliente_habilitado(cid, True)
+        check("y habilitarlo la prende", estado_de_la_caja(cid).get("habilitado") == 1)
+
+        core._SESION_CENTRAL.token = ""
+        core._SESION_CENTRAL.motivo = "No hay conexión con el servidor."
+        try:
+            core.set_cliente_habilitado(cid, False)
+            avisa = False
+        except core.DatosIncompletos:
+            avisa = True
+        check("sin conexion no se apaga y SE AVISA (no se cree que quedo apagado)",
+              avisa and estado_de_la_caja(cid).get("habilitado") == 1)
+
+        check("el Admin entra", entrar("admin_nuevo", "clave-admin", "admin") == "ok")
+        try:
+            core.set_cliente_habilitado(OTRO, False)
+            pudo = True
+        except core.DatosIncompletos:
+            pudo = False
+        check("el Admin no puede apagar a un cliente que no es suyo",
+              not pudo and estado_de_la_caja(OTRO).get("habilitado") == 1)
+
+        check("el dueño entra", entrar("cliente_nuevo", "clave-nueva", "dueño") == "ok")
+        sid = core.reportar_pago_stabletrack(cid, 5000, "Efectivo", local_id=lid)
+        check("el dueño reporta un pago y el servidor lo tiene, pendiente",
+              bool(sid) and bool(servidor("SELECT 1 FROM solicitudes WHERE id=? AND "
+                                          "tipo='pago_reportado' AND estado='pendiente'",
+                                          (sid,))), sid)
+        check("el dueño no puede registrarse un pago a si mismo",
+              core.registrar_pago(cid, 99999, nota="me lo regalo", local_id=lid) is False)
+        sol = core.crear_solicitud("eliminar_ticket", cid, "CJ-0001", "lo pide el dueño")
+        check("su pedido de borrar un ticket llega al servidor",
+              bool(servidor("SELECT 1 FROM solicitudes WHERE id=? AND tipo='eliminar_ticket'",
+                            (sol,))))
+
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        pagos_antes = len(servidor("SELECT id FROM pagos WHERE cliente_id=?", (cid,)))
+        ok, motivo = core.confirmar_pago_reportado(sid, "Superadmin", 5000, "Efectivo")
+        pagos_srv = servidor("SELECT id, monto FROM pagos WHERE cliente_id=?", (cid,))
+        check("el Superadmin confirma el pago y QUEDA EN EL SERVIDOR",
+              ok and len(pagos_srv) == pagos_antes + 1, (ok, motivo))
+        local = sqlite3.connect(core.DB_PATH)
+        pagos_aca = [r[0] for r in local.execute("SELECT id FROM pagos WHERE cliente_id=?", (cid,))]
+        local.close()
+        check("y aca queda la misma copia, con el mismo numero de pago",
+              sorted(pagos_aca) == sorted(p["id"] for p in pagos_srv), (pagos_aca, pagos_srv))
+        check("un pago registrado a mano tambien va al servidor",
+              core.registrar_pago(cid, 2000, nota="a mano", registrado_por="Superadmin",
+                                  local_id=lid) is True
+              and len(servidor("SELECT id FROM pagos WHERE cliente_id=?", (cid,)))
+              == pagos_antes + 2)
+        core.resolver_solicitud(sol, "resuelta")
+        check("y resolver el pedido del dueño queda en el servidor",
+              bool(servidor("SELECT 1 FROM solicitudes WHERE id=? AND estado='resuelta'", (sol,))))
+
+        print(u"\n9. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",
               core._es_cajero_local("pedro_caja"))
         check("un desconocido no", not core._es_cajero_local("nadie"))

@@ -2570,6 +2570,13 @@ def _copiar_del_central(copia) -> None:
     """Guarda aqui lo que el servidor devolvio de un cliente."""
     if not copia:
         return
+    # Estas dos se crean la primera vez que se usan: si aqui todavia no existen,
+    # la copia las saltaria sin decir nada.
+    try:
+        _init_solicitudes_tabla()
+        _init_entregas_tabla()
+    except Exception:
+        pass
     conn = sqlite3.connect(DB_PATH, timeout=20)
     try:
         conn.execute("BEGIN")
@@ -2584,8 +2591,10 @@ def _copiar_del_central(copia) -> None:
                                  "!sin-clave-" + __import__("secrets").token_urlsafe(24))
                 filas.append(c)
             _meter_filas(conn, tabla, filas)
-        for tabla in ("locales", "cajeros", "codigos_activacion"):
-            _meter_filas(conn, tabla, copia.get(tabla))
+        for tabla in ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
+                      "entregas_vendedor"):
+            if copia.get(tabla):
+                _meter_filas(conn, tabla, copia.get(tabla))
         conn.commit()
     except Exception as e:
         conn.rollback()
@@ -3639,6 +3648,12 @@ def _actualizar_cliente_local(cliente_id, **campos):
 
 
 def set_cliente_habilitado(cliente_id, habilitado: bool):
+    if _escritorio_en_central():
+        # Sin servidor NO se apaga nada: se levanta el error para que la
+        # pantalla lo diga (ver _cambiar_estado). Callarlo seria creer
+        # que el cliente quedo apagado mientras su caja sigue vendiendo.
+        _en_central('set_cliente_habilitado', [cliente_id, habilitado], {})
+        return
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute("UPDATE clientes SET habilitado=? WHERE id=?",
@@ -5997,6 +6012,12 @@ def cliente_por_usuario(usuario):
 
 def crear_solicitud(tipo, cliente_id, referencia, detalle):
     """Registra una solicitud para el superadmin. Devuelve el id o None."""
+    if _escritorio_en_central():
+        try:
+            return _en_central('crear_solicitud', [tipo, cliente_id, referencia, detalle], {})
+        except DatosIncompletos as e:
+            _log_error("crear_solicitud: %s" % e)
+            return None
     _init_solicitudes_tabla()
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
@@ -6033,6 +6054,12 @@ def resolver_solicitud(sid, estado="resuelta"):
     El aviso faltaba: el dueño pedía eliminar un ticket o restablecer una clave y
     se quedaba esperando sin saber si alguien la había atendido.
     """
+    if _escritorio_en_central():
+        try:
+            return _en_central('resolver_solicitud', [sid, estado], {})
+        except DatosIncompletos as e:
+            _log_error("resolver_solicitud: %s" % e)
+            return False
     _init_solicitudes_tabla()
     _cid, _tipo = None, ""
     try:
@@ -7801,6 +7828,12 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
     que un pago sin local no le baja la deuda a ninguno. Si no se dice y el
     cliente tiene UN SOLO local, se toma ese — no hay ambiguedad posible.
     """
+    if _escritorio_en_central():
+        try:
+            return _en_central('registrar_pago', [cliente_id, monto, periodo, nota, registrado_por, fecha, medio_pago, local_id], {})
+        except DatosIncompletos as e:
+            _log_error("registrar_pago: %s" % e)
+            return False
     # UN PAGO ES PLATA QUE ENTRA. Cero o negativo no es un pago.
     #
     # Encontrado en la auditoria del 21 ago 2026: `registrar_pago(cliente, -50000)`
@@ -7948,6 +7981,12 @@ def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
     confirmarlo se le baje la deuda al local correcto — cada uno tiene la suya.
     Con un solo local se toma ese; no hay ambiguedad.
     """
+    if _escritorio_en_central():
+        try:
+            return _en_central('reportar_pago_stabletrack', [cliente_id, monto, medio_pago, fecha, nota, origen, local_id, repartos], {})
+        except DatosIncompletos as e:
+            _log_error("reportar_pago_stabletrack: %s" % e)
+            return None
     # `repartos` es el pago que cubre VARIOS locales de una vez. Danny (21 ago
     # 2026): "si el elige todos los locales, paga y yo confirmo que el pago que
     # completo cubre la deuda consolidada, todas las deudas por local deben
@@ -8036,6 +8075,11 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_re
     Quien llama debe haber pedido la clave ANTES; esto no vuelve a preguntar.
     Devuelve (ok, mensaje).
     """
+    if _escritorio_en_central():
+        try:
+            return _en_central('confirmar_pago_reportado', [sid, registrado_por, monto_real, medio_real], {})
+        except DatosIncompletos as e:
+            return False, str(e)
     rep = next((s for s in pagos_reportados(None, "pendiente") if s["id"] == sid), None)
     if not rep:
         return False, "Ese reporte ya no está pendiente."
@@ -8134,6 +8178,12 @@ def confirmar_pago_reportado(sid, registrado_por=None, monto_real=None, medio_re
 
 def rechazar_pago_reportado(sid, motivo=""):
     """El admin no reconoce ese pago. La deuda queda INTACTA."""
+    if _escritorio_en_central():
+        try:
+            return _en_central('rechazar_pago_reportado', [sid, motivo], {})
+        except DatosIncompletos as e:
+            _log_error("rechazar_pago_reportado: %s" % e)
+            return False
     rep = next((s for s in pagos_reportados(None, "pendiente") if s["id"] == sid), None)
     if not rep:
         return False
@@ -9958,6 +10008,12 @@ def confirmar_entrega(entrega_id, confirmada=True):
     Superadmin y se quedaba sin saber si lo habían dado por recibido — la única
     forma de enterarse era entrar a mirar la pantalla de Pagos.
     """
+    if _escritorio_en_central():
+        try:
+            return _en_central('confirmar_entrega', [entrega_id, confirmada], {})
+        except DatosIncompletos as e:
+            _log_error("confirmar_entrega: %s" % e)
+            return False
     _init_entregas_tabla()
     vid, monto, medio = None, 0.0, ""
     try:
@@ -32556,7 +32612,14 @@ class SuperAdminApp:
         habilitar es directo. `esta_activo`=True significa que se va a inhabilitar."""
         if esta_activo and not self._pedir_clave(motivo):
             return
-        cambiar_fn()
+        try:
+            cambiar_fn()
+        except DatosIncompletos as e:
+            # Contra el servidor, si no se pudo NO se hizo: hay que decirlo. Si no,
+            # se cree que el cliente quedo apagado y su caja sigue vendiendo.
+            from tkinter import messagebox
+            messagebox.showerror("No se hizo", str(e), parent=self.root)
+            return
         self._refrescar()
 
     def _confirmo_entrega_de(self, vendedor_id):

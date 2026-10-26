@@ -971,6 +971,10 @@ def _puede_tocar_cliente(u: dict, cid) -> None:
 def _copia_del_cliente(cid) -> dict:
     """Todo lo que la computadora necesita guardar de ese cliente, tal cual."""
     import sqlite3
+    # `solicitudes` nace la primera vez que alguien pide algo: en una base nueva
+    # no existe todavia, y sin esto la copia reventaba (error 500) al crear el
+    # primer cliente.
+    core._init_solicitudes_tabla()
     conn = sqlite3.connect(core.DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     try:
@@ -985,6 +989,10 @@ def _copia_del_cliente(cid) -> dict:
                 "SELECT * FROM cajeros WHERE cliente_id=?", (cid,))],
             "codigos_activacion": [dict(r) for r in conn.execute(
                 "SELECT * FROM codigos_activacion WHERE cliente_id=?", (cid,))],
+            "pagos": [dict(r) for r in conn.execute(
+                "SELECT * FROM pagos WHERE cliente_id=?", (cid,))],
+            "solicitudes": [dict(r) for r in conn.execute(
+                "SELECT * FROM solicitudes WHERE cliente_id=?", (cid,))],
         }
     finally:
         conn.close()
@@ -1097,6 +1105,120 @@ def esc_yo(u: dict = Depends(usuario_actual)):
         if fila:
             salida["admin"] = {k: fila[k] for k in fila.keys() if k != "password"}
     return salida
+
+
+# ── Lo que mueve dinero o corta el servicio, desde el escritorio ──────────────
+#
+# Danny (26 oct 2026): "este computador no es una caja... las cajas y dueño
+# deben funcionar desde el servidor".
+#
+# Deshabilitar a un cliente desde el escritorio solo cambiaba la base de ese
+# computador: su caja seguia vendiendo. Y los pagos de comision -registrar,
+# reportar, confirmar, rechazar- quedaban en el PC donde se hacian, asi que cada
+# computador tenia su propia deuda para el mismo cliente.
+#
+# Una sola puerta para todas, porque es el mismo tubo: la funcion del nucleo, la
+# regla de quien puede, y de que cliente hay que devolver la copia.
+
+def _cliente_de_solicitud(sid):
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        r = conn.execute("SELECT cliente_id FROM solicitudes WHERE id=?", (int(sid),)).fetchone()
+    finally:
+        conn.close()
+    if not r:
+        raise HTTPException(404, "Esa solicitud ya no existe.")
+    return r[0]
+
+
+def _solo_staff_sobre(u, cid):
+    if u.get("rol") not in ("superadmin", "admin"):
+        raise HTTPException(403, "Eso lo hace tu proveedor, no tú.")
+    _puede_tocar_cliente(u, cid)
+
+
+def _copia_de_entrega(entrega_id):
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        return {"entregas_vendedor": [dict(r) for r in conn.execute(
+            "SELECT * FROM entregas_vendedor WHERE id=?", (int(entrega_id),))]}
+    finally:
+        conn.close()
+
+
+def _staff_del_cliente_arg0(u, a):
+    """Superadmin, o el Admin de su cartera, sobre el cliente que va primero."""
+    _solo_staff_sobre(u, a[0])
+    return a[0]
+
+
+def _el_cliente_arg0(u, a):
+    """Cualquiera a quien le toque ese cliente, incluido su dueño."""
+    _puede_tocar_cliente(u, a[0])
+    return a[0]
+
+
+def _staff_de_la_solicitud(u, a):
+    """La solicitud va primero; el permiso es sobre el cliente que la hizo."""
+    cid = _cliente_de_solicitud(a[0])
+    _solo_staff_sobre(u, cid)
+    return cid
+
+
+def _crear_solicitud_permiso(u, a):
+    # crear_solicitud(tipo, cliente_id, referencia, detalle)
+    _puede_tocar_cliente(u, a[1])
+    return a[1]
+
+
+def _solo_superadmin_permiso(u, a):
+    if u.get("rol") != "superadmin":
+        raise HTTPException(403, "Solo el Superadmin confirma una entrega.")
+    return None
+
+
+# accion -> (funcion del nucleo, quien puede: (u, args) -> cliente_id, que copia)
+_ACCIONES_ESCRITORIO = {
+    # Apagar o prender a un cliente.
+    "set_cliente_habilitado":    ("set_cliente_habilitado", _staff_del_cliente_arg0, "cliente"),
+    "registrar_pago":            ("registrar_pago", _staff_del_cliente_arg0, "cliente"),
+    # El dueño reporta lo que pago; tambien lo puede cargar su proveedor.
+    "reportar_pago_stabletrack": ("reportar_pago_stabletrack", _el_cliente_arg0, "cliente"),
+    "confirmar_pago_reportado":  ("confirmar_pago_reportado", _staff_de_la_solicitud, "cliente"),
+    "rechazar_pago_reportado":   ("rechazar_pago_reportado", _staff_de_la_solicitud, "cliente"),
+    # Solicitudes del dueño (borrar un ticket, una clave nueva...) y su respuesta.
+    "crear_solicitud":           ("crear_solicitud", _crear_solicitud_permiso, "cliente"),
+    "resolver_solicitud":        ("resolver_solicitud", _staff_de_la_solicitud, "cliente"),
+    # Lo que un Admin le entrega al Superadmin.
+    "confirmar_entrega":         ("confirmar_entrega", _solo_superadmin_permiso, "entrega"),
+}
+
+
+@app.post("/api/escritorio/{accion}")
+def esc_accion(accion: str, d: EscritorioIn, u: dict = Depends(usuario_actual)):
+    if accion not in _ACCIONES_ESCRITORIO:
+        raise HTTPException(404, "No existe.")
+    nombre_fn, permiso, copia = _ACCIONES_ESCRITORIO[accion]
+    fn = getattr(core, nombre_fn)
+    args = list(d.args)
+    try:
+        cid = permiso(u, args)
+    except IndexError:
+        raise HTTPException(400, "Faltan datos.")
+    try:
+        resultado = fn(*args, **d.kwargs)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
+    if copia == "entrega":
+        salida_copia = _copia_de_entrega(args[0])
+    else:
+        salida_copia = _copia_del_cliente(cid) if cid else None
+    if isinstance(resultado, tuple):
+        resultado = list(resultado)
+    return {"ok": True, "resultado": resultado, "copia": salida_copia}
 
 
 @app.get("/api/version")
