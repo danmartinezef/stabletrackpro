@@ -2896,7 +2896,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.1"
+VERSION_APP = "1.1.2"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -37746,6 +37746,18 @@ def _pantalla_login(root: tk.Tk):
         #    servidor". Los cajeros no se prueban alla (ver _es_cajero_local).
         _SESION_CENTRAL.token = ""
         _SESION_CENTRAL.motivo = ""
+        # UN EQUIPO SIN ACTIVAR TAMBIEN PREGUNTA AL SERVIDOR. Solo la activacion
+        # escribia su direccion, asi que en un equipo recien instalado el
+        # Superadmin, un Admin o un dueño se probaban solo contra este PC -vacio-:
+        # al Superadmin le sorteaba una clave nueva y le decia "incorrecta" a la
+        # suya (Danny, 26 oct 2026, al instalar de cero). Se prueba con el
+        # servidor de la compilacion y, si dice que si, queda puesto.
+        _sin_activar = bool(p) and not _central_configurado() and not _es_cajero_local(u)
+        if _sin_activar:
+            try:
+                _guardar_config({"servidor_central": SERVIDOR_CENTRAL_POR_DEFECTO})
+            except Exception:
+                _sin_activar = False
         if p and _central_configurado() and not _es_cajero_local(u):
             lbl_error.configure(text="Comprobando con el servidor…")
             try:
@@ -37754,9 +37766,16 @@ def _pantalla_login(root: tk.Tk):
                 pass
             _est, _dat = entrar_en_central(u, p)
             lbl_error.configure(text="")
+            if _est != "ok" and _sin_activar:
+                # No era alguien del servidor (o no hubo conexion): el equipo
+                # sigue sin activar, como estaba.
+                try:
+                    _guardar_config({"servidor_central": ""})
+                except Exception:
+                    pass
             if _est == "ok":
                 preparar_entrada_desde_central(u, p, _dat)
-            elif _est == "rechazado":
+            elif _est == "rechazado" and not _sin_activar:
                 _SESION_CENTRAL.motivo = (
                     "El servidor no reconoció esta clave (%s). Puedes trabajar en "
                     "este computador, pero no crear ni cambiar clientes, locales ni "
