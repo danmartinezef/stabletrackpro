@@ -810,6 +810,21 @@ def senales_para_la_caja(authorization: str = Header(default="")):
         return respuesta
 
 
+@app.get("/api/caja/copia")
+def copia_para_la_caja(cliente_id: int, authorization: str = Header(default="")):
+    """El cliente, sus locales, sus cajeros y sus codigos, para que la caja los
+    tenga al dia. Antes solo se copiaban al activarla: un cajero creado despues
+    -desde el telefono, o desde otro computador- no podia entrar a vender."""
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    copia = _copia_del_cliente(cliente_id)
+    # La caja no necesita pagos ni solicitudes; los cajeros SI con su clave
+    # (cifrada), que es con lo que entran a vender.
+    copia.pop("pagos", None)
+    copia.pop("solicitudes", None)
+    return {"ok": True, "copia": copia}
+
+
 @app.get("/api/caja/ordenes")
 def ordenes_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
     """Lo que la caja tiene que aplicar a sus tickets."""
@@ -1086,6 +1101,105 @@ def esc_crear_vendedor(d: EscritorioIn, u: dict = Depends(solo_superadmin)):
 def esc_copia(cliente_id: int, u: dict = Depends(usuario_actual)):
     _puede_tocar_cliente(u, cliente_id)
     return {"ok": True, "copia": _copia_del_cliente(cliente_id)}
+
+
+# ── El ESPEJO: lo que los paneles de escritorio muestran, sale de aqui ────────
+#
+# Danny (26 oct 2026): "Los tickets deben guardarse en el servidor para poder
+# verlos en todos lados". Los paneles del Dueño, el Admin y el Superadmin leen
+# una base; hasta hoy era la del computador donde se abrian, que en un PC que no
+# es caja no tiene ni un ticket. Aqui se les entrega una copia de lo que cada
+# uno puede ver: las tablas chicas enteras, y de los tickets solo lo que cambio
+# desde la ultima vez (cada cambio lleva numero, ver `tickets.cambio`).
+
+# De a cuantos tickets. Las pruebas la achican para ver que las tandas empalman.
+_TANDA_ESPEJO = int(os.environ.get("STABLETRACK_TANDA_ESPEJO") or 5000)
+
+
+def _clientes_que_ve(u) -> Optional[list]:
+    """Los ids de cliente que esta persona ve. None = todos (el Superadmin)."""
+    rol = u.get("rol")
+    if rol == "superadmin":
+        return None
+    if rol == "admin":
+        return [c["id"] for c in core.clientes_visibles("admin", u["admin_id"])]
+    if rol == "dueño":
+        return [int(u["cliente_id"])]
+    raise HTTPException(403, "Ese perfil no tiene panel.")
+
+
+@app.get("/api/escritorio/espejo")
+def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
+    import sqlite3
+    cids = _clientes_que_ve(u)
+    for _init in (core._init_solicitudes_tabla, core._init_alertas_tabla,
+                  core._init_mensajes_soporte, core._init_entregas_tabla):
+        try:
+            _init()
+        except Exception:
+            pass
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+
+    def filas(sql, args=()):
+        return [dict(r) for r in conn.execute(sql, args)]
+
+    def del_cliente(tabla, col="cliente_id"):
+        if cids is None:
+            return filas("SELECT * FROM %s" % tabla)
+        if not cids:
+            return []
+        return filas("SELECT * FROM %s WHERE %s IN (%s)" % (tabla, col, ",".join("?" * len(cids))),
+                     cids)
+
+    try:
+        # UNA SOLA FOTO de la base para todo lo que sigue: si entre la consulta
+        # de tickets y la de borrados entrara un cambio, el cursor podria pasar
+        # por encima de el y el escritorio no lo bajaria nunca.
+        conn.execute("BEGIN")
+        tablas = {t: del_cliente(t) for t in
+                  ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
+                   "alertas", "mensajes_soporte")}
+        tablas["clientes"] = del_cliente("clientes", "id")
+        if u.get("rol") == "superadmin":
+            tablas["vendedores"] = filas("SELECT * FROM vendedores")
+            tablas["entregas_vendedor"] = filas("SELECT * FROM entregas_vendedor")
+        elif u.get("rol") == "admin":
+            aid = int(u["admin_id"])
+            tablas["vendedores"] = filas("SELECT * FROM vendedores WHERE id=? OR admin_id=?",
+                                         (aid, aid))
+            ids_v = [v["id"] for v in tablas["vendedores"]]
+            tablas["entregas_vendedor"] = (filas(
+                "SELECT * FROM entregas_vendedor WHERE vendedor_id IN (%s)"
+                % ",".join("?" * len(ids_v)), ids_v) if ids_v else [])
+        # Las claves no viajan, ni las de los cajeros: el panel no las usa.
+        for t in ("clientes", "vendedores", "cajeros"):
+            for f in tablas.get(t) or []:
+                f.pop("password", None)
+
+        filtro, args = "", [int(desde)]
+        if cids is not None:
+            if not cids:
+                filtro = " AND 0"
+            else:
+                filtro = " AND cliente_id IN (%s)" % ",".join("?" * len(cids))
+                args += cids
+        tickets = filas("SELECT * FROM tickets WHERE cambio > ?%s ORDER BY cambio LIMIT %d"
+                        % (filtro, _TANDA_ESPEJO), args)
+        hasta = tickets[-1]["cambio"] if tickets else int(desde)
+        mas = len(tickets) == _TANDA_ESPEJO
+        # Los borrados hasta donde llega esta tanda, ni uno mas: si no, uno que
+        # se borro DESPUES de la tanda se aplicaria antes de que llegue su alta.
+        borrados = filas("SELECT cliente_id, codigo, cambio FROM tickets_borrados "
+                         "WHERE cambio > ? AND cambio <= ?%s ORDER BY cambio" % filtro,
+                         [int(desde), hasta if mas else 2 ** 62] + args[1:])
+        if not mas:
+            hasta = max([hasta] + [b["cambio"] for b in borrados])
+        conn.rollback()             # era solo lectura
+    finally:
+        conn.close()
+    return {"ok": True, "tablas": tablas, "tickets": tickets, "borrados": borrados,
+            "hasta": hasta, "mas": mas}
 
 
 @app.get("/api/escritorio/yo")

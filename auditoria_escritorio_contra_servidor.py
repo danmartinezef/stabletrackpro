@@ -113,8 +113,10 @@ def main():
         OTRO = json.loads(out.stdout.strip().splitlines()[-1])["otro"]
         puerto = _puerto_libre()
         url = "http://127.0.0.1:%d" % puerto
+        # Tandas de 2 tickets: asi el espejo tiene que empalmar varias seguidas.
+        env_srv = dict(_entorno(srv), STABLETRACK_TANDA_ESPEJO="2")
         proc = subprocess.Popen([sys.executable, "-c", _ARRANCAR_SERVIDOR, str(puerto)],
-                                cwd=srv, env=_entorno(srv), stdout=subprocess.DEVNULL,
+                                cwd=srv, env=env_srv, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL)
         for _ in range(120):
             try:
@@ -438,6 +440,97 @@ def main():
         check("eliminar sin decir de que cliente no se deja (borraria ese codigo en todos)",
               core.eliminar_ticket_db("CJX-0002", None) is False
               and bool(servidor("SELECT 1 FROM tickets WHERE codigo='CJX-0002'")))
+
+        print(u"\n12. LOS PANELES LEEN LO DEL SERVIDOR (el espejo)")
+        caja_db = core.DB_PATH
+        db_srv = os.path.join(srv, "stabletrack.db")
+        for i in range(1, 6):
+            caja_sube(dict(base_t, codigo="CJY-%04d" % i, monto=1000 * i))
+        caja_sube(dict(base_t, codigo="OTR-0001", cliente_id=OTRO, local_id=None))
+        caja_sube(dict(base_t, codigo="ADM-0001", cliente_id=cid2, local_id=None))
+
+        def lo_del_servidor(fn, *a):
+            antes, core.DB_PATH = core.DB_PATH, db_srv
+            try:
+                return fn(*a)
+            finally:
+                core.DB_PATH = antes
+
+        def codigos(c):
+            return sorted(t["codigo"] for t in core.load_tickets(c))
+
+        def nuevo_espejo(usuario, clave, rol):
+            # Como si se abriera el programa de nuevo con esa persona.
+            core.DB_PATH = caja_db
+            for f in ("stabletrack_servidor.db", "stabletrack_servidor.db-wal",
+                      "stabletrack_servidor.db-shm"):
+                try:
+                    os.remove(os.path.join(os.path.dirname(caja_db), f))
+                except OSError:
+                    pass
+            entrar(usuario, clave, rol)
+            core.usar_espejo_del_servidor()
+
+        nuevo_espejo("SUPERADMIN", CLAVE_SA, "superadmin")
+        check("el panel del Superadmin trabaja sobre la base espejo, no la de la caja",
+              core.DB_PATH != caja_db and core.DB_PATH.endswith("stabletrack_servidor.db"))
+        check("ve los tickets del servidor, de TODOS los negocios (en tandas de 2)",
+              codigos(cid) == lo_del_servidor(codigos, cid)
+              and codigos(OTRO) == ["OTR-0001"] and codigos(cid2) == ["ADM-0001"],
+              (codigos(cid), lo_del_servidor(codigos, cid)))
+        check("ve los mismos clientes que el servidor",
+              sorted(c["id"] for c in core.listar_clientes())
+              == sorted(c["id"] for c in lo_del_servidor(core.listar_clientes)))
+        check("y la deuda que muestra es la misma que la del servidor",
+              core.calcular_deuda_cliente(cid) == lo_del_servidor(core.calcular_deuda_cliente, cid),
+              (core.calcular_deuda_cliente(cid), lo_del_servidor(core.calcular_deuda_cliente, cid)))
+        check("y los pagos", len(core.listar_pagos(cid)) == len(lo_del_servidor(core.listar_pagos, cid)))
+
+        caja_sube(dict(base_t, codigo="CJY-0006"))
+        caja_sube(dict(base_t, codigo="CJY-0001", anulado=1))
+        core._en_central("eliminar_ticket", ["CJY-0002", cid], {})
+        check("baja lo que cambio despues", core.bajar_espejo())
+        check("un ticket nuevo aparece", "CJY-0006" in codigos(cid))
+        check("uno anulado en la caja sale anulado",
+              next(t for t in core.load_tickets(cid) if t["codigo"] == "CJY-0001")["anulado"])
+        check("y uno borrado en el servidor desaparece", "CJY-0002" not in codigos(cid))
+        check("la base de la caja NO recibio nada de esto",
+              not sqlite3.connect(caja_db).execute(
+                  "SELECT 1 FROM tickets WHERE codigo LIKE 'CJY-%' OR codigo='OTR-0001'").fetchone())
+
+        nuevo_espejo("cliente_nuevo", "clave-nueva", "dueño")
+        check("el panel del dueño ve SOLO lo suyo",
+              codigos(cid) == lo_del_servidor(codigos, cid) and not codigos(OTRO)
+              and [c["id"] for c in core.listar_clientes()] == [cid])
+        fila = sqlite3.connect(core.DB_PATH).execute(
+            "SELECT password FROM clientes WHERE id=?", (cid,)).fetchone()
+        check("y su clave sirve en el espejo (su pantalla la pide para confirmar)",
+              bool(fila) and core._verificar_password("clave-nueva", fila[0]))
+
+        nuevo_espejo("admin_nuevo", "clave-admin", "admin")
+        check("el panel del Admin ve solo su cartera",
+              sorted(c["id"] for c in core.listar_clientes()) == [cid2]
+              and codigos(cid2) == ["ADM-0001"] and not codigos(cid),
+              (sorted(c["id"] for c in core.listar_clientes()), codigos(cid2), codigos(cid)))
+
+        # Despues del Admin entra un dueño en el MISMO computador, sin que nadie
+        # borre nada: el espejo es del Admin y no puede ver lo de el.
+        core.DB_PATH = caja_db
+        entrar("cliente_nuevo", "clave-nueva", "dueño")
+        core.usar_espejo_del_servidor()
+        check("si entra otra persona en el mismo PC, no ve nada de la anterior",
+              [c["id"] for c in core.listar_clientes()] == [cid] and not codigos(cid2),
+              ([c["id"] for c in core.listar_clientes()], codigos(cid2)))
+
+        print(u"\n13. LA CAJA TIENE AL DIA SUS CAJEROS")
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        core._en_central("crear_cajero", [cid, "Lucia", "clave-lucia", lid, "lucia_caja"], {})
+        core.DB_PATH = caja_db
+        core.fijar_cliente_en_sesion(cid)
+        check("antes de refrescar, la caja no la conoce", not core._es_cajero_local("lucia_caja"))
+        check("la caja refresca su cliente del servidor", core.refrescar_mi_cliente())
+        check("y la cajera creada en otro lado ya puede entrar a vender",
+              core._es_cajero_local("lucia_caja"))
 
         print(u"\n11. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",

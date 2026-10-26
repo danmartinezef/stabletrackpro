@@ -2456,6 +2456,9 @@ class _Sesion:
     token = ""         # la sesion de la persona en el servidor ("" = no se pudo)
     rol = ""
     motivo = ""        # por que no hay sesion, para decirlo al intentar crear
+    clave_hash = ""    # su clave, cifrada: el espejo la necesita (ver _aplicar_espejo)
+    cliente_id = None  # quien es, segun el servidor
+    admin_id = None
 
 
 _SESION_CENTRAL = _Sesion()
@@ -2517,6 +2520,7 @@ def preparar_entrada_desde_central(usuario, password, datos) -> None:
     """El servidor dijo que si. Se deja esta base igual que el servidor para que
     la entrada de siempre funcione, y la clave queda para entrar sin internet."""
     rol = datos.get("rol")
+    _SESION_CENTRAL.clave_hash = _hash_password(password)
     try:
         if rol == "superadmin":
             if not _verificar_password_superadmin(password):
@@ -2525,6 +2529,8 @@ def preparar_entrada_desde_central(usuario, password, datos) -> None:
                 _guardar_flags(f)
         elif rol in ("dueño", "admin"):
             yo = _hablar_con_central("/api/escritorio/yo", sesion=_SESION_CENTRAL.token) or {}
+            _SESION_CENTRAL.cliente_id = yo.get("cliente_id")
+            _SESION_CENTRAL.admin_id = yo.get("admin_id")
             if rol == "dueño" and yo.get("cliente_id"):
                 cid = int(yo["cliente_id"])
                 r = _hablar_con_central("/api/escritorio/copia?cliente_id=%d" % cid,
@@ -2552,6 +2558,18 @@ def fijar_sesion_central(usuario) -> None:
     else:
         _SESION_CENTRAL.activa = False
         _SESION_CENTRAL.token = ""
+
+
+def _clave_que_no_abre() -> str:
+    """Una clave guardada que ninguna clave tecleada abre.
+
+    Tiene la FORMA de una cifrada a proposito: si no la tuviera, la limpieza de
+    claves en texto plano (_cifrar_claves_sueltas) la cifraria en cada lectura
+    -cada 15 s con el espejo, y cuesta- y, si fuera un texto fijo, una vez
+    cifrada abriria con solo teclear ese texto. El resultado es al azar: no hay
+    clave que lo produzca."""
+    return "%s$%d$%s$%s" % (_PWD_ALGO, _PWD_ITERACIONES, os.urandom(16).hex(),
+                            os.urandom(32).hex())
 
 
 def _meter_filas(conn, tabla, filas):
@@ -2587,8 +2605,7 @@ def _copiar_del_central(copia) -> None:
                 # La clave no viaja: se queda la que hubiera, o una que no abre.
                 ya = conn.execute("SELECT password FROM %s WHERE id=?" % tabla,
                                   (c.get("id"),)).fetchone()
-                c["password"] = (ya[0] if ya and ya[0] else
-                                 "!sin-clave-" + __import__("secrets").token_urlsafe(24))
+                c["password"] = ya[0] if ya and ya[0] else _clave_que_no_abre()
                 filas.append(c)
             _meter_filas(conn, tabla, filas)
         for tabla in ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
@@ -2634,6 +2651,191 @@ def _en_central(accion, args, kwargs):
     return tuple(r) if isinstance(r, list) else r
 
 
+# ── El ESPEJO del servidor: lo que leen los paneles de escritorio ─────────────
+#
+# Danny (26 oct 2026): "Los tickets deben guardarse en el servidor para poder
+# verlos en todos lados no? Ese es todo el punto de tenerlo ahi".
+#
+# Los paneles del Dueño, el Admin y el Superadmin leen una base. Hasta hoy era la
+# del computador donde se abrian: en uno que no es caja -el de Danny- no habia ni
+# un ticket, y en la caja de un local solo estaban los de ese local.
+#
+# Ahora, con sesion en el servidor, el panel trabaja sobre OTRA base,
+# stabletrack_servidor.db, que se llena con lo que el servidor dice que esa
+# persona puede ver: cada 15 s, las tablas chicas enteras y de los tickets solo
+# lo que cambio. Las pantallas no se tocan: leen lo mismo de siempre, solo que de
+# esa base.
+#
+# POR QUE OTRA BASE Y NO LA DE LA CAJA. En un computador que ademas es caja, los
+# tickets de los otros locales se mezclarian con los de esa caja: la caja los
+# volveria a subir como suyos, y el cajero los veria en su lista. Separadas, la
+# caja sigue siendo solo de la caja.
+#
+# Sin conexion el panel muestra lo ultimo que bajo, y no deja cambiar nada (ver
+# _en_central): mirar algo viejo se nota; cambiarlo solo aqui, no.
+
+ESPEJO_PATH = None          # se fija al usarlo, junto a la base de la caja
+_ESPEJO_CADA = 15.0
+_espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": ""}
+
+_TABLAS_DEL_ESPEJO = ("clientes", "locales", "cajeros", "codigos_activacion", "pagos",
+                      "solicitudes", "alertas", "mensajes_soporte", "vendedores",
+                      "entregas_vendedor")
+
+
+def _cursor_espejo(conn, nuevo=None):
+    conn.execute("CREATE TABLE IF NOT EXISTS espejo_estado (clave TEXT PRIMARY KEY, valor TEXT)")
+    if nuevo is not None:
+        conn.execute("INSERT OR REPLACE INTO espejo_estado VALUES ('cambio', ?)", (str(nuevo),))
+        return nuevo
+    r = conn.execute("SELECT valor FROM espejo_estado WHERE clave='cambio'").fetchone()
+    return int(r[0]) if r else 0
+
+
+def _aplicar_espejo(datos) -> int:
+    """Escribe una respuesta de /api/escritorio/espejo. Devuelve el cursor nuevo."""
+    for _init in (_init_solicitudes_tabla, _init_alertas_tabla, _init_mensajes_soporte,
+                  _init_entregas_tabla):
+        try:
+            _init()
+        except Exception:
+            pass
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        conn.execute("BEGIN")
+        for tabla, filas in (datos.get("tablas") or {}).items():
+            if tabla not in _TABLAS_DEL_ESPEJO:
+                continue
+            # ENTERAS: lo que el servidor ya no tiene, aqui tampoco. Esta base es
+            # solo del espejo, asi que no hay nada propio que perder.
+            conn.execute("DELETE FROM %s" % tabla)
+            filas = [dict(f) for f in filas or []]
+            if tabla in ("clientes", "vendedores", "cajeros"):
+                for f in filas:
+                    # La clave no viaja. La de quien entro si hace falta aqui
+                    # -su pantalla la pide para confirmar-; las demas no abren.
+                    propia = ((tabla == "clientes" and f.get("id") == _SESION_CENTRAL.cliente_id)
+                              or (tabla == "vendedores" and f.get("id") == _SESION_CENTRAL.admin_id))
+                    f["password"] = (_SESION_CENTRAL.clave_hash if propia and
+                                     _SESION_CENTRAL.clave_hash else _clave_que_no_abre())
+            _meter_filas(conn, tabla, filas)
+        _meter_filas(conn, "tickets", datos.get("tickets"))
+        for b in datos.get("borrados") or []:
+            conn.execute("DELETE FROM tickets WHERE cliente_id=? AND codigo=?",
+                         (b.get("cliente_id"), b.get("codigo")))
+        cursor = _cursor_espejo(conn, int(datos.get("hasta") or 0))
+        conn.commit()
+        return cursor
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _espejo_de_quien() -> None:
+    """Si el espejo es de OTRA persona, se vacia antes de usarlo.
+
+    Cada uno baja solo lo que puede ver, pero el archivo queda en el disco: si
+    en el mismo computador entraba despues un dueño donde antes habia entrado
+    el Superadmin, veia los tickets de TODOS los negocios. Paso en la prueba con
+    un Admin que vio los de un dueño."""
+    quien = "%s:%s:%s" % (_SESION_CENTRAL.rol, _SESION_CENTRAL.cliente_id or "",
+                          _SESION_CENTRAL.admin_id or "")
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS espejo_estado "
+                     "(clave TEXT PRIMARY KEY, valor TEXT)")
+        r = conn.execute("SELECT valor FROM espejo_estado WHERE clave='quien'").fetchone()
+        if not r or r[0] != quien:
+            for tabla in _TABLAS_DEL_ESPEJO + ("tickets",):
+                try:
+                    conn.execute("DELETE FROM %s" % tabla)
+                except Exception:
+                    pass
+            conn.execute("DELETE FROM espejo_estado")
+            conn.execute("INSERT INTO espejo_estado VALUES ('quien', ?)", (quien,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def bajar_espejo(maximo_tandas=1000) -> bool:
+    """Trae del servidor todo lo que cambio desde la ultima vez. True si se pudo."""
+    if not _SESION_CENTRAL.token:
+        return False
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        desde = _cursor_espejo(conn)
+        conn.commit(); conn.close()
+        for _ in range(maximo_tandas):
+            datos = _hablar_con_central("/api/escritorio/espejo?desde=%d" % desde,
+                                        timeout=60, sesion=_SESION_CENTRAL.token)
+            if not datos or not datos.get("ok"):
+                return False
+            desde = _aplicar_espejo(datos)
+            if not datos.get("mas"):
+                break
+        import time as _t
+        _espejo_hilo.update(ultima=_t.time(), error="")
+        return True
+    except Exception as e:
+        _espejo_hilo["error"] = repr(e)
+        _log_error("bajar_espejo: %r" % (e,))
+        return False
+
+
+def usar_espejo_del_servidor() -> None:
+    """Pasa los paneles a la base espejo y la llena. Una sola vez, al entrar."""
+    global DB_PATH, ESPEJO_PATH
+    if not _SESION_CENTRAL.activa:
+        return
+    ESPEJO_PATH = os.path.join(os.path.dirname(DB_PATH), "stabletrack_servidor.db")
+    DB_PATH = ESPEJO_PATH
+    init_db()
+    _espejo_de_quien()
+    bajar_espejo()
+    if _espejo_hilo["arrancado"]:
+        return
+    _espejo_hilo["arrancado"] = True
+
+    def _ciclo():
+        import time as _t
+        while True:
+            _t.sleep(_ESPEJO_CADA)
+            bajar_espejo()
+
+    threading.Thread(target=_ciclo, daemon=True, name="espejo-servidor").start()
+
+
+def refrescar_mi_cliente() -> bool:
+    """LA CAJA trae del servidor su cliente, sus locales, sus cajeros y sus
+    codigos. Antes solo se copiaban al activarla: un cajero creado despues
+    -desde otro computador o desde el telefono- no podia entrar a vender, y uno
+    borrado seguia entrando."""
+    cid = cliente_en_sesion()
+    if not cid:
+        return False
+    try:
+        datos = _hablar_con_central("/api/caja/copia?cliente_id=%d" % int(cid), timeout=20)
+    except Exception:
+        return False
+    copia = (datos or {}).get("copia")
+    if not copia or not copia.get("clientes"):
+        return False
+    # Lo de ESTE cliente se reemplaza entero: lo que se borro alla, se borra aqui.
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        for tabla in ("locales", "cajeros", "codigos_activacion"):
+            if tabla in copia:
+                conn.execute("DELETE FROM %s WHERE cliente_id=?" % tabla, (int(cid),))
+        conn.commit()
+    finally:
+        conn.close()
+    _copiar_del_central(copia)
+    return True
+
+
 # ── Base de datos SQLite ──────────────────────────────────────────────────────
 DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
@@ -2651,7 +2853,9 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.0.0"
 
-ESQUEMA_VERSION = 10  # 10: los indices de tickets por (cliente, local, fecha, monto) y
+ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
+                      #     del servidor que leen los paneles de escritorio)
+                      # 10: los indices de tickets por (cliente, local, fecha, monto) y
                       #     (cliente, fecha, monto). Sin subir este numero, init_db sale
                       #     antes de crearlos en una base que ya existia -paso el 26 oct
                       #     2026: el servidor arranco con el codigo nuevo y sin ellos-.
@@ -3128,6 +3332,40 @@ def init_db():
                  "ON tickets(cliente_id, local_id, fecha, monto)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_cliente_fecha "
                  "ON tickets(cliente_id, fecha, monto)")
+    # CADA CAMBIO DE UN TICKET LLEVA UN NUMERO, para que el escritorio baje del
+    # servidor solo lo que cambio desde la ultima vez (ver "El ESPEJO del
+    # servidor"). Lo pone la BASE con triggers, no el programa: en el servidor
+    # hay mas de diez sitios que hacen UPDATE sobre tickets, y uno que se olvide
+    # de numerar dejaria ese cambio sin bajar nunca. Los borrados se anotan
+    # aparte con el MISMO contador, para que tambien bajen.
+    _tk_cols3 = {r[1] for r in conn.execute("PRAGMA table_info(tickets)")}
+    if "cambio" not in _tk_cols3:
+        conn.execute("ALTER TABLE tickets ADD COLUMN cambio INTEGER")
+        conn.execute("UPDATE tickets SET cambio = id WHERE cambio IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_cambio ON tickets(cambio)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS tickets_borrados (
+        cliente_id INTEGER, codigo TEXT, cambio INTEGER)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tickets_borrados_cambio "
+                 "ON tickets_borrados(cambio)")
+    # UN CONTADOR QUE SOLO SUBE. Con "el maximo mas uno" un borrado recibia el
+    # mismo numero que tenia el ticket borrado -ya no estaba para contarlo-, y
+    # quien ya hubiera bajado ese numero no se enteraba del borrado.
+    conn.execute("CREATE TABLE IF NOT EXISTS contador_cambios (n INTEGER NOT NULL)")
+    if conn.execute("SELECT COUNT(*) FROM contador_cambios").fetchone()[0] == 0:
+        conn.execute("INSERT INTO contador_cambios (n) SELECT COALESCE(MAX(cambio), 0) "
+                     "FROM tickets")
+    _subir = "UPDATE contador_cambios SET n = n + 1;"
+    _numero = "(SELECT n FROM contador_cambios)"
+    conn.execute("CREATE TRIGGER IF NOT EXISTS trg_tickets_cambio_alta AFTER INSERT ON tickets "
+                 "BEGIN %s UPDATE tickets SET cambio = %s WHERE id = NEW.id; END"
+                 % (_subir, _numero))
+    conn.execute("CREATE TRIGGER IF NOT EXISTS trg_tickets_cambio AFTER UPDATE ON tickets "
+                 "WHEN NEW.cambio IS OLD.cambio "
+                 "BEGIN %s UPDATE tickets SET cambio = %s WHERE id = NEW.id; END"
+                 % (_subir, _numero))
+    conn.execute("CREATE TRIGGER IF NOT EXISTS trg_tickets_borrado AFTER DELETE ON tickets "
+                 "BEGIN %s INSERT INTO tickets_borrados (cliente_id, codigo, cambio) "
+                 "VALUES (OLD.cliente_id, OLD.codigo, %s); END" % (_subir, _numero))
     conn.execute("CREATE INDEX IF NOT EXISTS idx_carreras_fecha "
                  "ON carreras(fecha)")
 
@@ -3619,6 +3857,10 @@ def actualizar_cliente(cliente_id, **campos):
             return False, str(e)
         if ok:
             _actualizar_cliente_local(cliente_id, **campos)
+            # SU clave nueva: el espejo la vuelve a poner en cada bajada, y sin
+            # esto pondria la vieja (ver _aplicar_espejo).
+            if campos.get("password") and cliente_id == _SESION_CENTRAL.cliente_id:
+                _SESION_CENTRAL.clave_hash = _hash_password(campos["password"])
         return ok, motivo
     return _actualizar_cliente_local(cliente_id, **campos)
 
@@ -7011,6 +7253,7 @@ def activar_contra_central(codigo: str):
     # computador -su clave, sus cajeros- llega alla (ver _en_central).
     _SESION_CENTRAL.token = (datos.get("sesion") or "").strip()
     _SESION_CENTRAL.motivo = ""
+    _SESION_CENTRAL.cliente_id = (datos.get("cliente") or {}).get("id")
     nuevo = {"servidor_central": url}
     tok = (datos.get("servidor_central_token") or "").strip()
     if tok:
@@ -21565,6 +21808,8 @@ class CarreraManagerMixin:
                 # y borrados hechos desde el telefono- baja a esta caja.
                 threading.Thread(target=_sincronizar_cierres, daemon=True).start()
                 threading.Thread(target=_aplicar_ordenes_del_servidor, daemon=True).start()
+                # Sus locales y cajeros, al dia con el servidor.
+                threading.Thread(target=refrescar_mi_cliente, daemon=True).start()
         except tk.TclError:
             return  # ventana destruida → terminar el tick limpio
         except Exception:
@@ -37423,6 +37668,9 @@ if __name__ == "__main__":
     # Las señales de cierre de Stake y TwinSpires vienen del servidor. Ver
     # "Las SEÑALES DE CIERRE en vivo bajan del servidor".
     seguir_senales_del_central()
+    # Los paneles del Dueño, el Admin y el Superadmin leen lo del servidor. Ver
+    # "El ESPEJO del servidor".
+    usar_espejo_del_servidor()
     if _SESION_CENTRAL.activa and not _SESION_CENTRAL.token and _SESION_CENTRAL.motivo:
         # SE DICE AL ENTRAR, no al intentar crear: enterarse a mitad de dar de
         # alta un cliente de que no se iba a guardar en el servidor es peor.
