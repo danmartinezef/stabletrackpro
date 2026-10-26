@@ -131,6 +131,21 @@ def main():
             except Exception:
                 time.sleep(0.5)
 
+        _llaves = {}
+
+        def llave_de(c):
+            """La llave propia de la caja de ese negocio, como la entrega la
+            activacion: con la compartida ya no se habla por un negocio."""
+            c = int(c)
+            if c not in _llaves:
+                codigo = ("import os, sys; sys.path.insert(0, os.getcwd()); "
+                          "import StableTrackPro as core; "
+                          "print(core.emitir_llave_caja(%d, 'prueba'))" % c)
+                o = subprocess.run([sys.executable, "-c", codigo], cwd=srv, env=_entorno(srv),
+                                   capture_output=True, text=True, encoding="utf-8")
+                _llaves[c] = o.stdout.strip().splitlines()[-1]
+            return _llaves[c]
+
         def servidor(sql, args=()):
             c = sqlite3.connect(os.path.join(srv, "stabletrack.db"))
             c.row_factory = sqlite3.Row
@@ -204,6 +219,12 @@ def main():
             act = {"error": e.code}
         check("ese codigo ACTIVA una caja en otro computador",
               (act.get("cliente") or {}).get("id") == cid, act.get("error"))
+        check("la activacion le da a la caja SU propia llave, no la compartida",
+              str(act.get("servidor_central_token") or "").startswith("caja-")
+              and act.get("servidor_central_token") != LLAVE)
+        cfg = core._cargar_config()
+        cfg["servidor_central_token"] = act.get("servidor_central_token") or LLAVE
+        json.dump(cfg, open(core.CONFIG_PATH, "w"))
         check("el dueño entra en el servidor con la clave que le puso el Superadmin",
               login_servidor("cliente_nuevo", "clave-del-dueno") == "dueño")
 
@@ -278,7 +299,7 @@ def main():
 
         def estado_de_la_caja(c):
             r = urllib.request.Request(url + "/api/caja/estado?cliente_id=%d" % c)
-            r.add_header("Authorization", "Bearer " + LLAVE)
+            r.add_header("Authorization", "Bearer " + llave_de(c))
             with urllib.request.urlopen(r, timeout=20) as resp:
                 return json.loads(resp.read().decode())
 
@@ -354,7 +375,7 @@ def main():
                                        data=json.dumps({"tickets": [ticket]}).encode(),
                                        method="POST")
             r.add_header("Content-Type", "application/json")
-            r.add_header("Authorization", "Bearer " + LLAVE)
+            r.add_header("Authorization", "Bearer " + llave_de(ticket["cliente_id"]))
             with urllib.request.urlopen(r, timeout=20) as resp:
                 return json.loads(resp.read().decode())
 
@@ -368,7 +389,7 @@ def main():
         check("cerrar para todos queda en el servidor",
               "db:5001" in archivo_srv("cierres_manuales.json"))
         r = urllib.request.Request(url + "/api/caja/cierres?cliente_id=%d" % OTRO)
-        r.add_header("Authorization", "Bearer " + LLAVE)
+        r.add_header("Authorization", "Bearer " + llave_de(OTRO))
         with urllib.request.urlopen(r, timeout=20) as resp:
             para_otro = json.loads(resp.read().decode())
         check("y le llega a la caja de cualquier negocio", "db:5001" in para_otro["cierres"])
@@ -693,7 +714,7 @@ def main():
                                        method="POST")
             r.add_header("Content-Type", "application/json")
             if llave:
-                r.add_header("Authorization", "Bearer " + LLAVE)
+                r.add_header("Authorization", "Bearer " + llave_de(cuerpo.get("cliente_id") or cid))
             try:
                 with urllib.request.urlopen(r, timeout=20) as resp:
                     return resp.status

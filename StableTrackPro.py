@@ -7323,6 +7323,65 @@ def _guardar_lo_que_mando_el_central(datos: dict) -> bool:
         conn.close()
 
 
+# ── LA LLAVE DE CADA CAJA ─────────────────────────────────────────────────────
+#
+# Hasta el 26 oct 2026 todas las cajas usaban LA MISMA llave para hablar con el
+# servidor, y el servidor creia el `cliente_id` que cada una decia ser. Con la
+# llave de una caja cualquiera se podian subir tickets a nombre de otro negocio,
+# bajar sus cajeros o borrarle cierres. Ahora cada caja recibe al activarse una
+# llave PROPIA, atada a su negocio; el servidor guarda solo su huella (como una
+# clave) y en todo lo que es de un negocio comprueba que la llave sea de ese.
+# La compartida queda para lo que es igual para todos: la cartelera y las
+# señales de cierre.
+
+def _init_llaves_caja(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS llaves_caja (
+        huella     TEXT PRIMARY KEY,
+        cliente_id INTEGER NOT NULL,
+        equipo     TEXT DEFAULT '',
+        creada     TEXT DEFAULT ''
+    )""")
+
+
+def _huella_llave(llave) -> str:
+    return hashlib.sha256(("stabletrack-caja|" + str(llave or "")).encode("utf-8")).hexdigest()
+
+
+def emitir_llave_caja(cliente_id, equipo="") -> str:
+    """Una llave nueva para una caja de ese negocio. Solo en el servidor."""
+    llave = "caja-" + secrets.token_urlsafe(32)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        _init_llaves_caja(conn)
+        conn.execute("INSERT INTO llaves_caja (huella, cliente_id, equipo, creada) "
+                     "VALUES (?,?,?,?)",
+                     (_huella_llave(llave), int(cliente_id), str(equipo or "")[:120],
+                      datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+    finally:
+        conn.close()
+    return llave
+
+
+def cliente_de_llave(llave):
+    """El negocio de esa llave de caja, o None si no es una de ellas. Si el
+    negocio ya no existe, None: borrar un cliente le apaga tambien la llave."""
+    if not llave or not str(llave).startswith("caja-"):
+        return None
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            _init_llaves_caja(conn)
+            r = conn.execute("SELECT l.cliente_id FROM llaves_caja l JOIN clientes c "
+                             "ON c.id = l.cliente_id WHERE l.huella=?",
+                             (_huella_llave(llave),)).fetchone()
+        finally:
+            conn.close()
+        return int(r[0]) if r else None
+    except Exception:
+        return None
+
+
 def activar_contra_central(codigo: str):
     """Pide al servidor activar este equipo con ese codigo.
 

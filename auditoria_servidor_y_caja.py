@@ -109,7 +109,10 @@ for n in (1, 2, 3, 4):
     ids.append(c.execute("INSERT INTO carreras (id_hipodromo, fecha, numero, hora, hora_utc, estado) "
                          "VALUES (?,?,?,?,?,?)", (hid, hoy, n, "", "", "abierta")).lastrowid)
 c.commit(); c.close()
-print(json.dumps({"a": a, "b": b, "la1": la1, "la2": la2, "lb1": lb1, "carreras": ids}))
+# La llave PROPIA de la caja de cada negocio, como la entrega la activacion.
+print(json.dumps({"a": a, "b": b, "la1": la1, "la2": la2, "lb1": lb1, "carreras": ids,
+                  "llave_a": core.emitir_llave_caja(a, "caja A"),
+                  "llave_b": core.emitir_llave_caja(b, "caja B")}))
 ''' % {"A": CLAVE_A, "B": CLAVE_B, "SA": CLAVE_SA, "LLAVE": LLAVE}
 
 _ARRANCAR_SERVIDOR = r'''
@@ -146,6 +149,7 @@ def main():
         A, B = ids["a"], ids["b"]
         LA1, LA2, LB1 = ids["la1"], ids["la2"], ids["lb1"]
         R1, R2, R3, R4 = ids["carreras"]
+        LLAVES = {A: ids["llave_a"], B: ids["llave_b"]}
 
         puerto = _puerto_libre()
         url = "http://127.0.0.1:%d" % puerto
@@ -167,7 +171,13 @@ def main():
             if token:
                 r.add_header("Authorization", "Bearer " + token)
             if llave:
-                r.add_header("Authorization", "Bearer " + LLAVE)
+                # La de la caja del negocio del que se habla: con la compartida
+                # ya no se puede hablar por un negocio.
+                import re as _re
+                _m = _re.search(r"cliente_id=(\d+)", ruta)
+                _c = int(_m.group(1)) if _m else (cuerpo or {}).get("cliente_id", A)
+                r.add_header("Authorization", "Bearer " + (llave if isinstance(llave, str)
+                                                            else LLAVES.get(_c, LLAVES[A])))
             try:
                 with urllib.request.urlopen(r, timeout=30) as resp:
                     return resp.status, json.loads(resp.read().decode("utf-8"))
@@ -194,7 +204,7 @@ def main():
         assert os.path.dirname(core.__file__) == caja, core.__file__
         core.init_db()
         cfg = core._cargar_config()
-        cfg.update({"servidor_central": url, "servidor_central_token": LLAVE})
+        cfg.update({"servidor_central": url, "servidor_central_token": LLAVES[A]})
         json.dump(cfg, open(core.CONFIG_PATH, "w"))
         cn = sqlite3.connect(core.DB_PATH)
         cn.execute("DELETE FROM tickets")
@@ -388,6 +398,25 @@ def main():
                   core._esta_corriendo("ZZP", 8))
         finally:
             time.time = _reloj
+
+        print(u"\n9. CADA CAJA HABLA SOLO POR SU NEGOCIO (su propia llave)")
+        st, _ = http("/api/caja/copia?cliente_id=%d" % B, llave=LLAVES[A])
+        check("la caja de A no puede bajar los cajeros de B", st == 403, st)
+        st, _ = http("/api/caja/ordenes?cliente_id=%d" % B, llave=LLAVES[A])
+        check("ni sus ordenes", st == 403, st)
+        st, _ = http("/api/caja/tickets", {"tickets": [{"codigo": "INTRUSO-1", "cliente_id": B,
+                                                        "fecha": "2026-10-26 10:00:00"}]},
+                     llave=LLAVES[A])
+        c = sqlite3.connect(os.path.join(srv, "stabletrack.db"))
+        colado = c.execute("SELECT 1 FROM tickets WHERE codigo='INTRUSO-1'").fetchone()
+        c.close()
+        check("ni subirle tickets a nombre de B", not colado)
+        st, _ = http("/api/caja/copia?cliente_id=%d" % A, llave=LLAVE)
+        check("con la llave compartida no se puede hablar por un negocio", st == 403, st)
+        st, _ = http("/api/caja/senales", llave=LLAVE)
+        check("pero si pedir lo que es de todos (las señales)", st == 200, st)
+        st, _ = http("/api/caja/copia?cliente_id=%d" % A, llave="caja-inventada")
+        check("una llave inventada no entra", st == 401, st)
 
         print(u"\n8. LOS CIERRES DE CAJA Y LOS AVISOS DE TELEGRAM SALEN POR EL SERVIDOR")
         db_srv = os.path.join(srv, "stabletrack.db")

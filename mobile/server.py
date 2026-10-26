@@ -395,10 +395,39 @@ def _token_central_ok(cabecera: str) -> bool:
         esperado = ""
     if not esperado:
         return True
+    dado = _llave_de(cabecera)
+    # La llave PROPIA de una caja tambien abre lo de todos (cartelera, señales).
+    if core.cliente_de_llave(dado) is not None:
+        return True
+    return hmac.compare_digest(dado, esperado)
+
+
+def _llave_de(cabecera: str) -> str:
     dado = (cabecera or "").strip()
     if dado.lower().startswith("bearer "):
         dado = dado[7:].strip()
-    return hmac.compare_digest(dado, esperado)
+    return dado
+
+
+def _caja_de(cabecera: str) -> int:
+    """El negocio de la caja que llama. Para TODO lo que es de un negocio: exige
+    la llave propia de la caja (ver "LA LLAVE DE CADA CAJA" en StableTrackPro.py).
+    La compartida no alcanza: con ella cualquier caja podia hablar por cualquiera."""
+    if not _token_central_ok(cabecera):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    cid = core.cliente_de_llave(_llave_de(cabecera))
+    if cid is None:
+        raise HTTPException(403, "Esta caja tiene que activarse con su código: la llave "
+                                 "compartida ya no sirve para lo de un negocio.")
+    return cid
+
+
+def _exigir_caja_de(cabecera: str, cliente_id) -> int:
+    """Como _caja_de, y ademas que el negocio sea el que dice."""
+    cid = _caja_de(cabecera)
+    if cliente_id in (None, "") or int(cliente_id) != cid:
+        raise HTTPException(403, "Esa llave no es de ese negocio.")
+    return cid
 
 
 @app.get("/api/cartelera")
@@ -506,10 +535,8 @@ def activar_caja(datos: ActivarIn, request: Request):
     # el codigo, y despues el dueño pone la suya.
     cliente.pop("password", None)
 
-    try:
-        token = (core._cargar_config().get("servidor_central_token") or "").strip()
-    except Exception:
-        token = ""
+    # SU PROPIA LLAVE, no la compartida (ver _caja_de).
+    token = core.emitir_llave_caja(cid, (datos.equipo or datos.device_id or "")[:120])
 
     return {
         "ok": True,
@@ -580,6 +607,7 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
     import sqlite3
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    caja_cid = _caja_de(authorization)
 
     filas = lote.get("tickets")
     if not isinstance(filas, list):
@@ -600,6 +628,9 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
             # reconocerlo la proxima vez. Se descarta en vez de inventarle una
             # identidad: un ticket mal identificado ensucia la plata de alguien.
             if not codigo or cid in (None, ""):
+                continue
+            # SOLO LOS DE SU NEGOCIO. Antes se creia el cliente_id que trajera.
+            if int(cid) != caja_cid:
                 continue
             datos = {k: t.get(k) for k in _CAMPOS_TICKET}
             datos["codigo"], datos["cliente_id"] = codigo, cid
@@ -669,6 +700,7 @@ def estado_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
     import sqlite3
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    _exigir_caja_de(authorization, cliente_id)
 
     conn = sqlite3.connect(core.DB_PATH, timeout=15)
     try:
@@ -817,6 +849,7 @@ def copia_para_la_caja(cliente_id: int, authorization: str = Header(default=""))
     -desde el telefono, o desde otro computador- no podia entrar a vender."""
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    _exigir_caja_de(authorization, cliente_id)
     copia = _copia_del_cliente(cliente_id)
     # La caja no necesita pagos ni solicitudes; los cajeros SI con su clave
     # (cifrada), que es con lo que entran a vender.
@@ -831,6 +864,7 @@ def ordenes_de_la_caja(cliente_id: int, authorization: str = Header(default=""))
     import sqlite3
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    _exigir_caja_de(authorization, cliente_id)
     desde = (datetime.now() - timedelta(days=_ORDENES_DIAS)).isoformat(timespec="seconds")
     conn = sqlite3.connect(core.DB_PATH, timeout=15)
     try:
@@ -852,6 +886,7 @@ def ordenes_aplicadas(datos: dict, authorization: str = Header(default="")):
     import sqlite3
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    _exigir_caja_de(authorization, datos.get("cliente_id"))
     ids = [int(i) for i in (datos.get("ids") or []) if str(i).isdigit()]
     cid = datos.get("cliente_id")
     if not ids or cid in (None, ""):
@@ -895,6 +930,7 @@ def cierres_para_la_caja(cliente_id: int, authorization: str = Header(default=""
     """
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    _exigir_caja_de(authorization, cliente_id)
     sufijos = _alcance_del_cliente(cliente_id)
     rec = core._cierre_reciente
     leer = core._leer_json_dict
@@ -921,6 +957,7 @@ def cierres_desde_la_caja(datos: dict, authorization: str = Header(default="")):
     """
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    _exigir_caja_de(authorization, datos.get("cliente_id"))
     cid = datos.get("cliente_id")
     if cid in (None, ""):
         raise HTTPException(status_code=400, detail="falta cliente_id")
@@ -1685,12 +1722,15 @@ def recibir_cuadres(lote: CuadresIn, authorization: str = Header(default="")):
     import sqlite3
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    caja_cid = _caja_de(authorization)
     conn = sqlite3.connect(core.DB_PATH, timeout=30)
     nuevos = 0
     try:
         conn.execute("BEGIN")
         for c in lote.cuadres[:500]:
             if not isinstance(c, dict) or not c.get("cliente_id") or not c.get("fecha"):
+                continue
+            if int(c["cliente_id"]) != caja_cid:       # solo los de SU negocio
                 continue
             # LA IDENTIDAD de un cierre: de que negocio, que caja y cuando. El id
             # de la caja no sirve: cada una numera desde 1.
@@ -1728,6 +1768,7 @@ def evento_de_la_caja(datos: EventoIn, authorization: str = Header(default="")):
     que es quien tiene los chats del equipo y los de cada dueño."""
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    datos.cliente_id = _caja_de(authorization)       # habla por SU negocio
     core.notificar_evento_async(datos.evento[:60], (datos.texto or "")[:500],
                                 datos.cliente_id, (datos.detalle or "")[:1500])
     return {"ok": True}
@@ -1768,6 +1809,7 @@ def _chats_del_negocio(cid) -> set:
 def telegram_de_la_caja(datos: TelegramIn, authorization: str = Header(default="")):
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    datos.cliente_id = _caja_de(authorization)       # solo a los chats de SU negocio
     texto = (datos.texto or "")[:3500]
     if datos.equipo:
         core._equipo_tg_push(texto)
@@ -1784,6 +1826,10 @@ def aviso_de_la_caja(datos: AvisoCajaIn, authorization: str = Header(default="")
     a su proveedor, desde la pantalla de entrada de una caja."""
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    if datos.cliente_id not in (None, ""):
+        _exigir_caja_de(authorization, datos.cliente_id)
+    else:
+        datos.cliente_id = _caja_de(authorization)
     detalle = (datos.detalle or "")[:500]
     if datos.tipo == "cajero_olvido_clave" and datos.cliente_id:
         core.crear_alerta(datos.cliente_id, "cajero_olvido_clave",
