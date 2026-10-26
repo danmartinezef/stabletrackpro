@@ -520,6 +520,12 @@ def activar_caja(datos: ActivarIn, request: Request):
                    ("codigo", "vendedor_id", "porcentaje", "num_locales",
                     "num_cajeros", "cliente_id", "local_id")},
         "servidor_central_token": token,
+        # Una sesion del dueño en el servidor, para que lo que haga en su
+        # computador -su clave nueva, un cajero nuevo- llegue aca. El codigo
+        # ya demostro quien es: es la misma credencial que el login.
+        "sesion": _crear_token({"sub": cliente.get("usuario"), "rol": "dueño",
+                                "cliente_id": cid,
+                                "nombre": cliente.get("nombre") or "Propietario"}),
     }
 
 
@@ -868,6 +874,181 @@ def cierres_desde_la_caja(datos: dict, authorization: str = Header(default="")):
             cache["mtime"] = None
         n += agregadas
     return {"ok": True, "n": n}
+
+
+# ── El ESCRITORIO trabaja contra este servidor ─────────────────────────────────
+#
+# Danny (26 oct 2026): "Los tickets deben guardarse en el servidor para poder
+# verlos en todos lados no? Ese es todo el punto de tenerlo ahi".
+#
+# QUE ESTABA ROTO. Crear clientes, locales y cajeros solo se puede desde la
+# computadora (el telefono lo tiene cerrado a proposito, ver
+# SOLO_DESDE_LA_COMPUTADORA), y la computadora lo escribia en SU PROPIA BASE.
+# Un cliente creado por el Superadmin en su PC no existia en el servidor: su
+# codigo de activacion decia "invalido" en cualquier otro computador. Y un local
+# que el dueño creaba en su caja no lo conocia el servidor, que suma la deuda
+# local por local: los tickets de ese local no se le habrian cobrado nunca.
+#
+# COMO VA AHORA. La computadora le pide al servidor que lo haga, con las MISMAS
+# funciones del nucleo, y guarda la copia que el servidor le devuelve, con los
+# mismos numeros. Una sola numeracion y una sola verdad.
+#
+# El telefono sigue sin poder crear: eso es una decision de PANTALLAS (que el
+# telefono sea para mirar), no de seguridad, porque quien entra aca es la misma
+# persona con los mismos permisos. Los permisos SI se comprueban aca: el
+# Superadmin todo; un Admin, solo los clientes de su cartera; un dueño, solo lo
+# suyo y solo sus datos de contacto y su clave.
+
+_RESERVADOS = ("SUPERADMIN", "DUEÑO")
+_CAMPOS_DEL_DUENO = {"usuario", "password", "contacto", "telefono", "email"}
+
+
+class EscritorioIn(BaseModel):
+    args: list = []
+    kwargs: dict = {}
+
+
+def _puede_tocar_cliente(u: dict, cid) -> None:
+    rol = u.get("rol")
+    if rol == "superadmin":
+        return
+    if rol == "admin":
+        _cliente_en_cartera_admin(u["admin_id"], int(cid))
+        return
+    if rol == "dueño" and int(u.get("cliente_id") or 0) == int(cid):
+        return
+    raise HTTPException(403, "Ese cliente no es tuyo.")
+
+
+def _copia_del_cliente(cid) -> dict:
+    """Todo lo que la computadora necesita guardar de ese cliente, tal cual."""
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        cli = [dict(r) for r in conn.execute("SELECT * FROM clientes WHERE id=?", (cid,))]
+        for c in cli:
+            c.pop("password", None)     # la clave no viaja (ver _guardar_lo_que_mando_el_central)
+        return {
+            "clientes": cli,
+            "locales": [dict(r) for r in conn.execute(
+                "SELECT * FROM locales WHERE cliente_id=?", (cid,))],
+            "cajeros": [dict(r) for r in conn.execute(
+                "SELECT * FROM cajeros WHERE cliente_id=?", (cid,))],
+            "codigos_activacion": [dict(r) for r in conn.execute(
+                "SELECT * FROM codigos_activacion WHERE cliente_id=?", (cid,))],
+        }
+    finally:
+        conn.close()
+
+
+@app.post("/api/escritorio/crear_cliente")
+def esc_crear_cliente(d: EscritorioIn, u: dict = Depends(solo_staff)):
+    usuario = str((d.args[0] if d.args else d.kwargs.get("usuario")) or "").strip()
+    if usuario.upper() in _RESERVADOS:
+        raise HTTPException(400, "Ese usuario está reservado.")
+    try:
+        cid = core.crear_cliente(*d.args, **d.kwargs)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
+    if cid and u.get("rol") == "admin":
+        # Igual que /api/admin/clientes: el cliente de un Admin queda en su
+        # cartera y con el % ya pactado.
+        core.asignar_cliente_a_admin(cid, u["admin_id"])
+        core.actualizar_cliente(cid, pct_fijado=1)
+    return {"ok": True, "resultado": cid, "copia": _copia_del_cliente(cid) if cid else None}
+
+
+@app.post("/api/escritorio/crear_local")
+def esc_crear_local(d: EscritorioIn, u: dict = Depends(usuario_actual)):
+    cid = d.args[0] if d.args else d.kwargs.get("cliente_id")
+    _puede_tocar_cliente(u, cid)
+    try:
+        lid = core.crear_local(*d.args, **d.kwargs)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "resultado": lid, "copia": _copia_del_cliente(cid)}
+
+
+@app.post("/api/escritorio/crear_cajero")
+def esc_crear_cajero(d: EscritorioIn, u: dict = Depends(usuario_actual)):
+    cid = d.args[0] if d.args else d.kwargs.get("cliente_id")
+    _puede_tocar_cliente(u, cid)
+    login, motivo = core.crear_cajero(*d.args, **d.kwargs)
+    return {"ok": True, "resultado": [login, motivo], "copia": _copia_del_cliente(cid)}
+
+
+@app.post("/api/escritorio/asignar_cliente_a_admin")
+def esc_asignar_cliente(d: EscritorioIn, u: dict = Depends(solo_staff)):
+    cid, aid = (list(d.args) + [None, None])[:2]
+    if u.get("rol") == "admin" and int(aid or 0) != int(u["admin_id"]):
+        raise HTTPException(403, "Un Admin solo puede quedarse él con un cliente.")
+    _puede_tocar_cliente(u, cid)
+    return {"ok": True, "resultado": core.asignar_cliente_a_admin(cid, aid),
+            "copia": _copia_del_cliente(cid)}
+
+
+@app.post("/api/escritorio/actualizar_cliente")
+def esc_actualizar_cliente(d: EscritorioIn, u: dict = Depends(usuario_actual)):
+    cid = d.args[0] if d.args else d.kwargs.pop("cliente_id", None)
+    campos = dict(d.kwargs)
+    _puede_tocar_cliente(u, cid)
+    rol = u.get("rol")
+    if rol == "dueño" and set(campos) - _CAMPOS_DEL_DUENO:
+        raise HTTPException(403, "Eso lo cambia tu proveedor, no tú.")
+    if rol == "admin" and "porcentaje" in campos:
+        cli = next((c for c in core.listar_clientes() if c["id"] == int(cid)), {}) or {}
+        if cli.get("pct_fijado"):
+            raise HTTPException(403, "El % de este cliente ya quedó pactado.")
+    if str(campos.get("usuario") or "").strip().upper() in _RESERVADOS:
+        raise HTTPException(400, "Ese usuario está reservado.")
+    ok, motivo = core.actualizar_cliente(cid, **campos)
+    return {"ok": True, "resultado": [ok, motivo], "copia": _copia_del_cliente(cid)}
+
+
+@app.post("/api/escritorio/crear_vendedor")
+def esc_crear_vendedor(d: EscritorioIn, u: dict = Depends(solo_superadmin)):
+    """Un Admin nuevo. Solo el Superadmin los crea, igual que en su pantalla."""
+    import sqlite3
+    usuario = str((d.args[0] if d.args else "") or "").strip()
+    if usuario.upper() in _RESERVADOS:
+        raise HTTPException(400, "Ese usuario está reservado.")
+    vid = core.crear_vendedor(*d.args, **d.kwargs)
+    copia = None
+    if vid:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        try:
+            fila = conn.execute("SELECT * FROM vendedores WHERE id=?", (vid,)).fetchone()
+        finally:
+            conn.close()
+        copia = {"vendedores": [{k: fila[k] for k in fila.keys() if k != "password"}]}
+    return {"ok": True, "resultado": vid, "copia": copia}
+
+
+@app.get("/api/escritorio/copia")
+def esc_copia(cliente_id: int, u: dict = Depends(usuario_actual)):
+    _puede_tocar_cliente(u, cliente_id)
+    return {"ok": True, "copia": _copia_del_cliente(cliente_id)}
+
+
+@app.get("/api/escritorio/yo")
+def esc_yo(u: dict = Depends(usuario_actual)):
+    """Quien es el que entro, para que la computadora lo tenga en su base."""
+    import sqlite3
+    salida = {"ok": True, "rol": u.get("rol"), "cliente_id": u.get("cliente_id"),
+              "admin_id": u.get("admin_id"), "admin": None}
+    if u.get("rol") == "admin":
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        try:
+            fila = conn.execute("SELECT * FROM vendedores WHERE id=?",
+                                (u["admin_id"],)).fetchone()
+        finally:
+            conn.close()
+        if fila:
+            salida["admin"] = {k: fila[k] for k in fila.keys() if k != "password"}
+    return salida
 
 
 @app.get("/api/version")

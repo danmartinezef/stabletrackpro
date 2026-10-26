@@ -2165,15 +2165,19 @@ _CIERRES_DIAS = 2          # lo de hace mas de dos dias ya no cierra nada
 _ordenes_version = 0       # sube al aplicar una orden: la caja relee sus tickets
 
 
-def _hablar_con_central(ruta, cuerpo=None, timeout=20):
+def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
     """GET (o POST si hay cuerpo) contra el servidor central. None si no hay
-    servidor configurado o no contesta."""
+    servidor configurado o no contesta.
+
+    `sesion`: la de una PERSONA (Superadmin, Admin o Dueño) en vez de la llave
+    de las cajas. La llave abre lo de las cajas; lo que hace una persona va con
+    su propia sesion, para que el servidor sepa quien es y que le toca."""
     import urllib.request
     cfg = _cargar_config()
     url = (cfg.get("servidor_central") or "").strip().rstrip("/")
     if not url:
         return None
-    token = (cfg.get("servidor_central_token") or "").strip()
+    token = sesion or (cfg.get("servidor_central_token") or "").strip()
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
     pedido = urllib.request.Request(url + ruta, data=datos,
                                     method="GET" if cuerpo is None else "POST")
@@ -2314,6 +2318,201 @@ def _aplicar_ordenes_del_servidor():
                                 {"cliente_id": int(cid), "ids": hechas})
     except Exception as e:
         _log_error("aplicar_ordenes_del_servidor: %r" % (e,))
+
+
+# ── El ESCRITORIO del Superadmin, el Admin y el Dueño trabaja contra el servidor ─
+#
+# Danny (26 oct 2026): "Los tickets deben guardarse en el servidor para poder
+# verlos en todos lados no? Ese es todo el punto de tenerlo ahi".
+#
+# QUE ESTABA ROTO. Crear clientes, locales y cajeros solo se puede en la
+# computadora, y la computadora lo guardaba en SU base. Un cliente que el
+# Superadmin creaba en su PC no existia en el servidor -su codigo de activacion
+# decia "invalido" en cualquier otro computador- y un local que el dueño creaba
+# en su caja no lo conocia el servidor, que suma la deuda local por local: sus
+# tickets no se le habrian cobrado nunca.
+#
+# COMO VA AHORA. Si este computador esta conectado a un servidor central
+# (`servidor_central` en la configuracion) y entra una de esas tres personas,
+# crear y cambiar se le PIDE AL SERVIDOR, que lo hace con las mismas funciones,
+# y aca se guarda la copia que devuelve, con los mismos numeros.
+#
+# NUNCA SE CREA SOLO AQUI. Si no hay conexion, o el servidor no reconocio la
+# clave, no se crea nada y se dice por que. Crear en local "mientras tanto" es
+# justo el error que se viene a arreglar: un cliente que solo existe en una PC.
+
+class _Sesion:
+    activa = False     # este computador trabaja contra un servidor central
+    token = ""         # la sesion de la persona en el servidor ("" = no se pudo)
+    rol = ""
+    motivo = ""        # por que no hay sesion, para decirlo al intentar crear
+
+
+_SESION_CENTRAL = _Sesion()
+
+
+def _central_configurado() -> bool:
+    try:
+        return bool((_cargar_config().get("servidor_central") or "").strip())
+    except Exception:
+        return False
+
+
+def _escritorio_en_central() -> bool:
+    return _SESION_CENTRAL.activa
+
+
+def _es_cajero_local(usuario) -> bool:
+    """Si ese usuario es un cajero de esta caja. Los cajeros NO se prueban en el
+    servidor: cada intento fallido alla cuenta contra la IP del local, y a los
+    pocos le cerraria la puerta tambien al dueño."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        r = conn.execute("SELECT 1 FROM cajeros WHERE usuario_login=? OR login=? LIMIT 1",
+                         (usuario, usuario)).fetchone()
+        conn.close()
+        return bool(r)
+    except Exception:
+        return False
+
+
+def entrar_en_central(usuario, password):
+    """Inicia sesion en el servidor con la misma clave que se tecleo aqui.
+
+    Devuelve ("ok", datos), ("rechazado", motivo) o ("sin_conexion", "")."""
+    import urllib.error
+    try:
+        datos = _hablar_con_central("/api/auth/login",
+                                    {"usuario": usuario, "password": password},
+                                    timeout=15)
+    except urllib.error.HTTPError as e:
+        try:
+            motivo = json.loads(e.read().decode("utf-8")).get("detail") or ""
+        except Exception:
+            motivo = ""
+        if e.code in (400, 401, 403, 429):
+            return "rechazado", motivo or "El servidor no reconoció esa clave."
+        return "sin_conexion", ""
+    except Exception:
+        return "sin_conexion", ""
+    if not datos or not datos.get("token"):
+        return "sin_conexion", ""
+    _SESION_CENTRAL.token = datos["token"]
+    _SESION_CENTRAL.rol = datos.get("rol") or ""
+    _SESION_CENTRAL.motivo = ""
+    return "ok", datos
+
+
+def preparar_entrada_desde_central(usuario, password, datos) -> None:
+    """El servidor dijo que si. Se deja esta base igual que el servidor para que
+    la entrada de siempre funcione, y la clave queda para entrar sin internet."""
+    rol = datos.get("rol")
+    try:
+        if rol == "superadmin":
+            if not _verificar_password_superadmin(password):
+                f = _leer_flags()
+                f["password"] = _hash_password(password)
+                _guardar_flags(f)
+        elif rol in ("dueño", "admin"):
+            yo = _hablar_con_central("/api/escritorio/yo", sesion=_SESION_CENTRAL.token) or {}
+            if rol == "dueño" and yo.get("cliente_id"):
+                cid = int(yo["cliente_id"])
+                r = _hablar_con_central("/api/escritorio/copia?cliente_id=%d" % cid,
+                                        sesion=_SESION_CENTRAL.token) or {}
+                _copiar_del_central(r.get("copia"))
+                _actualizar_cliente_local(cid, password=password)
+            elif rol == "admin" and yo.get("admin"):
+                fila = dict(yo["admin"], password=_hash_password(password))
+                conn = sqlite3.connect(DB_PATH, timeout=15)
+                _meter_filas(conn, "vendedores", [fila])
+                conn.commit(); conn.close()
+    except Exception as e:
+        _log_error("preparar_entrada_desde_central: %r" % (e,))
+
+
+def fijar_sesion_central(usuario) -> None:
+    """Despues de entrar: decide si este computador trabaja contra el servidor."""
+    rol = (usuario or {}).get("rol")
+    if _central_configurado() and rol in ("superadmin", "admin", "dueño"):
+        _SESION_CENTRAL.activa = True
+        if not _SESION_CENTRAL.token and not _SESION_CENTRAL.motivo:
+            _SESION_CENTRAL.motivo = ("No hay conexión con el servidor. Mientras no la "
+                                      "haya no se puede crear ni cambiar nada: "
+                                      "quedaría solo en este computador.")
+    else:
+        _SESION_CENTRAL.activa = False
+        _SESION_CENTRAL.token = ""
+
+
+def _meter_filas(conn, tabla, filas):
+    """INSERT OR REPLACE con los mismos ids del servidor, solo con las columnas
+    que existan aqui."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % tabla)}
+    for fila in filas or []:
+        usar = [k for k in fila if k in cols]
+        if usar:
+            conn.execute("INSERT OR REPLACE INTO %s (%s) VALUES (%s)"
+                         % (tabla, ", ".join(usar), ", ".join("?" * len(usar))),
+                         [fila[k] for k in usar])
+
+
+def _copiar_del_central(copia) -> None:
+    """Guarda aqui lo que el servidor devolvio de un cliente."""
+    if not copia:
+        return
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        conn.execute("BEGIN")
+        for tabla in ("clientes", "vendedores"):
+            filas = []
+            for c in copia.get(tabla) or []:
+                c = dict(c)
+                # La clave no viaja: se queda la que hubiera, o una que no abre.
+                ya = conn.execute("SELECT password FROM %s WHERE id=?" % tabla,
+                                  (c.get("id"),)).fetchone()
+                c["password"] = (ya[0] if ya and ya[0] else
+                                 "!sin-clave-" + __import__("secrets").token_urlsafe(24))
+                filas.append(c)
+            _meter_filas(conn, tabla, filas)
+        for tabla in ("locales", "cajeros", "codigos_activacion"):
+            _meter_filas(conn, tabla, copia.get(tabla))
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        _log_error("copiar_del_central: %r" % (e,))
+    finally:
+        conn.close()
+
+
+def _en_central(accion, args, kwargs):
+    """Pide al servidor que haga `accion` y guarda la copia. Levanta
+    DatosIncompletos con el motivo si no se puede: que nadie crea que se hizo."""
+    import urllib.error
+    if not _SESION_CENTRAL.token:
+        raise SinConexionCentral(_SESION_CENTRAL.motivo or
+                                 "No hay sesión con el servidor: cierra y vuelve a entrar.")
+    try:
+        resp = _hablar_con_central("/api/escritorio/" + accion,
+                                   {"args": list(args), "kwargs": dict(kwargs)},
+                                   timeout=30, sesion=_SESION_CENTRAL.token) or {}
+    except urllib.error.HTTPError as e:
+        try:
+            detalle = json.loads(e.read().decode("utf-8")).get("detail") or ""
+        except Exception:
+            detalle = ""
+        if e.code == 401:
+            raise SinConexionCentral("La sesión con el servidor venció. Cierra el "
+                                     "programa y vuelve a entrar.")
+        if e.code in (400, 403):
+            raise DatosIncompletos(detalle or "El servidor no lo permitió.")
+        raise SinConexionCentral("El servidor no pudo hacerlo (error %s). No se "
+                                 "creó nada." % e.code)
+    except Exception:
+        raise SinConexionCentral("No se pudo hablar con el servidor. No se creó nada: "
+                                 "inténtalo cuando vuelva la conexión.")
+    _copiar_del_central(resp.get("copia"))
+    r = resp.get("resultado")
+    return tuple(r) if isinstance(r, list) else r
 
 
 # ── Base de datos SQLite ──────────────────────────────────────────────────────
@@ -3089,6 +3288,9 @@ def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRA
     """Crea un cliente nuevo. Acepta datos comerciales opcionales en **extra:
     nombre, apellido, pais, num_locales, num_cajas, contacto, referido_por,
     referido_pct. Devuelve su id, o None si el usuario ya existe."""
+    if _escritorio_en_central():
+        return _en_central("crear_cliente", [usuario, password, nombre_negocio, porcentaje],
+                           extra)
     usuario = (usuario or "").strip()
     if not usuario or not password:
         return None
@@ -3280,7 +3482,24 @@ def listar_clientes():
 
 def actualizar_cliente(cliente_id, **campos):
     """Edita datos de un cliente desde el super-admin (incluye usuario y password).
-    Devuelve (True, '') si OK, o (False, motivo) — p.ej. usuario duplicado."""
+    Devuelve (True, '') si OK, o (False, motivo) — p.ej. usuario duplicado.
+
+    Contra el servidor si este escritorio trabaja con uno (ver _en_central); y
+    despues tambien aqui, que es donde queda la clave cifrada para entrar sin
+    internet -la copia que manda el servidor no la trae-."""
+    if _escritorio_en_central():
+        try:
+            ok, motivo = _en_central("actualizar_cliente", [cliente_id], campos)
+        except DatosIncompletos as e:
+            return False, str(e)
+        if ok:
+            _actualizar_cliente_local(cliente_id, **campos)
+        return ok, motivo
+    return _actualizar_cliente_local(cliente_id, **campos)
+
+
+def _actualizar_cliente_local(cliente_id, **campos):
+    """Lo que siempre hizo actualizar_cliente: escribir en esta base."""
     permitidos = {"usuario", "password", "nombre_negocio", "porcentaje", "nombre",
                   "apellido", "pais", "num_locales", "num_cajas", "contacto",
                   "referido_por", "referido_pct", "telefono", "email",
@@ -5337,6 +5556,23 @@ def update_ticket_status(ticket_id, *, anulado=None, cobrado=None):
 def crear_vendedor(usuario, password, nombre="", apellido="", email="",
                    telefono="", pais="", porcentaje=PCT_STABLETRACK_DEFAULT, tipo="vendedor",
                    admin_id=None):
+    if _escritorio_en_central():
+        try:
+            vid = _en_central("crear_vendedor", [usuario, password, nombre, apellido, email,
+                                                 telefono, pais, porcentaje, tipo, admin_id], {})
+        except DatosIncompletos as e:
+            _log_error("crear_vendedor: %s" % e)
+            return None
+        if vid and password:
+            # Su clave, cifrada, tambien aqui: la copia del servidor no la trae.
+            try:
+                conn = sqlite3.connect(DB_PATH, timeout=15)
+                conn.execute("UPDATE vendedores SET password=? WHERE id=?",
+                             (_hash_password(password), vid))
+                conn.commit(); conn.close()
+            except Exception:
+                pass
+        return vid
     usuario = (usuario or "").strip()
     if not usuario:
         return None
@@ -6615,6 +6851,10 @@ def activar_contra_central(codigo: str):
     # LA LLAVE Y LA DIRECCION QUEDAN GUARDADAS. Es lo que evita que alguien
     # tenga que pegar un secreto a mano en cada caja, que era el paso manual
     # que esto viene a quitar.
+    # La sesion del dueño en el servidor: con ella, lo que haga en este
+    # computador -su clave, sus cajeros- llega alla (ver _en_central).
+    _SESION_CENTRAL.token = (datos.get("sesion") or "").strip()
+    _SESION_CENTRAL.motivo = ""
     nuevo = {"servidor_central": url}
     tok = (datos.get("servidor_central_token") or "").strip()
     if tok:
@@ -6639,6 +6879,9 @@ def crear_local(cliente_id, nombre, limite_cajeros=3, direccion="", ciudad="",
     porque ya no existe uno del cliente del que heredar — si el local no lo trae,
     no hay con qué cobrarle y sus tickets no se podrían facturar.
     """
+    if _escritorio_en_central():
+        return _en_central("crear_local", [cliente_id, nombre, limite_cajeros, direccion,
+                                           ciudad, pais, telefono, encargado, porcentaje], {})
     faltan = []
     if not str(nombre or "").strip():
         faltan.append("nombre del local")
@@ -7365,6 +7608,12 @@ def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None
     Un fallo mudo en una pantalla que se usa poco tarda meses en descubrirse: este
     tardo eso.
     """
+    if _escritorio_en_central():
+        try:
+            return _en_central("crear_cajero", [cliente_id, nombre, password, local_id,
+                                                usuario_login], {})
+        except DatosIncompletos as e:
+            return None, str(e)
     # UNICA POR CLIENTE. Ver proximo_login_cajero: numerarla por local chocaba con
     # la clave primaria (cliente_id, login) e impedia crear el cajero.
     login = proximo_login_cajero(cliente_id)
@@ -8727,6 +8976,12 @@ def renumerar_clientes_admin(admin_id):
 
 def asignar_cliente_a_admin(cliente_id, admin_id):
     """Vincula un cliente a un Admin y lo numera al final de su lista."""
+    if _escritorio_en_central():
+        try:
+            return _en_central("asignar_cliente_a_admin", [cliente_id, admin_id], {})
+        except DatosIncompletos as e:
+            _log_error("asignar_cliente_a_admin: %s" % e)
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         anterior = conn.execute("SELECT admin_id FROM clientes WHERE id=?",
@@ -8889,6 +9144,13 @@ def perfiles_sin_telegram() -> list:
 class DatosIncompletos(Exception):
     """Se intentó crear algo sin los datos imprescindibles. Lo usan las dos
     versiones para decir exactamente qué falta."""
+    pass
+
+
+class SinConexionCentral(DatosIncompletos):
+    """No se pudo pedirle al servidor que lo haga, y por eso NO se hizo. Hereda
+    de DatosIncompletos para que cada pantalla que ya muestra ese error lo
+    muestre igual, sin tocarlas una por una."""
     pass
 
 
@@ -36626,6 +36888,29 @@ def _pantalla_login(root: tk.Tk):
             var_pass.set("")
             entry_pass.focus_set()
 
+        # 0) SI HAY SERVIDOR CENTRAL, EL MANDA. Se entra alla con la misma clave
+        #    y, si dice que si, esta base queda igual que el servidor -la persona,
+        #    su cliente, su clave- para que lo de abajo funcione como siempre. Ver
+        #    "El ESCRITORIO del Superadmin, el Admin y el Dueño trabaja contra el
+        #    servidor". Los cajeros no se prueban alla (ver _es_cajero_local).
+        _SESION_CENTRAL.token = ""
+        _SESION_CENTRAL.motivo = ""
+        if p and _central_configurado() and not _es_cajero_local(u):
+            lbl_error.configure(text="Comprobando con el servidor…")
+            try:
+                win.update_idletasks()
+            except Exception:
+                pass
+            _est, _dat = entrar_en_central(u, p)
+            lbl_error.configure(text="")
+            if _est == "ok":
+                preparar_entrada_desde_central(u, p, _dat)
+            elif _est == "rechazado":
+                _SESION_CENTRAL.motivo = (
+                    "El servidor no reconoció esta clave (%s). Puedes trabajar en "
+                    "este computador, pero no crear ni cambiar clientes, locales ni "
+                    "cajeros hasta que entres con la clave del servidor." % _dat)
+
         # 1) Super-admin del sistema (tú). La contraseña puede haberse cambiado desde
         #    Configuración (se guarda en el flags oculto); si no, es la de fábrica.
         if u == SUPER_ADMIN["usuario"]:
@@ -36877,6 +37162,16 @@ if __name__ == "__main__":
     if usuario is None:
         root.destroy()
         raise SystemExit        # cerró sin loguearse
+
+    fijar_sesion_central(usuario)
+    if _SESION_CENTRAL.activa and not _SESION_CENTRAL.token and _SESION_CENTRAL.motivo:
+        # SE DICE AL ENTRAR, no al intentar crear: enterarse a mitad de dar de
+        # alta un cliente de que no se iba a guardar en el servidor es peor.
+        try:
+            from tkinter import messagebox as _mb_sc
+            _mb_sc.showwarning("Servidor", _SESION_CENTRAL.motivo, parent=root)
+        except Exception:
+            pass
 
     root.deiconify()
     root.state("zoomed")

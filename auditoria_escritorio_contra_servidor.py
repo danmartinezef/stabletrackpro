@@ -1,0 +1,277 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""Lo que se crea en el ESCRITORIO, ¿existe en el servidor?
+
+POR QUE EXISTE. Danny, 26 oct 2026: "Los tickets deben guardarse en el servidor
+para poder verlos en todos lados no? Ese es todo el punto de tenerlo ahi".
+
+Hasta ese dia crear clientes, locales, cajeros y Admins solo se podia en la
+computadora, y la computadora lo guardaba en SU base. Un cliente creado por el
+Superadmin en su PC no existia en el servidor: su codigo de activacion decia
+"invalido" en cualquier otro computador.
+
+COMO SE PRUEBA. El servidor en un proceso, con su carpeta y su base; el
+escritorio en otro, con las suyas, conectado al primero como lo estaria el PC
+de Danny. Se hace cada cosa con las MISMAS funciones que llaman las pantallas,
+y despues se mira en la base DEL SERVIDOR, no en la del escritorio.
+
+Se corre a mano:  python auditoria_escritorio_contra_servidor.py
+"""
+
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _AQUI)
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+from auditoria_servidor_y_caja import _copiar, _entorno, _puerto_libre   # noqa: E402
+
+_fallos = []
+
+
+def check(q, cond, det=""):
+    print(u"   [%s] %s%s" % ("ok " if cond else "MAL", q, ("  -- %s" % (det,)) if det else ""))
+    if not cond:
+        _fallos.append(q)
+    return cond
+
+
+LLAVE = "llave-de-la-prueba"
+CLAVE_SA = "Clave-SA-de-prueba-1"
+
+_PREPARAR_SERVIDOR = r'''
+import json, os, sys, sqlite3
+sys.path.insert(0, os.getcwd())
+import StableTrackPro as core
+core._SUPERADMIN_FLAGS = os.path.join(os.getcwd(), "flags_de_mentira.json")
+core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(os.getcwd(), "flags_de_mentira_espejo.json")
+core.init_db()
+c = sqlite3.connect(core.DB_PATH)
+for t in ("tickets", "locales", "cajeros", "codigos_activacion", "clientes", "vendedores"):
+    c.execute("DELETE FROM " + t)
+c.commit(); c.close()
+otro = core.crear_cliente("otro_negocio", "clave-otro", "Otro", nombre="O", contacto="+57")
+core.crear_local(otro, "Local de otro", encargado="x", telefono="+57", porcentaje=0.5)
+f = core._leer_flags(); f["password"] = core._hash_password("%(SA)s"); core._guardar_flags(f)
+cfg = core._cargar_config(); cfg["servidor_central_token"] = "%(LLAVE)s"
+json.dump(cfg, open(core.CONFIG_PATH, "w"))
+print(json.dumps({"otro": otro}))
+''' % {"SA": CLAVE_SA, "LLAVE": LLAVE}
+
+_ARRANCAR_SERVIDOR = r'''
+import os, sys
+sys.path.insert(0, os.path.join(os.getcwd(), "mobile"))
+sys.path.insert(0, os.getcwd())
+import uvicorn, server
+server.core._SUPERADMIN_FLAGS = os.path.join(os.getcwd(), "flags_de_mentira.json")
+server.core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(os.getcwd(), "flags_de_mentira_espejo.json")
+server._refrescar_cartelera_siempre = lambda: None
+uvicorn.run(server.app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
+'''
+
+
+def main():
+    corral = tempfile.mkdtemp(prefix="st_escritorio_")
+    srv, pc = os.path.join(corral, "servidor"), os.path.join(corral, "escritorio")
+    _copiar(srv)
+    _copiar(pc)
+    proc = None
+    try:
+        print(u"\nEL ESCRITORIO CREA EN EL SERVIDOR — ¿existe alla lo que se hace aca?")
+        print(u"=" * 72)
+        out = subprocess.run([sys.executable, "-c", _PREPARAR_SERVIDOR], cwd=srv,
+                             env=_entorno(srv), capture_output=True, text=True,
+                             encoding="utf-8", timeout=180)
+        OTRO = json.loads(out.stdout.strip().splitlines()[-1])["otro"]
+        puerto = _puerto_libre()
+        url = "http://127.0.0.1:%d" % puerto
+        proc = subprocess.Popen([sys.executable, "-c", _ARRANCAR_SERVIDOR, str(puerto)],
+                                cwd=srv, env=_entorno(srv), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        for _ in range(120):
+            try:
+                urllib.request.urlopen(url + "/api/version", timeout=2); break
+            except Exception:
+                time.sleep(0.5)
+
+        def servidor(sql, args=()):
+            c = sqlite3.connect(os.path.join(srv, "stabletrack.db"))
+            c.row_factory = sqlite3.Row
+            r = [dict(x) for x in c.execute(sql, args)]
+            c.close()
+            return r
+
+        def login_servidor(usuario, clave):
+            r = urllib.request.Request(url + "/api/auth/login",
+                                       data=json.dumps({"usuario": usuario,
+                                                        "password": clave}).encode(),
+                                       method="POST")
+            r.add_header("Content-Type", "application/json")
+            try:
+                with urllib.request.urlopen(r, timeout=20) as resp:
+                    return json.loads(resp.read().decode()).get("rol")
+            except urllib.error.HTTPError:
+                return None
+
+        # ── El escritorio: otro proceso, otra carpeta ─────────────────────────
+        env = _entorno(pc)
+        os.environ["APPDATA"], os.environ["HOME"] = env["APPDATA"], env["HOME"]
+        sys.path.insert(0, pc)
+        os.chdir(pc)
+        for k in [k for k in sys.modules if k == "StableTrackPro"]:
+            del sys.modules[k]
+        import StableTrackPro as core
+        assert os.path.dirname(core.__file__) == pc, core.__file__
+        core._SUPERADMIN_FLAGS = os.path.join(pc, "flags_de_mentira.json")
+        core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(pc, "flags_de_mentira_espejo.json")
+        core.init_db()
+        cfg = core._cargar_config()
+        cfg.update({"servidor_central": url, "servidor_central_token": LLAVE})
+        json.dump(cfg, open(core.CONFIG_PATH, "w"))
+
+        def entrar(usuario, clave, rol):
+            core._SESION_CENTRAL.token = ""; core._SESION_CENTRAL.motivo = ""
+            est, dat = core.entrar_en_central(usuario, clave)
+            if est == "ok":
+                core.preparar_entrada_desde_central(usuario, clave, dat)
+            core.fijar_sesion_central({"rol": rol})
+            return est
+
+        print(u"\n1. EL SUPERADMIN ENTRA")
+        check("con una clave mala el servidor dice que no",
+              core.entrar_en_central("SUPERADMIN", "mala")[0] == "rechazado")
+        check("con la buena entra", entrar("SUPERADMIN", CLAVE_SA, "superadmin") == "ok")
+        check("y la clave queda tambien en este computador (para entrar sin internet)",
+              core._verificar_password_superadmin(CLAVE_SA))
+
+        print(u"\n2. EL SUPERADMIN CREA UN CLIENTE (como en su pantalla)")
+        cid = core.crear_cliente("cliente_nuevo", "clave-del-dueno", "Negocio Nuevo", 0.5,
+                                 nombre="Ana", contacto="+57", num_locales=2, num_cajas=3)
+        lid = core.crear_local(cid, "Local Principal", 3, telefono="+57",
+                               encargado="Ana", porcentaje=0.5)
+        check("el cliente EXISTE EN EL SERVIDOR",
+              bool(servidor("SELECT id FROM clientes WHERE id=? AND usuario='cliente_nuevo'",
+                            (cid,))), cid)
+        check("y su local tambien", bool(servidor("SELECT id FROM locales WHERE id=?", (lid,))))
+        codigo = (core.codigo_de_local(lid) or {}).get("codigo")
+        check("aca se ve el codigo de activacion, y es el mismo del servidor",
+              bool(codigo) and bool(servidor("SELECT 1 FROM codigos_activacion WHERE codigo=?",
+                                             (codigo,))), codigo)
+        r = urllib.request.Request(url + "/api/activar", data=json.dumps(
+            {"codigo": codigo, "device_id": "otra-pc", "equipo": "Caja"}).encode(), method="POST")
+        r.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(r, timeout=20) as resp:
+                act = json.loads(resp.read().decode())
+        except urllib.error.HTTPError as e:
+            act = {"error": e.code}
+        check("ese codigo ACTIVA una caja en otro computador",
+              (act.get("cliente") or {}).get("id") == cid, act.get("error"))
+        check("el dueño entra en el servidor con la clave que le puso el Superadmin",
+              login_servidor("cliente_nuevo", "clave-del-dueno") == "dueño")
+
+        print(u"\n3. EL SUPERADMIN CREA UN ADMIN")
+        vid = core.crear_vendedor("admin_nuevo", "clave-admin", "Beto", tipo="admin")
+        check("el Admin existe en el servidor",
+              bool(servidor("SELECT id FROM vendedores WHERE id=? AND tipo='admin'", (vid,))), vid)
+        check("y puede entrar alla", login_servidor("admin_nuevo", "clave-admin") == "admin")
+
+        print(u"\n4. EL ADMIN ENTRA Y CREA UN CLIENTE SUYO")
+        check("entra", entrar("admin_nuevo", "clave-admin", "admin") == "ok")
+        cid2 = core.crear_cliente("cliente_del_admin", "clave-2", "Del Admin", 0.6,
+                                  nombre="Caro", contacto="+57")
+        core.asignar_cliente_a_admin(cid2, vid)
+        core.actualizar_cliente(cid2, pct_fijado=1)
+        fila = (servidor("SELECT admin_id, pct_fijado FROM clientes WHERE id=?", (cid2,))
+                or [{}])[0]
+        check("queda en el servidor, en SU cartera y con el % pactado",
+              fila.get("admin_id") == vid and fila.get("pct_fijado") == 1, fila)
+        ok, motivo = core.actualizar_cliente(cid2, porcentaje=0.9)
+        check("ya no le puede cambiar el % (igual que en su pantalla)", not ok, motivo)
+        try:
+            core.crear_local(OTRO, "Me meto", 3, telefono="+57", encargado="x", porcentaje=0.5)
+            metido = True
+        except core.DatosIncompletos:
+            metido = False
+        check("no puede crearle un local a un cliente que no es suyo", not metido)
+
+        print(u"\n5. EL DUEÑO ENTRA EN SU COMPUTADOR Y CREA UN CAJERO")
+        check("entra con la clave del servidor", entrar("cliente_nuevo", "clave-del-dueno",
+                                                        "dueño") == "ok")
+        login, motivo = core.crear_cajero(cid, "Pedro", "clave-cajero", lid,
+                                          usuario_login="pedro_caja")
+        check("el cajero existe en el servidor",
+              bool(servidor("SELECT 1 FROM cajeros WHERE cliente_id=? AND usuario_login="
+                            "'pedro_caja'", (cid,))), (login, motivo))
+        check("y en este computador, para que pueda entrar a vender",
+              core._es_cajero_local("pedro_caja"))
+        lid2 = core.crear_local(cid, "Local Norte", 3, telefono="+57", encargado="Ana",
+                                porcentaje=0.5)
+        check("un local nuevo del dueño existe en el servidor (para cobrarle sus tickets)",
+              bool(servidor("SELECT 1 FROM locales WHERE id=? AND cliente_id=?", (lid2, cid))))
+        ok, motivo = core.actualizar_cliente(cid, porcentaje=0.1)
+        check("el dueño no se puede bajar el %", not ok, motivo)
+        login, motivo = core.crear_cajero(OTRO, "Intruso", "x", None, usuario_login="intruso")
+        check("ni crearle cajeros a otro negocio", not login, motivo)
+        # Lo mismo que hace "Cambiar contraseña" en su Mi Cuenta.
+        ok, motivo = core.actualizar_cliente(cid, password="clave-nueva")
+        check("cambia su clave", ok, motivo)
+        check("y la nueva le sirve tambien en este computador",
+              core.autenticar_cliente("cliente_nuevo", "clave-nueva") is not None)
+        check("su clave nueva vale en el servidor",
+              login_servidor("cliente_nuevo", "clave-nueva") == "dueño")
+        check("y la vieja ya no", login_servidor("cliente_nuevo", "clave-del-dueno") is None)
+
+        print(u"\n6. SIN CONEXION NO SE CREA NADA, Y SE DICE")
+        core._SESION_CENTRAL.token = ""
+        core._SESION_CENTRAL.motivo = "No hay conexión con el servidor."
+        antes = sqlite3.connect(core.DB_PATH).execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+        try:
+            core.crear_cliente("solo_aqui", "x1234", "Solo aqui", 0.5, nombre="X", contacto="+57")
+            dijo = ""
+        except core.DatosIncompletos as e:
+            dijo = str(e)
+        despues = sqlite3.connect(core.DB_PATH).execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+        check("no se crea en este computador", antes == despues)
+        check("y no aparece en el servidor",
+              not servidor("SELECT 1 FROM clientes WHERE usuario='solo_aqui'"))
+        check("y la pantalla recibe el motivo", bool(dijo), dijo)
+
+        print(u"\n7. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
+        check("un cajero de esta caja se reconoce sin preguntar alla",
+              core._es_cajero_local("pedro_caja"))
+        check("un desconocido no", not core._es_cajero_local("nadie"))
+    finally:
+        if proc:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+        os.chdir(_AQUI)
+        shutil.rmtree(corral, ignore_errors=True)
+
+    print(u"\n" + "=" * 72)
+    if _fallos:
+        print(u"  %d COSA(S) MAL:" % len(_fallos))
+        for f in _fallos:
+            print(u"    · " + f)
+        return 1
+    print(u"  TODO BIEN: lo que se crea en el escritorio existe en el servidor.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
