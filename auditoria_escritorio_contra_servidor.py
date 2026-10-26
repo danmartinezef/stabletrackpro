@@ -94,6 +94,13 @@ import uvicorn, server
 server.core._SUPERADMIN_FLAGS = os.path.join(os.getcwd(), "flags_de_mentira.json")
 server.core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(os.getcwd(), "flags_de_mentira_espejo.json")
 server._refrescar_cartelera_siempre = lambda: None
+# A Telegram no se manda nada de verdad: se anota, y la prueba lee de ahi el
+# codigo como lo leeria el dueño en su telefono.
+def _tg_de_mentira(chat, texto, *a, **k):
+    open(os.path.join(os.getcwd(), "telegram_enviado.txt"), "a", encoding="utf-8").write(
+        "%s|%s\n" % (chat, texto.replace("\n", " ")))
+    return True
+server.core._tg_enviar = _tg_de_mentira
 uvicorn.run(server.app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
 '''
 
@@ -614,6 +621,119 @@ def main():
         check("el Superadmin borra a un Admin",
               core.eliminar_vendedor(vid) is True
               and not servidor("SELECT 1 FROM vendedores WHERE id=?", (vid,)))
+
+        print(u"\n15. LOS CODIGOS, DESDE EL ESCRITORIO")
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        codigo_n = core.generar_codigo_local(lid, cliente_id=cid)
+        check("el Superadmin regenera el codigo de un local y es el del servidor",
+              bool(codigo_n) and bool(servidor("SELECT 1 FROM codigos_activacion WHERE codigo=?",
+                                               (codigo_n,))), codigo_n)
+        r = urllib.request.Request(url + "/api/activar", data=json.dumps(
+            {"codigo": codigo_n, "device_id": "pc-nueva-2", "equipo": "Caja 2"}).encode(),
+            method="POST")
+        r.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(r, timeout=20) as resp:
+                act2 = json.loads(resp.read().decode())
+        except urllib.error.HTTPError as e:
+            act2 = {"error": e.code}
+        check("y ese codigo activa una caja", (act2.get("cliente") or {}).get("id") == cid,
+              act2.get("error") or (act2.get("cliente") or {}).get("id"))
+        core.set_dispositivos_codigo(cid, 7)
+        check("cambiar el limite de equipos queda en el servidor",
+              bool(servidor("SELECT 1 FROM codigos_activacion WHERE cliente_id=? AND "
+                            "num_cajeros=7", (cid,))))
+        entrar("cliente_nuevo", "clave-nueva", "dueño")
+        check("el dueño regenera el de su local", bool(core.generar_codigo_local(lid, cliente_id=cid)))
+        lid_otro = uno("SELECT id FROM locales WHERE cliente_id=?", (OTRO,)).get("id")
+        try:
+            core.generar_codigo_local(lid_otro, cliente_id=OTRO)
+            ajeno = True
+        except core.DatosIncompletos:
+            ajeno = False
+        check("pero no el de un local ajeno", not ajeno)
+
+        print(u"\n16. LOS AJUSTES DE COMO VENDE LA CAJA")
+        core.loc_set(cid, lid, "incentivo", 600)
+        core.loc_set(cid, lid, "incentivo_tipo", "fijo")
+        core.neg_set(cid, "hipodromos", {"permitidos": ["ZZP"], "por_cajero": {}})
+        check("el dueño cambia el incentivo de su local y queda en el servidor",
+              bool(servidor("SELECT 1 FROM negocio_config WHERE cliente_id=? AND clave=?",
+                            (cid, "L%d|incentivo" % lid))))
+        check("no puede tocar lo que decide si se le cobra (la prueba gratis)",
+              core.neg_set(cid, "prueba_desde", "2020-01-01") is False
+              and not servidor("SELECT 1 FROM negocio_config WHERE cliente_id=? AND "
+                               "clave='prueba_desde'", (cid,)))
+        check("ni ajustes de otro negocio", core.neg_set(OTRO, "incentivo", 1) is False)
+        check("ni de un local que no es suyo",
+              core.loc_set(cid, lid_otro, "incentivo", 1) is False)
+        core.DB_PATH = caja_db
+        core.fijar_cliente_en_sesion(cid)
+        core._SESION_CENTRAL.activa = False        # en la caja no hay sesion de persona
+        core.refrescar_mi_cliente()
+        check("la caja lo recibe: paga el incentivo que puso el dueño",
+              core.incentivo_pago(10000, cliente_id=cid, local_id=lid) == 600,
+              core.incentivo_pago(10000, cliente_id=cid, local_id=lid))
+        check("y vende solo los hipodromos que eligio",
+              core._cargar_config().get("hipodromos_permitidos") == ["ZZP"],
+              core._cargar_config().get("hipodromos_permitidos"))
+        check("el codigo para cambiar una clave NUNCA baja a la caja",
+              not sqlite3.connect(caja_db).execute(
+                  "SELECT 1 FROM negocio_config WHERE clave='reset_codigo'").fetchone())
+        nuevo_espejo("SUPERADMIN", CLAVE_SA, "superadmin")
+        check("y el panel del Superadmin lo ve en su espejo",
+              core.loc_get(cid, lid, "incentivo") == 600)
+
+        print(u"\n17. RECUPERAR LA CLAVE Y LOS AVISOS DE LA PANTALLA DE ENTRADA")
+        entrar("cliente_nuevo", "clave-nueva", "dueño")
+        core.neg_set(cid, "alertas_tg_chat_id", "555")
+
+        def sin_sesion(ruta, cuerpo, llave=False):
+            r = urllib.request.Request(url + ruta, data=json.dumps(cuerpo).encode(),
+                                       method="POST")
+            r.add_header("Content-Type", "application/json")
+            if llave:
+                r.add_header("Authorization", "Bearer " + LLAVE)
+            try:
+                with urllib.request.urlopen(r, timeout=20) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        check("el dueño pide un codigo por Telegram al servidor",
+              sin_sesion("/api/auth/reset/pedir", {"usuario": "cliente_nuevo"}) == 200)
+        envios = open(os.path.join(srv, "telegram_enviado.txt"), encoding="utf-8").read()
+        import re as _re
+        codigo_tg = (_re.findall(r"555\|.*?(\d{6})", envios) or [""])[-1]
+        check("y le llega a SU Telegram", bool(codigo_tg))
+        check("un codigo equivocado no sirve",
+              sin_sesion("/api/auth/reset/validar",
+                         {"usuario": "cliente_nuevo", "codigo": "000000"}) == 400)
+        check("el bueno si, y cambia la clave EN EL SERVIDOR",
+              sin_sesion("/api/auth/reset/cambiar", {"usuario": "cliente_nuevo",
+                                                     "codigo": codigo_tg,
+                                                     "nueva": "recuperada-1"}) == 200
+              and login_servidor("cliente_nuevo", "recuperada-1") == "dueño")
+        check("el mismo codigo no sirve dos veces",
+              sin_sesion("/api/auth/reset/cambiar", {"usuario": "cliente_nuevo",
+                                                     "codigo": codigo_tg,
+                                                     "nueva": "otra-mas"}) == 400)
+        check("el aviso del cajero que olvido su clave le llega al dueño (en el servidor)",
+              sin_sesion("/api/caja/aviso", {"tipo": "cajero_olvido_clave", "cliente_id": cid,
+                                             "referencia": "CAJ001",
+                                             "detalle": "Pedro olvido su clave"},
+                         llave=True) == 200
+              and bool(servidor("SELECT 1 FROM alertas WHERE cliente_id=? AND "
+                                "tipo='cajero_olvido_clave'", (cid,))))
+        check("y el pedido de ayuda al proveedor tambien",
+              sin_sesion("/api/caja/aviso", {"tipo": "reset_clave", "cliente_id": cid,
+                                             "referencia": "cliente_nuevo",
+                                             "detalle": "no tengo Telegram"},
+                         llave=True) == 200
+              and bool(servidor("SELECT 1 FROM solicitudes WHERE cliente_id=? AND "
+                                "tipo='reset_clave'", (cid,))))
+        check("sin la llave de las cajas no se pueden mandar avisos",
+              sin_sesion("/api/caja/aviso", {"tipo": "reset_clave", "cliente_id": cid}) == 401)
 
         print(u"\n11. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",

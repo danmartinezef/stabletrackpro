@@ -509,6 +509,18 @@ def _cargar_config():
     if not cajeros_norm:
         cajeros_norm = dict(_CAJEROS_DEFAULT)
     cfg["cajeros"] = cajeros_norm
+    # LOS HIPODROMOS SON DEL NEGOCIO, no del computador (ver
+    # hipodromos_del_negocio). Si el negocio en sesion los tiene guardados,
+    # mandan sobre lo del archivo.
+    try:
+        _cid_sesion = globals().get("_CLIENTE_EN_SESION")
+        if _cid_sesion:
+            _h = neg_get(_cid_sesion, "hipodromos", None)
+            if isinstance(_h, dict):
+                cfg["hipodromos_permitidos"] = _h.get("permitidos")
+                cfg["hipodromos_por_cajero"] = dict(_h.get("por_cajero") or {})
+    except Exception:
+        pass
     _aplicar_moneda(cfg)   # fija la moneda activa global
     return cfg
 
@@ -2609,10 +2621,13 @@ def _copiar_del_central(copia) -> None:
                 filas.append(c)
             _meter_filas(conn, tabla, filas)
         for tabla in ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
-                      "entregas_vendedor"):
+                      "entregas_vendedor", "negocio_config"):
             if copia.get(tabla):
                 _meter_filas(conn, tabla, copia.get(tabla))
         conn.commit()
+        # Lo que llego tiene que leerse ya, no dentro de 3 s.
+        if copia.get("negocio_config"):
+            _cache_neg.clear()
     except Exception as e:
         conn.rollback()
         _log_error("copiar_del_central: %r" % (e,))
@@ -2680,7 +2695,7 @@ _espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": ""}
 
 _TABLAS_DEL_ESPEJO = ("clientes", "locales", "cajeros", "codigos_activacion", "pagos",
                       "solicitudes", "alertas", "mensajes_soporte", "vendedores",
-                      "entregas_vendedor")
+                      "entregas_vendedor", "negocio_config")
 
 
 def _cursor_espejo(conn, nuevo=None):
@@ -2725,6 +2740,7 @@ def _aplicar_espejo(datos) -> int:
                          (b.get("cliente_id"), b.get("codigo")))
         cursor = _cursor_espejo(conn, int(datos.get("hasta") or 0))
         conn.commit()
+        _cache_neg.clear()          # los ajustes que llegaron, ya
         return cursor
     except Exception:
         conn.rollback()
@@ -4021,7 +4037,17 @@ def neg_get(cliente_id, clave, default=None):
 
 
 def neg_set(cliente_id, clave, valor):
-    """Guarda un valor (serializado a JSON) en negocio_config para un cliente."""
+    """Guarda un valor (serializado a JSON) en negocio_config para un cliente.
+
+    Con sesion en el servidor, PRIMERO alla: es de donde lo bajan las cajas y
+    el espejo de los paneles. Si no se pudo, no se guarda aqui -el espejo lo
+    desharia a los 15 s- y se devuelve False."""
+    if _escritorio_en_central():
+        try:
+            _en_central("neg_set", [cliente_id, clave, valor], {})
+        except DatosIncompletos as e:
+            _log_error("neg_set %s: %s" % (clave, e))
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.execute(
@@ -4035,6 +4061,27 @@ def neg_set(cliente_id, clave, valor):
     except Exception:
         _cache_neg.pop((cliente_id, clave), None)
         return False
+
+
+def hipodromos_del_negocio(cliente_id) -> dict:
+    """{"permitidos": ..., "por_cajero": {...}} de ESE negocio.
+
+    Vivian en el archivo de configuracion del COMPUTADOR, que en el servidor es
+    uno solo para todos los negocios, y en otro PC no lo ve la caja. Ahora son del
+    negocio, en una sola clave -"hipodromos"- para no perder la diferencia entre
+    "nada" (todos) y una lista: neg_get devuelve igual un nulo que una ausencia.
+    El que no lo tiene guardado sigue con lo de su archivo, como siempre.
+    """
+    d = neg_get(cliente_id, "hipodromos", None) if cliente_id else None
+    if isinstance(d, dict):
+        return {"permitidos": d.get("permitidos"),
+                "por_cajero": dict(d.get("por_cajero") or {})}
+    try:
+        cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
+    except Exception:
+        cfg = {}
+    return {"permitidos": cfg.get("hipodromos_permitidos"),
+            "por_cajero": dict(cfg.get("hipodromos_por_cajero") or {})}
 
 
 def comision_default(cliente_id):
@@ -7019,6 +7066,9 @@ def generar_codigo_cliente(cliente_id, num_cajeros=1, porcentaje=PCT_STABLETRACK
     num_cajeros = cuántos DISPOSITIVOS de cajero puede activar ese código (además del
     dueño). El código se lo entrega el superadmin al cliente; es lo único que el
     cliente necesita para activar sus equipos."""
+    if _escritorio_en_central():
+        # Alla: es el servidor el que valida el codigo al activar.
+        return _en_central('generar_codigo_cliente', [cliente_id, num_cajeros, porcentaje, num_locales, vendedor_id], {})
     codigo = _generar_codigo_activacion()
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
@@ -7039,6 +7089,9 @@ def generar_codigo_local(local_id, cliente_id=None, num_cajeros=3,
     """Genera (o regenera) el código de activación de UN LOCAL. Cada local tiene su
     propio código, DISTINTO de los otros locales del mismo cliente. Si no se pasan
     cliente_id/porcentaje/vendedor_id, se completan desde el local y su dueño."""
+    if _escritorio_en_central():
+        # Alla: es el servidor el que valida el codigo al activar.
+        return _en_central('generar_codigo_local', [local_id, cliente_id, num_cajeros, porcentaje, vendedor_id], {})
     try:
         conn0 = sqlite3.connect(DB_PATH, timeout=15); conn0.row_factory = sqlite3.Row
         lr = conn0.execute(
@@ -7097,6 +7150,9 @@ def codigo_de_cliente(cliente_id):
 def set_dispositivos_codigo(cliente_id, num_cajeros):
     """Ajusta el número de dispositivos (cajeros) permitidos por el código del cliente.
     Lo usa el superadmin para agregar o quitar dispositivos."""
+    if _escritorio_en_central():
+        _en_central('set_dispositivos_codigo', [cliente_id, num_cajeros], {})
+        return
     num_cajeros = max(0, int(num_cajeros))
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
@@ -31873,6 +31929,15 @@ class DueñoApp:
             else:
                 cfg["hipodromos_permitidos"] = None
             cfg["hipodromos_por_cajero"] = por_cajero
+            # EN EL NEGOCIO, que es lo que baja a sus cajas (ver
+            # hipodromos_del_negocio). El archivo queda como antes.
+            if neg_set(self.cliente_id, "hipodromos",
+                       {"permitidos": cfg["hipodromos_permitidos"],
+                        "por_cajero": por_cajero}) is False:
+                from tkinter import messagebox as _mbh
+                _mbh.showerror("No se hizo", _SESION_CENTRAL.motivo or
+                               "No se pudo guardar en el servidor.", parent=win)
+                return
             _guardar_config(cfg)
             self.config_app = cfg
             self._notificar_accion("Hipódromos permitidos actualizados")
@@ -37289,6 +37354,8 @@ def _pantalla_login(root: tk.Tk):
                 if not u:
                     return
                 u = u.strip()
+            if _central_configurado():
+                return _por_telegram_en_el_servidor(u)
             cli = cliente_por_usuario(u)
             if not cli:
                 messagebox.showerror("Usuario", "No encontramos ese usuario.", parent=win); return
@@ -37319,6 +37386,61 @@ def _pantalla_login(root: tk.Tk):
             else:
                 messagebox.showerror("No se pudo", motivo, parent=win)
 
+        def _por_telegram_en_el_servidor(u):
+            """Lo mismo, pero en el SERVIDOR, que es donde vive la clave que vale:
+            una clave cambiada solo aqui no serviria para entrar."""
+            import urllib.error
+
+            def _pedir(ruta, cuerpo):
+                try:
+                    _hablar_con_central(ruta, cuerpo, timeout=20)
+                    return ""
+                except urllib.error.HTTPError as e:
+                    try:
+                        return json.loads(e.read().decode("utf-8")).get("detail") or "No se pudo."
+                    except Exception:
+                        return "No se pudo (error %s)." % e.code
+                except Exception:
+                    return "No se pudo hablar con el servidor. Revisa la conexión."
+
+            fallo = _pedir("/api/auth/reset/pedir", {"usuario": u})
+            if fallo:
+                messagebox.showerror("Recuperar por Telegram", fallo, parent=win); return
+            cod = simpledialog.askstring("Código enviado",
+                    f"Te mandamos un código a tu Telegram (vence en {_RESET_VIGENCIA_MIN} min).\n\n"
+                    "Escríbelo aquí:", parent=win)
+            if not cod:
+                return
+            fallo = _pedir("/api/auth/reset/validar", {"usuario": u, "codigo": cod})
+            if fallo:
+                messagebox.showerror("Código", fallo, parent=win); return
+            nueva = _pedir_clave_nueva(win, "Nueva contraseña",
+                                       f"Elige tu nueva contraseña para «{u}».")
+            if not nueva:
+                return
+            fallo = _pedir("/api/auth/reset/cambiar", {"usuario": u, "codigo": cod, "nueva": nueva})
+            if fallo:
+                messagebox.showerror("No se pudo", fallo, parent=win)
+            else:
+                messagebox.showinfo("Listo",
+                    "Tu contraseña quedó cambiada. Ya puedes entrar con ella.", parent=win)
+
+        def _aviso_al_servidor(tipo, cid, referencia, detalle) -> bool:
+            """El aviso va al SERVIDOR, que es donde lo ve el dueño (su panel lee
+            de alli) y el proveedor. Si no hay servidor, False: se hace aqui."""
+            if not _central_configurado():
+                return False
+            try:
+                _hablar_con_central("/api/caja/aviso", {"tipo": tipo, "cliente_id": cid,
+                                                        "referencia": referencia,
+                                                        "detalle": detalle}, timeout=20)
+                return True
+            except Exception:
+                messagebox.showerror("Sin conexión",
+                    "No se pudo enviar el aviso al servidor. Revisa la conexión e "
+                    "inténtalo de nuevo.", parent=win)
+                return None
+
         def _olvido_cajero():
             """El cajero olvidó su clave: se le avisa a SU DUEÑO, que es quien tiene
             autoridad sobre las cajas. No pasa por el proveedor: el dueño se la
@@ -37345,10 +37467,14 @@ def _pantalla_login(root: tk.Tk):
                 return
             cid, login, nombre = encontrado
             detalle = f"El cajero «{nombre}» ({login}) olvidó su contraseña y pide que se la restablezcas."
-            crear_alerta(cid, "cajero_olvido_clave", "🔑 Un cajero olvidó su contraseña",
-                         detalle, referencia=login)
-            notificar_evento_async("accion_dueno", "Un cajero olvidó su contraseña.",
-                                   cid, detalle)
+            _envio = _aviso_al_servidor("cajero_olvido_clave", cid, login, detalle)
+            if _envio is None:
+                return
+            if not _envio:
+                crear_alerta(cid, "cajero_olvido_clave", "🔑 Un cajero olvidó su contraseña",
+                             detalle, referencia=login)
+                notificar_evento_async("accion_dueno", "Un cajero olvidó su contraseña.",
+                                       cid, detalle)
             messagebox.showinfo("Aviso enviado",
                 f"Le avisamos al dueño para que te restablezca la contraseña.\n\n"
                 "Él puede hacerlo en el momento desde su panel — no hay que esperar a nadie más.",
@@ -37405,10 +37531,14 @@ def _pantalla_login(root: tk.Tk):
                 pass
             # El titular ya dice qué pasó; el detalle dice QUIÉN. Antes lo repetía.
             detalle = "%s%s" % (_quien, _local)
-            crear_solicitud("reset_clave", _cid, u, detalle)
-            # Va al chat de ACCIONES (no al de avisos): alguien tiene que resolverlo.
-            notificar_evento_async("solicitud_reset", "Pide que le restablezcan la clave.",
-                                   _cid, detalle)
+            _envio = _aviso_al_servidor("reset_clave", _cid, u, detalle)
+            if _envio is None:
+                return
+            if not _envio:
+                crear_solicitud("reset_clave", _cid, u, detalle)
+                # Va al chat de ACCIONES (no al de avisos): alguien tiene que resolverlo.
+                notificar_evento_async("solicitud_reset", "Pide que le restablezcan la clave.",
+                                       _cid, detalle)
             messagebox.showinfo("Aviso enviado",
                 "Le avisamos a tu proveedor. Escríbele para que te pase tu código.",
                 parent=win)

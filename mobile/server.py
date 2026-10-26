@@ -1008,6 +1008,11 @@ def _copia_del_cliente(cid) -> dict:
                 "SELECT * FROM pagos WHERE cliente_id=?", (cid,))],
             "solicitudes": [dict(r) for r in conn.execute(
                 "SELECT * FROM solicitudes WHERE cliente_id=?", (cid,))],
+            # Sus ajustes: los de cada local (L<id>|...) y los generales. La caja
+            # los necesita para vender como dijo el dueño.
+            "negocio_config": [dict(r) for r in conn.execute(
+                "SELECT * FROM negocio_config WHERE cliente_id=?", (cid,))
+                if not _clave_secreta(r["clave"])],
         }
     finally:
         conn.close()
@@ -1161,6 +1166,14 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
                   ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
                    "alertas", "mensajes_soporte")}
         tablas["clientes"] = del_cliente("clientes", "id")
+        tablas["negocio_config"] = [f for f in del_cliente("negocio_config")
+                                    if not _clave_secreta(f["clave"])]
+        if u.get("rol") == "superadmin":
+            # Lo del SISTEMA (cliente 0): el bot del equipo y sus chats. Solo el
+            # Superadmin: su escritorio es el que avisa al equipo.
+            tablas["negocio_config"] += [f for f in filas(
+                "SELECT * FROM negocio_config WHERE cliente_id=0")
+                if not _clave_secreta(f["clave"])]
         if u.get("rol") == "superadmin":
             tablas["vendedores"] = filas("SELECT * FROM vendedores")
             tablas["entregas_vendedor"] = filas("SELECT * FROM entregas_vendedor")
@@ -1434,9 +1447,67 @@ def _staff_borra_cliente(u, a):
     return None
 
 
+def _clave_secreta(clave) -> bool:
+    """Lo que nunca sale del servidor: el codigo para cambiar una clave y los
+    vales para enlazar Telegram. Son llaves, no ajustes."""
+    clave = str(clave or "")
+    return clave == "reset_codigo" or clave.startswith("tg_pend_")
+
+
+# Los ajustes que un dueño cambia de su negocio y de sus locales -los mismos de
+# su panel-. Lista de lo PERMITIDO a proposito: una clave nueva que alguien
+# agregue queda cerrada hasta que se decida. Fuera quedan, por ejemplo, la
+# ventana de la prueba gratis y el porcentaje de StableTrack: deciden si se le
+# cobra.
+_AJUSTES_DEL_DUENO = {
+    "alertas_config", "alertas_tg_chat_id", "avisar_cuadre", "comision_cajeros",
+    "comision_default", "pool_limite", "pool_limite_carrera", "hipodromos",
+    "horas_cobro", "incentivo", "incentivo_tipo", "limite_apuesta",
+    "min_caballos_suspender",
+}
+
+
+def _neg_set_permiso(u, a):
+    """neg_set(cliente_id, clave, valor)."""
+    cid, clave = a[0], str(a[1] or "")
+    if _clave_secreta(clave):
+        raise HTTPException(403, "Eso no se cambia desde aqui.")
+    if int(cid or 0) == 0:
+        if u.get("rol") != "superadmin":
+            raise HTTPException(403, "Eso es del sistema: lo cambia el Superadmin.")
+        return None
+    _puede_tocar_cliente(u, cid)
+    if u.get("rol") == "dueño":
+        base = clave
+        if clave.startswith("L") and "|" in clave:
+            # De un local: tiene que ser SUYO.
+            lid, base = clave[1:].split("|", 1)
+            if not lid.isdigit() or int(_cliente_del_local(lid)) != int(cid):
+                raise HTTPException(403, "Ese local no es tuyo.")
+        elif clave.startswith("tg_chat_local_"):
+            base = "alertas_tg_chat_id"
+        if base not in _AJUSTES_DEL_DUENO:
+            raise HTTPException(403, "Ese ajuste lo cambia tu proveedor.")
+    return cid
+
+
+def _codigo_local_permiso(u, a):
+    """generar_codigo_local(local_id, ...): su proveedor, o el dueño de ese local
+    (igual que en su telefono: puede regenerar el codigo de un local suyo)."""
+    cid = _cliente_del_local(a[0])
+    _puede_tocar_cliente(u, cid)
+    return cid
+
+
 # accion -> (funcion, quien puede: (u, args) -> cliente_id, que copia)
 # La funcion es el NOMBRE de una del nucleo, o una de las de arriba.
 _ACCIONES_ESCRITORIO = {
+    # Los codigos de activacion y el limite de equipos.
+    "generar_codigo_local":      ("generar_codigo_local", _codigo_local_permiso, "cliente"),
+    "generar_codigo_cliente":    ("generar_codigo_cliente", _staff_del_cliente_arg0, "cliente"),
+    "set_dispositivos_codigo":   ("set_dispositivos_codigo", _staff_del_cliente_arg0, "cliente"),
+    # Los ajustes de cada negocio y de cada local.
+    "neg_set":                   ("neg_set", _neg_set_permiso, "cliente"),
     # Borrar y editar: clientes, locales, cajeros y Admins.
     "eliminar_cliente_db":       ("eliminar_cliente_db", _staff_borra_cliente, None),
     "eliminar_local_db":         ("eliminar_local_db", _staff_del_cliente_arg1, "cliente"),
@@ -1497,6 +1568,102 @@ def esc_accion(accion: str, d: EscritorioIn, u: dict = Depends(usuario_actual)):
     if isinstance(resultado, tuple):
         resultado = list(resultado)
     return {"ok": True, "resultado": resultado, "copia": salida_copia}
+
+
+# ── Antes de entrar: recuperar la clave y pedir ayuda ─────────────────────────
+#
+# La pantalla de entrada tiene "¿Olvidaste tu contraseña?" con cuatro caminos, y
+# tres eran del computador: el codigo por Telegram se generaba y se validaba en
+# la base local -pero la clave que vale es la del SERVIDOR, asi que la nueva no
+# servia para entrar-, y el aviso del cajero a su dueño y el pedido de ayuda al
+# proveedor quedaban en esa base, donde nadie los ve.
+#
+# No hay sesion todavia: la credencial del cambio de clave es el codigo que llego
+# al Telegram del dueño. Por eso el mismo freno que el login: es de 6 digitos.
+
+class ResetPedirIn(BaseModel):
+    usuario: str
+
+
+class ResetCambiarIn(BaseModel):
+    usuario: str
+    codigo: str
+    nueva: str = ""
+
+
+def _freno(request, que, usuario):
+    clave = "%s:%s:%s" % (que, _ip_cliente(request), (usuario or "").strip().lower())
+    espera = _espera_pendiente(clave)
+    if espera:
+        raise HTTPException(429, "Demasiados intentos. Probá de nuevo en %s."
+                                 % _texto_espera(espera))
+    return clave
+
+
+@app.post("/api/auth/reset/pedir")
+def reset_pedir(datos: ResetPedirIn, request: Request):
+    freno = _freno(request, "reset", datos.usuario)
+    cli = core.cliente_por_usuario((datos.usuario or "").strip())
+    if not cli:
+        _anotar_fallo(freno)
+        raise HTTPException(404, "No encontramos ese usuario.")
+    if not core.crear_codigo_reset(cli["id"]):
+        raise HTTPException(400, "Esta cuenta todavía no tiene Telegram conectado.")
+    return {"ok": True}
+
+
+@app.post("/api/auth/reset/validar")
+def reset_validar(datos: ResetCambiarIn, request: Request):
+    freno = _freno(request, "reset", datos.usuario)
+    cli = core.cliente_por_usuario((datos.usuario or "").strip())
+    if not cli or not core.validar_codigo_reset(cli["id"], datos.codigo):
+        _anotar_fallo(freno)
+        raise HTTPException(400, "El código no es correcto o ya venció. Pide uno nuevo.")
+    return {"ok": True}
+
+
+@app.post("/api/auth/reset/cambiar")
+def reset_cambiar(datos: ResetCambiarIn, request: Request):
+    freno = _freno(request, "reset", datos.usuario)
+    cli = core.cliente_por_usuario((datos.usuario or "").strip())
+    if not cli:
+        _anotar_fallo(freno)
+        raise HTTPException(404, "No encontramos ese usuario.")
+    ok, motivo = core.consumir_codigo_reset(cli["id"], datos.codigo, datos.nueva)
+    if not ok:
+        _anotar_fallo(freno)
+        raise HTTPException(400, motivo)
+    return {"ok": True}
+
+
+class AvisoCajaIn(BaseModel):
+    tipo: str            # cajero_olvido_clave | reset_clave
+    cliente_id: Optional[int] = None
+    referencia: str = ""
+    detalle: str = ""
+
+
+@app.post("/api/caja/aviso")
+def aviso_de_la_caja(datos: AvisoCajaIn, authorization: str = Header(default="")):
+    """El cajero que olvido su clave le avisa a SU dueño, o alguien le pide ayuda
+    a su proveedor, desde la pantalla de entrada de una caja."""
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    detalle = (datos.detalle or "")[:500]
+    if datos.tipo == "cajero_olvido_clave" and datos.cliente_id:
+        core.crear_alerta(datos.cliente_id, "cajero_olvido_clave",
+                          "🔑 Un cajero olvidó su contraseña", detalle,
+                          referencia=(datos.referencia or "")[:60])
+        core.notificar_evento_async("accion_dueno", "Un cajero olvidó su contraseña.",
+                                    datos.cliente_id, detalle)
+    elif datos.tipo == "reset_clave":
+        core.crear_solicitud("reset_clave", datos.cliente_id,
+                             (datos.referencia or "")[:60], detalle)
+        core.notificar_evento_async("solicitud_reset", "Pide que le restablezcan la clave.",
+                                    datos.cliente_id, detalle)
+    else:
+        raise HTTPException(400, "No se entiende el aviso.")
+    return {"ok": True}
 
 
 @app.get("/api/version")
@@ -1836,7 +2003,8 @@ def dueno_historial_filtros(u: dict = Depends(solo_dueno)):
     # historial entero para sacar veinte nombres distintos era el caso mas claro
     # de todos.
     hip_historial = core.hipodromos_con_tickets(cid)
-    permitidos = core._cargar_config().get("hipodromos_permitidos")
+    # LOS DE ESTE DUEÑO, no los del archivo del servidor (que son de nadie).
+    permitidos = core.hipodromos_del_negocio(cid)["permitidos"]
     try:
         import sqlite3
         # OJO: NO usar date('now') de SQLite — es la fecha en UTC, y la columna
@@ -2262,8 +2430,10 @@ def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(s
     porque eso el servidor movil lo averigua distinto que el escritorio (no
     comparte la memoria viva de HIPODROMOS, lee los archivos compartidos).
     """
-    permitidos = core._cargar_config().get("hipodromos_permitidos") or None
     cid = u["cliente_id"]
+    # LOS DE ESTE DUEÑO. Los del archivo del servidor son de nadie: valen para
+    # todos los negocios a la vez.
+    permitidos = core.hipodromos_del_negocio(cid)["permitidos"] or None
 
     # Lo que el dueño cerro en su local o en todos sus locales no es un cierre
     # global, asi que _carrera_sigue_abierta no lo ve: sin esto, la carrera le
