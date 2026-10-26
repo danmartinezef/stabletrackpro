@@ -2132,6 +2132,190 @@ def _vigilar_habilitacion():
         pass
 
 
+# ── Lo que se decide en el servidor BAJA a la caja ───────────────────────────
+#
+# Danny (26 oct 2026): "si yo borro un ticket, se borra en esa persona y ya, si
+# cierro una carrera, se cierra donde pongo".
+#
+# QUE ESTABA ROTO. El tubo iba en un solo sentido: la caja subia sus tickets y
+# nada volvia. Desde el telefono el dueño puede cerrar y suspender carreras,
+# cobrar y anular tickets, y el Superadmin puede borrarlos, pero todo eso se
+# escribia SOLO en el servidor:
+#
+#   · los cierres viven en archivos (cierres_manuales.json y compañia) que cada
+#     maquina lee de su propio disco. Eran "compartidos" cuando el telefono, el
+#     dueño y la caja corrian en el mismo computador. Con la caja en otro sitio,
+#     la carrera que el dueño cerraba desde el telefono SE SEGUIA VENDIENDO.
+#   · un ticket anulado o cobrado en el telefono seguia vivo en la caja, que lo
+#     podia pagar. Y al volver a mandarlo -le entra el resultado, por ejemplo-
+#     le ganaba al servidor y deshacia la anulacion.
+#   · uno borrado por el Superadmin seguia en la caja y volvia a subir.
+#
+# COMO VA AHORA. En el mismo pulso de 30 s de la subida de tickets:
+#   · cierres: la caja sube los suyos (los de sus locales o de todo su cliente)
+#     y baja los que le tocan -los globales del Superadmin, las suspensiones de
+#     las fuentes y los de su cliente-. Se FUNDEN: solo se añade lo que falta,
+#     nunca se quita nada, porque un cierre no se deshace.
+#   · tickets: el servidor deja una ORDEN por cada cosa que hizo, la caja que
+#     tiene el ticket la aplica con las MISMAS funciones que usa al cobrar o
+#     anular en persona, y avisa que ya esta. Mientras no avise, el servidor no
+#     deja que lo que suba la caja le pise la orden.
+
+_CIERRES_DIAS = 2          # lo de hace mas de dos dias ya no cierra nada
+_ordenes_version = 0       # sube al aplicar una orden: la caja relee sus tickets
+
+
+def _hablar_con_central(ruta, cuerpo=None, timeout=20):
+    """GET (o POST si hay cuerpo) contra el servidor central. None si no hay
+    servidor configurado o no contesta."""
+    import urllib.request
+    cfg = _cargar_config()
+    url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+    if not url:
+        return None
+    token = (cfg.get("servidor_central_token") or "").strip()
+    datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
+    pedido = urllib.request.Request(url + ruta, data=datos,
+                                    method="GET" if cuerpo is None else "POST")
+    if datos is not None:
+        pedido.add_header("Content-Type", "application/json")
+    if token:
+        pedido.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(pedido, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _leer_json_dict(ruta) -> dict:
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _cierre_reciente(valor, dias=_CIERRES_DIAS) -> bool:
+    """Si una entrada de los archivos de cierres es de los ultimos `dias`.
+
+    Cada archivo guarda la fecha a su manera: texto ISO, {"cuando": ISO} o un
+    numero de segundos (las suspensiones de las fuentes)."""
+    import time as _t
+    try:
+        if isinstance(valor, dict):
+            valor = valor.get("cuando")
+        if isinstance(valor, (int, float)):
+            return (_t.time() - float(valor)) < dias * 86400
+        return datetime.fromisoformat(str(valor)) > datetime.now() - timedelta(days=dias)
+    except Exception:
+        return False
+
+
+def _fundir_en_archivo(ruta, entradas) -> int:
+    """Añade al archivo las claves que le falten. Nunca quita ni cambia nada."""
+    if not isinstance(entradas, dict) or not entradas:
+        return 0
+    data = _leer_json_dict(ruta)
+    nuevas = {k: v for k, v in entradas.items() if k not in data}
+    if not nuevas:
+        return 0
+    data.update(nuevas)
+    tmp = ruta + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, ruta)
+    return len(nuevas)
+
+
+def _sincronizar_cierres():
+    """Sube los cierres de este cliente y baja los que le tocan."""
+    global _susp_cache_ts
+    try:
+        cid = cliente_en_sesion()
+        if not cid:
+            return
+        propios = {
+            "cliente_id": int(cid),
+            "cierres_locales": {k: v for k, v in _leer_json_dict(_CIERRES_LOCALES_PATH).items()
+                                if _cierre_reciente(v)},
+            "suspendidas_locales": {k: v for k, v in
+                                    _leer_json_dict(_SUSPENDIDAS_LOCALES_PATH).items()
+                                    if _cierre_reciente(v)},
+        }
+        if propios["cierres_locales"] or propios["suspendidas_locales"]:
+            _hablar_con_central("/api/caja/cierres", propios)
+
+        datos = _hablar_con_central("/api/caja/cierres?cliente_id=%d" % int(cid))
+        if not datos:
+            return
+        n = _fundir_en_archivo(_CIERRES_MANUALES_PATH, datos.get("cierres"))
+        n += _fundir_en_archivo(_CIERRES_LOCALES_PATH, datos.get("cierres_locales"))
+        n += _fundir_en_archivo(_SUSPENDIDAS_LOCALES_PATH, datos.get("suspendidas_locales"))
+        with _stake_lock:
+            n += _fundir_en_archivo(_SUSP_ARCHIVO, datos.get("suspendidas"))
+        if n:
+            _cierres_manuales_cache["mtime"] = None
+            _cierres_locales_cache["mtime"] = None
+            _susp_locales_cache["mtime"] = None
+            _susp_cache_ts = 0.0
+            print("[CENTRAL] %d cierre(s) o suspension(es) llegaron del servidor" % n,
+                  flush=True)
+    except Exception:
+        # Sin internet en este momento: la proxima vuelta lo intenta otra vez.
+        pass
+
+
+def _aplicar_ordenes_del_servidor():
+    """Aplica en esta caja lo que se hizo con sus tickets desde el telefono."""
+    global _ordenes_version
+    try:
+        cid = cliente_en_sesion()
+        if not cid:
+            return
+        datos = _hablar_con_central("/api/caja/ordenes?cliente_id=%d" % int(cid))
+        ordenes = (datos or {}).get("ordenes") or []
+        if not ordenes:
+            return
+        hechas = []
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        _init_sync_enviado(conn)
+        for o in ordenes:
+            codigo, accion = str(o.get("codigo") or ""), o.get("accion")
+            campos = o.get("datos") or {}
+            fila = conn.execute(
+                "SELECT id, fecha FROM tickets WHERE cliente_id=? AND codigo=?",
+                (cid, codigo)).fetchone()
+            if not fila:
+                # Lo tiene OTRA caja del mismo cliente. No se avisa como hecha:
+                # si no, esa caja no se enteraria nunca.
+                continue
+            if accion == "eliminar":
+                # El codigo se repite si la numeracion de la caja vuelve a
+                # empezar; solo se borra el ticket de ESE dia.
+                if str(fila[1] or "")[:10] == str(campos.get("fecha") or "")[:10]:
+                    conn.execute("DELETE FROM tickets WHERE id=?", (fila[0],))
+                    conn.execute("DELETE FROM sync_enviado WHERE cliente_id=? AND codigo=?",
+                                 (cid, codigo))
+                    conn.commit()
+            elif accion in ("cobrar", "anular"):
+                if campos.get("premio") is not None:
+                    update_ticket_premio(fila[0], campos["premio"])
+                update_ticket_status(fila[0],
+                                     anulado=campos.get("anulado"),
+                                     cobrado=campos.get("cobrado"))
+            else:
+                continue
+            hechas.append(o.get("id"))
+        conn.close()
+        if hechas:
+            _ordenes_version += 1
+            print("[CENTRAL] %d orden(es) del servidor aplicadas a los tickets" % len(hechas),
+                  flush=True)
+            _hablar_con_central("/api/caja/ordenes/aplicadas",
+                                {"cliente_id": int(cid), "ids": hechas})
+    except Exception as e:
+        _log_error("aplicar_ordenes_del_servidor: %r" % (e,))
+
+
 # ── Base de datos SQLite ──────────────────────────────────────────────────────
 DB_PATH = os.path.join(_DIR, "stabletrack.db")
 
@@ -4443,7 +4627,8 @@ def _resultado_pick(ticket):
         _c = _carrera_viva({"db_carrera_id": _leg.get("db_carrera_id"),
                             "carrera_id": _leg.get("carrera_id")})
         if _c and _carrera_suspendida_para_ticket(_c, _c.get("track_codigo", ""),
-                                                  _c.get("numero"), _lid):
+                                                  _c.get("numero"), _lid,
+                                                  ticket.get("cliente_id")):
             _anuladas.add(_i)
     if _anuladas:
         # CUALQUIER pata anulada devuelve el ticket entero.
@@ -14063,7 +14248,7 @@ def _chequear_min_caballos(cliente_id):
                 clave_alerta = (codigo, numero, lid)
                 if _alertas_min_caballos.get(clave_alerta, 0) > ahora - 12 * 3600:
                     continue
-                if _carrera_suspendida_para_ticket(c, codigo, numero, lid):
+                if _carrera_suspendida_para_ticket(c, codigo, numero, lid, cliente_id):
                     continue                      # ya estaba suspendida para él
 
                 # DOS VECES SEGUIDAS, CON UN MINUTO DE POR MEDIO.
@@ -15277,10 +15462,75 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
     return salida
 
 
-def _cerrar_carrera_manual_local(carrera, local_id):
-    """Cierra una carrera SOLO para un local. Si local_id es falsy, cae al cierre
-    GLOBAL (todos los locales)."""
+def _clave_de_cliente(carrera, cliente_id) -> str:
+    """La clave de "TODOS los locales DE ESTE CLIENTE".
+
+    Danny (26 oct 2026): "si cierro una carrera, se cierra donde pongo".
+
+    Antes "Todos los locales" del Dueño caia al cierre GLOBAL, que es el del
+    Superadmin: vale para TODOS LOS CLIENTES del sistema. Mientras cada negocio
+    tenia su computador no se notaba -el archivo era de esa maquina-, pero en el
+    servidor central el archivo es uno solo para todos, asi que un dueño que
+    cerraba "en todos sus locales" se la cerraba tambien a los demas negocios. Y
+    suspender les reembolsaba los tickets.
+
+    Va en los mismos archivos que el cierre por local, con una "c" delante del
+    numero para que no se confunda con un local_id: `db:123|c7`.
+    """
+    return f"{_clave_carrera(carrera)}|c{int(cliente_id)}"
+
+
+def _claves_de_alcance(carrera, local_id=None, cliente_id=None) -> list:
+    """Las claves por local y por cliente que afectan a un ticket o a una caja."""
+    claves = []
+    if local_id:
+        claves.append(f"{_clave_carrera(carrera)}|{int(local_id)}")
+    if cliente_id:
+        claves.append(_clave_de_cliente(carrera, cliente_id))
+    return claves
+
+
+def _anotar_en_archivo(ruta, clave, valor, cache):
+    """Escribe una clave en uno de los archivos de cierres, de forma atomica."""
+    data = {}
+    try:
+        if os.path.exists(ruta):
+            data = json.load(open(ruta, encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+    except Exception:
+        data = {}
+    data[clave] = valor
+    tmp = ruta + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, ruta)
+    cache["mtime"] = None            # forzar recarga
+
+
+def _subir_cierres_pronto():
+    """Manda ya al servidor un cierre recien hecho. El pulso de 30 s vive en la
+    pantalla del Cajero, y el Dueño puede estar cerrando desde un computador
+    donde no hay ningun cajero abierto."""
+    try:
+        if (_cargar_config().get("servidor_central") or "").strip():
+            threading.Thread(target=_sincronizar_cierres, daemon=True).start()
+    except Exception:
+        pass
+
+
+def _cerrar_carrera_manual_local(carrera, local_id, cliente_id=None):
+    """Cierra una carrera SOLO para un local. Sin local pero con `cliente_id`,
+    para todos los locales DE ESE CLIENTE. Sin ninguno de los dos, cae al cierre
+    GLOBAL de todo el sistema, que es solo del Admin y el Superadmin."""
     if not local_id:
+        if cliente_id:
+            _anotar_en_archivo(_CIERRES_LOCALES_PATH,
+                               _clave_de_cliente(carrera, cliente_id),
+                               datetime.now().isoformat(timespec="seconds"),
+                               _cierres_locales_cache)
+            _subir_cierres_pronto()
+            return
         return _cerrar_carrera_manual(carrera)
     clave = f"{_clave_carrera(carrera)}|{int(local_id)}"
     data = {}
@@ -15297,6 +15547,7 @@ def _cerrar_carrera_manual_local(carrera, local_id):
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, _CIERRES_LOCALES_PATH)
     _cierres_locales_cache["mtime"] = None            # forzar recarga
+    _subir_cierres_pronto()
 
 
 _SUSPENDIDAS_LOCALES_PATH = os.path.join(_DIR, "suspendidas_locales.json")
@@ -15325,7 +15576,7 @@ def _cargar_suspendidas_locales() -> set:
 
 
 def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
-                                    motivo=""):
+                                    motivo="", cliente_id=None):
     """Suspende (reembolso total) una carrera SOLO para un local: los tickets de
     OTROS locales del mismo cliente NO se tocan. Si local_id es falsy, cae a la
     suspensión GLOBAL de siempre (_stake_suspender), que reembolsa a todos.
@@ -15339,7 +15590,18 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
     Tenía razón y no había forma de saberlo: aquí solo se guardaba la FECHA. El
     cajero veía "CARRERA SUSPENDIDA" y nada más, así que no podía explicarle nada
     al apostador que viene a preguntar por su dinero.
+
+    `cliente_id` sin `local_id`: en todos los locales DE ESE CLIENTE, no en todo
+    el sistema (ver `_clave_de_cliente`).
     """
+    if not local_id and cliente_id:
+        _anotar_en_archivo(_SUSPENDIDAS_LOCALES_PATH,
+                           _clave_de_cliente(carrera, cliente_id),
+                           {"cuando": datetime.now().isoformat(timespec="seconds"),
+                            "motivo": (motivo or "").strip()},
+                           _susp_locales_cache)
+        _subir_cierres_pronto()
+        return
     if not local_id:
         # CON EL CODIGO: la clave por codigo se compara exacta y no depende de la
         # lista viva de hipodromos, que en el panel del Superadmin esta vacia.
@@ -15365,19 +15627,20 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, _SUSPENDIDAS_LOCALES_PATH)
     _susp_locales_cache["mtime"] = None            # forzar recarga
+    _subir_cierres_pronto()
 
 
-def carrera_cerrada_para_local(carrera, local_id) -> bool:
+def carrera_cerrada_para_local(carrera, local_id, cliente_id=None) -> bool:
     """True si la carrera NO acepta apuestas para ESE local: por cierre global
-    (dueño o fuente automática), por un cierre manual específico de su local, o
-    por una suspensión manual específica de su local."""
+    (Superadmin o fuente automática), por un cierre o una suspensión manual de su
+    local, o de todos los locales de su cliente."""
     if estado_carrera(carrera) == "finished":
         return True
-    if local_id:
-        clave = f"{_clave_carrera(carrera)}|{int(local_id)}"
-        if clave in _cargar_cierres_locales():
-            return True
-        if clave in _cargar_suspendidas_locales():
+    if cliente_id is None:
+        cliente_id = cliente_en_sesion()
+    cerradas, suspendidas = _cargar_cierres_locales(), _cargar_suspendidas_locales()
+    for clave in _claves_de_alcance(carrera, local_id, cliente_id):
+        if clave in cerradas or clave in suspendidas:
             return True
     return False
 
@@ -15892,14 +16155,13 @@ def motivo_suspension(carrera, local_id=None) -> str:
     """
     numero = carrera.get("numero")
     codigo = carrera.get("track_codigo") or ""
-    # 1. Lo del local
-    if local_id:
-        try:
-            clave = "%s|%d" % (_clave_carrera(carrera), int(local_id))
-            data = {}
-            if os.path.exists(_SUSPENDIDAS_LOCALES_PATH):
-                with open(_SUSPENDIDAS_LOCALES_PATH, encoding="utf-8") as f:
-                    data = json.load(f) or {}
+    # 1. Lo del local, o lo de todos los locales de este cliente
+    try:
+        data = {}
+        if os.path.exists(_SUSPENDIDAS_LOCALES_PATH):
+            with open(_SUSPENDIDAS_LOCALES_PATH, encoding="utf-8") as f:
+                data = json.load(f) or {}
+        for clave in _claves_de_alcance(carrera, local_id, cliente_en_sesion()):
             v = data.get(clave)
             if isinstance(v, dict):
                 if (v.get("motivo") or "").strip():
@@ -15907,8 +16169,8 @@ def motivo_suspension(carrera, local_id=None) -> str:
                 return "Se suspendió en este local."
             if v:                     # entrada vieja: solo la fecha
                 return "Se suspendió en este local."
-        except Exception:
-            pass
+    except Exception:
+        pass
     # 2 y 3. Lo global: `man:` es una persona; sin marca, la fuente.
     try:
         nombre = next((h.get("nombre", "") for h in HIPODROMOS
@@ -16001,19 +16263,22 @@ def _carrera_suspendida(codigo, numero):
     return True
 
 
-def _carrera_suspendida_para_ticket(carrera, codigo, numero, ticket_local_id) -> bool:
+def _carrera_suspendida_para_ticket(carrera, codigo, numero, ticket_local_id,
+                                    cliente_id=None) -> bool:
     """True si esta carrera está suspendida DE FORMA QUE afecta a un ticket de
-    ese local: por suspensión GLOBAL (Stake 'Abandoned', o el dueño suspendió con
-    alcance 'Todos los locales') — afecta a cualquier local — o por una suspensión
-    manual del dueño ESPECÍFICA del local de este ticket. Un ticket sin local_id
-    (cliente sin multi-local) solo lo afecta la suspensión GLOBAL."""
+    ese local: por suspensión GLOBAL (Stake 'Abandoned', o un Admin/Superadmin)
+    — afecta a cualquier local —, por una suspensión del dueño ESPECÍFICA del
+    local de este ticket, o por una del dueño en todos los locales de SU cliente.
+
+    `cliente_id` es el del ticket. Sin pasarlo se usa el de la sesion, que en
+    la caja es el mismo; en el servidor no hay sesion y hay que pasarlo."""
     if _carrera_suspendida(codigo, numero):
         return True
-    if ticket_local_id:
-        clave = f"{_clave_carrera(carrera)}|{int(ticket_local_id)}"
-        if clave in _cargar_suspendidas_locales():
-            return True
-    return False
+    if cliente_id is None:
+        cliente_id = cliente_en_sesion()
+    suspendidas = _cargar_suspendidas_locales()
+    return any(clave in suspendidas
+               for clave in _claves_de_alcance(carrera, ticket_local_id, cliente_id))
 
 
 def _iniciar_receptor_stake():
@@ -18407,8 +18672,10 @@ class UIManagerMixin:
         # que puede decir esta pantalla: manda a mirar a otro lado.
         _global = (estado_carrera(car) != "open")
         try:
-            clave = "%s|%d" % (_clave_carrera(car), int(getattr(self, "local_id", 0) or 0))
-            suspendida = (not _global) and clave in _cargar_suspendidas_locales()
+            _susp_loc = _cargar_suspendidas_locales()
+            suspendida = (not _global) and any(
+                k in _susp_loc for k in _claves_de_alcance(
+                    car, getattr(self, "local_id", None), self.cliente_id))
         except Exception:
             suspendida = False
 
@@ -20163,7 +20430,9 @@ class UIManagerMixin:
                 "AND date(fecha)=date('now','localtime')",
                 (self.cliente_id,)).fetchone()
             conn.close()
-            return tuple(r) if r else None
+            # _ordenes_version: una orden del servidor puede tocar un ticket de
+            # OTRO dia o borrarlo, y eso no lo ve la cuenta de hoy.
+            return (tuple(r) + (_ordenes_version,)) if r else None
         except Exception:
             return None
 
@@ -20797,6 +21066,10 @@ class CarreraManagerMixin:
                 self._sync_tick = 0
                 threading.Thread(target=_procesar_cola_sincronizacion, daemon=True).start()
                 threading.Thread(target=_vigilar_habilitacion, daemon=True).start()
+                # Y lo que se decidio en el servidor -cierres, cobros, anulaciones
+                # y borrados hechos desde el telefono- baja a esta caja.
+                threading.Thread(target=_sincronizar_cierres, daemon=True).start()
+                threading.Thread(target=_aplicar_ordenes_del_servidor, daemon=True).start()
         except tk.TclError:
             return  # ventana destruida → terminar el tick limpio
         except Exception:
@@ -20898,7 +21171,8 @@ class CarreraManagerMixin:
             if not car:
                 continue
             if not _carrera_suspendida_para_ticket(car, car.get("track_codigo", ""),
-                                                    car.get("numero"), t.get("local_id")):
+                                                    car.get("numero"), t.get("local_id"),
+                                                    t.get("cliente_id")):
                 continue
             monto = t.get("total_apuesta") or t.get("monto", 0) or 0
             t["resultado"] = "suspendida"
@@ -22598,7 +22872,7 @@ class DataManagerMixin:
                 _carrera_viva(ticket) or {},
                 (_carrera_viva(ticket) or {}).get("track_codigo", ""),
                 (_carrera_viva(ticket) or {}).get("numero"),
-                ticket.get("local_id")):
+                ticket.get("local_id"), ticket.get("cliente_id")):
             # LA SUSPENSION MANDA SOBRE CUALQUIER RESULTADO ANTERIOR.
             #
             # Danny (21 ago 2026): "nunca se puede cobrar un ticket de una carrera
@@ -29622,7 +29896,7 @@ class DueñoApp:
                     f"¿Cerrar la carrera #{car.get('numero','?')} de {hip_nombre}?\n\n"
                     f"Dejará de aceptar apuestas en: {donde}.", parent=win):
                 return
-            _cerrar_carrera_manual_local(car, self._cc_local)
+            _cerrar_carrera_manual_local(car, self._cc_local, self.cliente_id)
             _avisar_local_bg(self.cliente_id, self._cc_local, hip_nombre, 1, False,
                              "el Dueño", car.get("numero"))
             self._log_accion_dueno("CIERRE CARRERA",
@@ -29645,7 +29919,7 @@ class DueñoApp:
                     f"Dejará de aceptar apuestas en: {donde}.", parent=win):
                 return
             for c in abiertas:
-                _cerrar_carrera_manual_local(c, self._cc_local)
+                _cerrar_carrera_manual_local(c, self._cc_local, self.cliente_id)
             _avisar_local_bg(self.cliente_id, self._cc_local, h.get("nombre", ""),
                              len(abiertas), False, "el Dueño")
             self._log_accion_dueno("CIERRE HIPODROMO",
@@ -29688,7 +29962,8 @@ class DueñoApp:
             _marcar_pista_avisada(_cod_h, _nums)
             for c in abiertas:
                 _suspender_carrera_manual_local(c, _nom, self._cc_local, _cod_h,
-                                                motivo=_MOTIVO_A_MANO)
+                                                motivo=_MOTIVO_A_MANO,
+                                                cliente_id=self.cliente_id)
             _avisar_pista_suspendida(_cod_h, _nom, _nums)
             _avisar_local_bg(self.cliente_id, self._cc_local, _nom,
                              len(abiertas), True, "el Dueño")
@@ -29713,7 +29988,8 @@ class DueñoApp:
             # de que los nombres casen entre fuentes.
             _suspender_carrera_manual_local(car, hip_nombre, self._cc_local,
                                             car.get("track_codigo"),
-                                            motivo=_MOTIVO_A_MANO)
+                                            motivo=_MOTIVO_A_MANO,
+                                            cliente_id=self.cliente_id)
             _avisar_local_bg(self.cliente_id, self._cc_local, hip_nombre, 1, True,
                              "el Dueño", car.get("numero"))
             self._log_accion_dueno("SUSPENSION CARRERA",
@@ -29778,18 +30054,22 @@ class DueñoApp:
             tk.Frame(card.inner, bg=T["app"], height=8).pack(fill="x")
             for c in sorted(abiertas, key=lambda x: x.get("numero", 0)):
                 fila = tk.Frame(card.inner, bg=T["suave"]); fila.pack(fill="x", pady=4, ipady=6)
-                clave_c = f"{_clave_carrera(c)}|{self._cc_local}"
-                cerr_aqui = bool(self._cc_local) and (clave_c in cerradas_loc)
-                susp_aqui = bool(self._cc_local) and (clave_c in suspendidas_loc)
+                # Lo cerrado "en todos mis locales" tambien cuenta aca: ya no es
+                # un cierre global (ver _clave_de_cliente), asi que la carrera
+                # sigue "abierta" para el resto del sistema y hay que mirarlo.
+                _claves_c = _claves_de_alcance(c, self._cc_local, self.cliente_id)
+                cerr_aqui = any(k in cerradas_loc for k in _claves_c)
+                susp_aqui = any(k in suspendidas_loc for k in _claves_c)
                 tk.Label(fila, text="●", bg=T["suave"],
                          fg=("#9CA3AF" if (cerr_aqui or susp_aqui) else COLOR_VERDE),
                          font=self.f_pequena).pack(side="left", padx=(12, 8))
                 hora = c.get("hora", "") or ""
                 txt = f"Carrera {c.get('numero','?')}" + (f"  -  {hora}" if hora else "")
+                _donde_txt = "en este local" if self._cc_local else "en todos tus locales"
                 if susp_aqui:
-                    txt += "  ·  suspendida en este local"
+                    txt += "  ·  suspendida " + _donde_txt
                 elif cerr_aqui:
-                    txt += "  ·  cerrada en este local"
+                    txt += "  ·  cerrada " + _donde_txt
                 tk.Label(fila, text=txt, bg=T["suave"],
                          fg=("#9CA3AF" if (cerr_aqui or susp_aqui) else T["texto"]),
                          font=self.f_normal, anchor="w").pack(side="left")

@@ -602,6 +602,15 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
                 if isinstance(datos.get(k), (list, dict)):
                     datos[k] = json.dumps(datos[k], ensure_ascii=False)
 
+            # LO QUE SE ORDENO DESDE ACA GANA. Si el Superadmin lo borro, no
+            # vuelve. Si el dueño lo cobro o lo anulo y la caja todavia no se
+            # entero, su copia es la vieja y no puede deshacerlo.
+            borrado, mandan = _ordenes_que_mandan(conn, cid, codigo, datos.get("fecha"))
+            if borrado:
+                guardados += 1     # se "guardo": la caja puede dejar de mandarlo
+                continue
+            datos.update(mandan)
+
             ya = conn.execute(
                 "SELECT id FROM tickets WHERE cliente_id=? AND codigo=?",
                 (cid, codigo)).fetchone()
@@ -676,6 +685,189 @@ def estado_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
             "bloqueado": 1 if blo else 0,
             "nombre": nombre or "",
             "motivo": "" if hab else "La cuenta esta deshabilitada."}
+
+
+# ── Lo que se decide aca BAJA a la caja ─────────────────────────────────────
+#
+# Danny (26 oct 2026): "si yo borro un ticket, se borra en esa persona y ya, si
+# cierro una carrera, se cierra donde pongo".
+#
+# Hasta hoy lo que se hacia desde el telefono se quedaba en este servidor: la
+# carrera cerrada se seguia vendiendo en la caja y el ticket anulado se seguia
+# pudiendo pagar. Ver el comentario largo en StableTrackPro.py ("Lo que se
+# decide en el servidor BAJA a la caja"); aca estan los dos extremos del tubo.
+
+_ORDENES_DIAS = 15       # una orden que nadie recogio en dos semanas ya no importa
+
+
+def _init_ordenes(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS ordenes_caja (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        cliente_id INTEGER NOT NULL,
+        codigo     TEXT    NOT NULL,
+        accion     TEXT    NOT NULL,      -- cobrar | anular | eliminar
+        datos      TEXT    NOT NULL,      -- JSON con los campos que cambian
+        creado     TEXT    NOT NULL,
+        aplicado   TEXT                   -- cuando la caja dijo que ya esta
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ordenes_ticket "
+                 "ON ordenes_caja (cliente_id, codigo)")
+
+
+def _orden_para_la_caja(cliente_id, codigo, accion, datos):
+    """Deja anotado lo que se le hizo a un ticket, para que su caja lo aplique."""
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        _init_ordenes(conn)
+        conn.execute("INSERT INTO ordenes_caja (cliente_id, codigo, accion, datos, creado) "
+                     "VALUES (?,?,?,?,?)",
+                     (int(cliente_id), str(codigo), accion, json.dumps(datos),
+                      datetime.now().isoformat(timespec="seconds")))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _ordenes_que_mandan(conn, cliente_id, codigo, fecha):
+    """(borrado, campos) para un ticket que sube una caja.
+
+    `borrado`: el Superadmin lo elimino. No se vuelve a guardar aunque la caja
+    lo mande; si la orden ya se aplico, la caja tampoco lo tiene.
+    `campos`: lo que ordenaron cobrar o anular y la caja todavia no aplico. Eso
+    gana sobre lo que trae la caja: su copia es la vieja.
+    """
+    _init_ordenes(conn)
+    borrado, campos = False, {}
+    for accion, datos, aplicado in conn.execute(
+            "SELECT accion, datos, aplicado FROM ordenes_caja "
+            "WHERE cliente_id=? AND codigo=? ORDER BY id", (cliente_id, codigo)):
+        try:
+            d = json.loads(datos or "{}")
+        except Exception:
+            d = {}
+        if accion == "eliminar":
+            # Solo el ticket de ESE dia: el codigo se repite si la numeracion
+            # de la caja vuelve a empezar.
+            if str(fecha or "")[:10] == str(d.get("fecha") or "")[:10]:
+                borrado = True
+        elif not aplicado:
+            campos.update({k: d[k] for k in ("premio", "cobrado", "anulado") if k in d})
+    return borrado, campos
+
+
+@app.get("/api/caja/ordenes")
+def ordenes_de_la_caja(cliente_id: int, authorization: str = Header(default="")):
+    """Lo que la caja tiene que aplicar a sus tickets."""
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    desde = (datetime.now() - timedelta(days=_ORDENES_DIAS)).isoformat(timespec="seconds")
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        _init_ordenes(conn)
+        filas = conn.execute(
+            "SELECT id, codigo, accion, datos FROM ordenes_caja "
+            "WHERE cliente_id=? AND aplicado IS NULL AND creado >= ? ORDER BY id",
+            (cliente_id, desde)).fetchall()
+    finally:
+        conn.close()
+    return {"ok": True, "ordenes": [
+        {"id": i, "codigo": c, "accion": a, "datos": json.loads(d or "{}")}
+        for i, c, a, d in filas]}
+
+
+@app.post("/api/caja/ordenes/aplicadas")
+def ordenes_aplicadas(datos: dict, authorization: str = Header(default="")):
+    """La caja avisa que ya aplico esas ordenes."""
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    ids = [int(i) for i in (datos.get("ids") or []) if str(i).isdigit()]
+    cid = datos.get("cliente_id")
+    if not ids or cid in (None, ""):
+        return {"ok": True, "n": 0}
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        _init_ordenes(conn)
+        cur = conn.execute(
+            "UPDATE ordenes_caja SET aplicado=? WHERE cliente_id=? AND aplicado IS NULL "
+            "AND id IN (%s)" % ",".join("?" * len(ids)),
+            [datetime.now().isoformat(timespec="seconds"), int(cid)] + ids)
+        conn.commit()
+        return {"ok": True, "n": cur.rowcount}
+    finally:
+        conn.close()
+
+
+def _alcance_del_cliente(cliente_id):
+    """Los sufijos de clave que son de este cliente: sus locales y el "c<id>"."""
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        locales = [r[0] for r in conn.execute(
+            "SELECT id FROM locales WHERE cliente_id=?", (int(cliente_id),))]
+    finally:
+        conn.close()
+    return {"|%d" % int(l) for l in locales} | {"|c%d" % int(cliente_id)}
+
+
+def _es_del_cliente(clave, sufijos) -> bool:
+    return "|" in clave and ("|" + clave.rsplit("|", 1)[1]) in sufijos
+
+
+@app.get("/api/caja/cierres")
+def cierres_para_la_caja(cliente_id: int, authorization: str = Header(default="")):
+    """Los cierres y suspensiones que le tocan a las cajas de este cliente.
+
+    Los globales (Admin/Superadmin, y las suspensiones que mandan las fuentes)
+    van a todos. Los de un local o de "todos mis locales" van solo a ese cliente:
+    es justo lo que separa una decision del dueño de la de otro.
+    """
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    sufijos = _alcance_del_cliente(cliente_id)
+    rec = core._cierre_reciente
+    leer = core._leer_json_dict
+    return {
+        "ok": True,
+        "cierres": {k: v for k, v in leer(core._CIERRES_MANUALES_PATH).items() if rec(v)},
+        "suspendidas": {k: v for k, v in leer(core._SUSP_ARCHIVO).items()
+                        if rec(v, core._STAKE_TTL / 86400.0)},
+        "cierres_locales": {k: v for k, v in leer(core._CIERRES_LOCALES_PATH).items()
+                            if rec(v) and _es_del_cliente(k, sufijos)},
+        "suspendidas_locales": {k: v for k, v in leer(core._SUSPENDIDAS_LOCALES_PATH).items()
+                                if rec(v) and _es_del_cliente(k, sufijos)},
+    }
+
+
+@app.post("/api/caja/cierres")
+def cierres_desde_la_caja(datos: dict, authorization: str = Header(default="")):
+    """Los cierres que hizo el dueño en un computador, para el resto de sus cajas
+    y para el telefono.
+
+    Solo se aceptan los de SU cliente. Los globales no: la llave es la misma en
+    todas las cajas, y con ella cualquiera podria cerrarle las carreras a todo el
+    sistema. Un cierre global se hace desde el telefono del Admin o el Superadmin.
+    """
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    cid = datos.get("cliente_id")
+    if cid in (None, ""):
+        raise HTTPException(status_code=400, detail="falta cliente_id")
+    sufijos = _alcance_del_cliente(cid)
+    n = 0
+    for campo, ruta, cache in (
+            ("cierres_locales", core._CIERRES_LOCALES_PATH, core._cierres_locales_cache),
+            ("suspendidas_locales", core._SUSPENDIDAS_LOCALES_PATH, core._susp_locales_cache)):
+        entradas = {k: v for k, v in (datos.get(campo) or {}).items()
+                    if isinstance(k, str) and _es_del_cliente(k, sufijos)
+                    and core._cierre_reciente(v)}
+        agregadas = core._fundir_en_archivo(ruta, entradas)
+        if agregadas:
+            cache["mtime"] = None
+        n += agregadas
+    return {"ok": True, "n": n}
 
 
 @app.get("/api/version")
@@ -1176,6 +1368,7 @@ def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
 
     core.update_ticket_premio(t["id"], premio_final)
     core.update_ticket_status(t["id"], cobrado=True)
+    _orden_para_la_caja(cid, t["codigo"], "cobrar", {"premio": premio_final, "cobrado": 1})
     _log_accion_dueno(cid, "COBRO (móvil)", t, premio_final)
     return {"ok": True,
             "mensaje": f"Ticket {t['codigo']} cobrado. "
@@ -1193,8 +1386,10 @@ def dueno_anular_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
         raise HTTPException(400, "Contraseña incorrecta.")
     if era_cobrado:
         core.update_ticket_status(t["id"], anulado=True, cobrado=False)
+        _orden_para_la_caja(cid, t["codigo"], "anular", {"anulado": 1, "cobrado": 0})
     else:
         core.update_ticket_status(t["id"], anulado=True)
+        _orden_para_la_caja(cid, t["codigo"], "anular", {"anulado": 1})
     _log_accion_dueno(cid, "ANULACION (móvil)", t, 0)
     return {"ok": True, "mensaje": f"Ticket {t['codigo']} anulado."}
 
@@ -1439,8 +1634,20 @@ def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(s
     comparte la memoria viva de HIPODROMOS, lee los archivos compartidos).
     """
     permitidos = core._cargar_config().get("hipodromos_permitidos") or None
+    cid = u["cliente_id"]
+
+    # Lo que el dueño cerro en su local o en todos sus locales no es un cierre
+    # global, asi que _carrera_sigue_abierta no lo ve: sin esto, la carrera le
+    # seguia saliendo abierta despues de cerrarla.
+    def _sigue_abierta_para_el(codigo, nombre, numero, db_id, hora_utc):
+        claves = core._claves_de_alcance({"db_carrera_id": db_id}, local_id, cid)
+        if any(k in core._cargar_cierres_locales() or k in core._cargar_suspendidas_locales()
+               for k in claves):
+            return False
+        return _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc)
+
     return core.carreras_cerrables_hoy(permitidos=permitidos,
-                                       sigue_abierta=_carrera_sigue_abierta)
+                                       sigue_abierta=_sigue_abierta_para_el)
 
 
 class CarreraAccionIn(BaseModel):
@@ -1506,7 +1713,7 @@ def dueno_cerrar_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
     if not _verificar_clave_dueno(cid, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     carrera = {"db_carrera_id": datos.db_id, "track_codigo": datos.track_codigo, "numero": datos.numero}
-    core._cerrar_carrera_manual_local(carrera, datos.local_id)
+    core._cerrar_carrera_manual_local(carrera, datos.local_id, cid)
     donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
     _log_accion_dueno(cid, "CIERRE CARRERA (móvil)",
                        {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]", "id": datos.db_id}, 0)
@@ -1520,7 +1727,7 @@ def dueno_suspender_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno
         raise HTTPException(400, "Contraseña incorrecta.")
     carrera = {"db_carrera_id": datos.db_id, "track_codigo": datos.track_codigo, "numero": datos.numero}
     core._suspender_carrera_manual_local(carrera, datos.hipodromo_nombre, datos.local_id,
-                                        motivo=core._MOTIVO_A_MANO)
+                                        motivo=core._MOTIVO_A_MANO, cliente_id=cid)
     donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
     _log_accion_dueno(cid, "SUSPENSION CARRERA (móvil)",
                        {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]", "id": datos.db_id}, 0)
@@ -1574,7 +1781,7 @@ def dueno_cerrar_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_duen
     n = 0
     for c in abiertas:
         try:
-            core._cerrar_carrera_manual_local(c, datos.local_id)
+            core._cerrar_carrera_manual_local(c, datos.local_id, cid)
             n += 1
         except Exception:
             continue
@@ -1607,7 +1814,8 @@ def dueno_suspender_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_d
         try:
             core._suspender_carrera_manual_local(c, _nom, datos.local_id,
                                                  datos.track_codigo,
-                                                 motivo=core._MOTIVO_A_MANO)
+                                                 motivo=core._MOTIVO_A_MANO,
+                                                 cliente_id=cid)
             n += 1
         except Exception:
             continue
@@ -2924,8 +3132,11 @@ def sa_eliminar_ticket(datos: TicketEliminarIn, u: dict = Depends(solo_superadmi
     codigo = (datos.codigo or "").strip()
     if not codigo:
         raise HTTPException(400, "Falta el código del ticket.")
+    _t = next(iter(core.load_tickets(datos.cliente_id, codigo=codigo)), None)
     if not core.eliminar_ticket_db(codigo, datos.cliente_id):
         raise HTTPException(404, "Ese ticket ya no existe.")
+    _orden_para_la_caja(datos.cliente_id, codigo, "eliminar",
+                        {"fecha": (_t or {}).get("fecha", "")})
     return {"ok": True, "mensaje": f"Ticket {codigo} eliminado."}
 
 
@@ -3142,7 +3353,10 @@ def sa_aprobar_notificacion(sid: int, datos: NotifResolverIn, u: dict = Depends(
     if not s:
         raise HTTPException(404, "Esa solicitud ya no está pendiente.")
     if s["tipo"] == "eliminar_ticket":
-        core.eliminar_ticket_db(s.get("referencia", ""), s.get("cliente_id"))
+        _cod, _cid = s.get("referencia", ""), s.get("cliente_id")
+        _t = next(iter(core.load_tickets(_cid, codigo=_cod)), None) if _cid else None
+        if core.eliminar_ticket_db(_cod, _cid) and _cid:
+            _orden_para_la_caja(_cid, _cod, "eliminar", {"fecha": (_t or {}).get("fecha", "")})
         core.resolver_solicitud(sid, "resuelta")
         return {"ok": True, "mensaje": f"Ticket {s.get('referencia','')} eliminado."}
     if s["tipo"] == "reset_clave":
