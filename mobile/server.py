@@ -1164,7 +1164,7 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
         conn.execute("BEGIN")
         tablas = {t: del_cliente(t) for t in
                   ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
-                   "alertas", "mensajes_soporte")}
+                   "alertas", "mensajes_soporte", "cuadres_caja")}
         tablas["clientes"] = del_cliente("clientes", "id")
         tablas["negocio_config"] = [f for f in del_cliente("negocio_config")
                                     if not _clave_secreta(f["clave"])]
@@ -1491,6 +1491,16 @@ def _neg_set_permiso(u, a):
     return cid
 
 
+def _soporte_permiso(u, a):
+    """crear_mensaje_soporte(cliente_id, de, texto): el dueño escribe como
+    'dueno'; su proveedor, como 'soporte'. Nadie firma por el otro."""
+    _puede_tocar_cliente(u, a[0])
+    de = str(a[1] or "")
+    if (u.get("rol") == "dueño") != (de == "dueno"):
+        raise HTTPException(403, "Ese mensaje no lo puedes firmar tú.")
+    return a[0]
+
+
 def _codigo_local_permiso(u, a):
     """generar_codigo_local(local_id, ...): su proveedor, o el dueño de ese local
     (igual que en su telefono: puede regenerar el codigo de un local suyo)."""
@@ -1502,6 +1512,9 @@ def _codigo_local_permiso(u, a):
 # accion -> (funcion, quien puede: (u, args) -> cliente_id, que copia)
 # La funcion es el NOMBRE de una del nucleo, o una de las de arriba.
 _ACCIONES_ESCRITORIO = {
+    # El chat de soporte del dueño con su proveedor.
+    "crear_mensaje_soporte":     ("crear_mensaje_soporte", _soporte_permiso, None),
+    "borrar_mensajes_soporte":   ("borrar_mensajes_soporte", _el_cliente_arg0, None),
     # Los codigos de activacion y el limite de equipos.
     "generar_codigo_local":      ("generar_codigo_local", _codigo_local_permiso, "cliente"),
     "generar_codigo_cliente":    ("generar_codigo_cliente", _staff_del_cliente_arg0, "cliente"),
@@ -1641,6 +1654,128 @@ class AvisoCajaIn(BaseModel):
     cliente_id: Optional[int] = None
     referencia: str = ""
     detalle: str = ""
+
+
+# ── Lo que la caja no puede hacer sola: cierres, Telegram ─────────────────────
+#
+# Danny (26 oct 2026): "sigue con que los cierres de caja y el chat de soporte
+# suban al servidor, y que los avisos de Telegram de las cajas salgan por el
+# servidor".
+#
+# · CIERRES DE CAJA. Se guardaban solo en la caja: el dueño no los veia desde
+#   otro computador ni desde el telefono.
+# · TELEGRAM. El bot del equipo y los chats del equipo viven aqui (cliente 0).
+#   Una caja de otro computador nunca los tuvo, asi que sus avisos -"lleva una
+#   hora sin subir tickets", "carrera suspendida por pocos caballos"- no salian.
+#   Ahora los entrega aqui y el servidor los manda. A un chat SOLO si es de ese
+#   negocio: con la llave de las cajas, que es la misma para todas, cualquiera
+#   podria si no mandarle mensajes a quien quisiera con el bot.
+
+class CuadresIn(BaseModel):
+    cuadres: list
+
+
+_CAMPOS_CUADRE = ("cliente_id", "local_id", "caja_id", "caja_num", "cajero_nombre", "fecha",
+                  "esperado", "contado", "diferencia", "tickets", "nota", "texto",
+                  "impresiones")
+
+
+@app.post("/api/caja/cuadres")
+def recibir_cuadres(lote: CuadresIn, authorization: str = Header(default="")):
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    conn = sqlite3.connect(core.DB_PATH, timeout=30)
+    nuevos = 0
+    try:
+        conn.execute("BEGIN")
+        for c in lote.cuadres[:500]:
+            if not isinstance(c, dict) or not c.get("cliente_id") or not c.get("fecha"):
+                continue
+            # LA IDENTIDAD de un cierre: de que negocio, que caja y cuando. El id
+            # de la caja no sirve: cada una numera desde 1.
+            ya = conn.execute("SELECT id FROM cuadres_caja WHERE cliente_id=? AND "
+                              "COALESCE(caja_id,'')=? AND fecha=?",
+                              (c["cliente_id"], c.get("caja_id") or "", c["fecha"])).fetchone()
+            datos = [c.get(k) for k in _CAMPOS_CUADRE]
+            if ya:
+                conn.execute("UPDATE cuadres_caja SET %s WHERE id=?"
+                             % ", ".join("%s=?" % k for k in _CAMPOS_CUADRE), datos + [ya[0]])
+            else:
+                conn.execute("INSERT INTO cuadres_caja (%s) VALUES (%s)"
+                             % (", ".join(_CAMPOS_CUADRE), ",".join("?" * len(_CAMPOS_CUADRE))),
+                             datos)
+                nuevos += 1
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(500, "no se pudieron guardar los cierres: %r" % (e,))
+    finally:
+        conn.close()
+    return {"ok": True, "nuevos": nuevos}
+
+
+class EventoIn(BaseModel):
+    evento: str
+    texto: str = ""
+    cliente_id: Optional[int] = None
+    detalle: str = ""
+
+
+@app.post("/api/caja/evento")
+def evento_de_la_caja(datos: EventoIn, authorization: str = Header(default="")):
+    """Un aviso de la caja; el RUTEO lo hace el servidor (RUTEO_NOTIFICACIONES),
+    que es quien tiene los chats del equipo y los de cada dueño."""
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    core.notificar_evento_async(datos.evento[:60], (datos.texto or "")[:500],
+                                datos.cliente_id, (datos.detalle or "")[:1500])
+    return {"ok": True}
+
+
+class TelegramIn(BaseModel):
+    cliente_id: Optional[int] = None
+    chat: str = ""
+    texto: str
+    equipo: bool = False
+
+
+def _chats_del_negocio(cid) -> set:
+    """Los chats de Telegram que son de ese negocio: el del dueño y los de sus
+    locales. A ningun otro se le manda nada desde una caja."""
+    import sqlite3
+    if not cid:
+        return set()
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        filas = conn.execute("SELECT clave, valor FROM negocio_config WHERE cliente_id=? AND "
+                             "(clave='alertas_tg_chat_id' OR clave LIKE 'tg_chat_local_%')",
+                             (int(cid),)).fetchall()
+    finally:
+        conn.close()
+    chats = set()
+    for _k, v in filas:
+        try:
+            v = json.loads(v)
+        except Exception:
+            pass
+        if v not in (None, ""):
+            chats.add(str(v).strip())
+    return chats
+
+
+@app.post("/api/caja/telegram")
+def telegram_de_la_caja(datos: TelegramIn, authorization: str = Header(default="")):
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    texto = (datos.texto or "")[:3500]
+    if datos.equipo:
+        core._equipo_tg_push(texto)
+        return {"ok": True}
+    chat = str(datos.chat or "").strip()
+    if chat not in _chats_del_negocio(datos.cliente_id):
+        raise HTTPException(403, "Ese chat no es de ese negocio.")
+    return {"ok": bool(core._tg_enviar(chat, texto))}
 
 
 @app.post("/api/caja/aviso")

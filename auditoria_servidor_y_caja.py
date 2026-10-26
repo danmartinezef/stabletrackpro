@@ -119,6 +119,13 @@ sys.path.insert(0, os.getcwd())
 import uvicorn, server
 server.core._SUPERADMIN_FLAGS = os.path.join(os.getcwd(), "flags_de_mentira.json")
 server.core._SUPERADMIN_FLAGS_ESPEJO = os.path.join(os.getcwd(), "flags_de_mentira_espejo.json")
+# A Telegram no se manda nada de verdad: se anota en un archivo.
+def _anotar_tg(destino, texto):
+    open(os.path.join(os.getcwd(), "telegram_enviado.txt"), "a", encoding="utf-8").write(
+        "%s|%s\n" % (destino, str(texto).replace("\n", " ")))
+server.core._tg_enviar = lambda chat, texto, *a, **k: (_anotar_tg(chat, texto), True)[1]
+server.core._equipo_tg_push = lambda texto: _anotar_tg("EQUIPO", texto)
+server.core._equipo_tg_cfg = lambda: ("token-de-mentira", "EQUIPO")
 uvicorn.run(server.app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
 '''
 
@@ -381,6 +388,43 @@ def main():
                   core._esta_corriendo("ZZP", 8))
         finally:
             time.time = _reloj
+
+        print(u"\n8. LOS CIERRES DE CAJA Y LOS AVISOS DE TELEGRAM SALEN POR EL SERVIDOR")
+        db_srv = os.path.join(srv, "stabletrack.db")
+        core.registrar_cuadre(A, LA1, "CJ1", 1, "Ana", 50000, 49000, tickets=3, nota="faltan mil")
+        check("la caja sube su cierre de caja", core.subir_cuadres() == 1)
+        c = sqlite3.connect(db_srv)
+        filas = c.execute("SELECT contado, diferencia, nota FROM cuadres_caja WHERE cliente_id=?",
+                          (A,)).fetchall()
+        c.close()
+        check("y el servidor lo tiene, con la diferencia", filas == [(49000.0, -1000.0, "faltan mil")],
+              filas)
+        check("no se sube dos veces", core.subir_cuadres() == 0)
+
+        # El chat del dueño de A, en el servidor (como lo deja su panel).
+        c = sqlite3.connect(db_srv)
+        c.execute("INSERT OR REPLACE INTO negocio_config (cliente_id, clave, valor) VALUES (?,?,?)",
+                  (A, "alertas_tg_chat_id", json.dumps("777")))
+        c.commit(); c.close()
+        enviados = os.path.join(srv, "telegram_enviado.txt")
+
+        def mandado(trozo):
+            try:
+                return trozo in open(enviados, encoding="utf-8").read()
+            except OSError:
+                return False
+
+        check("la caja no tiene el bot del equipo", not core._equipo_tg_cfg()[0])
+        check("un aviso al chat de su dueño sale por el servidor",
+              core._tg_enviar("777", "aviso-al-duenio") and mandado("777|aviso-al-duenio"))
+        check("a un chat que no es de ese negocio, NO",
+              not core._tg_enviar("999", "spam") and not mandado("999|spam"))
+        core._equipo_tg_push("aviso-al-equipo")
+        check("un aviso al grupo del equipo sale por el servidor", mandado("EQUIPO|aviso-al-equipo"))
+        core.notificar_evento("accion_dueno", "evento-de-la-caja", A, "detalle")
+        time.sleep(1.5)
+        check("y un evento lo rutea el servidor (le llega al dueño)",
+              mandado("evento-de-la-caja"))
     finally:
         if proc:
             proc.terminate()

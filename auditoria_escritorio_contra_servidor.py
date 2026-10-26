@@ -735,6 +735,24 @@ def main():
         check("sin la llave de las cajas no se pueden mandar avisos",
               sin_sesion("/api/caja/aviso", {"tipo": "reset_clave", "cliente_id": cid}) == 401)
 
+        print(u"\n18. EL CHAT DE SOPORTE")
+        entrar("cliente_nuevo", "recuperada-1", "dueño")
+        core.crear_mensaje_soporte(cid, "dueno", "hola-soporte")
+        check("lo que escribe el dueño en su escritorio llega al servidor",
+              bool(servidor("SELECT 1 FROM mensajes_soporte WHERE cliente_id=? AND texto LIKE ?",
+                            (cid, "%hola-soporte%"))))
+        try:
+            core.crear_mensaje_soporte(cid, "soporte", "me hago pasar")
+            firma = True
+        except core.DatosIncompletos:
+            firma = False
+        check("y no puede escribir como si fuera el proveedor", not firma)
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        core.crear_mensaje_soporte(cid, "soporte", "respuesta-del-proveedor")
+        check("la respuesta del Superadmin tambien",
+              bool(servidor("SELECT 1 FROM mensajes_soporte WHERE cliente_id=? AND texto LIKE ?",
+                            (cid, "%respuesta-del-proveedor%"))))
+
         print(u"\n11. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",
               core._es_cajero_local("pedro_caja"))

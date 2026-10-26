@@ -2695,7 +2695,7 @@ _espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": ""}
 
 _TABLAS_DEL_ESPEJO = ("clientes", "locales", "cajeros", "codigos_activacion", "pagos",
                       "solicitudes", "alertas", "mensajes_soporte", "vendedores",
-                      "entregas_vendedor", "negocio_config")
+                      "entregas_vendedor", "negocio_config", "cuadres_caja")
 
 
 def _cursor_espejo(conn, nuevo=None):
@@ -2822,6 +2822,35 @@ def usar_espejo_del_servidor() -> None:
             bajar_espejo()
 
     threading.Thread(target=_ciclo, daemon=True, name="espejo-servidor").start()
+
+
+def subir_cuadres() -> int:
+    """LA CAJA sube sus cierres de caja que todavia no subio. Antes vivian solo
+    en ella: el dueño no los veia desde otro computador ni desde el telefono.
+    Devuelve cuantos subio."""
+    if not _central_configurado():
+        return 0
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE IF NOT EXISTS cuadres_enviados (id INTEGER PRIMARY KEY)")
+        filas = [dict(r) for r in conn.execute(
+            "SELECT * FROM cuadres_caja WHERE id NOT IN (SELECT id FROM cuadres_enviados) "
+            "ORDER BY id LIMIT 200")]
+        conn.close()
+        if not filas:
+            return 0
+        r = _hablar_con_central("/api/caja/cuadres", {"cuadres": filas}, timeout=30)
+        if not (r or {}).get("ok"):
+            return 0
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.executemany("INSERT OR IGNORE INTO cuadres_enviados (id) VALUES (?)",
+                         [(f["id"],) for f in filas])
+        conn.commit(); conn.close()
+        return len(filas)
+    except Exception as e:
+        _log_error("subir_cuadres: %r" % (e,))
+        return 0
 
 
 def refrescar_mi_cliente() -> bool:
@@ -6700,6 +6729,10 @@ def desescalar_soporte(cliente_id):
 
 
 def crear_mensaje_soporte(cliente_id, de, texto):
+    # Con sesion, PRIMERO en el servidor, que es donde lo lee el otro lado. Aqui
+    # se escribe tambien, para que se vea sin esperar al espejo.
+    if _escritorio_en_central():
+        _en_central("crear_mensaje_soporte", [cliente_id, de, texto], {})
     _init_mensajes_soporte()
     esc = 1 if soporte_escalado(cliente_id) else 0
     try:
@@ -6784,6 +6817,11 @@ def borrar_mensajes_soporte(cliente_id):
     está escalada a una persona, NO se borra (el superadmin necesita el contexto
     completo hasta que la resuelva) — antes esto dependía de que cada llamador
     se acordara de chequearlo, ahora lo garantiza la función misma."""
+    if _escritorio_en_central():
+        try:
+            _en_central("borrar_mensajes_soporte", [cliente_id], {})
+        except DatosIncompletos as e:
+            _log_error("borrar_mensajes_soporte: %s" % e)
     if soporte_escalado(cliente_id):
         return
     _init_mensajes_soporte()
@@ -13882,6 +13920,9 @@ def _equipo_tg_cfg():
 def _equipo_tg_push(texto):
     """Manda un mensaje al grupo del EQUIPO. NUNCA a un cliente."""
     tok, chat = _equipo_tg_cfg()
+    if (not tok or not chat) and _central_configurado():
+        _por_el_servidor("/api/caja/telegram", {"texto": texto, "equipo": True})
+        return
     if not tok or not chat:
         return
     try:
@@ -14063,6 +14104,12 @@ def _tg_enviar(chat_id, texto):
     mano, no porque el programa lo dijera, y eso es lo que se arregla aqui.
     """
     tok, _ = _equipo_tg_cfg()
+    if not tok and chat_id and _central_configurado():
+        # UNA CAJA NO TIENE EL BOT: lo tiene el servidor. Ver "Lo que la caja no
+        # puede hacer sola" en mobile/server.py.
+        return _por_el_servidor("/api/caja/telegram",
+                                {"cliente_id": cliente_en_sesion(), "chat": str(chat_id),
+                                 "texto": texto})
     if not tok or not chat_id:
         _log_error("Telegram: no se envió nada (%s)"
                    % ("falta el token" if not tok else "falta el chat"))
@@ -14140,9 +14187,25 @@ def chat_encargado(cliente_id, cli=None):
     return vendedor_tg_chat(eid)
 
 
+def _por_el_servidor(ruta, cuerpo) -> bool:
+    """Manda un aviso por el servidor central. Nunca levanta."""
+    try:
+        r = _hablar_con_central(ruta, cuerpo, timeout=20)
+        return bool((r or {}).get("ok"))
+    except Exception as e:
+        _log_error("aviso por el servidor (%s): %r" % (ruta, e))
+        return False
+
+
 def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     """Punto ÚNICO de salida de notificaciones. Decide a quién le toca según
     RUTEO_NOTIFICACIONES y manda solo a esos destinos."""
+    # SIN EL BOT AQUI (una caja), EL SERVIDOR RUTEA: tiene los chats del equipo
+    # y los de cada dueño, que aqui no estan.
+    if not _equipo_tg_cfg()[0] and _central_configurado():
+        _por_el_servidor("/api/caja/evento", {"evento": evento, "texto": texto,
+                                              "cliente_id": cliente_id, "detalle": detalle})
+        return
     destinos = RUTEO_NOTIFICACIONES.get(evento, ("avisos",))
     # LA FORMA DEL MENSAJE, IGUAL PARA TODOS.
     #
@@ -21937,6 +22000,8 @@ class CarreraManagerMixin:
                 threading.Thread(target=_aplicar_ordenes_del_servidor, daemon=True).start()
                 # Sus locales y cajeros, al dia con el servidor.
                 threading.Thread(target=refrescar_mi_cliente, daemon=True).start()
+                # Y sus cierres de caja, para que el dueño los vea desde donde sea.
+                threading.Thread(target=subir_cuadres, daemon=True).start()
         except tk.TclError:
             return  # ventana destruida → terminar el tick limpio
         except Exception:
