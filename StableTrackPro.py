@@ -6321,7 +6321,20 @@ def eliminar_ticket_db(codigo, cliente_id=None):
     `cliente_id`: desde que `codigo` es único POR NEGOCIO y no globalmente,
     dos clientes distintos podrían compartir el mismo código de ticket — hay
     que acotar SIEMPRE por cliente_id cuando se conoce (viene de la solicitud
-    de eliminación) para no borrar por error el ticket de otro negocio."""
+    de eliminación) para no borrar por error el ticket de otro negocio.
+
+    Con sesion en el servidor se borra ALLA -y queda la orden para la caja que
+    lo tiene-, y despues aqui. Sin servidor no se borra: seria borrarlo solo de
+    este computador mientras sigue vivo en la caja y en el servidor."""
+    en_servidor = False
+    if _escritorio_en_central():
+        try:
+            # En este computador el ticket casi nunca esta (no es una caja): lo
+            # que vale es lo que contesto el servidor.
+            en_servidor = bool(_en_central("eliminar_ticket", [str(codigo), cliente_id], {}))
+        except DatosIncompletos as e:
+            _log_error("eliminar_ticket_db: %s" % e)
+            return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         if cliente_id is not None:
@@ -6330,9 +6343,9 @@ def eliminar_ticket_db(codigo, cliente_id=None):
         else:
             cur = conn.execute("DELETE FROM tickets WHERE codigo=?", (str(codigo),))
         conn.commit(); n = cur.rowcount; conn.close()
-        return n > 0
+        return n > 0 or en_servidor
     except Exception:
-        return False
+        return en_servidor
 
 
 # ── Mensajes de soporte (chat dueño ↔ superadmin, respaldado en DB) ───────────
@@ -15833,6 +15846,18 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
     que solo existe dentro del proceso del escritorio. El panel del Superadmin la
     necesita asi: el no tiene esa lista cargada.
     """
+    # CON SESION EN EL SERVIDOR, LA LISTA ES LA DEL SERVIDOR. La de aqui sale de
+    # la tabla `carreras` de ESTE computador, con numeros propios: cerrar con uno
+    # de esos le cerraria al servidor OTRA carrera. Y si no contesta, no se
+    # ofrece la de aqui por las mismas razones: mejor una lista vacia.
+    if (sigue_abierta is None and permitidos is None and _escritorio_en_central()
+            and _SESION_CENTRAL.rol in ("superadmin", "admin")):
+        try:
+            return _hablar_con_central("/api/staff/carreras_cerrables",
+                                       sesion=_SESION_CENTRAL.token) or []
+        except Exception as e:
+            _log_error("carreras_cerrables_hoy desde el servidor: %r" % (e,))
+            return []
     if sigue_abierta is None:
         sigue_abierta = _abierta_por_reloj_y_archivos
     from datetime import timezone as _tz
@@ -15962,6 +15987,13 @@ def _anotar_en_archivo(ruta, clave, valor, cache):
     cache["mtime"] = None            # forzar recarga
 
 
+def _carrera_minima(carrera) -> dict:
+    """Lo que identifica a una carrera, sin las horas en memoria (no viajan en
+    JSON) ni el resto de lo que lleva encima."""
+    return {k: carrera.get(k) for k in ("db_carrera_id", "id", "numero", "track_codigo")
+            if carrera.get(k) is not None}
+
+
 def _subir_cierres_pronto():
     """Manda ya al servidor un cierre recien hecho. El pulso de 30 s vive en la
     pantalla del Cajero, y el Dueño puede estar cerrando desde un computador
@@ -15985,6 +16017,11 @@ def _cerrar_carrera_manual_local(carrera, local_id, cliente_id=None):
                                _cierres_locales_cache)
             _subir_cierres_pronto()
             return
+        if _escritorio_en_central():
+            # El global del Admin o el Superadmin: en el servidor, que es de donde
+            # lo bajan TODAS las cajas. Si no se puede, levanta el error y no se
+            # anota nada aqui -seria creer que se cerro-.
+            _en_central("cerrar_carrera_global", [_carrera_minima(carrera)], {})
         return _cerrar_carrera_manual(carrera)
     clave = f"{_clave_carrera(carrera)}|{int(local_id)}"
     data = {}
@@ -16056,6 +16093,10 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
                            _susp_locales_cache)
         _subir_cierres_pronto()
         return
+    if not local_id and _escritorio_en_central():
+        _en_central("suspender_carrera_global",
+                    [_carrera_minima(carrera), hip_nombre,
+                     codigo or carrera.get("track_codigo")], {})
     if not local_id:
         # CON EL CODIGO: la clave por codigo se compara exacta y no depende de la
         # lista viva de hipodromos, que en el panel del Superadmin esta vacia.
@@ -30155,8 +30196,11 @@ class DueñoApp:
                 "El dueño puede cobrar aunque la carrera ya haya corrido.",
                 parent=modal):
             return
+        if not self._marcar_en_el_servidor(ticket, {"cobrado": 1}, modal):
+            return
         ticket["cobrado"] = True
-        update_ticket_status(ticket["id"], cobrado=True)
+        if ticket.get("id"):
+            update_ticket_status(ticket["id"], cobrado=True)
         self._log_accion_dueno("COBRO", ticket, premio)
         self._post_accion_ticket(modal)
         messagebox.showinfo("Cobrado",
@@ -30178,6 +30222,9 @@ class DueñoApp:
                 + "El dueño puede anular aunque la carrera ya haya corrido.",
                 parent=modal):
             return
+        if not self._marcar_en_el_servidor(
+                ticket, {"anulado": 1, "cobrado": 0} if era_cobrado else {"anulado": 1}, modal):
+            return
         ticket["anulado"] = True
         if era_cobrado:
             ticket["cobrado"] = False
@@ -30188,6 +30235,21 @@ class DueñoApp:
         self._post_accion_ticket(modal)
         messagebox.showinfo("Anulado", f"Ticket {ticket['codigo']} anulado.",
                             parent=self.root)
+
+    def _marcar_en_el_servidor(self, ticket, campos, modal) -> bool:
+        """Cobrar o anular va PRIMERO al servidor, que deja la orden para la caja
+        que tiene el ticket (puede estar en otro computador). Si no se pudo, no
+        se marca nada aqui: marcarlo solo en esta pantalla es lo que dejaba pagar
+        un ticket anulado en la caja."""
+        if not _escritorio_en_central():
+            return True
+        try:
+            _en_central("marcar_ticket", [self.cliente_id, ticket["codigo"], campos], {})
+            return True
+        except DatosIncompletos as e:
+            from tkinter import messagebox
+            messagebox.showerror("No se hizo", str(e), parent=modal)
+            return False
 
     def _dueno_solicitar_eliminacion(self, ticket, modal):
         """Envía al equipo (por Telegram) una solicitud de eliminación del ticket. La
@@ -33755,10 +33817,15 @@ class SuperAdminApp:
                 return
             car = {"db_carrera_id": carrera["db_id"], "numero": carrera["numero"],
                    "track_codigo": codigo_pista}
-            if suspender:
-                _suspender_carrera_manual_local(car, hip_nombre, None, codigo_pista)
-            else:
-                _cerrar_carrera_manual_local(car, None)
+            try:
+                if suspender:
+                    _suspender_carrera_manual_local(car, hip_nombre, None, codigo_pista)
+                else:
+                    _cerrar_carrera_manual_local(car, None)
+            except DatosIncompletos as e:
+                # Contra el servidor: si no se pudo, NO se cerro para nadie.
+                messagebox.showerror("No se hizo", str(e), parent=win)
+                return
             threading.Thread(
                 target=avisar_cierre_manual,
                 args=(hip_nombre, carrera["numero"], suspender,
@@ -33802,13 +33869,23 @@ class SuperAdminApp:
             # mas, solo hace que la gente deje de leer lo que confirma.
             if not self._pedir_clave("%s toda %s" % (que.lower(), h["nombre"])):
                 return
+            hechas = 0
             for c in pend:
                 car = {"db_carrera_id": c["db_id"], "numero": c["numero"],
                        "track_codigo": h["codigo"]}
-                if suspender:
-                    _suspender_carrera_manual_local(car, h["nombre"], None, h["codigo"])
-                else:
-                    _cerrar_carrera_manual_local(car, None)
+                try:
+                    if suspender:
+                        _suspender_carrera_manual_local(car, h["nombre"], None, h["codigo"])
+                    else:
+                        _cerrar_carrera_manual_local(car, None)
+                except DatosIncompletos as e:
+                    # Se para y se dice cuantas SI: que no quede la duda de cuales.
+                    messagebox.showerror(
+                        "No se hizo",
+                        "%s\n\nAlcanzaron a quedar %d de %d. Las demás siguen abiertas."
+                        % (e, hechas, len(pend)), parent=win)
+                    return
+                hechas += 1
             threading.Thread(
                 target=avisar_cierre_manual,
                 args=(h["nombre"], "%d carreras" % len(pend), suspender,

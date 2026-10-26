@@ -65,6 +65,22 @@ c.commit(); c.close()
 otro = core.crear_cliente("otro_negocio", "clave-otro", "Otro", nombre="O", contacto="+57")
 core.crear_local(otro, "Local de otro", encargado="x", telefono="+57", porcentaje=0.5)
 f = core._leer_flags(); f["password"] = core._hash_password("%(SA)s"); core._guardar_flags(f)
+# Una jornada de HOY, con carreras por correr, para cerrar desde el escritorio.
+import datetime as _dt
+c = sqlite3.connect(core.DB_PATH)
+# pagos_carrera la crea el lector de carreras, no init_db: en el servidor de
+# verdad existe siempre. Sin ella la lista de cerrables sale vacia.
+c.execute("CREATE TABLE IF NOT EXISTS pagos_carrera (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+          "id_carrera INTEGER NOT NULL UNIQUE)")
+c.execute("INSERT OR IGNORE INTO hipodromos (codigo, nombre, pais) VALUES ('ZZP','Pista de Prueba','USA')")
+hid = c.execute("SELECT id FROM hipodromos WHERE codigo='ZZP'").fetchone()[0]
+hoy = _dt.datetime.now().strftime("%%Y-%%m-%%d")
+# Ids altos a proposito: que no coincidan con nada del escritorio por casualidad.
+for n in (1, 2, 3):
+    hu = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=n)).isoformat()
+    c.execute("INSERT INTO carreras (id, id_hipodromo, fecha, numero, hora, hora_utc, estado) "
+              "VALUES (?,?,?,?,?,?,?)", (5000 + n, hid, hoy, n, "", hu, "abierta"))
+c.commit(); c.close()
 cfg = core._cargar_config(); cfg["servidor_central_token"] = "%(LLAVE)s"
 json.dump(cfg, open(core.CONFIG_PATH, "w"))
 print(json.dumps({"otro": otro}))
@@ -316,7 +332,114 @@ def main():
         check("y resolver el pedido del dueño queda en el servidor",
               bool(servidor("SELECT 1 FROM solicitudes WHERE id=? AND estado='resuelta'", (sol,))))
 
-        print(u"\n9. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
+        print(u"\n10. CERRAR CARRERAS PARA TODOS Y LOS TICKETS, DESDE EL ESCRITORIO")
+
+        def archivo_srv(nombre):
+            try:
+                return json.load(open(os.path.join(srv, nombre), encoding="utf-8"))
+            except Exception:
+                return {}
+
+        def caja_sube(ticket):
+            r = urllib.request.Request(url + "/api/caja/tickets",
+                                       data=json.dumps({"tickets": [ticket]}).encode(),
+                                       method="POST")
+            r.add_header("Content-Type", "application/json")
+            r.add_header("Authorization", "Bearer " + LLAVE)
+            with urllib.request.urlopen(r, timeout=20) as resp:
+                return json.loads(resp.read().decode())
+
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        pistas = core.carreras_cerrables_hoy(sigue_abierta=None)
+        ids = sorted(c["db_id"] for p in pistas for c in p.get("carreras", []))
+        check("la lista para cerrar es la DEL SERVIDOR, con sus numeros de carrera",
+              ids == [5001, 5002, 5003], ids)
+        core._cerrar_carrera_manual_local({"db_carrera_id": 5001, "numero": 1,
+                                           "track_codigo": "ZZP"}, None)
+        check("cerrar para todos queda en el servidor",
+              "db:5001" in archivo_srv("cierres_manuales.json"))
+        r = urllib.request.Request(url + "/api/caja/cierres?cliente_id=%d" % OTRO)
+        r.add_header("Authorization", "Bearer " + LLAVE)
+        with urllib.request.urlopen(r, timeout=20) as resp:
+            para_otro = json.loads(resp.read().decode())
+        check("y le llega a la caja de cualquier negocio", "db:5001" in para_otro["cierres"])
+        core._suspender_carrera_manual_local({"db_carrera_id": 5002, "numero": 2,
+                                              "track_codigo": "ZZP"}, "Pista de Prueba",
+                                             None, "ZZP")
+        check("suspender para todos queda en el servidor (se reembolsa en todas las cajas)",
+              "man:cod:ZZP|2" in archivo_srv("carreras_suspendidas.json"))
+
+        core._SESION_CENTRAL.token = ""
+        core._SESION_CENTRAL.motivo = "No hay conexión con el servidor."
+        try:
+            core._cerrar_carrera_manual_local({"db_carrera_id": 5003, "numero": 3,
+                                               "track_codigo": "ZZP"}, None)
+            avisa = False
+        except core.DatosIncompletos:
+            avisa = True
+        check("sin conexion no se cierra y SE AVISA",
+              avisa and "db:5003" not in archivo_srv("cierres_manuales.json")
+              and "db:5003" not in core._cargar_cierres_manuales())
+
+        entrar("cliente_nuevo", "clave-nueva", "dueño")
+        try:
+            core._cerrar_carrera_manual_local({"db_carrera_id": 5003, "numero": 3,
+                                               "track_codigo": "ZZP"}, None, None)
+            pudo = True
+        except core.DatosIncompletos:
+            pudo = False
+        check("un dueño no puede cerrarle una carrera a todos los negocios",
+              not pudo and "db:5003" not in archivo_srv("cierres_manuales.json"))
+
+        hoy_txt = time.strftime("%Y-%m-%d %H:%M:%S")
+        base_t = {"pin": "1111", "fecha": hoy_txt, "hipodromo": "Pista de Prueba",
+                  "carrera_id": 1, "carrera_nombre": "#1", "tipo": "Ganador",
+                  "caballos": "[3]", "monto": 10000, "premio": 0, "anulado": 0,
+                  "cobrado": 0, "caja_id": "CJX", "cajero_nombre": "Pedro", "num_caja": 1,
+                  "resultado": "pendiente", "caballos_por_puesto": "{}",
+                  "total_apuesta": 10000, "reembolso_monto": 0, "cliente_id": cid,
+                  "caja_num": 1, "local_id": lid, "db_carrera_id": 5001}
+        caja_sube(dict(base_t, codigo="CJX-0001"))
+        core._en_central("marcar_ticket", [cid, "CJX-0001", {"anulado": 1}], {})
+        t = (servidor("SELECT anulado FROM tickets WHERE cliente_id=? AND codigo='CJX-0001'",
+                      (cid,)) or [{}])[0]
+        orden = servidor("SELECT 1 FROM ordenes_caja WHERE cliente_id=? AND codigo='CJX-0001' "
+                         "AND accion='anular' AND aplicado IS NULL", (cid,))
+        check("el dueño anula en el escritorio: anulado en el servidor y orden para la caja",
+              t.get("anulado") == 1 and bool(orden), t)
+        core._en_central("marcar_ticket", [cid, "CJX-0002", {"cobrado": 1}], {})
+        caja_sube(dict(base_t, codigo="CJX-0002"))
+        t2 = (servidor("SELECT cobrado FROM tickets WHERE cliente_id=? AND codigo='CJX-0002'",
+                       (cid,)) or [{}])[0]
+        check("cobrar uno que todavia no habia llegado: al llegar, llega COBRADO",
+              t2.get("cobrado") == 1, t2)
+        try:
+            core._en_central("marcar_ticket", [OTRO, "X-1", {"anulado": 1}], {})
+            ajeno = True
+        except core.DatosIncompletos:
+            ajeno = False
+        check("el dueño no puede tocar tickets de otro negocio", not ajeno)
+        check("ni eliminar tickets (es del Superadmin)",
+              core.eliminar_ticket_db("CJX-0001", cid) is False
+              and bool(servidor("SELECT 1 FROM tickets WHERE codigo='CJX-0001'")))
+
+        entrar("SUPERADMIN", CLAVE_SA, "superadmin")
+        check("el Superadmin elimina desde el escritorio y dice que SI (aunque aca no estaba)",
+              core.eliminar_ticket_db("CJX-0001", cid) is True)
+        check("ya no esta en el servidor, y quedo la orden para la caja",
+              not servidor("SELECT 1 FROM tickets WHERE cliente_id=? AND codigo='CJX-0001'",
+                           (cid,))
+              and bool(servidor("SELECT 1 FROM ordenes_caja WHERE codigo='CJX-0001' AND "
+                                "accion='eliminar'")))
+        caja_sube(dict(base_t, codigo="CJX-0001"))
+        check("si la caja lo vuelve a mandar, no vuelve",
+              not servidor("SELECT 1 FROM tickets WHERE cliente_id=? AND codigo='CJX-0001'",
+                           (cid,)))
+        check("eliminar sin decir de que cliente no se deja (borraria ese codigo en todos)",
+              core.eliminar_ticket_db("CJX-0002", None) is False
+              and bool(servidor("SELECT 1 FROM tickets WHERE codigo='CJX-0002'")))
+
+        print(u"\n11. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",
               core._es_cajero_local("pedro_caja"))
         check("un desconocido no", not core._es_cajero_local("nadie"))

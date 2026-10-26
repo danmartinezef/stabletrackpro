@@ -1180,8 +1180,73 @@ def _solo_superadmin_permiso(u, a):
     return None
 
 
-# accion -> (funcion del nucleo, quien puede: (u, args) -> cliente_id, que copia)
+def _solo_staff_permiso(u, a):
+    if u.get("rol") not in ("superadmin", "admin"):
+        raise HTTPException(403, "Eso lo hace un Admin o el Superadmin.")
+    return None
+
+
+def _solo_superadmin_borra(u, a):
+    # eliminar_ticket(codigo, cliente_id): exclusivo del Superadmin, igual que
+    # en el telefono y en su pantalla.
+    if u.get("rol") != "superadmin":
+        raise HTTPException(403, "Eliminar un ticket es solo del Superadmin.")
+    return a[1]
+
+
+def _cerrar_global(carrera):
+    """Cierre de respaldo para TODOS los clientes, como /api/staff/carrera."""
+    core._cerrar_carrera_manual_local(carrera, None)
+    return True
+
+
+def _suspender_global(carrera, hip_nombre, codigo):
+    core._suspender_carrera_manual_local(carrera, hip_nombre, None, codigo or None)
+    return True
+
+
+def _marcar_ticket(cliente_id, codigo, campos):
+    """Cobrar o anular desde el escritorio del dueño: lo mismo que hace su
+    pantalla -marcarlo- y la orden para la caja que tiene el ticket.
+
+    La orden se deja AUNQUE el ticket todavia no haya llegado aqui: cuando la
+    caja lo suba, recibir_tickets le aplica lo ordenado (ver _ordenes_que_mandan).
+    """
+    campos = {k: (1 if v else 0) for k, v in (campos or {}).items()
+              if k in ("cobrado", "anulado")}
+    if not campos:
+        raise core.DatosIncompletos("No dice qué hacer con el ticket.")
+    t = next(iter(core.load_tickets(cliente_id, codigo=codigo)), None)
+    if t:
+        core.update_ticket_status(t["id"], anulado=campos.get("anulado"),
+                                  cobrado=campos.get("cobrado"))
+    _orden_para_la_caja(cliente_id, codigo, "anular" if campos.get("anulado") else "cobrar",
+                        campos)
+    return bool(t)
+
+
+def _eliminar_ticket(codigo, cliente_id):
+    # SIN CLIENTE NO. El codigo se repite entre negocios, y eliminar_ticket_db
+    # sin cliente_id borra ese codigo en TODOS.
+    if cliente_id in (None, ""):
+        raise core.DatosIncompletos("Falta de qué cliente es el ticket.")
+    t = next(iter(core.load_tickets(cliente_id, codigo=codigo)), None)
+    borrado = core.eliminar_ticket_db(codigo, cliente_id)
+    # La orden va igual: si la caja todavia lo tiene, que lo borre; si lo vuelve
+    # a mandar, no se guarda (ver _ordenes_que_mandan).
+    _orden_para_la_caja(cliente_id, codigo, "eliminar", {"fecha": (t or {}).get("fecha", "")})
+    return borrado
+
+
+# accion -> (funcion, quien puede: (u, args) -> cliente_id, que copia)
+# La funcion es el NOMBRE de una del nucleo, o una de las de arriba.
 _ACCIONES_ESCRITORIO = {
+    # Cerrar o suspender una carrera para todos: el respaldo de Admin y Superadmin.
+    "cerrar_carrera_global":     (_cerrar_global, _solo_staff_permiso, None),
+    "suspender_carrera_global":  (_suspender_global, _solo_staff_permiso, None),
+    # Los tickets, desde el escritorio del dueño y del Superadmin.
+    "marcar_ticket":             (_marcar_ticket, _el_cliente_arg0, None),
+    "eliminar_ticket":           (_eliminar_ticket, _solo_superadmin_borra, None),
     # Apagar o prender a un cliente.
     "set_cliente_habilitado":    ("set_cliente_habilitado", _staff_del_cliente_arg0, "cliente"),
     "registrar_pago":            ("registrar_pago", _staff_del_cliente_arg0, "cliente"),
@@ -1202,7 +1267,7 @@ def esc_accion(accion: str, d: EscritorioIn, u: dict = Depends(usuario_actual)):
     if accion not in _ACCIONES_ESCRITORIO:
         raise HTTPException(404, "No existe.")
     nombre_fn, permiso, copia = _ACCIONES_ESCRITORIO[accion]
-    fn = getattr(core, nombre_fn)
+    fn = getattr(core, nombre_fn) if isinstance(nombre_fn, str) else nombre_fn
     args = list(d.args)
     try:
         cid = permiso(u, args)
@@ -1214,8 +1279,10 @@ def esc_accion(accion: str, d: EscritorioIn, u: dict = Depends(usuario_actual)):
         raise HTTPException(400, str(e))
     if copia == "entrega":
         salida_copia = _copia_de_entrega(args[0])
-    else:
+    elif copia == "cliente":
         salida_copia = _copia_del_cliente(cid) if cid else None
+    else:
+        salida_copia = None
     if isinstance(resultado, tuple):
         resultado = list(resultado)
     return {"ok": True, "resultado": resultado, "copia": salida_copia}
