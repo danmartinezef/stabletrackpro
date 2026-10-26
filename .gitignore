@@ -134,3 +134,7 @@ build_info.py
 entregas/
 dist/
 build/
+
+# Lo que guardan los reparadores para poder deshacer: datos, no codigo.
+pais_pistas_antes_*.json
+ANTES_*.db
