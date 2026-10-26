@@ -1654,12 +1654,16 @@ def _freno(request, que, usuario):
 def reset_pedir(datos: ResetPedirIn, request: Request):
     freno = _freno(request, "reset", datos.usuario)
     cli = core.cliente_por_usuario((datos.usuario or "").strip())
+    # LA MISMA RESPUESTA EXISTA O NO EL USUARIO, y tenga o no Telegram: si no,
+    # probando nombres se sabria quienes son clientes. El codigo le llega a
+    # quien tiene que llegarle; nadie mas se entera de nada.
     if not cli:
         _anotar_fallo(freno)
-        raise HTTPException(404, "No encontramos ese usuario.")
-    if not core.crear_codigo_reset(cli["id"]):
-        raise HTTPException(400, "Esta cuenta todavía no tiene Telegram conectado.")
-    return {"ok": True}
+    else:
+        core.crear_codigo_reset(cli["id"])
+    return {"ok": True, "mensaje": "Si ese usuario existe y tiene Telegram conectado, le "
+                                   "llegó un código. Vence en %d minutos."
+                                   % core._RESET_VIGENCIA_MIN}
 
 
 @app.post("/api/auth/reset/validar")
@@ -1678,7 +1682,7 @@ def reset_cambiar(datos: ResetCambiarIn, request: Request):
     cli = core.cliente_por_usuario((datos.usuario or "").strip())
     if not cli:
         _anotar_fallo(freno)
-        raise HTTPException(404, "No encontramos ese usuario.")
+        raise HTTPException(400, "El código no es correcto o ya venció. Pide uno nuevo.")
     ok, motivo = core.consumir_codigo_reset(cli["id"], datos.codigo, datos.nueva)
     if not ok:
         _anotar_fallo(freno)
@@ -1844,6 +1848,49 @@ def aviso_de_la_caja(datos: AvisoCajaIn, authorization: str = Header(default="")
                                     datos.cliente_id, detalle)
     else:
         raise HTTPException(400, "No se entiende el aviso.")
+    return {"ok": True}
+
+
+# ── LA ACEPTACION DE LA POLITICA DE DATOS ─────────────────────────────────────
+#
+# La ley (Ley 1581 de 2012, Decreto 1377 de 2013) pide poder PROBAR que cada
+# persona autorizo el tratamiento de sus datos: quien, cuando y que version leyo.
+# El programa la pide antes de entrar (pedir_aceptacion_de_datos) y la registra
+# aqui, con la sesion de la persona o, en una caja, con su llave.
+
+class AceptacionIn(BaseModel):
+    quien: str
+    rol: str = ""
+    cliente_id: Optional[int] = None
+    version: str
+    fecha: str = ""
+    equipo: str = ""
+
+
+@app.post("/api/aceptacion_datos")
+def registrar_aceptacion(datos: AceptacionIn, request: Request,
+                         authorization: str = Header(default="")):
+    import sqlite3
+    cid = None
+    try:
+        u = _leer_token(authorization)          # una persona con sesion
+        cid = u.get("cliente_id")
+    except HTTPException:
+        cid = _caja_de(authorization)           # o una caja, con su llave propia
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        conn.execute("""CREATE TABLE IF NOT EXISTS aceptaciones_datos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, quien TEXT, rol TEXT,
+            cliente_id INTEGER, version TEXT, fecha_equipo TEXT, fecha TEXT,
+            ip TEXT, equipo TEXT)""")
+        conn.execute("INSERT INTO aceptaciones_datos (quien, rol, cliente_id, version, "
+                     "fecha_equipo, fecha, ip, equipo) VALUES (?,?,?,?,?,?,?,?)",
+                     (datos.quien[:120], datos.rol[:20], cid, datos.version[:20],
+                      (datos.fecha or "")[:20], datetime.now().isoformat(timespec="seconds"),
+                      _ip_cliente(request), (datos.equipo or "")[:120]))
+        conn.commit()
+    finally:
+        conn.close()
     return {"ok": True}
 
 

@@ -774,6 +774,42 @@ def main():
               bool(servidor("SELECT 1 FROM mensajes_soporte WHERE cliente_id=? AND texto LIKE ?",
                             (cid, "%respuesta-del-proveedor%"))))
 
+        print(u"\n19. LA POLITICA DE DATOS SE ACEPTA, Y QUEDA REGISTRADO")
+        import tkinter as _tk
+        raiz_tk = _tk.Tk()
+        raiz_tk.withdraw()
+        _original = core.ventana_de_texto
+        veces = {"n": 0}
+
+        def _pulsa_acepto(parent, titulo, texto, botones=None):
+            # Como la persona: lee y pulsa «Acepto».
+            veces["n"] += 1
+            v = _tk.Toplevel(parent)
+            parent.after(50, lambda: botones[0][2](v))
+            return v
+
+        core.ventana_de_texto = _pulsa_acepto
+        try:
+            entrar("cliente_nuevo", "recuperada-1", "dueño")
+            yo = {"rol": "dueño", "id": cid, "cliente_id": cid}
+            check("al entrar se le pide aceptar la politica, y acepta",
+                  core.pedir_aceptacion_de_datos(raiz_tk, yo) and veces["n"] == 1)
+            fila = uno("SELECT quien, version, cliente_id FROM aceptaciones_datos ORDER BY id DESC")
+            check("queda en el servidor quien acepto, de que negocio y que version",
+                  fila.get("quien") == "dueno:%d" % cid and fila.get("cliente_id") == cid
+                  and fila.get("version") == core._textos.POLITICA_VERSION, fila)
+            check("a la misma persona no se le vuelve a pedir",
+                  core.pedir_aceptacion_de_datos(raiz_tk, yo) and veces["n"] == 1)
+            check("a otra persona en el mismo equipo si",
+                  core.pedir_aceptacion_de_datos(raiz_tk, {"rol": "superadmin"})
+                  and veces["n"] == 2)
+            check("la politica dice quien responde, para que y los derechos",
+                  all(t in core._textos.politica_texto() for t in
+                      ("RESPONSABLE", "PARA QUÉ", "SUS DERECHOS", "Superintendencia")))
+        finally:
+            core.ventana_de_texto = _original
+            raiz_tk.destroy()
+
         print(u"\n11. LOS CAJEROS NO SE PRUEBAN EN EL SERVIDOR")
         check("un cajero de esta caja se reconoce sin preguntar alla",
               core._es_cajero_local("pedro_caja"))

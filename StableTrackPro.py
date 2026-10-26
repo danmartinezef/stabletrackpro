@@ -2896,7 +2896,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.0.0"
+VERSION_APP = "1.1.0"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -13979,7 +13979,7 @@ def _equipo_tg_cfg():
 def _equipo_tg_push(texto):
     """Manda un mensaje al grupo del EQUIPO. NUNCA a un cliente."""
     tok, chat = _equipo_tg_cfg()
-    if (not tok or not chat) and _central_configurado():
+    if (not tok or not chat) and _soy_caja_activada():
         _por_el_servidor("/api/caja/telegram", {"texto": texto, "equipo": True})
         return
     if not tok or not chat:
@@ -14163,7 +14163,7 @@ def _tg_enviar(chat_id, texto):
     mano, no porque el programa lo dijera, y eso es lo que se arregla aqui.
     """
     tok, _ = _equipo_tg_cfg()
-    if not tok and chat_id and _central_configurado():
+    if not tok and chat_id and _soy_caja_activada():
         # UNA CAJA NO TIENE EL BOT: lo tiene el servidor. Ver "Lo que la caja no
         # puede hacer sola" en mobile/server.py.
         return _por_el_servidor("/api/caja/telegram",
@@ -14246,6 +14246,18 @@ def chat_encargado(cliente_id, cli=None):
     return vendedor_tg_chat(eid)
 
 
+def _soy_caja_activada() -> bool:
+    """Si este computador es una CAJA activada: tiene su llave propia (ver "LA
+    LLAVE DE CADA CAJA"). Solo esas mandan sus avisos por el servidor. Un PC
+    que no es caja -el del Superadmin, o el de pruebas- avisa por su cuenta: con
+    "hay servidor configurado" a secas, el verificador mandaba sus avisos de
+    prueba al servidor de verdad (que, por suerte, ya los rechazaba)."""
+    try:
+        return str(_cargar_config().get("servidor_central_token") or "").startswith("caja-")
+    except Exception:
+        return False
+
+
 def _por_el_servidor(ruta, cuerpo) -> bool:
     """Manda un aviso por el servidor central. Nunca levanta."""
     try:
@@ -14261,7 +14273,7 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     RUTEO_NOTIFICACIONES y manda solo a esos destinos."""
     # SIN EL BOT AQUI (una caja), EL SERVIDOR RUTEA: tiene los chats del equipo
     # y los de cada dueño, que aqui no estan.
-    if not _equipo_tg_cfg()[0] and _central_configurado():
+    if not _equipo_tg_cfg()[0] and _soy_caja_activada():
         _por_el_servidor("/api/caja/evento", {"evento": evento, "texto": texto,
                                               "cliente_id": cliente_id, "detalle": detalle})
         return
@@ -37531,8 +37543,8 @@ def _pantalla_login(root: tk.Tk):
             if fallo:
                 messagebox.showerror("Recuperar por Telegram", fallo, parent=win); return
             cod = simpledialog.askstring("Código enviado",
-                    f"Te mandamos un código a tu Telegram (vence en {_RESET_VIGENCIA_MIN} min).\n\n"
-                    "Escríbelo aquí:", parent=win)
+                    "Si ese usuario existe y tiene Telegram conectado, le llegó un código "
+                    f"(vence en {_RESET_VIGENCIA_MIN} min).\n\nEscríbelo aquí:", parent=win)
             if not cod:
                 return
             fallo = _pedir("/api/auth/reset/validar", {"usuario": u, "codigo": cod})
@@ -37826,6 +37838,22 @@ def _pantalla_login(root: tk.Tk):
     btn_act.pack(pady=(10, 0))
     btn_act.bind("<Button-1>", lambda e: _abrir_activacion())
 
+    # LO QUE SE LEE ANTES DE ENTRAR: como se instala y se usa, y que se hace con
+    # los datos. Aqui y no en la pagina web, a pedido de Danny (26 oct 2026).
+    _ayudas = tk.Frame(inner, bg=C_PANEL)
+    _ayudas.pack(pady=(6, 0))
+    for _txt, _fn in (("📘 Cómo instalar y usar",
+                       lambda e: ventana_de_texto(win, "Cómo instalar y usar StableTrack Pro",
+                                                  _textos.TUTORIAL_INSTALACION + "\n\n"
+                                                  + _textos.TUTORIAL_USO)),
+                      ("🔒 Datos personales",
+                       lambda e: ventana_de_texto(win, "Política de datos personales",
+                                                  _textos.politica_texto()))):
+        _l = tk.Label(_ayudas, text=_txt, bg=C_PANEL, fg=C_SEC,
+                      font=("Segoe UI", 9, "underline"), cursor="hand2")
+        _l.pack(side="left", padx=8)
+        _l.bind("<Button-1>", _fn)
+
     def _abrir_activacion():
         usr = _pantalla_activacion(win)
         if usr:
@@ -37860,6 +37888,123 @@ def _pantalla_login(root: tk.Tk):
 
 
 
+
+
+import textos_cliente as _textos
+
+
+def ventana_de_texto(parent, titulo, texto, botones=None):
+    """Una ventana para LEER: el texto entero, con barra para bajar. `botones`
+    es una lista de (texto, color, funcion(ventana))."""
+    v = tk.Toplevel(parent)
+    v.title(titulo)
+    v.configure(bg="#0F172A")
+    try:
+        v.transient(parent)
+        v.grab_set()
+    except Exception:
+        pass
+    tk.Label(v, text=titulo, bg=COLOR_AZUL, fg="white", font=("Segoe UI", 12, "bold"),
+             pady=8).pack(fill="x")
+    marco = tk.Frame(v, bg="#0F172A")
+    marco.pack(fill="both", expand=True, padx=12, pady=10)
+    barra = tk.Scrollbar(marco)
+    barra.pack(side="right", fill="y")
+    caja = tk.Text(marco, wrap="word", bg="#1E293B", fg="#F1F5F9", relief="flat",
+                   font=("Segoe UI", 10), padx=12, pady=10, yscrollcommand=barra.set)
+    caja.insert("1.0", texto)
+    caja.configure(state="disabled")
+    caja.pack(side="left", fill="both", expand=True)
+    barra.configure(command=caja.yview)
+    pie = tk.Frame(v, bg="#0F172A")
+    pie.pack(fill="x", padx=12, pady=(0, 12))
+    for txt, color, fn in (botones or [("Cerrar", "#334155", lambda w: w.destroy())]):
+        RoundedButton(pie, text=txt, bg=color, fg="white", app_bg="#0F172A",
+                      font=("Segoe UI", 10, "bold"), pady=8, cursor="hand2",
+                      command=lambda f=fn: f(v)).pack(side="right", padx=(8, 0))
+    ajustar_a_contenido(v, 720, 620)
+    return v
+
+
+def _quien_acepta(usuario) -> str:
+    """De quien es la aceptacion: la PERSONA, no el computador."""
+    rol = (usuario or {}).get("rol") or ""
+    if rol == "superadmin":
+        return "superadmin"
+    if rol == "admin":
+        return "admin:%s" % (usuario.get("admin_id") or usuario.get("login") or "")
+    if rol == "dueño":
+        return "dueno:%s" % (usuario.get("id") or usuario.get("cliente_id") or "")
+    return "cajero:%s:%s" % (usuario.get("cliente_id") or "",
+                             usuario.get("login") or usuario.get("usuario") or "")
+
+
+def _registrar_aceptacion_en_el_servidor(usuario, quien, fecha) -> bool:
+    """Queda en el servidor quien acepto, cuando y que version: la ley pide
+    poder probar la autorizacion. Con la sesion de la persona o, en una caja,
+    con su llave."""
+    try:
+        r = _hablar_con_central("/api/aceptacion_datos",
+                                {"quien": quien, "rol": (usuario or {}).get("rol") or "",
+                                 "cliente_id": (usuario or {}).get("cliente_id")
+                                 or (usuario or {}).get("id"),
+                                 "version": _textos.POLITICA_VERSION, "fecha": fecha,
+                                 "equipo": _nombre_equipo()},
+                                timeout=20, sesion=_SESION_CENTRAL.token or None)
+        return bool((r or {}).get("ok"))
+    except Exception as e:
+        _log_error("aceptacion de datos: %r" % (e,))
+        return False
+
+
+def pedir_aceptacion_de_datos(parent, usuario) -> bool:
+    """La politica de datos, para que la persona la acepte. True si ya la habia
+    aceptado (esta version) o la acepta ahora; False si no: entonces no entra.
+
+    Se pregunta POR PERSONA y por version: cambiar POLITICA_VERSION vuelve a
+    pedirsela a todos. Si el registro en el servidor no salio, se reintenta la
+    proxima vez que entre."""
+    if not usuario or (usuario or {}).get("rol") is None:
+        return True
+    quien = _quien_acepta(usuario)
+    cfg = _cargar_config()
+    hechas = dict(cfg.get("politica_datos_aceptada") or {})
+    previa = hechas.get(quien) or {}
+    if previa.get("version") == _textos.POLITICA_VERSION:
+        if not previa.get("en_servidor") and _central_configurado():
+            previa["en_servidor"] = _registrar_aceptacion_en_el_servidor(
+                usuario, quien, previa.get("fecha"))
+            hechas[quien] = previa
+            _guardar_config({"politica_datos_aceptada": hechas})
+        return True
+
+    resultado = {"ok": False}
+
+    def _acepto(v):
+        fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        hechas[quien] = {"version": _textos.POLITICA_VERSION, "fecha": fecha,
+                         "en_servidor": (_registrar_aceptacion_en_el_servidor(usuario, quien, fecha)
+                                         if _central_configurado() else False)}
+        _guardar_config({"politica_datos_aceptada": hechas})
+        resultado["ok"] = True
+        v.destroy()
+
+    def _no_acepto(v):
+        from tkinter import messagebox
+        if messagebox.askyesno("Datos personales",
+                               "Sin aceptar la política no se puede usar el programa.\n\n"
+                               "¿Salir sin aceptar?", parent=v):
+            v.destroy()
+
+    v = ventana_de_texto(parent, "Antes de entrar: sus datos personales",
+                         _textos.politica_texto() +
+                         "\n\nPulse «Acepto» si está de acuerdo. Sin aceptarla no se "
+                         "puede usar el programa.",
+                         [("Acepto", COLOR_VERDE, _acepto),
+                          ("No acepto", "#7F1D1D", _no_acepto)])
+    v.protocol("WM_DELETE_WINDOW", lambda: _no_acepto(v))
+    parent.wait_window(v)
+    return resultado["ok"]
 
 
 def _pantalla_activacion(root: tk.Tk):
@@ -37990,6 +38135,10 @@ if __name__ == "__main__":
         raise SystemExit        # cerró sin loguearse
 
     fijar_sesion_central(usuario)
+    # LA POLITICA DE DATOS, antes de ver nada. Sin aceptarla no se entra.
+    if not pedir_aceptacion_de_datos(root, usuario):
+        root.destroy()
+        raise SystemExit
     # Lo que no se pudo hacer en el servidor SE DICE. Tkinter se traga los
     # errores de los botones; sin esto, "guardar" un local o un cajero sin
     # conexion no hacia nada y no decia nada. La caja tiene su propio blindaje

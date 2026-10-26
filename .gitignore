@@ -138,3 +138,6 @@ build/
 # Lo que guardan los reparadores para poder deshacer: datos, no codigo.
 pais_pistas_antes_*.json
 ANTES_*.db
+
+# La carpeta del pendrive la arma empaquetar.py: pesa y se vuelve a generar.
+PARA_EL_PENDRIVE/

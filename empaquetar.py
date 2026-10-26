@@ -54,7 +54,8 @@ SALIDA = os.path.join(_AQUI, "entregas")
 # servidor publica SIEMPRE la de numero mas alto y no la mas reciente (ver el
 # LEEME de mobile/actualizaciones). Se sube a mano al cambiar algo que el
 # cliente deba recibir.
-VERSION = "1.0.0"
+VERSION = "1.1.0"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
+                    # politica de datos y tutorial en la ventana de entrada
 
 
 def paso(txt):
@@ -86,7 +87,16 @@ def escribir_build_info(demo: bool):
 
 
 def leeme(destino, demo):
-    """Las instrucciones van DENTRO del paquete, no en un correo aparte."""
+    """Las instrucciones van DENTRO del paquete, no en un correo aparte.
+
+    El tutorial y la politica de datos salen de textos_cliente.py, que es lo
+    MISMO que muestra la ventana de entrada: un solo texto, en todos lados."""
+    import textos_cliente as tx
+    for nombre, texto in (("COMO_INSTALAR_Y_USAR.txt",
+                           tx.TUTORIAL_INSTALACION + "\n\n" + tx.TUTORIAL_USO),
+                          ("POLITICA_DE_DATOS_PERSONALES.txt", tx.politica_texto())):
+        with open(os.path.join(destino, nombre), "w", encoding="utf-8") as f:
+            f.write(texto)
     txt = (
         "StableTrack Pro %s%s\n"
         "%s\n\n"
@@ -163,6 +173,33 @@ def construir(demo: bool):
     return zip_final
 
 
+# LA CARPETA DEL PENDRIVE. Danny (26 oct 2026): "una carpeta que vas a meter
+# dentro de stabletrack que incluya el programa para guardar la carpeta en un
+# pendrive y yo poder instalarlo manualmente". Se copia ENTERA al pendrive.
+PENDRIVE = os.path.join(_AQUI, "PARA_EL_PENDRIVE")
+
+
+def armar_pendrive(carpeta_produccion):
+    import textos_cliente as tx
+    shutil.rmtree(PENDRIVE, ignore_errors=True)
+    os.makedirs(PENDRIVE)
+    shutil.copytree(carpeta_produccion,
+                    os.path.join(PENDRIVE, os.path.basename(carpeta_produccion)))
+    with open(os.path.join(PENDRIVE, "LEEME_PRIMERO.txt"), "w", encoding="utf-8") as f:
+        f.write("StableTrack Pro %s — para instalar a mano\n%s\n\n"
+                "Copie esta carpeta ENTERA al pendrive. En el computador de la caja\n"
+                "siga  COMO_INSTALAR_Y_USAR.txt  (forma B, con el pendrive).\n\n"
+                "Es la MISMA version que se descarga de la pagina: instalar por un\n"
+                "camino o por el otro deja exactamente lo mismo.\n"
+                % (VERSION, "=" * 60))
+    for nombre, texto in (("COMO_INSTALAR_Y_USAR.txt",
+                           tx.TUTORIAL_INSTALACION + "\n\n" + tx.TUTORIAL_USO),
+                          ("POLITICA_DE_DATOS_PERSONALES.txt", tx.politica_texto())):
+        with open(os.path.join(PENDRIVE, nombre), "w", encoding="utf-8") as f:
+            f.write(texto)
+    return PENDRIVE
+
+
 def main():
     solo_demo = "--solo-demo" in sys.argv
     os.makedirs(SALIDA, exist_ok=True)
@@ -181,6 +218,10 @@ def main():
         except OSError:
             pass
         shutil.rmtree(os.path.join(_AQUI, "build"), ignore_errors=True)
+
+    if not solo_demo:
+        produccion = os.path.join(SALIDA, "StableTrackPro-%s" % VERSION)
+        paso("La carpeta del pendrive: %s" % armar_pendrive(produccion))
 
     paso("Listo. En entregas/:")
     for z in hechos:
