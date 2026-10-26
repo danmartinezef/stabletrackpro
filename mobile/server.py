@@ -4493,15 +4493,10 @@ def sa_guardar_config(datos: SAConfigIn, u: dict = Depends(solo_superadmin)):
     cambios = []
     # Cambiar el USUARIO es cambiar la llave de entrada al sistema: se pide la
     # clave actual, igual que en la computadora. Esconder el campo no alcanza.
+    # El usuario del superadmin no se cambia: siempre es SUPERADMIN.
     nuevo = (datos.usuario or "").strip().upper()
     if nuevo and nuevo != core.usuario_superadmin():
-        if not core._verificar_password_superadmin(datos.password_actual):
-            raise HTTPException(400, "Para cambiar el usuario hay que poner la "
-                                     "contraseña actual.")
-        if len(nuevo) < 3:
-            raise HTTPException(400, "El usuario debe tener al menos 3 caracteres.")
-        core._set_superadmin_usuario(nuevo)
-        cambios.append("usuario")
+        raise HTTPException(400, "El usuario del Superadmin es siempre SUPERADMIN.")
     for campo, clave, etiqueta in (("chat_superadmin", "acciones_tg_chat_id", "grupo Superadmin"),
                                    ("chat_tecnico", "avisos_tg_chat_id", "grupo técnico")):
         val = getattr(datos, campo, None)

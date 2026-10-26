@@ -350,8 +350,8 @@ def main():
        and not core._verificar_password_superadmin(CLAVE_SUPER),
        "33. al cambiarla, la nueva sirve y la vieja deja de servir")
     core._set_superadmin_usuario("JEFE_NUEVO")
-    ok(core.usuario_superadmin() == "JEFE_NUEVO",
-       "34. y tambien puede cambiar su usuario", core.usuario_superadmin())
+    ok(core.usuario_superadmin() == "SUPERADMIN",
+       "34. su usuario NO cambia: siempre es SUPERADMIN", core.usuario_superadmin())
 
     # ── ELIMINAR UN CLIENTE, PARA SIEMPRE ───────────────────────────────────
     print()

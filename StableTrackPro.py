@@ -1591,23 +1591,22 @@ def _password_necesita_migrar(guardado) -> bool:
 
 
 def usuario_superadmin() -> str:
-    """El usuario con el que entra el superadmin. Configurable.
+    """El usuario del superadmin: SIEMPRE "SUPERADMIN".
 
-    Antes era la constante SUPER_ADMIN["usuario"] = "SUPERADMIN", fija en el
-    código: se podía cambiar la clave pero no el usuario, así que el nombre de
-    acceso del dueño del sistema era público y siempre el mismo.
-    """
-    try:
-        u = (_leer_flags().get("usuario") or "").strip()
-    except Exception:
-        u = ""
-    return (u or SUPER_ADMIN["usuario"]).upper()
+    Danny (26 oct 2026): "el usuario de superadmin siempre tiene que ser
+    SUPERADMIN, no se renombra, no se cambia, no nada". Lo que protege la entrada
+    es la clave, que vive en el servidor. Se ignora cualquier "usuario" que haya
+    quedado guardado de antes."""
+    return SUPER_ADMIN["usuario"]
 
 
 def _set_superadmin_usuario(nuevo: str):
+    """No hace nada: el usuario del superadmin no se cambia. Queda para que
+    nadie que la llame rompa; si quedo uno guardado de antes, se borra."""
     d = _leer_flags()
-    d["usuario"] = (nuevo or "").strip().upper()
-    _guardar_flags(d)
+    if "usuario" in d:
+        d.pop("usuario", None)
+        _guardar_flags(d)
 
 
 def _set_superadmin_password(nueva: str):
@@ -34620,8 +34619,11 @@ class SuperAdminApp:
         _v_usr = tk.StringVar(value=_usr_actual)
         tk.Label(frm, text="Usuario:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                  anchor="e", width=18).grid(row=90, column=0, sticky="e", pady=6, padx=(0, 8))
+        # El del superadmin se ve pero no se toca: siempre es SUPERADMIN.
         tk.Entry(frm, textvariable=_v_usr, font=self.f_norm, width=24, relief="solid",
-                 bd=1, bg="#1E293B", fg="white", insertbackground="white"
+                 bd=1, bg="#1E293B", fg="white", insertbackground="white",
+                 disabledbackground="#1E293B", disabledforeground="#94A3B8",
+                 state=("normal" if self.es_admin else "disabled")
                  ).grid(row=90, column=1, sticky="w", pady=6, ipady=3)
         vs = {}
         for i, (lbl, key) in enumerate([("Contraseña actual:", "actual"),
@@ -34813,7 +34815,6 @@ class SuperAdminApp:
                 if nueva:
                     actualizar_vendedor(self.actor_id, password=nueva)
             else:
-                _set_superadmin_usuario(_usr)
                 if nueva:
                     _set_superadmin_password(nueva)
             dlg.destroy()
