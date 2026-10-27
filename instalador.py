@@ -29,6 +29,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import sys
 import tempfile
 import threading
@@ -94,6 +95,28 @@ def _esta_abierto():
     r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq %s" % EXE],
                        capture_output=True, text=True, creationflags=SIN_VENTANA)
     return EXE.lower() in (r.stdout or "").lower()
+
+
+def _cerrar_si_esta_abierto(parent):
+    """True si se puede seguir. Danny (27 oct 2026): "dice que StableTrack esta
+    abierto pero es mentira, nunca abrio": puede haber quedado abierto SIN
+    VERSE (la 1.1.7 escondia una ventana). Decirle "cierralo" no sirve si no
+    lo ve: se ofrece cerrarlo desde aca."""
+    if not _esta_abierto():
+        return True
+    if not messagebox.askyesno(
+            NOMBRE, "%s está abierto en este computador (puede que no se vea en la "
+            "pantalla).\n\n¿Lo cierro para continuar?" % NOMBRE, parent=parent):
+        return False
+    subprocess.run(["taskkill", "/F", "/T", "/IM", EXE], capture_output=True,
+                   creationflags=SIN_VENTANA)
+    for _ in range(20):
+        if not _esta_abierto():
+            return True
+        time.sleep(0.25)
+    messagebox.showwarning(NOMBRE, "No se pudo cerrar %s. Reinicia el computador y "
+                           "vuelve a intentarlo." % NOMBRE, parent=parent)
+    return False
 
 
 def _registrar(peso_kb):
@@ -208,9 +231,7 @@ def desinstalar():
             "¿Desinstalar %s de este computador?\n\nSe borran el programa y lo que "
             "guarda esta caja en el computador.\n\n%s" % (NOMBRE, AVISO_30_DIAS), parent=raiz):
         return
-    if _esta_abierto():
-        messagebox.showwarning(NOMBRE, "Primero cierra %s y vuelve a intentarlo." % NOMBRE,
-                               parent=raiz)
+    if not _cerrar_si_esta_abierto(raiz):
         return
     escritorio, inicio = _carpetas_de_iconos()
     for lnk in (os.path.join(escritorio, NOMBRE + ".lnk"), os.path.join(inicio, NOMBRE + ".lnk"),
@@ -316,9 +337,7 @@ class Instalador:
         self.btn_instalar.configure(state="normal" if self.acepto.get() else "disabled")
 
     def _instalar(self):
-        if _esta_abierto():
-            messagebox.showwarning(NOMBRE, "%s está abierto. Ciérralo y vuelve a pulsar "
-                                   "«Instalar»." % NOMBRE, parent=self.raiz)
+        if not _cerrar_si_esta_abierto(self.raiz):
             return
         self.limpiar()
         c = self.cuerpo
