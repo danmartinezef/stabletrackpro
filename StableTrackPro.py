@@ -1083,14 +1083,17 @@ _MEDIOS_PAGO_SUGERIDOS = ["Efectivo", "Transferencia", "Zelle", "Pago móvil",
 CAMPOS_CLIENTE = [
     # Danny (27 oct 2026): decia "Nombre del local", pero aca se crea el
     # CLIENTE; los locales tienen su nombre aparte, al agregar cada uno.
+    # Van DE A DOS (la rejilla tiene dos columnas): cada renglon junta lo que
+    # va junto. Nombre y apellido son de la PERSONA con quien se habla (Danny,
+    # 27 oct 2026: "dice nombre del cliente y despues dice nombre otra vez").
     ("Nombre del cliente",          "nombre_negocio", "",  "texto"),
+    ("País",                        "pais",           "",  "texto"),
+    ("Nombre del contacto",         "nombre",         "",  "texto"),
+    ("Apellido del contacto",       "apellido",       "",  "texto"),
+    ("Teléfono",                    "contacto",       "",  "texto"),
+    ("Email",                       "email",          "",  "texto"),
     ("Usuario (para entrar)",       "usuario",        "",  "texto"),
     ("Contraseña",                  "password",       "",  "clave"),
-    ("Nombre",                      "nombre",         "",  "texto"),
-    ("Apellido",                    "apellido",       "",  "texto"),
-    ("País",                        "pais",           "",  "texto"),
-    ("Teléfono / contacto",         "contacto",       "",  "texto"),
-    ("Email",                       "email",          "",  "texto"),
     # Los cajeros ya NO se piden acá: son POR LOCAL (se definen al crear cada local).
     # "Recomendado por" se quitó: no se usaba.
     ("Día de cobro",                "dia_cobro",      "",  "dia"),
@@ -29807,7 +29810,7 @@ class DueñoApp:
                  pady=8).pack(fill="x")
         f = tk.Frame(dlg, bg=self.T["panel"], padx=20, pady=12); f.pack()
         vs = {}
-        for i, (lbl, key) in enumerate([("Nombre:", "nombre"),
+        for i, (lbl, key) in enumerate([("Nombre del local:", "nombre"),
                                        ("Encargado:", "encargado"),
                                        ("Dirección:", "direccion"),
                                        ("Ciudad:", "ciudad"),
@@ -36265,9 +36268,9 @@ class SuperAdminApp:
         # se quitó por no usarse. Por eso ya no están en esta ficha.
         # El número de locales no se pide: se cuenta solo cada vez que se agrega uno.
         campos = [
-            ("Nombre del cliente:", "nombre_negocio"), ("Nombre:", "nombre"),
-            ("Apellido:", "apellido"), ("País:", "pais"),
-            ("Contacto:", "contacto"), ("Usuario:", "usuario"),
+            ("Nombre del cliente:", "nombre_negocio"), ("Nombre del contacto:", "nombre"),
+            ("Apellido del contacto:", "apellido"), ("País:", "pais"),
+            ("Teléfono:", "contacto"), ("Usuario:", "usuario"),
         ]
         # El PORCENTAJE ya no se toca acá: se cobra POR LOCAL, porque dos locales
         # del mismo cliente pueden pagar distinto. Se dice dónde está en vez de

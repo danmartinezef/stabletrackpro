@@ -2101,10 +2101,10 @@ async function abrirDetalleCliente(cid, alTerminar) {
       <div class="card" style="margin-top:10px">
       <div class="card-titulo">Editar datos</div>
       ${campoHtml("ed-nombre_negocio", "Nombre del cliente", c.nombre_negocio)}
-      ${campoHtml("ed-nombre", "Nombre", c.nombre)}
-      ${campoHtml("ed-apellido", "Apellido", c.apellido)}
+      ${campoHtml("ed-nombre", "Nombre del contacto", c.nombre)}
+      ${campoHtml("ed-apellido", "Apellido del contacto", c.apellido)}
       ${campoHtml("ed-pais", "País", c.pais)}
-      ${campoHtml("ed-contacto", "Teléfono / contacto", c.contacto)}
+      ${campoHtml("ed-contacto", "Teléfono", c.contacto)}
       ${campoHtml("ed-email", "Email", c.email)}
       ${campoDiaHtml("ed-dia_cobro", c.dia_cobro)}
       ${c.pct_editable
