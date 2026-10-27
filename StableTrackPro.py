@@ -8267,6 +8267,38 @@ def eliminar_cajero_db(cliente_id, login) -> bool:
 
 
 # ── Pagos / Comisiones ────────────────────────────────────────────────────────
+def _repartir_pago_sin_local(cliente_id, monto, locales):
+    """[(local_id, parte)] de un pago que no dice de que local es, con varios
+    locales. Cubre primero lo que debe cada uno -el que mas debe primero- y lo que
+    sobra queda A FAVOR del que mas debia.
+
+    POR QUE: la deuda y el saldo a favor son por local. Un pago sin local bajaba
+    la deuda del cliente pero su sobrante no le quedaba a ningun local, asi que
+    desaparecia: el 27 oct 2026, recorriendo la pagina, el Superadmin registro
+    $1.000 a un negocio que debia $170 y los $830 de mas no salian en ninguna
+    parte. Lo hacia la pagina del Superadmin y del Admin, que no preguntan el
+    local."""
+    deudas = sorted(((l["id"], deuda_de_local(cliente_id, l["id"])) for l in locales),
+                    key=lambda x: -x[1])
+    restante = round(float(monto), 2)
+    partes = []
+    for lid, debe in deudas:
+        if restante <= 0:
+            break
+        parte = round(min(restante, max(0.0, debe)), 2)
+        if parte > 0:
+            partes.append([lid, parte])
+            restante = round(restante - parte, 2)
+    if restante > 0:
+        primero = deudas[0][0]
+        hecho = next((x for x in partes if x[0] == primero), None)
+        if hecho:
+            hecho[1] = round(hecho[1] + restante, 2)
+        else:
+            partes.insert(0, [primero, restante])
+    return [tuple(x) for x in partes]
+
+
 def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
                     fecha=None, medio_pago="", local_id=None):
     """`fecha`: fecha REAL del pago (YYYY-MM-DD), elegida a mano o del calendario —
@@ -8295,10 +8327,14 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
             return False
     except (TypeError, ValueError):
         return False
+    partes = [(local_id, float(monto))]
     if not local_id:
         _locs = listar_locales(cliente_id)
         if len(_locs) == 1:
             local_id = _locs[0]["id"]
+            partes = [(local_id, float(monto))]
+        elif len(_locs) > 1:
+            partes = _repartir_pago_sin_local(cliente_id, float(monto), _locs)
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.row_factory = sqlite3.Row
@@ -8316,11 +8352,12 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
         admin_nombre = "—"
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute(
-            "INSERT INTO pagos (cliente_id, periodo, monto, fecha_pago, registrado_por, "
-            "nota, medio_pago, local_id) VALUES (?,?,?,?,?,?,?,?)",
-            (cliente_id, periodo, float(monto), fecha or datetime.now().strftime("%Y-%m-%d"),
-             registrado_por, nota, medio_pago, local_id))
+        for _lid, _parte in partes:
+            conn.execute(
+                "INSERT INTO pagos (cliente_id, periodo, monto, fecha_pago, registrado_por, "
+                "nota, medio_pago, local_id) VALUES (?,?,?,?,?,?,?,?)",
+                (cliente_id, periodo, _parte, fecha or datetime.now().strftime("%Y-%m-%d"),
+                 registrado_por, nota, medio_pago, _lid))
         conn.execute("UPDATE clientes SET deuda = deuda - ? WHERE id=?",
                      (float(monto), cliente_id))
         conn.commit(); conn.close()
@@ -9298,8 +9335,17 @@ def saldo_a_favor_cliente(cliente_id):
     debe otro local. Sumandolo asi se mantiene la cuenta de siempre:
     deuda - saldo a favor + pagado = generado.
     """
-    return round(sum(cuenta_de_local(cliente_id, l["id"])["saldo_favor"]
-                     for l in listar_locales(cliente_id)), 2)
+    locales = listar_locales(cliente_id)
+    por_local = sum(cuenta_de_local(cliente_id, l["id"])["saldo_favor"] for l in locales)
+    # LO QUE SOBRA DE UN PAGO SIN LOCAL. calcular_deuda_cliente lo descuenta del
+    # total, pero aca no entraba: el cliente quedaba en cero y el sobrante en
+    # ningun lado. (Los pagos nuevos sin local ya se reparten; ver
+    # _repartir_pago_sin_local. Esto es para los viejos.)
+    sin_local = _pagos_sin_local(cliente_id)
+    if sin_local > 0:
+        debe_locales = sum(deuda_de_local(cliente_id, l["id"]) for l in locales)
+        por_local += max(0.0, sin_local - debe_locales)
+    return round(por_local, 2)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -9413,7 +9459,10 @@ def desglose_cliente(cliente_id, cli=None):
         "pct_vendedor": pct_vend,
         "pct_bajo_minimo": bool(pct_total and pct_total < pct_st),
         "generado": generado,                                  # lo que debe pagar el cliente
-        "generado_stabletrack": apostado * pct_st / 100.0,     # la parte de StableTrack
+        # La parte de StableTrack es lo generado menos el margen del vendedor, NO
+        # lo apostado por el porcentaje del cliente: con un local que tiene su
+        # propio porcentaje, Cobranza decia "$187" y la deuda "$170" para lo mismo.
+        "generado_stabletrack": generado - apostado * pct_vend / 100.0,
         "generado_vendedor": apostado * pct_vend / 100.0,      # el margen del vendedor
         "cobrado": cobrado,
         "debe": max(0.0, generado - cobrado),
@@ -10336,7 +10385,8 @@ def desglose_local(cliente_id, local_id):
         "pct_total": pct_de_local(cliente_id, local_id, d["pct_total"]),
         "genera": apostado * pct_de_local(cliente_id, local_id,
                                           d["pct_total"]) / 100.0,
-        "para_stabletrack": apostado * d["pct_stabletrack"] / 100.0,
+        "para_stabletrack": (apostado * pct_de_local(cliente_id, local_id, d["pct_total"])
+                             - apostado * d["pct_vendedor"]) / 100.0,
         "para_vendedor": apostado * d["pct_vendedor"] / 100.0,
     }
 
