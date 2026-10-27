@@ -241,6 +241,23 @@ def _avisar_al_servidor():
         return None
 
 
+def _olvidar_la_llave():
+    """La llave de la caja se da de baja en el servidor al desinstalar, pero la
+    configuracion (en %APPDATA%) sobrevive. Al reinstalar, la caja se creia
+    activada con una llave muerta y no recibia a sus cajeros (Danny, 27 oct
+    2026). Se borra SOLO la llave: lo demas de la configuracion se queda."""
+    try:
+        ruta = os.path.join(os.environ.get("APPDATA", ""), "StableTrackPro", "config.json")
+        with open(ruta, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if str(cfg.get("servidor_central_token") or "").startswith("caja-"):
+            cfg["servidor_central_token"] = ""
+            with open(ruta, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
 AVISO_30_DIAS = ("Si este es el ÚLTIMO equipo de su negocio, su información en el servidor "
                  "(tickets, cierres de caja, cajeros, locales y pagos) se guarda 30 días por si "
                  "vuelve a instalarlo, y pasados esos 30 días se borra para siempre.")
@@ -271,6 +288,7 @@ def desinstalar():
         except OSError:
             pass
     respuesta = _avisar_al_servidor()
+    _olvidar_la_llave()
     if os.path.isdir(CARPETA):
         _borrar_carpeta(CARPETA)
     try:

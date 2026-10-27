@@ -1552,6 +1552,23 @@ def _verificar_password(password: str, guardado) -> bool:
     return hmac.compare_digest(password or "", guardado)
 
 
+def es_la_clave_de_quien_entro(clave, sin_servidor) -> bool:
+    """¿`clave` es la de la persona que esta usando el programa?
+
+    CON SESION EN EL SERVIDOR se compara contra la clave con la que ENTRO (el
+    servidor la acepto; aqui queda cifrada en _SESION_CENTRAL.clave_hash). La
+    base de este PC no sirve para eso: la clave del dueño no viaja y alli hay un
+    valor que no abre con nada. Danny (27 oct 2026): "al buscar eliminar el
+    cajero pide la clave y dice que es incorrecta aun cuando acabo de hacer
+    login con ella". Sin servidor, `sin_servidor()` (la de siempre)."""
+    if _escritorio_en_central() and _SESION_CENTRAL.clave_hash:
+        return _verificar_password(clave or "", _SESION_CENTRAL.clave_hash)
+    try:
+        return bool(sin_servidor())
+    except Exception:
+        return False
+
+
 def _password_necesita_migrar(guardado) -> bool:
     """True si la contraseña guardada sigue en texto plano y debería re-guardarse
     hasheada tras un login exitoso (migración perezosa, sin tocar cuentas que
@@ -2834,9 +2851,23 @@ def refrescar_mi_cliente() -> bool:
     su llave: no hace falta saber de que cliente es."""
     if not str(_cargar_config().get("servidor_central_token") or "").startswith("caja-"):
         return False
+    import urllib.error
     try:
         init_db()
         datos = _hablar_con_central("/api/caja/copia", timeout=20)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            # LA LLAVE YA NO VALE: se dio de baja al desinstalar este equipo
+            # (y la configuracion sobrevive a la desinstalacion). Seguir con ella
+            # era una caja que se cree activada y no recibe a sus cajeros: a
+            # todos "contraseña incorrecta" (Danny, 27 oct 2026). Se olvida, y
+            # la entrada pide activar con el codigo del local.
+            _log_error("la llave de esta caja ya no vale (%s): hay que activarla de nuevo" % e.code)
+            try:
+                _guardar_config({"servidor_central_token": ""})
+            except Exception:
+                pass
+        return False
     except Exception:
         return False
     copia = (datos or {}).get("copia")
@@ -2873,7 +2904,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.12"
+VERSION_APP = "1.1.13"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -27879,7 +27910,8 @@ class DueñoApp:
         if not p1:
             messagebox.showerror("Contraseña", "Escribe la nueva contraseña.", parent=self.root); return
         cli = next((c for c in listar_clientes() if c["id"] == self.cliente_id), {}) or {}
-        if not _verificar_password(pa, cli.get("password") or ""):
+        if not es_la_clave_de_quien_entro(
+                pa, lambda: _verificar_password(pa, cli.get("password") or "")):
             messagebox.showerror("Contraseña",
                 "La contraseña ACTUAL no es correcta.\n\nSi la olvidaste, usa «¿Olvidaste tu contraseña?».",
                 parent=self.root); return
@@ -30962,7 +30994,10 @@ class DueñoApp:
             show="*", parent=parent)
         if not clave:
             return False
-        if real is not None and _verificar_password(clave, real):
+        if _escritorio_en_central():
+            if es_la_clave_de_quien_entro(clave, lambda: False):
+                return True
+        elif real is not None and _verificar_password(clave, real):
             if _password_necesita_migrar(real):
                 actualizar_cliente(self.cliente_id, password=clave)
             return True
@@ -33495,8 +33530,9 @@ class SuperAdminApp:
             messagebox.showwarning("Clave", "No se escribió ninguna clave. No se hizo nada.",
                                    parent=padre)
             return False
-        ok = (_verificar_password_vendedor_id(self.actor_id, pw) if self.es_admin
-              else _verificar_password_superadmin(pw))
+        ok = es_la_clave_de_quien_entro(pw, lambda: (
+            _verificar_password_vendedor_id(self.actor_id, pw) if self.es_admin
+            else _verificar_password_superadmin(pw)))
         if not ok:
             messagebox.showerror("Clave", "Clave incorrecta. No se hizo nada.", parent=padre)
             return False
@@ -33948,8 +33984,9 @@ class SuperAdminApp:
         _quien = "admin" if self.es_admin else "superadmin"
         pw = simpledialog.askstring("Confirmar identidad",
                 f"Tu clave de {_quien}, para eliminar este cliente:", show="*", parent=self.root)
-        _clave_ok = (_verificar_password_vendedor_id(self.actor_id, pw) if self.es_admin
-                     else _verificar_password_superadmin(pw))
+        _clave_ok = es_la_clave_de_quien_entro(pw, lambda: (
+            _verificar_password_vendedor_id(self.actor_id, pw) if self.es_admin
+            else _verificar_password_superadmin(pw)))
         if not pw or not _clave_ok:
             messagebox.showerror("Clave", "Clave incorrecta. No se eliminó nada.", parent=self.root)
             return
@@ -34569,7 +34606,7 @@ class SuperAdminApp:
             ent = tk.Entry(dlg, show="•", font=self.f_norm, width=26); ent.pack(pady=(0, 6))
             err = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm); err.pack()
             def _ok():
-                if not _verificar_password_superadmin(ent.get()):
+                if not es_la_clave_de_quien_entro(ent.get(), lambda: _verificar_password_superadmin(ent.get())):
                     err.configure(text="Contraseña incorrecta."); return
                 if eliminar_ticket_db(codigo, cliente_id):
                     dlg.destroy(); win.destroy()
@@ -35115,8 +35152,9 @@ class SuperAdminApp:
             # entrando con la clave 1234"). El servidor revisa la actual.
             _sa_en_central = (not self.es_admin) and _escritorio_en_central()
             _ok = (True if _sa_en_central else
-                   _verificar_password_vendedor_id(self.actor_id, vs["actual"].get())
-                   if self.es_admin else _verificar_password_superadmin(vs["actual"].get()))
+                   es_la_clave_de_quien_entro(vs["actual"].get(), lambda: (
+                       _verificar_password_vendedor_id(self.actor_id, vs["actual"].get())
+                       if self.es_admin else _verificar_password_superadmin(vs["actual"].get()))))
             if not _ok:
                 lbl_e.configure(text="La contraseña actual no es correcta."); return
             _usr = (_v_usr.get() or "").strip()

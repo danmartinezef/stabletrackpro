@@ -2078,16 +2078,18 @@ def login(datos: LoginIn, request: Request):
     #    estorbar a los demás usuarios). El escritorio exige mayúsculas exactas
     #    porque ahí es costumbre del usuario, pero acá conviene ser tolerante.
     if u.upper() == core.SUPER_ADMIN["usuario"].upper():
-        if core._verificar_password_superadmin(p):
+        if any(core._verificar_password_superadmin(v) for v in _variantes_de_clave(p)):
             _INTENTOS.pop(intentos, None)
             token = _crear_token({"sub": core.SUPER_ADMIN["usuario"], "rol": "superadmin",
                                   "nombre": "Super Administrador"})
             return {"token": token, "rol": "superadmin", "nombre": "Super Administrador"}
         _anotar_fallo(intentos)
+        _por_que_no_entro(u, p, lambda v: core._verificar_password_superadmin(v))
         raise HTTPException(401, "Contraseña incorrecta.")
 
     # 2) Dueño
-    cli = core.autenticar_cliente(u, p)
+    cli = next((r for r in (core.autenticar_cliente(u, v) for v in _variantes_de_clave(p))
+                if r is not None), None)
     if cli is not None:
         if cli.get("_deshabilitado"):
             raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
@@ -2099,7 +2101,8 @@ def login(datos: LoginIn, request: Request):
 
     # 3) Admin (ve su cartera). El perfil Vendedor ya no existe y el Cajero nunca
     #    se intenta acá — a propósito, el celular no es para cajeros.
-    adm = core.autenticar_admin(u, p)
+    adm = next((r for r in (core.autenticar_admin(u, v) for v in _variantes_de_clave(p))
+                if r is not None), None)
     if adm is not None:
         if adm.get("_deshabilitado"):
             raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
@@ -2115,9 +2118,48 @@ def login(datos: LoginIn, request: Request):
     if _es_clave_de_cajero(u, p):
         _INTENTOS.pop(intentos, None)
         raise HTTPException(403, "Ese usuario es de un cajero: entra desde el computador "
-                                 "de su local (el que se activó con el código del local).")
+                                 "de su local. Si es este y no te deja, actívalo de nuevo "
+                                 "con «¿Primera vez? Activa con tu código».")
     _anotar_fallo(intentos)
+    _por_que_no_entro(u, p, lambda v: core.autenticar_cliente(u, v) is not None
+                      or core.autenticar_admin(u, v) is not None)
     raise HTTPException(401, "Usuario o contraseña incorrectos.")
+
+
+def _variantes_de_clave(p: str):
+    """La clave tal cual y, si son distintas, sin espacios a los lados y en su
+    forma Unicode normal. Un mismo caracter puede llegar escrito de dos maneras
+    (el teclado del iPhone, el autocompletar) y verse igual."""
+    import unicodedata
+    vistas = []
+    for v in (p, (p or "").strip(), unicodedata.normalize("NFKC", (p or "").strip())):
+        if v not in vistas:
+            vistas.append(v)
+            yield v
+
+
+def _por_que_no_entro(usuario: str, p: str, entra) -> None:
+    """Danny (27 oct 2026): la misma clave entra en la computadora y en el
+    telefono dice incorrecta. Para saber QUE cambia el telefono sin ver la clave:
+    se prueban los cambios tipicos de un teclado y se anota CUAL habria entrado.
+    Nunca se escribe la clave ni su largo."""
+    p = p or ""
+    rectas = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+                            "\u2013": "-", "\u2014": "-", "\u00a0": " "})
+    pruebas = (("primera letra cambiada de mayuscula/minuscula", p[:1].swapcase() + p[1:]),
+               ("todo en minusculas", p.lower()),
+               ("comillas o guiones 'inteligentes' del teclado", p.translate(rectas)),
+               ("primera letra cambiada y sin espacios", p.strip()[:1].swapcase() + p.strip()[1:]))
+    try:
+        for que, v in pruebas:
+            if v != p and entra(v):
+                print("[LOGIN] %s no entro desde el telefono/web, pero habria entrado con: %s"
+                      % (usuario, que), flush=True)
+                return
+        print("[LOGIN] %s no entro: ninguna variante tipica del teclado coincide "
+              "(la clave es otra)" % usuario, flush=True)
+    except Exception:
+        pass
 
 
 def _es_clave_de_cajero(usuario: str, password: str) -> bool:

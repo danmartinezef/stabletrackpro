@@ -29,6 +29,12 @@ sys.path.insert(0, sys.argv[1]); os.chdir(tempfile.mkdtemp())
 import tkinter as tk
 import StableTrackPro as c
 
+# NADA EN LA CARPETA DEL CODIGO: la base y las claves de esta prueba van a una
+# carpeta temporal (antes se escribian junto a StableTrackPro.py y ensuciaban
+# la base con la que se miden las pantallas).
+c.DB_PATH = os.path.join(os.getcwd(), "stabletrack.db")
+c._SUPERADMIN_FLAGS = os.path.join(os.getcwd(), "flags.json")
+c._SUPERADMIN_FLAGS_ESPEJO = os.path.join(os.getcwd(), "flags_espejo.json")
 c.init_db()
 c._guardar_config({"servidor_central": "https://ejemplo.invalid"})
 c._verificar_password_superadmin = lambda p: p == "clave-vieja"   # la copia de este PC

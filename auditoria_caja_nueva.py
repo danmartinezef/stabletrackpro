@@ -38,6 +38,8 @@ os.environ["APPDATA"] = os.path.join(carpeta, "appdata")
 sys.path.insert(0, raiz); os.chdir(carpeta)
 import StableTrackPro as c
 c.DB_PATH = os.path.join(carpeta, "stabletrack.db")       # la base de ESTA caja
+c._SUPERADMIN_FLAGS = os.path.join(carpeta, "flags.json")
+c._SUPERADMIN_FLAGS_ESPEJO = os.path.join(carpeta, "flags_espejo.json")
 if paso == "activar":
     c._guardar_config({"servidor_central": url})
     r = c.activar_contra_central(sys.argv[5])
