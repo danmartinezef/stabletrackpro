@@ -367,29 +367,10 @@ function entrarApp() {
   barraSup.className = "rol-" + SESION.rol;
   barraInf.className = "rol-" + SESION.rol;
 
-  // En un computador cada perfil se ve como SU pantalla del programa (ver el
-  // final de style.css). En el telefono esto no cambia nada.
-  document.getElementById("pantalla-app").dataset.rol =
-    SESION.rol === "dueño" ? "dueno" : SESION.rol;
-
   const tabs = TABS[SESION.rol] || [];
-  const iniciales = (SESION.nombre || "D").split(/\s+/).slice(0, 2)
-    .map(p => p.charAt(0)).join("").toUpperCase();
-  // Cabeza y pie de la barra lateral del Dueño en el computador (en el
-  // telefono no se ven): el logo arriba, y abajo quien es y «Cerrar sesión».
-  barraInf.innerHTML =
-    `<div class="lado-cabeza"><div class="lado-logo">🏇</div><div>` +
-    `<div class="lado-nombre">StableTrack Pro</div><div class="lado-sub">Panel del Dueño</div></div></div>` +
-    tabs.map(t =>
-      `<button class="tab" data-vista="${t.id}"><span class="icono">${t.icono}</span><span>${t.nombre}</span></button>`
-    ).join("") +
-    `<div class="lado-pie"><div class="lado-quien"><div class="lado-avatar">${esc(iniciales)}</div>` +
-    `<div><div class="lado-nombre" style="font-weight:400;font-size:13px">${esc(SESION.nombre || "Dueño")}</div>` +
-    `<div class="lado-sub">Dueño</div></div></div>` +
-    `<button type="button" class="lado-salir">Cerrar sesión</button></div>`;
-  const salirLado = barraInf.querySelector(".lado-salir");
-  if (salirLado) salirLado.addEventListener("click",
-    () => document.getElementById("btn-salir").click());
+  barraInf.innerHTML = tabs.map(t =>
+    `<button class="tab" data-vista="${t.id}"><span class="icono">${t.icono}</span><span>${t.nombre}</span></button>`
+  ).join("");
   barraInf.querySelectorAll(".tab").forEach(btn => {
     btn.addEventListener("click", () => irA(btn.dataset.vista));
   });
@@ -3369,7 +3350,8 @@ if (SESION) entrarApp();
 // ── El cartel de "esto es la version de telefono" ───────────────────────────
 // Se dibuja solo en un computador (lo decide el CSS: raton + pantalla ancha).
 // Aca solo se rellena el boton de descarga con lo que el servidor tenga
-// publicado, y se deja una salida para abrir igual la version de telefono.
+// publicado. No hay salida a la version de telefono: en un computador se usa el
+// programa instalado.
 //
 // EL BOTON NO MIENTE: si no hay ninguna version publicada lo dice en vez de
 // ofrecer un enlace que daria error. Hoy -23 oct 2026- no hay ninguna.
@@ -3382,25 +3364,11 @@ if (SESION) entrarApp();
   const boton  = document.getElementById("esc-descargar");
   const estado = document.getElementById("esc-estado");
 
-  const seguir = document.getElementById("esc-seguir");
-  if (seguir) {
-    seguir.addEventListener("click", () => {
-      document.body.classList.add("ver-igual");
-    });
-  }
-  // YA NO SE RECUERDA. Antes quedaba guardado en el navegador y la descarga no
-  // volvia a salir nunca -Danny (26 oct 2026): "solo me da un chance para
-  // hacerlo y eso no tiene sentido, yo deberia poder descargarlo siempre que
-  // quiera"-. Se borra lo que dejo la version anterior, y desde la entrada hay
-  // un enlace fijo para volver a la descarga.
+  // EN UN COMPUTADOR, SOLO LA DESCARGA. Danny (27 oct 2026): "vamos a dejar la
+  // pagina solo para la version de telefono y en el escritorio es solo para
+  // descargar el software". En el computador se trabaja con el programa
+  // instalado. Se borra lo que guardaba la salida vieja ("Seguir en el navegador").
   try { localStorage.removeItem("st_ver_igual"); } catch (e) {}
-  const volver = document.getElementById("login-descargar");
-  if (volver) {
-    volver.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      document.body.classList.remove("ver-igual");
-    });
-  }
 
   fetch("/api/version")
     .then(r => r.json())
