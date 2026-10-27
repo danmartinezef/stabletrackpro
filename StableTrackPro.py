@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-StableTrack Pro — Cajero de Apuestas de Caballos (DEMO)
+StableTrack Pro — Cajero de Apuestas de Caballos
 Ejecutar con: python cajero.py
 """
 
@@ -621,47 +621,11 @@ def listar_impresoras_windows():
 # Sin impresora NO se emite el ticket. Regla de Danny: un ticket que el apostador
 # no se lleva impreso no puede existir.
 #
-# EN False DESDE EL 21 ago 2026, A PEDIDO DE DANNY Y SOLO PARA PROBAR:
-# "esa regla dijimos que no la ibamos a poner todavia porque sino como carajo
-# haciamos pruebas sin impresora". Con la impresora apagada el bloqueo no deja
-# emitir ni un ticket, y sin tickets no se puede probar nada de lo demas.
-#
-# TIENE QUE VOLVER A True ANTES DE ENTREGAR. El verificador lo grita en cada
-# commit para que no se escape.
-# ── DEMO O DE VERDAD: LO DECIDE LA COMPILACION ──────────────────────────────
-#
-# Danny (24 oct 2026): "vas a dejar una version DEMO donde no exija la
-# impresora para poder seguir haciendo pruebas".
-#
-# Y al mismo tiempo el gate del dinero lleva semanas avisando: "EXIGIR_IMPRESORA
-# esta en False -- sin impresora NO se emite el ticket; en False el cajero puede
-# sacar tickets que nadie se lleva. ANTES DE ENTREGAR: ponerlo en True".
-#
-# Las dos cosas son ciertas y no se contradicen: lo que hace falta es que no sea
-# la MISMA version. Asi que no se edita este archivo para cada compilacion -eso
-# se olvida, y se entrega una demo pensando que es la buena-: el guion de
-# compilacion escribe `build_info.py` y aqui se lee.
-#
-#   produccion  ->  DEMO = False  ->  sin impresora NO se emite
-#   demo        ->  DEMO = True   ->  se puede probar sin impresora
-#
-# DESDE EL CODIGO FUENTE no existe `build_info.py`, y entonces se trabaja como
-# DEMO: es lo que habia hasta hoy y es lo que hace falta para desarrollar. La
-# version que se entrega NO sale del codigo fuente, sale de una compilacion.
-try:
-    from build_info import DEMO as _DEMO_DE_LA_COMPILACION
-except Exception:
-    _DEMO_DE_LA_COMPILACION = True
+# El programa INSTALADO siempre la exige. Solo desde el codigo fuente (las
+# pruebas de este repositorio) se puede emitir sin impresora: si no, ninguna
+# prueba podria sacar un ticket. No hay una segunda version que la apague.
 
-ES_DEMO = bool(_DEMO_DE_LA_COMPILACION)
-
-# Un solo sitio decide. Antes era una constante suelta que habia que acordarse
-# de cambiar.
-EXIGIR_IMPRESORA = not ES_DEMO
-
-# Lo que se le añade al titulo de cada ventana. Una demo TIENE que decir que lo
-# es: si no, dos carpetas iguales en el escritorio y nadie sabe cual entregar.
-SUFIJO_DEMO = "  ·  VERSIÓN DEMO (sin impresora)" if ES_DEMO else ""
+EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False))
 
 
 def impresora_disponible():
@@ -2897,7 +2861,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.9"
+VERSION_APP = "1.1.10"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -11869,7 +11833,7 @@ def dejar_listo_el_instalador(ruta_zip, version):
             "REM NO toca la base de datos ni la configuracion: solo sobrescribe lo que trae el paquete.",
             "cd /d \"%~dp0\"",
             ":esperar",
-            "tasklist /FI \"IMAGENAME eq StableTrackPro.exe\" | find /I \"StableTrackPro.exe\" >nul",
+            "tasklist /FI \"IMAGENAME eq StableTrackPro.exe\" | \"%SystemRoot%\\System32\\find.exe\" /I \"StableTrackPro.exe\" >nul",
             "if not errorlevel 1 (",
             "  timeout /t 2 /nobreak >nul",
             "  goto esperar",
@@ -11925,10 +11889,6 @@ def _revisar_actualizacion_en_segundo_plano():
     —sin internet, servidor apagado, paquete roto— no pasa nada y se reintenta la
     proxima vez que se abra el programa.
     """
-    if ES_DEMO:
-        # La DEMO no se actualiza sola: lo que hay publicado es la de produccion,
-        # y al instalarla encima la DEMO dejaria de ser DEMO sin avisar.
-        return
     try:
         hay, ver, url = buscar_actualizacion()
         if not hay:
@@ -11958,6 +11918,71 @@ def _instalar_actualizacion_al_salir():
     """
     if _INSTALADOR_LISTO[0]:
         lanzar_instalador_al_salir(_INSTALADOR_LISTO[0])
+
+
+def actualizar_al_abrir(root) -> bool:
+    """AL ABRIR, ANTES DE LA CLAVE: si hay version nueva, se baja, se instala y
+    el programa se vuelve a abrir solo. True = hay que cerrar ya (el .bat
+    espera a que este proceso muera, cambia los archivos y lo abre de nuevo).
+
+    Danny (27 oct 2026): "sigue viendose mal, o sea que no actualiza solo". La
+    descarga corria POR DETRAS mientras se usaba el programa y se instalaba al
+    cerrar: quien lo cerraba antes de que terminara la cortaba (quedo un
+    .parcial de 0 bytes) y nunca se actualizaba. Ahora basta abrirlo una vez.
+    Sin internet, o si algo falla, se sigue con la version de siempre."""
+    if not getattr(sys, "frozen", False):
+        return False
+    try:
+        hay, ver, url = buscar_actualizacion(timeout=4)
+    except Exception:
+        hay = False
+    if not hay:
+        return False
+    import threading as _th
+    v = tk.Toplevel(root); v.title("StableTrack Pro")
+    v.configure(bg="#0F172A"); v.resizable(False, False)
+    tk.Label(v, text="Actualizando StableTrack Pro…", bg="#0F172A", fg="white",
+             font=("Segoe UI", 13, "bold")).pack(padx=30, pady=(22, 6))
+    tk.Label(v, text="Un momento: se abre solo al terminar.", bg="#0F172A",
+             fg="#94A3B8", font=("Segoe UI", 10)).pack(padx=30)
+    barra = tk.Canvas(v, width=360, height=14, bg="#1E293B", highlightthickness=0)
+    barra.pack(padx=30, pady=(14, 24))
+    relleno = barra.create_rectangle(0, 0, 0, 14, fill="#10B981", width=0)
+    ajustar_a_contenido(v, 420, 150)
+    try:
+        v.update_idletasks()
+        v.geometry("+%d+%d" % ((v.winfo_screenwidth() - v.winfo_width()) // 2,
+                               (v.winfo_screenheight() - v.winfo_height()) // 3))
+        v.lift(); v.attributes("-topmost", True)
+    except Exception:
+        pass
+    estado = {"ruta": None, "fr": 0.0}
+
+    def _avance(leido, total):
+        estado["fr"] = leido / float(total)
+
+    def _bajar():
+        try:
+            estado["ruta"] = descargar_actualizacion(url, ver, _avance) or ""
+        except Exception:
+            estado["ruta"] = ""
+    _th.Thread(target=_bajar, daemon=True).start()
+    while estado["ruta"] is None:
+        try:
+            barra.coords(relleno, 0, 0, int(360 * estado["fr"]), 14)
+            v.update()
+        except Exception:
+            break
+        _time_mod.sleep(0.05)
+    bat = dejar_listo_el_instalador(estado["ruta"], ver) if estado["ruta"] else ""
+    try:
+        v.destroy()
+    except Exception:
+        pass
+    if bat and lanzar_instalador_al_salir(bat):
+        print("[ACTUALIZACION] %s -> %s al abrir" % (VERSION_APP, ver), flush=True)
+        return True
+    return False
 
 
 def _hora_12(dt: datetime) -> str:
@@ -12021,14 +12046,14 @@ def _distancia_a_metros(dist_str: str) -> str:
             return f"{metros}m"
         except ValueError:
             return dist_str
-    # Formato demo: "1 milla", "1.125 millas"
+    # Formato: "1 milla", "1.125 millas"
     if "milla" in s:
         try:
             num = float(s.replace("millas", "").replace("milla", "").strip())
             return f"{round(num * 1609)}m"
         except ValueError:
             return dist_str
-    # Formato demo: "5 furlongs", "5.5 furlongs"
+    # Formato: "5 furlongs", "5.5 furlongs"
     if "furlong" in s:
         try:
             num = float(s.replace("furlongs", "").replace("furlong", "").strip())
@@ -12051,7 +12076,7 @@ def _fmt_odds(cab: dict) -> str:
     return f"{n}/1" if v else "—"
 
 
-HIPODROMOS          = []   # se llena SOLO desde TVG (sin datos demo)
+HIPODROMOS          = []   # se llena SOLO desde TVG
 TIPOS_APUESTA       = ["Ganador", "Place", "Show", "Exacta", "Trifecta", "Superfecta",
                        "Daily Double", "Pick 3", "Pick 4", "Pick 5", "Pick 6"]
 CABALLOS_REQUERIDOS = {"Ganador": 1, "Place": 1, "Show": 1,
@@ -14880,8 +14905,18 @@ def fuentes_para_la_salud(es_admin=False):
     hilo aparte y aqui se usa la ultima respuesta, para no congelarla. Solo la
     primera vez se espera, porque sin lista no hay filas que dibujar."""
     import time as _t
-    if not (_SESION_CENTRAL.activa and _SESION_CENTRAL.token):
+    if ES_EL_SERVIDOR_CENTRAL:
         return estado_fuentes()
+    if not (_SESION_CENTRAL.activa and _SESION_CENTRAL.token):
+        # NUNCA LA DE ESTE PC. Antes, sin sesion, caia en estado_fuentes() de
+        # este computador: "fuentes caidas" (aqui no se leen) y el espacio de
+        # SU disco. Danny (27 oct 2026): "el error esta en todavia tener mi pc
+        # como servidor para la seccion de salud, en vez de solo la salud de lo
+        # que esta dentro del servidor".
+        return [{"clave": "vps", "nombre": "Conexión principal",
+                 "que_hace": "de ahi sale el estado de todo",
+                 "estado": "caido", "detalle": "sin sesión: no se puede leer el estado",
+                 "extra": "Cierra el programa y vuelve a entrar con tu clave (con internet)."}]
     c = _SALUD_DEL_CENTRAL
     ruta = "/api/admin/salud" if es_admin else "/api/superadmin/salud"
 
@@ -18693,7 +18728,7 @@ class UIManagerMixin:
             "grey":      ("#9CA3AF", "⚪", "Verificando..."),
             "green":     ("#10B981", "🟢", "Datos en línea"),
             "yellow":    ("#F59E0B", "🟡", "Datos parciales"),
-            "red":       ("#EF4444", "🔴", "Modo DEMO"),
+            "red":       ("#EF4444", "🔴", "Sin conexión"),
             "cargando":  ("#3B82F6", "🔵", "Descargando carreras..."),
             "tvg_caido": ("#EF4444", "🔴", "Datos sin actualizar — reconectando"),
         }
@@ -26315,17 +26350,16 @@ class NetworkManagerMixin:
         # Recargar tickets desde DB para reflejar nuevos resultados
         self.root.after(0, self._recargar_tickets_resultados)
         # Programar siguiente ejecución
-        if not getattr(self, "_modo_demo_forzado", False):
-            self._micropulso_timer = self.root.after(
-                self._MICROPULSO_INTERVALO_MS, self._iniciar_micropulso
-            )
+        self._micropulso_timer = self.root.after(
+            self._MICROPULSO_INTERVALO_MS, self._iniciar_micropulso
+        )
 
 
     # --- _conectar_api_bg ---
     def _conectar_api_bg(self):
         """
         Carga datos al iniciar:
-          Fuente ÚNICA: TVG en vivo. Sin demo y sin respaldo de DB para el
+          Fuente ÚNICA: TVG en vivo. Sin respaldo de DB para el
           display (la DB con horas viejas causaba hipódromos con horas absurdas).
           Si TVG no responde: LED rojo y reintento. Es "conecta o no".
         """
@@ -26417,7 +26451,7 @@ class NetworkManagerMixin:
 
     # --- _reconectar_api ---
     def _reconectar_api(self):
-        """Click en el LED: reintentar la conexión a TVG (no hay modo demo)."""
+        """Click en el LED: reintentar la conexión a TVG."""
         self._actualizar_led("grey")
         t = threading.Thread(target=self._conectar_api_bg, daemon=True)
         t.start()
@@ -26427,7 +26461,7 @@ class NetworkManagerMixin:
 class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, PagoManagerMixin, TicketManagerMixin, UIManagerMixin):
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
-        self.root.title("StableTrack Pro — Cajero de Apuestas" + SUFIJO_DEMO)
+        self.root.title("StableTrack Pro — Cajero de Apuestas")
         # El tamaño "restaurado" no puede pedir más de lo que hay: 1560x880 se
         # diseñó para una pantalla de 1920x1080, y en una de 1600x900 el alto (880)
         # ya no cabe en el área útil (860 sin la barra de tareas), así que la
@@ -26714,7 +26748,7 @@ class DueñoApp:
 
     def __init__(self, root, usuario: dict | None = None):
         self.root = root
-        self.root.title("StableTrack Pro — Panel del Dueño" + SUFIJO_DEMO)
+        self.root.title("StableTrack Pro — Panel del Dueño")
         geom(self.root, 1280, 840)
         self.root.minsize(960, 640)
         self.root.state("zoomed")
@@ -32448,7 +32482,7 @@ class SuperAdminApp:
         self.rol = self.usuario_actual.get("rol", "superadmin")
         self.es_admin = (self.rol == "admin")
         self.actor_id = self.usuario_actual.get("admin_id")   # None para el superadmin
-        self.root.title("StableTrack Pro — " + ("Admin" if self.es_admin else "Super Administrador") + SUFIJO_DEMO)
+        self.root.title("StableTrack Pro — " + ("Admin" if self.es_admin else "Super Administrador"))
         try: self.root.configure(bg="#0F172A")
         except Exception: pass
         # Faltaba: era el ÚNICO perfil que no abría maximizado (por eso los botones
@@ -38455,6 +38489,10 @@ if __name__ == "__main__":
             "Ya hay una ventana de StableTrack Pro abierta en este equipo.\n\n"
             "Usa esa. Tener dos abiertas a la vez hace que los cierres de carreras y "
             "los servicios en segundo plano choquen entre sí.")
+        root.destroy()
+        raise SystemExit
+
+    if actualizar_al_abrir(root):
         root.destroy()
         raise SystemExit
 

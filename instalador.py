@@ -48,10 +48,10 @@ try:
     with open(_recurso("instalador_info.json"), encoding="utf-8") as _f:
         INFO = json.load(_f)
 except Exception:
-    INFO = {"nombre": "StableTrack Pro", "version": "", "demo": False,
+    INFO = {"nombre": "StableTrack Pro", "version": "",
             "exe": "StableTrackPro.exe", "clave": "StableTrackPro"}
 
-NOMBRE = INFO["nombre"]                      # "StableTrack Pro" o "StableTrack Pro DEMO"
+NOMBRE = INFO["nombre"]                      # "StableTrack Pro"
 EXE = INFO["exe"]                            # el .exe del programa, dentro de la carpeta
 CARPETA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
                        "Programs", NOMBRE)

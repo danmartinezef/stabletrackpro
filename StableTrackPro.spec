@@ -26,12 +26,6 @@ a = Analysis(
     datas=[('iconostabletrack.ico', '.')],
     # curl_cffi y requests se importan de forma dinámica (importlib) → hay que declararlos.
     hiddenimports=[
-        # QUE VERSION ES ESTA. `build_info` lo escribe el guion de compilacion
-        # (empaquetar.py) y trae DEMO=True/False. Se importa dentro de un `try`,
-        # asi que PyInstaller no lo ve solo y hay que nombrarlo: sin esto, el
-        # .exe de produccion arrancaria como DEMO y se entregaria sin exigir
-        # impresora.
-        'build_info',
         'curl_cffi', 'curl_cffi.requests', 'requests',
         # IMPRESION. Sin esto el .exe NO VE la impresora aunque Windows la tenga
         # instalada, y falla EN SILENCIO: paso el 13 ago 2026 en el equipo de

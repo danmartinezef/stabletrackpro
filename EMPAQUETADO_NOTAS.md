@@ -16,13 +16,11 @@ Deja en `entregas/`:
 
 | archivo | qué es |
 |---|---|
-| `StableTrackPro-<version>.zip` | **producción**. Exige impresora. Es el que se publica y el que va al pendrive. |
-| `StableTrackPro-<version>-DEMO.zip` | igual pero **sin exigir impresora**, para probar. Todas sus ventanas dicen "VERSIÓN DEMO". No se entrega a un cliente. |
+| `StableTrackPro-<version>.zip` | el programa. Exige impresora. Es el que baja la actualización automática. |
+| `StableTrackPro-<version>-Instalador.exe` | el instalador: lo que baja la página y va al pendrive. |
 
-Lo único que las distingue es `build_info.py`, que el guion escribe antes de
-cada compilación y borra al terminar. **No se edita `EXIGIR_IMPRESORA` a mano**:
-vale `not ES_DEMO`, y el gate del dinero avisa si alguien vuelve a ponerle un
-valor fijo.
+**No se edita `EXIGIR_IMPRESORA` a mano**: el programa instalado siempre la
+exige; solo desde el código fuente (las pruebas) se emite sin impresora.
 
 Después, para que se pueda descargar de la página:
 
@@ -30,8 +28,7 @@ Después, para que se pueda descargar de la página:
 .venv\Scripts\python.exe publicar_en_el_vps.py
 ```
 
-Sube sólo el de producción (la demo no: el servidor sólo mira nombres con
-números, y "1.0.0-DEMO" no lo es), comprueba que llegó entero, que
+Sube el zip y el instalador, comprueba que llegaron enteros, que
 `/api/version` ya lo anuncia y que el servidor lo entrega con el tamaño
 correcto.
 

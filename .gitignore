@@ -128,7 +128,6 @@ ElBurroMajesticPolla/datos/
 respaldos_del_servidor/
 
 # Lo genera empaquetar.py para cada compilacion y se borra al terminar.
-build_info.py
 
 # Los paquetes que se entregan: pesan decenas de MB y se vuelven a generar.
 entregas/
@@ -142,5 +141,4 @@ ANTES_*.db
 # La carpeta del pendrive la arma empaquetar.py: pesa y se vuelve a generar.
 PARA_EL_PENDRIVE/
 StableTrackPro Instalador/
-StableTrackPro DEMO/
 _cliente/

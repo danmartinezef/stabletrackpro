@@ -11,11 +11,6 @@ QUE HACE
   3. Pregunta a /api/version y comprueba que el servidor ya lo ofrece.
   4. Comprueba que se puede descargar de verdad (que el enlace no da error).
 
-LA DEMO NO SE SUBE, Y NO ES POR CUIDADO MIO: el servidor solo mira archivos
-llamados `StableTrackPro-<numeros>.zip`, y "1.0.0-DEMO" no son numeros, asi que
-lo descartaria. Aun asi aqui se filtra por nombre, para que quede dicho: la
-demo deja emitir sin impresora y no se le entrega a un cliente.
-
 NO SE BORRA LO ANTERIOR. El servidor publica la version MAS ALTA, no la mas
 reciente, asi que dejar las viejas no hace retroceder a nadie y permite volver
 atras si una version sale mal.
@@ -51,13 +46,13 @@ def el_paquete_de_produccion():
     for nom in os.listdir(ENTREGAS):
         m = re.fullmatch(r"StableTrackPro-(\d+(?:\.\d+)*)\.zip", nom)
         if not m:
-            continue            # aqui se queda la DEMO, y cualquier otra cosa
+            continue
         clave = tuple(int(x) for x in m.group(1).split("."))
         if mejor is None or clave > mejor[0]:
             mejor = (clave, m.group(1), nom)
     if not mejor:
-        fallar("en entregas/ no hay ningun StableTrackPro-<version>.zip de "
-               "produccion. (La demo no cuenta: no se publica.)")
+        fallar("en entregas/ no hay ningun StableTrackPro-<version>.zip. "
+               "Corre primero:  python empaquetar.py")
     return mejor[1], os.path.join(ENTREGAS, mejor[2]), mejor[2]
 
 
