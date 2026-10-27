@@ -1912,7 +1912,7 @@ def version_disponible():
            "url": "/api/descargar/%s" % nom}
     # EL INSTALADOR de esa misma version, si esta: es lo que ofrece la pagina.
     # El .zip se queda porque es lo que baja la actualizacion automatica.
-    inst = "StableTrackPro-%s-Instalador.zip" % ver
+    inst = "StableTrackPro-%s-Instalador.exe" % ver
     ruta = os.path.join(_DIR_ACTUALIZACIONES, inst)
     if os.path.isfile(ruta):
         out["instalador_url"] = "/api/instalador/%s" % inst
@@ -1948,18 +1948,20 @@ def _revisar_bajas_cada_dia():
 
 @app.get("/api/instalador/{nombre}")
 def descargar_instalador(nombre: str):
-    """«StableTrack Pro.zip»: el instalador con su guia, lo que baja la persona.
+    """«Instalar StableTrack Pro.exe»: lo que baja la persona. Directo, sin zip:
+    un zip pregunta "ejecutar o extraer" y el instalador tiene que abrir al
+    primer clic (Danny, 27 oct 2026). La guia va dentro del instalador.
 
     Danny (27 oct 2026): que se instale "como cualquier otro software", con los
     terminos y un boton Instalar, y no copiando una carpeta. Ver instalador.py."""
     seguro = os.path.basename(nombre or "")
-    if not re.fullmatch(r"StableTrackPro-\d+(?:\.\d+)*-Instalador\.zip", seguro):
+    if not re.fullmatch(r"StableTrackPro-\d+(?:\.\d+)*-Instalador\.exe", seguro):
         raise HTTPException(404, "No existe.")
     ruta = os.path.join(_DIR_ACTUALIZACIONES, seguro)
     if not os.path.isfile(ruta):
         raise HTTPException(404, "No existe.")
-    return FileResponse(ruta, media_type="application/zip",
-                        filename="StableTrack Pro.zip")
+    return FileResponse(ruta, media_type="application/octet-stream",
+                        filename="Instalar StableTrack Pro.exe")
 
 
 @app.get("/api/descargar/{nombre}")

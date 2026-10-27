@@ -316,6 +316,11 @@ html, body {
 }
 .esc-caja .btn { display: inline-block; text-decoration: none; margin-top: 22px; }
 .esc-nota { color: #94A3B8; font-size: 13px; margin-top: 12px; min-height: 18px; }
+.esc-pasos {
+  margin-top: 18px; text-align: left; font-size: 13px; color: #CBD5E1; line-height: 1.5;
+}
+.esc-pasos ol { margin: 6px 0 0; padding-left: 20px; }
+.esc-pasos li { margin-bottom: 6px; }
 .esc-link {
   display: block; margin: 18px auto 0; background: none; border: 0;
   color: #64748B; font-size: 13px; text-decoration: underline; cursor: pointer;

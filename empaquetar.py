@@ -112,7 +112,8 @@ def comprimir(carpeta, zip_destino, raiz="StableTrackPro"):
         for base, _dirs, archivos in os.walk(carpeta):
             for a in archivos:
                 completo = os.path.join(base, a)
-                dentro = os.path.join(raiz, os.path.relpath(completo, carpeta))
+                rel = os.path.relpath(completo, carpeta)
+                dentro = os.path.join(raiz, rel) if raiz else rel
                 z.write(completo, dentro)
     return os.path.getsize(zip_destino)
 
@@ -211,6 +212,8 @@ def construir_instalador(zip_final, demo):
     # Los textos de la copia LIMPIA (la misma que va en el programa)
     shutil.copy2(os.path.join(CLIENTE, "textos_cliente.py"), d)
     shutil.copy2(os.path.join(_AQUI, "iconostabletrack.ico"), os.path.join(d, "icono.ico"))
+    with open(os.path.join(d, "documentos.json"), "w", encoding="utf-8") as f:
+        json.dump(documentos_del_instalador(demo), f, ensure_ascii=False)
     with open(os.path.join(d, "instalador_info.json"), "w", encoding="utf-8") as f:
         json.dump({"nombre": "StableTrack Pro" + (" DEMO" if demo else ""),
                    "version": VERSION, "demo": demo,
@@ -220,7 +223,8 @@ def construir_instalador(zip_final, demo):
     correr([PY, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
             "--name", nombre, "--icon", "icono.ico",
             "--add-data", "payload.zip;.", "--add-data", "instalador_info.json;.",
-            "--add-data", "icono.ico;.", "--hidden-import", "textos_cliente",
+            "--add-data", "icono.ico;.", "--add-data", "documentos.json;.",
+            "--hidden-import", "textos_cliente",
             "--distpath", "dist", "--workpath", "build", "--specpath", ".",
             "instalador.py"], "armar el instalador", cwd=d)
     hecho = os.path.join(d, "dist", nombre + ".exe")
@@ -284,12 +288,10 @@ def _carpeta_con_instalador(destino, carpeta_paquete, demo):
         # \r\n: el Bloc de notas viejo de Windows muestra todo en una linea si no
         with open(os.path.join(destino, nombre), "w", encoding="utf-8-sig", newline="\r\n") as f:
             f.write(texto)
-    # EL ZIP DE LA PAGINA: esta misma carpeta, comprimida.
-    zip_inst = os.path.join(SALIDA, archivo_zip_instalador(demo))
-    if os.path.exists(zip_inst):
-        os.remove(zip_inst)
-    comprimir(destino, zip_inst, "StableTrack Pro DEMO" if demo else "StableTrack Pro")
-    print("    %s  (%.1f MB)" % (os.path.basename(zip_inst), os.path.getsize(zip_inst) / 1048576.0))
+    # SIN ZIP. Danny (27 oct 2026): al zip "le das click y te da dos opciones,
+    # ejecutar o extraer, y deberia es abrir instantaneamente". La pagina da el
+    # .exe directo; la guia, los terminos y la politica van DENTRO del
+    # instalador (los deja junto al programa y en el menu Inicio).
     return destino
 
 

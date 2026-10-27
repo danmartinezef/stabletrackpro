@@ -1981,8 +1981,8 @@ def _procesar_cola_sincronizacion():
                            "central (%d pendientes)." % (horas, len(pendientes)))
                 try:
                     _equipo_tg_push(
-                        "⚠️ Una caja lleva %.0f h sin poder mandar sus tickets al "
-                        "servidor.\n\nHay %d sin subir. No se pierde ninguno: se "
+                        "⚠️ Una caja lleva %.0f h sin poder mandar sus tickets "
+                        "(sin internet).\n\nHay %d sin subir. No se pierde ninguno: se "
                         "siguen reintentando solos. Pero mientras tanto, en el "
                         "panel del dueño falta esa produccion."
                         % (horas, len(pendientes)))
@@ -2078,8 +2078,8 @@ def cuenta_apagada() -> tuple:
     import time as _t
     dias = (_t.time() - float(ultimo)) / 86400.0
     if dias > DIAS_GRACIA_SIN_SERVIDOR:
-        return True, ("Llevamos %.0f días sin poder confirmar la cuenta con el "
-                      "servidor. Conectá este equipo a internet." % dias)
+        return True, ("Llevamos %.0f días sin poder confirmar la cuenta "
+                      "(sin internet). Conectá este equipo a internet." % dias)
     return False, ""
 
 
@@ -2515,7 +2515,7 @@ def entrar_en_central(usuario, password):
         except Exception:
             motivo = ""
         if e.code in (400, 401, 403, 429):
-            return "rechazado", motivo or "El servidor no reconoció esa clave."
+            return "rechazado", motivo or "Clave incorrecta."
         return "sin_conexion", ""
     except Exception:
         return "sin_conexion", ""
@@ -2563,7 +2563,7 @@ def fijar_sesion_central(usuario) -> None:
     if _central_configurado() and rol in ("superadmin", "admin", "dueño"):
         _SESION_CENTRAL.activa = True
         if not _SESION_CENTRAL.token and not _SESION_CENTRAL.motivo:
-            _SESION_CENTRAL.motivo = ("No hay conexión con el servidor. Mientras no la "
+            _SESION_CENTRAL.motivo = ("No hay conexión a internet. Mientras no la "
                                       "haya no se puede crear ni cambiar nada: "
                                       "quedaría solo en este computador.")
     else:
@@ -2640,7 +2640,7 @@ def _en_central(accion, args, kwargs):
     import urllib.error
     if not _SESION_CENTRAL.token:
         raise SinConexionCentral(_SESION_CENTRAL.motivo or
-                                 "No hay sesión con el servidor: cierra y vuelve a entrar.")
+                                 "La sesión no está abierta: cierra y vuelve a entrar.")
     try:
         resp = _hablar_con_central("/api/escritorio/" + accion,
                                    {"args": list(args), "kwargs": dict(kwargs)},
@@ -2651,14 +2651,14 @@ def _en_central(accion, args, kwargs):
         except Exception:
             detalle = ""
         if e.code == 401:
-            raise SinConexionCentral("La sesión con el servidor venció. Cierra el "
+            raise SinConexionCentral("La sesión venció. Cierra el "
                                      "programa y vuelve a entrar.")
         if e.code in (400, 403):
-            raise DatosIncompletos(detalle or "El servidor no lo permitió.")
-        raise SinConexionCentral("El servidor no pudo hacerlo (error %s). No se "
+            raise DatosIncompletos(detalle or "No está permitido.")
+        raise SinConexionCentral("No se pudo hacer (error %s). No se "
                                  "creó nada." % e.code)
     except Exception:
-        raise SinConexionCentral("No se pudo hablar con el servidor. No se creó nada: "
+        raise SinConexionCentral("No hay conexión a internet. No se creó nada: "
                                  "inténtalo cuando vuelva la conexión.")
     _copiar_del_central(resp.get("copia"))
     r = resp.get("resultado")
@@ -2895,7 +2895,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.7"
+VERSION_APP = "1.1.8"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -7532,7 +7532,7 @@ def activar_contra_central(codigo: str):
         return None, ""      # no se pudo hablar: que lo intente en local
 
     if not datos.get("ok") or not (datos.get("cliente") or {}).get("id"):
-        return None, "El servidor contestó algo que no se entiende."
+        return None, "Hubo un error de conexión. Inténtalo de nuevo."
 
     if not _guardar_lo_que_mando_el_central(datos):
         return None, "Se activó, pero no se pudo guardar en este equipo."
@@ -14890,7 +14890,7 @@ def fuentes_para_la_salud(es_admin=False):
         threading.Thread(target=_pedir, daemon=True).start()
     lista = [dict(f) for f in (c["lista"] or [])]
     if c["error"]:
-        caido = {"clave": "vps", "nombre": "Servidor central",
+        caido = {"clave": "vps", "nombre": "Conexión principal",
                  "que_hace": "sirve la cartelera a todas las cajas",
                  "estado": "caido", "detalle": "NO contesta",
                  "extra": "Lo de abajo es lo ultimo que dijo." if lista else ""}
@@ -15199,14 +15199,14 @@ def estado_fuentes():
         # le pregunta a TVG por su cuenta", que la web del Superadmin mostraba tal
         # cual (Danny, 26 oct 2026). Si esto corre, el servidor contesta.
         fuentes.append({
-            "clave": "vps", "nombre": "Servidor central",
+            "clave": "vps", "nombre": "Conexión principal",
             "que_hace": "sirve la cartelera a todas las cajas",
-            "estado": "ok", "detalle": "funcionando · este es el servidor",
+            "estado": "ok", "detalle": "funcionando",
             "extra": "",
         })
     elif not _vps_url:
         fuentes.append({
-            "clave": "vps", "nombre": "Servidor central",
+            "clave": "vps", "nombre": "Conexión principal",
             "que_hace": "una sola consulta para todas las cajas",
             "estado": "na", "detalle": "sin configurar: cada caja le pregunta a TVG por su cuenta",
             "extra": "Funciona igual, solo que mas lento: 4,6 s por caja al abrir "
@@ -15226,7 +15226,7 @@ def estado_fuentes():
         _ok_vps, _err, _ms = _vps_contesta(_vps_url)
         _donde = "en esta computadora" if ("127.0.0.1" in _vps_url or "localhost" in _vps_url) else _vps_url
         fuentes.append({
-            "clave": "vps", "nombre": "Servidor central",
+            "clave": "vps", "nombre": "Conexión principal",
             "que_hace": "sirve la cartelera a todas las cajas",
             "estado": "ok" if _ok_vps else "caido",
             "detalle": ("contesta en %d ms · %s" % (_ms, _donde)) if _ok_vps
@@ -21266,7 +21266,7 @@ class UIManagerMixin:
         # al abrir. El servidor lo resuelve una vez y contesta en ~84 ms.
         tk.Frame(frm, bg=T["borde"], height=1).grid(row=2, column=0, columnspan=2,
                                                     sticky="we", pady=(12, 8))
-        tk.Label(frm, text="Servidor central (opcional):", bg=T["panel"], fg=T["texto"],
+        tk.Label(frm, text="Conexión (opcional):", bg=T["panel"], fg=T["texto"],
                  font=self.f_normal_bold).grid(row=3, column=0, sticky="w", pady=6)
         var_srv = tk.StringVar(value=self.config_app.get("servidor_central", ""))
         tk.Entry(frm, textvariable=var_srv, font=self.f_normal,
@@ -21274,7 +21274,7 @@ class UIManagerMixin:
                  relief="flat", highlightthickness=1,
                  highlightbackground=T["borde"], width=28
                  ).grid(row=3, column=1, padx=8, pady=6)
-        tk.Label(frm, text="Clave del servidor:", bg=T["panel"], fg=T["texto"],
+        tk.Label(frm, text="Clave de conexión:", bg=T["panel"], fg=T["texto"],
                  font=self.f_normal_bold).grid(row=4, column=0, sticky="w", pady=6)
         var_srv_tok = tk.StringVar(value=self.config_app.get("servidor_central_token", ""))
         tk.Entry(frm, textvariable=var_srv_tok, font=self.f_normal, show="*",
@@ -32320,7 +32320,7 @@ class DueñoApp:
                         "por_cajero": por_cajero}) is False:
                 from tkinter import messagebox as _mbh
                 _mbh.showerror("No se hizo", _SESION_CENTRAL.motivo or
-                               "No se pudo guardar en el servidor.", parent=win)
+                               "No se pudo guardar. Revisa la conexión a internet.", parent=win)
                 return
             _guardar_config(cfg)
             self.config_app = cfg
@@ -37787,7 +37787,7 @@ def _pantalla_login(root: tk.Tk):
                     except Exception:
                         return "No se pudo (error %s)." % e.code
                 except Exception:
-                    return "No se pudo hablar con el servidor. Revisa la conexión."
+                    return "No hay conexión a internet. Revisa la conexión."
 
             fallo = _pedir("/api/auth/reset/pedir", {"usuario": u})
             if fallo:
@@ -37823,7 +37823,7 @@ def _pantalla_login(root: tk.Tk):
                 return True
             except Exception:
                 messagebox.showerror("Sin conexión",
-                    "No se pudo enviar el aviso al servidor. Revisa la conexión e "
+                    "No se pudo enviar el aviso. Revisa la conexión e "
                     "inténtalo de nuevo.", parent=win)
                 return None
 
@@ -37996,7 +37996,7 @@ def _pantalla_login(root: tk.Tk):
             except Exception:
                 _sin_activar = False
         if p and _central_configurado() and not _es_cajero_local(u):
-            lbl_error.configure(text="Comprobando con el servidor…")
+            lbl_error.configure(text="Entrando…")
             try:
                 win.update_idletasks()
             except Exception:
@@ -38014,9 +38014,9 @@ def _pantalla_login(root: tk.Tk):
                 preparar_entrada_desde_central(u, p, _dat)
             elif _est == "rechazado" and not _sin_activar:
                 _SESION_CENTRAL.motivo = (
-                    "El servidor no reconoció esta clave (%s). Puedes trabajar en "
+                    "No se pudo confirmar esta clave (%s). Puedes trabajar en "
                     "este computador, pero no crear ni cambiar clientes, locales ni "
-                    "cajeros hasta que entres con la clave del servidor." % _dat)
+                    "cajeros hasta que vuelvas a entrar con tu clave." % _dat)
 
         # 1) Super-admin del sistema (tú). La contraseña puede haberse cambiado desde
         #    Configuración (se guarda en el flags oculto); si no, es la de fábrica.
@@ -38168,8 +38168,17 @@ def ventana_de_texto(parent, titulo, texto, botones=None):
     v.title(titulo)
     v.configure(bg="#0F172A")
     try:
-        v.transient(parent)
-        v.grab_set()
+        v.iconbitmap(resource_path("iconostabletrack.ico"))
+    except Exception:
+        pass
+    # PEGADA A SU PADRE SOLO SI EL PADRE SE VE. La política se pide justo
+    # después de entrar, con la ventana principal todavía escondida: pegada a
+    # ella, la ventana nacía escondida también -1x1 píxel- y el programa se
+    # quedaba esperando un «Acepto» que nadie podía ver. A Danny le pasó el
+    # 27 oct 2026: "no abrio el programa".
+    try:
+        if parent.winfo_viewable():
+            v.transient(parent)
     except Exception:
         pass
     tk.Label(v, text=titulo, bg=COLOR_AZUL, fg="white", font=("Segoe UI", 12, "bold"),
@@ -38191,6 +38200,16 @@ def ventana_de_texto(parent, titulo, texto, botones=None):
                       font=("Segoe UI", 10, "bold"), pady=8, cursor="hand2",
                       command=lambda f=fn: f(v)).pack(side="right", padx=(8, 0))
     ajustar_a_contenido(v, 720, 620)
+    # Al frente y con el foco: es lo único que hay en pantalla en ese momento.
+    try:
+        v.deiconify()
+        v.lift()
+        v.attributes("-topmost", True)
+        v.after(400, lambda: v.attributes("-topmost", False))
+        v.focus_force()
+        v.grab_set()
+    except Exception:
+        pass
     return v
 
 
@@ -38423,7 +38442,7 @@ if __name__ == "__main__":
         # alta un cliente de que no se iba a guardar en el servidor es peor.
         try:
             from tkinter import messagebox as _mb_sc
-            _mb_sc.showwarning("Servidor", _SESION_CENTRAL.motivo, parent=root)
+            _mb_sc.showwarning("Aviso", _SESION_CENTRAL.motivo, parent=root)
         except Exception:
             pass
 

@@ -55,6 +55,10 @@ CARPETA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
                        "Programs", NOMBRE)
 CLAVE_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\%s" % INFO["clave"]
 DESINSTALADOR = os.path.join(CARPETA, "Desinstalar %s.exe" % NOMBRE)
+# La guia, los terminos y la politica viajan DENTRO del instalador (la pagina da
+# el .exe directo, sin zip) y se dejan junto al programa.
+GUIA = "LÉAME - Cómo instalar y primeros pasos.txt"
+ACCESO_GUIA = "%s - Guía de primeros pasos" % NOMBRE
 
 FONDO, PANEL, AZUL, TEXTO, SEC = "#0F172A", "#1E293B", "#1E3A8A", "#E5E7EB", "#94A3B8"
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -75,12 +79,13 @@ def _carpetas_de_iconos():
     return escritorio, inicio
 
 
-def _crear_icono(lnk, destino, carpeta):
+def _crear_icono(lnk, destino, carpeta, icono=None):
     def q(s):
         return "'" + s.replace("'", "''") + "'"
     ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(%s);"
-          "$s.TargetPath=%s;$s.WorkingDirectory=%s;$s.IconLocation=%s;$s.Save()"
-          % (q(lnk), q(destino), q(carpeta), q(destino + ",0")))
+          "$s.TargetPath=%s;$s.WorkingDirectory=%s;%s$s.Save()"
+          % (q(lnk), q(destino), q(carpeta),
+             "" if icono == "" else "$s.IconLocation=%s;" % q(icono or destino + ",0")))
     subprocess.run(["powershell", "-NoProfile", "-Command", ps],
                    capture_output=True, creationflags=SIN_VENTANA)
 
@@ -131,12 +136,24 @@ def instalar(con_escritorio, avance):
             peso += os.path.getsize(f)
             if i % 40 == 0:
                 avance(0.60 + 0.30 * i / max(1, len(archivos)), "Copiando el programa…")
+        # La guia, los terminos y la politica, junto al programa
+        try:
+            with open(_recurso("documentos.json"), encoding="utf-8") as f:
+                for nombre, texto in json.load(f).items():
+                    with open(os.path.join(CARPETA, nombre), "w", encoding="utf-8-sig",
+                              newline="\r\n") as g:
+                        g.write(texto)
+        except Exception:
+            pass
         avance(0.92, "Creando el icono…")
         exe = os.path.join(CARPETA, EXE)
         escritorio, inicio = _carpetas_de_iconos()
         if con_escritorio:
             _crear_icono(os.path.join(escritorio, NOMBRE + ".lnk"), exe, CARPETA)
         _crear_icono(os.path.join(inicio, NOMBRE + ".lnk"), exe, CARPETA)
+        if os.path.isfile(os.path.join(CARPETA, GUIA)):
+            _crear_icono(os.path.join(inicio, ACCESO_GUIA + ".lnk"),
+                         os.path.join(CARPETA, GUIA), CARPETA, icono="")
         avance(0.96, "Registrando en Windows…")
         if getattr(sys, "frozen", False):
             shutil.copy2(sys.executable, DESINSTALADOR)
@@ -196,7 +213,8 @@ def desinstalar():
                                parent=raiz)
         return
     escritorio, inicio = _carpetas_de_iconos()
-    for lnk in (os.path.join(escritorio, NOMBRE + ".lnk"), os.path.join(inicio, NOMBRE + ".lnk")):
+    for lnk in (os.path.join(escritorio, NOMBRE + ".lnk"), os.path.join(inicio, NOMBRE + ".lnk"),
+                os.path.join(inicio, ACCESO_GUIA + ".lnk")):
         try:
             os.remove(lnk)
         except OSError:
@@ -332,17 +350,27 @@ class Instalador:
         c = self.cuerpo
         tk.Label(c, text="✅  %s quedó instalado" % NOMBRE, bg=FONDO, fg="#4ADE80",
                  font=("Segoe UI", 15, "bold"), anchor="w").pack(fill="x", pady=(40, 10))
-        tk.Label(c, text="Lo encuentras en el icono del escritorio y en el menú Inicio.\n\n"
+        tk.Label(c, text="Lo encuentras en el icono del escritorio y en el menú Inicio, junto "
+                         "con la guía de primeros pasos.\n\n"
                          "La primera vez, pulsa «¿Primera vez? Activa con tu código» y escribe el "
                          "código que te dio tu proveedor.",
                  bg=FONDO, fg=TEXTO, font=("Segoe UI", 11), justify="left", anchor="w",
                  wraplength=620).pack(fill="x")
         abrir = tk.BooleanVar(value=True)
-        tk.Checkbutton(c, text="Abrir %s ahora" % NOMBRE, variable=abrir, bg=FONDO, fg=TEXTO,
-                       selectcolor=PANEL, activebackground=FONDO, activeforeground=TEXTO,
-                       font=("Segoe UI", 11), anchor="w").pack(fill="x", pady=(18, 0))
+        ver_guia = tk.BooleanVar(value=True)
+        op = dict(bg=FONDO, fg=TEXTO, selectcolor=PANEL, activebackground=FONDO,
+                  activeforeground=TEXTO, font=("Segoe UI", 11), anchor="w")
+        tk.Checkbutton(c, text="Abrir %s ahora" % NOMBRE, variable=abrir,
+                       **op).pack(fill="x", pady=(18, 0))
+        tk.Checkbutton(c, text="Leer la guía de primeros pasos (cajeros, equipos, pagos)",
+                       variable=ver_guia, **op).pack(fill="x")
 
         def terminar():
+            if ver_guia.get():
+                try:
+                    os.startfile(os.path.join(CARPETA, GUIA))
+                except Exception:
+                    pass
             if abrir.get():
                 try:
                     subprocess.Popen([exe], cwd=CARPETA)

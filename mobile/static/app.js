@@ -49,8 +49,8 @@ async function api(path, opts = {}) {
     // una versión anterior y no conoce esta ruta todavía. Decir "Not Found" no le
     // sirve a nadie — se explica qué pasó y qué hacer.
     if (r.status === 404 && !data.detail) {
-      throw new Error("Esta sección no existe en el servidor que está corriendo. "
-        + "Cierra la ventana negra del servidor y vuelve a abrirla.");
+      throw new Error("Esta sección no está disponible todavía. "
+        + "Recarga la página en unos minutos.");
     }
     throw new Error(data.detail || `No se pudo cargar (error ${r.status})`);
   }
