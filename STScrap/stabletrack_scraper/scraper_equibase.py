@@ -964,7 +964,10 @@ def get_results(fecha: str, codigo: str) -> list[dict]:
             log.debug("[RESULTS] %s %s — %d carreras desde HRN", codigo, fecha, len(hrn))
         return hrn
     except Exception as exc:
-        log.debug("[RESULTS] %s %s — %s", codigo, fecha, exc)
+        # EN WARNING, NO EN DEBUG. Un fallo de aqui no es "no hubo carreras": en
+        # el VPS faltaba lxml y esta linea lo escondia, asi que el registro decia
+        # "0 resultados" para TODAS las pistas que dependen de HRN (26 oct 2026).
+        log.warning("[RESULTS] %s %s — HRN fallo: %r", codigo, fecha, exc)
         return []
 
 
