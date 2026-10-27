@@ -207,6 +207,29 @@ for nombre in paquetes:
         check(u"las instrucciones hablan del codigo de activacion",
               "CÓDIGO DE ACTIVACIÓN" in cuerpo.upper())
 
+# EL INSTALADOR (27 oct 2026): el pendrive y la DEMO llevan «Instalar StableTrack
+# Pro.exe» y los dos documentos, y nada mas; en entregas/ esta el mismo, con la
+# version en el nombre, para subirlo a la pagina.
+print(u"\nLos instaladores")
+for _carp, _inst, _demo in (("StableTrackPro Instalador", "Instalar StableTrack Pro.exe", False),
+                            ("StableTrackPro DEMO", "Instalar StableTrack Pro DEMO.exe", True)):
+    _c = os.path.join(os.path.dirname(os.path.abspath(__file__)), _carp)
+    if not os.path.isdir(_c):
+        continue
+    _ruta = os.path.join(_c, _inst)
+    check(u"%s trae %s" % (_carp, _inst), os.path.isfile(_ruta))
+    check(u"%s no trae nada mas que el instalador y los documentos" % _carp,
+          sorted(os.listdir(_c)) == sorted([_inst, "COMO_INSTALAR_Y_USAR.txt",
+                                            "POLITICA_DE_DATOS_PERSONALES.txt"]),
+          sorted(os.listdir(_c)))
+    _gemelo = [f for f in os.listdir(ENTREGAS)
+               if f.endswith(("-DEMO-Instalador.exe" if _demo else "-Instalador.exe"))
+               and ("-DEMO-" in f) == _demo]
+    if os.path.isfile(_ruta) and _gemelo:
+        _a = open(_ruta, "rb").read()
+        _b = open(os.path.join(ENTREGAS, sorted(_gemelo)[-1]), "rb").read()
+        check(u"%s es el mismo de entregas/ (%s)" % (_inst, sorted(_gemelo)[-1]), _a == _b)
+
 print(u"\n" + u"=" * 62)
 # Que no haya dos paquetes iguales: si las dos compilaciones salieron con el
 # mismo DEMO, una de las dos no es lo que dice y nadie lo notaria mirando.

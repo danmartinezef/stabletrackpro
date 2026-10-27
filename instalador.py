@@ -189,8 +189,13 @@ class Instalador:
         self.raiz = raiz
         raiz.title("Instalar %s" % NOMBRE)
         raiz.configure(bg=FONDO)
-        raiz.geometry("680x640")
-        raiz.minsize(560, 520)
+        # A la medida de la pantalla: con la letra agrandada de Windows, 640 px de
+        # alto no alcanzaban y los botones quedaban fuera de la ventana.
+        alto = min(760, raiz.winfo_screenheight() - 80)
+        ancho = min(760, raiz.winfo_screenwidth() - 40)
+        raiz.geometry("%dx%d+%d+%d" % (ancho, alto, max(0, (raiz.winfo_screenwidth() - ancho) // 2),
+                                       max(0, (raiz.winfo_screenheight() - alto) // 2 - 20)))
+        raiz.minsize(520, 460)
         try:
             raiz.iconbitmap(_recurso("icono.ico"))
         except Exception:
@@ -214,6 +219,32 @@ class Instalador:
         tk.Label(c, text="Lea los términos y condiciones y la política de datos personales.",
                  bg=FONDO, fg=TEXTO, font=("Segoe UI", 11), anchor="w", justify="left",
                  wraplength=620).pack(fill="x", pady=(0, 8))
+        self.acepto = tk.BooleanVar(value=False)
+        self.escritorio = tk.BooleanVar(value=True)
+        op = dict(bg=FONDO, fg=TEXTO, selectcolor=PANEL, activebackground=FONDO,
+                  activeforeground=TEXTO, font=("Segoe UI", 10), anchor="w")
+        # LO DE ABAJO SE ACOMODA PRIMERO. Asi los botones siempre quedan a la
+        # vista, y el texto se encoge si la ventana es chica (antes los botones
+        # quedaban cortados fuera de la ventana).
+        botones = tk.Frame(c, bg=FONDO)
+        botones.pack(side="bottom", fill="x", pady=(10, 0))
+        self.btn_instalar = tk.Button(botones, text="Instalar", state="disabled", width=14,
+                                      bg="#10B981", fg="white", disabledforeground="#64748B",
+                                      font=("Segoe UI", 11, "bold"), relief="flat",
+                                      command=self._instalar, cursor="hand2")
+        self.btn_instalar.pack(side="right")
+        tk.Button(botones, text="Cancelar", width=12, bg=PANEL, fg=TEXTO, relief="flat",
+                  font=("Segoe UI", 11), command=self.raiz.destroy,
+                  cursor="hand2").pack(side="right", padx=(0, 8))
+        tk.Label(c, text="Se instala en: %s" % CARPETA, bg=FONDO, fg=SEC,
+                 font=("Segoe UI", 9), anchor="w", wraplength=620,
+                 justify="left").pack(side="bottom", fill="x", pady=(6, 0))
+        tk.Checkbutton(c, text="Poner el icono en el escritorio", variable=self.escritorio,
+                       **op).pack(side="bottom", fill="x")
+        tk.Checkbutton(c, text="He leído y ACEPTO los términos y condiciones y la política de datos",
+                       variable=self.acepto, command=self._habilitar,
+                       **op).pack(side="bottom", fill="x", pady=(10, 2))
+
         caja = tk.Frame(c, bg=PANEL)
         caja.pack(fill="both", expand=True)
         barra = tk.Scrollbar(caja)
@@ -224,28 +255,6 @@ class Instalador:
         t.configure(state="disabled")
         t.pack(fill="both", expand=True)
         barra.configure(command=t.yview)
-
-        self.acepto = tk.BooleanVar(value=False)
-        self.escritorio = tk.BooleanVar(value=True)
-        op = dict(bg=FONDO, fg=TEXTO, selectcolor=PANEL, activebackground=FONDO,
-                  activeforeground=TEXTO, font=("Segoe UI", 10), anchor="w")
-        tk.Checkbutton(c, text="He leído y ACEPTO los términos y condiciones y la política de datos",
-                       variable=self.acepto, command=self._habilitar, **op).pack(fill="x", pady=(10, 2))
-        tk.Checkbutton(c, text="Poner el icono en el escritorio", variable=self.escritorio,
-                       **op).pack(fill="x")
-        tk.Label(c, text="Se instala en: %s" % CARPETA, bg=FONDO, fg=SEC,
-                 font=("Segoe UI", 9), anchor="w", wraplength=620,
-                 justify="left").pack(fill="x", pady=(6, 0))
-        botones = tk.Frame(c, bg=FONDO)
-        botones.pack(fill="x", pady=(12, 0))
-        self.btn_instalar = tk.Button(botones, text="Instalar", state="disabled", width=14,
-                                      bg="#10B981", fg="white", disabledforeground="#64748B",
-                                      font=("Segoe UI", 11, "bold"), relief="flat",
-                                      command=self._instalar, cursor="hand2")
-        self.btn_instalar.pack(side="right")
-        tk.Button(botones, text="Cancelar", width=12, bg=PANEL, fg=TEXTO, relief="flat",
-                  font=("Segoe UI", 11), command=self.raiz.destroy,
-                  cursor="hand2").pack(side="right", padx=(0, 8))
 
     def _habilitar(self):
         self.btn_instalar.configure(state="normal" if self.acepto.get() else "disabled")
