@@ -463,7 +463,7 @@ def requiere_confirmacion_pct(rol, cliente) -> bool:
 
 # Cajeros por defecto que se graban en config.json la primera vez
 _CAJEROS_DEFAULT = {
-    "CAJ001": {"nombre": "Cajero Principal", "password": "1234", "activo": True},
+    "CAJ001": {"nombre": "Cajero", "password": "1234", "activo": True},
 }
 
 # ── Configuración de sede / cajero ────────────────────────────────────────────
@@ -537,6 +537,33 @@ def _codigos_permitidos(cfg: dict, caja_id: str):
     if lst is None:
         return None
     return set(lst)
+
+
+def encabezado_de_quien_entro(usuario: dict) -> str:
+    """Lo que dice la barra de arriba de la caja: «CAJ001 · Ana · Local Centro».
+
+    Sale de la caja de quien ENTRO -su numero, su primer nombre y su local-, no
+    de la configuracion del equipo: alli quedaban «Sede Principal» y «Cajero
+    Principal», que no son de nadie (Danny, 27 oct 2026)."""
+    usuario = usuario or {}
+    if usuario.get("rol") != "cajero":
+        quien = (usuario.get("nombre") or usuario.get("login") or "").strip()
+        return quien or "StableTrack Pro"
+    login = (usuario.get("login") or "").strip()
+    primer = ((usuario.get("nombre") or "").strip().split() or [""])[0]
+    local = ""
+    try:
+        if usuario.get("local_id"):
+            conn = sqlite3.connect(DB_PATH, timeout=10)
+            try:
+                f = conn.execute("SELECT nombre FROM locales WHERE id=?",
+                                 (usuario.get("local_id"),)).fetchone()
+            finally:
+                conn.close()
+            local = (f[0] if f else "") or ""
+    except Exception:
+        local = ""
+    return "  ·  ".join(x for x in (login, primer, local) if x)
 
 
 def _nombre_cajero(usuario: dict, config: dict) -> str:
@@ -2944,6 +2971,47 @@ def entrar_cajero_en_servidor(usuario, password):
     return "ok", ""
 
 
+def abrir_caja_como_cajero(usuario, password):
+    """Un CAJERO en un equipo que todavia no es caja: entra con su usuario y su
+    clave, sin codigo. El servidor revisa la clave y que el local no haya
+    llegado a su limite de equipos; si todo esta bien, este equipo queda como
+    caja de ese local. Danny (27 oct 2026): "solo sea codigo de activacion
+    para dueño, el crea los perfiles de cajeros del local y ya le deberia
+    poder abrir con la clave que les puso pero solo en el numero de
+    dispositivos permitidos".
+
+    Devuelve lo mismo que entrar_cajero_en_servidor."""
+    import socket
+    import urllib.error
+    try:
+        equipo = socket.gethostname()
+    except Exception:
+        equipo = ""
+    try:
+        d = _hablar_con_central("/api/caja/cajero/abrir",
+                                {"usuario": usuario, "password": password,
+                                 "device_id": _device_id(), "equipo": equipo}, timeout=15)
+    except urllib.error.HTTPError as e:
+        try:
+            motivo = json.loads(e.read().decode("utf-8")).get("detail") or ""
+        except Exception:
+            motivo = ""
+        if e.code == 404:
+            return "no_es_cajero", ""
+        if e.code in (401, 403, 429):
+            return "no", motivo or "Contraseña incorrecta"
+        return "sin_conexion", ""
+    except Exception:
+        return "sin_conexion", ""
+    llave = (d or {}).get("llave") or ""
+    if not llave.startswith("caja-"):
+        return "sin_conexion", ""
+    _guardar_config({"servidor_central_token": llave})
+    if not refrescar_mi_cliente():
+        return "sin_conexion", ""
+    return "ok", ""
+
+
 def _borrar_cajero_de_la_copia(usuario):
     try:
         conn = sqlite3.connect(DB_PATH, timeout=20)
@@ -3045,7 +3113,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.14"
+VERSION_APP = "1.1.15"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -7501,22 +7569,64 @@ def _init_llaves_caja(conn):
         conn.execute("ALTER TABLE llaves_caja ADD COLUMN ultimo_uso TEXT DEFAULT ''")
     if "anulada" not in _cols:
         conn.execute("ALTER TABLE llaves_caja ADD COLUMN anulada TEXT DEFAULT ''")
+    # De que LOCAL y de que EQUIPO es cada llave: el limite de equipos es por
+    # local (el «Límite de cajeros» que se pone al registrarlo).
+    if "local_id" not in _cols:
+        conn.execute("ALTER TABLE llaves_caja ADD COLUMN local_id INTEGER")
+    if "device_id" not in _cols:
+        conn.execute("ALTER TABLE llaves_caja ADD COLUMN device_id TEXT DEFAULT ''")
+    # QUE CAJERO abrio ese equipo: cada cajero trabaja en UN equipo a la vez.
+    if "cajero" not in _cols:
+        conn.execute("ALTER TABLE llaves_caja ADD COLUMN cajero TEXT DEFAULT ''")
 
 
 def _huella_llave(llave) -> str:
     return hashlib.sha256(("stabletrack-caja|" + str(llave or "")).encode("utf-8")).hexdigest()
 
 
-def emitir_llave_caja(cliente_id, equipo="") -> str:
-    """Una llave nueva para una caja de ese negocio. Solo en el servidor."""
-    llave = "caja-" + secrets.token_urlsafe(32)
+def equipos_abiertos_del_local(cliente_id, local_id, salvo_device="", salvo_cajero="") -> int:
+    """Cuantos equipos tiene abiertos ese local (llaves vigentes), sin contar
+    `salvo_device` (el que esta pidiendo entrar: si ya era suyo, no suma) ni el
+    que tuviera abierto `salvo_cajero` (se libera al pasarse a este)."""
     conn = sqlite3.connect(DB_PATH, timeout=15)
     try:
         _init_llaves_caja(conn)
-        conn.execute("INSERT INTO llaves_caja (huella, cliente_id, equipo, creada) "
-                     "VALUES (?,?,?,?)",
-                     (_huella_llave(llave), int(cliente_id), str(equipo or "")[:120],
-                      datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        filas = conn.execute(
+            "SELECT DISTINCT COALESCE(NULLIF(device_id,''), huella) FROM llaves_caja "
+            "WHERE cliente_id=? AND local_id=? AND COALESCE(anulada,'')='' "
+            "AND COALESCE(device_id,'')<>? AND (?='' OR COALESCE(cajero,'')<>?)",
+            (int(cliente_id), int(local_id), str(salvo_device or ""),
+             str(salvo_cajero or ""), str(salvo_cajero or ""))).fetchall()
+        return len(filas)
+    finally:
+        conn.close()
+
+
+def emitir_llave_caja(cliente_id, equipo="", local_id=None, device_id="", cajero="") -> str:
+    """Una llave nueva para una caja de ese negocio. Solo en el servidor.
+
+    Si ESE equipo (`device_id`) ya tenia una llave del negocio, la vieja se da de
+    baja: un equipo es UNA caja, y no cuenta dos veces para el limite.
+
+    Si la abre un CAJERO, la llave de otro equipo que el hubiera abierto antes se
+    da de baja: cada cajero trabaja en un equipo a la vez, y cambiar de
+    computador no gasta cupo (Danny, 27 oct 2026)."""
+    llave = "caja-" + secrets.token_urlsafe(32)
+    ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        _init_llaves_caja(conn)
+        if device_id:
+            conn.execute("UPDATE llaves_caja SET anulada=? WHERE cliente_id=? AND device_id=? "
+                         "AND COALESCE(anulada,'')=''", (ahora, int(cliente_id), str(device_id)))
+        if cajero:
+            conn.execute("UPDATE llaves_caja SET anulada=? WHERE cliente_id=? AND cajero=? "
+                         "AND COALESCE(anulada,'')=''", (ahora, int(cliente_id), str(cajero)))
+        conn.execute("INSERT INTO llaves_caja (huella, cliente_id, equipo, creada, local_id, "
+                     "device_id, cajero) VALUES (?,?,?,?,?,?,?)",
+                     (_huella_llave(llave), int(cliente_id), str(equipo or "")[:120], ahora,
+                      int(local_id) if local_id else None, str(device_id or "")[:120],
+                      str(cajero or "")))
         conn.commit()
     finally:
         conn.close()
@@ -8475,6 +8585,28 @@ def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None
     u = (usuario_login or "").strip() or _usuario_login_unico(login, cliente_id)
     if usuario_login_existe(u):
         return None, u"El usuario de acceso «%s» ya lo usa otro cajero." % u
+    # EL CUPO DEL LOCAL. Cuantos cajeros puede tener lo pone el Admin o el
+    # Superadmin al crear el local («Límite de cajeros»), y cada cajero trabaja
+    # en UN equipo: el cupo es tambien el de equipos. Se guardaba y nadie lo
+    # miraba (Danny, 27 oct 2026: "si intenta crear un 4to, el sistema le dice
+    # que ya consumio su cupo de cajeros").
+    if local_id:
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            try:
+                f = conn.execute("SELECT limite_cajeros FROM locales WHERE id=? AND cliente_id=?",
+                                 (local_id, cliente_id)).fetchone()
+                ya = conn.execute("SELECT COUNT(*) FROM cajeros WHERE cliente_id=? AND local_id=?",
+                                  (cliente_id, local_id)).fetchone()[0]
+            finally:
+                conn.close()
+            cupo = int((f[0] if f else 0) or 0)
+            if cupo > 0 and ya >= cupo:
+                return None, (u"Este local ya usó su cupo de %d cajero%s. Para crear otro, "
+                              u"elimina uno o pide al Admin que le suba el límite."
+                              % (cupo, "" if cupo == 1 else "s"))
+        except Exception:
+            pass
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
         prev = conn.execute(
@@ -18867,11 +18999,9 @@ class UIManagerMixin:
         barra.pack(fill="x")
         tk.Label(barra, text="🏇 StableTrack Pro",
                  bg=COLOR_AZUL, fg="white", font=self.f_titulo).pack(side="left", padx=(15, 4))
-        sede_txt   = self.config_app.get("sede", "Sede Principal")
-        cajero_txt = _nombre_cajero(self.usuario_actual, self.config_app)
         self.lbl_sede_cajero = tk.Label(
             barra,
-            text=f"  {sede_txt}  ·  {cajero_txt}",
+            text="  " + encabezado_de_quien_entro(self.usuario_actual),
             bg=COLOR_AZUL, fg="#BFDBFE", font=self.f_normal)
         self.lbl_sede_cajero.pack(side="left", padx=4)
         # Botón ⚙ Config solo visible para el dueño
@@ -21559,7 +21689,7 @@ class UIManagerMixin:
             _guardar_config(_mio)
             self.config_app = _cargar_config()
             self.lbl_sede_cajero.configure(
-                text=f"  {self.config_app['sede']}  ·  {self.config_app['cajero']}")
+                text="  " + encabezado_de_quien_entro(self.usuario_actual))
             win.destroy()
             self._mostrar_toast("✓ Configuración guardada")
 
@@ -38305,6 +38435,15 @@ def _pantalla_login(root: tk.Tk):
         # recreado con otra clave decia "incorrecta" (Danny, 27 oct 2026).
         if p and _central_configurado():
             _est_caj, _mot_caj = entrar_cajero_en_servidor(u, p)
+            if _est_caj == "sin_llave":
+                # Este equipo todavia no es caja: un cajero la abre con SU clave.
+                lbl_error.configure(text="Entrando…")
+                try:
+                    win.update_idletasks()
+                except Exception:
+                    pass
+                _est_caj, _mot_caj = abrir_caja_como_cajero(u, p)
+                lbl_error.configure(text="")
             if _est_caj == "no":
                 _err(_mot_caj)
                 return

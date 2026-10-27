@@ -537,7 +537,9 @@ def activar_caja(datos: ActivarIn, request: Request):
     cliente.pop("password", None)
 
     # SU PROPIA LLAVE, no la compartida (ver _caja_de).
-    token = core.emitir_llave_caja(cid, (datos.equipo or datos.device_id or "")[:120])
+    token = core.emitir_llave_caja(cid, (datos.equipo or datos.device_id or "")[:120],
+                                   local_id=info.get("local_id"),
+                                   device_id=(datos.device_id or "")[:120])
 
     return {
         "ok": True,
@@ -2117,9 +2119,8 @@ def login(datos: LoginIn, request: Request):
     # mira la clave: autenticar_cajero_db registraria este equipo como suyo.
     if _es_clave_de_cajero(u, p):
         _INTENTOS.pop(intentos, None)
-        raise HTTPException(403, "Ese usuario es de un cajero: entra desde el computador "
-                                 "de su local. Si es este y no te deja, actívalo de nuevo "
-                                 "con «¿Primera vez? Activa con tu código».")
+        raise HTTPException(403, "Ese usuario es de un cajero: los cajeros entran desde el "
+                                 "programa StableTrack Pro del computador de su local.")
     _anotar_fallo(intentos)
     _por_que_no_entro(u, p, lambda v: core.autenticar_cliente(u, v) is not None
                       or core.autenticar_admin(u, v) is not None)
@@ -2202,6 +2203,70 @@ def caja_cajero_entrar(datos: CajeroEntrarIn, request: Request,
             return {"ok": True, "cajero": dict(f)}
     _anotar_fallo(intentos)
     raise HTTPException(401, "Usuario o contraseña incorrectos.")
+
+
+class CajeroAbrirIn(BaseModel):
+    usuario: str
+    password: str
+    device_id: Optional[str] = ""
+    equipo: Optional[str] = ""
+
+
+@app.post("/api/caja/cajero/abrir")
+def caja_cajero_abrir(datos: CajeroAbrirIn, request: Request):
+    """Un cajero abre una caja nueva con SU usuario y SU clave, sin codigo.
+
+    El codigo de activacion es solo del dueño (Danny, 27 oct 2026). Lo que
+    controla cuantos equipos tiene un local es su «Límite de cajeros»: si ya
+    tiene esos equipos abiertos, no se abre otro. El mismo equipo que vuelve a
+    entrar no cuenta dos veces. 404 = no es cajero (puede ser una persona)."""
+    import sqlite3
+    u, p = datos.usuario.strip(), datos.password
+    dev = (datos.device_id or "").strip()[:120]
+    intentos = f"cajero|{u.lower()}|{_ip_cliente(request)}"
+    espera = _espera_pendiente(intentos)
+    if espera:
+        raise HTTPException(429, "Demasiados intentos fallidos. Prueba de nuevo en "
+                                 f"{_texto_espera(espera)}.")
+    conn = sqlite3.connect(core.DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+    try:
+        filas = conn.execute("SELECT * FROM cajeros WHERE usuario_login=? COLLATE NOCASE",
+                             (u,)).fetchall()
+    finally:
+        conn.close()
+    if not filas:
+        raise HTTPException(404, "Ese usuario no es cajero.")
+    caj = next((f for f in filas if any(core._verificar_password(v, f["password"])
+                                        for v in _variantes_de_clave(p))), None)
+    if caj is None:
+        _anotar_fallo(intentos)
+        raise HTTPException(401, "Usuario o contraseña incorrectos.")
+    _INTENTOS.pop(intentos, None)
+    if not caj["activo"]:
+        raise HTTPException(403, "Este cajero está desactivado.")
+    cid, lid = int(caj["cliente_id"]), caj["local_id"]
+    cli = core.usuario_dueno_por_id(cid)
+    if not cli or cli.get("_deshabilitado"):
+        raise HTTPException(403, "⛔ Sistema deshabilitado. Contacte al administrador.")
+    if not lid:
+        raise HTTPException(403, "Este cajero no tiene local. El dueño tiene que asignárselo.")
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        f = conn.execute("SELECT limite_cajeros, nombre FROM locales WHERE id=? AND cliente_id=?",
+                         (lid, cid)).fetchone()
+    finally:
+        conn.close()
+    limite = int((f[0] if f else 0) or 0)
+    abiertos = core.equipos_abiertos_del_local(cid, lid, salvo_device=dev,
+                                               salvo_cajero=caj["login"])
+    if limite > 0 and abiertos >= limite:
+        raise HTTPException(403, "El local «%s» ya tiene abiertos sus %d equipos permitidos. "
+                                 "Para usar este, primero desinstala el programa en uno de los "
+                                 "otros, o pide que le suban el límite." % ((f[1] if f else ""), limite))
+    llave = core.emitir_llave_caja(cid, (datos.equipo or dev or "")[:120], local_id=lid,
+                                   device_id=dev, cajero=caj["login"])
+    return {"ok": True, "llave": llave, "local_id": lid,
+            "equipos": abiertos + 1, "limite": limite}
 
 
 def _es_clave_de_cajero(usuario: str, password: str) -> bool:

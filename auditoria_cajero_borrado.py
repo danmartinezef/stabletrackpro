@@ -46,6 +46,8 @@ elif paso == "entrar":
         c.refrescar_mi_cliente()                   # lo que hace el arranque
     u, p = sys.argv[5], sys.argv[6]
     out["servidor_cajero"] = c.entrar_cajero_en_servidor(u, p)[0]   # lo que hace la pantalla
+    if out["servidor_cajero"] == "sin_llave":                         # equipo sin caja: la abre el cajero
+        out["servidor_cajero"] = c.abrir_caja_como_cajero(u, p)[0]
     if out["servidor_cajero"] == "no":
         out["ok"] = False
         print("RES", json.dumps(out), flush=True); os._exit(0)
@@ -148,11 +150,9 @@ def main():
     ver("4. el dueño crea otro con el mismo usuario y otra clave", r.get("ok") is True, r)
 
     r = correr(CAJA, caja, url, "entrar", cajero, clave)
-    ver("5. la caja sin llave ya NO deja entrar con la copia vieja",
-        r.get("ok") is False and r.get("en_la_copia_de_la_caja") is False, r)
+    ver("5. la caja sin llave ya NO deja entrar con la clave vieja", r.get("ok") is False, r)
     r = correr(CAJA, caja, url, "entrar", cajero, nueva)
-    ver("5. y con la clave nueva le dice que active la caja",
-        "act" in str(r.get("servidor_dice", "")).lower(), r)
+    ver("5. con la clave nueva el cajero vuelve a abrir la caja, sin codigo", r.get("ok") is True, r)
     r = correr(CAJA, caja, url, "activar", codigo); ver("6. se activa de nuevo", r.get("ok") is True, r)
     r = correr(CAJA, caja, url, "entrar", cajero, nueva); ver("6. el cajero nuevo entra con SU clave", r.get("ok") is True, r)
     r = correr(CAJA, caja, url, "entrar", cajero, clave); ver("6. con la clave vieja ya no", r.get("ok") is False, r)
