@@ -54,7 +54,7 @@ SALIDA = os.path.join(_AQUI, "entregas")
 # servidor publica SIEMPRE la de numero mas alto y no la mas reciente (ver el
 # LEEME de mobile/actualizaciones). Se sube a mano al cambiar algo que el
 # cliente deba recibir.
-VERSION = "1.1.6"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
+VERSION = "1.1.7"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
                     # politica de datos y tutorial en la ventana de entrada
 
 
@@ -96,8 +96,7 @@ def leeme(destino, demo):
                   "NO se le entrega a un cliente.\n\n" if demo else "")
     # UNA SOLA VEZ cada documento. Antes iban tambien un INSTALAR.txt que
     # repetia el tutorial y, en el pendrive, otra copia de los dos al lado.
-    for nombre, texto in (("COMO_INSTALAR_Y_USAR.txt",
-                           aviso_demo + tx.TUTORIAL_INSTALACION + "\n\n" + tx.TUTORIAL_USO),
+    for nombre, texto in (("COMO_INSTALAR_Y_USAR.txt", aviso_demo + tx.guia_completa()),
                           ("POLITICA_DE_DATOS_PERSONALES.txt", tx.politica_texto())):
         with open(os.path.join(destino, nombre), "w", encoding="utf-8") as f:
             f.write(texto)
@@ -245,9 +244,32 @@ PENDRIVE = os.path.join(_AQUI, "StableTrackPro Instalador")
 DEMO_SUELTA = os.path.join(_AQUI, "StableTrackPro DEMO")
 
 
+# Lo que va al lado del instalador, con nombres que se entienden.
+GUIA = "LÉAME - Cómo instalar y primeros pasos.txt"
+TERMINOS = "Términos y condiciones.txt"
+POLITICA = "Política de datos personales.txt"
+
+
+def documentos_del_instalador(demo):
+    """{nombre: texto} de lo que acompaña al instalador. Danny (27 oct 2026):
+    "ese exe deberia estar dentro de una carpeta zip que explica como
+    instalarlo y por que sale eso... y que diga todo lo primero que hay que
+    hacer". Salen de textos_cliente.py, lo mismo que muestra el programa."""
+    import textos_cliente as tx
+    aviso = ("ESTA ES LA VERSION DEMO: deja emitir sin impresora, para probar.\n"
+             "NO se le entrega a un cliente.\n\n" if demo else "")
+    return {GUIA: aviso + tx.guia_completa(), TERMINOS: tx.terminos_texto(),
+            POLITICA: tx.politica_texto()}
+
+
+def archivo_zip_instalador(demo):
+    return "StableTrackPro-%s%s-Instalador.zip" % (VERSION, "-DEMO" if demo else "")
+
+
 def _carpeta_con_instalador(destino, carpeta_paquete, demo):
-    """El instalador y los dos documentos, y nada mas. Se abre el instalador y
-    listo: ya no hay que copiar ninguna carpeta (Danny, 27 oct 2026)."""
+    """El instalador y sus tres documentos, y nada mas. Se abre el instalador y
+    listo: ya no hay que copiar ninguna carpeta (Danny, 27 oct 2026). Lo mismo
+    va, comprimido, en el zip que baja la pagina."""
     shutil.rmtree(destino, ignore_errors=True)
     if os.path.exists(destino):
         # Algo tiene abierto el instalador viejo (el instalador mismo corriendo, o
@@ -258,8 +280,16 @@ def _carpeta_con_instalador(destino, carpeta_paquete, demo):
     os.makedirs(destino)
     shutil.copy2(os.path.join(SALIDA, archivo_instalador(demo)),
                  os.path.join(destino, nombre_instalador(demo)))
-    for doc in ("COMO_INSTALAR_Y_USAR.txt", "POLITICA_DE_DATOS_PERSONALES.txt"):
-        shutil.copy2(os.path.join(carpeta_paquete, doc), destino)
+    for nombre, texto in documentos_del_instalador(demo).items():
+        # \r\n: el Bloc de notas viejo de Windows muestra todo en una linea si no
+        with open(os.path.join(destino, nombre), "w", encoding="utf-8-sig", newline="\r\n") as f:
+            f.write(texto)
+    # EL ZIP DE LA PAGINA: esta misma carpeta, comprimida.
+    zip_inst = os.path.join(SALIDA, archivo_zip_instalador(demo))
+    if os.path.exists(zip_inst):
+        os.remove(zip_inst)
+    comprimir(destino, zip_inst, "StableTrack Pro DEMO" if demo else "StableTrack Pro")
+    print("    %s  (%.1f MB)" % (os.path.basename(zip_inst), os.path.getsize(zip_inst) / 1048576.0))
     return destino
 
 

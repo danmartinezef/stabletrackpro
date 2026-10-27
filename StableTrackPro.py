@@ -2895,7 +2895,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.6"
+VERSION_APP = "1.1.7"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -7339,6 +7339,13 @@ def _init_llaves_caja(conn):
         equipo     TEXT DEFAULT '',
         creada     TEXT DEFAULT ''
     )""")
+    # Cuando se USO por ultima vez y si el equipo se desinstalo: con eso se sabe
+    # si un negocio se quedo sin cajas (ver DESINSTALAR Y LOS 30 DIAS).
+    _cols = {r[1] for r in conn.execute("PRAGMA table_info(llaves_caja)")}
+    if "ultimo_uso" not in _cols:
+        conn.execute("ALTER TABLE llaves_caja ADD COLUMN ultimo_uso TEXT DEFAULT ''")
+    if "anulada" not in _cols:
+        conn.execute("ALTER TABLE llaves_caja ADD COLUMN anulada TEXT DEFAULT ''")
 
 
 def _huella_llave(llave) -> str:
@@ -7358,6 +7365,12 @@ def emitir_llave_caja(cliente_id, equipo="") -> str:
         conn.commit()
     finally:
         conn.close()
+    # Volvio a activar una caja: si estaba de baja, ya no se borra.
+    try:
+        if neg_get(cliente_id, "baja_desde", ""):
+            neg_set(cliente_id, "baja_desde", "")
+    except Exception:
+        pass
     return llave
 
 
@@ -7370,14 +7383,120 @@ def cliente_de_llave(llave):
         conn = sqlite3.connect(DB_PATH, timeout=15)
         try:
             _init_llaves_caja(conn)
+            huella = _huella_llave(llave)
+            # Una llave de un equipo DESINSTALADO ya no abre nada.
             r = conn.execute("SELECT l.cliente_id FROM llaves_caja l JOIN clientes c "
-                             "ON c.id = l.cliente_id WHERE l.huella=?",
-                             (_huella_llave(llave),)).fetchone()
+                             "ON c.id = l.cliente_id WHERE l.huella=? "
+                             "AND COALESCE(l.anulada,'')=''", (huella,)).fetchone()
+            # Se anota que se uso, a lo sumo una vez por hora: las cajas llaman
+            # cada pocos segundos y no hace falta escribir en cada una.
+            if r:
+                ahora = _time_mod.time()
+                if ahora - _USO_LLAVE_ANOTADO.get(huella, 0) > 3600:
+                    _USO_LLAVE_ANOTADO[huella] = ahora
+                    conn.execute("UPDATE llaves_caja SET ultimo_uso=? WHERE huella=?",
+                                 (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), huella))
+                    conn.commit()
         finally:
             conn.close()
         return int(r[0]) if r else None
     except Exception:
         return None
+
+
+_USO_LLAVE_ANOTADO = {}
+
+# ── DESINSTALAR Y LOS 30 DIAS ────────────────────────────────────────────────
+# Danny (27 oct 2026): "si una persona desinstala el programa... eso debe durar
+# solo 30 dias, despues de 30 dias se borra todo para no ocupar espacio y debe
+# decirselo al usuario". Y aclaro que es la informacion DEL SERVIDOR.
+#
+# Al desinstalar, el equipo avisa al servidor y su llave queda anulada. Si era
+# el ULTIMO equipo del negocio que se estaba usando, el negocio queda "de baja"
+# desde ese dia. Si en 30 dias vuelve -activa o usa otra caja- se cancela. Si
+# no, se borra entero (ver revisar_bajas, que corre una vez al dia).
+DIAS_BAJA = 30
+# Una caja que no se usa hace mas de esto no cuenta como "otro equipo en uso":
+# las llaves viejas de reactivaciones quedan ahi para siempre.
+DIAS_EQUIPO_EN_USO = 7
+
+
+def desinstalar_caja(llave) -> dict:
+    """La caja de esa llave se desinstalo. Devuelve {"ok", "ultimo", "se_borra_el"}."""
+    cid = cliente_de_llave(llave)
+    if cid is None:
+        return {"ok": False, "ultimo": False, "se_borra_el": ""}
+    ahora = datetime.now()
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        _init_llaves_caja(conn)
+        conn.execute("UPDATE llaves_caja SET anulada=? WHERE huella=?",
+                     (ahora.strftime("%Y-%m-%d %H:%M:%S"), _huella_llave(llave)))
+        desde = (ahora - timedelta(days=DIAS_EQUIPO_EN_USO)).strftime("%Y-%m-%d %H:%M:%S")
+        otras = conn.execute(
+            "SELECT COUNT(*) FROM llaves_caja WHERE cliente_id=? AND COALESCE(anulada,'')='' "
+            "AND MAX(COALESCE(ultimo_uso,''), COALESCE(creada,'')) >= ?",
+            (cid, desde)).fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+    if otras:
+        return {"ok": True, "ultimo": False, "se_borra_el": ""}
+    neg_set(cid, "baja_desde", ahora.strftime("%Y-%m-%d %H:%M:%S"))
+    borra = (ahora + timedelta(days=DIAS_BAJA)).strftime("%d/%m/%Y")
+    try:
+        cli = next((c for c in listar_clientes() if c["id"] == cid), {}) or {}
+        _equipo_tg_push("📦 %s desinstaló su último equipo. Su información se borra el %s "
+                        "si no vuelve a activar una caja antes."
+                        % (cli.get("nombre_negocio") or cli.get("usuario") or cid, borra))
+    except Exception:
+        pass
+    return {"ok": True, "ultimo": True, "se_borra_el": borra}
+
+
+def revisar_bajas() -> list:
+    """Una vez al dia: los negocios de baja que volvieron se quitan de la lista;
+    los que cumplieron 30 dias sin volver, se borran. Devuelve lo que hizo."""
+    hecho = []
+    ahora = datetime.now()
+    for cli in listar_clientes():
+        cid = cli["id"]
+        desde = neg_get(cid, "baja_desde", "") or ""
+        if not desde:
+            continue
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            _init_llaves_caja(conn)
+            volvio = conn.execute(
+                "SELECT COUNT(*) FROM llaves_caja WHERE cliente_id=? AND COALESCE(anulada,'')='' "
+                "AND MAX(COALESCE(ultimo_uso,''), COALESCE(creada,'')) > ?",
+                (cid, desde)).fetchone()[0]
+        finally:
+            conn.close()
+        nombre = cli.get("nombre_negocio") or cli.get("usuario") or str(cid)
+        if volvio:
+            neg_set(cid, "baja_desde", "")
+            hecho.append(("volvio", cid, nombre))
+            continue
+        try:
+            dias = (ahora - datetime.strptime(desde, "%Y-%m-%d %H:%M:%S")).days
+        except ValueError:
+            continue
+        if dias >= DIAS_BAJA:
+            if eliminar_cliente_db(cid):
+                try:
+                    conn = sqlite3.connect(DB_PATH, timeout=15)
+                    conn.execute("DELETE FROM llaves_caja WHERE cliente_id=?", (cid,))
+                    conn.commit(); conn.close()
+                except Exception:
+                    pass
+                hecho.append(("borrado", cid, nombre))
+                try:
+                    _equipo_tg_push("🗑 Se borró %s: pasaron %d días desde que desinstaló su "
+                                    "último equipo y no volvió." % (nombre, DIAS_BAJA))
+                except Exception:
+                    pass
+    return hecho
 
 
 def activar_contra_central(codigo: str):
@@ -37994,8 +38113,7 @@ def _pantalla_login(root: tk.Tk):
     _ayudas.pack(pady=(6, 0))
     for _txt, _fn in (("📘 Cómo instalar y usar",
                        lambda e: ventana_de_texto(win, "Cómo instalar y usar StableTrack Pro",
-                                                  _textos.TUTORIAL_INSTALACION + "\n\n"
-                                                  + _textos.TUTORIAL_USO)),
+                                                  _textos.guia_completa())),
                       ("🔒 Datos personales",
                        lambda e: ventana_de_texto(win, "Política de datos personales",
                                                   _textos.politica_texto()))):

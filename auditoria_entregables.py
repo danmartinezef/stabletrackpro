@@ -219,8 +219,9 @@ for _carp, _inst, _demo in (("StableTrackPro Instalador", "Instalar StableTrack 
     _ruta = os.path.join(_c, _inst)
     check(u"%s trae %s" % (_carp, _inst), os.path.isfile(_ruta))
     check(u"%s no trae nada mas que el instalador y los documentos" % _carp,
-          sorted(os.listdir(_c)) == sorted([_inst, "COMO_INSTALAR_Y_USAR.txt",
-                                            "POLITICA_DE_DATOS_PERSONALES.txt"]),
+          sorted(os.listdir(_c)) == sorted([_inst, "LÉAME - Cómo instalar y primeros pasos.txt",
+                                            "Términos y condiciones.txt",
+                                            "Política de datos personales.txt"]),
           sorted(os.listdir(_c)))
     _gemelo = [f for f in os.listdir(ENTREGAS)
                if f.endswith(("-DEMO-Instalador.exe" if _demo else "-Instalador.exe"))
@@ -229,6 +230,16 @@ for _carp, _inst, _demo in (("StableTrackPro Instalador", "Instalar StableTrack 
         _a = open(_ruta, "rb").read()
         _b = open(os.path.join(ENTREGAS, sorted(_gemelo)[-1]), "rb").read()
         check(u"%s es el mismo de entregas/ (%s)" % (_inst, sorted(_gemelo)[-1]), _a == _b)
+    _guia = os.path.join(_c, "LÉAME - Cómo instalar y primeros pasos.txt")
+    if os.path.isfile(_guia):
+        _g = open(_guia, encoding="utf-8-sig").read()
+        for _tema, _frase in ((u"explica el aviso de Windows", "Windows protegió"),
+                              (u"explica los equipos y los cajeros", "CUÁNTOS EQUIPOS"),
+                              (u"explica el cobro del lunes", "La cuenta va de lunes a domingo"),
+                              (u"explica el porcentaje", "EL PORCENTAJE")):
+            check(u"la guía %s" % _tema, _frase in _g)
+        check(u"la guía no nombra ninguna fuente",
+              not __import__("re").search(r"(?i)tvg|stake|twin ?spires|equibase", _g))
 
 print(u"\n" + u"=" * 62)
 # Que no haya dos paquetes iguales: si las dos compilaciones salieron con el

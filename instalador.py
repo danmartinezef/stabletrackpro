@@ -147,6 +147,35 @@ def instalar(con_escritorio, avance):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _avisar_al_servidor():
+    """Le dice al servidor que este equipo se va. Devuelve lo que contesto, o
+    None si no se pudo (sin internet, o el equipo nunca se activo).
+
+    Si era el ULTIMO equipo del negocio, el servidor guarda su informacion 30
+    dias por si vuelve y despues la borra (Danny, 27 oct 2026)."""
+    import urllib.request
+    try:
+        ruta = os.path.join(os.environ.get("APPDATA", ""), "StableTrackPro", "config.json")
+        with open(ruta, encoding="utf-8") as f:
+            cfg = json.load(f)
+        url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+        llave = (cfg.get("servidor_central_token") or "").strip()
+        if not url or not llave.startswith("caja-"):
+            return None
+        pedido = urllib.request.Request(url + "/api/caja/desinstalado", data=b"{}", method="POST")
+        pedido.add_header("Content-Type", "application/json")
+        pedido.add_header("Authorization", "Bearer " + llave)
+        with urllib.request.urlopen(pedido, timeout=15) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+AVISO_30_DIAS = ("Si este es el ÚLTIMO equipo de su negocio, su información en el servidor "
+                 "(tickets, cierres de caja, cajeros, locales y pagos) se guarda 30 días por si "
+                 "vuelve a instalarlo, y pasados esos 30 días se borra para siempre.")
+
+
 def desinstalar():
     # El desinstalador vive DENTRO de la carpeta que hay que borrar, y un .exe
     # no se puede borrar mientras corre: se copia a TEMP y sigue desde alla.
@@ -160,8 +189,7 @@ def desinstalar():
     if not messagebox.askyesno(
             "Desinstalar %s" % NOMBRE,
             "¿Desinstalar %s de este computador?\n\nSe borran el programa y lo que "
-            "guarda esta caja en el computador. Lo que ya está en el servidor no se "
-            "pierde." % NOMBRE, parent=raiz):
+            "guarda esta caja en el computador.\n\n%s" % (NOMBRE, AVISO_30_DIAS), parent=raiz):
         return
     if _esta_abierto():
         messagebox.showwarning(NOMBRE, "Primero cierra %s y vuelve a intentarlo." % NOMBRE,
@@ -173,13 +201,23 @@ def desinstalar():
             os.remove(lnk)
         except OSError:
             pass
+    respuesta = _avisar_al_servidor()
     shutil.rmtree(CARPETA, ignore_errors=True)
     try:
         import winreg
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, CLAVE_REG)
     except OSError:
         pass
-    messagebox.showinfo(NOMBRE, "%s quedó desinstalado." % NOMBRE, parent=raiz)
+    if respuesta and respuesta.get("ultimo"):
+        final = ("%s quedó desinstalado.\n\nEra el último equipo de su negocio: su "
+                 "información en el servidor se borrará para siempre el %s, salvo que antes "
+                 "vuelva a instalar y activar una caja." % (NOMBRE, respuesta.get("se_borra_el", "")))
+    elif respuesta:
+        final = ("%s quedó desinstalado.\n\nSu negocio sigue teniendo otras cajas en uso: "
+                 "su información en el servidor se mantiene." % NOMBRE)
+    else:
+        final = ("%s quedó desinstalado.\n\n%s" % (NOMBRE, AVISO_30_DIAS))
+    messagebox.showinfo(NOMBRE, final, parent=raiz)
 
 
 # ── La ventana ───────────────────────────────────────────────────────────────

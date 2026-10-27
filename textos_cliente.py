@@ -28,8 +28,8 @@ RESPONSABLE = {
 
 # Cambiar este numero hace que todos vuelvan a aceptar la politica la proxima vez
 # que entren: hay que hacerlo cada vez que el texto cambie en algo de fondo.
-POLITICA_VERSION = "2026-10-26.2"
-POLITICA_VIGENTE_DESDE = "26 de octubre de 2026"
+POLITICA_VERSION = "2026-10-27"
+POLITICA_VIGENTE_DESDE = "27 de octubre de 2026"
 
 
 def _quien_y_contacto():
@@ -94,8 +94,10 @@ Para ejercerlos {donde}. Se responde en un máximo de 10 días
 hábiles a las consultas y de 15 días hábiles a los reclamos.
 
 6. CUÁNTO TIEMPO
-Mientras use el servicio, y después el tiempo que exijan las normas contables
-y tributarias para los registros de la operación.
+Mientras use el servicio. Si desinstala el programa de su ÚLTIMO equipo, su
+información (tickets, cierres de caja, cajeros, locales y pagos) se guarda 30
+días por si vuelve; pasados esos 30 días se borra para siempre. Si dentro de
+ese plazo vuelve a activar una caja, no se borra nada.
 
 7. SU AUTORIZACIÓN
 Al pulsar «Acepto» usted autoriza de forma previa, expresa e informada el
@@ -157,11 +159,17 @@ al indicado.
 El programa se actualiza solo, sin pedirle nada, para corregir errores y
 mejorar. Algunas funciones pueden cambiar.
 
-9. DATOS PERSONALES
+9. SI DESINSTALA
+Si desinstala el programa de su último equipo, su información en el servidor se
+guarda 30 días por si vuelve, y después se borra para siempre: tickets, cierres
+de caja, cajeros, locales y pagos. Si dentro de esos 30 días vuelve a activar
+una caja, se conserva todo.
+
+10. DATOS PERSONALES
 Se tratan como dice la Política de Tratamiento de Datos Personales, que viene
 a continuación y que usted también acepta.
 
-10. CONTACTO
+11. CONTACTO
 Para cualquier asunto sobre estos términos: {contacto}.
 """
 
@@ -174,8 +182,15 @@ Se instala como cualquier programa, con el archivo «Instalar StableTrack Pro».
      · DESDE LA PÁGINA: en el computador de la caja abra la página que le dio
        su proveedor y pulse «Descargar para Windows».
      · CON EL PENDRIVE: está en la carpeta  StableTrackPro Instalador.
-  2. Ábralo (doble clic). Si Windows avisa que no conoce el programa:
-     «Más información» → «Ejecutar de todas formas».
+  2. Ábralo (doble clic). Windows va a mostrar un aviso azul, «Windows protegió
+     su PC». Pulse «Más información» y luego «Ejecutar de todas formas».
+
+     ¿POR QUÉ SALE ESE AVISO? Windows lo muestra con todo programa que no trae
+     una «firma digital» comprada a una empresa certificadora. No quiere decir
+     que el programa tenga un virus: quiere decir que Windows todavía no lo
+     conoce. Es normal en programas nuevos o de empresas pequeñas. Instálelo
+     solamente si lo bajó de la página de su proveedor o se lo entregó él en
+     un pendrive.
   3. Lea los términos y condiciones y la política de datos, marque «Acepto» y
      pulse «Instalar». Al terminar queda el icono de StableTrack Pro en el
      escritorio y en el menú Inicio. (Del pendrive se puede instalar directo:
@@ -199,6 +214,71 @@ PARA OTRA CAJA DEL MISMO NEGOCIO
   Se repiten los mismos pasos en el otro computador, con el código del local
   donde va esa caja (cada local tiene el suyo, lo ve el dueño en «Código»).
 """
+
+
+PRIMEROS_PASOS = """LO PRIMERO QUE HAY QUE HACER (EL DUEÑO)
+
+1. ACTIVE LA PRIMERA CAJA
+   En el computador del local abra StableTrack Pro y pulse «¿Primera vez?
+   Activa con tu código». Escriba el código de ese local, que le dio su
+   proveedor. Acepte la política de datos y ponga en «Mi Cuenta» su usuario y
+   su contraseña de dueño.
+
+2. CUÁNTOS EQUIPOS PUEDE TENER CADA LOCAL
+   Cada local tiene su propio código, y ese código deja activar un número de
+   computadores (cajas): el que pactó con su proveedor. Lo ve en su panel, en
+   el local, en «Código». Para otra caja del mismo local: instale el programa
+   en ese computador y actívelo con el MISMO código del local. Si ya están
+   todos los equipos usados y activa uno más, el que lleva más tiempo sin
+   usarse deja de funcionar. Si necesita más cajas, pídaselas a su proveedor.
+
+3. CREE LOS CAJEROS
+   En su panel: «Cajeros» → «＋ Agregar cajero». A cada persona que atiende
+   la caja, su propio usuario y su contraseña: así cada ticket y cada cierre
+   de caja dicen quién los hizo. Un cajero puede tener la caja abierta en UN
+   solo computador a la vez: si entra en otro, el primero se cierra. Lo
+   normal es un cajero por cada persona, y tantas cajas como equipos tenga
+   permitidos el local.
+
+4. DIGA CÓMO VENDE CADA LOCAL
+   En «Configuración»: el incentivo al jugador, las horas que tiene para
+   cobrar, el mínimo de caballos para suspender, el límite por apuesta y los
+   topes. En «Hipódromos»: cuáles se venden. Llega a las cajas en menos de un
+   minuto.
+
+CÓMO SE PAGA EL SERVICIO
+
+  · EL PORCENTAJE. El servicio cobra un porcentaje de lo que se apuesta en
+    cada local: el que pactó con su proveedor (por ejemplo 0,55 %). Cada local
+    puede tener el suyo. Se cuenta sobre todos los tickets vendidos: ANULAR un
+    ticket NO baja la comisión, porque la venta ya se hizo. Si un ticket se
+    ELIMINA (lo aprueba su proveedor), sí sale de la cuenta.
+  · LA SEMANA. La cuenta va de lunes a domingo. El lunes se paga la semana
+    anterior a su encargado (el Admin que lo atiende), y se cuadra con él lo
+    que dice el programa. Si su proveedor le indicó otro día, vale ese.
+  · CUÁNTO DEBE. Lo ve en el «Resumen», en vivo, local por local.
+  · CUANDO PAGUE, repórtelo en el «Resumen» → «Reportar pago a StableTrack»
+    (puede pagar todos los locales o uno solo, y cada uno por un medio
+    distinto). Queda PENDIENTE hasta que su encargado confirme que el dinero
+    llegó: ahí baja la deuda.
+  · SI PAGA DE MÁS, el sobrante le queda A FAVOR para la semana siguiente.
+  · SI NO SE PAGA, el servicio se puede suspender: las cajas dejan de vender
+    hasta ponerse al día.
+
+SI DESINSTALA
+  Se desinstala desde Windows: Configuración → Aplicaciones → StableTrack Pro →
+  Desinstalar. Si era el ÚLTIMO equipo de su negocio, su información en el
+  servidor se guarda 30 días por si vuelve, y después se borra para siempre.
+  Si dentro de esos 30 días instala y activa una caja otra vez, no se pierde
+  nada.
+"""
+
+
+def guia_completa() -> str:
+    """El documento entero: cómo instalar, lo primero que hay que hacer y cómo se
+    usa. Es lo que muestra «Cómo instalar y usar» en la ventana de entrada y lo
+    que va escrito en el zip y en el pendrive: un solo texto en todos lados."""
+    return TUTORIAL_INSTALACION + "\n\n" + PRIMEROS_PASOS + "\n\n" + TUTORIAL_USO
 
 
 TUTORIAL_USO = """CÓMO SE USA

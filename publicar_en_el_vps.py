@@ -100,7 +100,7 @@ def main():
     print("    llego entero y se abre bien (%d bytes)" % alla)
 
     # EL INSTALADOR de la misma version: es lo que ofrece la pagina.
-    inst = "StableTrackPro-%s-Instalador.exe" % version
+    inst = "StableTrackPro-%s-Instalador.zip" % version
     ruta_inst = os.path.join(ENTREGAS, inst)
     if not os.path.isfile(ruta_inst):
         fallar("falta %s en entregas/: corre primero  python empaquetar.py" % inst)

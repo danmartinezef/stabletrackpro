@@ -1912,7 +1912,7 @@ def version_disponible():
            "url": "/api/descargar/%s" % nom}
     # EL INSTALADOR de esa misma version, si esta: es lo que ofrece la pagina.
     # El .zip se queda porque es lo que baja la actualizacion automatica.
-    inst = "StableTrackPro-%s-Instalador.exe" % ver
+    inst = "StableTrackPro-%s-Instalador.zip" % ver
     ruta = os.path.join(_DIR_ACTUALIZACIONES, inst)
     if os.path.isfile(ruta):
         out["instalador_url"] = "/api/instalador/%s" % inst
@@ -1920,20 +1920,46 @@ def version_disponible():
     return out
 
 
+@app.post("/api/caja/desinstalado")
+def caja_desinstalada(authorization: str = Header(default="")):
+    """El desinstalador avisa que esta caja se va (ver DESINSTALAR Y LOS 30 DIAS
+    en StableTrackPro.py). Su llave queda anulada; si era el ultimo equipo del
+    negocio, su informacion se borra en 30 dias si no vuelve."""
+    _caja_de(authorization)
+    return core.desinstalar_caja(_llave_de(authorization))
+
+
+def _revisar_bajas_cada_dia():
+    """Una vez al dia: borra los negocios que cumplieron 30 dias desde que
+    desinstalaron su ultimo equipo (core.revisar_bajas)."""
+    import threading, time as _t
+
+    def _ciclo():
+        _t.sleep(120)
+        while True:
+            try:
+                for que, cid, nombre in core.revisar_bajas():
+                    _log_movil.info("Bajas: %s %s (%s)", que, nombre, cid)
+            except Exception as e:
+                _log_movil.warning("Bajas: no se pudo revisar: %r", e)
+            _t.sleep(24 * 3600)
+    threading.Thread(target=_ciclo, daemon=True, name="bajas").start()
+
+
 @app.get("/api/instalador/{nombre}")
 def descargar_instalador(nombre: str):
-    """«Instalar StableTrack Pro.exe»: lo que baja la persona desde la pagina.
+    """«StableTrack Pro.zip»: el instalador con su guia, lo que baja la persona.
 
     Danny (27 oct 2026): que se instale "como cualquier otro software", con los
     terminos y un boton Instalar, y no copiando una carpeta. Ver instalador.py."""
     seguro = os.path.basename(nombre or "")
-    if not re.fullmatch(r"StableTrackPro-\d+(?:\.\d+)*-Instalador\.exe", seguro):
+    if not re.fullmatch(r"StableTrackPro-\d+(?:\.\d+)*-Instalador\.zip", seguro):
         raise HTTPException(404, "No existe.")
     ruta = os.path.join(_DIR_ACTUALIZACIONES, seguro)
     if not os.path.isfile(ruta):
         raise HTTPException(404, "No existe.")
-    return FileResponse(ruta, media_type="application/octet-stream",
-                        filename="Instalar StableTrack Pro.exe")
+    return FileResponse(ruta, media_type="application/zip",
+                        filename="StableTrack Pro.zip")
 
 
 @app.get("/api/descargar/{nombre}")
@@ -5984,6 +6010,10 @@ if __name__ == "__main__":
             # inicie sesion, sino de que el servidor este prendido.
             try:
                 _iniciar_colectores()
+            except Exception:
+                pass
+            try:
+                _revisar_bajas_cada_dia()
             except Exception:
                 pass
 
