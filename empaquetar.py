@@ -249,6 +249,12 @@ def _carpeta_con_instalador(destino, carpeta_paquete, demo):
     """El instalador y los dos documentos, y nada mas. Se abre el instalador y
     listo: ya no hay que copiar ninguna carpeta (Danny, 27 oct 2026)."""
     shutil.rmtree(destino, ignore_errors=True)
+    if os.path.exists(destino):
+        # Algo tiene abierto el instalador viejo (el instalador mismo corriendo, o
+        # la carpeta abierta): se dice claro, en vez de dejarla a medias.
+        print("FALLO: no se pudo vaciar %s. Cierra el instalador si esta abierto "
+              "y vuelve a correr esto." % destino)
+        sys.exit(1)
     os.makedirs(destino)
     shutil.copy2(os.path.join(SALIDA, archivo_instalador(demo)),
                  os.path.join(destino, nombre_instalador(demo)))
