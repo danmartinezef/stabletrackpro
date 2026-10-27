@@ -54,8 +54,16 @@ SALIDA = os.path.join(_AQUI, "entregas")
 # servidor publica SIEMPRE la de numero mas alto y no la mas reciente (ver el
 # LEEME de mobile/actualizaciones). Se sube a mano al cambiar algo que el
 # cliente deba recibir.
-VERSION = "1.1.7"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
-                    # politica de datos y tutorial en la ventana de entrada
+def _version_del_programa():
+    """La de VERSION_APP en StableTrackPro.py. Antes habia un numero aparte aca
+    y se quedo en 1.1.7 con el programa ya en 1.1.8: se publica la de alla."""
+    import re
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "StableTrackPro.py"), encoding="utf-8") as f:
+        return re.search(r'^VERSION_APP = "([^"]+)"', f.read(), re.M).group(1)
+
+
+VERSION = _version_del_programa()
 
 
 def paso(txt):
