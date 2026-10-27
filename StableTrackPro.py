@@ -2461,7 +2461,7 @@ def _es_cajero_local(usuario) -> bool:
     pocos le cerraria la puerta tambien al dueño."""
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        r = conn.execute("SELECT 1 FROM cajeros WHERE usuario_login=? OR login=? LIMIT 1",
+        r = conn.execute("SELECT 1 FROM cajeros WHERE usuario_login=? COLLATE NOCASE OR login=? COLLATE NOCASE LIMIT 1",
                          (usuario, usuario)).fetchone()
         conn.close()
         return bool(r)
@@ -3771,7 +3771,7 @@ def autenticar_cliente(usuario, password):
     HABILITADO. Si está deshabilitado devuelve {'_deshabilitado': True}."""
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        r = conn.execute("SELECT * FROM clientes WHERE usuario=?", (usuario,)).fetchone()
+        r = conn.execute("SELECT * FROM clientes WHERE usuario=? COLLATE NOCASE", (usuario,)).fetchone()
         conn.close()
     except Exception:
         return None
@@ -3813,9 +3813,9 @@ def autenticar_cajero_db(login, password):
     entrada = (login or "").strip()
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        rows = conn.execute("SELECT * FROM cajeros WHERE usuario_login=?", (entrada,)).fetchall()
+        rows = conn.execute("SELECT * FROM cajeros WHERE usuario_login=? COLLATE NOCASE", (entrada,)).fetchall()
         if not rows:   # respaldo: cajeros sin usuario_login migrado
-            rows = conn.execute("SELECT * FROM cajeros WHERE login=?", (entrada,)).fetchall()
+            rows = conn.execute("SELECT * FROM cajeros WHERE login=? COLLATE NOCASE", (entrada,)).fetchall()
         clientes = {c["id"]: c for c in conn.execute("SELECT * FROM clientes").fetchall()}
         conn.close()
     except Exception:
@@ -6046,7 +6046,7 @@ def autenticar_admin(usuario, password):
     sesión con rol='admin' y admin_id. Igual que autenticar_vendedor pero para admins."""
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        r = conn.execute("SELECT * FROM vendedores WHERE usuario=?", (usuario,)).fetchone()
+        r = conn.execute("SELECT * FROM vendedores WHERE usuario=? COLLATE NOCASE", (usuario,)).fetchone()
         conn.close()
     except Exception:
         return None
@@ -35085,7 +35085,13 @@ class SuperAdminApp:
         def _guardar():
             # La clave actual valida contra QUIEN ESTÁ LOGUEADO, no siempre contra
             # el superadmin: si no, un Admin no podría cambiar nunca la suya.
-            _ok = (_verificar_password_vendedor_id(self.actor_id, vs["actual"].get())
+            # LA DEL SUPERADMIN SE CAMBIA EN EL SERVIDOR. Antes solo se guardaba
+            # en ESTE PC: el telefono (que pregunta al servidor) seguia con 1234,
+            # y al desinstalar se perdia la nueva (Danny, 27 oct 2026: "sigue
+            # entrando con la clave 1234"). El servidor revisa la actual.
+            _sa_en_central = (not self.es_admin) and _escritorio_en_central()
+            _ok = (True if _sa_en_central else
+                   _verificar_password_vendedor_id(self.actor_id, vs["actual"].get())
                    if self.es_admin else _verificar_password_superadmin(vs["actual"].get()))
             if not _ok:
                 lbl_e.configure(text="La contraseña actual no es correcta."); return
@@ -35105,6 +35111,27 @@ class SuperAdminApp:
                     actualizar_vendedor(self.actor_id, password=nueva)
             else:
                 if nueva:
+                    if _sa_en_central:
+                        import urllib.error as _ue
+                        try:
+                            _r = _hablar_con_central(
+                                "/api/superadmin/clave",
+                                {"actual": vs["actual"].get(), "nueva": nueva},
+                                timeout=15, sesion=_SESION_CENTRAL.token)
+                        except _ue.HTTPError as _e:
+                            try:
+                                _m = json.loads(_e.read().decode("utf-8")).get("detail")
+                            except Exception:
+                                _m = ""
+                            lbl_e.configure(text=(
+                                "La sesión venció: cierra y vuelve a entrar."
+                                if _e.code == 401 else _m or "No se pudo cambiar la clave."))
+                            return
+                        except Exception:
+                            _r = None
+                        if not (_r and _r.get("ok")):
+                            lbl_e.configure(text="Sin conexión: la clave NO se cambió.")
+                            return
                     _set_superadmin_password(nueva)
             dlg.destroy()
             messagebox.showinfo("Listo",

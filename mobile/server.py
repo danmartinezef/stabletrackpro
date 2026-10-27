@@ -2066,9 +2066,8 @@ def login(datos: LoginIn, request: Request):
     intentos = f"{u.lower()}|{_ip_cliente(request)}"
     espera = _espera_pendiente(intentos)
     if espera:
-        raise HTTPException(429, "Demasiados intentos fallidos. Probá de nuevo en "
-                                 f"{_texto_espera(espera)}, o cerrá y volvé a abrir "
-                                 "el servidor para destrabarlo ya.")
+        raise HTTPException(429, "Demasiados intentos fallidos. Prueba de nuevo en "
+                                 f"{_texto_espera(espera)}.")
 
     # 1) Superadmin — comparación de usuario SIN distinguir mayúsculas: en el
     #    teclado del celular es fácil escribir "superadmin" en vez de
@@ -2106,8 +2105,28 @@ def login(datos: LoginIn, request: Request):
                               "nombre": adm.get("nombre") or u})
         return {"token": token, "rol": "admin", "nombre": adm.get("nombre") or u}
 
+    # UN CAJERO CON SU CLAVE BIEN no es "clave incorrecta": es que entra en la
+    # caja de su local, no aqui (Danny, 27 oct 2026: "cree un cajero y dice que
+    # la contraseña que le puse es incorrecta" -lo probaba en su PC-). Solo se
+    # mira la clave: autenticar_cajero_db registraria este equipo como suyo.
+    if _es_clave_de_cajero(u, p):
+        _INTENTOS.pop(intentos, None)
+        raise HTTPException(403, "Ese usuario es de un cajero: entra desde el computador "
+                                 "de su local (el que se activó con el código del local).")
     _anotar_fallo(intentos)
     raise HTTPException(401, "Usuario o contraseña incorrectos.")
+
+
+def _es_clave_de_cajero(usuario: str, password: str) -> bool:
+    import sqlite3
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        filas = conn.execute("SELECT password FROM cajeros WHERE usuario_login=? COLLATE NOCASE "
+                             "OR login=? COLLATE NOCASE", (usuario, usuario)).fetchall()
+        conn.close()
+    except Exception:
+        return False
+    return any(f[0] and core._verificar_password(password, f[0]) for f in filas)
 
 
 # ── Helpers compartidos ───────────────────────────────────────────────────────
