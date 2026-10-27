@@ -110,6 +110,9 @@ def carrera(codigo, numero, hace_minutos=0, con_hora_tvg=True):
          "hora": "12:00", "track_codigo": codigo,
          "cierre": datetime.now() - timedelta(minutes=hace_minutos),
          "caballos": []}
+    # Como las de verdad (ver la carga de la jornada): traen su hora pautada.
+    # Sin ella _aplicar_posttime_tvg no calcula retraso, a proposito.
+    c["_cierre_original"] = c["cierre"]
     if con_hora_tvg:
         c["_tvg_hora"] = True
     return c

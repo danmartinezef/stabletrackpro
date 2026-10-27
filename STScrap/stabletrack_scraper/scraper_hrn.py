@@ -86,6 +86,11 @@ _HRN_SLUGS: dict[str, str] = {
     "ARP":  "arapahoe-park",
     "ATC":  "atokad-downs",         # verificado: búsqueda web
     "ALB":  "albuquerque-downs",    # verificado: homepage HRN 2026-06-19
+    # TVG le cambio el codigo a la pista: hoy es ABQ ("Downs at Albuquerque").
+    # Sin esta linea, desde el 13 ago 2026 ninguna de sus carreras tuvo con que
+    # pagarse: el servidor preguntaba por ABQ y aqui solo existia ALB. Medido
+    # el 26 oct 2026: 340 carreras corridas, 0 con dividendos.
+    "ABQ":  "albuquerque-downs",
     "AZD":  "arizona-downs",
     "BAT":  "batavia-downs",
     # "BEU": cerrado 2014 — eliminado

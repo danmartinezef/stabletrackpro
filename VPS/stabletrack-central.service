@@ -11,6 +11,12 @@ WorkingDirectory=/home/azureuser/st
 Environment=PYTHONUNBUFFERED=1
 # El programa convierte las horas el mismo; el sistema va en UTC.
 Environment=TZ=UTC
+# DETRAS DE CADDY (el HTTPS). Sin esto el servidor escuchaba en 0.0.0.0:8100 -lo
+# tapaba solo el firewall de Azure-, no mandaba HSTS y, peor, veia TODOS los
+# pedidos como si vinieran de 127.0.0.1: el freno de claves equivocadas no
+# separaba a nadie, y quien se equivocaba dejaba esperando a todos los demas.
+# Encontrado en la auditoria del 26 oct 2026.
+Environment=STABLETRACK_TRAS_PROXY=1
 ExecStart=/home/azureuser/venv/bin/python mobile/server.py
 
 # QUE SE LEVANTE SOLO. Es la mitad del motivo de haber elegido Linux: si el

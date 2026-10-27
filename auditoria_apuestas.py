@@ -62,7 +62,7 @@ core.HIPODROMOS = [{"id": "ZZ", "codigo": "ZZ", "nombre": "Prueba",
 core._carrera_viva = lambda t: CARRERA
 core.estado_carrera = lambda c: _estado_carrera_sim
 core._hay_resultado_oficial = lambda d: _hay_oficial_sim
-core._carrera_suspendida_para_ticket = lambda car, cod, num, lid: _suspendida_sim
+core._carrera_suspendida_para_ticket = lambda car, cod, num, lid, cid=None: _suspendida_sim
 core.update_ticket_resultado = lambda *a, **k: None
 core.update_ticket_premio = lambda *a, **k: None
 core.update_ticket_reembolso = lambda *a, **k: None
