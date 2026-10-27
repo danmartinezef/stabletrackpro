@@ -54,7 +54,7 @@ SALIDA = os.path.join(_AQUI, "entregas")
 # servidor publica SIEMPRE la de numero mas alto y no la mas reciente (ver el
 # LEEME de mobile/actualizaciones). Se sube a mano al cambiar algo que el
 # cliente deba recibir.
-VERSION = "1.1.2"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
+VERSION = "1.1.3"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
                     # politica de datos y tutorial en la ventana de entrada
 
 

@@ -27,6 +27,7 @@ from typing import List, Optional
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import threading  # noqa: E402  — el candado de la cache de la cartelera
 import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
+core.ES_EL_SERVIDOR_CENTRAL = True   # ver estado_fuentes: el renglon del servidor
 
 from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request
 from fastapi.middleware.cors import CORSMiddleware

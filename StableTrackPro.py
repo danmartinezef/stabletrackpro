@@ -2895,7 +2895,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.2"
+VERSION_APP = "1.1.3"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -14673,6 +14673,62 @@ def _vps_contesta(url, ttl=10.0):
     return ok, err, ms
 
 
+# Lo pone mobile/server.py al arrancar: este proceso ES el servidor central.
+ES_EL_SERVIDOR_CENTRAL = False
+
+
+_SALUD_DEL_CENTRAL = {"lista": None, "error": "", "cuando": 0.0, "pidiendo": False}
+
+
+def fuentes_para_la_salud(es_admin=False):
+    """Lo que pinta la ventana «Salud de conexión» del Superadmin y del Admin.
+
+    TODO SALE DEL SERVIDOR. Este computador no lee ninguna fuente -no es una
+    caja-, asi que mirarse a si mismo decia "sin configurar: cada caja le
+    pregunta a TVG por su cuenta" y pintaba en rojo fuentes que aqui ni corren
+    (Danny, 26 oct 2026: "en el estado de salud sigue diciendo que cada caja le
+    esta preguntando a TVG por su cuenta"). Con sesion en el servidor se le
+    pregunta a el, que es quien de verdad lee las fuentes: es la misma lista que
+    ve la web.
+
+    La ventana repinta cada 4 s en el hilo de la pantalla: la pregunta va en un
+    hilo aparte y aqui se usa la ultima respuesta, para no congelarla. Solo la
+    primera vez se espera, porque sin lista no hay filas que dibujar."""
+    import time as _t
+    if not (_SESION_CENTRAL.activa and _SESION_CENTRAL.token):
+        return estado_fuentes()
+    c = _SALUD_DEL_CENTRAL
+    ruta = "/api/admin/salud" if es_admin else "/api/superadmin/salud"
+
+    def _pedir():
+        try:
+            r = _hablar_con_central(ruta, timeout=8, sesion=_SESION_CENTRAL.token) or {}
+            if isinstance(r.get("fuentes"), list) and r["fuentes"]:
+                c["lista"], c["error"] = r["fuentes"], ""
+            else:
+                c["error"] = "no contesto"
+        except Exception as e:
+            c["error"] = str(e) or "no contesto"
+        finally:
+            c["cuando"] = _t.time()
+            c["pidiendo"] = False
+
+    if c["lista"] is None and not c["pidiendo"]:
+        c["pidiendo"] = True
+        _pedir()
+    elif not c["pidiendo"] and _t.time() - c["cuando"] > 3:
+        c["pidiendo"] = True
+        threading.Thread(target=_pedir, daemon=True).start()
+    lista = [dict(f) for f in (c["lista"] or [])]
+    if c["error"]:
+        caido = {"clave": "vps", "nombre": "Servidor central",
+                 "que_hace": "sirve la cartelera a todas las cajas",
+                 "estado": "caido", "detalle": "NO contesta",
+                 "extra": "Lo de abajo es lo ultimo que dijo." if lista else ""}
+        lista = [caido] + [f for f in lista if f.get("clave") != "vps"]
+    return lista
+
+
 def estado_fuentes():
     """UNA sola descripción del estado de las fuentes. La usan las TRES pantallas.
 
@@ -14968,7 +15024,18 @@ def estado_fuentes():
         _vps_url = (_cargar_config().get("servidor_central") or "").strip().rstrip("/")
     except Exception:
         _vps_url = ""
-    if not _vps_url:
+    if ES_EL_SERVIDOR_CENTRAL:
+        # QUIEN CALCULA ESTO ES EL SERVIDOR. Alli no hay "servidor_central"
+        # configurado -es el mismo-, y el renglon decia "sin configurar: cada caja
+        # le pregunta a TVG por su cuenta", que la web del Superadmin mostraba tal
+        # cual (Danny, 26 oct 2026). Si esto corre, el servidor contesta.
+        fuentes.append({
+            "clave": "vps", "nombre": "Servidor central",
+            "que_hace": "sirve la cartelera a todas las cajas",
+            "estado": "ok", "detalle": "funcionando · este es el servidor",
+            "extra": "",
+        })
+    elif not _vps_url:
         fuentes.append({
             "clave": "vps", "nombre": "Servidor central",
             "que_hace": "una sola consulta para todas las cajas",
@@ -35623,7 +35690,7 @@ class SuperAdminApp:
         # Ahora salen de la propia lista: agregar una fuente alla la pinta aca
         # sola, y ya no se pueden desincronizar.
         try:
-            _primeras = estado_fuentes()
+            _primeras = fuentes_para_la_salud(self.es_admin)
         except Exception:
             _primeras = []
         filas = {f["clave"]: _fila(cont) for f in _primeras}
@@ -35647,7 +35714,7 @@ class SuperAdminApp:
             if not win.winfo_exists():
                 return
             try:
-                lista = estado_fuentes()
+                lista = fuentes_para_la_salud(self.es_admin)
             except Exception:
                 lista = []
             for f in lista:
