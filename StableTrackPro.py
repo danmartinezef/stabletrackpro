@@ -1117,7 +1117,9 @@ _MEDIOS_PAGO_SUGERIDOS = ["Efectivo", "Transferencia", "Zelle", "Pago móvil",
 # faltaban contacto, medios de pago y notas, y el día de cobro no estaba en ninguna.
 # (etiqueta, clave, valor_por_defecto, tipo)  tipo: texto | numero | dia | clave
 CAMPOS_CLIENTE = [
-    ("Nombre del local",            "nombre_negocio", "",  "texto"),
+    # Danny (27 oct 2026): decia "Nombre del local", pero aca se crea el
+    # CLIENTE; los locales tienen su nombre aparte, al agregar cada uno.
+    ("Nombre del cliente",          "nombre_negocio", "",  "texto"),
     ("Usuario (para entrar)",       "usuario",        "",  "texto"),
     ("Contraseña",                  "password",       "",  "clave"),
     ("Nombre",                      "nombre",         "",  "texto"),
@@ -2895,7 +2897,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.8"
+VERSION_APP = "1.1.9"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -14589,7 +14591,7 @@ def avisar_programa_cerrando(motivo="el programa se cerro"):
     reinicio: para eso hace falta algo que corra siempre y por fuera, que es
     justamente lo que resuelve el servidor central.
     """
-    if _AVISO_CIERRE_HECHO[0]:
+    if _AVISO_CIERRE_HECHO[0] or _aqui_no_se_vigila():
         return
     _AVISO_CIERRE_HECHO[0] = True
     try:
@@ -14646,9 +14648,23 @@ def _ts_esta_caido():
 _ESTADO_ARRANQUE_ENVIADO = [False]
 
 
+def _aqui_no_se_vigila():
+    """True en un computador que trabaja contra el servidor (tu PC, una caja).
+
+    Danny (27 oct 2026): "cuando dice que se cerro y que ahora nadie esta
+    vigilando es cada vez que yo cierro el superadmin... eso esta mal porque
+    ahora el programa vive en el servidor". Y el mismo vigilante, corriendo en
+    su PC, mandaba al grupo lo que veia SU PC: fuentes "caidas" que alli ni se
+    leen y el espacio de SU disco. Quien vigila es el servidor
+    (mobile/server.py llama a _chequear_caidas_fuentes); los demas, callados."""
+    return (not ES_EL_SERVIDOR_CENTRAL) and _escritorio_en_central()
+
+
 def _chequear_caidas_fuentes():
     """Revisa TVG/TwinSpires/Stake y avisa al grupo del EQUIPO si alguna se cae,
     una sola vez por caída. Se llama desde el watchdog de Dueño y Cajero."""
+    if _aqui_no_se_vigila():
+        return
     global _caidas_check_inicio
     ahora = _time_mod.time()
     if _caidas_check_inicio == 0.0:
@@ -35832,10 +35848,28 @@ class SuperAdminApp:
         resultados) y del servidor central del VPS (placeholder hasta que exista).
         Se auto-refresca mientras esté abierta."""
         win = tk.Toplevel(self.root); win.title("Salud de conexión")
-        win.configure(bg="#0F172A"); geom(win, 640, 600); win.minsize(560, 480)
+        win.configure(bg="#0F172A"); geom(win, 640, 600); win.minsize(560, 360)
         tk.Label(win, text="📡 Salud de conexión", bg="#0891B2", fg="white",
                  font=self.f_tit, pady=10).pack(fill="x")
-        cont = tk.Frame(win, bg="#0F172A", padx=18, pady=14); cont.pack(fill="both", expand=True)
+        # Danny (27 oct 2026): "no cabe todo, se corta lo que esta mas abajo".
+        # Eran 640x600 fijos para filas que ya son mas de ocho. Ahora el Cerrar
+        # se empaca PRIMERO abajo (siempre a la vista), las filas van en un
+        # marco con barra, y la ventana toma el alto que piden (sin pasarse de
+        # la pantalla; si no caben, se baja con la rueda).
+        RoundedButton(win, text="Cerrar", bg="#475569", fg="white",
+                  font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
+                  ).pack(side="bottom", fill="x", padx=18, pady=(0, 14))
+        _marco = tk.Frame(win, bg="#0F172A"); _marco.pack(fill="both", expand=True)
+        _vsb = tk.Scrollbar(_marco, orient="vertical")
+        _cv = tk.Canvas(_marco, bg="#0F172A", bd=0, highlightthickness=0,
+                        yscrollcommand=_vsb.set)
+        _vsb.config(command=_cv.yview)
+        _vsb.pack(side="right", fill="y"); _cv.pack(side="left", fill="both", expand=True)
+        cont = tk.Frame(_cv, bg="#0F172A", padx=18, pady=14)
+        _cv_id = _cv.create_window((0, 0), window=cont, anchor="nw")
+        cont.bind("<Configure>", lambda e: _cv.configure(scrollregion=_cv.bbox("all")))
+        _cv.bind("<Configure>", lambda e: _cv.itemconfig(_cv_id, width=e.width))
+        win.bind("<MouseWheel>", lambda e: _cv.yview_scroll(int(-1 * (e.delta / 120)), "units"))
 
         def _fila(parent):
             f = tk.Frame(parent, bg="#1E293B"); f.pack(fill="x", pady=4)
@@ -35902,10 +35936,19 @@ class SuperAdminApp:
             try: win.after(4000, _actualizar)
             except Exception: pass
         _actualizar()
-
-        RoundedButton(win, text="Cerrar", bg="#475569", fg="white",
-                  font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
-                  ).pack(fill="x", padx=18, pady=(0, 14))
+        try:
+            win.update_idletasks()
+            _alto = (win.winfo_reqheight() - _marco.winfo_reqheight()
+                     + cont.winfo_reqheight() + 8)
+            _alto = min(max(_alto, 360), win.winfo_screenheight() - 90)
+            _ancho = max(640, win.winfo_width())
+            # Tambien la POSICION: 810 de alto abierta en y=200 en una pantalla
+            # de 900 dejaba el Cerrar fuera, por debajo del borde.
+            _x = max(0, (win.winfo_screenwidth() - _ancho) // 2)
+            _y = max(0, (win.winfo_screenheight() - _alto - 40) // 2)
+            win.geometry("%dx%d+%d+%d" % (_ancho, _alto, _x, _y))
+        except Exception:
+            pass
 
     def _agregar_perfil(self):
         """Un solo botón «Agregar» que pregunta QUÉ crear antes de abrir el formulario:
@@ -36188,7 +36231,7 @@ class SuperAdminApp:
         # se quitó por no usarse. Por eso ya no están en esta ficha.
         # El número de locales no se pide: se cuenta solo cada vez que se agrega uno.
         campos = [
-            ("Nombre del local:", "nombre_negocio"), ("Nombre:", "nombre"),
+            ("Nombre del cliente:", "nombre_negocio"), ("Nombre:", "nombre"),
             ("Apellido:", "apellido"), ("País:", "pais"),
             ("Contacto:", "contacto"), ("Usuario:", "usuario"),
         ]

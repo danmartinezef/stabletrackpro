@@ -2100,7 +2100,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
     document.getElementById("cli-form-slot").innerHTML = `
       <div class="card" style="margin-top:10px">
       <div class="card-titulo">Editar datos</div>
-      ${campoHtml("ed-nombre_negocio", "Nombre del negocio", c.nombre_negocio)}
+      ${campoHtml("ed-nombre_negocio", "Nombre del cliente", c.nombre_negocio)}
       ${campoHtml("ed-nombre", "Nombre", c.nombre)}
       ${campoHtml("ed-apellido", "Apellido", c.apellido)}
       ${campoHtml("ed-pais", "País", c.pais)}
