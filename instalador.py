@@ -28,6 +28,7 @@ Lo arma empaquetar.py (construir_instalador); aca no hay nada que configurar.
 import json
 import os
 import shutil
+import stat
 import subprocess
 import time
 import sys
@@ -132,6 +133,34 @@ def _registrar(peso_kb):
             winreg.SetValueEx(k, nombre, 0, winreg.REG_DWORD, valor)
 
 
+def _quitar_solo_lectura(ruta):
+    """Danny (27 oct 2026): "se quedo trancado en registrando en Windows". La
+    1.1.7 se instalo abriendo el .exe DESDE EL ZIP, y Windows deja de solo
+    lectura lo que se abre asi: el desinstalador copiado heredo esa marca y
+    la siguiente instalacion no lo podia reemplazar (acceso denegado)."""
+    try:
+        if os.path.exists(ruta):
+            os.chmod(ruta, stat.S_IWRITE | stat.S_IREAD)
+    except OSError:
+        pass
+
+
+def _copiar_exe(origen, destino):
+    """Copia SIN la marca de solo lectura del origen (copy2 la copiaba)."""
+    _quitar_solo_lectura(destino)
+    shutil.copyfile(origen, destino)
+
+
+def _borrar_carpeta(ruta):
+    def _reintentar(funcion, camino, _info):
+        _quitar_solo_lectura(camino)
+        try:
+            funcion(camino)
+        except OSError:
+            pass
+    shutil.rmtree(ruta, onerror=_reintentar)
+
+
 def instalar(con_escritorio, avance):
     """Hace la instalacion. `avance(fraccion, texto)`. Devuelve el .exe."""
     tmp = tempfile.mkdtemp(prefix="st_instalar_")
@@ -155,6 +184,7 @@ def instalar(con_escritorio, avance):
             rel = os.path.relpath(f, origen)
             dest = os.path.join(CARPETA, rel)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
+            _quitar_solo_lectura(dest)
             shutil.copy2(f, dest)          # reemplaza el programa; los datos no vienen aqui
             peso += os.path.getsize(f)
             if i % 40 == 0:
@@ -179,7 +209,7 @@ def instalar(con_escritorio, avance):
                          os.path.join(CARPETA, GUIA), CARPETA, icono="")
         avance(0.96, "Registrando en Windows…")
         if getattr(sys, "frozen", False):
-            shutil.copy2(sys.executable, DESINSTALADOR)
+            _copiar_exe(sys.executable, DESINSTALADOR)
         _registrar(peso / 1024)
         avance(1.0, "Listo")
         return exe
@@ -222,7 +252,7 @@ def desinstalar():
     if (getattr(sys, "frozen", False) and "--desde-temp" not in sys.argv
             and os.path.normcase(os.path.dirname(sys.executable)) == os.path.normcase(CARPETA)):
         copia = os.path.join(tempfile.gettempdir(), "desinstalar_stabletrack.exe")
-        shutil.copy2(sys.executable, copia)
+        _copiar_exe(sys.executable, copia)
         subprocess.Popen([copia, "--desinstalar", "--desde-temp"])
         return
     raiz = tk.Tk(); raiz.withdraw()
@@ -241,7 +271,8 @@ def desinstalar():
         except OSError:
             pass
     respuesta = _avisar_al_servidor()
-    shutil.rmtree(CARPETA, ignore_errors=True)
+    if os.path.isdir(CARPETA):
+        _borrar_carpeta(CARPETA)
     try:
         import winreg
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, CLAVE_REG)
@@ -361,7 +392,10 @@ class Instalador:
                 exe = instalar(con_escritorio, avance)
                 self.raiz.after(0, lambda: self.pantalla_lista(exe))
             except Exception as e:
-                self.raiz.after(0, lambda: self.pantalla_error(e))
+                # `e` se borra al salir del except: si la lambda lo usa tal cual,
+                # revienta y la pantalla de error NUNCA sale (la barra se queda
+                # quieta para siempre, que es lo que vio Danny).
+                self.raiz.after(0, lambda e=e: self.pantalla_error(e))
         threading.Thread(target=trabajo, daemon=True).start()
 
     def pantalla_lista(self, exe):
