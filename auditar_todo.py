@@ -97,6 +97,8 @@ PRUEBAS = [
     ("escritorio y telefono dicen lo mismo", [PY, "auditoria_paridad.py"], 600, "FUNCIONES", False),
     ("lo que se cambia de un lado se ve del otro",
      [PY, "auditoria_sincronia.py"], 600, "CONEXIONES", False),
+    ("la ventana de entrada: una clave vieja no entra",
+     [PY, "auditoria_entrada.py"], 400, "SEGURIDAD", False),
     ("la seguridad del servidor del telefono",
      [PY, "auditoria_seguridad.py"], 600, "SEGURIDAD", False),
     ("las horas se actualizan en carreras retrasadas",

@@ -38093,10 +38093,13 @@ def _pantalla_login(root: tk.Tk):
             if _est == "ok":
                 preparar_entrada_desde_central(u, p, _dat)
             elif _est == "rechazado" and not _sin_activar:
-                _SESION_CENTRAL.motivo = (
-                    "No se pudo confirmar esta clave (%s). Puedes trabajar en "
-                    "este computador, pero no crear ni cambiar clientes, locales ni "
-                    "cajeros hasta que vuelvas a entrar con tu clave." % _dat)
+                # SI EL SERVIDOR DICE QUE NO, ES NO. Antes se seguia y se probaba
+                # contra la copia de ESTE PC, que guarda la clave de la ultima
+                # vez: Danny cambio la del SUPERADMIN y la vieja (1234) seguia
+                # entrando (27 oct 2026). La copia local es solo para entrar SIN
+                # internet, nunca para pasar por encima del servidor.
+                _err(_dat if _dat and _dat != "Clave incorrecta." else "Contraseña incorrecta")
+                return
 
         # 1) Super-admin del sistema (tú). La contraseña puede haberse cambiado desde
         #    Configuración (se guarda en el flags oculto); si no, es la de fábrica.
