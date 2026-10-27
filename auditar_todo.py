@@ -131,6 +131,17 @@ LENTAS = [
     ("botones del Admin", [PY, "auditoria_botones.py", "Admin"], 600, "BOTONES", False),
     ("botones del Superadmin", [PY, "auditoria_botones.py", "Superadmin"], 600, "BOTONES", False),
     ("nada cortado en 4 resoluciones", [PY, "verificar_pantalla.py"], 900, "PANTALLAS", False),
+    # TODO SALE DEL SERVIDOR (oct 2026): un servidor y una caja separados, cada
+    # uno en su carpeta, hablando por HTTP. Sin estas, la auditoria completa no
+    # miraba el camino que hoy recorre cada ticket.
+    ("servidor y caja: cada cosa llega solo a su negocio",
+     [PY, "auditoria_servidor_y_caja.py"], 900, "CONEXIONES", False),
+    ("el escritorio de Dueño, Admin y Superadmin contra el servidor",
+     [PY, "auditoria_escritorio_contra_servidor.py"], 900, "CONEXIONES", False),
+    ("el programa sirve en una maquina limpia",
+     [PY, "auditoria_maquina_limpia.py"], 600, "FLUJO", False),
+    ("los paquetes que se entregan son lo que dicen",
+     [PY, "auditoria_entregables.py"], 300, "CODIGO", False),
 ]
 
 
