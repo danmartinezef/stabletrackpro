@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Construye StableTrack Pro para entregar: produccion y DEMO.
+"""Construye StableTrack Pro para entregar (ya no hay version DEMO: ver main).
 
 Danny (24 oct 2026): "vas a terminar el programa para empaquetar y subirlo a
 poder ser descargado desde la pagina o instalado directamente con un archivo en
@@ -305,15 +305,22 @@ def armar_demo_suelta(carpeta_demo):
 
 
 def main():
-    solo_demo = "--solo-demo" in sys.argv
+    # SIN VERSION DEMO. Danny (27 oct 2026): "en vez de existir una version de
+    # demo, vas a crear un cliente falso que se llama CLIENTE DEMO... Borra la
+    # version demo con su carpeta y todo y dejemos solo la version real". La
+    # DEMO usaba el MISMO servidor que la real: lo que se cambiaba en su
+    # Superadmin cambiaba en el de verdad. Se prueba con la real.
     os.makedirs(SALIDA, exist_ok=True)
+    shutil.rmtree(DEMO_SUELTA, ignore_errors=True)
+    for _f in os.listdir(SALIDA):
+        if "-DEMO" in _f:
+            _r = os.path.join(SALIDA, _f)
+            shutil.rmtree(_r, ignore_errors=True) if os.path.isdir(_r) else os.remove(_r)
     hechos = []
     paso("La copia limpia que va dentro del .exe")
     preparar_copia_limpia()
     try:
-        if not solo_demo:
-            hechos.append(construir(demo=False))
-        hechos.append(construir(demo=True))
+        hechos.append(construir(demo=False))
     finally:
         # EL ARCHIVO NO SE QUEDA. Si se quedara con DEMO=True, al correr desde el
         # codigo fuente se leeria la demo de la ultima compilacion en vez de lo
@@ -327,11 +334,8 @@ def main():
         # Ni la copia limpia se queda: es solo para compilar.
         shutil.rmtree(CLIENTE, ignore_errors=True)
 
-    if not solo_demo:
-        produccion = os.path.join(SALIDA, "StableTrackPro-%s" % VERSION)
-        paso("La carpeta del pendrive: %s" % armar_pendrive(produccion))
-    paso("La DEMO, para probar sin impresora: %s"
-         % armar_demo_suelta(os.path.join(SALIDA, "StableTrackPro-%s-DEMO" % VERSION)))
+    produccion = os.path.join(SALIDA, "StableTrackPro-%s" % VERSION)
+    paso("La carpeta del pendrive: %s" % armar_pendrive(produccion))
 
     paso("Listo. En entregas/:")
     for z in hechos:
@@ -339,7 +343,7 @@ def main():
     print("\nPara publicarlo en la pagina:")
     print("    python publicar_en_el_vps.py")
     print("\nPara el pendrive: la carpeta  StableTrackPro Instalador  entera. Dentro va")
-    print("el programa con COMO_INSTALAR_Y_USAR.txt y la politica de datos.")
+    print("el instalador con su guia, los terminos y la politica de datos.")
 
 
 if __name__ == "__main__":
