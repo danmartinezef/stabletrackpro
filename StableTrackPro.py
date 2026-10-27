@@ -2873,7 +2873,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.11"
+VERSION_APP = "1.1.12"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -11954,6 +11954,16 @@ def actualizar_al_abrir(root) -> bool:
     except Exception:
         hay = False
     if not hay:
+        # Lo que quedo de una actualizacion YA instalada (el .bat a veces no
+        # alcanza a borrar el zip): 28 MB que no sirven para nada.
+        try:
+            _d = os.path.join(_DIR, CARPETA_ACTUALIZACION)
+            for _f in os.listdir(_d):
+                _m = re.match(r"StableTrackPro-([\d.]+)\.zip", _f)
+                if _m and _version_tupla(_m.group(1)) <= _version_tupla(VERSION_APP):
+                    os.remove(os.path.join(_d, _f))
+        except Exception:
+            pass
         return False
     import threading as _th
     v = tk.Toplevel(root); v.title("StableTrack Pro")
@@ -38275,6 +38285,17 @@ def _pantalla_login(root: tk.Tk):
     # botón de ENTRAR queda por debajo del borde, no se puede ni entrar al programa.
     # Los 440x500 de siempre quedan como mínimo, así que no encoge.
     ajustar_a_contenido(win, W, H)
+    # AL FRENTE. Despues de actualizarse, el programa lo vuelve a abrir el
+    # instalador desde atras, y Windows no le da el frente: la ventana quedaba
+    # DETRAS de todo y parecia que no abria (Danny, 27 oct 2026: "ahora no abre
+    # ni la ventana de login"). Un momento encima de todo la deja a la vista.
+    try:
+        win.deiconify(); win.lift()
+        win.attributes("-topmost", True)
+        win.after(800, lambda: win.winfo_exists() and win.attributes("-topmost", False))
+        win.focus_force(); entry_user.focus_set()
+    except Exception:
+        pass
     root.wait_window(win)
     return resultado["usuario"]
 
