@@ -844,13 +844,16 @@ def senales_para_la_caja(authorization: str = Header(default="")):
 
 
 @app.get("/api/caja/copia")
-def copia_para_la_caja(cliente_id: int, authorization: str = Header(default="")):
+def copia_para_la_caja(cliente_id: Optional[int] = None, authorization: str = Header(default="")):
     """El cliente, sus locales, sus cajeros y sus codigos, para que la caja los
     tenga al dia. Antes solo se copiaban al activarla: un cajero creado despues
     -desde el telefono, o desde otro computador- no podia entrar a vender."""
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
-    _exigir_caja_de(authorization, cliente_id)
+    # Sin cliente_id se toma el de la llave de la caja (la caja que recien abre
+    # todavia no sabe de quien es: lo sabe el servidor).
+    cliente_id = (_caja_de(authorization) if cliente_id is None
+                  else _exigir_caja_de(authorization, cliente_id))
     copia = _copia_del_cliente(cliente_id)
     # La caja no necesita pagos ni solicitudes; los cajeros SI con su clave
     # (cifrada), que es con lo que entran a vender.

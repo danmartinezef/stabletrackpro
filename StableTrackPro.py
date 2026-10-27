@@ -2825,16 +2825,25 @@ def refrescar_mi_cliente() -> bool:
     """LA CAJA trae del servidor su cliente, sus locales, sus cajeros y sus
     codigos. Antes solo se copiaban al activarla: un cajero creado despues
     -desde otro computador o desde el telefono- no podia entrar a vender, y uno
-    borrado seguia entrando."""
-    cid = cliente_en_sesion()
-    if not cid:
+    borrado seguia entrando.
+
+    Se llama AL ABRIR, antes de la pantalla de entrada (ver el arranque): es
+    ahi donde el cajero teclea su clave. Estaba escrita y no la llamaba nadie
+    (Danny, 27 oct 2026: "a los cajeros la contraseña se las crea el Dueño...
+    dice que la contraseña es incorrecta"). El servidor reconoce a la caja por
+    su llave: no hace falta saber de que cliente es."""
+    if not str(_cargar_config().get("servidor_central_token") or "").startswith("caja-"):
         return False
     try:
-        datos = _hablar_con_central("/api/caja/copia?cliente_id=%d" % int(cid), timeout=20)
+        init_db()
+        datos = _hablar_con_central("/api/caja/copia", timeout=20)
     except Exception:
         return False
     copia = (datos or {}).get("copia")
     if not copia or not copia.get("clientes"):
+        return False
+    cid = copia["clientes"][0].get("id")
+    if not cid:
         return False
     # Lo de ESTE cliente se reemplaza entero: lo que se borro alla, se borra aqui.
     conn = sqlite3.connect(DB_PATH, timeout=20)
@@ -2864,7 +2873,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.10"
+VERSION_APP = "1.1.11"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -7258,6 +7267,11 @@ def _guardar_lo_que_mando_el_central(datos: dict) -> bool:
     if not (cliente.get("password") or "").strip():
         import secrets as _secrets
         cliente["password"] = "!sin-clave-" + _secrets.token_urlsafe(24)
+    # LAS TABLAS PRIMERO. En un equipo recien instalado la base todavia no las
+    # tiene (init_db corre al entrar) y `_meter` no guardaba NADA sin decirlo:
+    # la caja quedaba activada pero sin sus cajeros, y a todos les decia "clave
+    # incorrecta" (Danny, 27 oct 2026).
+    init_db()
     conn = sqlite3.connect(DB_PATH, timeout=20)
     try:
         def _meter(tabla, fila):
@@ -38528,6 +38542,12 @@ if __name__ == "__main__":
     if actualizar_al_abrir(root):
         root.destroy()
         raise SystemExit
+
+    # En una CAJA, los cajeros al dia antes de que alguno teclee su clave.
+    try:
+        refrescar_mi_cliente()
+    except Exception:
+        pass
 
     usuario = _pantalla_login(root)
 
