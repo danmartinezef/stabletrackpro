@@ -758,7 +758,7 @@ async function vistaHistorial(lidFijo) {
         <option value="">Cajero: Todos</option>
         ${filtros.cajeros.map(c => opt(c.login, c.nombre)).join("")}
       </select>
-      ${locales.length ? `<select id="hist-local">
+      ${(locales.length && !lidFijo) ? `<select id="hist-local">
         <option value="">Local: Todos</option>
         ${locales.map(l => opt(l.id, l.nombre)).join("")}
       </select>` : ""}
@@ -804,7 +804,12 @@ async function vistaHistorial(lidFijo) {
     if (tipo) params.set("tipo", tipo);
     if (hipodromo) params.set("hipodromo", hipodromo);
     if (cajero) params.set("cajero", cajero);
-    if (localSel && localSel.value) params.set("local_id", localSel.value);
+    // DESDE UN LOCAL, SOLO ESE LOCAL. Decia "Solo este local" y mostraba los
+    // tickets de todos: el filtro solo salia del desplegable, que arrancaba en
+    // "Todos" (encontrado recorriendo la pagina, 27 oct 2026). Cierres y Cajeros
+    // ya lo hacian asi.
+    if (lidFijo) params.set("local_id", lidFijo);
+    else if (localSel && localSel.value) params.set("local_id", localSel.value);
     if (desde) params.set("desde", desde);
     if (hasta) params.set("hasta", hasta);
     if (buscar) params.set("buscar", buscar);
