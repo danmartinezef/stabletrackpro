@@ -55,6 +55,39 @@ def _exe_de(carpeta):
     return os.path.join(carpeta, "StableTrackPro.exe")
 
 
+def fuentes_dentro_del_exe(carpeta):
+    """Saca el codigo del .exe COMO LO HARIA CUALQUIERA (con el lector publico
+    de PyInstaller) y busca el nombre de las fuentes en lo que queda.
+
+    Danny (26 oct 2026): que alguien con conocimientos tecnicos no pueda ver de
+    donde salen los datos. Antes de ocultar_fuentes.py, el .exe publicado traia
+    235 textos asi. Devuelve (lista de lo encontrado, error o None)."""
+    import marshal, zlib
+    try:
+        from PyInstaller.archive.readers import CArchiveReader
+        import ocultar_fuentes as of
+    except Exception as e:
+        return [], "no se pudo abrir el lector: %r" % (e,)
+    try:
+        car = CArchiveReader(_exe_de(carpeta))
+        codigos = []
+        crudo = car.extract("StableTrackPro")
+        try:
+            codigos.append(marshal.loads(crudo))
+        except Exception:
+            codigos.append(marshal.loads(zlib.decompress(crudo)))
+        pyz = car.open_embedded_archive("PYZ.pyz")
+        for m in of.MODULOS:
+            nombre = m[:-3]
+            if nombre != "StableTrackPro" and nombre in pyz.toc:
+                codigos.append(pyz.extract(nombre))
+        vistas = sorted({t for co in codigos for t in of._textos_del_bytecode(co)
+                         if of.FUENTE.search(t)})
+        return vistas, None
+    except Exception as e:
+        return [], "no se pudo leer el .exe por dentro: %r" % (e,)
+
+
 def build_info_del_exe(carpeta):
     """Lo que trae `build_info` DENTRO del ejecutable compilado.
 
@@ -143,6 +176,10 @@ for nombre in paquetes:
     check(u"el .exe dice DEMO si es la demo, y no lo dice si no",
           ("DEMO" in os.path.basename(_exe_de(carpeta))) == es_demo_por_nombre,
           os.path.basename(_exe_de(carpeta)))
+    _vistas, _err_dentro = fuentes_dentro_del_exe(carpeta)
+    check(u"dentro del .exe (sacando su codigo) no se nombra ninguna fuente",
+          _err_dentro is None and not _vistas,
+          _err_dentro or ("%d textos, p. ej. %r" % (len(_vistas), _vistas[0][:60]) if _vistas else ""))
 
     info, err = build_info_del_exe(carpeta)
     if info is None:

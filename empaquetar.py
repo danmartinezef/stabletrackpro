@@ -54,7 +54,7 @@ SALIDA = os.path.join(_AQUI, "entregas")
 # servidor publica SIEMPRE la de numero mas alto y no la mas reciente (ver el
 # LEEME de mobile/actualizaciones). Se sube a mano al cambiar algo que el
 # cliente deba recibir.
-VERSION = "1.1.3"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
+VERSION = "1.1.4"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
                     # politica de datos y tutorial en la ventana de entrada
 
 
@@ -62,9 +62,9 @@ def paso(txt):
     print("\n>>> %s" % txt, flush=True)
 
 
-def correr(args, titulo):
+def correr(args, titulo, cwd=None):
     print("    %s" % " ".join(args[-3:]), flush=True)
-    r = subprocess.run(args, cwd=_AQUI, capture_output=True, text=True)
+    r = subprocess.run(args, cwd=cwd or _AQUI, capture_output=True, text=True)
     if r.returncode != 0:
         print("\nFALLO: %s" % titulo)
         print((r.stdout or "")[-2500:])
@@ -118,18 +118,49 @@ def comprimir(carpeta, zip_destino, raiz="StableTrackPro"):
     return os.path.getsize(zip_destino)
 
 
+# Donde se arma la copia LIMPIA que se compila (ver ocultar_fuentes.py).
+CLIENTE = os.path.join(_AQUI, "_cliente")
+
+
+def preparar_copia_limpia():
+    """El .exe se compila desde una copia de los modulos SIN el nombre de las
+    fuentes, no desde el codigo de trabajo. Danny (26 oct 2026): que alguien que
+    saque el codigo del .exe no pueda ver de donde salen los datos.
+
+    Si en la copia queda UNA sola fuente nombrada, no se empaqueta."""
+    import ocultar_fuentes as of
+    shutil.rmtree(CLIENTE, ignore_errors=True)
+    os.makedirs(CLIENTE)
+    textos = {}
+    for n in of.MODULOS:
+        with open(os.path.join(_AQUI, n), encoding="utf-8") as f:
+            textos[n] = f.read()
+    limpios, tabla = of.limpiar(textos)
+    for n, t in limpios.items():
+        resto = of.quedan_fuentes(n, t)
+        if resto:
+            print("FALLO: en la copia limpia de %s queda: %s" % (n, resto[:5]))
+            sys.exit(1)
+        with open(os.path.join(CLIENTE, n), "w", encoding="utf-8") as f:
+            f.write(t)
+    for n in ("StableTrackPro.spec", "iconostabletrack.ico"):
+        shutil.copy2(os.path.join(_AQUI, n), CLIENTE)
+    print("    copia limpia: %d nombres cambiados, ninguna fuente a la vista" % len(tabla))
+
+
 def construir(demo: bool):
     etiqueta = "DEMO" if demo else "PRODUCCION"
     paso("Compilando la version de %s" % etiqueta)
     escribir_build_info(demo)
+    shutil.copy2(os.path.join(_AQUI, "build_info.py"), CLIENTE)
     # dist/ y build/ se reusan entre las dos compilaciones, asi que se limpian:
     # si no, la demo podria quedarse con el build_info de la otra.
     for d in ("build", "dist"):
-        shutil.rmtree(os.path.join(_AQUI, d), ignore_errors=True)
+        shutil.rmtree(os.path.join(CLIENTE, d), ignore_errors=True)
     correr([PY, "-m", "PyInstaller", "--noconfirm", "StableTrackPro.spec"],
-           "compilar %s" % etiqueta)
+           "compilar %s" % etiqueta, cwd=CLIENTE)
 
-    hecho = os.path.join(_AQUI, "dist", "StableTrackPro")
+    hecho = os.path.join(CLIENTE, "dist", "StableTrackPro")
     if not os.path.isfile(os.path.join(hecho, "StableTrackPro.exe")):
         print("FALLO: no se genero StableTrackPro.exe")
         sys.exit(1)
@@ -185,6 +216,8 @@ def main():
     solo_demo = "--solo-demo" in sys.argv
     os.makedirs(SALIDA, exist_ok=True)
     hechos = []
+    paso("La copia limpia que va dentro del .exe")
+    preparar_copia_limpia()
     try:
         if not solo_demo:
             hechos.append(construir(demo=False))
@@ -199,6 +232,8 @@ def main():
         except OSError:
             pass
         shutil.rmtree(os.path.join(_AQUI, "build"), ignore_errors=True)
+        # Ni la copia limpia se queda: es solo para compilar.
+        shutil.rmtree(CLIENTE, ignore_errors=True)
 
     if not solo_demo:
         produccion = os.path.join(SALIDA, "StableTrackPro-%s" % VERSION)
