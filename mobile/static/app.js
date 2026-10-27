@@ -3374,9 +3374,11 @@ if (SESION) entrarApp();
     .then(r => r.json())
     .then(v => {
       if (v && v.version && v.archivo) {
-        boton.href = "/api/descargar/" + encodeURIComponent(v.archivo);
+        // EL INSTALADOR si esta; si no, el paquete de siempre.
+        boton.href = v.instalador_url || ("/api/descargar/" + encodeURIComponent(v.archivo));
         boton.textContent = "Descargar para Windows";
-        const mb = v.bytes ? (v.bytes / 1048576).toFixed(0) + " MB · " : "";
+        const peso = v.instalador_url ? v.instalador_bytes : v.bytes;
+        const mb = peso ? (peso / 1048576).toFixed(0) + " MB · " : "";
         // Sin numero de version: al cliente no le dice nada (Danny, 26 oct 2026).
         estado.textContent = mb.replace(/ · $/, "");
       } else {

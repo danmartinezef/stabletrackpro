@@ -105,25 +105,83 @@ hacerlo. Queda registrado quién aceptó, cuándo y qué versión.
 """
 
 
+def terminos_texto() -> str:
+    """Los términos y condiciones que se aceptan al instalar.
+
+    Danny (27 oct 2026): el instalador tiene que pedir "aceptar los terminos y
+    condiciones, poniendoselos por escrito ahi". Hasta hoy solo existia la
+    política de datos. Esto lo tiene que revisar un abogado, igual que ella."""
+    quien, contacto, _donde = _quien_y_contacto()
+    return f"""TÉRMINOS Y CONDICIONES DE USO
+StableTrack Pro · vigentes desde el {POLITICA_VIGENTE_DESDE}
+
+1. QUÉ ES STABLETRACK PRO
+Un programa para administrar la venta de apuestas de caballos en un local:
+vender y cobrar tickets, cuadrar la caja y llevar la cuenta de cada local. Lo
+presta {quien}.
+
+2. LICENCIA
+Se le permite instalar y usar el programa en los equipos de su negocio que su
+proveedor active, mientras el servicio esté vigente. El programa no se vende:
+se presta su uso. No está permitido copiarlo para otros negocios, revenderlo,
+modificarlo, descompilarlo ni intentar sacar su código.
+
+3. ACTIVACIÓN Y CUENTAS
+Cada equipo se activa con un código que entrega su proveedor. Usted responde
+por lo que se haga con sus usuarios y contraseñas, y por mantenerlas en
+secreto. Si sospecha que alguien más las conoce, cámbielas y avise.
+
+4. EL SERVICIO Y SU PAGO
+El uso del programa genera una comisión sobre lo apostado, según lo pactado
+con su proveedor. Si el pago se atrasa, el servicio se puede suspender: las
+cajas dejan de vender hasta ponerse al día.
+
+5. RESULTADOS Y DIVIDENDOS
+Los resultados, dividendos, retiros y horarios llegan de fuentes de
+información externas. Se hace todo lo posible para que sean correctos y
+lleguen a tiempo, pero pueden demorarse o tener errores. Ante una duda sobre
+un resultado, se paga lo que diga el resultado oficial de la carrera.
+
+6. SU RESPONSABILIDAD
+Usted es el responsable de su negocio: de cumplir las leyes y los permisos que
+correspondan donde opera, de lo que vende y paga, y del dinero de su caja. El
+programa es una herramienta: no es el que acepta las apuestas.
+
+7. FUNCIONAMIENTO Y LÍMITES
+El programa necesita internet; sin conexión sigue vendiendo un tiempo y luego
+se detiene. Se entrega tal como está. No se responde por pérdidas causadas por
+cortes de internet, fallas del equipo o de la impresora, ni por un uso distinto
+al indicado.
+
+8. ACTUALIZACIONES
+El programa se actualiza solo, sin pedirle nada, para corregir errores y
+mejorar. Algunas funciones pueden cambiar.
+
+9. DATOS PERSONALES
+Se tratan como dice la Política de Tratamiento de Datos Personales, que viene
+a continuación y que usted también acepta.
+
+10. CONTACTO
+Para cualquier asunto sobre estos términos: {contacto}.
+"""
+
+
 TUTORIAL_INSTALACION = """INSTALAR STABLETRACK PRO
 
-Hay dos formas. Las dos dejan lo mismo.
+Se instala como cualquier programa, con el archivo «Instalar StableTrack Pro».
 
-A) DESDE LA PÁGINA
-  1. En el computador de la caja abra la página que le dio su proveedor y pulse
-     «Descargar para Windows».
-  2. Descomprima el archivo .zip (clic derecho → «Extraer todo») en una carpeta
-     fija, por ejemplo  C:\\StableTrackPro
+  1. Consiga el instalador:
+     · DESDE LA PÁGINA: en el computador de la caja abra la página que le dio
+       su proveedor y pulse «Descargar para Windows».
+     · CON EL PENDRIVE: está en la carpeta  StableTrackPro Instalador.
+  2. Ábralo (doble clic). Si Windows avisa que no conoce el programa:
+     «Más información» → «Ejecutar de todas formas».
+  3. Lea los términos y condiciones y la política de datos, marque «Acepto» y
+     pulse «Instalar». Al terminar queda el icono de StableTrack Pro en el
+     escritorio y en el menú Inicio. (Del pendrive se puede instalar directo:
+     el programa queda en el computador, no en el pendrive.)
 
-B) CON EL PENDRIVE
-  1. Copie la carpeta  StableTrackPro Instalador  del pendrive al computador,
-     por ejemplo a  C:\\
-  2. NO lo abra desde el pendrive: el programa guarda sus datos en su propia
-     carpeta, y si el pendrive se saca se queda sin ellos.
-
-DESPUÉS, EN LOS DOS CASOS
-  3. Abra  StableTrackPro.exe  (doble clic). Si Windows avisa que no conoce el
-     programa: «Más información» → «Ejecutar de todas formas».
+DESPUÉS DE INSTALAR
   4. En la ventana de entrada pulse  «¿Primera vez? Activa con tu código»  y
      escriba el CÓDIGO DE ACTIVACIÓN que le dio su proveedor. Con eso el equipo
      queda configurado solo: no hay que escribir ninguna dirección ni ninguna

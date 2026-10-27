@@ -54,7 +54,7 @@ SALIDA = os.path.join(_AQUI, "entregas")
 # servidor publica SIEMPRE la de numero mas alto y no la mas reciente (ver el
 # LEEME de mobile/actualizaciones). Se sube a mano al cambiar algo que el
 # cliente deba recibir.
-VERSION = "1.1.5"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
+VERSION = "1.1.6"   # 1.1.0: todo pasa por el servidor, llave propia por caja,
                     # politica de datos y tutorial en la ventana de entrada
 
 
@@ -181,7 +181,57 @@ def construir(demo: bool):
         os.remove(zip_final)
     peso = comprimir(destino, zip_final, "StableTrackPro DEMO" if demo else "StableTrackPro")
     print("    %s  (%.1f MB)" % (os.path.basename(zip_final), peso / 1048576.0))
+    construir_instalador(zip_final, demo)
     return zip_final
+
+
+def nombre_instalador(demo):
+    """Lo que ve la persona: «Instalar StableTrack Pro.exe»."""
+    return "Instalar StableTrack Pro%s.exe" % (" DEMO" if demo else "")
+
+
+def archivo_instalador(demo):
+    """En entregas/ y en el servidor lleva la version, como el zip."""
+    return "StableTrackPro-%s%s-Instalador.exe" % (VERSION, "-DEMO" if demo else "")
+
+
+def construir_instalador(zip_final, demo):
+    """«Instalar StableTrack Pro.exe»: UN archivo con el programa dentro, que
+    muestra los términos, instala con un botón y deja el icono en el escritorio.
+
+    Danny (27 oct 2026): "ahi deberia es salir un cuadro de instalacion como el
+    de cualquier otro software". Ver instalador.py. Lleva dentro el MISMO zip
+    que baja la actualizacion automatica, asi que instalar y actualizar dejan
+    exactamente el mismo programa."""
+    import json
+    d = os.path.join(CLIENTE, "instalador")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    shutil.copy2(zip_final, os.path.join(d, "payload.zip"))
+    shutil.copy2(os.path.join(_AQUI, "instalador.py"), d)
+    # Los textos de la copia LIMPIA (la misma que va en el programa)
+    shutil.copy2(os.path.join(CLIENTE, "textos_cliente.py"), d)
+    shutil.copy2(os.path.join(_AQUI, "iconostabletrack.ico"), os.path.join(d, "icono.ico"))
+    with open(os.path.join(d, "instalador_info.json"), "w", encoding="utf-8") as f:
+        json.dump({"nombre": "StableTrack Pro" + (" DEMO" if demo else ""),
+                   "version": VERSION, "demo": demo,
+                   "exe": "StableTrackPro DEMO.exe" if demo else "StableTrackPro.exe",
+                   "clave": "StableTrackProDEMO" if demo else "StableTrackPro"}, f)
+    nombre = nombre_instalador(demo)[:-4]
+    correr([PY, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
+            "--name", nombre, "--icon", "icono.ico",
+            "--add-data", "payload.zip;.", "--add-data", "instalador_info.json;.",
+            "--add-data", "icono.ico;.", "--hidden-import", "textos_cliente",
+            "--distpath", "dist", "--workpath", "build", "--specpath", ".",
+            "instalador.py"], "armar el instalador", cwd=d)
+    hecho = os.path.join(d, "dist", nombre + ".exe")
+    if not os.path.isfile(hecho):
+        print("FALLO: no salio el instalador")
+        sys.exit(1)
+    final = os.path.join(SALIDA, archivo_instalador(demo))
+    shutil.move(hecho, final)
+    print("    %s  (%.1f MB)" % (os.path.basename(final), os.path.getsize(final) / 1048576.0))
+    return final
 
 
 # LA CARPETA DEL PENDRIVE. Danny (26 oct 2026): "una carpeta que vas a meter
@@ -195,21 +245,27 @@ PENDRIVE = os.path.join(_AQUI, "StableTrackPro Instalador")
 DEMO_SUELTA = os.path.join(_AQUI, "StableTrackPro DEMO")
 
 
+def _carpeta_con_instalador(destino, carpeta_paquete, demo):
+    """El instalador y los dos documentos, y nada mas. Se abre el instalador y
+    listo: ya no hay que copiar ninguna carpeta (Danny, 27 oct 2026)."""
+    shutil.rmtree(destino, ignore_errors=True)
+    os.makedirs(destino)
+    shutil.copy2(os.path.join(SALIDA, archivo_instalador(demo)),
+                 os.path.join(destino, nombre_instalador(demo)))
+    for doc in ("COMO_INSTALAR_Y_USAR.txt", "POLITICA_DE_DATOS_PERSONALES.txt"):
+        shutil.copy2(os.path.join(carpeta_paquete, doc), destino)
+    return destino
+
+
 def armar_pendrive(carpeta_produccion):
-    """La carpeta del pendrive ES el programa: el .exe, lo suyo y los dos
-    documentos, una vez. Sin otra carpeta dentro -Danny (26 oct 2026): "dentro
-    de la carpeta hay otra carpeta mas que no entiendo"-. Es lo mismo que trae
-    el zip de la pagina."""
+    """La carpeta del pendrive: «Instalar StableTrack Pro.exe» y los dos
+    documentos. Es el mismo instalador que se baja de la pagina."""
     shutil.rmtree(os.path.join(_AQUI, "PARA_EL_PENDRIVE"), ignore_errors=True)  # el nombre viejo
-    shutil.rmtree(PENDRIVE, ignore_errors=True)
-    shutil.copytree(carpeta_produccion, PENDRIVE)
-    return PENDRIVE
+    return _carpeta_con_instalador(PENDRIVE, carpeta_produccion, False)
 
 
 def armar_demo_suelta(carpeta_demo):
-    shutil.rmtree(DEMO_SUELTA, ignore_errors=True)
-    shutil.copytree(carpeta_demo, DEMO_SUELTA)
-    return DEMO_SUELTA
+    return _carpeta_con_instalador(DEMO_SUELTA, carpeta_demo, True)
 
 
 def main():

@@ -1908,8 +1908,32 @@ def version_disponible():
         return {"version": None, "archivo": None, "bytes": 0,
                 "mensaje": "No hay ninguna version publicada."}
     ver, nom, tam = pub
-    return {"version": ver, "archivo": nom, "bytes": tam,
-            "url": "/api/descargar/%s" % nom}
+    out = {"version": ver, "archivo": nom, "bytes": tam,
+           "url": "/api/descargar/%s" % nom}
+    # EL INSTALADOR de esa misma version, si esta: es lo que ofrece la pagina.
+    # El .zip se queda porque es lo que baja la actualizacion automatica.
+    inst = "StableTrackPro-%s-Instalador.exe" % ver
+    ruta = os.path.join(_DIR_ACTUALIZACIONES, inst)
+    if os.path.isfile(ruta):
+        out["instalador_url"] = "/api/instalador/%s" % inst
+        out["instalador_bytes"] = os.path.getsize(ruta)
+    return out
+
+
+@app.get("/api/instalador/{nombre}")
+def descargar_instalador(nombre: str):
+    """«Instalar StableTrack Pro.exe»: lo que baja la persona desde la pagina.
+
+    Danny (27 oct 2026): que se instale "como cualquier otro software", con los
+    terminos y un boton Instalar, y no copiando una carpeta. Ver instalador.py."""
+    seguro = os.path.basename(nombre or "")
+    if not re.fullmatch(r"StableTrackPro-\d+(?:\.\d+)*-Instalador\.exe", seguro):
+        raise HTTPException(404, "No existe.")
+    ruta = os.path.join(_DIR_ACTUALIZACIONES, seguro)
+    if not os.path.isfile(ruta):
+        raise HTTPException(404, "No existe.")
+    return FileResponse(ruta, media_type="application/octet-stream",
+                        filename="Instalar StableTrack Pro.exe")
 
 
 @app.get("/api/descargar/{nombre}")

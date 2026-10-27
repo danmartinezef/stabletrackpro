@@ -99,12 +99,29 @@ def main():
         fallar("el tamaño no coincide: aqui %d, alla %d" % (aqui, alla))
     print("    llego entero y se abre bien (%d bytes)" % alla)
 
+    # EL INSTALADOR de la misma version: es lo que ofrece la pagina.
+    inst = "StableTrackPro-%s-Instalador.exe" % version
+    ruta_inst = os.path.join(ENTREGAS, inst)
+    if not os.path.isfile(ruta_inst):
+        fallar("falta %s en entregas/: corre primero  python empaquetar.py" % inst)
+    print(">>> Subiendo %s  (%.1f MB)" % (inst, os.path.getsize(ruta_inst) / 1048576.0))
+    correr(["scp", "-i", LLAVE, "-o", "StrictHostKeyChecking=no",
+            ruta_inst, "%s:%s/%s" % (SERVIDOR, DESTINO, inst)],
+           "no se pudo subir el instalador")
+    r = correr(["ssh", "-i", LLAVE, "-o", "StrictHostKeyChecking=no", SERVIDOR,
+                "stat -c %%s %s/%s" % (DESTINO, inst)], "no se pudo comprobar el instalador")
+    if int((r.stdout or "0").strip() or 0) != os.path.getsize(ruta_inst):
+        fallar("el instalador no llego entero")
+    print("    llego entero")
+
     print(">>> Comprobando que el servidor lo ofrezca")
     with urllib.request.urlopen(PAGINA + "/api/version", timeout=30) as resp:
         v = json.loads(resp.read().decode("utf-8"))
     print("    /api/version dice: %s" % v)
     if v.get("version") != version:
         fallar("el servidor publica %r y subimos %r" % (v.get("version"), version))
+    if v.get("instalador_bytes") != os.path.getsize(ruta_inst):
+        fallar("la pagina no ofrece el instalador nuevo: %r" % v.get("instalador_url"))
 
     print(">>> Comprobando que se pueda DESCARGAR")
     # SE PIDEN SOLO LOS PRIMEROS BYTES, y se comprueba el TAMAÑO que declara el

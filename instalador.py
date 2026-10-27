@@ -1,0 +1,336 @@
+# -*- coding: utf-8 -*-
+"""El instalador de StableTrack Pro: «Instalar StableTrack Pro.exe».
+
+Danny (27 oct 2026): "cuando abres la carpeta, lo que haces es copiar unos
+archivos y no sale el programa por ningun lado, ahi deberia es salir un cuadro
+de instalacion como el de cualquier otro software que pide a la persona aceptar
+los terminos y condiciones, poniendoselos por escrito ahi y un boton instalar y
+que automaticamente salga el icono del software al terminar".
+
+Es UN SOLO .exe. Lleva dentro el programa ya armado (payload.zip, el mismo que
+baja la actualizacion automatica) y hace lo de cualquier instalador:
+
+  1. Muestra los términos y condiciones y la política de datos, por escrito.
+     «Instalar» no se puede pulsar hasta marcar «Acepto».
+  2. Copia el programa a la carpeta de programas DEL USUARIO
+     (%LOCALAPPDATA%\\Programs\\StableTrack Pro). Ahi no hace falta ser
+     administrador, y el programa puede escribir su base y actualizarse solo:
+     en "Archivos de programa" no podria sin pedir permiso cada vez.
+  3. Pone el icono en el escritorio y en el menú Inicio.
+  4. Queda en "Agregar o quitar programas" de Windows, para desinstalarlo.
+
+Si ya estaba instalado, reemplaza el programa y NO toca los datos de la caja.
+Lo arma empaquetar.py (construir_instalador); aca no hay nada que configurar.
+
+    Instalar StableTrack Pro.exe                 instala
+    Instalar StableTrack Pro.exe --desinstalar   desinstala (lo usa Windows)
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import zipfile
+import tkinter as tk
+from tkinter import messagebox
+
+
+def _recurso(nombre):
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, nombre)
+
+
+try:
+    with open(_recurso("instalador_info.json"), encoding="utf-8") as _f:
+        INFO = json.load(_f)
+except Exception:
+    INFO = {"nombre": "StableTrack Pro", "version": "", "demo": False,
+            "exe": "StableTrackPro.exe", "clave": "StableTrackPro"}
+
+NOMBRE = INFO["nombre"]                      # "StableTrack Pro" o "StableTrack Pro DEMO"
+EXE = INFO["exe"]                            # el .exe del programa, dentro de la carpeta
+CARPETA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                       "Programs", NOMBRE)
+CLAVE_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\%s" % INFO["clave"]
+DESINSTALADOR = os.path.join(CARPETA, "Desinstalar %s.exe" % NOMBRE)
+
+FONDO, PANEL, AZUL, TEXTO, SEC = "#0F172A", "#1E293B", "#1E3A8A", "#E5E7EB", "#94A3B8"
+SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+# ── Lo que hace ──────────────────────────────────────────────────────────────
+def _carpetas_de_iconos():
+    """El escritorio y el menú Inicio DE VERDAD. Se le preguntan a Windows: con
+    OneDrive el escritorio no esta en C:\\Users\\<usuario>\\Desktop."""
+    r = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "[Environment]::GetFolderPath('Desktop'); [Environment]::GetFolderPath('Programs')"],
+        capture_output=True, text=True, creationflags=SIN_VENTANA)
+    lineas = [l.strip() for l in (r.stdout or "").splitlines() if l.strip()]
+    escritorio = lineas[0] if lineas else os.path.join(os.path.expanduser("~"), "Desktop")
+    inicio = lineas[1] if len(lineas) > 1 else os.path.join(
+        os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs")
+    return escritorio, inicio
+
+
+def _crear_icono(lnk, destino, carpeta):
+    def q(s):
+        return "'" + s.replace("'", "''") + "'"
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(%s);"
+          "$s.TargetPath=%s;$s.WorkingDirectory=%s;$s.IconLocation=%s;$s.Save()"
+          % (q(lnk), q(destino), q(carpeta), q(destino + ",0")))
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                   capture_output=True, creationflags=SIN_VENTANA)
+
+
+def _esta_abierto():
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq %s" % EXE],
+                       capture_output=True, text=True, creationflags=SIN_VENTANA)
+    return EXE.lower() in (r.stdout or "").lower()
+
+
+def _registrar(peso_kb):
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE_REG) as k:
+        exe = os.path.join(CARPETA, EXE)
+        for nombre, valor in (("DisplayName", NOMBRE), ("DisplayVersion", INFO.get("version", "")),
+                              ("Publisher", "StableTrack Pro"), ("DisplayIcon", exe),
+                              ("InstallLocation", CARPETA),
+                              ("UninstallString", '"%s" --desinstalar' % DESINSTALADOR)):
+            winreg.SetValueEx(k, nombre, 0, winreg.REG_SZ, valor)
+        for nombre, valor in (("NoModify", 1), ("NoRepair", 1), ("EstimatedSize", int(peso_kb))):
+            winreg.SetValueEx(k, nombre, 0, winreg.REG_DWORD, valor)
+
+
+def instalar(con_escritorio, avance):
+    """Hace la instalacion. `avance(fraccion, texto)`. Devuelve el .exe."""
+    tmp = tempfile.mkdtemp(prefix="st_instalar_")
+    try:
+        avance(0.02, "Preparando…")
+        with zipfile.ZipFile(_recurso("payload.zip")) as z:
+            nombres = [n for n in z.namelist() if not n.endswith("/")]
+            for i, n in enumerate(nombres):
+                z.extract(n, tmp)
+                if i % 40 == 0:
+                    avance(0.05 + 0.55 * i / max(1, len(nombres)), "Descomprimiendo…")
+        dentro = [os.path.join(tmp, d) for d in os.listdir(tmp)]
+        origen = dentro[0] if len(dentro) == 1 and os.path.isdir(dentro[0]) else tmp
+        os.makedirs(CARPETA, exist_ok=True)
+        archivos = []
+        for base, _d, fs in os.walk(origen):
+            for f in fs:
+                archivos.append(os.path.join(base, f))
+        peso = 0
+        for i, f in enumerate(archivos):
+            rel = os.path.relpath(f, origen)
+            dest = os.path.join(CARPETA, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(f, dest)          # reemplaza el programa; los datos no vienen aqui
+            peso += os.path.getsize(f)
+            if i % 40 == 0:
+                avance(0.60 + 0.30 * i / max(1, len(archivos)), "Copiando el programa…")
+        avance(0.92, "Creando el icono…")
+        exe = os.path.join(CARPETA, EXE)
+        escritorio, inicio = _carpetas_de_iconos()
+        if con_escritorio:
+            _crear_icono(os.path.join(escritorio, NOMBRE + ".lnk"), exe, CARPETA)
+        _crear_icono(os.path.join(inicio, NOMBRE + ".lnk"), exe, CARPETA)
+        avance(0.96, "Registrando en Windows…")
+        if getattr(sys, "frozen", False):
+            shutil.copy2(sys.executable, DESINSTALADOR)
+        _registrar(peso / 1024)
+        avance(1.0, "Listo")
+        return exe
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def desinstalar():
+    # El desinstalador vive DENTRO de la carpeta que hay que borrar, y un .exe
+    # no se puede borrar mientras corre: se copia a TEMP y sigue desde alla.
+    if (getattr(sys, "frozen", False) and "--desde-temp" not in sys.argv
+            and os.path.normcase(os.path.dirname(sys.executable)) == os.path.normcase(CARPETA)):
+        copia = os.path.join(tempfile.gettempdir(), "desinstalar_stabletrack.exe")
+        shutil.copy2(sys.executable, copia)
+        subprocess.Popen([copia, "--desinstalar", "--desde-temp"])
+        return
+    raiz = tk.Tk(); raiz.withdraw()
+    if not messagebox.askyesno(
+            "Desinstalar %s" % NOMBRE,
+            "¿Desinstalar %s de este computador?\n\nSe borran el programa y lo que "
+            "guarda esta caja en el computador. Lo que ya está en el servidor no se "
+            "pierde." % NOMBRE, parent=raiz):
+        return
+    if _esta_abierto():
+        messagebox.showwarning(NOMBRE, "Primero cierra %s y vuelve a intentarlo." % NOMBRE,
+                               parent=raiz)
+        return
+    escritorio, inicio = _carpetas_de_iconos()
+    for lnk in (os.path.join(escritorio, NOMBRE + ".lnk"), os.path.join(inicio, NOMBRE + ".lnk")):
+        try:
+            os.remove(lnk)
+        except OSError:
+            pass
+    shutil.rmtree(CARPETA, ignore_errors=True)
+    try:
+        import winreg
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, CLAVE_REG)
+    except OSError:
+        pass
+    messagebox.showinfo(NOMBRE, "%s quedó desinstalado." % NOMBRE, parent=raiz)
+
+
+# ── La ventana ───────────────────────────────────────────────────────────────
+class Instalador:
+    def __init__(self, raiz):
+        import textos_cliente as tx
+        self.raiz = raiz
+        raiz.title("Instalar %s" % NOMBRE)
+        raiz.configure(bg=FONDO)
+        raiz.geometry("680x640")
+        raiz.minsize(560, 520)
+        try:
+            raiz.iconbitmap(_recurso("icono.ico"))
+        except Exception:
+            pass
+        cab = tk.Frame(raiz, bg=AZUL)
+        cab.pack(fill="x")
+        tk.Label(cab, text="🏇  Instalar %s" % NOMBRE, bg=AZUL, fg="white",
+                 font=("Segoe UI", 16, "bold"), anchor="w", padx=18, pady=12).pack(fill="x")
+        self.cuerpo = tk.Frame(raiz, bg=FONDO, padx=18, pady=12)
+        self.cuerpo.pack(fill="both", expand=True)
+        self.texto_legal = (tx.terminos_texto() + "\n\n" + "─" * 60 + "\n\n" + tx.politica_texto())
+        self.pantalla_terminos()
+
+    def limpiar(self):
+        for w in self.cuerpo.winfo_children():
+            w.destroy()
+
+    def pantalla_terminos(self):
+        self.limpiar()
+        c = self.cuerpo
+        tk.Label(c, text="Lea los términos y condiciones y la política de datos personales.",
+                 bg=FONDO, fg=TEXTO, font=("Segoe UI", 11), anchor="w", justify="left",
+                 wraplength=620).pack(fill="x", pady=(0, 8))
+        caja = tk.Frame(c, bg=PANEL)
+        caja.pack(fill="both", expand=True)
+        barra = tk.Scrollbar(caja)
+        barra.pack(side="right", fill="y")
+        t = tk.Text(caja, wrap="word", bg=PANEL, fg=TEXTO, relief="flat", padx=12, pady=10,
+                    font=("Segoe UI", 10), yscrollcommand=barra.set, highlightthickness=0)
+        t.insert("1.0", self.texto_legal)
+        t.configure(state="disabled")
+        t.pack(fill="both", expand=True)
+        barra.configure(command=t.yview)
+
+        self.acepto = tk.BooleanVar(value=False)
+        self.escritorio = tk.BooleanVar(value=True)
+        op = dict(bg=FONDO, fg=TEXTO, selectcolor=PANEL, activebackground=FONDO,
+                  activeforeground=TEXTO, font=("Segoe UI", 10), anchor="w")
+        tk.Checkbutton(c, text="He leído y ACEPTO los términos y condiciones y la política de datos",
+                       variable=self.acepto, command=self._habilitar, **op).pack(fill="x", pady=(10, 2))
+        tk.Checkbutton(c, text="Poner el icono en el escritorio", variable=self.escritorio,
+                       **op).pack(fill="x")
+        tk.Label(c, text="Se instala en: %s" % CARPETA, bg=FONDO, fg=SEC,
+                 font=("Segoe UI", 9), anchor="w", wraplength=620,
+                 justify="left").pack(fill="x", pady=(6, 0))
+        botones = tk.Frame(c, bg=FONDO)
+        botones.pack(fill="x", pady=(12, 0))
+        self.btn_instalar = tk.Button(botones, text="Instalar", state="disabled", width=14,
+                                      bg="#10B981", fg="white", disabledforeground="#64748B",
+                                      font=("Segoe UI", 11, "bold"), relief="flat",
+                                      command=self._instalar, cursor="hand2")
+        self.btn_instalar.pack(side="right")
+        tk.Button(botones, text="Cancelar", width=12, bg=PANEL, fg=TEXTO, relief="flat",
+                  font=("Segoe UI", 11), command=self.raiz.destroy,
+                  cursor="hand2").pack(side="right", padx=(0, 8))
+
+    def _habilitar(self):
+        self.btn_instalar.configure(state="normal" if self.acepto.get() else "disabled")
+
+    def _instalar(self):
+        if _esta_abierto():
+            messagebox.showwarning(NOMBRE, "%s está abierto. Ciérralo y vuelve a pulsar "
+                                   "«Instalar»." % NOMBRE, parent=self.raiz)
+            return
+        self.limpiar()
+        c = self.cuerpo
+        tk.Label(c, text="Instalando %s…" % NOMBRE, bg=FONDO, fg=TEXTO,
+                 font=("Segoe UI", 13, "bold"), anchor="w").pack(fill="x", pady=(40, 14))
+        fondo = tk.Frame(c, bg=PANEL, height=18)
+        fondo.pack(fill="x")
+        fondo.pack_propagate(False)
+        self.relleno = tk.Frame(fondo, bg="#10B981", width=0)
+        self.relleno.place(x=0, y=0, relheight=1, relwidth=0)
+        self.lbl_paso = tk.Label(c, text="", bg=FONDO, fg=SEC, font=("Segoe UI", 10), anchor="w")
+        self.lbl_paso.pack(fill="x", pady=(8, 0))
+        con_escritorio = self.escritorio.get()
+
+        def avance(fr, txt):
+            self.raiz.after(0, lambda: (self.relleno.place_configure(relwidth=max(0, min(1, fr))),
+                                        self.lbl_paso.configure(text=txt)))
+
+        def trabajo():
+            try:
+                exe = instalar(con_escritorio, avance)
+                self.raiz.after(0, lambda: self.pantalla_lista(exe))
+            except Exception as e:
+                self.raiz.after(0, lambda: self.pantalla_error(e))
+        threading.Thread(target=trabajo, daemon=True).start()
+
+    def pantalla_lista(self, exe):
+        self.limpiar()
+        c = self.cuerpo
+        tk.Label(c, text="✅  %s quedó instalado" % NOMBRE, bg=FONDO, fg="#4ADE80",
+                 font=("Segoe UI", 15, "bold"), anchor="w").pack(fill="x", pady=(40, 10))
+        tk.Label(c, text="Lo encuentras en el icono del escritorio y en el menú Inicio.\n\n"
+                         "La primera vez, pulsa «¿Primera vez? Activa con tu código» y escribe el "
+                         "código que te dio tu proveedor.",
+                 bg=FONDO, fg=TEXTO, font=("Segoe UI", 11), justify="left", anchor="w",
+                 wraplength=620).pack(fill="x")
+        abrir = tk.BooleanVar(value=True)
+        tk.Checkbutton(c, text="Abrir %s ahora" % NOMBRE, variable=abrir, bg=FONDO, fg=TEXTO,
+                       selectcolor=PANEL, activebackground=FONDO, activeforeground=TEXTO,
+                       font=("Segoe UI", 11), anchor="w").pack(fill="x", pady=(18, 0))
+
+        def terminar():
+            if abrir.get():
+                try:
+                    subprocess.Popen([exe], cwd=CARPETA)
+                except Exception:
+                    pass
+            self.raiz.destroy()
+        tk.Button(c, text="Terminar", width=14, bg="#10B981", fg="white", relief="flat",
+                  font=("Segoe UI", 11, "bold"), command=terminar,
+                  cursor="hand2").pack(side="bottom", anchor="e")
+
+    def pantalla_error(self, e):
+        self.limpiar()
+        tk.Label(self.cuerpo, text="No se pudo instalar", bg=FONDO, fg="#FCA5A5",
+                 font=("Segoe UI", 14, "bold"), anchor="w").pack(fill="x", pady=(40, 8))
+        tk.Label(self.cuerpo, text="Cierra %s si está abierto y vuelve a intentarlo.\n\n"
+                                   "Detalle: %s" % (NOMBRE, e),
+                 bg=FONDO, fg=TEXTO, font=("Segoe UI", 10), justify="left", anchor="w",
+                 wraplength=620).pack(fill="x")
+        tk.Button(self.cuerpo, text="Cerrar", width=12, command=self.raiz.destroy,
+                  relief="flat").pack(side="bottom", anchor="e")
+
+
+def main():
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)      # letra nitida en pantallas HD
+    except Exception:
+        pass
+    if "--desinstalar" in sys.argv:
+        desinstalar()
+        return
+    raiz = tk.Tk()
+    Instalador(raiz)
+    raiz.mainloop()
+
+
+if __name__ == "__main__":
+    main()
