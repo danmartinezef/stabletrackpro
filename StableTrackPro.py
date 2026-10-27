@@ -1057,6 +1057,46 @@ def ajustar_a_contenido(win, ancho_min=0, alto_min=0, margen=16):
         pass
 
 
+def activar_ojitos(root):
+    """Todo campo de clave del programa lleva su ojito para ver lo que se escribe.
+
+    Danny (27 oct 2026): "el error que yo estaba cometiendo es que no puse bien
+    las mayusculas y minusculas porque salen las claves ocultas y no podia
+    corregir". Se pone UNA vez, para toda la aplicacion: cada Entry con `show`
+    (asteriscos o puntos), al aparecer en pantalla, recibe un ojito a su derecha.
+    Asi tambien lo tienen las ventanitas de "confirma tu clave" y las que se
+    agreguen despues. La de la entrada ya traia el suyo (`_con_ojo`)."""
+    def _poner(ev):
+        e = ev.widget
+        try:
+            oculto = e.cget("show")
+        except Exception:
+            return
+        if not oculto or getattr(e, "_con_ojo", False):
+            return
+        e._con_ojo = True
+        e._show_original = oculto
+        try:
+            fondo = e.cget("background")
+        except Exception:
+            fondo = "#1E293B"
+        ojo = tk.Label(e.master, text="👁", bg=fondo, fg="#94A3B8", cursor="hand2",
+                       font=("Segoe UI Emoji", 10), padx=2, pady=0, bd=0)
+
+        def _alternar(_ev=None):
+            ver = e.cget("show") != ""
+            e.configure(show="" if ver else e._show_original)
+            ojo.configure(fg="#38BDF8" if ver else "#94A3B8")
+        ojo.bind("<Button-1>", _alternar)
+        ojo.place(in_=e, relx=1.0, x=-3, rely=0.5, anchor="e")
+        e.bind("<Destroy>", lambda _ev: ojo.destroy() if ojo.winfo_exists() else None, add="+")
+    for clase in ("Entry", "TEntry"):
+        try:
+            root.bind_class(clase, "<Map>", _poner, add="+")
+        except Exception:
+            pass
+
+
 def _maximizar_ventana(win):
     """Abre una ventana Toplevel maximizada (todas deben abrir así)."""
     try:
@@ -2605,6 +2645,16 @@ def _copiar_del_central(copia) -> None:
                 c["password"] = ya[0] if ya and ya[0] else _clave_que_no_abre()
                 filas.append(c)
             _meter_filas(conn, tabla, filas)
+        # LO QUE EL SERVIDOR YA NO TIENE, AQUI TAMPOCO. Antes solo se agregaba o
+        # se actualizaba -y una lista vacia ni se miraba-: un cajero eliminado
+        # seguia en la pantalla del dueño (Danny, 27 oct 2026: "presione
+        # ELIMINAR y luego puse la clave, no se borro el cajero"; en el servidor
+        # SI se habia borrado). Los TICKETS no estan aca: no se tocan.
+        _cids = [int(x["id"]) for x in copia.get("clientes") or [] if x.get("id")]
+        for tabla in ("locales", "cajeros", "codigos_activacion"):
+            if tabla in copia and _cids:
+                conn.execute("DELETE FROM %s WHERE cliente_id IN (%s)"
+                             % (tabla, ",".join("?" * len(_cids))), _cids)
         for tabla in ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
                       "entregas_vendedor", "negocio_config"):
             if copia.get(tabla):
@@ -2838,6 +2888,94 @@ def subir_cuadres() -> int:
         return 0
 
 
+def entrar_cajero_en_servidor(usuario, password):
+    """Le pregunta al SERVIDOR si es un cajero de esta caja con esa clave.
+
+    ("ok", "")            -> si, y la copia de esta caja quedo igual al servidor
+    ("no", motivo)        -> es cajero de aqui pero la clave no es: NO se entra
+    ("no_es_cajero", "")  -> no es cajero de este negocio (se borra si quedaba
+                             en la copia: lo eliminaron) -> sigue como persona
+    ("sin_llave", motivo) -> esta caja ya no esta activada
+    ("sin_conexion", "")  -> sin internet: se usa la copia, para seguir vendiendo
+    """
+    import urllib.error
+    if not str(_cargar_config().get("servidor_central_token") or "").startswith("caja-"):
+        return "sin_llave", ""
+    try:
+        d = _hablar_con_central("/api/caja/cajero/entrar",
+                                {"usuario": usuario, "password": password}, timeout=10)
+    except urllib.error.HTTPError as e:
+        try:
+            motivo = json.loads(e.read().decode("utf-8")).get("detail") or ""
+        except Exception:
+            motivo = ""
+        if e.code == 404:
+            _borrar_cajero_de_la_copia(usuario)
+            return "no_es_cajero", ""
+        # La LLAVE de la caja ya no vale (401 "token...", o 403 "...la llave...");
+        # distinto de un cajero desactivado (403 "Este cajero está desactivado").
+        _m = motivo.lower()
+        if (e.code == 401 and "token" in _m) or (e.code == 403 and "llave" in _m):
+            try:
+                _guardar_config({"servidor_central_token": ""})
+            except Exception:
+                pass
+            _olvidar_cajeros_de_esta_caja()
+            return "sin_llave", motivo
+        if e.code in (401, 403, 429):
+            return "no", motivo or "Contraseña incorrecta"
+        return "sin_conexion", ""
+    except Exception:
+        return "sin_conexion", ""
+    caj = (d or {}).get("cajero")
+    if not caj:
+        return "sin_conexion", ""
+    try:
+        init_db()
+        _borrar_cajero_de_la_copia(usuario)
+        conn = sqlite3.connect(DB_PATH, timeout=20)
+        try:
+            _meter_filas(conn, "cajeros", [caj])
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        _log_error("entrar_cajero_en_servidor: %r" % (e,))
+    return "ok", ""
+
+
+def _borrar_cajero_de_la_copia(usuario):
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=20)
+        try:
+            conn.execute("DELETE FROM cajeros WHERE usuario_login=? COLLATE NOCASE "
+                         "OR login=? COLLATE NOCASE", (usuario, usuario))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _olvidar_cajeros_de_esta_caja():
+    """Una caja SIN llave valida no es caja de nadie: sus cajeros se borran de
+    esta base (en el servidor siguen). Si no, se entraba con una copia vieja -con
+    la clave de antes, o un cajero ya eliminado-, y el dueño no tenia como
+    enterarse. Los TICKETS no se tocan. Al activar de nuevo, vuelven al dia."""
+    try:
+        init_db()
+        conn = sqlite3.connect(DB_PATH, timeout=20)
+        try:
+            n = conn.execute("DELETE FROM cajeros").rowcount
+            conn.commit()
+        finally:
+            conn.close()
+        if n:
+            _log_error("caja sin activar: se borraron %d cajero(s) de la copia de este equipo" % n)
+    except Exception:
+        pass
+
+
 def refrescar_mi_cliente() -> bool:
     """LA CAJA trae del servidor su cliente, sus locales, sus cajeros y sus
     codigos. Antes solo se copiaban al activarla: un cajero creado despues
@@ -2850,6 +2988,8 @@ def refrescar_mi_cliente() -> bool:
     dice que la contraseña es incorrecta"). El servidor reconoce a la caja por
     su llave: no hace falta saber de que cliente es."""
     if not str(_cargar_config().get("servidor_central_token") or "").startswith("caja-"):
+        if _central_configurado():
+            _olvidar_cajeros_de_esta_caja()
         return False
     import urllib.error
     try:
@@ -2867,6 +3007,7 @@ def refrescar_mi_cliente() -> bool:
                 _guardar_config({"servidor_central_token": ""})
             except Exception:
                 pass
+            _olvidar_cajeros_de_esta_caja()
         return False
     except Exception:
         return False
@@ -2904,7 +3045,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.13"
+VERSION_APP = "1.1.14"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -37870,6 +38011,7 @@ def _pantalla_login(root: tk.Tk):
         # computadora no existía, así que si la clave se tipeaba mal no había forma
         # de darse cuenta.
         if show:
+            e._con_ojo = True      # ya lleva el suyo (ver activar_ojitos)
             ojo = tk.Label(box.inner, text="👁", bg=C_INPUT, fg=C_SEC,
                            font=("Segoe UI", 11), cursor="hand2")
             ojo.pack(side="right", padx=(6, 2))
@@ -38158,6 +38300,14 @@ def _pantalla_login(root: tk.Tk):
         # al Superadmin le sorteaba una clave nueva y le decia "incorrecta" a la
         # suya (Danny, 26 oct 2026, al instalar de cero). Se prueba con el
         # servidor de la compilacion y, si dice que si, queda puesto.
+        # EL CAJERO SE PRUEBA EN EL SERVIDOR (ver entrar_cajero_en_servidor). La
+        # copia de esta caja solo sirve SIN internet: con ella, un cajero
+        # recreado con otra clave decia "incorrecta" (Danny, 27 oct 2026).
+        if p and _central_configurado():
+            _est_caj, _mot_caj = entrar_cajero_en_servidor(u, p)
+            if _est_caj == "no":
+                _err(_mot_caj)
+                return
         _sin_activar = bool(p) and not _central_configurado() and not _es_cajero_local(u)
         if _sin_activar:
             try:
@@ -38586,6 +38736,7 @@ if __name__ == "__main__":
     # después, así que aplicarlo más tarde dejaría media interfaz con el tamaño
     # viejo. Ver aplicar_escala_pantalla().
     aplicar_escala_pantalla(root)
+    activar_ojitos(root)
     root.withdraw()             # ocultar ventana principal durante el login
 
     if not MODO_SEGUNDA_VENTANA and not _instancia_unica_app():

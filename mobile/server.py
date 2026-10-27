@@ -2162,6 +2162,48 @@ def _por_que_no_entro(usuario: str, p: str, entra) -> None:
         pass
 
 
+class CajeroEntrarIn(BaseModel):
+    usuario: str
+    password: str
+
+
+@app.post("/api/caja/cajero/entrar")
+def caja_cajero_entrar(datos: CajeroEntrarIn, request: Request,
+                       authorization: str = Header(default="")):
+    """EL SERVIDOR DICE SI LA CLAVE DEL CAJERO ES LA SUYA. La caja guarda una
+    copia de sus cajeros solo para vender SIN internet; con internet, decide
+    esto. Danny (27 oct 2026): "si nada de esto deberia pasar por mi PC, todo es
+    con el servidor". La caja se identifica con su llave: solo ve SUS cajeros.
+
+    404 = ese usuario no es cajero de este negocio (puede ser el dueño, que
+    entra por su lado); 401 = es cajero, pero la clave no es."""
+    import sqlite3
+    cid = _caja_de(authorization)
+    u, p = datos.usuario.strip(), datos.password
+    intentos = f"cajero|{u.lower()}|{_ip_cliente(request)}"
+    espera = _espera_pendiente(intentos)
+    if espera:
+        raise HTTPException(429, "Demasiados intentos fallidos. Prueba de nuevo en "
+                                 f"{_texto_espera(espera)}.")
+    conn = sqlite3.connect(core.DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+    try:
+        filas = conn.execute("SELECT * FROM cajeros WHERE cliente_id=? AND "
+                             "(usuario_login=? COLLATE NOCASE OR login=? COLLATE NOCASE)",
+                             (cid, u, u)).fetchall()
+    finally:
+        conn.close()
+    if not filas:
+        raise HTTPException(404, "Ese usuario no es cajero de este negocio.")
+    for f in filas:
+        if any(core._verificar_password(v, f["password"]) for v in _variantes_de_clave(p)):
+            _INTENTOS.pop(intentos, None)
+            if not f["activo"]:
+                raise HTTPException(403, "Este cajero está desactivado.")
+            return {"ok": True, "cajero": dict(f)}
+    _anotar_fallo(intentos)
+    raise HTTPException(401, "Usuario o contraseña incorrectos.")
+
+
 def _es_clave_de_cajero(usuario: str, password: str) -> bool:
     import sqlite3
     try:

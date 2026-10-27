@@ -1908,9 +1908,34 @@ function campoDiaHtml(id, valor) {
 
 
 function campoHtml(id, label, valor = "", tipo = "text") {
+  // Toda clave con su ojito, para ver lo que se escribe (Danny, 27 oct 2026:
+  // "no puse bien las mayusculas y minusculas porque salen las claves ocultas
+  // y no podia corregir").
+  if (tipo === "password") {
+    return `<div class="campo"><label>${label}</label>
+      <div class="campo-clave-envoltura">
+        <input type="password" id="${id}" value="${valor ?? ""}"
+               autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="btn-ojo" data-ojo-para="${id}"
+                aria-label="Mostrar contraseña">👁</button>
+      </div></div>`;
+  }
   return `<div class="campo"><label>${label}</label>
     <input type="${tipo}" id="${id}" value="${valor ?? ""}"></div>`;
 }
+
+// Los ojitos de los formularios que se pintan despues (campoHtml): un solo
+// escuchador para todos.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-ojo-para]");
+  if (!btn) return;
+  const input = document.getElementById(btn.dataset.ojoPara);
+  if (!input) return;
+  const mostrar = input.type === "password";
+  input.type = mostrar ? "text" : "password";
+  btn.classList.toggle("activo", mostrar);
+  btn.setAttribute("aria-label", mostrar ? "Ocultar contraseña" : "Mostrar contraseña");
+});
 
 // El medio de pago se ESCRIBE, no se elige de una lista: ninguna lista cubre todo
 // lo que se usa de verdad (bancos locales, billeteras, cripto, "mitad y mitad"…),
