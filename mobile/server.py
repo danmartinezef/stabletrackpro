@@ -4029,10 +4029,29 @@ def sa_editar_cliente(cid: int, datos: ClienteEditarIn, u: dict = Depends(solo_s
 
 class HabilitadoIn(BaseModel):
     habilitado: bool
+    # Para INHABILITAR hace falta la clave, igual que en la computadora
+    # (SuperAdminApp._cambiar_estado). Habilitar es directo.
+    password: str = ""
+
+
+def _clave_para_inhabilitar(u: dict, datos: "HabilitadoIn"):
+    """Inhabilitar apaga TODAS las cajas de un negocio, o deja a un Admin sin
+    entrar: en la pagina se hacia con un toque, sin preguntar nada, y en la
+    computadora siempre pide la clave. Encontrado recorriendo la pagina el
+    26 oct 2026 -el recorrido apago al Negocio A y al Admin de un toque-."""
+    if datos.habilitado:
+        return
+    if u.get("rol") == "admin":
+        ok = core._verificar_password_vendedor_id(u["admin_id"], datos.password)
+    else:
+        ok = core._verificar_password_superadmin(datos.password)
+    if not ok:
+        raise HTTPException(400, "Para inhabilitar hay que poner tu contraseña, y esa no es.")
 
 
 @app.post("/api/superadmin/clientes/{cid}/habilitado")
 def sa_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_superadmin)):
+    _clave_para_inhabilitar(u, datos)
     core.set_cliente_habilitado(cid, datos.habilitado)
     return {"ok": True}
 
@@ -4345,6 +4364,7 @@ def sa_editar_vendedor(vid: int, datos: VendedorEditarIn, u: dict = Depends(solo
 # divisiones internas se manejan fuera.
 @app.post("/api/superadmin/vendedores/{vid}/habilitado")
 def sa_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(solo_superadmin)):
+    _clave_para_inhabilitar(u, datos)
     core.set_vendedor_habilitado(vid, datos.habilitado)
     return {"ok": True}
 
@@ -4748,6 +4768,7 @@ def admin_editar_cliente(cid: int, datos: ClienteEditarIn, u: dict = Depends(sol
 @app.post("/api/admin/clientes/{cid}/habilitado")
 def admin_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_admin)):
     _cliente_en_cartera_admin(u["admin_id"], cid)
+    _clave_para_inhabilitar(u, datos)
     core.set_cliente_habilitado(cid, datos.habilitado)
     return {"ok": True}
 

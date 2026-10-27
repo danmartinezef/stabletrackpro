@@ -193,8 +193,13 @@ def main():
 
     # ── Habilitar / inhabilitar ──────────────────────────────────────────────
     def estado_movil_a_pc():
+        # Sin clave el servidor no inhabilita (como en la computadora); con ella si.
+        sin = CL.post(f"/api/superadmin/clientes/{cid}/habilitado",
+                      json={"habilitado": False}, headers=sa)
+        if sin.status_code != 400:
+            return False, "inhabilito SIN pedir la clave (HTTP %s)" % sin.status_code
         CL.post(f"/api/superadmin/clientes/{cid}/habilitado",
-                json={"habilitado": False}, headers=sa)
+                json={"habilitado": False, "password": CLAVE_BASE}, headers=sa)
         c = next(x for x in core.listar_clientes() if x["id"] == cid)
         core.set_cliente_habilitado(cid, True)
         return not c.get("habilitado", 1), f"habilitado={c.get('habilitado')}"

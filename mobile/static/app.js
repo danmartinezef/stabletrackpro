@@ -18,9 +18,21 @@ fetch(API + "/api/config/comision")
   .then((j) => { if (j && j.pct_stabletrack) PCT_STABLETRACK = Number(j.pct_stabletrack); })
   .catch(() => {});
 let VISTA_ACTUAL = null;
+// QUE PANTALLA ES ESTA. Sube cada vez que se cambia de seccion o se abre una
+// ficha. Una CONSULTA que salio desde la pantalla anterior y vuelve tarde se
+// descarta (ver api): sino intentaba dibujar en una pantalla que ya no existe y
+// la pagina reventaba por dentro. El recorrido de la pagina lo encontro en cinco
+// sitios a la vez (26 oct 2026): el Historial, el pago del Dueño, el pago de un
+// cliente, la lista de clientes y la de Admins.
+let GEN_VISTA = 0;
+// La pantalla que dibujo el menu (irA). Si despues se abrio una ficha o se entro
+// a un local, GEN_VISTA ya es otro y el refresco automatico no toca nada.
+let GEN_PINTADA = -1;
 
 // ── Utilidades ────────────────────────────────────────────────────────────
 async function api(path, opts = {}) {
+  const gen = GEN_VISTA;
+  const consulta = (opts.method || "GET").toUpperCase() === "GET";
   const headers = opts.headers || {};
   if (SESION) headers["Authorization"] = "Bearer " + SESION.token;
   const r = await fetch(API + path, { ...opts, headers });
@@ -29,6 +41,9 @@ async function api(path, opts = {}) {
     throw new Error("Sesión vencida");
   }
   const data = await r.json().catch(() => ({}));
+  // Una consulta de una pantalla que ya se cerro: no se sigue. Las ACCIONES
+  // (cobrar, anular, pagar...) no entran aqui: esas terminan siempre.
+  if (consulta && gen !== GEN_VISTA) return new Promise(() => {});
   if (!r.ok) {
     // Un 404 aquí casi nunca es "no hay datos": es que el servidor está corriendo
     // una versión anterior y no conoce esta ruta todavía. Decir "Not Found" no le
@@ -426,11 +441,13 @@ function activarVolverAlLocal(lid) {
 async function irA(vista) {
   if (!vista) return;
   VISTA_ACTUAL = vista;
+  GEN_VISTA++;
   marcarTabActiva(vista);
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   try {
     await RENDER[vista]();
+    GEN_PINTADA = GEN_VISTA;
   } catch (err) {
     cont.innerHTML = `<div class="vacio">⚠ ${err.message}</div>`;
   }
@@ -472,6 +489,7 @@ function vigilarHueco(id) {
 
 
 function abrirDetalle({ titulo, sub, html, volverA }) {
+  GEN_VISTA++;
   const destino = volverA || VISTA_ACTUAL;
   setTitulo(titulo, sub);
   const cont = document.getElementById("contenido");
@@ -487,6 +505,9 @@ function abrirDetalle({ titulo, sub, html, volverA }) {
 
 
 function setTitulo(t, sub) {
+  // Cada pantalla pone su titulo al abrirse, sea una seccion o una ficha: asi se
+  // sabe que se cambio de pantalla (ver GEN_VISTA y refrescoEnVivo).
+  GEN_VISTA++;
   document.getElementById("titulo-vista").textContent = t;
   document.getElementById("sub-vista").textContent = sub || "";
 }
@@ -579,6 +600,10 @@ async function flujoPagoDueno(slot, onDone) {
   slot.innerHTML = `<div class="cargando">Cargando tus locales\u2026</div>`;
   let locales;
   try { locales = await api("/api/dueno/locales"); } catch (err) { mostrarError(err.message); return; }
+  // SI YA SE FUE DE ESTA PANTALLA, NO SE DIBUJA. Mientras cargaban los locales
+  // pudo tocar otra seccion: el formulario quedaba sin donde pintarse y la
+  // pagina reventaba por dentro (encontrado recorriendo la pagina, 26 oct 2026).
+  if (!slot.isConnected) return;
   // Con un solo local no hay nada que preguntar: es el formulario de siempre.
   if (locales.length <= 1) {
     const l = locales[0] || {};
@@ -850,7 +875,11 @@ async function abrirDetalleTicket(codigo, alTerminar) {
       <b style="font-family:monospace;letter-spacing:2px;font-size:15px">${esc(t.pin)}</b></div>` : ""}
     <div style="margin-top:6px">${chipEstado(t.estado)}</div>
     <div class="acciones-ticket">
-      ${(!t.anulado && !t.cobrado) ? '<button class="btn btn-verde" id="accion-cobrar">💵 Cobrar ticket</button>' : ""}
+      ${(!t.anulado && !t.cobrado && (t.estado === "PENDIENTE" || t.estado === "POR REEMBOLSAR"))
+        // Solo lo que tiene algo que pagar: un ganador o un reembolso. Antes salia
+        // tambien en los perdedores y en los que no han corrido, y al tocarlo el
+        // servidor decia que no (encontrado recorriendo la pagina, 26 oct 2026).
+        ? '<button class="btn btn-verde" id="accion-cobrar">💵 Cobrar ticket</button>' : ""}
       ${!t.anulado ? `<button class="btn btn-ambar" id="accion-anular">🚫 ${
         t.cobrado ? "Anular (revierte el cobro)" : "Anular ticket"}</button>` : ""}
       ${(!t.cobrado) ? '<button class="btn btn-rojo" id="accion-eliminar">🗑 Solicitar eliminación</button>' : ""}
@@ -858,6 +887,7 @@ async function abrirDetalleTicket(codigo, alTerminar) {
     </div>
     ${!t.anulado ? '<div class="card-sub" style="margin-top:6px">Anular NO baja la comisión que le pagas a StableTrack: esa se cobra sobre lo apostado.</div>' : ""}
   `;
+  detalle.dataset.ficha = "1";
   cont.prepend(detalle);
   detalle.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -1414,6 +1444,7 @@ function abrirDetalleCajero(c, alTerminar) {
     </div>
     <div class="card-sub" style="margin-top:8px">Para cambiarle el nombre, la contrase\u00f1a
       o eliminarlo, usa la computadora.</div>`;
+  card.dataset.ficha = "1";
   cont.prepend(card);
   card.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("cj-cerrar").addEventListener("click", () => card.remove());
@@ -1517,6 +1548,7 @@ async function abrirTelegramLocal(l) {
     <button class="btn btn-verde" id="tgl-ok" style="margin-top:8px">✅ Ya escribí el código</button>
     ${info.conectado ? '<button class="btn btn-ambar" id="tgl-off" style="margin-top:6px">Desconectar este grupo</button>' : ""}
     <button class="btn btn-secundario" id="tgl-cerrar" style="margin-top:6px">Cerrar</button>`;
+  card.dataset.ficha = "1";
   cont.prepend(card);
   card.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("tgl-cerrar").addEventListener("click", () => card.remove());
@@ -1842,7 +1874,11 @@ async function vistaSAClientes() {
     }
     lista.innerHTML = html;
     lista.querySelectorAll(".fila[data-cid]").forEach(f => {
-      f.addEventListener("click", () => abrirDetalleCliente(Number(f.dataset.cid), cargar));
+      // AL TERMINAR SE VUELVE A LA LISTA ENTERA, no a `cargar`: la ficha
+      // reemplaza la pantalla, asi que la lista ya no esta donde `cargar` la
+      // busca. Inhabilitar o registrar un pago dejaba al Superadmin en la ficha
+      // con los datos viejos (encontrado recorriendo la pagina, 27 oct 2026).
+      f.addEventListener("click", () => abrirDetalleCliente(Number(f.dataset.cid), vistaSAClientes));
     });
   }
   // Sin alta de clientes: se crean en la computadora. Ver el comentario
@@ -2058,7 +2094,9 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
         <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
-        ${esSuper ? '<button class="btn btn-rojo" id="cli-eliminar">🗑 Eliminar cliente</button>' : ""}
+        <!-- Sin "Eliminar cliente": el servidor no lo deja hacer desde aca
+             (SOLO_DESDE_LA_COMPUTADORA) y el boton pedia la clave para despues
+             decir que no. Se elimina en la computadora. (27 oct 2026) -->
       </div>
       <div class="card-sub" style="margin-top:6px;color:var(--texto-sec)">
         Desde el teléfono se puede VER todo. Para crear o cambiar datos de
@@ -2122,10 +2160,20 @@ async function abrirDetalleCliente(cid, alTerminar) {
   });
 
   document.getElementById("cli-toggle")?.addEventListener("click", async () => {
+    // INHABILITAR PIDE LA CLAVE, como en la computadora: apaga todas sus cajas.
+    let clave = "";
+    if (c.habilitado) {
+      const r = await mostrarModal({
+        titulo: "Inhabilitar cliente",
+        texto: "Todas las cajas de este negocio dejan de vender hasta que lo vuelvas a habilitar.",
+        pedirClave: true, textoOk: "Inhabilitar", claseOk: "btn-rojo" });
+      if (!r.ok) return;
+      clave = r.clave;
+    }
     try {
       await api(rutaRol(`clientes/${cid}/habilitado`), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ habilitado: !c.habilitado }),
+        body: JSON.stringify({ habilitado: !c.habilitado, password: clave }),
       });
       volver();
     } catch (err) { mostrarError(err.message); }
@@ -2337,6 +2385,7 @@ async function abrirTicketsCliente(cid, nombre, soloLocal) {
     <div class="buscador"><input type="text" id="sat-buscar" placeholder="Buscar código o hipódromo…"></div>
     <div id="sat-lista"><div class="cargando">Cargando…</div></div>
     <button class="btn btn-secundario" id="sat-cerrar" style="margin-top:8px">Cerrar</button>`;
+  card.dataset.ficha = "1";
   cont.prepend(card);
   card.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("sat-cerrar").addEventListener("click", () => card.remove());
@@ -2497,7 +2546,7 @@ async function vistaSAVendedores() {
                        : '<span class="chip chip-rojo">INACTIVO</span>'}
       </div>`).join("") + `</div>`;
     box.querySelectorAll(".fila[data-adm]").forEach(f =>
-      f.addEventListener("click", () => abrirDetalleVendedor(Number(f.dataset.adm), cargar)));
+      f.addEventListener("click", () => abrirDetalleVendedor(Number(f.dataset.adm), vistaSAVendedores)));
   }
 
   await cargar();
@@ -2612,10 +2661,19 @@ async function abrirDetalleVendedor(vid, alTerminar) {
     abrirEditarVendedor(vid, v, alTerminar));
 
   document.getElementById("vd-toggle")?.addEventListener("click", async () => {
+    let clave = "";
+    if (v.habilitado) {
+      const r = await mostrarModal({
+        titulo: "Inhabilitar Admin",
+        texto: "No va a poder entrar hasta que lo vuelvas a habilitar.",
+        pedirClave: true, textoOk: "Inhabilitar", claseOk: "btn-rojo" });
+      if (!r.ok) return;
+      clave = r.clave;
+    }
     try {
       await api(rutaRol(`vendedores/${vid}/habilitado`), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ habilitado: !v.habilitado }),
+        body: JSON.stringify({ habilitado: !v.habilitado, password: clave }),
       });
       volver();
     } catch (err) { mostrarError(err.message); }
@@ -3274,6 +3332,13 @@ async function refrescoEnVivo() {
     // de algo. El hueco de formularios es el mismo que vigila vigilarHueco().
     const hueco = document.getElementById("cli-form-slot");
     if (hueco && hueco.innerHTML.trim()) return;
+    // NI SI SE ENTRO A UNA FICHA. Antes se repintaba la seccion igual: el
+    // Superadmin abria un cliente y a los 15 s volvia solo a la lista, y el
+    // toque que iba a "Habilitar" caia en otra cosa. Lo mismo con un local del
+    // Dueño, o con un ticket abierto en el Historial. Encontrado recorriendo la
+    // pagina el 27 oct 2026.
+    if (GEN_VISTA !== GEN_PINTADA) return;
+    if (document.querySelector("#contenido [data-ficha]")) return;
     // activeElement, NO ":focus". El selector :focus solo casa si la VENTANA
     // ademas tiene el foco; se probo y con la ventana en segundo plano daba false
     // teniendo el cursor dentro del campo, o sea que habria repintado encima de
@@ -3284,6 +3349,7 @@ async function refrescoEnVivo() {
     // actualizar, sobre todo en una lista larga.
     const y = window.scrollY;
     await RENDER[VISTA_ACTUAL]();
+    GEN_PINTADA = GEN_VISTA;
     window.scrollTo(0, y);
   } catch (err) {
     // Un fallo de red no puede tumbar el ciclo ni pintar un error encima de algo
