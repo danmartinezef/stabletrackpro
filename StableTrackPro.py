@@ -3280,7 +3280,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.20"
+VERSION_APP = "1.1.21"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -12716,6 +12716,7 @@ def dejar_listo_el_instalador(ruta_zip, version):
         carpeta = os.path.join(_DIR, CARPETA_ACTUALIZACION)
         bat = os.path.join(carpeta, "instalar.bat")
         exe = os.path.join(_DIR, "StableTrackPro.exe")
+        _marca = _MARCA_INSTALANDO()
         contenido = chr(10).join([
             "@echo off",
             "REM Instalador de StableTrack Pro %s. Lo escribe el propio programa." % version,
@@ -12754,12 +12755,16 @@ def dejar_listo_el_instalador(ruta_zip, version):
             "Remove-Item -LiteralPath $t -Recurse -Force; if (-not $ok) { exit 1 }\""
             % (carpeta, ruta_zip, _DIR, _DIR),
             "if errorlevel 1 goto no_se_pudo",
+            # La marca de "instalando" se quita ANTES de abrir el programa: si
+            # no, el programa nuevo creeria que todavia se esta instalando.
+            "del \"%s\" 2>nul" % _marca,
             "start \"\" \"%s\"" % exe,
             "del \"%s\"" % ruta_zip,
             "(goto) 2>nul & del \"%~f0\"",
             # Si no se pudo, se abre la version de antes (entera) y el zip se
             # queda: la proxima vez que se abra, se intenta otra vez.
             ":no_se_pudo",
+            "del \"%s\" 2>nul" % _marca,
             "start \"\" \"%s\"" % exe,
             "(goto) 2>nul & del \"%~f0\"",
             "",
@@ -12771,10 +12776,37 @@ def dejar_listo_el_instalador(ruta_zip, version):
         return ""
 
 
+def _MARCA_INSTALANDO() -> str:
+    return os.path.join(_DIR, CARPETA_ACTUALIZACION, "instalando.marca")
+
+
+def _instalacion_en_curso() -> bool:
+    """True si ya hay un instalador CORRIENDO: la marca se pone al lanzarlo y el
+    instalador la quita al terminar (o a los 10 minutos deja de valer, por si se
+    corto a la mitad).
+
+    Danny (28 oct 2026): "La ventana de login ni siquiera abre ahora". Abrio el
+    programa 5 veces mientras se instalaba la 1.1.20: cada vez vio la
+    actualizacion, lanzo OTRO instalador y se cerro. Los cinco se pisaban -cada
+    uno borraba lo que descomprimia el otro- y la entrada no salia nunca."""
+    try:
+        m = _MARCA_INSTALANDO()
+        return os.path.isfile(m) and (_time_mod.time() - os.path.getmtime(m)) < 600
+    except Exception:
+        return False
+
+
 def lanzar_instalador_al_salir(bat):
     """Arranca el .bat que espera a que este proceso muera. Se llama al cerrar."""
     if not bat or not os.path.isfile(bat):
         return False
+    if _instalacion_en_curso():
+        return True          # ya hay uno corriendo: no se lanza otro encima
+    try:
+        with open(_MARCA_INSTALANDO(), "w", encoding="utf-8") as _f:
+            _f.write(str(_time_mod.time()))
+    except Exception:
+        pass
     try:
         import subprocess
         subprocess.Popen(["cmd", "/c", bat],
@@ -12840,6 +12872,17 @@ def actualizar_al_abrir(root) -> bool:
     Sin internet, o si algo falla, se sigue con la version de siempre."""
     if not getattr(sys, "frozen", False):
         return False
+    # YA SE ESTA INSTALANDO: no se lanza otro instalador encima (ver
+    # _instalacion_en_curso). Se avisa y se cierra; el instalador lo abre solo.
+    if _instalacion_en_curso():
+        try:
+            from tkinter import messagebox as _mb_inst
+            _mb_inst.showinfo("StableTrack Pro",
+                              "Se está terminando de instalar la versión nueva.\n\n"
+                              "En un momento el programa se abre solo.")
+        except Exception:
+            pass
+        return True
     try:
         hay, ver, url = buscar_actualizacion(timeout=4)
     except Exception:
