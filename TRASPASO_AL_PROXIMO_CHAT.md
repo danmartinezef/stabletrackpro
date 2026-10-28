@@ -164,7 +164,60 @@ por uno).
 - Día de cobro del local editable; historial del teléfono no vuelve a "hoy".
 - Telegram de cada dueño/local: Danny lo va a reconectar uno por uno.
 
+## 3c. Reglas de negocio que Danny dejó claras (28 oct 2026) — respetarlas
+
+- **SUSPENDER una carrera es IRREVERSIBLE**: se devuelve el dinero de sus
+  tickets (y los Pick que la incluyen, ver §4 sobre explorar esa regla).
+- **CERRAR una carrera es REVERSIBLE**: solo deja de recibir apuestas; no se
+  devuelve nada y los tickets siguen. Danny tiene que poder **volver a abrirla**
+  si todavía no ha arrancado. **HOY NO EXISTE reabrir** (ni en computadora ni
+  en teléfono): hay que crearlo (ver §4).
+- El cartel de carrera suspendida es **uno solo**, la suspenda quien la
+  suspenda (fuente, Superadmin, Admin o dueño). Desde la 1.1.23 la caja usa el
+  mismo cartel para todas. Si explica qué hacer con los tickets, debe estar bien
+  escrito y ordenado.
+- **Eliminar por completo los incentivos/comisiones de los cajeros por tickets
+  vendidos**: solo existe la venta normal. HOY TODAVÍA EXISTEN (configuración
+  del dueño "incentivo", `comision_cajeros`, `comision_monto`,
+  `comision_de_cajero`, la ficha del cajero muestra "comisión", el teléfono
+  tiene incentivo en Configuración). Quitarlo de pantallas, cálculos, cierres
+  de caja y tickets, sin romper la plata del dueño (ver §4).
+
+## 3d. Lógica de pago de tickets — qué está comprobado
+
+`verificar_dinero.py` (corre en cada commit) comprueba, y pasa:
+- Ganador/Place/Show pagan el dividendo oficial por $1 × lo apostado.
+- Las exóticas (exacta, trifecta, superfecta) pagan SOLO la combinación que se dio.
+- Los Pick exigen TODAS las patas; si retiran el caballo en la 1ª pata se devuelve.
+- Borrar un ticket le quita su comisión a la deuda; anular NO (sigue pagando
+  comisión, regla de Danny).
+- Cuadre de caja: pagado + en caja = apostado − devuelto.
+
+Reglas en el código que NO tienen prueba automática (revisar a mano):
+- Pata de Pick suspendida → se devuelve el Pick entero (`_resultado_pick`).
+- Cambio de superficie después de cerrar → esa pata del Pick vale para todos
+  ("all win", `_cambio_de_superficie`).
+- Retiro en una pata que no es la 1ª → pasa al favorito (`_favorito_de_pata`).
+- Suspensión del dueño en UN local: devuelve solo los tickets de ese local.
+- Premio de la caja leído de los resultados que baja del servidor
+  (`/api/caja/resultados`, 1.1.18): probado con un ganador; falta con exóticas
+  y picks en vivo.
+
 ## 4. Lo que FALTA (en orden)
+
+0. **Suspender desde el TELÉFONO del dueño no le llega a su cajero** (desde la
+   computadora sí). Danny lo probó con burro → Le Mans. Las rutas del teléfono
+   son `/api/dueno/suspender_carrera` y `/api/dueno/suspender_hipodromo` en
+   `mobile/server.py`: escriben en `suspendidas_locales.json` del servidor con
+   `_clave_de_cliente` / `local_id`. La caja las baja con `/api/caja/cierres`.
+   Buscar dónde se pierde (sospechas: la clave sale con el id volátil de la
+   carrera en vez de `db:<id>`; o `_carreras_abiertas_de` no encuentra la pista
+   en `core.HIPODROMOS` del servidor). Probar en el servidor de prueba.
+0b. **Crear "Reabrir carrera"** (cerrada, no suspendida; solo si no ha
+   arrancado), para Superadmin/Admin (global) y dueño (sus locales), en
+   computadora y teléfono. Borra la clave del cierre en
+   `cierres_manuales.json` / `cierres_locales.json` y la caja la vuelve a vender.
+0c. **Quitar los incentivos de cajeros** (ver §3c).
 
 1. **Subir la 1.1.23** (pedir permiso). Procedimiento en §5.
 2. **Telegram que no se guarda**: Danny conectó burro desde el teléfono y en

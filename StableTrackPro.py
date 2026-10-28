@@ -21055,9 +21055,17 @@ class UIManagerMixin:
     # --- _actualizar_vista_caballos ---
     def _actualizar_vista_caballos(self, tipo):
         # Carrera SUSPENDIDA: no hay apuestas ni resultados → aviso claro de reembolso.
+        #
+        # EL MISMO CARTEL LA SUSPENDA QUIEN LA SUSPENDA. Danny (28 oct 2026): "El
+        # mensaje que aparece cuando una carrera esta suspendida debe ser el mismo
+        # independientemente de como se haya suspendido o quien lo haya hecho".
+        # Antes la suspension global (fuente, Superadmin) salia aqui y la del
+        # dueño en otro cartel con otro texto. Ahora entran las dos.
         if (self.carrera_actual
-                and _carrera_suspendida(self.carrera_actual.get("track_codigo", ""),
-                                        self.carrera_actual.get("numero"))):
+                and _carrera_suspendida_para_ticket(
+                    self.carrera_actual, self.carrera_actual.get("track_codigo", ""),
+                    self.carrera_actual.get("numero"), getattr(self, "local_id", None),
+                    self.cliente_id)):
             self._render_suspendida()
             return
         # Si la carrera ya terminó y hay resultado, SIEMPRE mostrar resultados
@@ -21314,7 +21322,15 @@ class UIManagerMixin:
         # nada de locales. El cajero se enteraba al final, al intentar emitir.
         if carrera_cerrada_para_local(self.carrera_actual,
                                       getattr(self, "local_id", None)):
-            self._render_cerrada_local()
+            # Suspendida: el MISMO cartel que la global (ver
+            # _actualizar_vista_caballos). Cerrada: el suyo.
+            if _carrera_suspendida_para_ticket(
+                    self.carrera_actual, self.carrera_actual.get("track_codigo", ""),
+                    self.carrera_actual.get("numero"), getattr(self, "local_id", None),
+                    self.cliente_id):
+                self._render_suspendida()
+            else:
+                self._render_cerrada_local()
             return
 
         T    = self.T
