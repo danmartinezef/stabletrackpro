@@ -13315,16 +13315,29 @@ def _aplicar_posttime_tvg(races: list):
         codigo = h.get("codigo", "")
         carreras = por_hip.get(codigo, [])
 
-        # 4. Reordenar la lista completa por hora cronológica (más temprana primero)
-        carreras.sort(key=lambda c: c["cierre"])
-        # Si tras ordenar por HORA los NÚMEROS quedan desordenados, algo raro pasó:
-        # una carrera posterior corre antes que una anterior. Puede ser legítimo
-        # (dos pistas mezcladas) pero es justo el sintoma de "horarios ilogicos",
-        # asi que queda anotado para poder mirarlo con datos de verdad.
-        _nums = [c.get("numero", 0) for c in carreras]
-        if _nums != sorted(_nums):
-            print("[HORARIOS] %s: tras ordenar por hora los numeros quedan %s"
-                  % (codigo, _nums), flush=True)
+        # 4. EN UNA PISTA MANDA EL NUMERO, NO LA HORA.
+        #
+        # Danny (27 oct 2026): "la carrera 12 de northfield sale despues de la 13
+        # porque se atrasaron... es imposible que la 13 sea antes de la 12". Se
+        # ordenaba por hora: cuando a la 12 le llegaba la hora nueva y a la 13
+        # todavia no, la 13 quedaba primero, y con su hora vieja se podia cerrar
+        # ANTES que la 12. Ahora el orden es el numero, y la hora de una carrera
+        # nunca queda antes que la de la anterior: si la 12 sale a las 9:40, la
+        # 13 no puede salir a las 9:35 (queda en 9:41 hasta que llegue su hora).
+        carreras.sort(key=lambda c: int(c.get("numero", 0) or 0))
+        _prev = None
+        for c in carreras:
+            _ci = c.get("cierre")
+            if _prev is not None and _ci is not None and _ci <= _prev:
+                print("[HORARIOS] %s: la carrera %s tenia %s, antes que la anterior "
+                      "(%s); se corre detras de ella" % (codigo, c.get("numero"),
+                      _ci.strftime("%H:%M"), _prev.strftime("%H:%M")), flush=True)
+                _ci = _prev + timedelta(minutes=1)
+                c["cierre"] = _ci
+                c["hora"] = _hora_12(_ci)
+                c["apertura"] = _ci - timedelta(minutes=5)
+            if _ci is not None:
+                _prev = _ci
 
 
 TVG_PROXY_FILE = os.path.join(_DIR, "tvg_proxy.txt")
@@ -14254,7 +14267,8 @@ def _cargar_desde_tvg():
         # ordena: al reves, la carrera con el dia equivocado ya habria
         # quedado fuera de sitio.
         _reparar_fechas_cartelera(g["carreras"])
-        g["carreras"].sort(key=lambda c: c["cierre"])
+        # Por NUMERO: la hora puede venir vieja en una y nueva en otra.
+        g["carreras"].sort(key=lambda c: int(c.get("numero") or 0))
         for c in g["carreras"]:
             cid += 1
             c["id"] = cid
@@ -17357,6 +17371,17 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
 
     salida = []
     for d in por_hip.values():
+        # DENTRO DE LA PISTA, POR NUMERO, y ninguna hora antes que la de la
+        # anterior (Danny, 27 oct 2026: "es imposible que la 13 sea antes de la
+        # 12"). Ver _aplicar_posttime_tvg.
+        d["carreras"].sort(key=lambda c: int(c.get("numero") or 0))
+        _prev = None
+        for c in d["carreras"]:
+            if _prev is not None and c["_orden"] <= _prev and c["_orden"] != float("inf"):
+                c["_orden"] = _prev + 60
+                c["hora_utc"] = datetime.fromtimestamp(c["_orden"], _tz.utc).isoformat()
+            if c["_orden"] != float("inf"):
+                _prev = c["_orden"]
         # EL ORDEN ES EL DE LA PRIMERA CARRERA DEL DIA, Y NO SE MUEVE MAS.
         #
         # Danny (22 ago 2026): "los hipodromos se redibujan a cada rato cuando
@@ -23290,10 +23315,11 @@ class CarreraManagerMixin:
 
     # --- _primera_carrera_abierta ---
     def _primera_carrera_abierta(self, h):
-        for c in sorted(h["carreras"], key=lambda x: x["cierre"]):
+        _por_num = sorted(h["carreras"], key=lambda x: int(x.get("numero") or 0))
+        for c in _por_num:
             if estado_carrera(c) == "open":
                 return c
-        return sorted(h["carreras"], key=lambda x: x["cierre"])[0]
+        return _por_num[0]
 
 
 

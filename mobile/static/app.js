@@ -3479,13 +3479,19 @@ async function refrescoEnVivo() {
       foto = cont.cloneNode(true);
       foto.removeAttribute("id");
       foto.setAttribute("aria-hidden", "true");
+      // EL MISMO RELLENO. Sin el id la foto perdia el padding de #contenido (12
+      // px) y todo saltaba un poco a cada vuelta: era el parpadeo que seguia
+      // viendo Danny (27 oct 2026). Va al lado de #contenido, no al final del
+      // body, para que herede lo mismo que el.
+      const cs = getComputedStyle(cont);
       Object.assign(foto.style, {
         position: "fixed", left: r.left + "px", top: r.top + "px",
         width: r.width + "px", height: r.height + "px", overflow: "hidden",
         zIndex: "40", pointerEvents: "none", margin: "0",
+        padding: cs.padding, boxSizing: cs.boxSizing,
         background: getComputedStyle(document.body).backgroundColor,
       });
-      document.body.appendChild(foto);
+      cont.parentNode.insertBefore(foto, cont.nextSibling);
       foto.scrollTop = yc;
     }
     try {
