@@ -3280,7 +3280,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.19"
+VERSION_APP = "1.1.20"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -17628,19 +17628,38 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
     # caja vendiendo varias (Danny, 27 oct 2026). Las carreras se guardan con la
     # fecha de la jornada, no con la del reloj de la maquina.
     hoy_local = ahora_colombia().strftime("%Y-%m-%d")
+    # Y LA JORNADA DE AYER QUE TODAVIA NO CORRE. Danny (28 oct 2026): "dice que no
+    # hay ningun hipodromo disponible pero claramente veo que hay uno en Hong Kong
+    # que arranca a las 5 am de Colombia". Sha Tin corre a las 05:45 del 28 y
+    # quedo guardado con la fecha 27, porque llego con la jornada del 27; despues
+    # de medianoche ya no salia. De ayer solo cuenta lo que aun no ha corrido.
+    ayer_local = (ahora_colombia() - timedelta(days=1)).strftime("%Y-%m-%d")
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
         filas = conn.execute(
-            "SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc, "
+            "SELECT c.id, h.codigo, h.nombre, c.numero, c.hora, c.hora_utc, c.fecha, "
             "       (SELECT COUNT(*) FROM pagos_carrera pc WHERE pc.id_carrera = c.id) AS resuelta "
             "FROM carreras c JOIN hipodromos h ON h.id = c.id_hipodromo "
-            "WHERE c.fecha = ? ORDER BY c.hora_utc, c.numero", (hoy_local,)).fetchall()
+            "WHERE c.fecha IN (?, ?) ORDER BY c.hora_utc, c.numero",
+            (hoy_local, ayer_local)).fetchall()
         conn.close()
     except Exception:
         return []
 
     por_hip = {}
+    _de_hoy = {(f["codigo"], f["numero"]) for f in filas if f["fecha"] == hoy_local}
     for f in filas:
+        if f["fecha"] == ayer_local:
+            if (f["codigo"], f["numero"]) in _de_hoy:
+                continue
+            try:
+                _hu_a = datetime.fromisoformat((f["hora_utc"] or "").replace("Z", "+00:00"))
+                if _hu_a.tzinfo is None:
+                    _hu_a = _hu_a.replace(tzinfo=_tz.utc)
+                if _hu_a < ahora_utc:
+                    continue
+            except Exception:
+                continue
         if permitidos is not None and f["codigo"] not in permitidos:
             continue
         abierta = True
@@ -33135,6 +33154,25 @@ class DueñoApp:
             conn.close()
         except Exception:
             rows = []
+        # TAMBIEN LOS DE LA CARTELERA QUE MANDA EL SERVIDOR. Danny (28 oct 2026):
+        # "En la seccion Hipodromos sigue sin salir ninguno para seleccionar...
+        # sale vacio en cualquier perfil". La lista salia SOLO de la tabla de
+        # esta base, y con el servidor central esa tabla esta vacia en el PC (la
+        # copia de los paneles no la trae y la caja ya no la llena). La jornada
+        # en memoria si la tiene, que es de donde la caja saca lo que vende.
+        _vistos = {r[0] for r in rows}
+        _jornada = HIPODROMOS or []
+        if not _jornada:
+            try:
+                _jornada = _cargar_cartelera()[0] or []
+            except Exception:
+                _jornada = []
+        for _h in _jornada:
+            _c = _h.get("codigo")
+            if _c and _c not in _vistos:
+                rows.append((_c, _h.get("nombre", _c), _h.get("pais", "")))
+                _vistos.add(_c)
+        rows.sort(key=lambda r: (r[1] or "").lower())
 
         self._hip_vars = {}
         datos = []  # (cod, nom, pais_grp)
