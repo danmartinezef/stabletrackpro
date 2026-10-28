@@ -8554,6 +8554,15 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
              ("Local: %s" % _loc + chr(10) if _loc else "") +
              "Caja %s \u00b7 %s" % (_num, cajero_nombre or "?") + chr(10) +
              ahora_colombia().strftime("%d/%m/%Y a las %H:%M"))
+    # UNA CAJA NO TIENE LOS CHATS: los tiene el servidor. Danny (28 oct 2026):
+    # "no envio nunca el aviso de que el CAJ002 de Local Principal de DEMO abrio
+    # sesion". La caja solo tenia el chat del grupo del local, no el Telegram
+    # del due\u00f1o (que se conecto despues, en el servidor). El servidor manda a
+    # los dos.
+    if not _equipo_tg_cfg()[0] and _soy_caja_activada():
+        _por_el_servidor("/api/caja/telegram", {"cliente_id": cliente_id, "texto": texto,
+                                                "local_id": local_id, "al_local": True})
+        return
     for chat in _destinos_del_local(cliente_id, local_id):
         try:
             _tg_enviar(chat, texto)

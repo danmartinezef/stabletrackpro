@@ -1915,6 +1915,10 @@ class TelegramIn(BaseModel):
     chat: str = ""
     texto: str
     equipo: bool = False
+    # al_local: a los chats que le tocan a ESE local (el del dueño y el del
+    # grupo del local), calculados aca, que es donde estan.
+    al_local: bool = False
+    local_id: Optional[int] = None
 
 
 def _chats_del_negocio(cid) -> set:
@@ -1950,6 +1954,12 @@ def telegram_de_la_caja(datos: TelegramIn, authorization: str = Header(default="
     if datos.equipo:
         core._equipo_tg_push(texto)
         return {"ok": True}
+    if datos.al_local:
+        enviados = 0
+        for chat in core._destinos_del_local(datos.cliente_id, datos.local_id):
+            if core._tg_enviar(chat, texto):
+                enviados += 1
+        return {"ok": enviados > 0, "enviados": enviados}
     chat = str(datos.chat or "").strip()
     if chat not in _chats_del_negocio(datos.cliente_id):
         raise HTTPException(403, "Ese chat no es de ese negocio.")
