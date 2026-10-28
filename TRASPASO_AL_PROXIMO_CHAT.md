@@ -119,9 +119,9 @@ tocar nada**, junto con la memoria
 
 | Dónde | Versión | Nota |
 |---|---|---|
-| Azure (servidor + página) | **1.1.22** | publicada y corriendo |
-| `entregas/StableTrackPro-1.1.23` | **1.1.23** | armada y auditada, **NO subida** |
-| PC de Danny | 1.1.21 o 1.1.22 | se actualiza sola al abrir |
+| Azure (servidor + página) | **1.1.23** | publicada y corriendo (28 oct, tarde) |
+| `entregas/StableTrackPro-1.1.24` | **1.1.24** | la caja baja las suspensiones del teléfono aunque falle la subida — ver si ya se subió |
+| PC de Danny | la que tenga | se actualiza sola al abrir (ábrelo UNA vez y espera) |
 
 La 1.1.23 trae (sin subir): catálogo completo de hipódromos, aviso de cierre de
 caja al dueño, compresión de las señales, kit de mudanza, `servidor.txt`, la
@@ -205,21 +205,22 @@ Reglas en el código que NO tienen prueba automática (revisar a mano):
 
 ## 4. Lo que FALTA (en orden)
 
-0. **Suspender desde el TELÉFONO del dueño no le llega a su cajero** (desde la
-   computadora sí). Danny lo probó con burro → Le Mans. Las rutas del teléfono
-   son `/api/dueno/suspender_carrera` y `/api/dueno/suspender_hipodromo` en
-   `mobile/server.py`: escriben en `suspendidas_locales.json` del servidor con
-   `_clave_de_cliente` / `local_id`. La caja las baja con `/api/caja/cierres`.
-   Buscar dónde se pierde (sospechas: la clave sale con el id volátil de la
-   carrera en vez de `db:<id>`; o `_carreras_abiertas_de` no encuentra la pista
-   en `core.HIPODROMOS` del servidor). Probar en el servidor de prueba.
+0. **Suspender desde el TELÉFONO del dueño no le llegaba a su cajero** —
+   ARREGLADO en 1.1.24, falta que Danny lo compruebe. Lo que se vio en los
+   datos: el teléfono SÍ guardó bien la suspensión en Azure (`db:…|c4`, Le Mans,
+   04:22 de Colombia); la de la computadora (04:26) se escribe directo en el PC.
+   La caja, cada 30 s (`_sincronizar_cierres`), primero SUBÍA sus cierres y
+   después BAJABA los del servidor; si la subida fallaba (el error se tragaba)
+   la bajada no se hacía. Ahora van por separado y el fallo queda en
+   `errores.log` ("subir cierres/suspensiones" / "bajar ..."). Si Danny lo
+   vuelve a ver, mirar ese log primero.
 0b. **Crear "Reabrir carrera"** (cerrada, no suspendida; solo si no ha
    arrancado), para Superadmin/Admin (global) y dueño (sus locales), en
    computadora y teléfono. Borra la clave del cierre en
    `cierres_manuales.json` / `cierres_locales.json` y la caja la vuelve a vender.
 0c. **Quitar los incentivos de cajeros** (ver §3c).
 
-1. **Subir la 1.1.23** (pedir permiso). Procedimiento en §5.
+1. **Subir la 1.1.24** si todavía no está (pedir permiso). Procedimiento en §5.
 2. **Telegram que no se guarda**: Danny conectó burro desde el teléfono y en
    Azure no quedó. Causa probable: el token del enlace se guarda en memoria
    (`_TOKENS_TG` en `mobile/server.py`) y se pierde si el servidor se reinicia

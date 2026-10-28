@@ -2407,10 +2407,23 @@ def _sincronizar_cierres():
                                     _leer_json_dict(_SUSPENDIDAS_LOCALES_PATH).items()
                                     if _cierre_reciente(v)},
         }
+        # SUBIR Y BAJAR SON DOS COSAS: si subir falla, igual se baja. Danny (28
+        # oct 2026): suspendio Le Mans desde el TELEFONO de burro y la caja de
+        # Valentina no se entero; desde la computadora si. La del telefono solo
+        # existe en el servidor, y antes un fallo al subir (cualquiera, tragado
+        # en silencio) saltaba la bajada entera. Ahora cada una va por su lado y
+        # el fallo queda escrito.
         if propios["cierres_locales"] or propios["suspendidas_locales"]:
-            _hablar_con_central("/api/caja/cierres", propios)
+            try:
+                _hablar_con_central("/api/caja/cierres", propios)
+            except Exception as e:
+                _log_error("subir cierres/suspensiones: %r" % (e,))
 
-        datos = _hablar_con_central("/api/caja/cierres?cliente_id=%d" % int(cid))
+        try:
+            datos = _hablar_con_central("/api/caja/cierres?cliente_id=%d" % int(cid))
+        except Exception as e:
+            _log_error("bajar cierres/suspensiones: %r" % (e,))
+            return
         if not datos:
             return
         n = _fundir_en_archivo(_CIERRES_MANUALES_PATH, datos.get("cierres"))
@@ -3289,7 +3302,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.23"
+VERSION_APP = "1.1.24"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
