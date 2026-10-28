@@ -188,6 +188,22 @@ por uno).
    - apagar el servidor de 2 a 5 am (ahorra ~US$10–12/mes; riesgo con pistas
      de la costa oeste y Hong Kong);
    - que los paneles lean directo de Azure sin copia local.
+   - **EXPLORAR (sin cambiar nada hasta que Danny decida): qué hacer con un
+     Pick cuando se suspende una de sus patas.** Danny (28 oct 2026): *"no
+     habíamos dicho que al dueño de la banca no le conviene eso de devolver
+     todo el dinero? La verdad no estoy tan seguro de que sea lo correcto"*.
+     Historia: hasta el 19 ago se devolvía; el 19 ago se pasó a "comodín" (1 o
+     2 patas anuladas se dan por acertadas, 3 o más devuelven); el 4 sep Danny
+     pidió "la forma que menos le cuesta al local" y se volvió a **devolver el
+     Pick entero** (es lo que hace hoy el cálculo, `_resultado_pick` en
+     `StableTrackPro.py`, y lo que dice el cartel desde la 1.1.23). El argumento
+     de entonces está en el comentario de `_resultado_pick`: con comodín el
+     local paga el dividendo publicado (no hay pozo que se reparta), y si la
+     carrera SÍ corrió y solo se suspendió en un local, el apostador se lleva
+     una pata regalada y cobra entero. A explorar con él: qué hacen las bancas
+     de verdad, cuánto le cuesta cada opción al dueño con números de ejemplo, y
+     si hay una tercera vía (p. ej. comodín solo si la carrera NO corrió en el
+     hipódromo, devolución si la suspendió solo el local).
 7. **Volver a exigir impresora** al terminar las pruebas:
    `MODO_PRUEBA_SIN_IMPRESORA = False` en `StableTrackPro.py`.
 8. **Azure**: el crédito gratis vence ~21 nov 2026. Danny tiene que pasar a pago
