@@ -9076,6 +9076,16 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
             _detalle += chr(10) + "Local: %s" % _nom_loc
         _detalle += chr(10) + ("Le queda por pagar: %s" % formato_monto(_resto)
                                if _resto > 0 else "Queda AL DÍA, sin deuda.")
+        # Lo vendido desde el dia de cobro NO es deuda todavia: se dice aparte
+        # para que no parezca que el pago no alcanzo (Danny, 27 oct 2026).
+        try:
+            _ec = en_curso_cliente(cliente_id)
+            if _ec > 0.005:
+                _detalle += chr(10) + ("Semana en curso: %s (se cobra el próximo %s)."
+                                       % (formato_monto(_ec), nombre_dia_cobro(
+                                           _dia_cobro_efectivo(cliente_id, local_id)).lower()))
+        except Exception:
+            pass
         if nota:
             _detalle += chr(10) + nota
         notificar_evento_async("pago_registrado",
@@ -9666,11 +9676,56 @@ def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None,
 # periodo— ya esta en su Historial y en Ver cierres.
 
 
-def generado_de_local(cliente_id, local_id) -> float:
+def corte_de_cobro(cliente_id, local_id=None) -> str:
+    """Desde cuando lo vendido YA NO entra en el cobro de esta semana.
+
+    Danny (27 oct 2026): "el lunes el me va a pagar es la comision contando desde
+    el lunes anterior hasta el domingo y lo hecho el mismo lunes que se cobra
+    queda para la siguiente semana... cuando el tira el aviso de cobro es la
+    cuenta hasta el cierre del domingo y el lunes comienza una deuda de una
+    semana nueva".
+
+    Es las 00:00 (hora de Colombia) del ULTIMO dia de cobro que ya llego, hoy
+    incluido. Para un cliente que cobra los lunes: el lunes es hoy a las 00:00,
+    y de martes a domingo es el lunes pasado. Lo de antes del corte es lo que
+    DEBE; lo de despues es la semana en curso, que se cobra el proximo lunes.
+
+    El dia es el del LOCAL si tiene uno propio; si no, el del cliente; si
+    ninguno tiene dia fijo, el lunes (la semana de semana_actual).
+    Devuelve "YYYY-MM-DD 00:00:00", que se compara directo con tickets.fecha.
+    """
+    dia = -1
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            if local_id:
+                f = conn.execute("SELECT dia_cobro FROM locales WHERE id=?",
+                                 (local_id,)).fetchone()
+                if f and f[0] is not None:
+                    dia = int(f[0])
+            if not (0 <= dia <= 6):
+                f = conn.execute("SELECT dia_cobro FROM clientes WHERE id=?",
+                                 (cliente_id,)).fetchone()
+                dia = int(f[0]) if f and f[0] is not None else -1
+        finally:
+            conn.close()
+    except Exception:
+        dia = -1
+    if not (0 <= dia <= 6):
+        dia = 0
+    hoy = ahora_colombia().replace(hour=0, minute=0, second=0, microsecond=0)
+    corte = hoy - timedelta(days=(hoy.weekday() - dia) % 7)
+    return corte.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def generado_de_local(cliente_id, local_id, antes_de=None, desde=None) -> float:
     """La comision que genero ESE local: lo apostado ahi por SU porcentaje.
 
     Un local puede tener porcentaje propio; el que no lo tenga usa el del
     cliente. Es el mismo criterio de comision_generada, mirando un solo local.
+
+    `antes_de` / `desde` ("YYYY-MM-DD HH:MM:SS") parten lo vendido en el corte
+    de cobro: antes es lo que se debe, desde es la semana en curso.
     """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
@@ -9685,6 +9740,12 @@ def generado_de_local(cliente_id, local_id) -> float:
         # `comision_generada`, la deuda del cliente y la suma de sus locales
         # darian cifras distintas — y `cuadre_deuda` compara justo esas dos.
         _fp, _ap = _filtro_prueba(cliente_id)
+        if antes_de:
+            _fp += " AND fecha < ?"
+            _ap = _ap + [antes_de]
+        if desde:
+            _fp += " AND fecha >= ?"
+            _ap = _ap + [desde]
         fila = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets "
                             "WHERE cliente_id=? AND local_id=?" + _fp,
                             tuple([cliente_id, local_id] + _ap)).fetchone()
@@ -9715,16 +9776,54 @@ def cuenta_de_local(cliente_id, local_id) -> dict:
     PUNTO UNICO de la deuda de un local. Danny (20 ago 2026): "cada local con su
     deuda y su historial... en el resumen del Dueño sale la deuda total por todos
     los locales".
+
+    LA DEUDA ES HASTA EL CORTE DE COBRO (ver corte_de_cobro): lo vendido desde el
+    ultimo dia de cobro es `en_curso` y se cobra el proximo. Antes la deuda era
+    todo lo generado menos todo lo pagado, asi que lo vendido DESPUES de pagar el
+    lunes aparecia enseguida como deuda pendiente (Danny, 27 oct 2026).
+    `generado` es lo generado hasta el corte; `generado_total`, todo.
     """
-    generado = generado_de_local(cliente_id, local_id)
+    corte = corte_de_cobro(cliente_id, local_id)
+    generado = generado_de_local(cliente_id, local_id, antes_de=corte)
+    en_curso = generado_de_local(cliente_id, local_id, desde=corte)
     cobrado = cobrado_de_local(cliente_id, local_id)
     return {
         "local_id": local_id,
         "generado": generado,
+        "generado_total": round(generado + en_curso, 2),
+        "en_curso": en_curso,
+        "corte": corte,
         "cobrado": cobrado,
         "debe": max(0.0, round(generado - cobrado, 2)),
         "saldo_favor": max(0.0, round(cobrado - generado, 2)),
     }
+
+
+def _dia_cobro_efectivo(cliente_id, local_id=None) -> int:
+    """El dia de cobro que manda (0 = lunes), el mismo que usa corte_de_cobro."""
+    try:
+        return datetime.strptime(corte_de_cobro(cliente_id, local_id),
+                                 "%Y-%m-%d %H:%M:%S").weekday()
+    except Exception:
+        return 0
+
+
+def a_pagar_en_el_proximo_cobro(cliente_id) -> float:
+    """Lo que tendra que pagar el proximo dia de cobro si no se vende nada mas: lo
+    que ya debe MAS la semana en curso, menos lo pagado. Es la cifra del aviso de
+    la vispera, que se manda el dia antes y cierra esa noche a las 11:59 pm."""
+    total = 0.0
+    for l in listar_locales(cliente_id):
+        cu = cuenta_de_local(cliente_id, l["id"])
+        total += max(0.0, cu["generado_total"] - cu["cobrado"])
+    return max(0.0, round(total - _pagos_sin_local(cliente_id), 2))
+
+
+def en_curso_cliente(cliente_id) -> float:
+    """Lo vendido desde el ultimo dia de cobro, todos los locales: la semana en
+    curso, que se cobra el proximo dia de cobro. No es deuda todavia."""
+    return round(sum(cuenta_de_local(cliente_id, l["id"])["en_curso"]
+                     for l in listar_locales(cliente_id)), 2)
 
 
 def deuda_de_local(cliente_id, local_id) -> float:
@@ -9843,8 +9942,10 @@ def cuadre_deuda(cliente_id):
     """
     generado = comision_generada(cliente_id)
     cobrado = cobrado_cliente(cliente_id)
+    # Hasta el corte de cobro de cada local, igual que la deuda que se muestra.
     esperada = max(0.0, round(
-        sum(max(0.0, generado_de_local(cliente_id, l["id"])
+        sum(max(0.0, generado_de_local(cliente_id, l["id"],
+                                       antes_de=corte_de_cobro(cliente_id, l["id"]))
                      - cobrado_de_local(cliente_id, l["id"]))
             for l in listar_locales(cliente_id))
         - _pagos_sin_local(cliente_id), 2))
@@ -10134,6 +10235,12 @@ def desglose_cliente(cliente_id, cli=None):
     # todo por el del cliente, así que en cuanto un local tuviera uno propio esta
     # pantalla y el panel del Dueño mostraban cifras distintas para la misma deuda.
     generado = comision_generada(cliente_id, pct_total)
+    # LO QUE DEBE ES HASTA EL CORTE DE COBRO, local por local: la MISMA cuenta
+    # que calcular_deuda_cliente (ver cuenta_de_local). Lo de la semana en curso
+    # va aparte en `en_curso`.
+    _debe = calcular_deuda_cliente(cliente_id)
+    _favor = saldo_a_favor_cliente(cliente_id)
+    _en_curso = en_curso_cliente(cliente_id)
     return {
         "cliente_id": cliente_id,
         "nombre": cli.get("nombre_negocio") or cli.get("usuario") or f"Cliente {cliente_id}",
@@ -10150,10 +10257,11 @@ def desglose_cliente(cliente_id, cli=None):
         "generado_stabletrack": generado - apostado * pct_vend / 100.0,
         "generado_vendedor": apostado * pct_vend / 100.0,      # el margen del vendedor
         "cobrado": cobrado,
-        "debe": max(0.0, generado - cobrado),
+        "debe": _debe,
         # Las dos caras del mismo balance: si pagó de más, el sobrante le queda
         # para el próximo cobro (ver `saldo_a_favor_cliente`).
-        "saldo_favor": max(0.0, cobrado - generado),
+        "saldo_favor": _favor,
+        "en_curso": _en_curso,
     }
 
 
@@ -10872,6 +10980,9 @@ def avisar_deuda_al_dueno():
         if not chat:
             continue
         d = desglose_cliente(cid, c)
+        # La vispera la cifra es TODO hasta esta noche: la semana que cierra hoy
+        # a las 11:59 pm todavia figura "en curso" hasta mañana a las 00:00.
+        d["debe"] = a_pagar_en_el_proximo_cobro(cid)
         if d["debe"] <= 0.005:
             continue
         cuerpo = ["💵 Mañana (%s) es tu dia de pago." % nombre_dia_cobro(c.get("dia_cobro")),
@@ -10970,6 +11081,9 @@ def avisar_cobros_manana():
         if _aviso_cobro_ya_enviado(clave):
             continue
         d = desglose_cliente(cid, c)
+        # Mañana se cobra hasta esta noche: la semana en curso entra (ver
+        # a_pagar_en_el_proximo_cobro).
+        d["debe"] = a_pagar_en_el_proximo_cobro(cid)
         chat = chat_encargado(cid, c)
         if not chat:
             continue
@@ -30117,7 +30231,7 @@ class DueñoApp:
                           else "Deuda de comisión", fill="x")
         f = tk.Frame(wrap, bg=T["panel"]); f.pack(fill="x", pady=2)
         tk.Label(f, text=("Lo que debe este local" if _en_local
-                          else "Total que le debes a StableTrack"), bg=T["panel"],
+                          else "Lo que toca pagar"), bg=T["panel"],
                  fg=T["texto"], font=self.f_deuda_tit).pack(side="left")
         self._lbl_deuda_general = tk.Label(f, text="$0", bg=T["panel"], fg=COLOR_ROJO,
                                            font=self.f_deuda)
@@ -30137,6 +30251,11 @@ class DueñoApp:
         self._lbl_saldo_favor = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
                                          font=self.f_deuda)
         self._lbl_saldo_favor.pack(side="right")
+        # LA SEMANA EN CURSO, aparte: lo vendido desde el ultimo dia de cobro se
+        # cobra el proximo, no es deuda todavia (Danny, 27 oct 2026). Se esconde
+        # cuando no hay, como el saldo a favor.
+        self._lbl_en_curso = tk.Label(wrap, text="", bg=T["panel"], fg=T["texto_sec"],
+                                      font=self.f_mini, anchor="w", justify="left")
         # "Parte de este local" se quito. Danny: "eso de parte no tiene sentido; si
         # el cliente quiere ver cuanto ha hecho en un tiempo, entra al historial o
         # al historial de cierres". La deuda se le debe a StableTrack UNA vez, por
@@ -30820,10 +30939,25 @@ class DueñoApp:
         if self.local_seleccionado:
             cuenta = cuenta_de_local(self.cliente_id, self.local_seleccionado)
             deuda_gen, _favor = cuenta["debe"], cuenta["saldo_favor"]
+            _curso = cuenta["en_curso"]
         else:
             deuda_gen = calcular_deuda_cliente(self.cliente_id)
             _favor = saldo_a_favor_cliente(self.cliente_id)
+            _curso = en_curso_cliente(self.cliente_id)
         self._lbl_deuda_general.configure(text=formato_monto(deuda_gen))
+        _lec = getattr(self, "_lbl_en_curso", None)
+        if _lec is not None and _widget_vivo(_lec):
+            try:
+                if _curso > 0.005:
+                    _lec.configure(text="Semana en curso: %s (se cobra el %s)" % (
+                        formato_monto(_curso), nombre_dia_cobro(_dia_cobro_efectivo(
+                            self.cliente_id, self.local_seleccionado)).lower()))
+                    if not _lec.winfo_ismapped():
+                        _lec.pack(fill="x", pady=(2, 0))
+                elif _lec.winfo_ismapped():
+                    _lec.pack_forget()
+            except Exception:
+                pass
         if getattr(self, "_lbl_saldo_favor", None):
             self._lbl_saldo_favor_tit.configure(
                 text=("Saldo a favor (se descuenta del próximo cobro)" if _favor else ""))

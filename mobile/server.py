@@ -2433,6 +2433,7 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
     apostado = sum(t.get("monto", 0) for t in activos)
     pagado = sum(t.get("premio", 0) for t in activos if t.get("cobrado"))
     deuda = core.calcular_deuda_cliente(cid)
+    _en_curso = core.en_curso_cliente(cid)
     vencidos_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "vencido")
     reembolso_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "reembolso")
     monto_reembolso_hoy = sum(t.get("monto", 0) for t in hoy_t
@@ -2446,6 +2447,10 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
         "pagado_hoy": pagado, "pagado_hoy_fmt": _fmt(pagado),
         "utilidad_hoy": apostado - pagado, "utilidad_hoy_fmt": _fmt(apostado - pagado),
         "deuda": deuda, "deuda_fmt": _fmt(deuda),
+        # Lo vendido desde el ultimo dia de cobro: se cobra el proximo, no es
+        # deuda todavia (Danny, 27 oct 2026).
+        "en_curso": _en_curso, "en_curso_fmt": _fmt(_en_curso),
+        "dia_cobro_txt": core.nombre_dia_cobro(core._dia_cobro_efectivo(cid)).lower(),
     }
 
 

@@ -592,6 +592,8 @@ function renderResumen(r, locales, localSel) {
       <div class="card">
         <div class="card-titulo">Tu deuda</div>
         <div class="card-valor" style="color:#FBBF24">${r.deuda_fmt}</div>
+        ${r.en_curso > 0 ? `<div class="card-sub">Semana en curso: ${esc(r.en_curso_fmt)}
+          (se cobra el ${esc(r.dia_cobro_txt)})</div>` : ""}
       </div>
     </div>
     ${r.deuda > 0 ? `<button class="btn btn-verde" id="res-pagar"

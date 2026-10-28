@@ -60,6 +60,18 @@ if RAIZ is None:
 DB = os.path.join(RAIZ, "stabletrack.db")
 
 
+def _dia_colombia(hora_utc):
+    """'YYYY-MM-DD' del instante en hora de Colombia (UTC-5, sin horario de verano)."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        i = datetime.fromisoformat(str(hora_utc).replace("Z", "+00:00"))
+        if i.tzinfo is None:
+            i = i.replace(tzinfo=timezone.utc)
+        return (i.astimezone(timezone.utc) - timedelta(hours=5)).strftime("%Y-%m-%d")
+    except Exception:
+        return (hora_utc or "")[:10]
+
+
 def copias(con):
     """[(id_a_borrar, codigo, nombre, numero, fecha_copia, fecha_buena, id_buena)].
 
@@ -98,7 +110,12 @@ def copias(con):
     for (_hip, _num, hora_utc), rs in grupos.items():
         if len(rs) < 2:
             continue
-        dia = (hora_utc or "")[:10]
+        # EL DIA ES EL DE COLOMBIA, NO EL DE UTC. Con `hora_utc[:10]` una carrera
+        # de las 7:21 pm de Colombia (00:21 UTC) "era" del dia siguiente, y se
+        # borraba la buena: la jornada de Northfield del 21 oct quedo partida,
+        # 1-5 el 21 y 6-15 el 22 (encontrado el 27 oct 2026). La cartelera se
+        # carga con la fecha de Colombia (_hoy_bogota), asi que esa es la vara.
+        dia = _dia_colombia(hora_utc)
         cuadran = [r for r in rs if r["fecha"] == dia]
         if cuadran:
             buena = cuadran[0]

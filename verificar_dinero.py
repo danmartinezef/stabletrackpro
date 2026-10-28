@@ -1058,7 +1058,10 @@ def bloque_avisos():
             _con.execute("INSERT INTO tickets (cliente_id,local_id,codigo,fecha,monto,"
                          "total_apuesta,anulado,cobrado) VALUES (?,?,?,?,?,?,0,0)",
                          (c, _loc["id"], "VERIF-DEL",
-                          core.ahora_colombia().strftime("%Y-%m-%d %H:%M:%S"),
+                          # De ANTES del corte de cobro: lo de la semana en curso
+                          # no es deuda todavia (ver core.corte_de_cobro).
+                          (core.ahora_colombia() - core.timedelta(days=8)
+                           ).strftime("%Y-%m-%d %H:%M:%S"),
                           1000000, 1000000))
             _con.commit(); _con.close()
             core._cache_neg.clear()
@@ -1108,7 +1111,8 @@ def bloque_avisos():
             core.DB_PATH = tmp
             core._cache_neg.clear()
 
-        core.registrar_pago(c, core.calcular_deuda_cliente(c),
+        # Paga TODO lo que se le cobra mañana: la deuda y la semana que cierra hoy.
+        core.registrar_pago(c, core.a_pagar_en_el_proximo_cobro(c),
                             medio_pago="Transferencia", local_id=lid)
         if not avisa():
             print("   %sOK%s     ya pagado, NO se le sigue diciendo que hay que cobrarle"
