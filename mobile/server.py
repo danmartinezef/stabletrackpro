@@ -2384,7 +2384,7 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
     # SOLO LOS DE HOY, y se piden asi a la base. Todo lo que hay debajo mira
     # `hoy_t`; traer el historial entero para quedarse con el dia era cargar 2,5
     # KB por ticket de toda la vida del cliente en cada refresco del telefono.
-    hoy = datetime.now().strftime("%Y-%m-%d")
+    hoy = core.ahora_colombia().strftime("%Y-%m-%d")
     tickets = core.load_tickets(cid, desde=hoy, hasta=hoy)
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
@@ -2471,7 +2471,7 @@ def dueno_historial_filtros(u: dict = Depends(solo_dueno)):
         # que el resto del programa, ver _hay_datos_hoy). A la medianoche UTC
         # (que NO es medianoche acá) esas dos fechas quedan desfasadas un día y la
         # consulta dejaba de encontrar las carreras de "hoy" — o traía otro día.
-        hoy_local = datetime.now().strftime("%Y-%m-%d")
+        hoy_local = core.ahora_colombia().strftime("%Y-%m-%d")
         conn = sqlite3.connect(core.DB_PATH, timeout=15)
         filas_hoy = conn.execute(
             "SELECT DISTINCT h.codigo, h.nombre, c.hora_utc FROM carreras c "
@@ -3358,7 +3358,7 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
         except Exception:
             pass
     slug_local = re.sub(r"[^\w]+", "_", nombre_local).strip("_") if nombre_local else ""
-    fname = "cierre_" + (f"{slug_local}_" if slug_local else "") + datetime.now().strftime("%Y-%m-%d") + ".pdf"
+    fname = "cierre_" + (f"{slug_local}_" if slug_local else "") + core.ahora_colombia().strftime("%Y-%m-%d") + ".pdf"
     return Response(content=data, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
@@ -3492,7 +3492,7 @@ def dueno_local(lid: int, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
     loc = _local_del_dueno(cid, lid)
     # De ESE local y del mes en curso, que es lo unico que se pinta aca.
-    hoy = datetime.now().strftime("%Y-%m-%d")
+    hoy = core.ahora_colombia().strftime("%Y-%m-%d")
     tickets = core.load_tickets(cid, local_id=lid, desde=hoy[:8] + "01")
     mes = datetime.now().strftime("%Y-%m")
 
@@ -5286,7 +5286,7 @@ def admin_rechazar_notificacion(sid: int, u: dict = Depends(solo_admin)):
 
 def _pdf_cierre_de_cliente(cliente_id: int, dia: str = "", local_id: Optional[int] = None):
     """Arma el cierre de UN cliente para un día y devuelve la respuesta descargable."""
-    dia = (dia or datetime.now().strftime("%Y-%m-%d")).strip()
+    dia = (dia or core.ahora_colombia().strftime("%Y-%m-%d")).strip()
     tickets = [t for t in core.load_tickets(cliente_id, desde=dia, hasta=dia)
                if not t.get("anulado")]
     if local_id:

@@ -3451,7 +3451,7 @@ def init_db():
             "INSERT INTO clientes (id, usuario, password, nombre_negocio, porcentaje, habilitado, fecha_registro) "
             "VALUES (1, ?, ?, ?, 5.0, 1, ?)",
             ("DUEÑO", _hash_password(_clave_dueno), "Local Principal",
-             datetime.now().strftime("%Y-%m-%d")))
+             ahora_colombia().strftime("%Y-%m-%d")))
         try:
             with open(_ruta_datos("clave_inicial_dueno.txt"), "w", encoding="utf-8") as _f:
                 _f.write(f"usuario: DUEÑO\nclave:   {_clave_dueno}\n\nCambiala apenas entres.\n")
@@ -3711,7 +3711,7 @@ def init_db():
             lid = conn.execute(
                 "INSERT INTO locales (cliente_id, nombre, limite_cajeros, activo, fecha_creacion) "
                 "VALUES (?, 'Local Principal', 3, 1, ?)",
-                (cid, datetime.now().strftime("%Y-%m-%d"))).lastrowid
+                (cid, ahora_colombia().strftime("%Y-%m-%d"))).lastrowid
         conn.execute("UPDATE cajeros SET local_id=? WHERE cliente_id=? AND (local_id IS NULL OR local_id=0)", (lid, cid))
         conn.execute("UPDATE tickets SET local_id=? WHERE cliente_id=? AND (local_id IS NULL OR local_id=0)", (lid, cid))
 
@@ -3797,7 +3797,7 @@ def init_db():
             conn.execute(
                 "INSERT INTO locales (cliente_id, nombre, limite_cajeros, activo, fecha_creacion) "
                 "VALUES (?, 'Local Principal', 3, 1, ?)",
-                (cid, datetime.now().strftime("%Y-%m-%d")))
+                (cid, ahora_colombia().strftime("%Y-%m-%d")))
 
     # ── CÓDIGOS DE ACTIVACIÓN POR LOCAL ───────────────────────────────────────
     # Antes el código de activación era por CLIENTE (uno por dueño). Ahora cada
@@ -3834,7 +3834,7 @@ def init_db():
                 "VALUES (?,?,?,?,?,0,?,?,?)",
                 (_cod_unico_local(), int(vend or 0),
                  float(pct or PCT_STABLETRACK_DEFAULT), 1, int(lim_caj or 3),
-                 datetime.now().strftime("%Y-%m-%d"), cli_id, lid))
+                 ahora_colombia().strftime("%Y-%m-%d"), cli_id, lid))
 
     # (La antigua "bolsa de PINs" global quedó obsoleta: ahora el PIN se genera
     #  ÚNICO POR CAJA y por día en _generar_pin_caja — sin límite global de 9999.)
@@ -3977,7 +3977,7 @@ def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRA
             "medios_pago, notas, dia_cobro) "
             "VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (usuario, _hash_password(password), nombre_negocio or usuario, float(porcentaje),
-             datetime.now().strftime("%Y-%m-%d"),
+             ahora_colombia().strftime("%Y-%m-%d"),
              extra.get("nombre", ""), extra.get("apellido", ""), extra.get("pais", ""),
              int(extra.get("num_locales", 1) or 1), int(extra.get("num_cajas", 1) or 1),
              extra.get("contacto", ""), extra.get("referido_por", ""),
@@ -6293,7 +6293,7 @@ def crear_vendedor(usuario, password, nombre="", apellido="", email="",
             "telefono, pais, habilitado, num_clientes, fecha_registro, tipo, admin_id) "
             "VALUES (?,?,?,?,?,?,?,1,0,?,?,?)",
             (usuario, _hash_password(pw), nombre, apellido, email, telefono, pais,
-             datetime.now().strftime("%Y-%m-%d"), tipo, admin_id))
+             ahora_colombia().strftime("%Y-%m-%d"), tipo, admin_id))
         conn.commit()
         vid = cur.lastrowid
         conn.close()
@@ -6854,7 +6854,7 @@ def crear_alerta(cliente_id, tipo, titulo, detalle, referencia=""):
     """Registra una alerta para el dueño. De-dup: no repite la misma (tipo+referencia)
     el mismo día. Devuelve el id si la creó, o None si ya existía / falló."""
     _init_alertas_tabla()
-    hoy = datetime.now().strftime("%Y-%m-%d")
+    hoy = ahora_colombia().strftime("%Y-%m-%d")
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         if referencia:
@@ -7369,7 +7369,7 @@ def generar_codigo_cliente(cliente_id, num_cajeros=1, porcentaje=PCT_STABLETRACK
             "num_locales, num_cajeros, usado, fecha_creacion, cliente_id) "
             "VALUES (?,?,?,?,?,0,?,?)",
             (codigo, int(vendedor_id or 0), float(porcentaje), int(num_locales or 1),
-             int(num_cajeros or 1), datetime.now().strftime("%Y-%m-%d"), cliente_id))
+             int(num_cajeros or 1), ahora_colombia().strftime("%Y-%m-%d"), cliente_id))
         conn.commit(); conn.close()
     except Exception:
         pass
@@ -7407,7 +7407,7 @@ def generar_codigo_local(local_id, cliente_id=None, num_cajeros=3,
             "num_locales, num_cajeros, usado, fecha_creacion, cliente_id, local_id) "
             "VALUES (?,?,?,?,?,0,?,?,?)",
             (codigo, int(vendedor_id or 0), float(porcentaje), 1, int(num_cajeros or 3),
-             datetime.now().strftime("%Y-%m-%d"), cliente_id, local_id))
+             ahora_colombia().strftime("%Y-%m-%d"), cliente_id, local_id))
         conn.commit(); conn.close()
     except Exception:
         pass
@@ -7943,7 +7943,7 @@ def crear_local(cliente_id, nombre, limite_cajeros=3, direccion="", ciudad="",
             "VALUES (?,?,?,?,?,?,?,?,?,1,?)",
             (cliente_id, nombre, direccion, ciudad, pais, telefono,
              encargado, float(porcentaje),
-             int(limite_cajeros), datetime.now().strftime("%Y-%m-%d"))).lastrowid
+             int(limite_cajeros), ahora_colombia().strftime("%Y-%m-%d"))).lastrowid
         conn.commit(); conn.close()
         # EL CODIGO ES DEL DUEÑO, NO DEL LOCAL: nace solo con el PRIMER local del
         # cliente (ver codigo_del_dueno). Los locales siguientes no traen codigo:
@@ -8155,7 +8155,7 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
     """
     if not _dueno_quiere(cliente_id, "apertura_cajero"):
         return
-    hoy = datetime.now().strftime("%Y-%m-%d")
+    hoy = ahora_colombia().strftime("%Y-%m-%d")
     clave = (str(caja_id), hoy)
     if clave in _APERTURAS_AVISADAS:
         return
@@ -8275,7 +8275,7 @@ def cuadre_de_hoy(cliente_id, local_id, caja_id):
     """
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         if local_id:
             r = conn.execute(
                 "SELECT * FROM cuadres_caja WHERE cliente_id=? AND local_id=? "
@@ -8842,7 +8842,7 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
             conn.execute(
                 "INSERT INTO pagos (cliente_id, periodo, monto, fecha_pago, registrado_por, "
                 "nota, medio_pago, local_id) VALUES (?,?,?,?,?,?,?,?)",
-                (cliente_id, periodo, _parte, fecha or datetime.now().strftime("%Y-%m-%d"),
+                (cliente_id, periodo, _parte, fecha or ahora_colombia().strftime("%Y-%m-%d"),
                  registrado_por, nota, medio_pago, _lid))
         conn.execute("UPDATE clientes SET deuda = deuda - ? WHERE id=?",
                      (float(monto), cliente_id))
@@ -8983,7 +8983,7 @@ def reportar_pago_stabletrack(cliente_id, monto, medio_pago="", fecha=None,
         return None
     if monto <= 0:
         return None
-    fecha = fecha or datetime.now().strftime("%Y-%m-%d")
+    fecha = fecha or ahora_colombia().strftime("%Y-%m-%d")
     # En `referencia` va lo que la máquina necesita para confirmar sin que nadie
     # vuelva a teclear la cifra —volver a teclearla es justo por donde se cuelan
     # los errores de plata—; en `detalle`, lo que el admin lee.
@@ -10626,7 +10626,7 @@ def _marcar_aviso_cobro(clave):
                 ya = json.load(f) or []
         except Exception:
             ya = []
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         ya = [k for k in ya if k.startswith(hoy)][-200:] + [clave]
         with open(_AVISO_COBRO_PATH, "w", encoding="utf-8") as f:
             json.dump(ya, f)
@@ -10645,7 +10645,7 @@ def avisar_deuda_al_dueno():
     enviados = 0
     for c in clientes_a_cobrar_manana():
         cid = c["id"]
-        clave = "%s|duenoaviso|%s" % (datetime.now().strftime("%Y-%m-%d"), cid)
+        clave = "%s|duenoaviso|%s" % (ahora_colombia().strftime("%Y-%m-%d"), cid)
         if _aviso_cobro_ya_enviado(clave):
             continue
         chat = neg_get(cid, "alertas_tg_chat_id", None)
@@ -10987,7 +10987,7 @@ def declarar_entrega(vendedor_id, monto, medio_pago="", nota="", fecha=None):
         cur = conn.execute(
             "INSERT INTO entregas_vendedor (vendedor_id, monto, fecha_declarada, estado, "
             "medio_pago, nota) VALUES (?,?,?,'declarada',?,?)",
-            (vendedor_id, float(monto), fecha or datetime.now().strftime("%Y-%m-%d"),
+            (vendedor_id, float(monto), fecha or ahora_colombia().strftime("%Y-%m-%d"),
              medio_pago, nota))
         conn.commit(); eid = cur.lastrowid; conn.close()
         notificar_evento_async("entrega_declarada", "Declaró una entrega: " + (_nombre_vendedor(vendedor_id) or "un vendedor"),
@@ -13539,7 +13539,7 @@ def asegurar_carrera_db(carrera, hipodromo=None):
         num = carrera.get("numero")
         if not nom_hip or num is None:
             return None
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         conn = sqlite3.connect(DB_PATH, timeout=15)
         # El hipodromo: por codigo si lo hay (es lo estable), si no por nombre.
         fila = None
@@ -15614,7 +15614,7 @@ def estado_fuentes():
 
     # ── El respaldo de la base ───────────────────────────────────────────────
     try:
-        _hoy_txt = datetime.now().strftime("%Y-%m-%d")
+        _hoy_txt = ahora_colombia().strftime("%Y-%m-%d")
         _resp = os.path.join(RESPALDO_DIR, "stabletrack_%s.db.gz" % _hoy_txt)
         _hay_hoy = os.path.exists(_resp)
         _cuantos = len([n for n in os.listdir(RESPALDO_DIR) if n.endswith(".db.gz")])
@@ -16566,14 +16566,14 @@ def _stake_guardar_futura(fecha, disciplina, pistas, carreras=None, horas=None,
     # Una fecha ya pasada no se guarda. La limpieza de abajo corre al leer, así
     # que sin esto un día viejo entraba igual y se quedaba hasta la escritura
     # siguiente.
-    if fecha < datetime.now().strftime("%Y-%m-%d"):
+    if fecha < ahora_colombia().strftime("%Y-%m-%d"):
         return 0
     try:
         datos = {}
         if os.path.exists(STAKE_FUTURAS_PATH):
             with open(STAKE_FUTURAS_PATH, encoding="utf-8") as f:
                 datos = json.load(f) or {}
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         datos = {k: v for k, v in datos.items() if k >= hoy}
         limpias, vistas = [], set()
         for p in pistas:
@@ -17078,7 +17078,12 @@ def carreras_cerrables_hoy(permitidos=None, sigue_abierta=None, horas_gracia=4):
         sigue_abierta = _abierta_por_reloj_y_archivos
     from datetime import timezone as _tz
     ahora_utc = datetime.now(_tz.utc)
-    hoy_local = datetime.now().strftime("%Y-%m-%d")
+    # LA FECHA DE LA JORNADA ES LA DE COLOMBIA. El servidor corre en UTC y desde
+    # las 7 pm de Colombia ya es "mañana" alla: buscaba las carreras de un dia
+    # sin carreras y la lista salia vacia en el Superadmin y el Admin, con la
+    # caja vendiendo varias (Danny, 27 oct 2026). Las carreras se guardan con la
+    # fecha de la jornada, no con la del reloj de la maquina.
+    hoy_local = ahora_colombia().strftime("%Y-%m-%d")
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
         filas = conn.execute(
@@ -22184,7 +22189,7 @@ class UIManagerMixin:
     def _actualizar_contadores(self):
         """Actualiza los contadores de la barra inferior."""
         if hasattr(self, "lbl_emitidos") and hasattr(self, "tickets") and self.tickets is not None:
-            hoy = datetime.now().strftime("%Y-%m-%d")
+            hoy = ahora_colombia().strftime("%Y-%m-%d")
             # DE ESTA CAJA. Los tickets son de quien los emite.
             #
             # Danny (4 sep 2026): "emiti 4 tickets con CAJNORTE y se le cuenta a
@@ -25411,7 +25416,7 @@ class DataManagerMixin:
     # --- _hay_datos_hoy ---
     def _hay_datos_hoy(self) -> bool:
         """Devuelve True si la DB ya tiene carreras para la fecha de hoy."""
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         try:
             conn = sqlite3.connect(DB_PATH, timeout=15)
             n = conn.execute(
@@ -25523,7 +25528,7 @@ class DataManagerMixin:
         """Revisa si el orquestador ya corrió hoy (archivo de marca por fecha)."""
         import tempfile
         marca = os.path.join(tempfile.gettempdir(), "stabletrack_orq_last.txt")
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         try:
             with open(marca, "r") as f:
                 return f.read().strip() == hoy
@@ -25536,7 +25541,7 @@ class DataManagerMixin:
         """Guarda que el orquestador ya corrió hoy."""
         import tempfile
         marca = os.path.join(tempfile.gettempdir(), "stabletrack_orq_last.txt")
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         try:
             with open(marca, "w") as f:
                 f.write(hoy)
@@ -26130,7 +26135,7 @@ class DataManagerMixin:
                 elif _fechas:
                     _cuando = _fechas[0]
                 else:
-                    _cuando = datetime.now().strftime("%Y-%m-%d")
+                    _cuando = ahora_colombia().strftime("%Y-%m-%d")
 
                 # La MISMA receta que usa el historial para volver a sacarlo.
                 _arch = nombre_pdf_cierre(
@@ -26364,7 +26369,7 @@ class DataManagerMixin:
         _fechas = sorted({(t.get("fecha") or "")[:10] for t in tickets if t.get("fecha")})
         _dia = (_fechas[0] if len(_fechas) == 1
                 else ("%s a %s" % (_fechas[0], _fechas[-1]) if _fechas
-                      else datetime.now().strftime("%Y-%m-%d")))
+                      else ahora_colombia().strftime("%Y-%m-%d")))
         self._ventana_papel("Corte por periodo", texto, tickets, _dia)
 
     # --- _ver_cierres_pasados ---
@@ -27663,7 +27668,7 @@ class DueñoApp:
             tk.Label(card, text="No hay cajeros en este local. Agrega uno con el botón de arriba.",
                      bg=T["panel"], fg=T["texto_sec"], font=self.f_normal).pack(anchor="w", pady=10)
             return
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         th = [t for t in self.tickets if t.get("fecha", "").startswith(hoy)]
         for login, dd in cajeros.items():
             nombre = dd.get("nombre", login) if isinstance(dd, dict) else str(login)
@@ -27800,7 +27805,7 @@ class DueñoApp:
         try:
             _cerradas = {c.get("caja_id") for c in listar_cuadres(
                 self.cliente_id, self.local_seleccionado)
-                if str(c.get("fecha", ""))[:10] == datetime.now().strftime("%Y-%m-%d")}
+                if str(c.get("fecha", ""))[:10] == ahora_colombia().strftime("%Y-%m-%d")}
             _cajas_hoy = {t.get("caja_id") for t in self._tickets_periodo()
                           if t.get("caja_id")}
             _abiertas = sorted(_cajas_hoy - _cerradas)
@@ -28005,7 +28010,7 @@ class DueñoApp:
                 n, ap, pg, com = r
                 tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["com"] += com
                 idx += 1
-                _hoy_txt = (datetime.now().strftime("%Y-%m-%d") if actual == "hoy"
+                _hoy_txt = (ahora_colombia().strftime("%Y-%m-%d") if actual == "hoy"
                             else (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d"))
                 _cnt, _dif = _cols_cuadre(login, _hoy_txt)
                 tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
@@ -29285,7 +29290,7 @@ class DueñoApp:
             except Exception:
                 deuda = 0
             if u > 0 and deuda >= u:
-                hoy = datetime.now().strftime("%Y-%m-%d")
+                hoy = ahora_colombia().strftime("%Y-%m-%d")
                 a = crear_alerta(cid, "deuda_alta", "⚠ Deuda por cobrar alta",
                     f"Tu deuda de comisión es {formato_monto(deuda)}.", referencia=hoy)
                 if a: nuevas.append(("⚠ Deuda alta",
@@ -29294,7 +29299,7 @@ class DueñoApp:
         # 4) Cajero con muchas anulaciones (hoy) — usa la lista COMPLETA (incl. anulados)
         if cfg["cajero_anulaciones"]["on"]:
             u = cfg["cajero_anulaciones"]["umbral"]
-            hoy = datetime.now().strftime("%Y-%m-%d")
+            hoy = ahora_colombia().strftime("%Y-%m-%d")
             por_caj = {}
             for t in getattr(self, "tickets", []):
                 if t.get("anulado") and str(t.get("fecha", "")).startswith(hoy):
@@ -29890,7 +29895,7 @@ class DueñoApp:
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
                  justify="center").pack(padx=20, pady=(0, 8))
 
-        v_fecha = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
+        v_fecha = tk.StringVar(value=ahora_colombia().strftime("%Y-%m-%d"))
         v_nota = tk.StringVar()
         v_alcance = tk.StringVar(value="todos" if len(locales) > 1 else "uno")
 
@@ -30317,7 +30322,7 @@ class DueñoApp:
                     pct = d["apostado"] / tope * 100
                     avisos.append(("warn", f"🟠 {d['nombre']}: {pct:.0f}% del tope "
                                    f"({formato_monto(d['apostado'])} de {formato_monto(tope)})."))
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         con_ventas = {t.get("caja_id") for t in self.tickets if t.get("fecha", "").startswith(hoy)}
         for login, dd in listar_cajeros(self.cliente_id).items():
             activo = dd.get("activo", True) if isinstance(dd, dict) else True
@@ -30380,7 +30385,7 @@ class DueñoApp:
         win.configure(bg=T["panel"]); win.grab_set(); win.resizable(False, False)
         tk.Label(win, text="Rango de fechas", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=8).pack(fill="x")
-        hoy = datetime.now().strftime("%Y-%m-%d")
+        hoy = ahora_colombia().strftime("%Y-%m-%d")
         _pd = self._parse_dia(getattr(self, "_rango_desde", None))
         _ph = self._parse_dia(getattr(self, "_rango_hasta", None))
         v_d = tk.StringVar(value=(str(_pd) if _pd else hoy))
@@ -31050,7 +31055,7 @@ class DueñoApp:
 
     def _exportar_pdf(self):
         from tkinter import messagebox, filedialog
-        hoy_str = datetime.now().strftime("%Y-%m-%d")
+        hoy_str = ahora_colombia().strftime("%Y-%m-%d")
         local = self.local_seleccionado
         tickets_filtrados = [t for t in self.tickets if t.get("cliente_id", 1) == self.cliente_id]
         if local:
@@ -31097,7 +31102,7 @@ class DueñoApp:
         def _confirmar():
             sel_win.destroy()
             login = var_sel.get().split(" — ")[0] if " — " in var_sel.get() else var_sel.get()
-            hoy_str = datetime.now().strftime("%Y-%m-%d")
+            hoy_str = ahora_colombia().strftime("%Y-%m-%d")
             local = self.local_seleccionado
             tickets_filtrados = [t for t in self.tickets if t.get("cliente_id", 1) == self.cliente_id]
             if local:
@@ -32279,7 +32284,7 @@ class DueñoApp:
             if not filtrados:
                 messagebox.showinfo("Sin datos", "No hay tickets para el filtro seleccionado.", parent=win)
                 return
-            fecha_str = datetime.now().strftime("%Y-%m-%d")
+            fecha_str = ahora_colombia().strftime("%Y-%m-%d")
             # El nombre dice el periodo, igual que los cortes del Cajero.
             nombre = nombre_pdf("historial", filtrados)
             ruta = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")], initialfile=nombre, title="Guardar Historial (PDF)", parent=win)
@@ -34368,7 +34373,7 @@ class SuperAdminApp:
         frm = tk.Frame(dlg, bg="#0F172A", padx=24, pady=6); frm.pack()
         from tkinter import ttk
         v_monto = tk.StringVar(); v_nota = tk.StringVar()
-        v_fecha = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
+        v_fecha = tk.StringVar(value=ahora_colombia().strftime("%Y-%m-%d"))
         v_medio = tk.StringVar(value="Efectivo")
         tk.Label(frm, text="Monto pagado:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                  anchor="e", width=14).grid(row=0, column=0, sticky="e", pady=4, padx=(0, 8))
@@ -37054,7 +37059,7 @@ def hacer_respaldo():
     import gzip
     import shutil
     os.makedirs(RESPALDO_DIR, exist_ok=True)
-    hoy = datetime.now().strftime("%Y-%m-%d")
+    hoy = ahora_colombia().strftime("%Y-%m-%d")
     final = os.path.join(RESPALDO_DIR, f"stabletrack_{hoy}.db.gz")
     if os.path.exists(final):
         return final
