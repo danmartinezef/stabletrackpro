@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Crea el CLIENTE DEMO en el servidor, de una vez: el negocio, tres locales,
-dos cajeros por local, y muestra el código de activación de cada local.
+dos cajeros por local, y muestra el código de activación del cliente.
 
 Danny (27 oct 2026): "en vez de existir una version de demo, vas a crear un
 cliente falso que se llama CLIENTE DEMO... con varios locales y todo y alli vamos
@@ -114,26 +114,25 @@ def main():
         hechos.append((nombre, lid, cajeros))
         print("   OK  Local %s, cajeros: %s" % (nombre, ", ".join(cajeros)))
 
-    # Los codigos de activacion, como los ve el Superadmin
-    codigos = {}
+    # EL codigo de activacion: uno por cliente (los locales no tienen codigo)
+    codigo = ""
     try:
         pedido = urllib.request.Request(
-            core.SERVIDOR_CENTRAL_POR_DEFECTO + "/api/superadmin/clientes/%d/codigos_local" % cid)
+            core.SERVIDOR_CENTRAL_POR_DEFECTO + "/api/superadmin/clientes/%d/codigo_dueno" % cid)
         pedido.add_header("Authorization", "Bearer " + core._SESION_CENTRAL.token)
         with urllib.request.urlopen(pedido, timeout=20) as r:
-            _d = json.loads(r.read().decode("utf-8"))
-            for c in (_d if isinstance(_d, list) else _d.get("codigos", [])) or []:
-                codigos[c.get("local_id")] = c.get("codigo")
+            codigo = json.loads(r.read().decode("utf-8")).get("codigo") or ""
     except Exception as e:
-        print("\n(No se pudieron leer los códigos: %s. Míralos en el Superadmin → "
-              "Códigos por local.)" % e)
+        print("\n(No se pudo leer el código: %s. Míralo en el Superadmin → "
+              "Código de activación.)" % e)
 
     print("\n" + "=" * 60)
     print("CLIENTE DEMO listo. Dueño: %s (con la clave que pusiste)" % USUARIO)
+    print("Código de activación: %s" % (codigo or "(míralo en el Superadmin)"))
     for nombre, lid, cajeros in hechos:
-        print("\n  %s\n    código de activación: %s\n    cajeros: %s"
-              % (nombre, codigos.get(lid, "(míralo en el Superadmin)"), ", ".join(cajeros)))
-    print("\nCon cada código se activa una caja de ese local. Al terminar las pruebas,")
+        print("\n  %s\n    cajeros: %s" % (nombre, ", ".join(cajeros)))
+    print("\nEl código es para que el dueño abra su perfil la primera vez. Los cajeros")
+    print("entran con su usuario y su clave, cada uno en su computador. Al terminar las pruebas,")
     print("elimina el CLIENTE DEMO desde el Superadmin en la computadora.")
     print("=" * 60)
     return 0

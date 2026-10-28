@@ -3377,7 +3377,11 @@ def dueno_cuenta(u: dict = Depends(solo_dueno)):
             "deuda_fmt": _fmt(core.calcular_deuda_cliente(u["cliente_id"])),
             # Si pagó de más, el sobrante le queda para el próximo cobro.
             "saldo_favor": core.saldo_a_favor_cliente(u["cliente_id"]),
-            "saldo_favor_fmt": _fmt(core.saldo_a_favor_cliente(u["cliente_id"]))}
+            "saldo_favor_fmt": _fmt(core.saldo_a_favor_cliente(u["cliente_id"])),
+            # El teléfono se guarda en `contacto` (ver CAMPOS_CLIENTE).
+            "telefono": cli.get("contacto") or cli.get("telefono") or "",
+            # SU código de activación: uno por cliente, no por local.
+            "codigo_activacion": (core.codigo_del_dueno(u["cliente_id"]) or {}).get("codigo") or ""}
 
 
 class PagoReportarIn(BaseModel):
@@ -4322,6 +4326,15 @@ def sa_generar_codigo(cid: int, u: dict = Depends(solo_superadmin)):
     return {"ok": True, "codigo": codigo, "num_cajeros": cli.get("num_cajas", 1)}
 
 
+@app.get("/api/superadmin/clientes/{cid}/codigo_dueno")
+def sa_codigo_dueno(cid: int, u: dict = Depends(solo_superadmin)):
+    """EL código de activación del cliente: uno solo, el del dueño (los locales no
+    tienen código; los cajeros entran con su clave)."""
+    if not any(c["id"] == cid for c in core.listar_clientes()):
+        raise HTTPException(404, "Cliente no encontrado.")
+    return {"codigo": (core.codigo_del_dueno(cid) or {}).get("codigo") or ""}
+
+
 @app.get("/api/superadmin/clientes/{cid}/codigos_local")
 def sa_codigos_local(cid: int, u: dict = Depends(solo_superadmin)):
     """Códigos de activación POR LOCAL del cliente (uno por local, DISTINTO entre
@@ -5039,6 +5052,13 @@ def admin_cliente_tickets(cid: int, buscar: Optional[str] = None, estado: Option
     tickets = _buscar_por_tandas(cid, sirve, limite)
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
     return [_ficha_ticket(t) for t in tickets]
+
+
+@app.get("/api/admin/clientes/{cid}/codigo_dueno")
+def admin_codigo_dueno(cid: int, u: dict = Depends(solo_admin)):
+    """El código del dueño de un cliente de SU cartera."""
+    _cliente_en_cartera_admin(u["admin_id"], cid)
+    return {"codigo": (core.codigo_del_dueno(cid) or {}).get("codigo") or ""}
 
 
 @app.get("/api/admin/clientes/{cid}/codigos_local")

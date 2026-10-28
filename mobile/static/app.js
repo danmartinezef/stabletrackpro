@@ -1459,7 +1459,14 @@ async function vistaCuenta() {
       <div class="card-titulo">Contacto</div>
       <div class="card-sub">${c.nombre || ""} ${c.apellido || ""}</div>
       <div class="card-sub">Usuario: ${c.usuario}</div>
+      <div class="card-sub">Teléfono: ${esc(c.telefono || "—")}</div>
       <div class="card-sub">País: ${c.pais || "—"}</div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">🔑 Código de activación</div>
+      <div class="card-valor" style="font-family:monospace;letter-spacing:2px">${esc(c.codigo_activacion || "—")}</div>
+      <div class="card-sub">Con él se abre tu perfil la primera vez en un computador. Tus
+        cajeros no lo usan: entran con el usuario y la clave que les pones.</div>
     </div>
     <div class="card">
       <div class="card-titulo">Comisión</div>
@@ -2103,7 +2110,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
         <button class="btn btn-verde" id="cli-pago">💵 Registrar pago</button>
         <button class="btn" id="cli-tickets">📋 Ver tickets</button>
         <button class="btn" id="cli-cierre">📄 Cierre en PDF</button>
-        <button class="btn" id="cli-codigo">🔑 Códigos por local</button>
+        <button class="btn" id="cli-codigo">🔑 Código de activación</button>
         <button class="btn ${c.habilitado ? "btn-ambar" : "btn-verde"}" id="cli-toggle">${c.habilitado ? "🚫 Inhabilitar" : "✓ Habilitar"}</button>
         <!-- Sin "Eliminar cliente": el servidor no lo deja hacer desde aca
              (SOLO_DESDE_LA_COMPUTADORA) y el boton pedia la clave para despues
@@ -2116,7 +2123,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
       <div class="card">
         <div class="card-titulo">Sus locales</div>
         <div class="card-sub" style="margin-bottom:6px">Toque un local para ver su
-          información, su código de activación y sus tickets.</div>
+          información y sus tickets.</div>
         <div id="cli-locales-lista"><div class="cargando">Cargando…</div></div>
       <div id="cli-form-slot"></div></div>`,
   });
@@ -2246,10 +2253,13 @@ async function abrirDetalleCliente(cid, alTerminar) {
 
   document.getElementById("cli-codigo")?.addEventListener("click", async () => {
     try {
-      const locs = await api(rutaRol(`clientes/${cid}/codigos_local`));
-      if (!locs.length) { alert("Este cliente no tiene locales todavía."); return; }
-      const txt = locs.map(l => `• ${l.local}:  ${l.codigo}   (${l.num_cajeros} cajero/s)`).join("\n");
-      alert(`Códigos de activación POR LOCAL\nEntrégaselos al cliente. Cada local tiene el suyo.\n\n${txt}`);
+      // UN código, el del dueño: con él abre su perfil la primera vez. Los
+      // locales no tienen código y los cajeros entran con su clave (Danny,
+      // 27 oct 2026).
+      const d = await api(rutaRol(`clientes/${cid}/codigo_dueno`));
+      if (!d.codigo) { alert("Este cliente no tiene locales todavía."); return; }
+      alert(`Código de activación\n\n${d.codigo}\n\nEntrégaselo al dueño: con él abre su perfil la primera vez. ` +
+            `Los cajeros no lo usan: entran con el usuario y la clave que les pone el dueño.`);
     } catch (err) { mostrarError(err.message); }
   });
 
@@ -2310,16 +2320,12 @@ async function abrirDetalleCliente(cid, alTerminar) {
   });
 }
 
-// Ficha de UN LOCAL: toda su información, su código de activación y sus
-// tickets. Solo se MIRA — crear y cambiar datos es de la computadora.
+// Ficha de UN LOCAL: toda su información y sus tickets (los locales no tienen
+// código de activación: el código es del dueño). Solo se MIRA — crear y cambiar datos es de la computadora.
 async function abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente) {
   const esSuper = SESION.rol === "superadmin";
-  let l = {}, cod = null;
+  let l = {};
   try { l = await api(rutaRol(`locales/${lid}`)); } catch (err) { mostrarError(err.message); return; }
-  try {
-    const cods = await api(rutaRol(`clientes/${cid}/codigos_local`));
-    cod = cods.find(x => x.local_id === lid) || null;
-  } catch (err) { cod = null; }
 
   const dato = (v) => esc(v || "—");
   abrirDetalle({
@@ -2333,19 +2339,12 @@ async function abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente) {
       <div class="card-sub">Dirección: ${dato(l.direccion)}</div>
       <div class="card-sub">Ciudad: ${dato(l.ciudad)}</div>
       <div class="card-sub">País: ${dato(l.pais)}</div>
-      <div class="card-sub">Límite de cajas: ${l.limite_cajeros ?? "—"}</div>
+      <div class="card-sub">Límite de cajeros: ${l.limite_cajeros ?? "—"}</div>
       <div class="card-sub" style="margin-top:6px">Cobra por ticket:
         <b>${l.porcentaje != null ? fmtPct(l.porcentaje) + "%" : "sin definir"}</b></div>
       <div style="margin:6px 0">${l.activo
         ? '<span class="chip chip-verde">ACTIVO</span>'
         : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
-    </div>
-    <div class="card">
-      <div class="card-titulo">🔑 Código de activación</div>
-      ${cod ? `<div class="card-valor" style="font-family:monospace;letter-spacing:2px">${
-                esc(cod.codigo || "—")}</div>
-               <div class="card-sub">${cod.num_cajeros || 0} cajero(s)</div>`
-            : '<div class="card-sub">Sin código todavía.</div>'}
     </div>
     <div class="card">
       <div class="acciones-ticket">

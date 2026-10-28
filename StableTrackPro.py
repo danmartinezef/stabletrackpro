@@ -7423,6 +7423,29 @@ def codigo_de_local(local_id):
         return None
 
 
+def codigo_del_dueno(cliente_id):
+    """EL código de activación del cliente: uno solo, para que el DUEÑO abra su
+    perfil la primera vez. Los locales no tienen código propio y los cajeros
+    entran con su clave (Danny, 27 oct 2026: "los locales como tal no tienen
+    codigo de activacion"). Es el mas viejo del cliente (el que nacio con el);
+    si no tiene ninguno, se genera sobre su primer local. Los que ya se
+    hubieran entregado por local siguen sirviendo para activar."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        r = conn.execute("SELECT * FROM codigos_activacion WHERE cliente_id=? "
+                         "ORDER BY rowid LIMIT 1", (cliente_id,)).fetchone()
+        conn.close()
+        if r:
+            return dict(r)
+    except Exception:
+        pass
+    locs = listar_locales(cliente_id)
+    if not locs:
+        return None
+    generar_codigo_local(locs[0]["id"], cliente_id=cliente_id)
+    return codigo_de_local(locs[0]["id"])
+
+
 def codigo_de_cliente(cliente_id):
     """Último código de activación de un cliente (para mostrarlo/reenviarlo o ajustar
     el número de dispositivos). None si no tiene."""
@@ -7905,11 +7928,16 @@ def crear_local(cliente_id, nombre, limite_cajeros=3, direccion="", ciudad="",
              encargado, float(porcentaje),
              int(limite_cajeros), datetime.now().strftime("%Y-%m-%d"))).lastrowid
         conn.commit(); conn.close()
-        # Cada local NACE con su propio código de activación (por local). El sistema
-        # lo genera; quien lo ENTREGA al cliente es su superior INMEDIATO (Admin o
-        # Superadmin) — el vendedor crea el cliente/local pero NUNCA ve el código.
+        # EL CODIGO ES DEL DUEÑO, NO DEL LOCAL: nace solo con el PRIMER local del
+        # cliente (ver codigo_del_dueno). Los locales siguientes no traen codigo:
+        # sus cajeros entran con su clave.
         try:
-            generar_codigo_local(lid, cliente_id=cliente_id, num_cajeros=limite_cajeros)
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            ya = conn.execute("SELECT 1 FROM codigos_activacion WHERE cliente_id=? LIMIT 1",
+                              (cliente_id,)).fetchone()
+            conn.close()
+            if not ya:
+                generar_codigo_local(lid, cliente_id=cliente_id, num_cajeros=limite_cajeros)
         except Exception:
             pass
         return lid
@@ -28048,8 +28076,10 @@ class DueñoApp:
         tk.Label(ed, text="🔒 Para cambiar el nombre del negocio, contacta a soporte.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, anchor="w").pack(fill="x", pady=(0, 6))
         _fila(ed, "Usuario (para entrar)", "usuario", cli.get("usuario"))
-        _fila(ed, "Contacto", "contacto", cli.get("contacto"))
-        _fila(ed, "Teléfono", "telefono", cli.get("telefono"))
+        # El teléfono es UNO y se guarda en `contacto` (igual que en el formulario
+        # del cliente, CAMPOS_CLIENTE). Antes salía «Contacto» con el número y un
+        # «Teléfono» vacío de otro campo.
+        _fila(ed, "Teléfono", "contacto", cli.get("contacto") or cli.get("telefono"))
         _fila(ed, "Email", "email", cli.get("email"))
         RoundedButton(ed, text="💾  Guardar cambios", bg=COLOR_VERDE, fg="white",
                       font=self.f_normal_bold, pady=9,
@@ -28077,6 +28107,33 @@ class DueñoApp:
         RoundedButton(pw, text="¿Olvidaste tu contraseña?", bg=T["panel"], fg=COLOR_AZUL,
                       font=self.f_pequena, anchor="w", padx=2,
                       command=self._solicitar_reset_clave).pack(anchor="w", pady=(6, 0))
+
+        # ── SU código de activación ──
+        # Es del DUEÑO, uno solo: los locales no tienen código y los cajeros
+        # entran con su clave (Danny, 27 oct 2026: "en el perfil del dueño si
+        # debe aparecer").
+        kc = self._card(colL, "Código de activación", fill="x", pady=(10, 0))
+        try:
+            _cod = (codigo_del_dueno(self.cliente_id) or {}).get("codigo") or "—"
+        except Exception:
+            _cod = "—"
+        tk.Label(kc, text=_cod, bg=T["panel"], fg=COLOR_AZUL,
+                 font=("Consolas", 20, "bold")).pack(anchor="w", pady=(2, 2))
+        tk.Label(kc, text="Con él se abre tu perfil la primera vez en un computador. "
+                          "Tus cajeros no lo usan: entran con el usuario y la clave que les pones.",
+                 bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena, justify="left",
+                 wraplength=340, anchor="w").pack(fill="x")
+
+        def _copiar_codigo():
+            try:
+                self.root.clipboard_clear(); self.root.clipboard_append(_cod)
+                from tkinter import messagebox as _mb
+                _mb.showinfo("Copiado", "Código copiado.", parent=self.root)
+            except Exception:
+                pass
+        RoundedButton(kc, text="📋 Copiar", bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
+                      font=self.f_normal, pady=6, cursor="hand2",
+                      command=_copiar_codigo).pack(anchor="w", pady=(6, 0))
 
         # ── Solo lectura ──
         ro = self._card(colR, "Datos comerciales", fill="both", expand=True)
@@ -30078,7 +30135,9 @@ class DueñoApp:
                 # El dueño ve en digital lo que el cajero ya cerró.
                 ("💵", "Ver cierres", lambda l=loc["id"]: self._ir_a("cierres", l)),
                 ("👥", "Cajeros", lambda l=loc["id"]: self._ir_a("cajeros", l)),
-                ("🔑", "Código", lambda l=loc["id"]: self._ver_codigo_local(l)),
+                # (Se quitó "🔑 Código": los locales no tienen código. El del dueño
+                #  es uno solo y lo entrega el Admin; los cajeros entran con su
+                #  clave. Danny, 27 oct 2026.)
                 # (Se quitó "📱 Telegram" del local. Decisión de Danny (16 ago 2026):
                 #  el Telegram es SOLO del Dueño y recibe todo junto de todos sus
                 #  locales; por eso los avisos de caja llevan el nombre del local y
@@ -30131,57 +30190,6 @@ class DueñoApp:
         # "Alertas") puede llegar antes de que el canvas termine de reubicar los
         # widgets tras agregar/quitar los sub-items del local, y se sentía "pegado".
         self._frame_lista_locales.update_idletasks()
-
-    def _ver_codigo_local(self, lid):
-        """Muestra el código de activación de UN local (distinto por local), con
-        opción de copiarlo o regenerarlo. Sirve para activar dispositivos de cajero
-        de ese local en particular."""
-        loc = next((l for l in listar_locales(self.cliente_id) if l["id"] == lid), None)
-        if not loc:
-            return
-        T = self.T
-        dlg = tk.Toplevel(self.root); dlg.title("Código de activación del local")
-        dlg.configure(bg=T["panel"]); dlg.resizable(False, False); dlg.transient(self.root)
-        tk.Label(dlg, text="CÓDIGO DE ACTIVACIÓN", bg=COLOR_AZUL, fg="white",
-                 font=self.f_subtitulo, pady=8).pack(fill="x")
-        cuerpo = tk.Frame(dlg, bg=T["panel"], padx=24, pady=16)
-        cuerpo.pack(fill="both", expand=True)
-        tk.Label(cuerpo, text=f"Local: {loc['nombre']}", bg=T["panel"], fg=T["texto"],
-                 font=self.f_normal_bold).pack(anchor="w")
-        lbl_cod = tk.Label(cuerpo, bg=T["panel"], fg=COLOR_AZUL,
-                           font=("Consolas", 26, "bold"))
-        lbl_cod.pack(pady=(10, 4))
-        lbl_info = tk.Label(cuerpo, bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
-                            justify="center", wraplength=320)
-        lbl_info.pack(pady=(0, 10))
-
-        def _pintar():
-            info = codigo_de_local(lid)
-            cod = (info or {}).get("codigo") or "—"
-            n = (info or {}).get("num_cajeros", 3) or 3
-            lbl_cod.configure(text=cod)
-            lbl_info.configure(text=f"Activa hasta {n} dispositivo(s) de cajero en ESTE "
-                                    f"local. Es distinto al de tus otros locales.")
-        _pintar()
-
-        def _copiar():
-            try:
-                self.root.clipboard_clear(); self.root.clipboard_append(lbl_cod.cget("text"))
-                lbl_info.configure(text="Copiado al portapapeles ✓")
-            except Exception:
-                pass
-
-        # Sin "Regenerar": el codigo del local es UNICO y no cambia. Danny: "eso
-        # no tiene ninguna funcion". Y ademas hacia daño — al regenerarlo, los
-        # dispositivos ya activados con el anterior se quedaban fuera.
-        fb = tk.Frame(cuerpo, bg=T["panel"]); fb.pack(fill="x", pady=(4, 0))
-        RoundedButton(fb, text="📋 Copiar", bg=T["suave"], fg=T["texto"], app_bg=T["panel"],
-                  font=self.f_normal, pady=8, cursor="hand2", command=_copiar
-                  ).pack(fill="x")
-        RoundedButton(cuerpo, text="Cerrar", bg=COLOR_AZUL, fg="white", app_bg=T["panel"],
-                  font=self.f_normal_bold, pady=8, cursor="hand2", command=dlg.destroy
-                  ).pack(fill="x", pady=(10, 0))
-        dlg.bind("<Escape>", lambda e: dlg.destroy())
 
     def _agregar_local(self):
         from tkinter import messagebox
@@ -34424,69 +34432,39 @@ class SuperAdminApp:
             limite = info.get("num_cajeros", 0) or 0
             equipos = equipos_activados(cid)
 
-            # ── Códigos POR LOCAL (uno por local, distinto entre locales) ─────
-            # El superior INMEDIATO (Admin/Superadmin) le entrega estos códigos al
-            # cliente; el vendedor crea el cliente pero NO ve los códigos. Cada local
-            # tiene el suyo: con él se activan los cajeros de ESE local.
+            # ── EL código del dueño (uno solo) ─────────────────────────────────
+            # Los locales no tienen código: el dueño lo usa UNA vez para abrir su
+            # perfil, y los cajeros entran con su clave. Cuantos cajeros (y equipos)
+            # tiene cada local lo dice su «Límite de cajeros» (Danny, 27 oct 2026).
             cf = tk.Frame(cont, bg="#1E293B", highlightbackground="#334155",
                           highlightthickness=1)
             cf.pack(fill="x", pady=(0, 12))
-            tk.Label(cf, text="CÓDIGOS DE ACTIVACIÓN POR LOCAL", bg="#1E293B", fg="#93C5FD",
+            tk.Label(cf, text="CÓDIGO DE ACTIVACIÓN", bg="#1E293B", fg="#93C5FD",
                      font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-            tk.Label(cf, text="Cada local tiene su propio código (distinto de los demás). "
-                     "Entrégaselo al cliente: con él activa los cajeros de ese local.",
+            tk.Label(cf, text="Entrégaselo al dueño: con él abre su perfil la primera vez. "
+                     "Los cajeros no lo usan: entran con el usuario y la clave que les pone "
+                     "el dueño, hasta el «Límite de cajeros» de su local.",
                      bg="#1E293B", fg="#94A3B8", font=("Segoe UI", 9), wraplength=560,
                      justify="left").pack(anchor="w", padx=12, pady=(0, 6))
+            _cd = codigo_del_dueno(cid) or {}
+            _cod = _cd.get("codigo") or ""
+            rowl = tk.Frame(cf, bg="#0F172A"); rowl.pack(fill="x", padx=12, pady=(3, 10))
+            _e = tk.Entry(rowl, font=("Consolas", 14, "bold"), justify="center",
+                          bg="#0F172A", fg="#4ADE80", relief="flat", width=14)
+            _e.insert(0, _cod or "—"); _e.configure(state="readonly")
+            _e.pack(side="left", padx=6, ipady=5)
 
-            def _copiar_cod(c):
+            def _copiar_cod():
                 try:
-                    self.root.clipboard_clear(); self.root.clipboard_append(c)
+                    self.root.clipboard_clear(); self.root.clipboard_append(_cod)
                     messagebox.showinfo("Copiado", "Código copiado.", parent=win)
                 except Exception:
                     pass
+            RoundedButton(rowl, text="📋 Copiar", bg="#334155", fg="white", font=("Segoe UI", 9),
+                      padx=8, pady=3, cursor="hand2", app_bg="#0F172A",
+                      command=_copiar_cod).pack(side="left", padx=3)
 
-            _locs = listar_locales(cid)
-            if not _locs:
-                tk.Label(cf, text="Este cliente no tiene locales todavía.", bg="#1E293B",
-                         fg="#94A3B8", font=self.f_norm).pack(anchor="w", padx=12, pady=(0, 8))
-            for _loc in _locs:
-                _ci  = codigo_de_local(_loc["id"]) or {}
-                _cod = _ci.get("codigo") or generar_codigo_local(_loc["id"], cliente_id=cid)
-                rowl = tk.Frame(cf, bg="#0F172A"); rowl.pack(fill="x", padx=12, pady=3)
-                tk.Label(rowl, text=_acortar(_loc["nombre"], 18), bg="#0F172A", fg="#CBD5E1",
-                         font=("Segoe UI", 9, "bold"), width=18, anchor="w"
-                         ).pack(side="left", padx=(6, 4), pady=6)
-                _e = tk.Entry(rowl, font=("Consolas", 13, "bold"), justify="center",
-                              bg="#0F172A", fg="#4ADE80", relief="flat", width=12)
-                _e.insert(0, _cod); _e.configure(state="readonly")
-                _e.pack(side="left", padx=4, ipady=4)
-                RoundedButton(rowl, text="📋", bg="#334155", fg="white", font=("Segoe UI", 9),
-                          padx=8, pady=3, cursor="hand2", app_bg="#0F172A",
-                          command=lambda c=_cod: _copiar_cod(c)).pack(side="left", padx=3)
-                RoundedButton(rowl, text="🔄", bg=COLOR_AMBAR, fg="white", font=("Segoe UI", 9),
-                          padx=8, pady=3, cursor="hand2", app_bg="#0F172A",
-                          command=lambda lid=_loc["id"]:
-                              (generar_codigo_local(lid, cliente_id=cid), _pintar())
-                          ).pack(side="left", padx=3)
-
-            fl = tk.Frame(cont, bg="#0F172A"); fl.pack(fill="x", pady=(0, 10))
-            tk.Label(fl, text="Dispositivos permitidos:", bg="#0F172A", fg="#CBD5E1",
-                     font=self.f_norm).pack(side="left")
-            v_lim = tk.StringVar(value=str(limite))
-            tk.Entry(fl, textvariable=v_lim, width=6, bg="#1E293B", fg="white", relief="flat",
-                     insertbackground="white", justify="center").pack(side="left", padx=8, ipady=3)
-
-            def _guardar_lim():
-                try:
-                    n = int(v_lim.get())
-                except ValueError:
-                    messagebox.showerror("Límite", "Debe ser un número.", parent=win); return
-                set_dispositivos_codigo(cid, max(0, n)); self._refrescar(); _pintar()
-            RoundedButton(fl, text="Guardar", bg=COLOR_VERDE, fg="white",
-                      padx=10, pady=3, font=("Segoe UI", 9, "bold"), cursor="hand2",
-                      command=_guardar_lim).pack(side="left", padx=4)
-
-            tk.Label(cont, text=f"Equipos activados: {len(equipos)} de {(limite if limite else '∞')}",
+            tk.Label(cont, text=f"Equipos que entraron con el código: {len(equipos)}",
                      bg="#0F172A", fg="#93C5FD", font=self.f_sub, anchor="w").pack(fill="x", pady=(6, 4))
             if not equipos:
                 tk.Label(cont, text="(aún no hay equipos activados con el código)", bg="#0F172A",
@@ -36516,7 +36494,7 @@ class SuperAdminApp:
                                telefono=datos.get("contacto", ""),
                                encargado=datos.get("nombre", "") or "Encargado",
                                porcentaje=pct)
-            _info = codigo_de_local(_lid) if _lid else None
+            _info = codigo_del_dueno(cid) if _lid else None
             codigo = (_info or {}).get("codigo") or ""
             dlg.destroy()
             self._refrescar()
