@@ -20173,6 +20173,22 @@ class UIManagerMixin:
             # última carrera corriendo ya salía gris —y fuera del buscador— justo
             # cuando el cajero la necesita para cobrar.
             activo = not pista_terminada(h)
+            # Y SI SU DUEÑO LA SUSPENDIO O LA CERRO PARA ESTE LOCAL, TAMPOCO.
+            # Danny (28 oct 2026): "desde burro suspendi todas las carreras de Le
+            # Mans pero en su cajero Valentina sigue saliendo activo". Cada
+            # carrera si salia suspendida al entrar, pero el boton solo miraba el
+            # estado de la pista para todo el mundo. Si todas las que no han
+            # corrido estan suspendidas o cerradas AQUI, la pista se apaga aqui.
+            if activo:
+                try:
+                    _pend = [c for c in h.get("carreras", [])
+                             if estado_carrera(c) != "finished"]
+                    if _pend and all(carrera_cerrada_para_local(
+                            c, getattr(self, "local_id", None), self.cliente_id)
+                            for c in _pend):
+                        activo = False
+                except Exception:
+                    pass
             if sel:
                 bg, fg = COLOR_AZUL, "white"
             elif nav:
@@ -21076,15 +21092,16 @@ class UIManagerMixin:
         # que la suspendio el superadmin ni nada... se suspenda manualmente o desde
         # la fuente, sea antes o despues de corrida". (El 6 sep habia pedido el
         # motivo; esto lo reemplaza.)
-        # El cartel decia "se devuelve el dinero de TODOS sus tickets", y para
-        # los PICKS eso es falso desde la regla del comodin: con 1 o 2 patas
-        # anuladas el pick sigue vivo y se paga si acerto las demas. Decirle
-        # al cajero que se devuelve todo lo hacia reembolsar de mas.
+        # LO QUE DICE EL CARTEL ES LO QUE HACE EL CALCULO. Danny (28 oct 2026):
+        # "dice que los pick 3, pick 4 y asi esa carrera se da como acertada?
+        # Estamos seguros de que eso funciona asi?". No: el cartel era de la
+        # regla del comodin (19 ago), y desde el 4 sep CUALQUIER pata anulada
+        # devuelve el pick entero (ver _resultado_pick, "UNA PATA ANULADA
+        # DEVUELVE EL TICKET"). El cartel quedo viejo y le decia al cajero que
+        # pagara un pick que el programa devuelve.
         tk.Label(f, text=("Esta carrera fue suspendida o cancelada. Ya no acepta apuestas." + "\n\n"
                           "Apuestas de ESTA carrera (ganador, exacta, trifecta...): se devuelve el dinero." + "\n"
-                          "Picks (Pick 3, Pick 4...): esta carrera cuenta como ACERTADA." + "\n"
-                          "   El pick sigue vivo y se paga si acerto las demas patas." + "\n"
-                          "   Solo se devuelve entero si se anulan 3 patas o mas."),
+                          "Picks (Pick 3, Pick 4...) que incluyen esta carrera: se devuelve el dinero del pick entero."),
                  bg=T["panel"], fg=T["texto"], font=("Segoe UI", 11),
                  justify="center").pack()
 

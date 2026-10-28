@@ -124,13 +124,45 @@ tocar nada**, junto con la memoria
 | PC de Danny | 1.1.21 o 1.1.22 | se actualiza sola al abrir |
 
 La 1.1.23 trae (sin subir): catálogo completo de hipódromos, aviso de cierre de
-caja al dueño, compresión de las señales, kit de mudanza, `servidor.txt`.
+caja al dueño, compresión de las señales, kit de mudanza, `servidor.txt`, la
+pista suspendida por su dueño en gris en la caja, y el cartel de los Pick.
 
 Clientes de prueba en Azure: **CLIENTE DEMO** (id 3, usuario dueño `DEMO`,
 cajeros DEMOCAJ/DEMOCAJ2/DEMOCAJ3, Admin Luis Vega) y **Grupo Majestic** (id 4,
 dueño `burro`, cajeros `valochoa` (Valentina) y Daniela, Admin Valentina Ochoa).
 Ningún cliente tiene Telegram conectado ahora (Danny los va a reconectar uno
 por uno).
+
+## 3b. Lo que Danny YA comprobó a mano, y lo que NO
+
+**Comprobado por Danny (funciona):**
+- Entrar como SUPERADMIN y como dueño DEMO desde la computadora y el teléfono
+  (las fallas que vio eran clave mal escrita o sin internet; de ahí el ojito 👁).
+- El ojito en los campos de clave.
+- «Suspender todas» y «Cerrar todas» en el teléfono del Superadmin/Admin.
+- Después de entrar bien (1.1.19), Grupo Majestic aparece y el Admin del demo
+  sale como Luis Vega (no "Vendedor 1").
+- Los 12 tickets del demo aparecían en el servidor (el problema era que 4
+  habían quedado pisados, ya corregido y los datos borrados).
+- Entendió y aceptó la diferencia: Telegram del dueño = todos sus locales;
+  grupo del local = solo ese local.
+
+**Arreglado pero SIN comprobar por Danny (hay que pedírselo):**
+- valochoa (Valentina, Majestic) entra como ella y sus tickets van a burro (1.1.21).
+- Aviso de caja abierta y de cierre de caja con «Local / Caja 001 · nombre»,
+  al negocio correcto (1.1.19–1.1.23).
+- La pista suspendida por su dueño sale gris en la caja de su cajero (1.1.23).
+- El cartel de carrera suspendida dice bien qué pasa con los Pick (1.1.23):
+  CUALQUIER pata suspendida devuelve el Pick entero (regla de Danny del 4 sep;
+  el cálculo ya lo hacía, el cartel decía la regla vieja del "comodín").
+- Lista de Hipódromos con el catálogo completo (1.1.23).
+- Cerrar carrera muestra Hong Kong de madrugada (1.1.20).
+- Resultados de las corridas visibles en la caja (1.1.18).
+- Deuda: sigue sumando después de un pago (1.1.19).
+- Salud de la computadora con el daemon de resultados en verde y sin avisos
+  de la caja al grupo técnico (1.1.22).
+- Día de cobro del local editable; historial del teléfono no vuelve a "hoy".
+- Telegram de cada dueño/local: Danny lo va a reconectar uno por uno.
 
 ## 4. Lo que FALTA (en orden)
 
