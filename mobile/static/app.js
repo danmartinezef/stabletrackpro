@@ -463,6 +463,7 @@ async function irA(vista) {
   if (!vista) return;
   VISTA_ACTUAL = vista;
   GEN_VISTA++;
+  VISITA++;
   marcarTabActiva(vista);
   const cont = document.getElementById("contenido");
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
@@ -749,6 +750,18 @@ async function flujoPagoDueno(slot, onDone) {
   });
 }
 
+// LOS FILTROS DEL HISTORIAL SOBREVIVEN AL REFRESCO. Danny (28 oct 2026): "si
+// estoy en el historial de tickets y quiero ver por ejemplo los tickets de ayer,
+// pasados 15 segundos la pantalla como que se redibuja y me devuelve solo a los
+// tickets de hoy". El repintado en vivo vuelve a armar la vista desde cero; aca
+// se guarda lo elegido y se repone, mientras se siga en la misma visita (GEN).
+// VISITA cambia SOLO al entrar a una seccion desde el menu (irA); GEN_VISTA
+// cambia tambien en cada repintado, asi que no sirve para esto.
+let VISITA = 0;
+let FILTROS_HIST = { gen: -1 };
+const CAMPOS_HIST = ["hist-estado", "hist-tipo", "hist-hipodromo", "hist-cajero",
+                     "hist-local", "hist-dia", "hist-hasta", "hist-buscar"];
+
 async function vistaHistorial(lidFijo) {
   setTitulo("Historial de tickets", lidFijo ? "Solo este local" : "Todos tus locales");
   const cont = document.getElementById("contenido");
@@ -791,8 +804,16 @@ async function vistaHistorial(lidFijo) {
     <div id="hist-lista"><div class="cargando">Cargando…</div></div>
   `;
   // Arranca en HOY: lo primero que se quiere ver al abrir el historial es el día
-  // que está corriendo, no todos los tickets de la historia del negocio.
-  let periodo = "hoy";
+  // que está corriendo, no todos los tickets de la historia del negocio. Pero si
+  // es el repintado de la MISMA visita, se queda con lo que se había elegido.
+  const _mismaVisita = FILTROS_HIST.gen === VISITA && FILTROS_HIST.lid === (lidFijo || null);
+  let periodo = (_mismaVisita && FILTROS_HIST.periodo) || "hoy";
+  if (_mismaVisita) {
+    CAMPOS_HIST.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && FILTROS_HIST[id] != null) el.value = FILTROS_HIST[id];
+    });
+  }
   function pintarChips() {
     document.querySelectorAll("#hist-periodos .periodo-chip").forEach(c =>
       c.classList.toggle("activo", c.dataset.id === periodo
@@ -809,6 +830,11 @@ async function vistaHistorial(lidFijo) {
     const dia = document.getElementById("hist-dia").value;
     const diaHasta = document.getElementById("hist-hasta").value;
     const buscar = document.getElementById("hist-buscar").value.trim();
+    FILTROS_HIST = { gen: VISITA, lid: lidFijo || null, periodo };
+    CAMPOS_HIST.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) FILTROS_HIST[id] = el.value;
+    });
     // Las fechas mandan sobre los chips. Con solo la primera es UN día (rango
     // cerrado); con las dos, el rango entre ellas — que es lo que permite la
     // computadora y en el teléfono no se podía. Si vienen al revés, se ordenan
