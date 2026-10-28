@@ -1,0 +1,199 @@
+# Traspaso al próximo chat — StableTrack Pro (28 oct 2026)
+
+Este documento cuenta dónde estaba el proyecto al empezar este chat, qué se
+hizo, cómo está hoy y qué falta. El próximo chat debe **leerlo entero antes de
+tocar nada**, junto con la memoria
+(`C:\Users\valen05\.claude\projects\C--Users-valen05-Desktop-stabletrack\memory\MEMORY.md`).
+
+---
+
+## 0. Reglas de trabajo con Danny (no negociables)
+
+- **Arreglar SOLO el error concreto que nombra, buscar la causa y nada más.**
+  Cada cambio de más de este chat rompió algo que funcionaba (memoria
+  `solo-el-error-que-nombra`). Si ves otra cosa mal, dila y pregunta.
+- Nunca reinterpretar una regla de negocio (deuda, cobro, tickets) sin
+  confirmarla con él con un ejemplo.
+- Probar cada arreglo **en el servidor de prueba** antes de decir que funciona,
+  y decir lo que NO se probó.
+- Subir a Azure / publicar / reiniciar servicios / borrar datos **solo con su
+  permiso explícito en ese turno**. Siempre con respaldo antes.
+- Danny prueba TODOS los perfiles (Superadmin, Admin, dueños de varios
+  negocios, cajeros de varios negocios) **en el mismo PC**. El programa tiene
+  que soportarlo.
+- Las fechas y horas que valen son las de **Colombia**.
+- Solo importan pistas de **Estados Unidos y Canadá**.
+- Nunca mostrar nombres de fuentes (TVG, Stake, TwinSpires) a dueños ni cajeros.
+- Nada de pago (el producto es gratis para el cliente).
+
+---
+
+## 1. Cómo estaba el proyecto al empezar este chat (27 oct 2026)
+
+- El sistema ya corría desde **Azure** (VPS Ubuntu 24.04, `20.55.34.81`,
+  dominio `stabletrackpro.com` con Caddy y HTTPS), versión ~1.1.14.
+- Servicios en Azure: `stabletrack` (servidor central FastAPI,
+  `mobile/server.py`, puerto 8100), `st-resultados` (daemon de resultados),
+  `st-stake` (lector de Stake con Chrome en Xvfb), `st-twinspires` (lector de
+  TwinSpires), `podar-respaldos.timer`, y aparte `elburro` (otro proyecto de
+  Danny, `/opt/elburro`).
+- El programa de escritorio (Tkinter, `StableTrackPro.py`, empaquetado con
+  PyInstaller) trabaja contra ese servidor: la **caja** guarda una copia local
+  para vender sin internet; los **paneles** (Superadmin/Admin/Dueño) usan una
+  copia que se baja del servidor cada 15 s (`stabletrack_servidor.db`, "espejo").
+- Problemas de ese momento: claves que "no entraban", activación de cajas con
+  código, cajeros por local, horarios en UTC, y una lista larga de detalles de
+  pantallas y avisos.
+
+## 2. Lo que se hizo en este chat (resumen por tema)
+
+**Entrada y cuentas**
+- Cajeros entran con usuario y clave (el código de activación es solo del
+  dueño, uno por cliente). Una caja por dispositivo; el límite de cajeros lo
+  pone el Admin/Superadmin por local.
+- «¿Olvidaste tu contraseña?» en computadora y teléfono: pide el usuario y
+  avisa a quien corresponde (cajero→su dueño, dueño→su Admin o Superadmin,
+  Admin→Superadmin, Superadmin→código por Telegram).
+- **1.1.21**: el cajero se busca por su **usuario**, no por el código interno
+  de la caja (CAJ001); y si un cajero de otro negocio entra en un PC, el PC
+  pasa a ser caja de SU negocio (`/api/caja/cajero/abrir`).
+
+**Bases y copias (la fuente de la mayoría de los desastres de este chat)**
+- **1.1.19**: cada entrada usa su base, cada vez (`_base_para_quien_entra`):
+  cajero → base de la caja; paneles → copia del servidor. Antes se elegía una
+  sola vez al abrir y se mezclaban (Majestic "desaparecía", "Sistema
+  deshabilitado", tickets en la base equivocada).
+- **1.1.19**: un ticket con código repetido ya no pisa otro en el servidor; la
+  caja numera según el servidor (`/api/caja/ultimo_numero`) y renumera si choca.
+  (Antes se perdieron 4 tickets del demo.)
+
+**Dinero**
+- La deuda es **todo lo pendiente**: generado − pagado, y sigue sumando después
+  de un pago. El corte de la víspera del día de cobro solo dice qué parte ya
+  estaba vencida (`cuenta_de_local`, `vencido_cliente`). Probado.
+- El día de cobro del local se puede poner y cambiar (Superadmin/Admin).
+
+**Carreras y resultados**
+- Resultados del servidor a la caja cada 15 s (`/api/caja/resultados`): la caja
+  en Colombia no puede preguntarle a la fuente; antes las corridas salían
+  "cerradas" sin resultado y no se podía leer el premio al cobrar.
+- Dentro de una pista manda el **número** de carrera, no la hora (la 13 nunca
+  antes que la 12).
+- Cerrar carrera incluye las de **ayer que aún no corren** (Hong Kong 5:45 am
+  guardado con la fecha del día anterior).
+- Suspender toda una pista (Superadmin/Admin, teléfono y computadora) con UN
+  aviso y el rango de carreras.
+
+**Avisos y Telegram**
+- Aviso de caja abierta y de **cierre de caja**: los manda el servidor (la caja
+  no tiene el Telegram del dueño), con «Local / Caja 001 · nombre del cajero»
+  (antes salía el ID 4089 y "Cajero").
+- Los avisos del panel del dueño van con SU sesión (antes con la llave de la
+  caja del PC → le llegaban a otro negocio).
+- El vigilante de fuentes corre **solo en Azure**; la caja ya no avisa al grupo
+  técnico. La salud del escritorio se pide al servidor (`/api/caja/salud`).
+- El aviso de "vigilando las fuentes" solo sale si algo cambió o el servidor
+  estuvo parado > 15 min.
+- TwinSpires sin carreras publicadas (madrugada) ya no cuenta como caído.
+
+**Programa de escritorio**
+- Cerrar con la X termina el proceso. Abrir varias veces durante una
+  actualización ya no lanza varios instaladores (marca `instalando.marca`).
+- Hipódromos: la ventana del dueño trae el **catálogo completo** del servidor
+  (`/api/caja/hipodromos`, 449). Los permitidos se guardan por negocio en Azure
+  (`neg_set(cliente, "hipodromos")`) y la caja los baja.
+- Historial del teléfono: los filtros no vuelven a "hoy" cada 15 s.
+
+**Servidor**
+- Señales y demás rutas de la caja van comprimidas (gzip): ~7× menos tráfico.
+- Kit de mudanza: `VPS/mudanza/llevar_servidor.py` + `montar_desde_mudanza.sh`
+  (ver `VPS/MONTAR_VPS.md`, arriba). `VPS/servidor.txt` dice cuál es el
+  servidor.
+
+**Datos**
+- A pedido de Danny: se borraron TODOS los tickets y pagos de prueba y las
+  conexiones de Telegram de los clientes (no las del Superadmin ni Admins).
+  Respaldos en `~/st/respaldos/antes-*.db` en Azure.
+
+## 3. Estado HOY
+
+| Dónde | Versión | Nota |
+|---|---|---|
+| Azure (servidor + página) | **1.1.22** | publicada y corriendo |
+| `entregas/StableTrackPro-1.1.23` | **1.1.23** | armada y auditada, **NO subida** |
+| PC de Danny | 1.1.21 o 1.1.22 | se actualiza sola al abrir |
+
+La 1.1.23 trae (sin subir): catálogo completo de hipódromos, aviso de cierre de
+caja al dueño, compresión de las señales, kit de mudanza, `servidor.txt`.
+
+Clientes de prueba en Azure: **CLIENTE DEMO** (id 3, usuario dueño `DEMO`,
+cajeros DEMOCAJ/DEMOCAJ2/DEMOCAJ3, Admin Luis Vega) y **Grupo Majestic** (id 4,
+dueño `burro`, cajeros `valochoa` (Valentina) y Daniela, Admin Valentina Ochoa).
+Ningún cliente tiene Telegram conectado ahora (Danny los va a reconectar uno
+por uno).
+
+## 4. Lo que FALTA (en orden)
+
+1. **Subir la 1.1.23** (pedir permiso). Procedimiento en §5.
+2. **Telegram que no se guarda**: Danny conectó burro desde el teléfono y en
+   Azure no quedó. Causa probable: el token del enlace se guarda en memoria
+   (`_TOKENS_TG` en `mobile/server.py`) y se pierde si el servidor se reinicia
+   entre "abrir enlace" y "Ya pulsé Start" (hoy se reinició muchas veces). Arreglo
+   sugerido: en `tg_capturar`, si no está en memoria, buscar el último
+   `tg_pend_*` de esa marca en `negocio_config` (cliente 0). Verificar con Danny
+   conectando de nuevo.
+3. **Verificar con Danny, en vivo** (nada de esto se pudo probar con carreras
+   reales): valochoa entra como Valentina y sus tickets van a burro; avisos de
+   apertura/cierre llegan al negocio correcto; resultados aparecen en la caja;
+   Cerrar carrera muestra Hong Kong; deuda suma bien después de un pago.
+4. **Kit de mudanza**: escrito y revisado, pero **nunca corrido** contra un VPS
+   real. Probarlo en un VPS de prueba antes de depender de él.
+5. **Respaldo fuera del disco**: la salud dice que las copias diarias están en
+   el mismo disco de Azure. Existe `VPS/traer_respaldo.ps1` (tarea programada
+   en el PC de Danny) — comprobar si corre y, si corre, que la salud lo sepa.
+6. **Decisiones que esperan a Danny** (no hacer sin su sí):
+   - unir Pagos y Cobranza en el teléfono;
+   - apagar el servidor de 2 a 5 am (ahorra ~US$10–12/mes; riesgo con pistas
+     de la costa oeste y Hong Kong);
+   - que los paneles lean directo de Azure sin copia local.
+7. **Volver a exigir impresora** al terminar las pruebas:
+   `MODO_PRUEBA_SIN_IMPRESORA = False` en `StableTrackPro.py`.
+8. **Azure**: el crédito gratis vence ~21 nov 2026. Danny tiene que pasar a pago
+   o mudarse antes (lo hace él).
+9. Opcional: TwinSpires en Azure no tiene pantalla para su Chrome de respaldo
+   (`st-twinspires.service` sin `xvfb-run`); hoy no hace falta porque lee por
+   HTTP, pero si el sitio cambia, el respaldo no abre.
+10. Actualizar la lista de pruebas (artifact
+    https://claude.ai/artifact/1ti6DKzC6eLW4zCBUjgSGU) con lo de 1.1.19–1.1.23.
+
+## 5. Cómo se trabaja (comandos)
+
+- Código en el worktree `C:\Users\valen05\Desktop\stabletrack\.claude\worktrees\stabletrakpro-schema-init-f42070`
+  (rama `claude/stabletrakpro-schema-init-f42070`); se junta a `master` en
+  `C:\Users\valen05\Desktop\stabletrack` con `git merge --ff-only`. El acceso
+  directo de Danny abre master.
+- Commit: el hook corre `verificar_dinero.py` y `verificar_pantalla.py` (borrar
+  antes `stabletrack.db` y `.superadmin_flags.json` del worktree).
+- Armar: `.venv\Scripts\python.exe empaquetar.py` y `auditoria_entregables.py`
+  (en master). Subir `VERSION_APP` antes.
+- Subir a Azure (con permiso): respaldo de los archivos en
+  `~/st/respaldos/antes-X.Y.Z-fecha/`, `scp` de `StableTrackPro.py`,
+  `mobile/server.py`, `mobile/static/{app.js,index.html,style.css}` (y
+  `STScrap/...` si cambió), `py_compile`, `sudo systemctl restart stabletrack`,
+  comprobar `is-active` y que no haya `Traceback`. Luego
+  `python publicar_en_el_vps.py`.
+- Llave SSH: `C:\Users\valen05\.ssh\stabletrack_key.pem`, `azureuser@20.55.34.81`.
+- Servidor de prueba local: `python VPS/mundo_de_prueba.py .` desde el worktree.
+  Crea un mundo en `%TEMP%\st_mundo_de_prueba` (puerto 8124; dueños
+  `dueno_a`/`clave-dueno-A` y `dueno_b`/`clave-dueno-B`; `SUPERADMIN`/
+  `Clave-SA-de-prueba-1`; llaves de caja en `ids.json`; el Telegram no sale,
+  se escribe en `servidor\telegram_enviado.txt`). Para que tome código nuevo:
+  parar el proceso del puerto 8124, copiar `StableTrackPro.py` y
+  `mobile/server.py` a `%TEMP%\st_mundo_de_prueba\servidor\` y volver a
+  correrlo. Se apoya en `auditoria_servidor_y_caja.py`.
+- En el PC de Danny el programa instalado está en
+  `%LOCALAPPDATA%\Programs\StableTrack Pro` (base de la caja `stabletrack.db`,
+  copia de paneles `stabletrack_servidor.db`), y su configuración en
+  `%APPDATA%\StableTrackPro` (tiene llaves: no leerla ni mostrarla).
+- Si una actualización deja la instalación a medias: cerrar el programa y copiar
+  `entregas\StableTrackPro-X.Y.Z\StableTrackPro\*` encima de la instalación.
