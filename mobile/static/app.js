@@ -2137,6 +2137,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
       ${campoHtml("ed-apellido", "Apellido del contacto", c.apellido)}
       ${campoHtml("ed-pais", "País", c.pais)}
       ${campoHtml("ed-contacto", "Teléfono", c.contacto)}
+      ${campoHtml("ed-num_locales", "Locales permitidos", c.locales_permitidos ?? c.num_locales ?? 1, "number")}
       ${campoHtml("ed-email", "Email", c.email)}
       ${campoDiaHtml("ed-dia_cobro", c.dia_cobro)}
       ${c.pct_editable
@@ -2161,6 +2162,7 @@ async function abrirDetalleCliente(cid, alTerminar) {
           nombre_negocio: v("ed-nombre_negocio"), nombre: v("ed-nombre"),
           apellido: v("ed-apellido"), pais: v("ed-pais"),
           contacto: v("ed-contacto"), email: v("ed-email"),
+          num_locales: Math.max(1, parseInt(v("ed-num_locales"), 10) || 1),
           dia_cobro: Number(v("ed-dia_cobro")),
           medios_pago: v("ed-medios_pago"), notas: v("ed-notas"),
         };

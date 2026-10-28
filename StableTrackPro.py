@@ -1196,6 +1196,9 @@ CAMPOS_CLIENTE = [
     ("Email",                       "email",          "",  "texto"),
     ("Usuario (para entrar)",       "usuario",        "",  "texto"),
     ("Contraseña",                  "password",       "",  "clave"),
+    # Cuantos locales puede tener (ver locales_permitidos). Lo pone el Admin o
+    # el Superadmin; antes no se preguntaba en ningun lado.
+    ("Locales permitidos",          "num_locales",    "1", "numero"),
     # Los cajeros ya NO se piden acá: son POR LOCAL (se definen al crear cada local).
     # "Recomendado por" se quitó: no se usaba.
     ("Día de cobro",                "dia_cobro",      "",  "dia"),
@@ -1328,12 +1331,12 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
     if not cli:
         return
     actuales = listar_locales(cliente_id)
-    limite = int(cli.get("limite_locales", 1) or 1)
+    limite = locales_permitidos(cli)
     if len(actuales) >= limite:
         _mb.showwarning("Límite de locales",
             f"«{cli.get('nombre_negocio') or cli.get('usuario')}» ya tiene sus {limite} "
-            f"local(es) del plan.\n\nPara agregar más hay que subirle el límite primero "
-            f"(Editar cliente → N° de locales).", parent=parent)
+            f"local(es) permitido(s).\n\nPara agregar más, súbele el número primero "
+            f"(Editar cliente → «Locales permitidos»).", parent=parent)
         return
 
     dlg = _tk.Toplevel(parent); dlg.title("Nuevo local")
@@ -7421,6 +7424,20 @@ def codigo_de_local(local_id):
         return dict(r) if r else None
     except Exception:
         return None
+
+
+def locales_permitidos(cli) -> int:
+    """Cuantos locales puede tener el cliente. Habia DOS columnas para lo mismo:
+    `num_locales` (la que se pone al crearlo y se edita) y `limite_locales` (la
+    que se revisaba, que no la ponia ningun formulario: valia 1 para todos y el
+    aviso mandaba a un campo que no existia). Danny (27 oct 2026): "en su
+    informacion nunca me pregunto cuantos locales queria ponerle". Vale la mayor
+    de las dos, para no recortarle a nadie lo que ya tenia."""
+    cli = cli or {}
+    try:
+        return max(int(cli.get("num_locales") or 0), int(cli.get("limite_locales") or 0), 1)
+    except (TypeError, ValueError):
+        return 1
 
 
 def codigo_del_dueno(cliente_id):
@@ -28138,11 +28155,11 @@ class DueñoApp:
         # ── Solo lectura ──
         ro = self._card(colR, "Datos comerciales", fill="both", expand=True)
         porc = cli.get("porcentaje", 0) or 0
-        lim = cli.get("limite_locales", "—")
+        lim = locales_permitidos(cli)
         hab = "Habilitado" if cli.get("habilitado", 1) else "Deshabilitado"
         for lbl, val, col in [
             ("Comisión", f"{porc}%", COLOR_AMBAR),
-            ("Límite de locales", str(lim), T["texto"]),
+            ("Locales permitidos", str(lim), T["texto"]),
             ("Estado de cuenta", hab, COLOR_VERDE if cli.get("habilitado", 1) else COLOR_ROJO),
         ]:
             row = tk.Frame(ro, bg=T["panel"]); row.pack(fill="x", pady=6)
@@ -30122,10 +30139,10 @@ class DueñoApp:
         # todas sus columnas para leer este numero, en cada navegacion.
         try:
             _cn = sqlite3.connect(DB_PATH, timeout=15)
-            _r = _cn.execute("SELECT limite_locales FROM clientes WHERE id=?",
+            _r = _cn.execute("SELECT num_locales, limite_locales FROM clientes WHERE id=?",
                              (self.cliente_id,)).fetchone()
             _cn.close()
-            limite = (_r[0] if _r else 1) or 1
+            limite = locales_permitidos({"num_locales": _r[0], "limite_locales": _r[1]} if _r else {})
         except Exception:
             limite = 1
         def _subs(loc):
@@ -30193,8 +30210,8 @@ class DueñoApp:
 
     def _agregar_local(self):
         from tkinter import messagebox
-        limite = (next((c["limite_locales"] for c in listar_clientes()
-                        if c["id"] == self.cliente_id), 1) or 1)
+        limite = locales_permitidos(next((c for c in listar_clientes()
+                                          if c["id"] == self.cliente_id), {}))
         if len(listar_locales(self.cliente_id)) >= limite:
             messagebox.showinfo("Límite alcanzado",
                                 f"Tu plan permite máximo {limite} locales.", parent=self.root)
@@ -36671,6 +36688,7 @@ class SuperAdminApp:
             ("Nombre del cliente:", "nombre_negocio"), ("Nombre del contacto:", "nombre"),
             ("Apellido del contacto:", "apellido"), ("País:", "pais"),
             ("Teléfono:", "contacto"), ("Usuario:", "usuario"),
+            ("Locales permitidos:", "num_locales"),
         ]
         # El PORCENTAJE ya no se toca acá: se cobra POR LOCAL, porque dos locales
         # del mismo cliente pueden pagar distinto. Se dice dónde está en vez de

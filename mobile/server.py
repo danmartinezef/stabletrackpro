@@ -3997,6 +3997,8 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
     # Se CUENTA, no se lee de la columna: el dato guardado se escribía a mano y se
     # quedaba viejo en cuanto se agregaba o quitaba un local.
     out["num_locales"] = len(core.listar_locales(cid))
+    # Cuantos PUEDE tener (lo que se edita en «Locales permitidos»).
+    out["locales_permitidos"] = core.locales_permitidos(cli)
     # Quién lo lleva hoy. Faltaba, y por eso la pantalla de transferir decía
     # "Hoy lo lleva —" en vez del nombre: el dato nunca llegaba.
     out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
@@ -4222,6 +4224,9 @@ def sa_crear_cliente(datos: ClienteCrearIn, u: dict = Depends(solo_superadmin)):
 
 class ClienteEditarIn(BaseModel):
     nombre_negocio: Optional[str] = None
+    # Cuantos locales puede tener (core.locales_permitidos). Lo pone el Admin o
+    # el Superadmin.
+    num_locales: Optional[int] = None
     nombre: Optional[str] = None
     apellido: Optional[str] = None
     pais: Optional[str] = None
@@ -4982,6 +4987,7 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
     out["saldo_favor"] = core.saldo_a_favor_cliente(cid)
     out["saldo_favor_fmt"] = _fmt(out["saldo_favor"])
     out["num_locales"] = len(core.listar_locales(cid))   # contado, no escrito a mano
+    out["locales_permitidos"] = core.locales_permitidos(cli)   # cuantos PUEDE tener
     out["encargado"] = core.encargado_de_cliente(cid, cli)[2]
     # Para un ADMIN: solo si todavía no lo pactó.
     out["pct_editable"] = core.puede_cambiar_pct("admin", cli)
