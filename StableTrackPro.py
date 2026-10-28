@@ -3151,7 +3151,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.16"
+VERSION_APP = "1.1.17"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -20338,24 +20338,12 @@ class UIManagerMixin:
         f = tk.Frame(self.frame_caballos, bg=T["panel"])
         f.pack(fill="both", expand=True, padx=6, pady=6)
         tk.Label(f, text="🚫 CARRERA SUSPENDIDA", bg=T["panel"], fg=COLOR_NARANJA,
-                 font=("Segoe UI", 18, "bold")).pack(pady=(50, 4))
-        # EL PORQUE, ANTES QUE NADA.
-        #
-        # Danny (6 sep 2026): "cuando una carrera es suspendida, en el cartel que
-        # le sale al cajero debe decir la razon... ahorita la carrera 8 de
-        # Kentucky Downs esta suspendida pero no se el porque".
-        #
-        # El cajero es quien le da la cara al apostador que viene a preguntar por
-        # su dinero. Decirle solo "SUSPENDIDA" lo deja sin nada que responder.
-        try:
-            _pq = motivo_suspension(getattr(self, "carrera_actual", None) or {},
-                                    getattr(self, "local_id", None))
-        except Exception:
-            _pq = ""
-        tk.Label(f, text=(_pq or "No consta el motivo."),
-                 bg=T["panel"], fg=T["texto"],
-                 font=("Segoe UI", 12, "bold" if _pq else "normal"),
-                 wraplength=560, justify="center").pack(pady=(0, 12))
+                 font=("Segoe UI", 18, "bold")).pack(pady=(50, 14))
+        # SOLO «SUSPENDIDA», sin quien ni por que. Danny (27 oct 2026): "el
+        # mensaje de carrera suspendida solo debe decir suspendida, no debe decir
+        # que la suspendio el superadmin ni nada... se suspenda manualmente o desde
+        # la fuente, sea antes o despues de corrida". (El 6 sep habia pedido el
+        # motivo; esto lo reemplaza.)
         # El cartel decia "se devuelve el dinero de TODOS sus tickets", y para
         # los PICKS eso es falso desde la regla del comodin: con 1 o 2 patas
         # anuladas el pick sigue vivo y se paga si acerto las demas. Decirle
@@ -20426,15 +20414,10 @@ class UIManagerMixin:
                                             if self.hipodromo_actual else ""),
                  bg=T["panel"], fg=T["texto"], font=("Segoe UI", 13)).pack()
         if suspendida:
-            # Igual que en _render_suspendida: el motivo primero, porque es lo
-            # que le van a preguntar al cajero.
-            try:
-                _pq = motivo_suspension(car or {}, getattr(self, "local_id", None))
-            except Exception:
-                _pq = ""
-            _detalle = ((_pq if _pq else "No consta el motivo.") + "\n\n"
-                        + "Los tickets ya vendidos se reembolsan.\n"
-                          "No se puede apostar.")
+            # Igual que en _render_suspendida: solo «suspendida», sin quien ni
+            # por que (Danny, 27 oct 2026).
+            _detalle = ("Los tickets ya vendidos se reembolsan.\n"
+                        "No se puede apostar.")
         elif _global:
             # La carrera arrancó, o la cerraron para todos: NINGÚN local vende ya.
             _detalle = ("Ya cerró para todos los locales.\n"
@@ -25400,6 +25383,26 @@ class DataManagerMixin:
             permitidos = None
         if permitidos is not None and hips:
             hips = [h for h in hips if h.get("codigo") in permitidos]
+        # LO QUE YA SE SABIA DE CADA CARRERA NO SE PIERDE AL RECARGAR. La cartelera
+        # que llega (del servidor o de TVG) trae las carreras SIN el orden de
+        # llegada: ese lo pone despues el sondeo de resultados, una sola vez. Al
+        # reemplazar la lista entera, las carreras ya corridas se quedaban sin su
+        # resultado y la caja las mostraba como «CARRERA CERRADA» (Danny, 27 oct
+        # 2026: "despues de meterme en una carrera que cerre o suspendi, salen
+        # todas las corridas como cerradas").
+        try:
+            _ya = {(h.get("codigo"), c.get("numero")): c
+                   for h in (HIPODROMOS or []) for c in (h.get("carreras") or [])}
+            for h in hips or []:
+                for c in h.get("carreras") or []:
+                    v = _ya.get((h.get("codigo"), c.get("numero")))
+                    if not v:
+                        continue
+                    for k in ("_resultado", "_posiciones"):
+                        if v.get(k) and not c.get(k):
+                            c[k] = v[k]
+        except Exception:
+            pass
         HIPODROMOS      = hips
         _hipodromos_api = hips
         if datos_reales and not getattr(self, "_datos_son_reales", False):
