@@ -755,7 +755,14 @@ def resolver_impresora():
     2) Si no eligió ninguna, se busca sola una térmica por su nombre.
     3) Si tampoco, None → el que imprime cae a USB directo y después a PDF.
     """
-    instaladas = listar_impresoras_windows()
+    # LAS VIRTUALES NO SON IMPRESORAS. «Microsoft Print to PDF», XPS, OneNote o
+    # Fax no sacan papel: si contaran, la caja emitiria un ticket que el
+    # apostador nunca se lleva en la mano, que es justo lo que la regla de la
+    # impresora prohibe. No sirven aunque alguien las elija con 🖨 (en el PC de
+    # Danny estaba elegida «Microsoft Print to PDF», 27 oct 2026).
+    instaladas = [n for n in listar_impresoras_windows()
+                  if not any(v in n.lower() for v in
+                             ("print to pdf", "xps", "onenote", "fax", "pdf"))]
     if not instaladas:
         return None
     elegida = (_cargar_config().get("impresora_nombre") or "").strip()
@@ -24062,16 +24069,24 @@ class TicketManagerMixin:
 
         def _trabajo():
             try:
+                if MODO_PRUEBA_SIN_IMPRESORA:
+                    # TEMPORAL (ver MODO_PRUEBA_SIN_IMPRESORA): en las pruebas el
+                    # ticket va SIEMPRE a un PDF del escritorio, sin pasar por
+                    # ninguna impresora, y se abre solo para ver el PIN. Antes se
+                    # intentaba imprimir primero y Windows lo mandaba a su impresora
+                    # virtual («Microsoft Print to PDF»), que daba error de permiso
+                    # y nunca llegaba al PDF (Danny, 27 oct 2026).
+                    ruta = guardar_ticket_de_prueba_pdf(texto)
+                    try:
+                        os.startfile(ruta)
+                    except Exception:
+                        pass
+                    _avisar("🧪 MODO DE PRUEBA: el ticket se guardó en PDF en el "
+                            "escritorio («StableTrack - tickets de prueba»).")
+                    return
                 if self._imprimir_win32(texto):
                     return
                 if self._imprimir_escpos(texto):
-                    return
-                if MODO_PRUEBA_SIN_IMPRESORA:
-                    # TEMPORAL (ver MODO_PRUEBA_SIN_IMPRESORA): en las pruebas el
-                    # ticket va a un PDF del escritorio, para ver el PIN.
-                    ruta = guardar_ticket_de_prueba_pdf(texto)
-                    _avisar("🧪 MODO DE PRUEBA: el ticket se guardó en PDF en el "
-                            "escritorio («StableTrack - tickets de prueba»).")
                     return
                 # NO HAY PDF DE RESPALDO PARA EL TICKET.
                 #
