@@ -929,6 +929,22 @@ def resultados_para_la_caja(firma: str = "", authorization: str = Header(default
         return r
 
 
+@app.get("/api/caja/hipodromos")
+def hipodromos_para_la_caja(authorization: str = Header(default="")):
+    """El CATALOGO de hipodromos, todos, no solo los de hoy: con el se eligen en
+    el escritorio cuales se activan en el año."""
+    import sqlite3
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        filas = conn.execute("SELECT codigo, nombre, pais FROM hipodromos "
+                             "WHERE codigo IS NOT NULL AND codigo <> '' ORDER BY nombre").fetchall()
+    finally:
+        conn.close()
+    return {"ok": True, "hipodromos": [{"codigo": c, "nombre": n, "pais": p} for c, n, p in filas]}
+
+
 @app.get("/api/caja/salud")
 def salud_para_la_caja(authorization: str = Header(default="")):
     """El estado de las fuentes VISTO DESDE AQUI, que es donde corren. La

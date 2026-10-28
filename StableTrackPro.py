@@ -3280,7 +3280,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.22"
+VERSION_APP = "1.1.23"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -8443,7 +8443,7 @@ def _destinos_del_local(cliente_id, local_id):
 
 
 def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
-                       esperado, contado, dif, tickets=0, tipo="manual"):
+                       esperado, contado, dif, tickets=0, tipo="manual", caja_id=""):
     """Aviso del cierre de una caja, CON LA CIFRA. Al dueño y al grupo del local.
 
     Va con el número a propósito: un aviso que solo diga "el cajero cerró" no
@@ -8467,17 +8467,28 @@ def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
     # Fecha/hora y TIPO de cierre: sin la hora, al mirar el teléfono más tarde no
     # se sabe si el aviso es de este cierre o de uno anterior. Y el tipo distingue
     # el cierre de turno de un corte de lectura, que no cierra nada.
+    # EL NUMERO DE LA CAJA, NO SU ID: el mismo arreglo que el aviso de
+    # apertura (Danny, 28 oct 2026). CAJ001 -> 001; `caja_num` es el ID (4089).
+    _dig = "".join(ch for ch in str(caja_id or "") if ch.isdigit())
+    _num = ("%03d" % int(_dig)) if _dig else str(caja_num or "?")
     lineas = [
         "🧾 Cierre de caja (%s)" % (tipo or "manual"),
-        datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "Caja %s · %s%s" % (caja_num or "?", cajero_nombre or "?",
-                            (" · " + _loc) if _loc else ""),
+        ahora_colombia().strftime("%d/%m/%Y %H:%M"),
+        ("Local: %s" % _loc) if _loc else "",
+        "Caja %s · %s" % (_num, cajero_nombre or "?"),
         "Esperado: " + formato_monto(esperado),
         "Contado:  " + formato_monto(contado),
         "Diferencia: " + estado,
     ]
     lineas.append("%d tickets" % int(tickets or 0))
-    texto = "🔔 " + "\n".join(lineas)
+    texto = "🔔 " + "\n".join(l for l in lineas if l)
+    # La caja no tiene los chats (el del dueño se conecta en el servidor): lo
+    # manda el servidor, a los chats de ESE local y de SU dueño. Mismo arreglo
+    # que el aviso de apertura.
+    if not _equipo_tg_cfg()[0] and _soy_caja_activada():
+        _por_el_servidor("/api/caja/telegram", {"cliente_id": cliente_id, "texto": texto,
+                                                "local_id": local_id, "al_local": True})
+        return
     for chat in _destinos_del_local(cliente_id, local_id):
         try:
             _tg_enviar(chat, texto)
@@ -8606,7 +8617,7 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
     try:
         threading.Thread(target=avisar_cierre_caja,
                          args=(cliente_id, local_id, caja_num, cajero_nombre,
-                               esperado, contado, dif, tickets, tipo),
+                               esperado, contado, dif, tickets, tipo, caja_id),
                          daemon=True).start()
     except Exception:
         pass
@@ -33233,6 +33244,20 @@ class DueñoApp:
             conn.close()
         except Exception:
             rows = []
+        # EL CATALOGO COMPLETO ESTA EN EL SERVIDOR. Danny (28 oct 2026): "Es
+        # imposible que de Estados Unidos y Canada solo haya 20 hipodromos... en
+        # la seccion hipodromos no salen los que estan disponibles en un dia sino
+        # TODOS para decidir cuales se activan". La tabla de este PC esta vacia
+        # desde que todo sale del servidor; alla estan los 449.
+        try:
+            _cat = _hablar_con_central("/api/caja/hipodromos", timeout=15) or {}
+            _ya = {r[0] for r in rows}
+            for _h in _cat.get("hipodromos") or []:
+                if _h.get("codigo") and _h["codigo"] not in _ya:
+                    rows.append((_h["codigo"], _h.get("nombre") or _h["codigo"], _h.get("pais") or ""))
+                    _ya.add(_h["codigo"])
+        except Exception as _e:
+            _log_error("catalogo de hipodromos del servidor: %r" % (_e,))
         # TAMBIEN LOS DE LA CARTELERA QUE MANDA EL SERVIDOR. Danny (28 oct 2026):
         # "En la seccion Hipodromos sigue sin salir ninguno para seleccionar...
         # sale vacio en cualquier perfil". La lista salia SOLO de la tabla de
