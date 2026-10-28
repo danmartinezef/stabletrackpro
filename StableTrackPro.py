@@ -3280,7 +3280,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.21"
+VERSION_APP = "1.1.22"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -15668,8 +15668,14 @@ def _aqui_no_se_vigila():
     ahora el programa vive en el servidor". Y el mismo vigilante, corriendo en
     su PC, mandaba al grupo lo que veia SU PC: fuentes "caidas" que alli ni se
     leen y el espacio de SU disco. Quien vigila es el servidor
-    (mobile/server.py llama a _chequear_caidas_fuentes); los demas, callados."""
-    return (not ES_EL_SERVIDOR_CENTRAL) and _escritorio_en_central()
+    (mobile/server.py llama a _chequear_caidas_fuentes); los demas, callados.
+
+    TAMBIEN LA CAJA. Danny (28 oct 2026): al grupo TECNICO llego "Grupo
+    Majestic: la copia diaria de la base se esta guardando solo en el mismo
+    disco" al abrir un cajero. La condicion era "tiene sesion del panel en el
+    servidor", y un cajero no la tiene: su PC vigilaba SU disco y lo mandaba
+    con la llave de su caja. Basta con que el equipo hable con un servidor."""
+    return (not ES_EL_SERVIDOR_CENTRAL) and (_escritorio_en_central() or _central_configurado())
 
 
 def _chequear_caidas_fuentes():
@@ -15965,7 +15971,37 @@ def fuentes_para_la_salud(es_admin=False):
     return lista
 
 
+_SALUD_DEL_SERVIDOR = {"ts": 0.0, "fuentes": None, "fallo_ts": 0.0}
+
+
 def estado_fuentes():
+    """El estado de las fuentes. En un equipo que trabaja contra el servidor, el
+    del SERVIDOR: alla corren los lectores y el daemon de resultados.
+
+    Danny (28 oct 2026): "el daemon de resultados sale como que nunca reporto,
+    sale en rojo". En Azure estaba activo; la ventana de la computadora miraba
+    los archivos de latido de SU disco, donde ese daemon no corre. Se guarda 10
+    s, y si el servidor no contesta se espera 30 s antes de volver a intentarlo
+    (mientras, se muestra lo de este equipo): la caja la llama a cada rato y no
+    puede quedarse esperando a la red."""
+    import time as _t
+    if not ES_EL_SERVIDOR_CENTRAL and _central_configurado():
+        ahora = _t.time()
+        if _SALUD_DEL_SERVIDOR["fuentes"] is not None and ahora - _SALUD_DEL_SERVIDOR["ts"] < 10:
+            return _SALUD_DEL_SERVIDOR["fuentes"]
+        if ahora - _SALUD_DEL_SERVIDOR["fallo_ts"] > 30:
+            try:
+                d = _hablar_con_central("/api/caja/salud", timeout=3)
+                if d and isinstance(d.get("fuentes"), list):
+                    _SALUD_DEL_SERVIDOR.update(ts=ahora, fuentes=d["fuentes"])
+                    return d["fuentes"]
+            except Exception:
+                pass
+            _SALUD_DEL_SERVIDOR["fallo_ts"] = ahora
+    return _estado_fuentes_de_este_equipo()
+
+
+def _estado_fuentes_de_este_equipo():
     """UNA sola descripción del estado de las fuentes. La usan las TRES pantallas.
 
     Antes esto estaba escrito tres veces —la ventana del escritorio, el aviso de

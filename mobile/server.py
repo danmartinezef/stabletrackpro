@@ -929,6 +929,15 @@ def resultados_para_la_caja(firma: str = "", authorization: str = Header(default
         return r
 
 
+@app.get("/api/caja/salud")
+def salud_para_la_caja(authorization: str = Header(default="")):
+    """El estado de las fuentes VISTO DESDE AQUI, que es donde corren. La
+    computadora lo pide para su ventana de salud (ver core.estado_fuentes)."""
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    return {"ok": True, "fuentes": core.estado_fuentes()}
+
+
 @app.get("/api/caja/copia")
 def copia_para_la_caja(cliente_id: Optional[int] = None, authorization: str = Header(default="")):
     """El cliente, sus locales, sus cajeros y sus codigos, para que la caja los
