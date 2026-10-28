@@ -1641,6 +1641,21 @@ def _soporte_permiso(u, a):
     return a[0]
 
 
+def _aviso_permiso(u, a):
+    """notificar_evento(evento, texto, cliente_id, detalle) desde el escritorio
+    de quien entro. El dueño solo habla por SU negocio (se fuerza, no se le
+    cree); un aviso sin cliente es del equipo y solo lo manda el staff."""
+    while len(a) < 4:
+        a.append(None if len(a) == 2 else "")
+    if u.get("rol") == "dueño":
+        a[2] = u.get("cliente_id")
+    elif a[2] not in (None, ""):
+        _puede_tocar_cliente(u, a[2])
+    elif u.get("rol") not in ("superadmin", "admin"):
+        raise HTTPException(403, "Ese aviso no lo puedes mandar tú.")
+    return a[2]
+
+
 def _codigo_local_permiso(u, a):
     """generar_codigo_local(local_id, ...): su proveedor, o el dueño de ese local
     (igual que en su telefono: puede regenerar el codigo de un local suyo)."""
@@ -1652,6 +1667,10 @@ def _codigo_local_permiso(u, a):
 # accion -> (funcion, quien puede: (u, args) -> cliente_id, que copia)
 # La funcion es el NOMBRE de una del nucleo, o una de las de arriba.
 _ACCIONES_ESCRITORIO = {
+    # Los avisos del panel del escritorio, con la sesion de quien entro (no con
+    # la llave de la caja de ese PC, que es de OTRO negocio si en el mismo
+    # computador hay una caja): Danny, 28 oct 2026.
+    "notificar_evento":          ("notificar_evento", _aviso_permiso, None),
     # El chat de soporte del dueño con su proveedor.
     "crear_mensaje_soporte":     ("crear_mensaje_soporte", _soporte_permiso, None),
     "borrar_mensajes_soporte":   ("borrar_mensajes_soporte", _el_cliente_arg0, None),

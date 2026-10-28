@@ -15414,6 +15414,18 @@ def notificar_evento(evento, texto, cliente_id=None, detalle=""):
     RUTEO_NOTIFICACIONES y manda solo a esos destinos."""
     # SIN EL BOT AQUI (una caja), EL SERVIDOR RUTEA: tiene los chats del equipo
     # y los de cada dueño, que aqui no estan.
+    #
+    # Y SI QUIEN ESTA ES EL DUEÑO, ADMIN O SUPERADMIN, VA CON SU SESION, no con
+    # la llave de la caja de este PC. Danny (28 oct 2026): suspendio un
+    # hipodromo como dueño de Grupo Majestic y el aviso le llego al local de
+    # DEMO, porque en ese computador la caja es de DEMO y el servidor -bien- lo
+    # mando al negocio de la llave.
+    if not _equipo_tg_cfg()[0] and _escritorio_en_central():
+        try:
+            _en_central("notificar_evento", [evento, texto, cliente_id, detalle], {})
+        except Exception as e:
+            _log_error("aviso por la sesion (%s): %r" % (evento, e))
+        return
     if not _equipo_tg_cfg()[0] and _soy_caja_activada():
         _por_el_servidor("/api/caja/evento", {"evento": evento, "texto": texto,
                                               "cliente_id": cliente_id, "detalle": detalle})
