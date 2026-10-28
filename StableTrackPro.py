@@ -2514,6 +2514,57 @@ def _copiar_senales_del_central():
     return True
 
 
+_resultados_central = {"firma": "", "ultimo": 0.0}
+_RESULTADOS_CADA = 15.0
+
+
+def _copiar_resultados_del_central():
+    """Copia de el servidor los resultados de hoy y ayer (tabla pagos_carrera) y
+    se los pone a las carreras de la cartelera. Ver "LOS RESULTADOS BAJAN A LA
+    CAJA" en mobile/server.py. True si contesto."""
+    import time as _t
+    _resultados_central["ultimo"] = _t.time()
+    datos = _hablar_con_central("/api/caja/resultados?firma=%s" % _resultados_central["firma"],
+                                timeout=15)
+    if not datos or not datos.get("ok"):
+        return False
+    if datos.get("igual"):
+        return True
+    cols = [c for c in (datos.get("columnas") or []) if c != "id"]
+    filas = datos.get("filas") or []
+    todas = datos.get("columnas") or []
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        crear = (datos.get("crear") or "").strip()
+        if crear.upper().startswith("CREATE TABLE ") and "IF NOT EXISTS" not in crear.upper():
+            crear = "CREATE TABLE IF NOT EXISTS " + crear[len("CREATE TABLE "):]
+        if crear:
+            conn.execute(crear)
+        locales = {r[1] for r in conn.execute("PRAGMA table_info(pagos_carrera)")}
+        cols = [c for c in cols if c in locales]
+        if "id_carrera" not in cols:
+            return False
+        idx = [todas.index(c) for c in cols]
+        conn.executemany(
+            "INSERT OR REPLACE INTO pagos_carrera (%s) VALUES (%s)"
+            % (",".join(cols), ",".join("?" * len(cols))),
+            [[f[i] for i in idx] for f in filas])
+        conn.commit()
+    finally:
+        conn.close()
+    _resultados_central["firma"] = datos.get("firma") or ""
+    _olvidar_resultados_cacheados()
+    # Y a la cartelera: el letrero de la carrera corrida sale con su llegada.
+    for h in (HIPODROMOS or []):
+        for c in (h.get("carreras") or []):
+            if c.get("db_carrera_id") and not c.get("_resultado"):
+                try:
+                    _completar_resultado_desde_pagos(c)
+                except Exception:
+                    pass
+    return True
+
+
 _SENALES_DE_LA_CAJA = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
                        "multi_fuente_off.json", "carreras_suspendidas.json")
 
@@ -2533,6 +2584,12 @@ def seguir_senales_del_central():
                 fallos = 0 if _copiar_senales_del_central() else fallos + 1
             except Exception:
                 fallos += 1
+            # Los resultados, cada 15 s, en la misma vuelta.
+            if _t.time() - _resultados_central["ultimo"] >= _RESULTADOS_CADA:
+                try:
+                    _copiar_resultados_del_central()
+                except Exception as _e:
+                    _log_error("resultados del servidor: %r" % (_e,))
             # Sin servidor no se insiste cada 2 s: se espera un poco mas.
             _t.sleep(_SENALES_CADA if fallos < 5 else 15)
 
@@ -15481,12 +15538,41 @@ def _chequear_caidas_fuentes():
     # con todo sano no salia nada — y quedaba la duda de si el vigilante estaba
     # funcionando o no. Este mensaje hace pareja con el de "StableTrack se cerro":
     # uno dice que empezo a mirar, el otro que dejo de mirar.
+    #
+    # PERO SOLO SI ALGO CAMBIO. Danny (27 oct 2026): "por que envia tantos estados
+    # de salud a telegram si no cambia nada, solo debe enviar ese mensaje si se
+    # desconecta o se vuelve a conectar algo". El servidor se reinicia con cada
+    # version que se publica -13 veces el 27 oct- y cada reinicio mandaba el
+    # estado entero, igual al anterior. Ahora se guarda el ultimo que se mando y
+    # se repite solo si el veredicto de alguna fuente cambio, o si el programa
+    # estuvo parado mas de 15 minutos (eso si hay que saberlo).
     if not en_gracia and not _ESTADO_ARRANQUE_ENVIADO[0]:
         _ESTADO_ARRANQUE_ENVIADO[0] = True
         try:
-            _tg_enviar(_chat_avisos(),
-                       "🔌 StableTrack esta vigilando las fuentes."
-                       + chr(10) + chr(10) + texto_salud_fuentes())
+            _ruta_u = _ruta_datos("salud_ultimo_aviso.json")
+            _firma = sorted("%s=%s" % (f.get("clave"), f.get("estado"))
+                            for f in estado_fuentes())
+            _antes = _leer_json_dict(_ruta_u)
+            _parado = ahora - float(_antes.get("visto") or 0)
+            if _antes.get("firma") != _firma or _parado > 15 * 60:
+                _tg_enviar(_chat_avisos(),
+                           "🔌 StableTrack esta vigilando las fuentes."
+                           + chr(10) + chr(10) + texto_salud_fuentes())
+                _antes["firma"] = _firma
+            _antes["visto"] = ahora
+            _escribir_json(_ruta_u, _antes)
+        except Exception:
+            pass
+    else:
+        # Que esta corriendo se anota cada vuelta: asi el proximo arranque sabe
+        # cuanto estuvo parado.
+        try:
+            if _ESTADO_ARRANQUE_ENVIADO[0]:
+                _ruta_u = _ruta_datos("salud_ultimo_aviso.json")
+                _u = _leer_json_dict(_ruta_u)
+                if ahora - float(_u.get("visto") or 0) > 60:
+                    _u["visto"] = ahora
+                    _escribir_json(_ruta_u, _u)
         except Exception:
             pass
 

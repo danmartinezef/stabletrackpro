@@ -845,6 +845,56 @@ def senales_para_la_caja(authorization: str = Header(default="")):
         return respuesta
 
 
+# ── LOS RESULTADOS BAJAN A LA CAJA ──────────────────────────────────────────
+#
+# Danny (27 oct 2026): "siguen saliendo carreras como cerradas y no con el
+# resultado por ejemplo en northfield park".
+#
+# El servidor TENIA los resultados (las 13 de Northfield, con su ganador) y la
+# caja no: la caja los buscaba en SU base, con el id de carrera del servidor, y
+# su base no tiene esa tabla llena -la llena el lector de resultados, que corre
+# aca-. Su otra via era preguntarle a la fuente desde Colombia, que solo
+# contesta desde Estados Unidos. Y no es solo el letrero: con la misma tabla se
+# calcula el premio de un ticket al cobrarlo.
+#
+# Asi que la caja se copia la tabla tal cual (hoy y ayer, en hora de Colombia) y
+# todo lo que ya la leia sigue igual. `firma` evita mandar lo mismo cada vez.
+_resultados_cache = {"ts": 0.0, "respuesta": None}
+_resultados_lock = threading.Lock()
+
+
+@app.get("/api/caja/resultados")
+def resultados_para_la_caja(firma: str = "", authorization: str = Header(default="")):
+    import hashlib
+    import sqlite3
+    import time as _t
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    with _resultados_lock:
+        ahora = _t.time()
+        r = _resultados_cache["respuesta"]
+        if not r or ahora - _resultados_cache["ts"] >= 5.0:
+            hoy = core.ahora_colombia()
+            dias = (hoy.strftime("%Y-%m-%d"), (hoy - timedelta(days=1)).strftime("%Y-%m-%d"))
+            conn = sqlite3.connect(core.DB_PATH, timeout=15)
+            try:
+                crear = (conn.execute("SELECT sql FROM sqlite_master WHERE type='table' "
+                                      "AND name='pagos_carrera'").fetchone() or [""])[0]
+                cur = conn.execute(
+                    "SELECT p.* FROM pagos_carrera p JOIN carreras c ON c.id = p.id_carrera "
+                    "WHERE c.fecha IN (?, ?) ORDER BY p.id_carrera", dias)
+                columnas = [d[0] for d in cur.description]
+                filas = [list(f) for f in cur.fetchall()]
+            finally:
+                conn.close()
+            f = hashlib.sha1(json.dumps(filas, default=str).encode("utf-8")).hexdigest()
+            r = {"ok": True, "firma": f, "crear": crear, "columnas": columnas, "filas": filas}
+            _resultados_cache.update(ts=ahora, respuesta=r)
+        if firma and firma == r["firma"]:
+            return {"ok": True, "firma": r["firma"], "igual": True}
+        return r
+
+
 @app.get("/api/caja/copia")
 def copia_para_la_caja(cliente_id: Optional[int] = None, authorization: str = Header(default="")):
     """El cliente, sus locales, sus cajeros y sus codigos, para que la caja los
