@@ -480,8 +480,15 @@ def _leer_estados_http():
         # La validación caduca: se tira la sesión para rehacerla en el próximo ciclo.
         globals()["_SESION_HTTP"] = None
         return None
-    if not isinstance(crudo, list) or not crudo:
+    if not isinstance(crudo, list):
         return None
+    # LISTA VACIA NO ES UNA CAIDA. Danny (28 oct 2026): "TwinSpires tiene mas de
+    # 5 minutos caido". No lo estaba: a las 2 am de Colombia el sitio contesta 200
+    # con [] porque no tiene ninguna carrera publicada. Se tomaba como falla, se
+    # caia al respaldo por Chrome (que en el servidor no abre) y la salud lo daba
+    # por caido toda la madrugada. Vacio es "hoy no hay nada que mirar todavia".
+    if not crudo:
+        return {}
     # El mismo resumen que hacía el JS dentro de la página: pista, número y
     # estado, y se tira el resto (646 KB -> unos 12 KB).
     pistas = {}
@@ -967,7 +974,7 @@ def main():
             # 10 procesos a uno solo de unos 5 MB. Chrome queda de RESPALDO, para
             # que un cambio del sitio no deje al daemon sin datos.
             pistas = _leer_estados_http()
-            if pistas:
+            if pistas is not None:
                 if drv is not None:
                     log.info("HTTP volvió a funcionar: se cierra Chrome.")
                     try: drv.quit()
@@ -987,6 +994,15 @@ def main():
 
             fallos_http += 1
             _latido(False, "HTTP no trajo pistas (%d fallos)" % fallos_http)
+            # LA SESION MUERTA SE TIRA. Danny (28 oct 2026): "TwinSpires tiene mas
+            # de 5 minutos caido ¿Por que el vigilante no lo ha recuperado?". A las
+            # 07:14 el sitio corto la conexion tres veces; el daemon paso al
+            # respaldo por Chrome -que en el servidor no abre- y siguio probando
+            # el HTTP con la MISMA sesion, que ya no servia. Cada tres fallos se
+            # rehace desde cero, que es lo que arreglaba reiniciarlo a mano.
+            if fallos_http % 3 == 0:
+                globals()["_SESION_HTTP"] = None
+                log.warning("HTTP sin datos %d veces: se rehace la sesion.", fallos_http)
             if fallos_http < 3 and drv is None:
                 # Espera CRECIENTE, no el intervalo normal. Si el sitio empezó a
                 # rechazarnos, insistir cada segundo es la forma más rápida de que
