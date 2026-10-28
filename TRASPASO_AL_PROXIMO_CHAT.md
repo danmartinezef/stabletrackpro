@@ -119,8 +119,8 @@ tocar nada**, junto con la memoria
 
 | Dónde | Versión | Nota |
 |---|---|---|
-| Azure (servidor + página) | **1.1.23** | publicada y corriendo (28 oct, tarde) |
-| `entregas/StableTrackPro-1.1.24` | **1.1.24** | la caja baja las suspensiones del teléfono aunque falle la subida — ver si ya se subió |
+| Azure (servidor + página) | **1.1.24** | publicada y corriendo (28 oct, 17:56) |
+| (sin versión pendiente de subir) | — | la 1.1.24 se subió el 28 oct, 17:56 |
 | PC de Danny | la que tenga | se actualiza sola al abrir (ábrelo UNA vez y espera) |
 
 La 1.1.23 trae (sin subir): catálogo completo de hipódromos, aviso de cierre de
@@ -220,7 +220,7 @@ Reglas en el código que NO tienen prueba automática (revisar a mano):
    `cierres_manuales.json` / `cierres_locales.json` y la caja la vuelve a vender.
 0c. **Quitar los incentivos de cajeros** (ver §3c).
 
-1. **Subir la 1.1.24** si todavía no está (pedir permiso). Procedimiento en §5.
+1. Antes de cualquier versión nueva: pedir permiso para subir. Procedimiento en §5.
 2. **Telegram que no se guarda**: Danny conectó burro desde el teléfono y en
    Azure no quedó. Causa probable: el token del enlace se guarda en memoria
    (`_TOKENS_TG` en `mobile/server.py`) y se pierde si el servidor se reinicia
