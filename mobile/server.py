@@ -1389,6 +1389,14 @@ def _cerrar_global(carrera):
     return True
 
 
+def _suspender_pista_global(codigo, nombre, carreras):
+    return core.suspender_pista_global(codigo, nombre, carreras)
+
+
+def _cerrar_pista_global(codigo, nombre, carreras):
+    return core.cerrar_pista_global(codigo, nombre, carreras)
+
+
 def _suspender_global(carrera, hip_nombre, codigo):
     core._suspender_carrera_manual_local(carrera, hip_nombre, None, codigo or None)
     return True
@@ -1582,6 +1590,9 @@ _ACCIONES_ESCRITORIO = {
     # Cerrar o suspender una carrera para todos: el respaldo de Admin y Superadmin.
     "cerrar_carrera_global":     (_cerrar_global, _solo_staff_permiso, None),
     "suspender_carrera_global":  (_suspender_global, _solo_staff_permiso, None),
+    # Toda la pista de una vez, con UN aviso (con el rango de carreras).
+    "suspender_pista_global":    (_suspender_pista_global, _solo_staff_permiso, None),
+    "cerrar_pista_global":       (_cerrar_pista_global, _solo_staff_permiso, None),
     # Los tickets, desde el escritorio del dueño y del Superadmin.
     "marcar_ticket":             (_marcar_ticket, _el_cliente_arg0, None),
     "eliminar_ticket":           (_eliminar_ticket, _solo_superadmin_borra, None),
@@ -2944,6 +2955,34 @@ class CarreraStaffIn(BaseModel):
     password: str
 
 
+class PistaStaffIn(BaseModel):
+    track_codigo: str
+    hipodromo_nombre: str = ""
+    carreras: List[dict]
+    suspender: bool = False
+    password: str
+
+
+@app.post("/api/staff/pista")
+def staff_pista_accion(datos: PistaStaffIn, u: dict = Depends(solo_staff)):
+    """Toda una pista de una vez, desde el telefono del Superadmin o el Admin
+    (Danny, 27 oct 2026: "la version de telefono tambien debe tener lo de
+    suspender todas"). Un solo aviso, con el rango de carreras."""
+    if not _verificar_clave_staff(u, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    cars = [{"db_carrera_id": int(c.get("db_id")), "numero": c.get("numero")}
+            for c in datos.carreras if c.get("db_id")]
+    if not cars:
+        raise HTTPException(400, "No hay carreras que tocar en esa pista.")
+    if datos.suspender:
+        n = core.suspender_pista_global(datos.track_codigo, datos.hipodromo_nombre, cars)
+    else:
+        n = core.cerrar_pista_global(datos.track_codigo, datos.hipodromo_nombre, cars)
+    return {"ok": True, "mensaje": "%s: %d carreras %s para todos los clientes."
+                                   % (datos.hipodromo_nombre, n,
+                                      "suspendidas" if datos.suspender else "cerradas")}
+
+
 @app.post("/api/staff/carrera")
 def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
     if not _verificar_clave_staff(u, datos.password):
@@ -2956,11 +2995,11 @@ def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
     else:
         core._cerrar_carrera_manual_local(carrera, None)
         que, hecho = "CERRADA", "cerrada"
-    quien = "un Admin" if u.get("rol") == "admin" else "el Superadmin"
+    # Sin decir quien: «suspendida» y ya (Danny, 27 oct 2026).
     core.notificar_evento_async(
         "carrera_suspendida" if datos.suspender else "accion_dueno",
-        "%s #%s: carrera %s a mano" % (datos.hipodromo_nombre, datos.numero, que),
-        None, "Lo hizo %s desde el telefono, para todos los clientes." % quien)
+        "%s #%s: carrera %s" % (datos.hipodromo_nombre, datos.numero, que),
+        None, "Para todos los clientes.")
     return {"ok": True, "mensaje": "%s #%s: %s para todos los clientes."
                                    % (datos.hipodromo_nombre, datos.numero, hecho)}
 

@@ -10258,12 +10258,21 @@ def avisar_cierre_manual(hip_nombre, numero, suspender, quien, codigo=""):
     grupo de cada uno de sus locales — que es donde esta el encargado que va a
     tener que responderle a la gente en el mostrador.
     """
-    _tit = ("Carrera SUSPENDIDA a mano" if suspender
-            else "Carrera CERRADA a mano")
-    _lin = ["%s · carrera %s" % (hip_nombre, numero)]
-    _lin.append("Los tickets de esa carrera se REEMBOLSAN." if suspender
-                else "Deja de aceptar apuestas. Los tickets siguen su curso normal.")
-    _lin.append("Lo hizo %s, y vale para todos los clientes." % quien)
+    # SIN DECIR QUIEN NI "A MANO": suspendida es suspendida, venga de donde
+    # venga (Danny, 27 oct 2026). `numero` puede ser una carrera o el rango de
+    # una pista entera («de la carrera 5 a la 9»).
+    _pista = not str(numero).strip().isdigit()
+    if _pista:
+        _tit = "Hipódromo SUSPENDIDO" if suspender else "Hipódromo CERRADO"
+        _lin = ["%s · %s" % (hip_nombre, numero)]
+        _lin.append("Los tickets de esas carreras se REEMBOLSAN." if suspender
+                    else "Dejan de aceptar apuestas. Los tickets siguen su curso normal.")
+    else:
+        _tit = "Carrera SUSPENDIDA" if suspender else "Carrera CERRADA"
+        _lin = ["%s · carrera %s" % (hip_nombre, numero)]
+        _lin.append("Los tickets de esa carrera se REEMBOLSAN." if suspender
+                    else "Deja de aceptar apuestas. Los tickets siguen su curso normal.")
+    _lin.append("Vale para todos los clientes.")
     _det = chr(10).join(_lin)
     _n = 0
     for _c in listar_clientes():
@@ -18517,6 +18526,60 @@ def _marcar_pista_avisada(codigo, numeros):
         _avisado_suspendida.add((codigo, _n))
 
 
+def _rango_de_carreras(numeros) -> str:
+    """«de la carrera 5 a la 9», o «carreras 2, 4 y 7» si no van seguidas."""
+    try:
+        ns = sorted({int(n) for n in numeros if n is not None})
+    except (TypeError, ValueError):
+        ns = sorted({str(n) for n in numeros if n is not None})
+    if not ns:
+        return ""
+    if len(ns) == 1:
+        return "carrera %s" % ns[0]
+    if all(isinstance(n, int) for n in ns) and ns == list(range(ns[0], ns[-1] + 1)):
+        return "de la carrera %s a la %s" % (ns[0], ns[-1])
+    return "carreras %s y %s" % (", ".join(str(n) for n in ns[:-1]), ns[-1])
+
+
+def suspender_pista_global(codigo, nombre, carreras) -> int:
+    """SUSPENDER toda una pista para TODOS los clientes (el respaldo del
+    Superadmin y el Admin), con UN SOLO aviso. Corre en el servidor.
+
+    Antes la pantalla del Superadmin la suspendia carrera por carrera, sin
+    marcar la pista: el servidor avisaba por su cuenta la primera que veia, y el
+    mensaje parecia de UNA carrera (Danny, 27 oct 2026). `carreras` son dicts
+    con db_carrera_id y numero. Devuelve cuantas quedaron."""
+    nums = [c.get("numero") for c in carreras]
+    _marcar_pista_avisada(codigo, nums)
+    hechas = []
+    for car in carreras:
+        car = dict(car, track_codigo=codigo)
+        _suspender_carrera_manual_local(car, nombre, None, codigo)
+        hechas.append(car.get("numero"))
+    if hechas:
+        # Al EQUIPO, un solo mensaje con el rango (y si alguna ya habia corrido).
+        _avisar_pista_suspendida(codigo, nombre, hechas)
+        # Y a CADA cliente, el mismo aviso neutro con el rango: vale para todos.
+        threading.Thread(target=avisar_cierre_manual,
+                         args=(nombre, _rango_de_carreras(hechas), True, "", codigo),
+                         daemon=True).start()
+    return len(hechas)
+
+
+def cerrar_pista_global(codigo, nombre, carreras) -> int:
+    """CERRAR toda una pista para TODOS los clientes. Corre en el servidor."""
+    n = 0
+    for car in carreras:
+        _cerrar_carrera_manual_local(dict(car, track_codigo=codigo), None)
+        n += 1
+    if n:
+        threading.Thread(target=avisar_cierre_manual,
+                         args=(nombre, _rango_de_carreras([c.get("numero") for c in carreras]),
+                               False, "", codigo),
+                         daemon=True).start()
+    return n
+
+
 def _avisar_pista_suspendida(codigo, nombre, numeros):
     """UN SOLO mensaje cuando se suspende la pista entera de una vez.
 
@@ -18540,8 +18603,13 @@ def _avisar_pista_suspendida(codigo, nombre, numeros):
         if _c1:
             _corridas += 1
         _cobrados += _c3
-    _det = ("Se suspendieron de una vez las %d carreras que seguían abiertas. "
-            "Todos sus tickets quedan POR REEMBOLSAR." % len(numeros))
+    # EL HIPODROMO, Y DESDE QUE CARRERA HASTA CUAL. Danny (27 oct 2026): "el
+    # mensaje que envio a telegram dice como si solo suspendi la que venia, ahi
+    # el mensaje deberia decir que el hipodromo fue suspendido y desde que
+    # carrera hasta cual".
+    _rango = _rango_de_carreras(numeros)
+    _det = ("Hipódromo suspendido: %s (%d carreras). Todos sus tickets quedan "
+            "POR REEMBOLSAR." % (_rango, len(numeros)))
     if _corridas:
         _det += ("%s%d de ellas YA HABÍAN CORRIDO." % (chr(10), _corridas))
     if _cobrados:
@@ -18549,8 +18617,8 @@ def _avisar_pista_suspendida(codigo, nombre, numeros):
                  "debería poder pasar — revísalo." % (chr(10), _cobrados))
     notificar_evento_async(
         "hipodromo_suspendido",
-        ("%s: se suspendió la jornada (%d carreras)" % (nombre, len(numeros)))
-        + (" DESPUÉS DE CORRER" if _corridas else ""),
+        ("%s: HIPÓDROMO SUSPENDIDO, %s" % (nombre, _rango))
+        + (" (DESPUÉS DE CORRER)" if _corridas else ""),
         _cliente_avisable(codigo), _det)
 
 
@@ -35098,6 +35166,23 @@ class SuperAdminApp:
             if not self._pedir_clave("%s toda %s" % (que.lower(), h["nombre"])):
                 return
             hechas = 0
+            if _escritorio_en_central():
+                # TODA LA PISTA EN UN SOLO PEDIDO: el servidor la suspende, la
+                # marca y manda UN aviso con el rango de carreras.
+                _cars = [{"db_carrera_id": c["db_id"], "numero": c["numero"]} for c in pend]
+                try:
+                    _en_central("suspender_pista_global" if suspender else "cerrar_pista_global",
+                                [h["codigo"], h["nombre"], _cars], {})
+                except DatosIncompletos as e:
+                    messagebox.showerror("No se hizo", str(e), parent=win)
+                    return
+                messagebox.showinfo("Listo", "%s: %d carreras %s para todos los clientes."
+                                    % (h["nombre"], len(pend),
+                                       "suspendidas" if suspender else "cerradas"), parent=win)
+                win.destroy(); self._ventana_cerrar_carrera_global()
+                return
+            if suspender:
+                _marcar_pista_avisada(h["codigo"], [c["numero"] for c in pend])
             for c in pend:
                 car = {"db_carrera_id": c["db_id"], "numero": c["numero"],
                        "track_codigo": h["codigo"]}
@@ -35114,10 +35199,12 @@ class SuperAdminApp:
                         % (e, hechas, len(pend)), parent=win)
                     return
                 hechas += 1
+            # El rango («de la carrera 5 a la 9»), no "6 carreras": asi se leia
+            # como si se hubiera tocado UNA sola (Danny, 27 oct 2026).
             threading.Thread(
                 target=avisar_cierre_manual,
-                args=(h["nombre"], "%d carreras" % len(pend), suspender,
-                      "un Admin" if self.es_admin else "el Superadmin", h["codigo"]),
+                args=(h["nombre"], _rango_de_carreras([c["numero"] for c in pend]),
+                      suspender, "", h["codigo"]),
                 daemon=True).start()
             messagebox.showinfo("Listo", "%s: %d carrera(s) %s."
                                 % (h["nombre"], len(pend),

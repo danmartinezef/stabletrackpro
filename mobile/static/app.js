@@ -1308,6 +1308,14 @@ async function vistaStaffCarreras() {
           <div class="hip-card-nombre">${desplegadasSC.has(h.codigo) ? "\u25be" : "\u25b8"} ${esc(h.nombre)}
             <span style="font-weight:400;opacity:.7"> \u00b7 ${h.carreras.length} abiertas</span>
           </div>
+          <!-- TODA LA PISTA (Danny, 27 oct 2026: "la version de telefono tambien
+               debe tener lo de suspender todas"). Un solo aviso a Telegram. -->
+          <div class="carrera-fila-botones">
+            <button class="btn-mini ambar" data-pista="suspender" data-hip="${esc(h.codigo || "")}"
+                    data-nombre="${esc(h.nombre)}">Suspender todas</button>
+            <button class="btn-mini rojo" data-pista="cerrar" data-hip="${esc(h.codigo || "")}"
+                    data-nombre="${esc(h.nombre)}">Cerrar todas</button>
+          </div>
         </div>
         ${!desplegadasSC.has(h.codigo) ? "" : h.carreras.map(c => `
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
@@ -1334,6 +1342,11 @@ async function vistaStaffCarreras() {
     });
     lista.querySelectorAll("button[data-accion]").forEach(btn =>
       btn.addEventListener("click", () => accionarCarreraStaff(btn.dataset, cargar)));
+    lista.querySelectorAll("button[data-pista]").forEach(btn =>
+      btn.addEventListener("click", () => {
+        const h = hips.find(x => (x.codigo || "") === btn.dataset.hip);
+        accionarPistaStaff(btn.dataset, (h ? h.carreras : []).filter(c => !c.ya_corrio), cargar);
+      }));
   }
 
   async function cargar() {
@@ -1344,6 +1357,34 @@ async function vistaStaffCarreras() {
   }
   document.getElementById("sc-buscar").addEventListener("input", pintar);
   await cargar();
+}
+
+async function accionarPistaStaff(ds, carreras, alTerminar) {
+  const esCierre = ds.pista === "cerrar";
+  if (!carreras.length) { alert(`${ds.nombre} ya no tiene carreras por cerrar.`); return; }
+  const r = await mostrarModal({
+    titulo: esCierre ? "Cerrar TODA la pista" : "Suspender TODA la pista",
+    texto: esCierre
+      ? `\u00bfCerrar las ${carreras.length} carreras que le quedan a ${ds.nombre}?\nDejar\u00e1n de aceptar apuestas para TODOS los clientes.`
+      : `\u00bfMarcar SUSPENDIDAS las ${carreras.length} carreras que le quedan a ${ds.nombre}?\nSe DEVUELVE el dinero de sus tickets, para TODOS los clientes.`,
+    pedirClave: true,
+    textoOk: esCierre ? "Cerrar todas" : "Suspender todas",
+    claseOk: esCierre ? "btn-rojo" : "btn-ambar",
+    etiquetaClave: "Tu contrase\u00f1a",
+  });
+  if (!r.ok) return;
+  try {
+    const resp = await api("/api/staff/pista", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        track_codigo: ds.hip || "", hipodromo_nombre: ds.nombre,
+        carreras: carreras.map(c => ({ db_id: c.db_id, numero: c.numero })),
+        suspender: !esCierre, password: r.clave,
+      }),
+    });
+    alert(resp.mensaje || "Listo.");
+    alTerminar();
+  } catch (err) { mostrarError(err.message); }
 }
 
 async function accionarCarreraStaff(ds, alTerminar) {
