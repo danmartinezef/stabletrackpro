@@ -29,8 +29,17 @@ _AQUI = os.path.dirname(os.path.abspath(__file__))
 ENTREGAS = os.path.join(_AQUI, "entregas")
 
 LLAVE = r"C:\Users\valen05\.ssh\stabletrack_key.pem"
-SERVIDOR = "azureuser@20.55.34.81"
-DESTINO = "/home/azureuser/st/mobile/actualizaciones"
+# EL SERVIDOR SALE DE VPS/servidor.txt: linea 1 = usuario@IP, linea 2 (opcional)
+# = la carpeta del programa alla. Al mudarse a otro VPS se cambia ahi y nada
+# mas (ver VPS/mudanza/llevar_servidor.py).
+try:
+    _srv = [l.strip() for l in open(os.path.join(_AQUI, "VPS", "servidor.txt"),
+                                     encoding="utf-8") if l.strip()]
+except Exception:
+    _srv = []
+SERVIDOR = _srv[0] if _srv else "azureuser@20.55.34.81"
+_carpeta = _srv[1] if len(_srv) > 1 else "/home/%s/st" % SERVIDOR.split("@")[0]
+DESTINO = _carpeta.rstrip("/") + "/mobile/actualizaciones"
 PAGINA = "https://stabletrackpro.com"
 
 

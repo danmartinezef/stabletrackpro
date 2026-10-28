@@ -23,7 +23,9 @@
 # Se corre solo cada dia por systemd (podar-respaldos.timer).
 
 set -u
-DIR="${1:-/home/azureuser/st/respaldos}"
+# Junto al script (en el servidor vive en ~/st/), no una ruta fija: asi sirve
+# igual en otro VPS con otro usuario (ver VPS/mudanza).
+DIR="${1:-$(cd "$(dirname "$0")" && pwd)/respaldos}"
 DIAS=30
 
 [ -d "$DIR" ] || { echo "No existe $DIR"; exit 0; }

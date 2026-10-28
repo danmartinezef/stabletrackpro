@@ -1,5 +1,28 @@
 # Montar el servidor móvil en el VPS
 
+> ## MUDARSE A OTRO VPS (lo rápido)
+>
+> Danny (28 oct 2026): *"debes dejar esto listo para poder migrarlo a otro
+> servidor de VPS sin tener que volver a conectar cable por cable"*.
+>
+> 1. Crea el VPS nuevo con **Ubuntu 24.04** y entra una vez por SSH para tener
+>    su llave `.pem`.
+> 2. Desde tu PC, en la carpeta del programa:
+>
+>        python VPS\mudanza\llevar_servidor.py --nuevo root@IP-NUEVA --llave-nuevo C:\ruta\llave-nueva.pem
+>
+>    Arma en el viejo un paquete con todo, sin parar nada: el programa, la base
+>    (copia en caliente), el estado de los lectores, la sesión de Chrome de Stake,
+>    `~/.stabletrackpro`, los servicios, el Caddyfile, la lista de librerías y El
+>    Burro. Lo baja a `entregas\mudanza\`, lo sube al nuevo y lo monta con
+>    `VPS/mudanza/montar_desde_mudanza.sh`.
+> 3. Cambia el DNS de `stabletrackpro.com` (y `www`, y `elburromajestic.com`) a la
+>    IP nueva. Las cajas y los teléfonos usan el **dominio**, así que se van solos.
+> 4. Apaga los servicios del viejo y pon la IP nueva en `VPS\servidor.txt`, que
+>    es de donde la sacan `publicar_en_el_vps.py` y `traer_respaldo.ps1`.
+>
+> Lo demás de este documento es cómo se montó la primera vez, a mano.
+
 > ## OJO: este documento está escrito para Ubuntu, y el sistema NO está decidido
 >
 > Danny (18 sep 2026): *"¿Por qué en Linux? ¿El VPS no era en Windows?"*.

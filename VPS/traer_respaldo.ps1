@@ -15,6 +15,13 @@
 $ErrorActionPreference = "Stop"
 $Llave   = "C:\Users\valen05\.ssh\stabletrack_key.pem"
 $Servidor = "azureuser@20.55.34.81"
+# El servidor sale de VPS\servidor.txt (linea 1, usuario@IP): al mudarse a otro
+# VPS se cambia ahi y nada mas (ver VPS\mudanza\llevar_servidor.py).
+$_srvTxt = Join-Path $PSScriptRoot "servidor.txt"
+if (Test-Path $_srvTxt) {
+    $_l = (Get-Content $_srvTxt | Where-Object { $_.Trim() } | Select-Object -First 1)
+    if ($_l) { $Servidor = $_l.Trim() }
+}
 $Destino = "C:\Users\valen05\Desktop\stabletrack\respaldos_del_servidor"
 # CUANTAS COPIAS SE QUEDAN AQUI. Danny (23 oct 2026): "a mi computador en todo
 # caso solo respalda el historial, pero no todo porque me llenas la memoria de

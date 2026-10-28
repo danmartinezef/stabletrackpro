@@ -2338,8 +2338,17 @@ def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
         pedido.add_header("Content-Type", "application/json")
     if token:
         pedido.add_header("Authorization", "Bearer " + token)
+    # COMPRIMIDO. Danny (28 oct 2026): "3,2 GB de 15 cuando ni siquiera ha
+    # arrancado ningun cliente es bastante". Casi todo eran las señales de cierre
+    # (~30 KB cada 2 s por caja abierta), texto muy repetido: con gzip pesan unas
+    # diez veces menos. El servidor solo comprime si se le pide.
+    pedido.add_header("Accept-Encoding", "gzip")
     with urllib.request.urlopen(pedido, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        crudo = r.read()
+        if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+            import gzip as _gz
+            crudo = _gz.decompress(crudo)
+        return json.loads(crudo.decode("utf-8"))
 
 
 def _leer_json_dict(ruta) -> dict:

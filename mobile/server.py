@@ -102,6 +102,31 @@ TOKEN_HORAS_DEFECTO = 24
 
 app = FastAPI(title="StableTrack Pro — Móvil")
 
+
+# ── COMPRIMIR LO QUE PIDEN LAS CAJAS ──────────────────────────────────────────
+# Danny (28 oct 2026): "3,2 GB de 15 cuando ni siquiera ha arrancado ningun
+# cliente es bastante". La salida que se cobra era casi toda las señales de
+# cierre: ~30 KB cada 2 s por caja abierta, texto repetido que con gzip baja a
+# una decima. SOLO en las rutas de las cajas y del escritorio: el instalador y el
+# zip de actualizacion se bajan por partes (Range) y comprimirlos los romperia.
+from starlette.middleware.gzip import GZipMiddleware as _GZip
+
+
+class _ComprimirCajas:
+    _PREFIJOS = ("/api/caja/", "/api/escritorio/", "/api/cartelera")
+
+    def __init__(self, app_):
+        self.app = app_
+        self.gz = _GZip(app_, minimum_size=1000)
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and str(scope.get("path", "")).startswith(self._PREFIJOS):
+            return await self.gz(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(_ComprimirCajas)
+
 # ── De dónde se acepta que llamen (CORS) ─────────────────────────────────────
 # La pantalla del teléfono la sirve ESTE mismo servidor, así que las llamadas son
 # del mismo origen y no necesitan permiso especial. Antes estaba abierto a
