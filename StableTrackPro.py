@@ -1960,7 +1960,45 @@ def _enviar_lote_central(url, token, paquete) -> bool:
         pedido.add_header("Authorization", "Bearer " + token)
     with urllib.request.urlopen(pedido, timeout=30) as r:
         respuesta = json.loads(r.read().decode("utf-8"))
+    if respuesta.get("choques"):
+        _renumerar_choques(respuesta["choques"], paquete)
     return bool(respuesta.get("ok"))
+
+
+def _renumerar_choques(choques, paquete) -> None:
+    """El servidor ya tiene OTRO ticket con ese codigo: este se renumera con el
+    numero libre que el dijo, y se manda de nuevo en el siguiente barrido. El
+    PIN no cambia, que es con lo que se cobra."""
+    cid = next((p.get("cliente_id") for p in paquete if p.get("cliente_id")), None)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        for ch in choques:
+            fila = conn.execute(
+                "SELECT id, caja_id, cliente_id FROM tickets WHERE codigo=? AND fecha=? "
+                "AND pin=?" + (" AND cliente_id=?" if cid else ""),
+                [ch.get("codigo"), ch.get("fecha"), ch.get("pin")] + ([cid] if cid else [])
+            ).fetchone()
+            if not fila:
+                continue
+            n = int(ch.get("siguiente") or 0)
+            nuevo = "%s-%04d" % (fila[1], n)
+            while conn.execute("SELECT 1 FROM tickets WHERE cliente_id=? AND codigo=?",
+                               (fila[2], nuevo)).fetchone():
+                n += 1
+                nuevo = "%s-%04d" % (fila[1], n)
+            conn.execute("UPDATE tickets SET codigo=?, num_caja=? WHERE id=?", (nuevo, n, fila[0]))
+            try:
+                _PISO_NUM_CAJA[(int(fila[2]), str(fila[1]))] = max(
+                    _PISO_NUM_CAJA.get((int(fila[2]), str(fila[1])), 0), n)
+            except Exception:
+                pass
+            print("[CODIGO] %s ya existia en el servidor con otro ticket: este pasa a %s"
+                  % (ch.get("codigo"), nuevo), flush=True)
+            _log_error("ticket renumerado: %s -> %s (el codigo ya era de otro ticket)"
+                       % (ch.get("codigo"), nuevo))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _enviar_ticket_central(ticket_id) -> bool:
@@ -2854,6 +2892,18 @@ def _en_central(accion, args, kwargs):
 # _en_central): mirar algo viejo se nota; cambiarlo solo aqui, no.
 
 ESPEJO_PATH = None          # se fija al usarlo, junto a la base de la caja
+_DB_DE_LA_CAJA = None       # la base propia de este computador (la de la caja)
+
+
+def _base_de_la_caja() -> str:
+    """La base propia de este computador. Se toma la PRIMERA vez que se pide (no
+    al importar): asi una prueba que apunta DB_PATH a otro archivo no termina
+    escribiendo en la base de verdad."""
+    global _DB_DE_LA_CAJA
+    if not _DB_DE_LA_CAJA:
+        _DB_DE_LA_CAJA = DB_PATH if DB_PATH != ESPEJO_PATH else os.path.join(
+            os.path.dirname(DB_PATH), "stabletrack.db")
+    return _DB_DE_LA_CAJA
 _ESPEJO_CADA = 15.0
 _espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": ""}
 
@@ -2943,6 +2993,9 @@ def _espejo_de_quien() -> None:
 def bajar_espejo(maximo_tandas=1000) -> bool:
     """Trae del servidor todo lo que cambio desde la ultima vez. True si se pudo."""
     if not _SESION_CENTRAL.token:
+        return False
+    # Nunca en la base de la caja: el espejo REEMPLAZA tablas enteras.
+    if not ESPEJO_PATH or DB_PATH != ESPEJO_PATH:
         return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
@@ -3070,6 +3123,12 @@ def entrar_cajero_en_servidor(usuario, password):
             conn.close()
     except Exception as e:
         _log_error("entrar_cajero_en_servidor: %r" % (e,))
+    # LA NUMERACION LA MANDA EL SERVIDOR (ver fijar_piso_num_caja).
+    try:
+        if caj.get("login") and caj.get("cliente_id"):
+            fijar_piso_num_caja(caj["login"], caj["cliente_id"])
+    except Exception:
+        pass
     return "ok", ""
 
 
@@ -3215,7 +3274,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.18"
+VERSION_APP = "1.1.19"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -4730,6 +4789,22 @@ def _liberar_pin_pool(pin: str):
     return
 
 
+# El ultimo numero que el SERVIDOR tiene de cada caja: (cliente, caja) -> n.
+# Ver "UN CODIGO REPETIDO NO ES EL MISMO TICKET" en mobile/server.py.
+_PISO_NUM_CAJA: dict = {}
+
+
+def fijar_piso_num_caja(caja_id, cliente_id) -> None:
+    """Le pregunta al servidor el ultimo numero de esta caja. Sin conexion se
+    sigue con el de la base de aqui (y si choca, el servidor lo renumera)."""
+    try:
+        d = _hablar_con_central("/api/caja/ultimo_numero?caja_id=%s" % caja_id, timeout=8)
+        if d and d.get("ok"):
+            _PISO_NUM_CAJA[(int(cliente_id), str(caja_id))] = int(d.get("ultimo") or 0)
+    except Exception as e:
+        _log_error("ultimo numero de la caja: %r" % (e,))
+
+
 def _proximo_num_caja(caja_id: str, cliente_id) -> int:
     """Devuelve el siguiente num_caja (correlativo por caja) partiendo de 1,
     aislado POR NEGOCIO: dos clientes sin ninguna relación pueden tener cada
@@ -4742,7 +4817,11 @@ def _proximo_num_caja(caja_id: str, cliente_id) -> int:
         "SELECT MAX(num_caja) FROM tickets WHERE caja_id=? AND cliente_id=?",
         (caja_id, cliente_id)).fetchone()
     conn.close()
-    return (row[0] or 0) + 1
+    try:
+        _piso = _PISO_NUM_CAJA.get((int(cliente_id), str(caja_id)), 0)
+    except Exception:
+        _piso = 0
+    return max(row[0] or 0, _piso) + 1
 
 
 def save_ticket(ticket):
@@ -8235,8 +8314,12 @@ def actualizar_local(local_id, **campos):
         # lo muestra (ver _avisar_si_no_se_hizo).
         _en_central('actualizar_local', [local_id], campos)
         return
+    # dia_cobro: el local puede tener su propio dia de cobro (-1 = el del
+    # cliente). Faltaba aca, y por eso no se podia poner ni cambiar (Danny, 28
+    # oct 2026).
     permitidos = {"nombre", "direccion", "ciudad", "pais", "telefono",
-                  "limite_cajeros", "activo", "encargado", "email", "porcentaje"}
+                  "limite_cajeros", "activo", "encargado", "email", "porcentaje",
+                  "dia_cobro"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
     # `porcentaje` es el único que SÍ se puede dejar en NULL a propósito: vacío
     # significa "que herede el del cliente". El filtro de arriba descarta los None,
@@ -9133,16 +9216,7 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
             _detalle += chr(10) + "Local: %s" % _nom_loc
         _detalle += chr(10) + ("Le queda por pagar: %s" % formato_monto(_resto)
                                if _resto > 0 else "Queda AL DÍA, sin deuda.")
-        # Lo vendido desde el dia de cobro NO es deuda todavia: se dice aparte
-        # para que no parezca que el pago no alcanzo (Danny, 27 oct 2026).
-        try:
-            _ec = en_curso_cliente(cliente_id)
-            if _ec > 0.005:
-                _detalle += chr(10) + ("Semana en curso: %s (se cobra el próximo %s)."
-                                       % (formato_monto(_ec), nombre_dia_cobro(
-                                           _dia_cobro_efectivo(cliente_id, local_id)).lower()))
-        except Exception:
-            pass
+
         if nota:
             _detalle += chr(10) + nota
         notificar_evento_async("pago_registrado",
@@ -9834,24 +9908,30 @@ def cuenta_de_local(cliente_id, local_id) -> dict:
     deuda y su historial... en el resumen del Dueño sale la deuda total por todos
     los locales".
 
-    LA DEUDA ES HASTA EL CORTE DE COBRO (ver corte_de_cobro): lo vendido desde el
-    ultimo dia de cobro es `en_curso` y se cobra el proximo. Antes la deuda era
-    todo lo generado menos todo lo pagado, asi que lo vendido DESPUES de pagar el
-    lunes aparecia enseguida como deuda pendiente (Danny, 27 oct 2026).
-    `generado` es lo generado hasta el corte; `generado_total`, todo.
+    LA DEUDA ES TODO LO PENDIENTE: lo generado menos lo pagado, y sigue
+    sumando despues de un pago. Danny (28 oct 2026): "despues de confirmar un
+    pago las deudas se deben sumar hasta la vispera del siguiente dia de cobro".
+    El corte de cobro (ver corte_de_cobro) NO la achica: solo dice que parte de
+    ella ya debia haberse cobrado (`vencido`) -lo de antes del ultimo dia de
+    cobro- y cuanto es de despues (`en_curso`). El 27 oct se uso el corte para
+    la deuda misma, y lo vendido desde el lunes dejo de verse como deuda: mal.
     """
     corte = corte_de_cobro(cliente_id, local_id)
-    generado = generado_de_local(cliente_id, local_id, antes_de=corte)
-    en_curso = generado_de_local(cliente_id, local_id, desde=corte)
+    # El total se calcula ENTERO, no sumando las dos partes ya redondeadas: asi
+    # da exactamente lo mismo que el cuadre, que tambien lo pide entero.
+    generado = generado_de_local(cliente_id, local_id)
+    antes = generado_de_local(cliente_id, local_id, antes_de=corte)
+    en_curso = round(generado - antes, 2)
     cobrado = cobrado_de_local(cliente_id, local_id)
     return {
         "local_id": local_id,
         "generado": generado,
-        "generado_total": round(generado + en_curso, 2),
+        "generado_total": generado,
         "en_curso": en_curso,
         "corte": corte,
         "cobrado": cobrado,
         "debe": max(0.0, round(generado - cobrado, 2)),
+        "vencido": max(0.0, round(antes - cobrado, 2)),
         "saldo_favor": max(0.0, round(cobrado - generado, 2)),
     }
 
@@ -9866,14 +9946,19 @@ def _dia_cobro_efectivo(cliente_id, local_id=None) -> int:
 
 
 def a_pagar_en_el_proximo_cobro(cliente_id) -> float:
-    """Lo que tendra que pagar el proximo dia de cobro si no se vende nada mas: lo
-    que ya debe MAS la semana en curso, menos lo pagado. Es la cifra del aviso de
-    la vispera, que se manda el dia antes y cierra esa noche a las 11:59 pm."""
-    total = 0.0
-    for l in listar_locales(cliente_id):
-        cu = cuenta_de_local(cliente_id, l["id"])
-        total += max(0.0, cu["generado_total"] - cu["cobrado"])
-    return max(0.0, round(total - _pagos_sin_local(cliente_id), 2))
+    """Lo que tendra que pagar el proximo dia de cobro si no se vende nada mas:
+    toda la deuda. Es la cifra del aviso de la vispera, que se manda el dia antes
+    y cierra esa noche a las 11:59 pm."""
+    return calcular_deuda_cliente(cliente_id)
+
+
+def vencido_cliente(cliente_id) -> float:
+    """La parte de la deuda que ya debia haberse cobrado: lo generado ANTES del
+    ultimo dia de cobro que todavia no se pago. El dia de cobro es lo que se le
+    cobra (lo de ese mismo dia pasa al cobro siguiente)."""
+    return max(0.0, round(sum(cuenta_de_local(cliente_id, l["id"])["vencido"]
+                              for l in listar_locales(cliente_id))
+                          - _pagos_sin_local(cliente_id), 2))
 
 
 def en_curso_cliente(cliente_id) -> float:
@@ -9999,10 +10084,8 @@ def cuadre_deuda(cliente_id):
     """
     generado = comision_generada(cliente_id)
     cobrado = cobrado_cliente(cliente_id)
-    # Hasta el corte de cobro de cada local, igual que la deuda que se muestra.
     esperada = max(0.0, round(
-        sum(max(0.0, generado_de_local(cliente_id, l["id"],
-                                       antes_de=corte_de_cobro(cliente_id, l["id"]))
+        sum(max(0.0, generado_de_local(cliente_id, l["id"])
                      - cobrado_de_local(cliente_id, l["id"]))
             for l in listar_locales(cliente_id))
         - _pagos_sin_local(cliente_id), 2))
@@ -10292,9 +10375,8 @@ def desglose_cliente(cliente_id, cli=None):
     # todo por el del cliente, así que en cuanto un local tuviera uno propio esta
     # pantalla y el panel del Dueño mostraban cifras distintas para la misma deuda.
     generado = comision_generada(cliente_id, pct_total)
-    # LO QUE DEBE ES HASTA EL CORTE DE COBRO, local por local: la MISMA cuenta
-    # que calcular_deuda_cliente (ver cuenta_de_local). Lo de la semana en curso
-    # va aparte en `en_curso`.
+    # LO QUE DEBE, local por local: la MISMA cuenta que calcular_deuda_cliente
+    # (ver cuenta_de_local). `vencido` es la parte que ya se debia cobrar.
     _debe = calcular_deuda_cliente(cliente_id)
     _favor = saldo_a_favor_cliente(cliente_id)
     _en_curso = en_curso_cliente(cliente_id)
@@ -10319,6 +10401,7 @@ def desglose_cliente(cliente_id, cli=None):
         # para el próximo cobro (ver `saldo_a_favor_cliente`).
         "saldo_favor": _favor,
         "en_curso": _en_curso,
+        "vencido": vencido_cliente(cliente_id),
     }
 
 
@@ -11102,6 +11185,8 @@ def avisar_quien_no_pago():
         if pago_hoy:
             continue
         d = desglose_cliente(cid, c)
+        # Hoy se cobra hasta anoche: lo vendido hoy ya es del cobro siguiente.
+        d["debe"] = d.get("vencido", d["debe"])
         if d["debe"] <= 0.005:
             continue
         porcobrar.setdefault(chat_encargado(cid, c), []).append((d["nombre"], d["debe"]))
@@ -30317,7 +30402,7 @@ class DueñoApp:
                           else "Deuda de comisión", fill="x")
         f = tk.Frame(wrap, bg=T["panel"]); f.pack(fill="x", pady=2)
         tk.Label(f, text=("Lo que debe este local" if _en_local
-                          else "Lo que toca pagar"), bg=T["panel"],
+                          else "Total que le debes a StableTrack"), bg=T["panel"],
                  fg=T["texto"], font=self.f_deuda_tit).pack(side="left")
         self._lbl_deuda_general = tk.Label(f, text="$0", bg=T["panel"], fg=COLOR_ROJO,
                                            font=self.f_deuda)
@@ -30337,9 +30422,8 @@ class DueñoApp:
         self._lbl_saldo_favor = tk.Label(fsf, text="", bg=T["panel"], fg=COLOR_VERDE,
                                          font=self.f_deuda)
         self._lbl_saldo_favor.pack(side="right")
-        # LA SEMANA EN CURSO, aparte: lo vendido desde el ultimo dia de cobro se
-        # cobra el proximo, no es deuda todavia (Danny, 27 oct 2026). Se esconde
-        # cuando no hay, como el saldo a favor.
+        # LO VENCIDO, aparte: la parte de la deuda que ya se debia cobrar en el
+        # ultimo dia de cobro. Se esconde cuando no hay, como el saldo a favor.
         self._lbl_en_curso = tk.Label(wrap, text="", bg=T["panel"], fg=T["texto_sec"],
                                       font=self.f_mini, anchor="w", justify="left")
         # "Parte de este local" se quito. Danny: "eso de parte no tiene sentido; si
@@ -31025,19 +31109,20 @@ class DueñoApp:
         if self.local_seleccionado:
             cuenta = cuenta_de_local(self.cliente_id, self.local_seleccionado)
             deuda_gen, _favor = cuenta["debe"], cuenta["saldo_favor"]
-            _curso = cuenta["en_curso"]
+            _venc = cuenta["vencido"]
         else:
             deuda_gen = calcular_deuda_cliente(self.cliente_id)
             _favor = saldo_a_favor_cliente(self.cliente_id)
-            _curso = en_curso_cliente(self.cliente_id)
+            _venc = vencido_cliente(self.cliente_id)
         self._lbl_deuda_general.configure(text=formato_monto(deuda_gen))
         _lec = getattr(self, "_lbl_en_curso", None)
         if _lec is not None and _widget_vivo(_lec):
             try:
-                if _curso > 0.005:
-                    _lec.configure(text="Semana en curso: %s (se cobra el %s)" % (
-                        formato_monto(_curso), nombre_dia_cobro(_dia_cobro_efectivo(
-                            self.cliente_id, self.local_seleccionado)).lower()))
+                if _venc > 0.005 and _venc < deuda_gen - 0.005:
+                    _lec.configure(text="De eso, ya vencido (del cobro del %s): %s" % (
+                        nombre_dia_cobro(_dia_cobro_efectivo(
+                            self.cliente_id, self.local_seleccionado)).lower(),
+                        formato_monto(_venc)))
                     if not _lec.winfo_ismapped():
                         _lec.pack(fill="x", pady=(2, 0))
                 elif _lec.winfo_ismapped():
@@ -34660,12 +34745,27 @@ class SuperAdminApp:
                             else ("Vacío = usa el del cliente (%s%%)." % _pct_txt)),
                  bg="#0F172A", fg="#64748B", font=("Segoe UI", 9, "italic")
                  ).grid(row=_fila + 1, column=1, sticky="w", padx=(2, 0))
+        # ── Dia de cobro de ESTE local ─────────────────────────────────────────
+        from tkinter import ttk as _ttk
+        _opc_dia = ["Como el cliente (%s)" % nombre_dia_cobro(_cli_sa.get("dia_cobro", -1))] + DIAS_SEMANA
+        tk.Label(frm, text="Día de cobro:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                 anchor="e", width=14).grid(row=_fila + 2, column=0, sticky="e", pady=4, padx=(0, 8))
+        try:
+            _d0 = int(l.get("dia_cobro", -1) if l.get("dia_cobro") is not None else -1)
+        except Exception:
+            _d0 = -1
+        _v_dia = tk.StringVar(value=(DIAS_SEMANA[_d0] if 0 <= _d0 <= 6 else _opc_dia[0]))
+        _ttk.Combobox(frm, textvariable=_v_dia, values=_opc_dia, state="readonly",
+                      width=26, font=self.f_norm).grid(row=_fila + 2, column=1, sticky="w",
+                                                       pady=4, ipady=2)
         def _guardar():
             if not vs["nombre"].get().strip():
                 messagebox.showerror("Local", "El nombre no puede quedar vacío.", parent=dlg); return
             upd = {k: var.get().strip() for k, var in vs.items() if k != "limite_cajeros"}
             try: upd["limite_cajeros"] = int(vs["limite_cajeros"].get() or 3)
             except Exception: pass
+            upd["dia_cobro"] = (DIAS_SEMANA.index(_v_dia.get())
+                                if _v_dia.get() in DIAS_SEMANA else -1)
             if not getattr(self, "es_admin", False):
                 _txt = _v_pct.get().strip().replace(",", ".")
                 if _txt == "":
@@ -38700,12 +38800,39 @@ def _configurar_scrollbars(root, canal="#1E293B", thumb="#64748B",
         pass
 
 
+def _base_para_quien_entra(usuario) -> None:
+    """CADA ENTRADA USA SU BASE, cada vez, no solo la primera.
+
+    Danny (28 oct 2026): "Se borraron los tickets de hoy de DEMOCAJ"... "un
+    cliente que habia creado como Grupo Majestic tambien se borro"... "ahora
+    sale y que admin vendedor 1". No se habia borrado nada en el servidor. La
+    base se elegia UNA vez, al abrir el programa: si se entraba como Superadmin
+    y luego -cerrando sesion- como cajero, la caja vendia en la copia de los
+    paneles; y al reves, el Superadmin miraba la base de la caja, que no tiene
+    Admins ni los demas clientes. Ahora: el cajero, en la base de la caja; el
+    Superadmin, el Admin y el Dueño, en la copia del servidor."""
+    global DB_PATH
+    fijar_sesion_central(usuario)
+    if _SESION_CENTRAL.activa:
+        if ESPEJO_PATH and DB_PATH == ESPEJO_PATH:
+            _espejo_de_quien()
+            bajar_espejo()
+        else:
+            usar_espejo_del_servidor()
+    else:
+        DB_PATH = _base_de_la_caja()
+
+
 def _lanzar_por_rol(root, usuario):
     """Enruta al panel según el rol: superadmin / dueño / vendedor / cajero.
     Los BEACON (antes: "vendedor" sin distinción) siguen sin entrar al sistema —
     son solo una referencia para la comisión. Un VENDEDOR (tipo='vendedor', con
     clave real) sí entra, y ve solo sus propios clientes referidos."""
     _configurar_scrollbars(root)   # scrollbars visibles y consistentes en todos los perfiles
+    try:
+        _base_para_quien_entra(usuario)
+    except Exception as e:
+        _log_error("base para quien entra: %r" % (e,))
     rol = usuario.get("rol")
     if rol == "superadmin":
         return SuperAdminApp(root, usuario=usuario)
@@ -38726,6 +38853,10 @@ def _pantalla_login(root: tk.Tk):
     Devuelve dict de usuario o None.
     """
     resultado = {"usuario": None}
+    # La entrada trabaja SIEMPRE sobre la base de la caja: la copia de los
+    # paneles solo se abre despues, para quien la usa (_base_para_quien_entra).
+    global DB_PATH
+    DB_PATH = _base_de_la_caja()
 
     # ── Paleta ────────────────────────────────────────────────────────────────
     C_BG     = "#0F172A"   # fondo oscuro principal

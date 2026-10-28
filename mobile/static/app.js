@@ -592,8 +592,8 @@ function renderResumen(r, locales, localSel) {
       <div class="card">
         <div class="card-titulo">Tu deuda</div>
         <div class="card-valor" style="color:#FBBF24">${r.deuda_fmt}</div>
-        ${r.en_curso > 0 ? `<div class="card-sub">Semana en curso: ${esc(r.en_curso_fmt)}
-          (se cobra el ${esc(r.dia_cobro_txt)})</div>` : ""}
+        ${r.vencido > 0 && r.vencido < r.deuda ? `<div class="card-sub">De eso, ya vencido
+          (del cobro del ${esc(r.dia_cobro_txt)}): ${esc(r.vencido_fmt)}</div>` : ""}
       </div>
     </div>
     ${r.deuda > 0 ? `<button class="btn btn-verde" id="res-pagar"
@@ -2449,6 +2449,7 @@ async function abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente) {
       <div class="card-sub">Ciudad: ${dato(l.ciudad)}</div>
       <div class="card-sub">País: ${dato(l.pais)}</div>
       <div class="card-sub">Límite de cajeros: ${l.limite_cajeros ?? "—"}</div>
+      <div class="card-sub">Día de cobro: ${esc(l.dia_cobro_txt || "—")}</div>
       <div class="card-sub" style="margin-top:6px">Cobra por ticket:
         <b>${l.porcentaje != null ? fmtPct(l.porcentaje) + "%" : "sin definir"}</b></div>
       <div style="margin:6px 0">${l.activo

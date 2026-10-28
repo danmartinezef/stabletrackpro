@@ -619,6 +619,7 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
         raise HTTPException(status_code=413, detail="maximo 500 tickets por paquete")
 
     guardados = nuevos = 0
+    choques = []
     conn = sqlite3.connect(core.DB_PATH, timeout=30)
     try:
         conn.execute("BEGIN")
@@ -652,8 +653,25 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
             datos.update(mandan)
 
             ya = conn.execute(
-                "SELECT id FROM tickets WHERE cliente_id=? AND codigo=?",
+                "SELECT id, fecha, pin FROM tickets WHERE cliente_id=? AND codigo=?",
                 (cid, codigo)).fetchone()
+            # UN CODIGO REPETIDO NO ES EL MISMO TICKET. Danny (28 oct 2026): "Se
+            # borraron los tickets de hoy de DEMOCAJ". La caja volvio a numerar
+            # desde CAJ001-0001 y aca se tomo como "el mismo ticket, actualizado":
+            # los 4 tickets de las 20:14 quedaron PISADOS por los de las 22:33. El
+            # mismo ticket tiene la misma hora de venta y el mismo PIN; si no, es
+            # OTRO, y no se toca el que hay. Se le devuelve a la caja el numero
+            # libre para que lo renumere y lo vuelva a mandar.
+            if ya and (str(ya[1] or "") != str(datos.get("fecha") or "")
+                       or str(ya[2] or "") != str(datos.get("pin") or "")):
+                _caja = str(datos.get("caja_id") or "")
+                _max = conn.execute(
+                    "SELECT MAX(num_caja) FROM tickets WHERE cliente_id=? AND caja_id=?",
+                    (cid, _caja)).fetchone()[0] or 0
+                choques.append({"codigo": codigo, "fecha": datos.get("fecha"),
+                                "pin": datos.get("pin"),
+                                "siguiente": int(_max) + 1 + len(choques)})
+                continue
             if ya:
                 sets = ", ".join("%s=?" % k for k in _CAMPOS_TICKET)
                 conn.execute("UPDATE tickets SET %s WHERE id=?" % sets,
@@ -673,7 +691,23 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
     finally:
         conn.close()
 
-    return {"ok": True, "guardados": guardados, "nuevos": nuevos}
+    return {"ok": True, "guardados": guardados, "nuevos": nuevos, "choques": choques}
+
+
+@app.get("/api/caja/ultimo_numero")
+def ultimo_numero_de_la_caja(caja_id: str, authorization: str = Header(default="")):
+    """El ultimo numero de ticket que el SERVIDOR tiene de esa caja. La caja no
+    numera con lo que haya en su computador: si se reinstala, o vendio en otra
+    base, volveria a empezar y repetiria codigos (ver "UN CODIGO REPETIDO")."""
+    import sqlite3
+    cid = _caja_de(authorization)
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        n = conn.execute("SELECT MAX(num_caja) FROM tickets WHERE cliente_id=? AND caja_id=?",
+                         (cid, str(caja_id))).fetchone()[0] or 0
+    finally:
+        conn.close()
+    return {"ok": True, "ultimo": int(n)}
 
 
 # ── ¿Este cliente sigue habilitado? ─────────────────────────────────────────
@@ -2483,7 +2517,7 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
     apostado = sum(t.get("monto", 0) for t in activos)
     pagado = sum(t.get("premio", 0) for t in activos if t.get("cobrado"))
     deuda = core.calcular_deuda_cliente(cid)
-    _en_curso = core.en_curso_cliente(cid)
+    _vencido = core.vencido_cliente(cid)
     vencidos_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "vencido")
     reembolso_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "reembolso")
     monto_reembolso_hoy = sum(t.get("monto", 0) for t in hoy_t
@@ -2497,9 +2531,8 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
         "pagado_hoy": pagado, "pagado_hoy_fmt": _fmt(pagado),
         "utilidad_hoy": apostado - pagado, "utilidad_hoy_fmt": _fmt(apostado - pagado),
         "deuda": deuda, "deuda_fmt": _fmt(deuda),
-        # Lo vendido desde el ultimo dia de cobro: se cobra el proximo, no es
-        # deuda todavia (Danny, 27 oct 2026).
-        "en_curso": _en_curso, "en_curso_fmt": _fmt(_en_curso),
+        # La parte de la deuda que ya debia cobrarse en el ultimo dia de cobro.
+        "vencido": _vencido, "vencido_fmt": _fmt(_vencido),
         "dia_cobro_txt": core.nombre_dia_cobro(core._dia_cobro_efectivo(cid)).lower(),
     }
 
@@ -4178,6 +4211,7 @@ class LocalEditarSAIn(BaseModel):
     # None = vaciarlo para que herede el del cliente. No es "no lo mandaron":
     # el formulario manda siempre el campo.
     porcentaje: Optional[float] = None
+    dia_cobro: Optional[int] = None     # -1 = el del cliente; None = no se toca
 
 
 def _campos_local(datos: "LocalEditarSAIn", con_porcentaje: bool) -> dict:
@@ -4200,6 +4234,8 @@ def _campos_local(datos: "LocalEditarSAIn", con_porcentaje: bool) -> dict:
             campos["porcentaje"] = valor
     if not campos.get("limite_cajeros"):
         campos.pop("limite_cajeros", None)
+    if campos.get("dia_cobro") is None:
+        campos.pop("dia_cobro", None)
     return campos
 
 
@@ -4210,6 +4246,9 @@ def sa_ver_local(lid: int, u: dict = Depends(solo_superadmin)):
             if l["id"] == lid:
                 l["pct_cliente"] = c.get("porcentaje", 0) or 0
                 l["pct_editable"] = True
+                l["dia_cobro_txt"] = (core.nombre_dia_cobro(l.get("dia_cobro"))
+                                      if l.get("dia_cobro") is not None and int(l["dia_cobro"]) >= 0 else
+                                      "como el cliente (%s)" % core.nombre_dia_cobro(c.get("dia_cobro")))
                 # La banda viaja con el local para que el telefono la muestre y la
                 # exija igual que la computadora, sin repetir los numeros aca.
                 l["pct_min"] = core.PCT_CLIENTE_MIN
@@ -4268,6 +4307,9 @@ def admin_ver_local(lid: int, u: dict = Depends(solo_admin)):
             if l["id"] == lid:
                 l["pct_cliente"] = c.get("porcentaje", 0) or 0
                 l["pct_editable"] = False     # el Admin lo lee, no lo cambia
+                l["dia_cobro_txt"] = (core.nombre_dia_cobro(l.get("dia_cobro"))
+                                      if l.get("dia_cobro") is not None and int(l["dia_cobro"]) >= 0 else
+                                      "como el cliente (%s)" % core.nombre_dia_cobro(c.get("dia_cobro")))
                 l["pct_min"] = core.PCT_CLIENTE_MIN
                 l["pct_max"] = core.PCT_CLIENTE_MAX
                 return l
