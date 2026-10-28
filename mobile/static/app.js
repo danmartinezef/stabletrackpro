@@ -1082,8 +1082,13 @@ async function descargarArchivo(path, nombrePorDefecto) {
 }
 
 // ── Carreras: cerrar o suspender manualmente ─────────────────────────────────
+// Las pistas que el dueño tiene abiertas y lo que busco en «Cerrar carrera»:
+// sobreviven al refresco y a cerrar/suspender (Danny, 27 oct 2026).
+const DESPLEGADAS_DUENO = new Set();
+let BUSQUEDA_DUENO = "";
+
 async function vistaCarreras() {
-  setTitulo("Cerrar carrera", "Respaldo: solo si la fuente automática no la cerró");
+  setTitulo("Cerrar carrera");
   const cont = document.getElementById("contenido");
   cont.innerHTML = `<div class="cargando">Cargando…</div>`;
   const locales = await api("/api/dueno/locales");
@@ -1108,7 +1113,7 @@ async function vistaCarreras() {
   // carreras aparecen al tocar la que interesa. En el telefono importa mas que en
   // el escritorio: 50 pistas por 8-14 carreras es un scroll interminable, con
   // botones de Cerrar y Suspender a un dedo de distancia todo el camino.
-  const desplegadas = new Set();
+  const desplegadas = DESPLEGADAS_DUENO;   // sobreviven al refresco (ver DESPLEGADAS_SC)
 
   function pintar() {
     const q = document.getElementById("carreras-buscar").value.trim().toLowerCase();
@@ -1185,12 +1190,20 @@ async function vistaCarreras() {
     });
   }
 
+  // Despues de cerrar o suspender se vuelve a cargar AQUI MISMO: sin «Cargando…»
+  // y sin volver arriba (Danny, 27 oct 2026: "siempre que se hagan cambios debe
+  // permanecer en la misma pestaña o seccion").
   async function cargar() {
-    document.getElementById("carreras-lista").innerHTML = '<div class="cargando">Cargando…</div>';
+    const lista = document.getElementById("carreras-lista");
+    if (!hipsCache.length) lista.innerHTML = '<div class="cargando">Cargando…</div>';
+    const yc = cont.scrollTop, y = window.scrollY;
     hipsCache = await api("/api/dueno/carreras_cerrables" + (localSel ? `?local_id=${localSel}` : ""));
     pintar();
+    cont.scrollTop = yc; window.scrollTo(0, y);
   }
-  document.getElementById("carreras-buscar").addEventListener("input", pintar);
+  const _buscarD = document.getElementById("carreras-buscar");
+  _buscarD.value = BUSQUEDA_DUENO;
+  _buscarD.addEventListener("input", () => { BUSQUEDA_DUENO = _buscarD.value; pintar(); });
   await cargar();
 }
 
@@ -1265,14 +1278,17 @@ async function accionarHipodromo(ds, localSel, alTerminar) {
 // El alcance es GLOBAL, y esa es LA diferencia con el del Dueno: el Dueno cierra
 // para SUS locales porque puede ser una decision comercial suya; aca se cierra
 // porque la carrera realmente no corrio, y eso vale para todo el mundo.
+// Las pistas que el Superadmin tiene abiertas en «Cerrar carrera», y lo que
+// busco. Duran mientras la pagina este abierta: el refresco en vivo vuelve a
+// pintar la seccion y no debe cerrarlas ni borrar la busqueda (Danny, 27 oct
+// 2026: "tira un parpadeo cada ciertos segundos").
+const DESPLEGADAS_SC = new Set();
+let BUSQUEDA_SC = "";
+
 async function vistaStaffCarreras() {
-  setTitulo("Cerrar carrera", "Respaldo \u00b7 vale para TODOS los clientes");
+  setTitulo("Cerrar carrera");
   const cont = document.getElementById("contenido");
   cont.innerHTML = `
-    <div class="card-sub" style="margin-bottom:8px">Solo para cuando la fuente
-      autom\u00e1tica no cerr\u00f3 una carrera, o la suspendieron <b>despu\u00e9s</b> de correrla.
-      Lo que hagas ac\u00e1 vale para <b>todos los clientes</b>: si la carrera no corri\u00f3, no
-      corri\u00f3 para nadie.</div>
     <div class="buscador"><input type="text" id="sc-buscar" placeholder="Buscar hip\u00f3dromo o n\u00famero de carrera\u2026"></div>
     <div id="sc-lista"><div class="cargando">Cargando\u2026</div></div>`;
 
@@ -1281,7 +1297,9 @@ async function vistaStaffCarreras() {
   // carreras aparecen al tocar la que interesa. En el telefono importa mas que en
   // el escritorio: 50 pistas por 8-14 carreras es un scroll interminable, con
   // botones de Cerrar y Suspender a un dedo de distancia todo el camino.
-  const desplegadasSC = new Set();
+  // Fuera de la funcion (ver DESPLEGADAS_SC): si viviera aqui, cada refresco
+  // en vivo cerraba las pistas que el Superadmin tenia abiertas.
+  const desplegadasSC = DESPLEGADAS_SC;
 
   function pintar() {
     const q = document.getElementById("sc-buscar").value.trim().toLowerCase();
@@ -1349,13 +1367,19 @@ async function vistaStaffCarreras() {
       }));
   }
 
+  // Despues de cerrar o suspender se vuelve a cargar AQUI MISMO: sin \u00abCargando\u2026\u00bb
+  // y sin volver arriba (Danny, 27 oct 2026).
   async function cargar() {
-    document.getElementById("sc-lista").innerHTML = '<div class="cargando">Cargando\u2026</div>';
+    if (!hips.length) document.getElementById("sc-lista").innerHTML = '<div class="cargando">Cargando\u2026</div>';
+    const yc = cont.scrollTop, y = window.scrollY;
     try { hips = await api("/api/staff/carreras_cerrables"); }
     catch (err) { mostrarError(err.message); hips = []; }
     pintar();
+    cont.scrollTop = yc; window.scrollTo(0, y);
   }
-  document.getElementById("sc-buscar").addEventListener("input", pintar);
+  const _buscar = document.getElementById("sc-buscar");
+  _buscar.value = BUSQUEDA_SC;
+  _buscar.addEventListener("input", () => { BUSQUEDA_SC = _buscar.value; pintar(); });
   await cargar();
 }
 
@@ -3398,12 +3422,37 @@ async function refrescoEnVivo() {
     // alguien escribiendo. activeElement dice quien tiene el cursor y punto.
     const act = document.activeElement;
     if (act && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName)) return;
-    // Se conserva el scroll: repintar y saltar al principio seria peor que no
-    // actualizar, sobre todo en una lista larga.
-    const y = window.scrollY;
-    await RENDER[VISTA_ACTUAL]();
-    GEN_PINTADA = GEN_VISTA;
-    window.scrollTo(0, y);
+    // SIN PARPADEO. Cada seccion se pinta desde cero (pone «Cargando…», pide los
+    // datos y dibuja), y eso cada 15 s se veia como un parpadeo: poco
+    // profesional (Danny, 27 oct 2026). Mientras se arma la nueva, encima queda
+    // una FOTO de lo que ya se estaba viendo; al terminar se quita y aparece
+    // todo de una vez. El scroll se conserva (el que se mueve es #contenido,
+    // no la ventana).
+    const cont = document.getElementById("contenido");
+    const y = window.scrollY, yc = cont ? cont.scrollTop : 0;
+    let foto = null;
+    if (cont) {
+      const r = cont.getBoundingClientRect();
+      foto = cont.cloneNode(true);
+      foto.removeAttribute("id");
+      foto.setAttribute("aria-hidden", "true");
+      Object.assign(foto.style, {
+        position: "fixed", left: r.left + "px", top: r.top + "px",
+        width: r.width + "px", height: r.height + "px", overflow: "hidden",
+        zIndex: "40", pointerEvents: "none", margin: "0",
+        background: getComputedStyle(document.body).backgroundColor,
+      });
+      document.body.appendChild(foto);
+      foto.scrollTop = yc;
+    }
+    try {
+      await RENDER[VISTA_ACTUAL]();
+      GEN_PINTADA = GEN_VISTA;
+      window.scrollTo(0, y);
+      if (cont) cont.scrollTop = yc;
+    } finally {
+      if (foto) foto.remove();
+    }
   } catch (err) {
     // Un fallo de red no puede tumbar el ciclo ni pintar un error encima de algo
     // que se esta viendo bien: se ignora y se reintenta en la proxima vuelta.

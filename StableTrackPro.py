@@ -35129,7 +35129,7 @@ class SuperAdminApp:
                 daemon=True).start()
             messagebox.showinfo("Listo", "%s #%s: %s." % (hip_nombre, carrera["numero"],
                                 "suspendida" if suspender else "cerrada"), parent=win)
-            win.destroy(); self._ventana_cerrar_carrera_global()
+            _ponerse_al_dia()
 
         def _accion_pista(h, suspender):
             """CERRAR o SUSPENDER TODA la pista de un golpe.
@@ -35179,7 +35179,7 @@ class SuperAdminApp:
                 messagebox.showinfo("Listo", "%s: %d carreras %s para todos los clientes."
                                     % (h["nombre"], len(pend),
                                        "suspendidas" if suspender else "cerradas"), parent=win)
-                win.destroy(); self._ventana_cerrar_carrera_global()
+                _ponerse_al_dia()
                 return
             if suspender:
                 _marcar_pista_avisada(h["codigo"], [c["numero"] for c in pend])
@@ -35210,9 +35210,39 @@ class SuperAdminApp:
                                 % (h["nombre"], len(pend),
                                    "suspendidas" if suspender else "cerradas"),
                                 parent=win)
-            win.destroy(); self._ventana_cerrar_carrera_global()
+            _ponerse_al_dia()
 
         pistas = carreras_cerrables_hoy(sigue_abierta=None)
+
+        def _ponerse_al_dia():
+            """Despues de cerrar o suspender: la lista se pone al dia AQUI MISMO,
+            sin cerrar la ventana ni volver al principio. Antes se destruia y se
+            abria otra, y el Superadmin perdia donde estaba (Danny, 27 oct 2026:
+            "siempre que se hagan cambios debe permanecer en la misma pestaña o
+            seccion hasta que yo decida si volver o meterme en otra")."""
+            nonlocal pistas
+            if not win.winfo_exists():
+                return
+            try:
+                _y = cv.yview()[0]
+            except Exception:
+                _y = 0
+            pistas = carreras_cerrables_hoy(sigue_abierta=None)
+            _pintar()
+
+            def _volver_al_sitio(intentos=0):
+                if not win.winfo_exists():
+                    return
+                # se dibuja en tandas (ver _seguir): se espera a que termine
+                if _tanda.get("job") and intentos < 50:
+                    win.after(40, lambda: _volver_al_sitio(intentos + 1))
+                    return
+                try:
+                    win.update_idletasks()
+                    cv.yview_moveto(_y)
+                except Exception:
+                    pass
+            win.after(40, _volver_al_sitio)
 
         # BUSCADOR. Danny (20 ago 2026): "Aqui debe tener un buscador". Con 70 y
         # pico de pistas, encontrar una a mano es imposible: esta ventana se usa
