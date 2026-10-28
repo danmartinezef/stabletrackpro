@@ -326,3 +326,6 @@ html, body {
   color: #64748B; font-size: 13px; text-decoration: underline; cursor: pointer;
 }
 .esc-link:hover { color: #94A3B8; }
+
+/* «¿Olvidaste tu contraseña?» en la entrada del telefono (Danny, 27 oct 2026). */
+.lnk-olvide { display: block; text-align: right; font-size: 13px; color: #93C5FD; margin: -4px 0 12px; text-decoration: underline; }

@@ -99,6 +99,46 @@ function wireOjoClave(botonId, inputId) {
 wireOjoClave("btn-ver-clave", "in-password");
 wireOjoClave("modal-btn-ver-clave", "modal-clave");
 
+// ── «¿Olvidaste tu contraseña?» ─────────────────────────────────────────────
+// UN solo camino, igual que en la computadora: se pide el usuario y el SERVIDOR
+// ve de quien es y le avisa a quien corresponde (el cajero a su dueño, el
+// dueño a su Admin o al Superadmin, el Admin al Superadmin). El Superadmin, y
+// el dueño con Telegram, reciben ademas un codigo para ponerse una clave nueva
+// ellos mismos (Danny, 27 oct 2026).
+document.getElementById("lnk-olvide").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const pedir = async (ruta, cuerpo) => {
+    const r = await fetch(API + ruta, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || "No se pudo.");
+    return d;
+  };
+  const usuario = (prompt("Escribe tu usuario:",
+                          document.getElementById("in-usuario").value.trim()) || "").trim();
+  if (!usuario) return;
+  try {
+    const r = await pedir("/api/auth/olvide", { usuario });
+    alert(r.mensaje || "Listo.");
+    if (!r.codigo) return;
+    const codigo = (prompt("Escribe el código que te llegó por Telegram:") || "").trim();
+    if (!codigo) return;
+    await pedir("/api/auth/reset/validar", { usuario, codigo });
+    const n1 = await mostrarModal({ titulo: "Nueva contraseña", texto: `Elige tu nueva contraseña para «${usuario}».`,
+                                    pedirClave: true, textoOk: "Seguir", etiquetaClave: "Nueva contraseña" });
+    if (!n1.ok || !n1.clave) return;
+    const n2 = await mostrarModal({ titulo: "Nueva contraseña", texto: "Escríbela otra vez.",
+                                    pedirClave: true, textoOk: "Cambiar", etiquetaClave: "Repetir la nueva" });
+    if (!n2.ok) return;
+    if (n1.clave !== n2.clave) { alert("Las dos no coinciden. Vuelve a intentarlo."); return; }
+    await pedir("/api/auth/reset/cambiar", { usuario, codigo, nueva: n1.clave });
+    document.getElementById("in-usuario").value = usuario;
+    alert("Tu contraseña quedó cambiada. Ya puedes entrar con ella.");
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
 // ── Login ─────────────────────────────────────────────────────────────────
 document.getElementById("form-login").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1789,7 +1829,7 @@ async function vistaSoporte() {
 
   const c = d.contacto || {};
   const quien = c.tipo === "superadmin"
-    ? "Eres cliente directo: te atiende el equipo de StableTrack."
+    ? "Es quien te atiende: escríbele o llámalo directamente."
     : "Es quien te vendió el programa y quien te atiende.";
   // El teléfono va como enlace tel:, que en un teléfono es lo natural: se toca y
   // llama. Sin dato no se deja el hueco vacío: se dice qué falta.
@@ -2940,12 +2980,14 @@ async function vistaSACuenta() {
         guardado.</div>
     </div>` : `
     <div class="card">
-      <div class="card-titulo">🔑 Tu acceso</div>
-      ${campoHtml("sa-usuario", "Usuario para entrar", esc(cfg.usuario || ""))}
-      ${campoHtml("sa-clave-actual", "Tu contraseña actual", "", "password")}
-      <div class="card-sub" style="margin:-4px 0 8px">
-        La contraseña solo hace falta si cambias el usuario: es la llave de
-        entrada al sistema.</div>
+      <div class="card-titulo">👤 Tus datos</div>
+      <div class="card-sub" style="margin:0 0 8px">Usuario: <b>${esc(cfg.usuario || "SUPERADMIN")}</b>
+        (no se cambia). Tus clientes directos ven estos datos en Ayuda para
+        escribirte o llamarte.</div>
+      ${campoHtml("sa-c-nombre", "Nombre", esc(cfg.contacto_nombre || ""))}
+      ${campoHtml("sa-c-apellido", "Apellido", esc(cfg.contacto_apellido || ""))}
+      ${campoHtml("sa-c-tel", "Teléfono", esc(cfg.contacto_telefono || ""))}
+      ${campoHtml("sa-c-email", "Correo", esc(cfg.contacto_email || ""))}
     </div>
     <div class="card">
       <div class="card-titulo">💬 Grupos de Telegram</div>
@@ -2967,13 +3009,14 @@ async function vistaSACuenta() {
       const r = await api("/api/superadmin/config", {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          usuario: v("sa-usuario"),
-          password_actual: v("sa-clave-actual"),
+          contacto_nombre: v("sa-c-nombre"),
+          contacto_apellido: v("sa-c-apellido"),
+          contacto_telefono: v("sa-c-tel"),
+          contacto_email: v("sa-c-email"),
           chat_superadmin: v("sa-chat-sa"),
           chat_tecnico: v("sa-chat-tec"),
         }),
       });
-      document.getElementById("sa-clave-actual").value = "";
       alert(r.cambios && r.cambios.length
         ? "Guardado: " + r.cambios.join(", ") + "."
         : "No había nada que cambiar.");

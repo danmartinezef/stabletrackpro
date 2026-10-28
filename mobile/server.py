@@ -1688,9 +1688,29 @@ def reset_pedir(datos: ResetPedirIn, request: Request):
                                    % core._RESET_VIGENCIA_MIN}
 
 
+class OlvideIn(BaseModel):
+    usuario: str
+
+
+@app.post("/api/auth/olvide")
+def olvide_mi_clave(datos: OlvideIn, request: Request):
+    """«Olvidé mi clave», el mismo para la computadora y el telefono: el servidor
+    ve de quien es el usuario y le avisa a quien corresponde."""
+    freno = _freno(request, "reset", datos.usuario)
+    r = core.olvide_mi_clave(datos.usuario)
+    if not r.get("rol"):
+        _anotar_fallo(freno)
+    return r
+
+
 @app.post("/api/auth/reset/validar")
 def reset_validar(datos: ResetCambiarIn, request: Request):
     freno = _freno(request, "reset", datos.usuario)
+    if (datos.usuario or "").strip().upper() == core.SUPER_ADMIN["usuario"].upper():
+        if not core._codigo_reset_sa_valido(datos.codigo):
+            _anotar_fallo(freno)
+            raise HTTPException(400, "El código no es correcto o ya venció. Pide uno nuevo.")
+        return {"ok": True}
     cli = core.cliente_por_usuario((datos.usuario or "").strip())
     if not cli or not core.validar_codigo_reset(cli["id"], datos.codigo):
         _anotar_fallo(freno)
@@ -1701,6 +1721,12 @@ def reset_validar(datos: ResetCambiarIn, request: Request):
 @app.post("/api/auth/reset/cambiar")
 def reset_cambiar(datos: ResetCambiarIn, request: Request):
     freno = _freno(request, "reset", datos.usuario)
+    if (datos.usuario or "").strip().upper() == core.SUPER_ADMIN["usuario"].upper():
+        ok, motivo = core.consumir_codigo_reset_sa(datos.codigo, datos.nueva)
+        if not ok:
+            _anotar_fallo(freno)
+            raise HTTPException(400, motivo)
+        return {"ok": True}
     cli = core.cliente_por_usuario((datos.usuario or "").strip())
     if not cli:
         _anotar_fallo(freno)
@@ -2356,6 +2382,9 @@ def _log_accion_dueno(cliente_id: int, accion: str, ticket=None, monto=None):
     """
     if isinstance(ticket, dict):
         detalle = f"{accion} · {ticket.get('codigo', '')} (id {ticket.get('id', '')})"
+        _loc = core.nombre_de_local(ticket.get("local_id"))
+        if _loc:
+            detalle += f" · Local: {_loc}"
     elif ticket:
         detalle = f"{accion} · {ticket}"
     else:
@@ -4778,6 +4807,11 @@ class SAConfigIn(BaseModel):
     password_actual: str = ""            # solo hace falta para cambiar el usuario
     chat_superadmin: Optional[str] = None
     chat_tecnico: Optional[str] = None
+    # A quien ven sus clientes directos en Ayuda (Danny, 27 oct 2026).
+    contacto_nombre: Optional[str] = None
+    contacto_apellido: Optional[str] = None
+    contacto_telefono: Optional[str] = None
+    contacto_email: Optional[str] = None
 
 
 @app.get("/api/superadmin/config")
@@ -4786,6 +4820,10 @@ def sa_config(u: dict = Depends(solo_superadmin)):
         "usuario": core.usuario_superadmin(),
         "chat_superadmin": core.neg_get(0, "acciones_tg_chat_id", "") or "",
         "chat_tecnico": core.neg_get(0, "avisos_tg_chat_id", "") or "",
+        "contacto_nombre": core.neg_get(0, "contacto_nombre", "") or "",
+        "contacto_apellido": core.neg_get(0, "contacto_apellido", "") or "",
+        "contacto_telefono": core.neg_get(0, "contacto_telefono", "") or "",
+        "contacto_email": core.neg_get(0, "contacto_email", "") or "",
     }
 
 
@@ -4808,6 +4846,19 @@ def sa_guardar_config(datos: SAConfigIn, u: dict = Depends(solo_superadmin)):
             raise HTTPException(400, "El ID del %s debe ser un número (puede "
                                      "empezar con -)." % etiqueta)
         core.neg_set(0, clave, val)
+        cambios.append(etiqueta)
+    for campo, etiqueta in (("contacto_nombre", "nombre"), ("contacto_apellido", "apellido"),
+                            ("contacto_telefono", "teléfono"), ("contacto_email", "correo")):
+        val = getattr(datos, campo, None)
+        if val is None:
+            continue
+        val = str(val).strip()
+        if val == (core.neg_get(0, campo, "") or ""):
+            continue
+        if campo == "contacto_telefono" and not val:
+            raise HTTPException(400, "Hace falta un teléfono: es el que ven tus clientes "
+                                     "directos en Ayuda.")
+        core.neg_set(0, campo, val)
         cambios.append(etiqueta)
     return {"ok": True, "cambios": cambios, **sa_config(u)}
 
@@ -5484,7 +5535,8 @@ def tg_capturar(u: dict = Depends(usuario_actual)):
         aviso = "✅ Telegram conectado. Vas a recibir avisos de TUS clientes."
     else:
         core.neg_set(u.get("cliente_id"), "alertas_tg_chat_id", str(chat_id))
-        aviso = "✅ Telegram conectado. Vas a recibir las alertas de tu negocio."
+        aviso = ("✅ Telegram conectado. Aquí llegan los avisos de TODOS tus locales; "
+                 "cada uno dice de qué local viene.")
     import threading
     threading.Thread(target=core._tg_enviar, args=(chat_id, aviso), daemon=True).start()
     return {"ok": True, "mensaje": "Conectado. Te enviamos un mensaje de prueba."}
@@ -5592,8 +5644,9 @@ def dueno_telegram_local_capturar(lid: int, u: dict = Depends(solo_dueno)):
                    if l.get("id") == lid), "el local")
     import threading
     threading.Thread(target=core._tg_enviar, args=(
-        chat_id, "✅ Grupo conectado para %s.\nAcá van a llegar los cierres de caja con "
-                 "la cifra, las aperturas de turno y los avisos de carreras." % nombre),
+        chat_id, "✅ Grupo conectado SOLO al local «%s».\nAquí llegan los cierres de caja, "
+                 "las aperturas de turno y los avisos de carreras de ESTE local. Los de todos "
+                 "tus locales llegan al Telegram de tu perfil (Mi cuenta)." % nombre),
         daemon=True).start()
     return {"ok": True, "mensaje": "Conectado. Le enviamos un mensaje de prueba al grupo."}
 

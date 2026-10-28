@@ -3158,7 +3158,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.17"
+VERSION_APP = "1.1.18"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -6602,6 +6602,197 @@ def consumir_codigo_reset(cliente_id, codigo, password_nueva):
     return True, ""
 
 
+def _codigo_reset_sa_crear():
+    """Un codigo para que el SUPERADMIN ponga una clave nueva, al Telegram del
+    grupo del Superadmin. True si se pudo enviar."""
+    chat = _chat_acciones()
+    if not chat:
+        return False
+    codigo = f"{secrets.randbelow(1000000):06d}"
+    neg_set(0, "reset_codigo_sa", {
+        "hash": _hash_password(codigo),
+        "vence": (datetime.now() + timedelta(minutes=_RESET_VIGENCIA_MIN)
+                  ).strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    return _tg_enviar(chat,
+        f"🔑 Código para poner una clave nueva al SUPERADMIN de StableTrack:\n\n{codigo}\n\n"
+        f"Vence en {_RESET_VIGENCIA_MIN} minutos. Si no lo pediste, ignora este mensaje.")
+
+
+def _codigo_reset_sa_valido(codigo) -> bool:
+    d = neg_get(0, "reset_codigo_sa", None) or {}
+    if not isinstance(d, dict) or not d.get("hash"):
+        return False
+    try:
+        if datetime.now() > datetime.strptime(d.get("vence", ""), "%Y-%m-%d %H:%M:%S"):
+            return False
+    except Exception:
+        return False
+    return _verificar_password((codigo or "").strip(), d["hash"])
+
+
+def consumir_codigo_reset_sa(codigo, password_nueva):
+    """(ok, motivo). El codigo queda quemado, sirva o no."""
+    if not _codigo_reset_sa_valido(codigo):
+        neg_set(0, "reset_codigo_sa", {})
+        return False, "El código no es correcto o ya venció. Pide uno nuevo."
+    neg_set(0, "reset_codigo_sa", {})
+    if len(password_nueva or "") < 4:
+        return False, "La nueva contraseña debe tener al menos 4 caracteres."
+    _set_superadmin_password(password_nueva)
+    try:
+        _tg_enviar(_chat_acciones(), "🔑 La clave del SUPERADMIN se cambió con un código de "
+                   "recuperación. Si no fuiste tú, revísalo ya mismo.")
+    except Exception:
+        pass
+    return True, ""
+
+
+def nombre_de_local(local_id) -> str:
+    """El nombre de un local por su id, o "" si no se sabe. Para que todo aviso al
+    dueño diga DE QUE LOCAL viene (Danny, 27 oct 2026)."""
+    if not local_id:
+        return ""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=10)
+        try:
+            f = conn.execute("SELECT nombre FROM locales WHERE id=?", (local_id,)).fetchone()
+        finally:
+            conn.close()
+        return (f[0] if f else "") or ""
+    except Exception:
+        return ""
+
+
+def ficha_de_cliente_texto(cliente_id) -> str:
+    """TODOS los datos de un cliente, en lineas, para los avisos que hablan de el
+    (traspaso, cliente nuevo en la cartera). Danny (27 oct 2026): "todos los
+    mensajes por ejemplo como el de traspasar un cliente deben venir con todos
+    los detalles del cliente"."""
+    cli = next((c for c in listar_clientes() if c.get("id") == cliente_id), None) or {}
+    if not cli:
+        return ""
+    NL = chr(10)
+    lin = ["Cliente: %s (usuario «%s»)" % (cli.get("nombre_negocio") or "—", cli.get("usuario") or "—")]
+    _c = ("%s %s" % (cli.get("nombre") or "", cli.get("apellido") or "")).strip()
+    if _c:
+        lin.append("Contacto: %s" % _c)
+    lin.append("Teléfono: %s" % (cli.get("contacto") or cli.get("telefono") or "—"))
+    if cli.get("email"):
+        lin.append("Email: %s" % cli["email"])
+    if cli.get("pais"):
+        lin.append("País: %s" % cli["pais"])
+    try:
+        locs = listar_locales(cliente_id)
+        lin.append("Locales (%d): %s" % (len(locs), ", ".join(
+            "%s%s" % (l.get("nombre") or "—",
+                      (" %s%%" % _fmt_pct(l["porcentaje"])) if l.get("porcentaje") is not None else "")
+            for l in locs) or "—"))
+    except Exception:
+        pass
+    try:
+        lin.append("Deuda: %s" % formato_monto(calcular_deuda_cliente(cliente_id)))
+        _sf = saldo_a_favor_cliente(cliente_id)
+        if _sf > 0.005:
+            lin.append("Saldo a favor: %s" % formato_monto(_sf))
+    except Exception:
+        pass
+    try:
+        lin.append("Día de cobro: %s" % nombre_dia_cobro(cli.get("dia_cobro", -1)))
+    except Exception:
+        pass
+    try:
+        lin.append("Lo lleva: %s" % encargado_de_cliente(cliente_id, cli)[2])
+    except Exception:
+        pass
+    if cli.get("medios_pago"):
+        lin.append("Medios de pago: %s" % cli["medios_pago"])
+    return NL.join(lin)
+
+
+def olvide_mi_clave(usuario) -> dict:
+    """«Olvidé mi clave»: UN solo boton. Se pide el usuario y aqui se decide a
+    quien le llega, segun de quien sea (Danny, 27 oct 2026: "al presionar olvide
+    mi clave le debe pedir el usuario"; "cajeros piden reinicio de clave a
+    dueño y dueño si se le olvida su propia clave pide reinicio al admin o
+    superadmin"). Corre en el SERVIDOR.
+
+    Devuelve {"rol": ..., "mensaje": ..., "codigo": bool} — codigo=True si le
+    llego un codigo por Telegram con el que puede poner una clave nueva el
+    mismo."""
+    u = (usuario or "").strip()
+    if not u:
+        return {"rol": "", "mensaje": "Escribe tu usuario.", "codigo": False}
+    if u.upper() == SUPER_ADMIN["usuario"].upper():
+        if _codigo_reset_sa_crear():
+            return {"rol": "superadmin", "codigo": True,
+                    "mensaje": "Te llegó un código al Telegram del Superadmin. Escríbelo "
+                               "para poner una clave nueva."}
+        return {"rol": "superadmin", "codigo": False,
+                "mensaje": "El Superadmin no tiene Telegram conectado: no hay a dónde "
+                           "mandar el código. Conecta el grupo Superadmin en «Mi cuenta» desde otro "
+                           "equipo donde sigas con la sesión abierta."}
+    cli = cliente_por_usuario(u)
+    if cli:
+        cid = cli["id"]
+        _t, _eid, quien = encargado_de_cliente(cid)
+        locs = ", ".join(l.get("nombre", "") for l in listar_locales(cid)) or "—"
+        detalle = ("El dueño de «%s» (usuario «%s») olvidó su contraseña y pide que se "
+                   "la restablezcas.\nContacto: %s %s · Tel: %s\nLocales: %s"
+                   % (cli.get("nombre_negocio") or "—", cli.get("usuario"),
+                      cli.get("nombre") or "", cli.get("apellido") or "",
+                      cli.get("contacto") or cli.get("telefono") or "—", locs))
+        try:
+            crear_solicitud("reset_clave", cid, cli.get("usuario") or "", detalle)
+        except Exception:
+            pass
+        notificar_evento_async("solicitud_reset", "🔑 Un dueño olvidó su contraseña", cid, detalle)
+        con_codigo = bool(crear_codigo_reset(cid))
+        # Por su NOMBRE: el mismo que ve en Ayuda como "Tu contacto".
+        msj = "Le avisamos a %s, quien te atiende, para que te ponga una clave nueva." % (
+            contacto_del_cliente(cid).get("nombre") or "quien te atiende")
+        if con_codigo:
+            msj += (" Además te llegó un código a tu Telegram: escríbelo para poner "
+                    "una clave nueva tú mismo.")
+        return {"rol": "dueño", "codigo": con_codigo, "mensaje": msj}
+    adm = next((a for a in listar_admins()
+                if (a.get("usuario") or "").strip().lower() == u.lower()), None)
+    if adm:
+        try:
+            _tg_enviar(_chat_acciones(),
+                       "🔑 El Admin «%s» (usuario «%s») olvidó su contraseña. Ponle una "
+                       "nueva desde Admins." % (adm.get("nombre") or "—", adm.get("usuario")))
+        except Exception:
+            pass
+        return {"rol": "admin", "codigo": False,
+                "mensaje": "Le avisamos al Superadmin para que te ponga una clave nueva."}
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        caj = conn.execute("SELECT * FROM cajeros WHERE usuario_login=? COLLATE NOCASE",
+                           (u,)).fetchone()
+        loc = (conn.execute("SELECT nombre FROM locales WHERE id=?", (caj["local_id"],)).fetchone()
+               if caj and caj["local_id"] else None)
+        conn.close()
+    except Exception:
+        caj, loc = None, None
+    if caj:
+        cid = caj["cliente_id"]
+        detalle = ("El cajero «%s» (%s · usuario «%s») del local «%s» olvidó su contraseña "
+                   "y pide que se la restablezcas. Hazlo en Cajeros → Restablecer clave."
+                   % (caj["nombre"] or "—", caj["login"], caj["usuario_login"],
+                      (loc[0] if loc else "—")))
+        try:
+            crear_alerta(cid, "cajero_olvido_clave", "🔑 Un cajero olvidó su contraseña",
+                         detalle, referencia=caj["login"])
+        except Exception:
+            pass
+        notificar_evento_async("accion_dueno", "🔑 Un cajero olvidó su contraseña", cid, detalle)
+        return {"rol": "cajero", "codigo": False,
+                "mensaje": "Le avisamos a tu dueño para que te ponga una clave nueva."}
+    return {"rol": "", "codigo": False,
+            "mensaje": "No encontramos ese usuario. Revisa cómo lo escribiste."}
+
+
 def cliente_por_usuario(usuario):
     """Busca un cliente por su usuario de acceso (para la pantalla de recuperar)."""
     u = (usuario or "").strip().lower()
@@ -7232,13 +7423,14 @@ def contacto_del_cliente(cliente_id, cli=None) -> dict:
         except Exception:
             pass
     else:
-        # Cliente directo: contesta EL EQUIPO, nunca una persona. Danny (30 ago
-        # 2026): "a los clientes directos de superadmin nunca le debe salir el
-        # nombre del superadmin". Por eso el nombre es fijo y NO se configura:
-        # un campo de texto ahi es la puerta para que un dia alguien escriba su
-        # propio nombre sin darse cuenta de lo que significa. Lo que si se pone
-        # —porque cambia— es el telefono y el correo.
-        datos["nombre"] = "Equipo StableTrack"
+        # Cliente directo: lo atiende el Superadmin, con SU nombre y apellido.
+        # Danny (27 oct 2026): "el soporte es escribiendole directamente a quien
+        # le atiende... Al SUPERADMIN se le debe poder llenar tambien un nombre y
+        # apellido para esa parte" (antes era fijo "Equipo StableTrack"). Si
+        # todavia no lo puso, sigue saliendo "Equipo StableTrack".
+        _n = ("%s %s" % (neg_get(0, "contacto_nombre", None) or "",
+                         neg_get(0, "contacto_apellido", None) or "")).strip()
+        datos["nombre"] = _n or "Equipo StableTrack"
         datos["telefono"] = neg_get(0, "contacto_telefono", None) or ""
         datos["email"] = neg_get(0, "contacto_email", None) or ""
     return datos
@@ -10185,6 +10377,12 @@ def asignar_cliente_a_admin(cliente_id, admin_id):
                     _det += " Viene con %s de deuda." % formato_monto(_d)
             except Exception:
                 pass
+            try:
+                _ficha = ficha_de_cliente_texto(cliente_id)
+                if _ficha:
+                    _det += chr(10) + chr(10) + _ficha
+            except Exception:
+                pass
             notificar_evento_async("cliente_nuevo", "Se agregó a tu cartera.",
                                    cliente_id, _det)
         except Exception:
@@ -10475,6 +10673,12 @@ def transferir_cliente(cliente_id, admin_destino, rol="superadmin"):
     _de = _de if _de.lower() != "el" else "el Superadmin"
     _a = _a if _a.lower() != "el" else "el Superadmin"
     _cuerpo = "%s: %s → %s" % (antes["nombre"], _de, _a)
+    try:
+        _ficha = ficha_de_cliente_texto(cliente_id)
+        if _ficha:
+            _cuerpo += chr(10) + chr(10) + _ficha
+    except Exception:
+        pass
     notificar_evento_async("cliente_transferido", "Cambió de responsable.",
                            cliente_id, _cuerpo)
 
@@ -28485,7 +28689,7 @@ class DueñoApp:
                  font=self.f_subtitulo, anchor="w").pack(fill="x")
         _quien = ("Es quien te vendi\u00f3 el programa y quien te atiende."
                   if c.get("tipo") != "superadmin"
-                  else "Eres cliente directo: te atiende el equipo de StableTrack.")
+                  else "Es quien te atiende: escríbele o llámalo directamente.")
         tk.Label(cc, text=_quien, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
                  justify="left", wraplength=520, anchor="w").pack(fill="x", pady=(2, 6))
         for etiqueta, valor in (("Tel\u00e9fono", c.get("telefono")),
@@ -29020,9 +29224,10 @@ class DueñoApp:
                           fg=COLOR_VERDE)
             threading.Thread(
                 target=lambda: _tg_enviar(
-                    chat_id, "✅ Grupo conectado para %s.\nAcá van a llegar los cierres de "
-                             "caja con la cifra, las aperturas de turno y los avisos de "
-                             "carreras." % nombre_loc),
+                    chat_id, "✅ Grupo conectado SOLO al local «%s».\nAquí llegan los "
+                             "cierres de caja, las aperturas de turno y los avisos de carreras "
+                             "de ESTE local. Los de todos tus locales llegan al Telegram de tu "
+                             "perfil (Mi Cuenta)." % nombre_loc),
                 daemon=True).start()
 
         def _desconectar():
@@ -29352,21 +29557,27 @@ class DueñoApp:
                         f"Ticket {t.get('codigo','')} por {formato_monto(monto)} "
                         f"({t.get('carrera','')}).", referencia=str(t.get("codigo") or t.get("id")))
                     if a: nuevas.append(("🎫 Ticket muy grande",
-                        f"Ticket {t.get('codigo','')} por {formato_monto(monto)}."))
+                        f"Ticket {t.get('codigo','')} por {formato_monto(monto)}"
+                        f" · {t.get('carrera','')}"
+                        f" · Local: {nombre_de_local(t.get('local_id')) or '—'}"
+                        f" · Cajero: {t.get('cajero_nombre') or t.get('caja_id') or '—'}."))
 
         # 2) Volumen inusual en una carrera
         if cfg["volumen_carrera"]["on"]:
             u = cfg["volumen_carrera"]["umbral"]
+            # POR LOCAL: el aviso dice de que local viene (Danny, 27 oct 2026).
             por_car = {}
             for t in tks:
-                k = t.get("carrera", "") or t.get("carrera_id", "")
+                k = (t.get("carrera", "") or t.get("carrera_id", ""), t.get("local_id"))
                 por_car[k] = por_car.get(k, 0) + (t.get("monto", 0) or 0)
-            for car, total in por_car.items():
+            for (car, lid), total in por_car.items():
                 if u > 0 and car and total >= u:
+                    _loc = nombre_de_local(lid) or "—"
                     a = crear_alerta(cid, "volumen_carrera", "📈 Volumen inusual en una carrera",
-                        f"{car}: {formato_monto(total)} apostados.", referencia=str(car))
+                        f"{car}: {formato_monto(total)} apostados · Local: {_loc}.",
+                        referencia="%s|%s" % (car, lid or ""))
                     if a: nuevas.append(("📈 Volumen inusual",
-                        f"{car}: {formato_monto(total)} apostados."))
+                        f"{car}: {formato_monto(total)} apostados · Local: {_loc}."))
 
         # 3) Deuda por cobrar alta (una vez al día)
         if cfg["deuda_alta"]["on"]:
@@ -29389,7 +29600,8 @@ class DueñoApp:
             por_caj = {}
             for t in getattr(self, "tickets", []):
                 if t.get("anulado") and str(t.get("fecha", "")).startswith(hoy):
-                    k = t.get("cajero_nombre") or t.get("caja_id") or "?"
+                    k = "%s (Local: %s)" % (t.get("cajero_nombre") or t.get("caja_id") or "?",
+                                            nombre_de_local(t.get("local_id")) or "—")
                     por_caj[k] = por_caj.get(k, 0) + 1
             for caj, ncaj in por_caj.items():
                 if u > 0 and ncaj >= u:
@@ -31456,8 +31668,10 @@ class DueñoApp:
         """Deja rastro de las acciones sensibles del dueño (auditoría) — al
         archivo LOCAL y al Telegram privado del dueño (si lo conectó; si no,
         cae al chat de soporte, ver _alerta_tg_push)."""
+        _loc = nombre_de_local(ticket.get("local_id")) if isinstance(ticket, dict) else ""
         detalle = (f"{accion} · {ticket.get('codigo','')} "
-                   f"(id {ticket.get('id','')}) · {formato_monto(monto)}")
+                   f"(id {ticket.get('id','')}) · {formato_monto(monto)}"
+                   + (f" · Local: {_loc}" if _loc else ""))
         try:
             with open(os.path.join(_DIR, "acciones_dueno.log"), "a", encoding="utf-8") as f:
                 f.write(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] cliente={self.cliente_id} · {detalle}\n")
@@ -35512,12 +35726,14 @@ class SuperAdminApp:
             tk.Label(frm3, text="A quién llaman tus clientes directos", bg="#0F172A",
                      fg="#93C5FD", font=self.f_sub, anchor="w"
                      ).grid(row=0, column=0, columnspan=2, sticky="w")
-            tk.Label(frm3, text=("Se presentan como «Equipo StableTrack», nunca con tu nombre.\n"
+            tk.Label(frm3, text=("Es lo que ven en Ayuda para escribirte o llamarte.\n"
                                  "Los clientes de un Admin ven los datos de ese Admin, no estos."),
                      bg="#0F172A", fg="#94A3B8", font=("Segoe UI", 9), anchor="w",
                      justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 6))
             vct = {}
-            for i, (lbl, key) in enumerate([("Teléfono:", "contacto_telefono"),
+            for i, (lbl, key) in enumerate([("Nombre:", "contacto_nombre"),
+                                            ("Apellido:", "contacto_apellido"),
+                                            ("Teléfono:", "contacto_telefono"),
                                             ("Correo:", "contacto_email")], start=2):
                 tk.Label(frm3, text=lbl, bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                          anchor="e").grid(row=i, column=0, sticky="e", pady=6, padx=(0, 8))
@@ -35607,7 +35823,7 @@ class SuperAdminApp:
                 messagebox.showinfo("Listo", "Contacto actualizado.", parent=dlg)
             RoundedButton(frm3, text="Guardar contacto", bg="#047857", fg="white",
                       font=self.f_norm, pady=6, cursor="hand2", command=_guardar_contacto
-                      ).grid(row=9, column=0, columnspan=2, sticky="we", pady=(8, 0))
+                      ).grid(row=10, column=0, columnspan=2, sticky="we", pady=(8, 0))
 
         def _guardar():
             # La clave actual valida contra QUIEN ESTÁ LOGUEADO, no siempre contra
@@ -38366,233 +38582,64 @@ def _pantalla_login(root: tk.Tk):
 
     # ── ¿Olvidaste tu contraseña? → avisa al superadmin por Telegram ──────────
     def _olvide_clave(event=None):
+        """«Olvidé mi clave»: UN solo camino. Se pide el usuario y el SERVIDOR
+        decide a quien avisarle segun de quien sea: el cajero a su dueño, el
+        dueño a su Admin (o al Superadmin), el Admin al Superadmin; el
+        Superadmin, y el dueño con Telegram, reciben ademas un codigo para
+        ponerse una clave nueva ellos mismos. Antes eran cuatro opciones y habia
+        que adivinar cual (Danny, 27 oct 2026)."""
         from tkinter import messagebox, simpledialog
+        import urllib.error
 
-        def _por_telegram():
-            """Segundo camino de AUTOSERVICIO, para el que perdió su código: se le
-            manda un código de un solo uso a SU Telegram y cambia la clave ahí mismo,
-            sin esperar al proveedor."""
-            u = var_user.get().strip()
-            if not u:
-                u = simpledialog.askstring("Recuperar por Telegram",
-                        "Escribe tu usuario:", parent=win)
-                if not u:
-                    return
-                u = u.strip()
-            if _central_configurado():
-                return _por_telegram_en_el_servidor(u)
-            cli = cliente_por_usuario(u)
-            if not cli:
-                messagebox.showerror("Usuario", "No encontramos ese usuario.", parent=win); return
-            cid = cli["id"]
-            if not crear_codigo_reset(cid):
-                messagebox.showinfo("Sin Telegram conectado",
-                    "Esta cuenta todavía no tiene Telegram conectado, así que no podemos "
-                    "mandarte un código.\n\nUsa tu código de activación para entrar, o pídele "
-                    "ayuda a tu proveedor.", parent=win)
-                return
-            cod = simpledialog.askstring("Código enviado",
-                    f"Te mandamos un código a tu Telegram (vence en {_RESET_VIGENCIA_MIN} min).\n\n"
-                    "Escríbelo aquí:", parent=win)
-            if not cod:
-                return
-            if not validar_codigo_reset(cid, cod):
-                messagebox.showerror("Código",
-                    "El código no es correcto o ya venció. Pide uno nuevo.", parent=win)
-                return
-            nueva = _pedir_clave_nueva(win, "Nueva contraseña",
-                                       f"Elige tu nueva contraseña para «{u}».")
-            if not nueva:
-                return
-            ok, motivo = consumir_codigo_reset(cid, cod, nueva)
-            if ok:
-                messagebox.showinfo("Listo",
-                    "Tu contraseña quedó cambiada. Ya puedes entrar con ella.", parent=win)
-            else:
-                messagebox.showerror("No se pudo", motivo, parent=win)
-
-        def _por_telegram_en_el_servidor(u):
-            """Lo mismo, pero en el SERVIDOR, que es donde vive la clave que vale:
-            una clave cambiada solo aqui no serviria para entrar."""
-            import urllib.error
-
-            def _pedir(ruta, cuerpo):
+        def _pedir(ruta, cuerpo):
+            """(datos, error). Sin sesion: es la pantalla de entrada."""
+            try:
+                return _hablar_con_central(ruta, cuerpo, timeout=20) or {}, ""
+            except urllib.error.HTTPError as e:
                 try:
-                    _hablar_con_central(ruta, cuerpo, timeout=20)
-                    return ""
-                except urllib.error.HTTPError as e:
-                    try:
-                        return json.loads(e.read().decode("utf-8")).get("detail") or "No se pudo."
-                    except Exception:
-                        return "No se pudo (error %s)." % e.code
+                    return None, json.loads(e.read().decode("utf-8")).get("detail") or ""
                 except Exception:
-                    return "No hay conexión a internet. Revisa la conexión."
-
-            fallo = _pedir("/api/auth/reset/pedir", {"usuario": u})
-            if fallo:
-                messagebox.showerror("Recuperar por Telegram", fallo, parent=win); return
-            cod = simpledialog.askstring("Código enviado",
-                    "Si ese usuario existe y tiene Telegram conectado, le llegó un código "
-                    f"(vence en {_RESET_VIGENCIA_MIN} min).\n\nEscríbelo aquí:", parent=win)
-            if not cod:
-                return
-            fallo = _pedir("/api/auth/reset/validar", {"usuario": u, "codigo": cod})
-            if fallo:
-                messagebox.showerror("Código", fallo, parent=win); return
-            nueva = _pedir_clave_nueva(win, "Nueva contraseña",
-                                       f"Elige tu nueva contraseña para «{u}».")
-            if not nueva:
-                return
-            fallo = _pedir("/api/auth/reset/cambiar", {"usuario": u, "codigo": cod, "nueva": nueva})
-            if fallo:
-                messagebox.showerror("No se pudo", fallo, parent=win)
-            else:
-                messagebox.showinfo("Listo",
-                    "Tu contraseña quedó cambiada. Ya puedes entrar con ella.", parent=win)
-
-        def _aviso_al_servidor(tipo, cid, referencia, detalle) -> bool:
-            """El aviso va al SERVIDOR, que es donde lo ve el dueño (su panel lee
-            de alli) y el proveedor. Si no hay servidor, False: se hace aqui."""
-            if not _central_configurado():
-                return False
-            try:
-                _hablar_con_central("/api/caja/aviso", {"tipo": tipo, "cliente_id": cid,
-                                                        "referencia": referencia,
-                                                        "detalle": detalle}, timeout=20)
-                return True
+                    return None, "No se pudo (error %s)." % e.code
             except Exception:
-                messagebox.showerror("Sin conexión",
-                    "No se pudo enviar el aviso. Revisa la conexión e "
-                    "inténtalo de nuevo.", parent=win)
-                return None
+                return None, "No hay conexión a internet. Revisa la conexión."
 
-        def _olvido_cajero():
-            """El cajero olvidó su clave: se le avisa a SU DUEÑO, que es quien tiene
-            autoridad sobre las cajas. No pasa por el proveedor: el dueño se la
-            restablece en el momento desde su panel."""
-            u = var_user.get().strip()
-            if not u:
-                u = simpledialog.askstring("Olvidé mi contraseña",
-                        "Escribe tu usuario de cajero:", parent=win)
-                if not u:
-                    return
-                u = u.strip()
-            encontrado = None
-            for c in listar_clientes():
-                for login, d in listar_cajeros(c["id"]).items():
-                    if not isinstance(d, dict):
-                        continue
-                    if (d.get("usuario_login") or login).strip().lower() == u.lower():
-                        encontrado = (c["id"], login, d.get("nombre") or login)
-                        break
-                if encontrado:
-                    break
-            if not encontrado:
-                messagebox.showerror("Usuario", "No encontramos ese usuario de cajero.", parent=win)
-                return
-            cid, login, nombre = encontrado
-            detalle = f"El cajero «{nombre}» ({login}) olvidó su contraseña y pide que se la restablezcas."
-            _envio = _aviso_al_servidor("cajero_olvido_clave", cid, login, detalle)
-            if _envio is None:
-                return
-            if not _envio:
-                crear_alerta(cid, "cajero_olvido_clave", "🔑 Un cajero olvidó su contraseña",
-                             detalle, referencia=login)
-                notificar_evento_async("accion_dueno", "Un cajero olvidó su contraseña.",
-                                       cid, detalle)
-            messagebox.showinfo("Aviso enviado",
-                f"Le avisamos al dueño para que te restablezca la contraseña.\n\n"
-                "Él puede hacerlo en el momento desde su panel — no hay que esperar a nadie más.",
-                parent=win)
-
-        def _pedir_ayuda():
-            u = var_user.get().strip()
-            if not u:
-                u = simpledialog.askstring("Necesito ayuda",
-                        "Escribe tu usuario para que tu proveedor te ayude:", parent=win)
-                if not u:
-                    return
-                u = u.strip()
-            _cid = None
-            try:
-                _cid = next((c["id"] for c in listar_clientes()
-                             if str(c.get("usuario", "")).upper() == u.upper()), None)
-            except Exception:
-                _cid = None
-            # El aviso dice QUIÉN olvidó la clave, con sus datos, y nada más. Antes
-            # decía "sin código", que no es asunto de quien lo recibe: si no tiene
-            # el código, la persona llama y se le pasa. Lo que hace falta es saber
-            # a quién le pasó, para reconocerlo cuando escriba.
-            _quien, _local = u, ""
-            try:
-                _c = next((c for c in listar_clientes()
-                           if str(c.get("usuario", "")).upper() == u.upper()), None)
-                if _c:
-                    _quien = "%s · usuario %s" % (_c.get("nombre_negocio") or u, u)
-                else:
-                    # Puede ser un CAJERO: se busca en qué local trabaja.
-                    for _cl in listar_clientes():
-                        _cj = (listar_cajeros(_cl["id"]) or {}).get(u)
-                        if _cj:
-                            _cid = _cl["id"]
-                            # CAJ001 hay en todos los locales de todos los
-                            # clientes: lo que de verdad lo identifica es su N° de
-                            # ID (el de los tickets) y el usuario con el que entra.
-                            # El USUARIO va SIEMPRE, aunque coincida con el login
-                            # de la caja. Lo quité una vez por parecer repetido y
-                            # es justo el dato con el que se lo identifica: sin él
-                            # no se sabe con qué entra.
-                            _ul = (_cj.get("usuario_login") or "").strip() or u
-                            _quien = "cajero %s · usuario %s · caja %s · N° ID %04d" % (
-                                _cj.get("nombre") or u, _ul, u,
-                                int(_cj.get("caja_num") or 0))
-                            _lo = next((l for l in listar_locales(_cl["id"])
-                                        if l["id"] == _cj.get("local_id")), None)
-                            _local = " · local %s de %s" % (
-                                (_lo or {}).get("nombre", "?"),
-                                _cl.get("nombre_negocio") or _cl.get("usuario"))
-                            break
-            except Exception:
-                pass
-            # El titular ya dice qué pasó; el detalle dice QUIÉN. Antes lo repetía.
-            detalle = "%s%s" % (_quien, _local)
-            _envio = _aviso_al_servidor("reset_clave", _cid, u, detalle)
-            if _envio is None:
-                return
-            if not _envio:
-                crear_solicitud("reset_clave", _cid, u, detalle)
-                # Va al chat de ACCIONES (no al de avisos): alguien tiene que resolverlo.
-                notificar_evento_async("solicitud_reset", "Pide que le restablezcan la clave.",
-                                       _cid, detalle)
-            messagebox.showinfo("Aviso enviado",
-                "Le avisamos a tu proveedor. Escríbele para que te pase tu código.",
-                parent=win)
-
-        d = tk.Toplevel(win); d.title("¿Olvidaste tu contraseña?"); d.configure(bg=C_BG)
-        d.grab_set(); d.resizable(False, False); geom(d, 460, 400)
-        tk.Label(d, text="¿OLVIDASTE TU CONTRASEÑA?", bg=C_AZUL, fg="white",
-                 font=("Segoe UI", 12, "bold"), pady=10).pack(fill="x")
-        tk.Label(d, text="La forma más rápida: entra con tu CÓDIGO de activación (el\n"
-                 "que te dio tu proveedor) y cambia tu contraseña desde tu\n"
-                 "propia cuenta. No tienes que esperar a nadie.",
-                 bg=C_BG, fg="#CBD5E1", font=("Segoe UI", 10), justify="center").pack(padx=24, pady=(18, 16))
-        RoundedButton(d, text="🔑  Entrar con mi código", bg=C_AZUL, fg="white", app_bg=C_BG,
-                  font=("Segoe UI", 11, "bold"), pady=11, cursor="hand2",
-                  command=lambda: (d.destroy(), _abrir_activacion())).pack(fill="x", padx=24, pady=(0, 10))
-        # Segundo autoservicio para el que perdió el código: así tampoco tiene que
-        # esperar al proveedor. El aviso al proveedor queda como último recurso.
-        RoundedButton(d, text="📱  Perdí mi código — mandarme uno por Telegram", bg=C_PANEL,
-                  fg="white", app_bg=C_BG, font=("Segoe UI", 10, "bold"), pady=10, cursor="hand2",
-                  command=lambda: (d.destroy(), _por_telegram())).pack(fill="x", padx=24, pady=(0, 10))
-        RoundedButton(d, text="Tampoco tengo Telegram — pedir ayuda al proveedor", bg=C_PANEL,
-                  fg="#94A3B8", app_bg=C_BG, font=("Segoe UI", 9), pady=8, cursor="hand2",
-                  command=lambda: (d.destroy(), _pedir_ayuda())).pack(fill="x", padx=24, pady=(0, 10))
-        tk.Frame(d, bg="#334155", height=1).pack(fill="x", padx=24, pady=(2, 8))
-        RoundedButton(d, text="👤  Soy CAJERO — avisarle a mi dueño", bg=C_PANEL, fg="#94A3B8",
-                  app_bg=C_BG, font=("Segoe UI", 9), pady=8, cursor="hand2",
-                  command=lambda: (d.destroy(), _olvido_cajero())).pack(fill="x", padx=24)
-        # No se deja estirar, y es la ventana a la que llega quien ya está en apuros.
-        ajustar_a_contenido(d, 460, 400)
+        if not _central_configurado():
+            messagebox.showinfo("¿Olvidaste tu contraseña?",
+                "Este equipo no está conectado todavía. Pide ayuda a quien te "
+                "entregó el programa.", parent=win)
+            return
+        u = (var_user.get() or "").strip()
+        u = simpledialog.askstring("¿Olvidaste tu contraseña?", "Escribe tu usuario:",
+                                   initialvalue=u, parent=win)
+        if not u or not u.strip():
+            return
+        u = u.strip()
+        r, err = _pedir("/api/auth/olvide", {"usuario": u})
+        if r is None:
+            messagebox.showerror("¿Olvidaste tu contraseña?", err, parent=win)
+            return
+        messagebox.showinfo("¿Olvidaste tu contraseña?", r.get("mensaje") or "Listo.", parent=win)
+        if not r.get("codigo"):
+            return
+        cod = simpledialog.askstring("Código", "Escribe el código que te llegó por Telegram:",
+                                     parent=win)
+        if not cod:
+            return
+        _, err = _pedir("/api/auth/reset/validar", {"usuario": u, "codigo": cod})
+        if err:
+            messagebox.showerror("Código", err, parent=win)
+            return
+        nueva = _pedir_clave_nueva(win, "Nueva contraseña",
+                                   f"Elige tu nueva contraseña para «{u}».")
+        if not nueva:
+            return
+        _, err = _pedir("/api/auth/reset/cambiar", {"usuario": u, "codigo": cod, "nueva": nueva})
+        if err:
+            messagebox.showerror("No se pudo", err, parent=win)
+            return
+        messagebox.showinfo("Listo", "Tu contraseña quedó cambiada. Ya puedes entrar con ella.",
+                            parent=win)
+        var_user.set(u)
 
     lbl_forgot = tk.Label(inner, text="¿Olvidaste tu contraseña?", bg=C_PANEL,
                           fg=C_SEC, font=("Segoe UI", 9, "underline"), cursor="hand2")
@@ -39090,11 +39137,11 @@ if __name__ == "__main__":
             "Usa esa. Tener dos abiertas a la vez hace que los cierres de carreras y "
             "los servicios en segundo plano choquen entre sí.")
         root.destroy()
-        raise SystemExit
+        os._exit(0)
 
     if actualizar_al_abrir(root):
         root.destroy()
-        raise SystemExit
+        os._exit(0)
 
     # En una CAJA, los cajeros al dia antes de que alguno teclee su clave.
     try:
@@ -39106,13 +39153,13 @@ if __name__ == "__main__":
 
     if usuario is None:
         root.destroy()
-        raise SystemExit        # cerró sin loguearse
+        os._exit(0)        # cerró sin loguearse
 
     fijar_sesion_central(usuario)
     # LA POLITICA DE DATOS, antes de ver nada. Sin aceptarla no se entra.
     if not pedir_aceptacion_de_datos(root, usuario):
         root.destroy()
-        raise SystemExit
+        os._exit(0)
     # Lo que no se pudo hacer en el servidor SE DICE. Tkinter se traga los
     # errores de los botones; sin esto, "guardar" un local o un cajero sin
     # conexion no hacia nada y no decia nada. La caja tiene su propio blindaje
@@ -39187,4 +39234,18 @@ if __name__ == "__main__":
     try: root.bind_all("<Control-Key-0>", lambda e: _zoom(0))
     except Exception: pass
 
-    root.mainloop()
+    # CERRAR LA VENTANA ES CERRAR EL PROGRAMA. Danny (27 oct 2026): "Yo cerre el
+    # programa y aun cerrandolo dice que todavia hay una ventana abierta y no me
+    # deja abrirlo de nuevo". La ventana se iba pero el proceso quedaba vivo
+    # esperando algun hilo de fondo (receptor, vigilantes), con el candado de
+    # "una sola ventana" tomado. Ahora, al cerrar: se avisa lo que haya que avisar,
+    # se instala la actualizacion si la hay, y el proceso termina SI O SI.
+    try:
+        root.mainloop()
+    finally:
+        for _fin in (avisar_programa_cerrando, _instalar_actualizacion_al_salir):
+            try:
+                _fin()
+            except BaseException:
+                pass
+        os._exit(0)
