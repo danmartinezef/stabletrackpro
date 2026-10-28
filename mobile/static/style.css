@@ -78,7 +78,7 @@ html, body {
 #barra-superior.rol-vendedor { background: var(--verde-oscuro); }
 #titulo-vista { font-size: 17px; font-weight: 700; }
 #sub-vista { font-size: 11px; opacity: 0.85; margin-top: 1px; }
-#btn-salir { background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 6px; }
+#btn-salir { background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ── Contenido ── */
 #contenido { flex: 1; overflow-y: auto; padding: 12px; padding-bottom: 90px; -webkit-overflow-scrolling: touch; }

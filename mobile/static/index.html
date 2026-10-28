@@ -80,7 +80,14 @@
           <div id="titulo-vista">—</div>
           <div id="sub-vista"></div>
         </div>
-        <button id="btn-salir" title="Cerrar sesión">⏻</button>
+        <!-- Dibujado, no un caracter: el simbolo ⏻ no existe en muchas fuentes de
+             Android y el boton salia vacio (Danny, 27 oct 2026). -->
+        <button id="btn-salir" title="Cerrar sesión" aria-label="Cerrar sesión">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+               stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>
+          </svg>
+        </button>
       </div>
 
       <div id="contenido">
