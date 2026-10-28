@@ -40,6 +40,7 @@ c._guardar_config({"servidor_central": "https://ejemplo.invalid"})
 c._verificar_password_superadmin = lambda p: p == "clave-vieja"   # la copia de este PC
 respuesta = {"no": ("rechazado", "Clave incorrecta."),
              "sin_internet": ("sin_conexion", ""),
+             "sin_internet_mala": ("sin_conexion", ""),
              "si": ("ok", {"token": "t", "rol": "superadmin"})}[sys.argv[2]]
 c.entrar_en_central = lambda u, p: respuesta
 c.preparar_entrada_desde_central = lambda *a: None
@@ -62,9 +63,21 @@ def pulsar():
             recorrer(h)
     recorrer(w)
     entradas[0].insert(0, "SUPERADMIN")
-    entradas[1].insert(0, "clave-vieja")
+    entradas[1].insert(0, "otra-clave" if sys.argv[2] == "sin_internet_mala" else "clave-vieja")
     boton[0]._cmd()
-    root.after(800, lambda: w.winfo_exists() and w.destroy())
+
+    def mirar():
+        if w.winfo_exists():
+            textos = []
+            def lbls(x):
+                for h in x.winfo_children():
+                    if isinstance(h, tk.Label):
+                        textos.append(str(h.cget("text")))
+                    lbls(h)
+            lbls(w)
+            print("AVISO", " | ".join(t for t in textos if "conexi" in t.lower() or "incorrect" in t.lower()), flush=True)
+            w.destroy()
+    root.after(800, mirar)
 
 
 root.after(1200, pulsar)
@@ -74,6 +87,7 @@ os._exit(0)
 '''
 
 CASOS = (("el servidor dice NO y la copia de este PC dice SI: no se entra", "no", "NO_ENTRO"),
+         ("sin internet y una clave que la copia no reconoce: no entra", "sin_internet_mala", "NO_ENTRO"),
          ("sin internet, con la clave de la ultima vez: se entra", "sin_internet", "ENTRO"),
          ("el servidor dice SI: se entra", "si", "ENTRO"))
 
@@ -88,6 +102,10 @@ def main():
                            env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         salio = [l for l in (r.stdout or "").splitlines() if l in ("ENTRO", "NO_ENTRO")]
         ok = salio == [esperado]
+        aviso = " ".join(l[6:] for l in (r.stdout or "").splitlines() if l.startswith("AVISO "))
+        if caso == "sin_internet_mala":
+            ok = ok and "conexi" in aviso.lower() and "incorrect" not in aviso.lower()
+            que = que + "  (y dice: " + (aviso or "nada") + ")"
         fallos += not ok
         print("   [%s]  %s%s" % ("ok" if ok else "MAL", que,
                                  "" if ok else "  -- salio %r" % (salio or (r.stderr or "")[-300:])))

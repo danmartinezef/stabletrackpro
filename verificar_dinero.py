@@ -173,7 +173,12 @@ def banderas():
     # programa instalado (compilado) siempre la exige; desde el codigo fuente,
     # que es donde corren las pruebas, no. Si alguien vuelve a escribir un True
     # o un False fijo, se avisa.
-    if 'EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False))' in texto:
+    if "MODO_PRUEBA_SIN_IMPRESORA = True" in texto:
+        print("   %sAVISO%s  MODO_PRUEBA_SIN_IMPRESORA esta en True: el programa instalado "
+              "emite SIN impresora y guarda los tickets en PDF." % (AMAR, FIN))
+        print("          >>> TEMPORAL, a pedido de Danny para las pruebas finales. "
+              "VOLVER A False AL TERMINAR. <<<")
+    elif 'EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False))' in texto:
         print("   %sOK%s  el programa instalado exige la impresora "
               "(las pruebas desde el codigo, no)." % (VERDE, FIN))
     else:

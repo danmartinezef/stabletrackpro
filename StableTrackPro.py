@@ -652,7 +652,42 @@ def listar_impresoras_windows():
 # pruebas de este repositorio) se puede emitir sin impresora: si no, ninguna
 # prueba podria sacar un ticket. No hay una segunda version que la apague.
 
-EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False))
+# ⚠⚠ TEMPORAL — MODO DE PRUEBA SIN IMPRESORA ⚠⚠
+# Danny (27 oct 2026): "desactiva temporalmente lo de exigir impresora para poder
+# hacer las pruebas y que se guarde en un formato de pdf en la computadora...
+# al final lo vuelves a activar". Con esto en True, el programa instalado emite
+# sin impresora y guarda cada ticket (con su PIN) en PDF en el escritorio.
+# >>> VOLVER A False AL TERMINAR LAS PRUEBAS. verificar_dinero lo grita. <<<
+MODO_PRUEBA_SIN_IMPRESORA = True
+
+EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False)) and not MODO_PRUEBA_SIN_IMPRESORA
+
+
+def guardar_ticket_de_prueba_pdf(texto: str) -> str:
+    """Solo en MODO_PRUEBA_SIN_IMPRESORA: el ticket, tal cual saldria en papel,
+    en un PDF en el escritorio. Devuelve la ruta. (Fuera de ese modo el ticket
+    NUNCA va a un archivo: lleva el PIN de cobro.)"""
+    base = os.path.join(os.path.expanduser("~"), "Desktop")
+    if not os.path.isdir(base):
+        base = _DIR
+    carpeta = os.path.join(base, "StableTrack - tickets de prueba")
+    os.makedirs(carpeta, exist_ok=True)
+    ruta = os.path.join(carpeta, "ticket_%s.pdf" % datetime.now().strftime("%Y-%m-%d_%H-%M-%S"))
+    p = _PDFWriter()
+    p.row("TICKET DE PRUEBA (sin impresora)", size=12, bold=True, rgb=(200, 60, 60))
+    p.gap(4)
+    for linea in (texto or "").splitlines():
+        # Las marcas de formato de la impresora ([B] negrita, [C] centrado,
+        # [SEDE] encabezado, [SEP] linea) no se escriben: se aplican.
+        negrita = False
+        for m in ("[SEDE]", "[SEP]", "[B]", "[C]"):
+            if linea.startswith(m):
+                negrita = m in ("[B]", "[SEDE]")
+                linea = ("-" * 40) if m == "[SEP]" else linea[len(m):]
+                break
+        p.row(linea, size=10, bold=negrita)
+    p.save(ruta)
+    return ruta
 
 
 def impresora_disponible():
@@ -3113,7 +3148,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.15"
+VERSION_APP = "1.1.16"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -12156,7 +12191,7 @@ def dejar_listo_el_instalador(ruta_zip, version):
             ":esperar",
             "tasklist /FI \"IMAGENAME eq StableTrackPro.exe\" | \"%SystemRoot%\\System32\\find.exe\" /I \"StableTrackPro.exe\" >nul",
             "if not errorlevel 1 (",
-            "  timeout /t 2 /nobreak >nul",
+            "  \"%SystemRoot%\\System32\\timeout.exe\" /t 2 /nobreak >nul",
             "  goto esperar",
             ")",
             # EL ZIP TRAE UNA CARPETA DENTRO ("StableTrackPro\..."). Antes se
@@ -12169,11 +12204,29 @@ def dejar_listo_el_instalador(ruta_zip, version):
             "Expand-Archive -LiteralPath '%s' -DestinationPath $t -Force; "
             "$d = Get-ChildItem -LiteralPath $t -Directory; "
             "$o = if (@($d).Count -eq 1 -and -not (Get-ChildItem -LiteralPath $t -File)) { $d[0].FullName } else { $t }; "
-            "Copy-Item -Path (Join-Path $o '*') -Destination '%s' -Recurse -Force; "
-            "Remove-Item -LiteralPath $t -Recurse -Force\""
-            % (carpeta, ruta_zip, _DIR),
+            # NUNCA A MEDIAS. Danny (27 oct 2026): el .exe estaba bloqueado al
+            # copiar, quedo el de la version anterior con las librerias de la
+            # nueva, y el programa no podia ni conectarse ("unknown encoding:
+            # idna"). Ahora el .exe va PRIMERO, con reintentos; si no se puede,
+            # no se toca nada mas (queda la version anterior entera y el zip
+            # para reintentar al abrir). El resto, tambien con reintentos.
+            "$e = Join-Path $o 'StableTrackPro.exe'; $ok = $false; "
+            "for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { Copy-Item -LiteralPath $e "
+            "-Destination '%s' -Force -ErrorAction Stop; $ok = $true } catch { Start-Sleep -Seconds 1 } }; "
+            "if (-not $ok) { Remove-Item -LiteralPath $t -Recurse -Force; exit 1 }; "
+            "$ok = $false; "
+            "for ($i = 0; $i -lt 30 -and -not $ok; $i++) { try { Copy-Item -Path (Join-Path $o '*') "
+            "-Destination '%s' -Recurse -Force -ErrorAction Stop; $ok = $true } catch { Start-Sleep -Seconds 1 } }; "
+            "Remove-Item -LiteralPath $t -Recurse -Force; if (-not $ok) { exit 1 }\""
+            % (carpeta, ruta_zip, _DIR, _DIR),
+            "if errorlevel 1 goto no_se_pudo",
             "start \"\" \"%s\"" % exe,
             "del \"%s\"" % ruta_zip,
+            "(goto) 2>nul & del \"%~f0\"",
+            # Si no se pudo, se abre la version de antes (entera) y el zip se
+            # queda: la proxima vez que se abra, se intenta otra vez.
+            ":no_se_pudo",
+            "start \"\" \"%s\"" % exe,
             "(goto) 2>nul & del \"%~f0\"",
             "",
         ])
@@ -23979,6 +24032,13 @@ class TicketManagerMixin:
                 if self._imprimir_win32(texto):
                     return
                 if self._imprimir_escpos(texto):
+                    return
+                if MODO_PRUEBA_SIN_IMPRESORA:
+                    # TEMPORAL (ver MODO_PRUEBA_SIN_IMPRESORA): en las pruebas el
+                    # ticket va a un PDF del escritorio, para ver el PIN.
+                    ruta = guardar_ticket_de_prueba_pdf(texto)
+                    _avisar("🧪 MODO DE PRUEBA: el ticket se guardó en PDF en el "
+                            "escritorio («StableTrack - tickets de prueba»).")
                     return
                 # NO HAY PDF DE RESPALDO PARA EL TICKET.
                 #
@@ -36530,13 +36590,15 @@ class SuperAdminApp:
         f = tk.Frame(body, bg="#0F172A", padx=26, pady=14); f.pack(fill="x")
         _dsg_info = desglose_cliente(cliente_id, cli)
         _rep_info = reparto_cliente(cli)
+        # LOS MISMOS NOMBRES QUE EL FORMULARIO (CAMPOS_CLIENTE). El teléfono se
+        # guarda en `contacto`; la ficha lo mostraba como «Contacto» y ponía un
+        # «Teléfono» vacío de otro campo (Danny, 27 oct 2026).
         filas = [
-            ("Local", cli.get("nombre_negocio")),
-            ("Nombre", f"{cli.get('nombre','')} {cli.get('apellido','')}".strip()),
+            ("Nombre del cliente", cli.get("nombre_negocio")),
+            ("Nombre del contacto", f"{cli.get('nombre','')} {cli.get('apellido','')}".strip()),
             ("País", cli.get("pais")),
             ("N° de locales", len(listar_locales(cliente_id))),
-            ("Contacto", cli.get("contacto")),
-            ("Teléfono", cli.get("telefono")),
+            ("Teléfono", cli.get("contacto") or cli.get("telefono") or "—"),
             ("Email", cli.get("email") or "—"),
             ("Medios de pago", cli.get("medios_pago") or "—"),
             ("Notas", cli.get("notas") or "—"),
@@ -38433,6 +38495,10 @@ def _pantalla_login(root: tk.Tk):
         # EL CAJERO SE PRUEBA EN EL SERVIDOR (ver entrar_cajero_en_servidor). La
         # copia de esta caja solo sirve SIN internet: con ella, un cajero
         # recreado con otra clave decia "incorrecta" (Danny, 27 oct 2026).
+        # SIN INTERNET NO ES "CLAVE INCORRECTA". Si no se pudo preguntar al
+        # servidor y la copia de este PC tampoco la reconoce, se dice que no
+        # hay conexion: lo otro confunde (Danny, 27 oct 2026).
+        _sin_red = False
         if p and _central_configurado():
             _est_caj, _mot_caj = entrar_cajero_en_servidor(u, p)
             if _est_caj == "sin_llave":
@@ -38447,6 +38513,7 @@ def _pantalla_login(root: tk.Tk):
             if _est_caj == "no":
                 _err(_mot_caj)
                 return
+            _sin_red = _est_caj == "sin_conexion"
         _sin_activar = bool(p) and not _central_configurado() and not _es_cajero_local(u)
         if _sin_activar:
             try:
@@ -38461,6 +38528,7 @@ def _pantalla_login(root: tk.Tk):
                 pass
             _est, _dat = entrar_en_central(u, p)
             lbl_error.configure(text="")
+            _sin_red = _sin_red or _est == "sin_conexion"
             if _est != "ok" and _sin_activar:
                 # No era alguien del servidor (o no hubo conexion): el equipo
                 # sigue sin activar, como estaba.
@@ -38493,7 +38561,7 @@ def _pantalla_login(root: tk.Tk):
                 resultado["usuario"] = {**SUPER_ADMIN, "login": u, "nombre": "Super Administrador"}
                 win.destroy()
             else:
-                _err("Contraseña incorrecta")
+                _err("Sin conexión a internet: no se pudo comprobar tu clave. Revisa la conexión e inténtalo de nuevo." if _sin_red else "Contraseña incorrecta")
             return
 
         # 2) Cliente (dueño de local)
@@ -38543,7 +38611,7 @@ def _pantalla_login(root: tk.Tk):
             win.destroy()
             return
 
-        _err("Usuario o contraseña incorrectos")
+        _err("Sin conexión a internet: no se pudo comprobar tu clave. Revisa la conexión e inténtalo de nuevo." if _sin_red else "Usuario o contraseña incorrectos")
 
     # (Se eliminó el auto-registro "Crear cuenta": el alta de clientes la hace SOLO el
     #  superadmin, que genera el código de activación. El cliente entra por ese código.)

@@ -2079,10 +2079,10 @@ async function abrirDetalleCliente(cid, alTerminar) {
            datos y acá solo se veían cuatro. -->
       <div class="card-sub">Usuario: ${c.usuario}</div>
       <div class="card-sub">Lo lleva: ${dato(c.encargado)}</div>
-      <div class="card-sub">Nombre: ${[c.nombre, c.apellido].filter(Boolean).join(" ") || "—"}</div>
+      <div class="card-sub">Nombre del contacto: ${[c.nombre, c.apellido].filter(Boolean).join(" ") || "—"}</div>
       <div class="card-sub">País: ${c.pais || "—"}</div>
       <div class="card-sub">Locales: ${c.num_locales ?? "—"}</div>
-      <div class="card-sub">Contacto: ${c.contacto || "—"}</div>
+      <div class="card-sub">Teléfono: ${c.contacto || c.telefono || "—"}</div>
       <div class="card-sub">Email: ${c.email || "—"}</div>
       <div class="card-sub">Medios de pago: ${c.medios_pago || "—"}</div>
       <div class="card-sub">Notas: ${c.notas || "—"}</div>
