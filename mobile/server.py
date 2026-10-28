@@ -2338,9 +2338,17 @@ def caja_cajero_entrar(datos: CajeroEntrarIn, request: Request,
                                  f"{_texto_espera(espera)}.")
     conn = sqlite3.connect(core.DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
     try:
+        # POR SU USUARIO, NO POR EL CODIGO DE LA CAJA. Danny (28 oct 2026) le
+        # puso a Valentina (Grupo Majestic) el usuario «CAJ001»; en una caja del
+        # demo eso encontraba al CAJ001 DEL DEMO -el codigo interno de su primera
+        # caja- y entraba como el. El codigo solo vale para cajeros viejos que no
+        # tienen usuario propio.
         filas = conn.execute("SELECT * FROM cajeros WHERE cliente_id=? AND "
-                             "(usuario_login=? COLLATE NOCASE OR login=? COLLATE NOCASE)",
-                             (cid, u, u)).fetchall()
+                             "usuario_login=? COLLATE NOCASE", (cid, u)).fetchall()
+        if not filas:
+            filas = conn.execute("SELECT * FROM cajeros WHERE cliente_id=? AND "
+                                 "login=? COLLATE NOCASE AND COALESCE(usuario_login,'')=''",
+                                 (cid, u)).fetchall()
     finally:
         conn.close()
     if not filas:

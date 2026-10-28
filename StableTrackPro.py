@@ -39167,6 +39167,17 @@ def _pantalla_login(root: tk.Tk):
         _sin_red = False
         if p and _central_configurado():
             _est_caj, _mot_caj = entrar_cajero_en_servidor(u, p)
+            # UN CAJERO DE OTRO NEGOCIO EN ESTE EQUIPO. Danny (28 oct 2026): "yo
+            # abro todas las cajas y usuarios en esta PC porque estamos haciendo
+            # pruebas". La caja de este equipo era de un negocio y el cajero de
+            # otro no podia entrar. Si no es cajero de esta caja, se prueba como
+            # al estrenar una: con SU usuario y SU clave, y el servidor deja este
+            # equipo como caja de SU local (dentro de su limite de equipos). Si no
+            # es cajero de nadie, sigue como dueño o Admin igual que antes.
+            if _est_caj == "no_es_cajero":
+                _est2, _mot2 = abrir_caja_como_cajero(u, p)
+                if _est2 in ("ok", "no"):
+                    _est_caj, _mot_caj = _est2, _mot2
             if _est_caj == "sin_llave":
                 # Este equipo todavia no es caja: un cajero la abre con SU clave.
                 lbl_error.configure(text="Entrando…")
