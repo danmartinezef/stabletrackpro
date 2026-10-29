@@ -3019,8 +3019,45 @@ def _aplicar_espejo(datos) -> int:
                     f["password"] = (_SESION_CENTRAL.clave_hash if propia and
                                      _SESION_CENTRAL.clave_hash else _clave_que_no_abre())
             _meter_filas(conn, tabla, filas)
-        _meter_filas(conn, "tickets", datos.get("tickets"))
+        _tickets = list(datos.get("tickets") or [])
+        _meter_filas(conn, "tickets", _tickets)
+        # UNA BAJA NO PUEDE MATAR UN TICKET MAS NUEVO QUE ELLA.
+        #
+        # Danny (29 oct 2026): "las deudas y lo que voy ganando sigue saliendo en
+        # 0, no sale nada de la informacion de lo que va vendiendo y lo que va
+        # debiendo ningun local".
+        #
+        # El codigo de un ticket NO es unico: es CAJ001-0001 y empieza de nuevo
+        # en cada caja y en cada negocio -y otra vez desde 0001 despues de
+        # borrar el historial-. La baja se aplicaba por (cliente_id, codigo) a
+        # secas, asi que mataba al ticket NUEVO que hubiera reusado ese codigo.
+        # Y llegan en la MISMA tanda: el espejo metia los 14 tickets y acto
+        # seguido los borraba con las 20 bajas viejas, dejando la base en cero
+        # con el cursor al dia -o sea sin forma de volver a pedirlos-. Medido en
+        # el equipo de Danny: 14 tickets en Azure, 0 en el espejo, cursor en 94,
+        # que es justo el ultimo.
+        #
+        # Se decide con el `cambio` que viene EN EL JSON, no con la columna: un
+        # trigger (trg_tickets_cambio_alta) la sobrescribe con el contador de
+        # ESTA base en cada INSERT, asi que el numero del servidor no sobrevive
+        # a guardarlo y comparar contra el seria comparar dos relojes distintos.
+        #
+        # Solo hace falta mirar dentro de la tanda: los tickets de tandas
+        # anteriores llegaron con `cambio` <= `desde`, y las bajas de esta vienen
+        # todas con `cambio` > `desde`, asi que para ellos la baja siempre es
+        # posterior. Sin el dato -un servidor viejo- se borra como antes, que es
+        # lo correcto cuando no hay con que decidir.
+        _ultima_alta = {}
+        for _t in _tickets:
+            _k = (_t.get("cliente_id"), _t.get("codigo"))
+            _c = _t.get("cambio")
+            if _c is not None and _c > _ultima_alta.get(_k, -1):
+                _ultima_alta[_k] = _c
         for b in datos.get("borrados") or []:
+            _k = (b.get("cliente_id"), b.get("codigo"))
+            _cb = b.get("cambio")
+            if _cb is not None and _ultima_alta.get(_k, -1) > _cb:
+                continue        # el ticket que hay es POSTERIOR a esta baja
             conn.execute("DELETE FROM tickets WHERE cliente_id=? AND codigo=?",
                          (b.get("cliente_id"), b.get("codigo")))
         cursor = _cursor_espejo(conn, int(datos.get("hasta") or 0))
@@ -3041,8 +3078,16 @@ def _espejo_de_quien() -> None:
     en el mismo computador entraba despues un dueño donde antes habia entrado
     el Superadmin, veia los tickets de TODOS los negocios. Paso en la prueba con
     un Admin que vio los de un dueño."""
-    quien = "%s:%s:%s" % (_SESION_CENTRAL.rol, _SESION_CENTRAL.cliente_id or "",
-                          _SESION_CENTRAL.admin_id or "")
+    # LA VERSION VA DENTRO DE «QUIEN» a proposito: asi un espejo hecho con la
+    # logica vieja no coincide, se vacia una vez y se baja entero otra vez, sin
+    # codigo nuevo y sin que nadie tenga que borrar un archivo a mano.
+    #
+    # Hace falta porque el fallo de los borrados (ver _aplicar_espejo) dejaba la
+    # base vacia CON EL CURSOR AL DIA: arreglar la causa no devuelve los tickets
+    # que ya se tiraron, porque el servidor solo manda lo que cambio desde el
+    # cursor. Danny (16 oct 2026): hay que arreglar la causa Y los datos.
+    quien = "v2|%s:%s:%s" % (_SESION_CENTRAL.rol, _SESION_CENTRAL.cliente_id or "",
+                             _SESION_CENTRAL.admin_id or "")
     conn = sqlite3.connect(DB_PATH, timeout=20)
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS espejo_estado "
@@ -3345,7 +3390,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.28"
+VERSION_APP = "1.1.29"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
