@@ -3575,7 +3575,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.31"
+VERSION_APP = "1.1.32"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -7469,7 +7469,43 @@ def _init_alertas_tabla():
 
 def crear_alerta(cliente_id, tipo, titulo, detalle, referencia=""):
     """Registra una alerta para el dueño. De-dup: no repite la misma (tipo+referencia)
-    el mismo día. Devuelve el id si la creó, o None si ya existía / falló."""
+    el mismo día. Devuelve el id si la creó, o None si ya existía / falló.
+
+    CUANDO HAY SERVIDOR, LA ALERTA NACE ALLA. Danny (29 oct 2026): "en los avisos
+    en la version de escritorio del dueño no llega nada, no llega ninguno".
+
+    El motor de alertas del panel escribia en la base que ese panel esta
+    LEYENDO, y con servidor esa base es el espejo. El espejo se vacia y se
+    rellena con lo del servidor cada 15 segundos (`DELETE FROM alertas` y a
+    rellenar), asi que toda alerta que naciera ahi se evaporaba antes de que
+    nadie la viera. Por eso no llegaba NINGUNA, no solo las de caja.
+
+    Escribiendola en el servidor, el aviso es de todos los dispositivos de ese
+    dueño y sobrevive a cualquier vuelta del espejo. Si no se puede hablar con
+    el servidor NO se escribe aqui: dejarla en el espejo seria volver al mismo
+    fallo -se borraria en la vuelta siguiente- con la diferencia de que esta vez
+    nadie lo notaria.
+
+    Una caja activada manda la suya por su llave (`/api/caja/alerta`): no tiene
+    sesion de usuario, asi que no puede usar la via del escritorio.
+    """
+    if _escritorio_en_central():
+        try:
+            return _en_central("crear_alerta",
+                               [cliente_id, tipo, titulo, detalle, referencia], {})
+        except Exception as e:
+            _log_error("crear_alerta en el central: %r" % (e,))
+            return None
+    if _soy_caja_activada():
+        try:
+            r = _hablar_con_central("/api/caja/alerta",
+                                    {"tipo": tipo, "titulo": titulo,
+                                     "detalle": detalle, "referencia": referencia},
+                                    timeout=20) or {}
+            return r.get("id")
+        except Exception as e:
+            _log_error("crear_alerta desde la caja: %r" % (e,))
+            return None
     _init_alertas_tabla()
     hoy = ahora_colombia().strftime("%Y-%m-%d")
     try:
@@ -8760,6 +8796,17 @@ def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
     ]
     lineas.append("%d tickets" % int(tickets or 0))
     texto = "🔔 " + "\n".join(l for l in lineas if l)
+    # Y TAMBIEN A LA BANDEJA, antes de mandarlo: lo de abajo se va por dos
+    # caminos distintos y los dos terminan en `return`, asi que ponerlo despues
+    # dejaria fuera al de la caja -que es justo el caso de Danny-.
+    #
+    # La referencia lleva la hora: una caja se puede cerrar varias veces al dia
+    # y esos cierres no se deben tapar entre ellos, pero un reintento del mismo
+    # minuto si se descarta (lo hace el de-dup de `crear_alerta`).
+    _aviso_en_bandeja(
+        cliente_id, "cierre_caja", "🧾 Cierre de caja",
+        "\n".join(l for l in lineas[1:] if l),
+        "%s|%s" % (caja_id or "", ahora_colombia().strftime("%H:%M")))
     # La caja no tiene los chats (el del dueño se conecta en el servidor): lo
     # manda el servidor, a los chats de ESE local y de SU dueño. Mismo arreglo
     # que el aviso de apertura.
@@ -8775,6 +8822,26 @@ def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
 
 
 _APERTURAS_AVISADAS = set()      # (caja_id, fecha) ya avisadas en esta corrida
+
+
+def _aviso_en_bandeja(cliente_id, tipo, titulo, detalle, referencia):
+    """Deja el aviso tambien en la BANDEJA del dueño, no solo en Telegram.
+
+    Danny (29 oct 2026): "el cierre o el aviso de abrir una caja llega
+    correctamente a Telegram pero en los avisos en la version de escritorio del
+    dueño no llega nada".
+
+    Tenia razon y no se perdia por el camino: estos dos avisos nunca escribian
+    nada. Se mandaban a Telegram y ahi terminaba su vida, asi que quien no tenga
+    Telegram -o quien mire el programa en vez del celular- no se enteraba nunca.
+
+    Nunca levanta: un aviso que no se pudo guardar no puede impedir que la caja
+    abra ni que el cierre se registre.
+    """
+    try:
+        crear_alerta(cliente_id, tipo, titulo, detalle, referencia)
+    except Exception as e:
+        _log_error("aviso en bandeja (%s): %r" % (tipo, e))
 
 
 def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_id):
@@ -8843,6 +8910,17 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
              ("Local: %s" % _loc + chr(10) if _loc else "") +
              "Caja %s \u00b7 %s" % (_num, cajero_nombre or "?") + chr(10) +
              ahora_colombia().strftime("%d/%m/%Y a las %H:%M"))
+    # Y TAMBIEN A LA BANDEJA, antes de mandarlo, por lo mismo que en el cierre:
+    # lo de abajo se va por dos caminos y los dos terminan en `return`.
+    #
+    # La referencia es la caja: ya hay un control de "una vez al dia" mas
+    # arriba, asi que el de-dup del aviso dice lo mismo que el del mensaje.
+    _aviso_en_bandeja(
+        cliente_id, "apertura_cajero", "🔓 Un cajero abrió su turno",
+        "%sCaja %s · %s\n%s" % (("Local: %s\n" % _loc) if _loc else "",
+                                    _num, cajero_nombre or "?",
+                                    ahora_colombia().strftime("%d/%m/%Y a las %H:%M")),
+        str(caja_id or ""))
     # UNA CAJA NO TIENE LOS CHATS: los tiene el servidor. Danny (28 oct 2026):
     # "no envio nunca el aviso de que el CAJ002 de Local Principal de DEMO abrio
     # sesion". La caja solo tenia el chat del grupo del local, no el Telegram

@@ -1108,6 +1108,35 @@ def cierres_para_la_caja(cliente_id: Optional[int] = None,
     }
 
 
+class AlertaDeCajaIn(BaseModel):
+    tipo: str
+    titulo: str
+    detalle: str = ""
+    referencia: str = ""
+
+
+# EL AVISO QUE MANDA UNA CAJA: abrir el turno, cerrar la caja.
+#
+# Esos dos avisos los produce la CAJA, que no tiene sesion de usuario sino su
+# llave propia, asi que no puede usar /api/escritorio/*. Y hasta ahora no
+# guardaba nada: iban solo a Telegram, asi que en la bandeja del dueño no habia
+# ni rastro de ellos (Danny, 29 oct 2026).
+#
+# EL NEGOCIO LO DICE LA LLAVE, no el pedido: con `_caja_de` una caja solo puede
+# dejarle avisos a SU dueño. Si lo dijera el cuerpo del mensaje, cualquier caja
+# podria llenarle la bandeja a otro negocio.
+@app.post("/api/caja/alerta")
+def alerta_desde_la_caja(datos: AlertaDeCajaIn, authorization: str = Header(default="")):
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    cid = _caja_de(authorization)
+    if not cid:
+        raise HTTPException(status_code=403, detail="esa llave no es de ninguna caja")
+    aid = core.crear_alerta(cid, datos.tipo, datos.titulo, datos.detalle,
+                            datos.referencia)
+    return {"ok": True, "id": aid}
+
+
 @app.post("/api/caja/cierres")
 def cierres_desde_la_caja(datos: dict, authorization: str = Header(default="")):
     """Los cierres que hizo el dueño en un computador, para el resto de sus cajas
@@ -1249,6 +1278,29 @@ def esc_crear_local(d: EscritorioIn, u: dict = Depends(usuario_actual)):
     except core.DatosIncompletos as e:
         raise HTTPException(400, str(e))
     return {"ok": True, "resultado": lid, "copia": _copia_del_cliente(cid)}
+
+
+# LOS AVISOS DEL DUEÑO SE GUARDAN EN EL SERVIDOR.
+#
+# Danny (29 oct 2026): "el cierre o el aviso de abrir una caja llega
+# correctamente a Telegram pero en los avisos en la version de escritorio del
+# dueño no llega nada, no llega ninguno".
+#
+# El motor de alertas del panel del dueño (_chequear_alertas) escribia con
+# `core.crear_alerta` en la base que ese panel esta leyendo -y cuando hay
+# servidor, esa base es el ESPEJO-. El espejo se vacia y se rellena con lo del
+# servidor cada 15 segundos (`DELETE FROM alertas` y a rellenar), asi que todo
+# aviso que naciera ahi se evaporaba antes de que nadie lo viera. Por eso no
+# llegaba NINGUNO, no solo los de caja.
+#
+# Naciendo aqui, el aviso es de todos los dispositivos de ese dueño y sobrevive
+# a cualquier vuelta del espejo.
+@app.post("/api/escritorio/crear_alerta")
+def esc_crear_alerta(d: EscritorioIn, u: dict = Depends(usuario_actual)):
+    cid = d.args[0] if d.args else d.kwargs.get("cliente_id")
+    _puede_tocar_cliente(u, cid)
+    aid = core.crear_alerta(*d.args, **d.kwargs)
+    return {"ok": True, "resultado": aid}
 
 
 @app.post("/api/escritorio/crear_cajero")
