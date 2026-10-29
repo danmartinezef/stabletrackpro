@@ -188,6 +188,23 @@ try:
 except Exception as e:
     ver("la tira se pudo probar", False, repr(e))
 
+print("")
+print("7) PANEL SIN CONECTAR AL SERVIDOR: se avisa, no se calla")
+# El caso de Danny del 29 oct: el telefono registra el pago y la deuda baja,
+# pero el escritorio sigue mostrando la deuda vieja. No es que no se refresque:
+# es que esta leyendo OTRA base.
+_act = core._SESION_CENTRAL.activa
+core._SESION_CENTRAL.activa = False
+_cfg_real = core._cargar_config
+core._cargar_config = lambda: {"servidor_central_token": "caja-abc123"}
+al_dia, motivo = core.espejo_al_dia()
+ver("una caja activada sin sesion AVISA (%s)" % motivo, al_dia is False)
+ver("y dice que no vera lo del telefono", "telefono" in motivo or "tel" in motivo)
+core._cargar_config = lambda: {}
+ver("una instalacion suelta NO se queja", core.espejo_al_dia()[0] is True)
+core._cargar_config = _cfg_real
+core._SESION_CENTRAL.activa = _act
+
 shutil.rmtree(base, ignore_errors=True)
 print("")
 print("%s" % ("TODO BIEN" if not mal else "%d FALLARON" % mal))

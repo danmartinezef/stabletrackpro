@@ -3284,6 +3284,23 @@ def espejo_al_dia() -> tuple:
     tiene la misma cara que una buena. Esto es para decirlo en pantalla.
     """
     if not _SESION_CENTRAL.activa:
+        # SIN SESION EN EL SERVIDOR, PERO CON SERVIDOR PUESTO, es peor que no
+        # tener ninguno: el panel lee la base de ESTE computador y pinta cifras
+        # viejas, mientras el movimiento de verdad -tickets, pagos- pasa alla.
+        #
+        # Danny (29 oct 2026): "en la version de telefono al registrar los pagos
+        # salen automaticamente las deudas en 0, pero en la version de escritorio
+        # sigue apareciendo la deuda de grupo majestic porque no se actualiza
+        # solo". Eso es exactamente esto: no es que no se refresque, es que esta
+        # mirando otra base.
+        # `_soy_caja_activada` y no `_central_configurado` a secas: la segunda
+        # es cierta SIEMPRE desde que la direccion cae a la compilada, asi que
+        # avisaria tambien en una instalacion suelta que legitimamente trabaja
+        # sola. Lo que importa es que ESTE equipo este atado a un servidor.
+        if _soy_caja_activada():
+            return False, ("este panel NO esta conectado al servidor: lee solo "
+                           "lo de este computador, asi que no vera los pagos ni "
+                           "los tickets que entren por el telefono")
         return True, ""        # sin servidor, la base de aqui es la unica verdad
     if not _espejo_hilo["ultima"]:
         return False, ("todavia no se ha podido traer la informacion del "
@@ -3558,7 +3575,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.30"
+VERSION_APP = "1.1.31"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -34294,6 +34311,60 @@ class SuperAdminApp:
             pass
         self.root.after(10_000, self._auto_refrescar)
 
+    def _refrescar_ahora(self):
+        """Trae la copia del servidor ya mismo y repinta.
+
+        Sin esto habia que esperar a que el refresco automatico notara un cambio
+        -y ese refresco compara una FIRMA de los datos, asi que si la copia no
+        ha llegado todavia no hay nada que notar-.
+        """
+        from tkinter import messagebox
+        if not _SESION_CENTRAL.activa:
+            if _soy_caja_activada():
+                # No se calla: refrescar no va a traer nada porque este panel no
+                # esta leyendo el servidor. Decirle "listo" seria mentir.
+                messagebox.showwarning(
+                    "No está conectado al servidor",
+                    "Este panel NO está conectado al servidor: está leyendo solo "
+                    "lo que hay en ESTE computador.\n\nPor eso no ves los pagos ni "
+                    "los tickets que entran por el teléfono. Cierra sesión y "
+                    "vuelve a entrar; si sigue igual, avísame.",
+                    parent=self.root)
+            else:
+                self._firma_prev = None
+                self._refrescar()
+                messagebox.showinfo("Listo", "Pantalla actualizada.", parent=self.root)
+            return
+        ok = False
+        try:
+            ok = bajar_espejo()
+        except Exception:
+            ok = False
+        # Se repinta SIEMPRE, haya llegado o no: si no llego, lo que se ve es lo
+        # de antes y el aviso de arriba lo dice.
+        self._firma_prev = None
+        try:
+            self._refrescar()
+        except Exception:
+            pass
+        try:
+            if getattr(self, "_marco_espejo", None) is not None:
+                pintar_aviso_espejo(self._marco_espejo, self._etq_espejo)
+        except Exception:
+            pass
+        al_dia, motivo = espejo_al_dia()
+        if ok and al_dia:
+            messagebox.showinfo("Listo", "Al día con el servidor.", parent=self.root)
+        elif ok:
+            messagebox.showwarning("Ojo", "Se trajo lo del servidor, pero %s."
+                                   % motivo, parent=self.root)
+        else:
+            messagebox.showerror(
+                "No se pudo",
+                "No se pudo hablar con el servidor%s.\n\nLo que ves es de antes."
+                % ((": " + _espejo_hilo["error"]) if _espejo_hilo["error"] else ""),
+                parent=self.root)
+
     def _firma_datos(self):
         """Firma barata de lo que se muestra: si no cambia, no hay que repintar. Cubre
         clientes (y sus campos visibles), tickets del período, pagos y entregas."""
@@ -34350,6 +34421,12 @@ class SuperAdminApp:
                              command=cmd)
         # Compactos y en orden lógico para que TODOS quepan sin cortarse.
         _tb("Cerrar sesión", COLOR_ROJO, self._logout).pack(side="right", padx=(6, 14))
+        # REFRESCAR A MANO. Danny (29 oct 2026): "debe existir un boton de
+        # refrescar la pagina para poder ver los cambios que hayan ocurrido".
+        # Trae la copia del servidor AHORA y repinta, sin esperar los 15
+        # segundos; y si el panel no esta conectado al servidor, lo DICE en vez
+        # de hacer como que refresco algo.
+        _tb("🔄 Refrescar", "#0D9488", self._refrescar_ahora).pack(side="right", padx=6)
         # Config es lo ÚNICO global de verdad (el bot de Telegram del sistema, la
         # licencia): eso sí es solo del superadmin. Soporte, avisos y salud los tiene
         # también el Admin, acotados a SU cartera — como en el teléfono, donde ya los
