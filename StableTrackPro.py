@@ -27296,6 +27296,14 @@ class DataManagerMixin:
                           fg=T["texto"], insertbackground=T["texto"],
                           highlightbackground=T["borde"], highlightthickness=1)
         e_cont.pack(side="left", padx=8, ipady=3)
+        # EL PUNTO DE LOS MILES, SOLO. Danny (29 oct 2026): "siempre que yo
+        # escriba numeros en este programa el punto que separa los cientos de
+        # los miles de los millones se debe poner automatico". Contar la caja es
+        # justo donde mas duele: 50000 y 500000 se parecen cuando se escribe con
+        # prisa, y lo que sale de ahi es el descuadro que se le reclama al
+        # cajero. Todo lo que lee este campo ya usa solo los digitos, asi que el
+        # punto no cambia nada de lo que se guarda.
+        _wire_miles_vivo(var_cont, e_cont)
 
         lbl_dif = tk.Label(pie, text="", bg=T["app"], font=self.f_normal_bold, anchor="w")
         lbl_dif.pack(fill="x", pady=(8, 4))
@@ -35713,8 +35721,14 @@ class SuperAdminApp:
         v_medio = tk.StringVar(value="Efectivo")
         tk.Label(frm, text="Monto pagado:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                  anchor="e", width=14).grid(row=0, column=0, sticky="e", pady=4, padx=(0, 8))
-        tk.Entry(frm, textvariable=v_monto, font=self.f_norm, width=20, bg="#1E293B", fg="white",
-                 insertbackground="white", relief="flat").grid(row=0, column=1, sticky="w", pady=4, ipady=3)
+        _e_pagado = tk.Entry(frm, textvariable=v_monto, font=self.f_norm, width=20,
+                             bg="#1E293B", fg="white", insertbackground="white",
+                             relief="flat")
+        _e_pagado.grid(row=0, column=1, sticky="w", pady=4, ipady=3)
+        # EL PUNTO DE LOS MILES (Danny, 29 oct 2026). Aca se escribe lo que un
+        # cliente pago de su deuda: un cero de mas o de menos le perdona o le
+        # cobra una cifra que no es. El guardado ya quita los puntos.
+        _wire_miles_vivo(v_monto, _e_pagado)
         tk.Label(frm, text="Fecha del pago:", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                  anchor="e", width=14).grid(row=1, column=0, sticky="e", pady=4, padx=(0, 8))
         ffrm = tk.Frame(frm, bg="#0F172A"); ffrm.grid(row=1, column=1, sticky="w", pady=4)
