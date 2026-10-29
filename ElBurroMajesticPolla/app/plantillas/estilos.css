@@ -202,14 +202,17 @@ tr.con-empate td { background: #FFF8E3; }
    falta saber desde fuera es cuanto cambia tu reloj, y eso cabe en una
    linea por sitio. De paso, el PDF vuelve a caber en una sola pagina. */
 .equiv .relojes { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; }
-.equiv .reloj {
+/* OJO CON EL NOMBRE: ".reloj" ya era el contador de la pantalla de la
+   jornada, y esta banda salia con su fondo azul oscuro y el nombre del sitio
+   en azul encima, invisible. Por eso aqui se llaman "sitio". */
+.equiv .sitio {
   flex: 1 1 30%; min-width: 180px; display: flex; gap: 6px;
   align-items: baseline; justify-content: space-between;
   border-bottom: 1px solid #EEF2F7; padding: 2px 0; font-size: 7.5pt;
 }
-.equiv .reloj b { color: var(--azul); font-weight: 700; }
-.equiv .reloj span { color: #41536B; white-space: nowrap; }
-.equiv .reloj.referencia b { color: var(--verde); }
+.equiv .sitio b { color: var(--azul); font-weight: 700; }
+.equiv .sitio span { color: #41536B; white-space: nowrap; }
+.equiv .sitio.referencia b { color: var(--verde); }
 /* De aqui para abajo, el resto de America y España: horas para ubicarse. */
 .equiv tbody tr.empieza-el-resto > * { border-top: 2px solid var(--azul); }
 .aviso-horas { padding: 5px 10px; font-size: 7.5pt; color: #41536B; background: #F7FAFD; }

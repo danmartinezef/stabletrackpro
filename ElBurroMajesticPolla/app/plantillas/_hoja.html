@@ -213,7 +213,7 @@
   <h2>Si estás fuera de {{ pais_oficial }} — cuánto cambia tu reloj</h2>
   <div class="relojes">
     {% for f in horarios.filas %}
-    <div class="reloj {{ 'referencia' if f.es_referencia }}">
+    <div class="sitio {{ 'referencia' if f.es_referencia }}">
       <b>{{ f.etiqueta }}</b>
       <span>{{ f.diferencia }}</span>
     </div>
