@@ -129,9 +129,44 @@ print("6) LA VERSION cambia cuando cambia un archivo, y solo entonces")
 va = srv._version_de_senales()
 vb = srv._version_de_senales()
 ver("llamada dos veces seguidas, la misma", va == vb)
-time.sleep(0.01)
 escribir_senal("twinspires_off.json", {"algo": 1})
-ver("tras escribir otra señal, distinta", srv._version_de_senales() != va)
+ver("recien escrita, todavia contesta la cacheada (0,2 s)",
+    srv._version_de_senales() == va,
+    "a proposito: si cada caja releyera los cinco archivos cada 0,2 s, con "
+    "veinte locales serian 500 lecturas por segundo")
+# Se vence la cache a mano, que es lo que pasa solo 0,2 s despues.
+srv._version_cache.update(ts=0.0, v="")
+ver("vencida la cache, la version ya es distinta", srv._version_de_senales() != va)
+
+print("")
+print("6b) REFRESCAR LA HORA de un cierre NO es un cambio")
+# Es el fallo que salio al probar en vivo: los archivos se reescriben cada
+# segundo con la hora nueva aunque las carreras cerradas sean las mismas. Con la
+# version por fecha -o por contenido- la caja recibia sesenta respuestas por
+# minuto con los archivos enteros, peor que preguntar cada 2 s.
+escribir_senal("stake_cerradas.json", {"mahoningvalley|4": 1000.0, "laurelpark|7": 1000.0})
+v_antes = srv._version_cache.update(ts=0.0, v="") or srv._version_de_senales()
+time.sleep(0.01)
+escribir_senal("stake_cerradas.json", {"mahoningvalley|4": 99999.0, "laurelpark|7": 99999.0})
+srv._version_cache.update(ts=0.0, v="")
+ver("misma carreras con otra hora -> MISMA version",
+    srv._version_de_senales() == v_antes)
+escribir_senal("stake_cerradas.json", {"mahoningvalley|4": 99999.0, "laurelpark|7": 99999.0,
+                                       "pennnational|3": 99999.0})
+srv._version_cache.update(ts=0.0, v="")
+ver("una carrera cerrada MAS -> version distinta",
+    srv._version_de_senales() != v_antes)
+escribir_senal("stake_cerradas.json", {"mahoningvalley|4": 99999.0})
+srv._version_cache.update(ts=0.0, v="")
+ver("una carrera MENOS (caduco) -> version distinta",
+    srv._version_de_senales() != v_antes)
+escribir_senal("stake_pistas.json", {"ts": 1, "pistas": ["b", "a"]})
+srv._version_cache.update(ts=0.0, v="")
+vp = srv._version_de_senales()
+escribir_senal("stake_pistas.json", {"ts": 99999, "pistas": ["a", "b"]})
+srv._version_cache.update(ts=0.0, v="")
+ver("las pistas en otro orden y con otro ts -> MISMA version",
+    srv._version_de_senales() == vp)
 
 print("")
 print("7) LA CAJA guarda la version y tiene respaldo si el empuje falla")

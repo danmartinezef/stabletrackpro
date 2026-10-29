@@ -923,23 +923,69 @@ def senales_para_la_caja(authorization: str = Header(default="")):
 # (son 40), asi que veinte cajas esperando lo agotarian y el telefono dejaria de
 # responder. Esperando con `asyncio.sleep` no se ocupa ninguno.
 #
-# LA VERSION es la suma de los mtime de los archivos de senales. No hace falta
-# nada mas fino: cuando una senal cambia, su archivo se reescribe. Y si el reloj
-# del servidor diera un salto atras, el numero cambiaria igual -lo que importa
-# es que SEA DISTINTO, no que crezca-.
+# LA VERSION MIRA *QUE* DICEN LAS SEÑALES, NO A QUE HORA LO DIJERON.
+#
+# El primer intento uso los mtime, y medido en el servidor resulto inservible:
+# los cuatro archivos se reescriben CADA SEGUNDO aunque las carreras cerradas
+# sean las mismas, porque guardan la hora en que se vio cada cierre y esa hora
+# se refresca en cada vuelta del lector. Con los mtime -y tambien con un hash
+# del contenido- la version cambiaba cada segundo y la caja habria recibido
+# sesenta respuestas por minuto con los archivos enteros: peor que antes.
+#
+# Asi que se compara el SENTIDO: que claves hay, no el numero que llevan
+# pegado. Una carrera que cierra AÑADE una clave; una que caduca la QUITA; y
+# volver a ver la misma cerrada no cambia nada, que es justo lo que se queria.
 _ESPERA_MAX = 25.0          # luego se contesta igual, para que no caduque la conexion
 _ESPERA_PASO = 0.2          # lo que se tarda en notar un cambio
+# La version se calcula UNA vez por tic y la comparten todas las cajas que estan
+# esperando: si cada una leyera los cinco archivos cada 0,2 s, con veinte
+# locales serian quinientas lecturas por segundo para no enterarse de nada.
+_version_cache = {"ts": 0.0, "v": ""}
+
+
+def _sentido_de(dato):
+    """Lo que un archivo de señales SIGNIFICA, sin sus horas.
+
+    · la clave `ts` se tira: es cuando se escribio el archivo, no que dice.
+    · un valor numerico se sustituye por 1: en estos archivos los numeros son
+      siempre la hora en que se vio algo, y lo que importa es que la clave este.
+    · las listas se ordenan: el orden en que el lector recogio las pistas no es
+      informacion, y si cambiara se veria como un cambio que no lo es.
+    """
+    if isinstance(dato, dict):
+        fuera = {}
+        for k, v in dato.items():
+            if k == "ts":
+                continue
+            fuera[k] = 1 if isinstance(v, (int, float)) and not isinstance(v, bool) \
+                else _sentido_de(v)
+        return {k: fuera[k] for k in sorted(fuera, key=str)}
+    if isinstance(dato, list):
+        simples = [x for x in dato if not isinstance(x, (dict, list))]
+        if len(simples) == len(dato):
+            return sorted(simples, key=str)
+        return [_sentido_de(x) for x in dato]
+    return dato
 
 
 def _version_de_senales() -> str:
+    import hashlib
+    import time as _t
+    ahora = _t.time()
+    if _version_cache["v"] and ahora - _version_cache["ts"] < _ESPERA_PASO:
+        return _version_cache["v"]
     partes = []
     base = os.path.dirname(core.DB_PATH)
     for nombre in _SENALES:
         try:
-            partes.append("%s:%.3f" % (nombre, os.path.getmtime(os.path.join(base, nombre))))
+            with open(os.path.join(base, nombre), encoding="utf-8") as f:
+                partes.append("%s:%s" % (nombre, json.dumps(
+                    _sentido_de(json.load(f)), sort_keys=True, ensure_ascii=False)))
         except Exception:
             partes.append("%s:-" % nombre)
-    return "|".join(partes)
+    v = hashlib.md5("|".join(partes).encode("utf-8")).hexdigest()
+    _version_cache.update(ts=ahora, v=v)
+    return v
 
 
 @app.get("/api/caja/senales/esperar")
