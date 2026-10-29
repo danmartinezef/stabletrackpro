@@ -38011,9 +38011,24 @@ class SuperAdminApp:
                     nombre=vs["nombre"].get().strip(), apellido=vs["apellido"].get().strip(),
                     pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip(),
                     dia_cobro=(DIAS_SEMANA.index(_v_dia_cli.get())
-                               if _v_dia_cli.get() in DIAS_SEMANA else -1))
+                               if _v_dia_cli.get() in DIAS_SEMANA else -1),
+                    # LOCALES PERMITIDOS. El campo se pintaba y no se guardaba:
+                    # se escribía el número, el programa decía "Cliente
+                    # actualizado." y quedaba igual que antes, sin aviso ninguno.
+                    # Y era justo el camino que el propio programa manda a usar:
+                    # al topar el límite, _dialogo_nuevo_local dice "súbele el
+                    # número primero (Editar cliente -> Locales permitidos)". O
+                    # sea que la salida que ofrecía estaba tapiada.
+                    #
+                    # Vale para subir Y para bajar: `locales_permitidos` toma la
+                    # mayor de `num_locales` y `limite_locales`, pero
+                    # `limite_locales` no la escribe NADIE (se queda siempre en
+                    # su 1 por defecto), así que el límite de verdad es este.
+                    # Bajarlo no le quita locales a nadie: los que ya tiene
+                    # siguen funcionando, lo único que no podrá es agregar más.
+                    num_locales=int(vs["num_locales"].get().strip()))
             except ValueError:
-                lbl_e.configure(text="Revisa los campos numéricos"); return
+                lbl_e.configure(text="«Locales permitidos» debe ser un número"); return
             # Sin bloque de porcentaje: se cobra POR LOCAL y se edita allá.
             ok, msg = actualizar_cliente(cliente_id, **campos_ok)
             if not ok:
