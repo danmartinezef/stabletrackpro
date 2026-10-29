@@ -658,13 +658,22 @@ def listar_impresoras_windows():
 # pruebas de este repositorio) se puede emitir sin impresora: si no, ninguna
 # prueba podria sacar un ticket. No hay una segunda version que la apague.
 
-# ⚠⚠ TEMPORAL — MODO DE PRUEBA SIN IMPRESORA ⚠⚠
+# MODO DE PRUEBA SIN IMPRESORA — APAGADO.
+#
 # Danny (27 oct 2026): "desactiva temporalmente lo de exigir impresora para poder
-# hacer las pruebas y que se guarde en un formato de pdf en la computadora...
-# al final lo vuelves a activar". Con esto en True, el programa instalado emite
-# sin impresora y guarda cada ticket (con su PIN) en PDF en el escritorio.
-# >>> VOLVER A False AL TERMINAR LAS PRUEBAS. verificar_dinero lo grita. <<<
-MODO_PRUEBA_SIN_IMPRESORA = True
+# hacer las pruebas y que se guarde en un formato de pdf en la computadora... al
+# final lo vuelves a activar". Y el 29 oct 2026, acabadas las pruebas: "haz lo de
+# la impresora".
+#
+# En True el programa instalado emite SIN impresora y guarda cada ticket -con su
+# PIN- en un PDF del escritorio. Eso sirve para probar y no se puede entregar: un
+# ticket que el jugador no se lleva en la mano no es un ticket, y un PIN en un PDF
+# del escritorio es un ticket que cualquiera puede cobrar dos veces.
+#
+# Si alguna vez hay que volver a ponerlo en True para probar, hay que volver a
+# dejarlo en False antes de empaquetar. `verificar_dinero.py` lo grita en su
+# seccion de BANDERAS, asi que no se puede entregar en True sin verlo.
+MODO_PRUEBA_SIN_IMPRESORA = False
 
 EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False)) and not MODO_PRUEBA_SIN_IMPRESORA
 
@@ -3632,7 +3641,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.35"
+VERSION_APP = "1.1.36"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
