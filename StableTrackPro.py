@@ -2717,10 +2717,9 @@ _SESION_CENTRAL = _Sesion()
 
 
 def _central_configurado() -> bool:
-    try:
-        return bool((_cargar_config().get("servidor_central") or "").strip())
-    except Exception:
-        return False
+    """Si este equipo tiene a quien preguntarle. Con la direccion de la
+    compilacion, SIEMPRE lo tiene: ver `_url_servidor_central`."""
+    return bool(_url_servidor_central())
 
 
 def _escritorio_en_central() -> bool:
@@ -12669,11 +12668,27 @@ def _version_tupla(v):
 
 
 def _url_servidor_central():
-    """La direccion del servidor central, o '' si este equipo no tiene."""
+    """La direccion del servidor central. La de la compilacion si no hay otra.
+
+    POR QUE EL RESPALDO. Esto devolvia "" cuando `servidor_central` no estaba en
+    la configuracion, y entonces TODO el escritorio se quedaba sin servidor:
+    `_central_configurado()` daba False, no se abria sesion central -de ahi el
+    "La sesion no esta abierta" del errores.log-, los paneles no rehacian su
+    copia y seguian leyendo la del perfil ANTERIOR. Eso es lo que le hacia ver a
+    Danny la deuda en 0 el 29 oct 2026: su copia era la del dueño del cliente 3
+    y el estaba mirando como Superadmin.
+
+    Y la configuracion se queda sin esa clave con facilidad: el 29 oct su
+    config.json era del 26 y no la tenia. Una direccion que el programa YA SABE
+    -va dentro de la compilacion, ver SERVIDOR_CENTRAL_POR_DEFECTO- no puede
+    depender de que un archivo la repita. Es el mismo razonamiento que ya usaba
+    la activacion.
+    """
     try:
-        return (_cargar_config().get("servidor_central") or "").strip().rstrip("/")
+        puesta = (_cargar_config().get("servidor_central") or "").strip()
     except Exception:
-        return ""
+        puesta = ""
+    return (puesta or SERVIDOR_CENTRAL_POR_DEFECTO or "").strip().rstrip("/")
 
 
 def buscar_actualizacion(timeout=8):
@@ -14456,6 +14471,10 @@ def _cargar_desde_tvg():
         _pais_tvg, nombre = separar_pais_y_nombre(_nombre_crudo)
         num_raw  = rc.get("number")
         if not codigo or num_raw is None:
+            continue
+        # NO ES UNA PISTA: es una apuesta. Danny (29 oct 2026): "KY derby futures
+        # no es un hipodromo, no deberia aparecer entonces".
+        if es_apuesta_no_pista(nombre, codigo):
             continue
         try:
             numero = int(num_raw)
@@ -16838,6 +16857,51 @@ def pais_de_prefijo(pref: str) -> str:
     # AU1, AU2, NZ3... son el mismo pais con otra letra al final.
     base = p.rstrip("0123456789")
     return _PREFIJO_A_PAIS.get(base, "")
+
+
+# ── LO QUE NO ES UNA PISTA ───────────────────────────────────────────────────
+#
+# Danny (29 oct 2026): "KY derby futures no es un hipodromo, no deberia aparecer
+# entonces". Tiene razon, y no es una: la fuente manda DIEZ entradas que no son
+# pistas sino APUESTAS, cada una con sus "carreras":
+#
+#   KDF KY Derby Futures          KB2 BC Classic Future (Pool 2)
+#   AFA All American Futurity Advance                SX5 Cross Country Pick 5
+#   GP5 Summer Sweep Pick 5       DM3 Del Mar Turf Pick 3
+#   DL3 Delaware Turf Pick 3      ELS Ellis Park Turf Pick 3
+#   GT3 Tropical Turf Pick 3      Q7N Pennsylvania Pick 4
+#
+# Un futures es una apuesta a una carrera que corre meses despues; un Pick que
+# cruza pistas es una apuesta cuyas patas corren en OTROS hipodromos. Ninguna
+# tiene hora de salida propia ni se puede cerrar ni resolver como una carrera, y
+# por eso aparecian en la lista de «Cerrar carrera» sin poder hacer nada con
+# ellas (ahi salio: "No se sabe a que hora corre esa carrera").
+#
+# SE RECONOCEN POR EL NOMBRE, y hay que tener cuidado: existe una pista de
+# verdad llamada "Picov Downs". Asi que "Pick" solo cuenta como PALABRA y
+# seguida de un numero ("Pick 5"), nunca como trozo de otra palabra. Lo mismo
+# con "Future"/"Futures"/"Futurity".
+#
+# Y NO SE HACE EN SILENCIO: la primera vez que se descarta cada una queda
+# escrito. Si algun dia este filtro se lleva una pista de verdad, se tiene que
+# poder ver; un descarte callado es lo que haria imposible darse cuenta.
+_APUESTA_NO_PISTA = re.compile(
+    r"(?:\bpick\s*\d\b|\bfutures?\b|\bfuturity\b)", re.I)
+_APUESTAS_AVISADAS = set()
+
+
+def es_apuesta_no_pista(nombre, codigo="") -> bool:
+    """True si eso que la fuente llama pista es en realidad una apuesta."""
+    if not nombre:
+        return False
+    if not _APUESTA_NO_PISTA.search(str(nombre)):
+        return False
+    clave = str(codigo or nombre).upper()
+    if clave not in _APUESTAS_AVISADAS:
+        _APUESTAS_AVISADAS.add(clave)
+        print("[NO ES PISTA] %s (%s) se descarta: es una apuesta, no un "
+              "hipodromo." % (nombre, codigo or "sin codigo"), flush=True)
+    return True
 
 
 def separar_pais_y_nombre(nombre: str):

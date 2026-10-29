@@ -133,6 +133,14 @@ def get_tracks() -> list[dict]:
         nombre = (h.get("nombre") or "").strip()
         if not codigo or codigo in vistos:
             continue
+        # LAS APUESTAS NO SE GUARDAN COMO PISTAS. Un futures o un Pick que cruza
+        # hipodromos no es una pista (Danny, 29 oct 2026). Se filtra tambien
+        # aqui, no solo al mostrarlas: si entran a `hipodromos` se quedan para
+        # siempre y vuelven a salir en cualquier lista que lea la base.
+        _nucleo_mod = _nucleo()
+        if _nucleo_mod is not None and getattr(_nucleo_mod, "es_apuesta_no_pista", None):
+            if _nucleo_mod.es_apuesta_no_pista(nombre, codigo):
+                continue
         vistos.add(codigo)
         salida.append({"codigo": codigo, "nombre": nombre or codigo,
                        "pais": _pais(nombre)})
