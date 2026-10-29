@@ -904,6 +904,73 @@ def senales_para_la_caja(authorization: str = Header(default="")):
         return respuesta
 
 
+# LA CAJA DEJA DE PREGUNTAR CADA DOS SEGUNDOS: EL SERVIDOR LE AVISA.
+#
+# Danny (29 oct 2026): "la idea es que no exista ese bombardeo por parte del
+# programa a las paginas que de paso nos hace perder al menos 1 o 2 segundos".
+#
+# Tenia razon en lo que importa. Hasta ahora cada caja pedia /api/caja/senales
+# cada 2 s: treinta peticiones por minuto, casi todas para que le contesten "no
+# hay nada nuevo", y un cierre que llegaba justo despues de una vuelta se
+# quedaba esperando hasta 2 s. Con veinte locales eso son 600 peticiones por
+# minuto para nada.
+#
+# Aqui la caja pide UNA vez y la peticion SE QUEDA ESPERANDO hasta que algo
+# cambie, y entonces contesta. Un cierre llega en ~0,2 s y, mientras no pasa
+# nada, no hay trafico.
+#
+# `async def` a proposito: una peticion sync bloqueada se come un hilo del pool
+# (son 40), asi que veinte cajas esperando lo agotarian y el telefono dejaria de
+# responder. Esperando con `asyncio.sleep` no se ocupa ninguno.
+#
+# LA VERSION es la suma de los mtime de los archivos de senales. No hace falta
+# nada mas fino: cuando una senal cambia, su archivo se reescribe. Y si el reloj
+# del servidor diera un salto atras, el numero cambiaria igual -lo que importa
+# es que SEA DISTINTO, no que crezca-.
+_ESPERA_MAX = 25.0          # luego se contesta igual, para que no caduque la conexion
+_ESPERA_PASO = 0.2          # lo que se tarda en notar un cambio
+
+
+def _version_de_senales() -> str:
+    partes = []
+    base = os.path.dirname(core.DB_PATH)
+    for nombre in _SENALES:
+        try:
+            partes.append("%s:%.3f" % (nombre, os.path.getmtime(os.path.join(base, nombre))))
+        except Exception:
+            partes.append("%s:-" % nombre)
+    return "|".join(partes)
+
+
+@app.get("/api/caja/senales/esperar")
+async def senales_esperando(desde: str = "", authorization: str = Header(default="")):
+    """Contesta en cuanto cambie alguna señal, o a los 25 s si no cambia nada.
+
+    `desde` es la version que la caja ya tiene. Si manda una distinta a la de
+    ahora -o no manda ninguna-, se le contesta de una: puede que se haya
+    perdido un cambio mientras no estaba conectada.
+    """
+    import asyncio
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    ahora_v = _version_de_senales()
+    espera = 0.0
+    while desde and desde == ahora_v and espera < _ESPERA_MAX:
+        await asyncio.sleep(_ESPERA_PASO)
+        espera += _ESPERA_PASO
+        ahora_v = _version_de_senales()
+    cambio = (not desde) or desde != ahora_v
+    if not cambio:
+        # Nada nuevo en 25 s: se contesta sin los archivos, que es una respuesta
+        # de nada en vez de medio mega. La caja vuelve a esperar.
+        return {"ok": True, "version": ahora_v, "cambio": False,
+                "ahora": __import__("time").time()}
+    respuesta = dict(senales_para_la_caja(authorization))
+    respuesta["version"] = ahora_v
+    respuesta["cambio"] = True
+    return respuesta
+
+
 # ── LOS RESULTADOS BAJAN A LA CAJA ──────────────────────────────────────────
 #
 # Danny (27 oct 2026): "siguen saliendo carreras como cerradas y no con el

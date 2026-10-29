@@ -2587,12 +2587,41 @@ def _escribir_json(ruta, datos):
     os.replace(tmp, ruta)
 
 
-def _copiar_senales_del_central():
-    """Una vuelta: pide las señales y las deja en este disco. True si llegaron."""
+# LA VERSION DE LAS SEÑALES QUE YA TIENE ESTA CAJA. La pone el servidor; aqui
+# solo se guarda para devolverla en el siguiente pedido.
+_senales_version = {"v": ""}
+# Cuantas veces seguidas ha fallado el camino de ESPERAR. A la tercera se deja
+# de intentar un rato y se vuelve a preguntar cada 2 s: un servidor viejo -o un
+# proxy que corta las conexiones largas- no puede dejar a una caja sin señales.
+_senales_empuje = {"fallos": 0, "descansa_hasta": 0.0}
+_ESPERA_FALLOS_MAX = 3
+_ESPERA_DESCANSO = 120.0
+
+
+def _copiar_senales_del_central(esperando=False):
+    """Una vuelta: pide las señales y las deja en este disco. True si llegaron.
+
+    Con `esperando`, se usa la ruta que SE QUEDA ESPERANDO hasta que algo
+    cambie (ver /api/caja/senales/esperar). Danny (29 oct 2026): "la idea es que
+    no exista ese bombardeo por parte del programa a las paginas que de paso nos
+    hace perder al menos 1 o 2 segundos".
+    """
     global _stake_cache_ts, _susp_cache_ts
     import time as _t
     pedido_en = _t.time()
-    datos = _hablar_con_central("/api/caja/senales", timeout=5)
+    if esperando:
+        # 40 s de paciencia contra los 25 que espera el servidor: si se pusiera
+        # igual o menos, cada respuesta normal llegaria como un timeout.
+        from urllib.parse import quote as _quote
+        datos = _hablar_con_central(
+            "/api/caja/senales/esperar?desde=%s"
+            % _quote(_senales_version["v"], safe=""), timeout=40)
+        if datos and datos.get("ok"):
+            _senales_version["v"] = str(datos.get("version") or "")
+            if not datos.get("cambio"):
+                return True        # 25 s sin novedad: no hay nada que escribir
+    else:
+        datos = _hablar_con_central("/api/caja/senales", timeout=5)
     if not datos or not datos.get("ok"):
         return False
     # La respuesta salio del servidor a mitad de camino.
@@ -2690,18 +2719,46 @@ def seguir_senales_del_central():
         import time as _t
         fallos = 0
         while True:
+            # EL EMPUJE, y el preguntar-cada-2-segundos como RESPALDO. No se
+            # quita el segundo: si el que espera falla -servidor viejo, un proxy
+            # que corta las conexiones largas, la red a medias-, una caja no
+            # puede quedarse sin saber que una carrera cerro.
+            _esperando = (_senales_empuje["fallos"] < _ESPERA_FALLOS_MAX
+                          and _t.time() >= _senales_empuje["descansa_hasta"])
             try:
-                fallos = 0 if _copiar_senales_del_central() else fallos + 1
+                _ok = _copiar_senales_del_central(esperando=_esperando)
+                fallos = 0 if _ok else fallos + 1
+                if _esperando:
+                    if _ok:
+                        _senales_empuje["fallos"] = 0
+                    else:
+                        _senales_empuje["fallos"] += 1
             except Exception:
                 fallos += 1
+                if _esperando:
+                    _senales_empuje["fallos"] += 1
+            if (_senales_empuje["fallos"] >= _ESPERA_FALLOS_MAX
+                    and _t.time() >= _senales_empuje["descansa_hasta"]):
+                # Se descansa un rato del empuje y se vuelve a probar despues:
+                # puede ser algo pasajero, y preguntar cada 2 s para siempre
+                # seria quedarse con lo de antes sin volver a intentarlo.
+                _senales_empuje["descansa_hasta"] = _t.time() + _ESPERA_DESCANSO
+                _senales_empuje["fallos"] = 0
+                _log_error("senales: el empuje falla, se vuelve a preguntar "
+                           "cada %s s por %s s" % (_SENALES_CADA, _ESPERA_DESCANSO))
             # Los resultados, cada 15 s, en la misma vuelta.
             if _t.time() - _resultados_central["ultimo"] >= _RESULTADOS_CADA:
                 try:
                     _copiar_resultados_del_central()
                 except Exception as _e:
                     _log_error("resultados del servidor: %r" % (_e,))
-            # Sin servidor no se insiste cada 2 s: se espera un poco mas.
-            _t.sleep(_SENALES_CADA if fallos < 5 else 15)
+            # Con el empuje NO se duerme: la propia peticion ya espero lo
+            # que habia que esperar, y dormir aqui seria volver a meter el
+            # retraso que se acaba de quitar. Sin empuje, lo de siempre.
+            if fallos >= 5:
+                _t.sleep(15)       # sin servidor no se insiste cada 2 s
+            elif not _esperando:
+                _t.sleep(_SENALES_CADA)
 
     threading.Thread(target=_ciclo, daemon=True, name="senales-central").start()
 
@@ -3575,7 +3632,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.33"
+VERSION_APP = "1.1.34"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
