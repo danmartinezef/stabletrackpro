@@ -1376,6 +1376,21 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
         _tk.Entry(frm, textvariable=v, font=("Segoe UI", 10), width=26, relief="flat",
                   bg="#1E293B", fg="white", insertbackground="white"
                   ).grid(row=i, column=1, sticky="w", pady=4, ipady=3)
+    # ── DÍA DE COBRO DE ESTE LOCAL ─────────────────────────
+    # Danny (29 oct 2026): "no sale para poner el día de cobro ni al llenar la
+    # información por primera vez". Editar un local SÍ lo tenía
+    # (_editar_local_sa), pero crearlo no, así que todo local nacía heredando
+    # el día del cliente y había que entrar a editarlo aparte.
+    from tkinter import ttk as _ttk_l
+    _fila_dc = len(campos)
+    _dia_cli = _tk.Label(frm, text="Día de cobro:", bg="#0F172A", fg="#CBD5E1",
+                         font=("Segoe UI", 10), anchor="e", width=17)
+    _dia_cli.grid(row=_fila_dc, column=0, sticky="e", pady=4, padx=(0, 8))
+    _opc_dia_l = ["Como el cliente (%s)" % nombre_dia_cobro(cli.get("dia_cobro", -1))]                  + DIAS_SEMANA
+    _v_dia_l = _tk.StringVar(value=_opc_dia_l[0])
+    _ttk_l.Combobox(frm, textvariable=_v_dia_l, values=_opc_dia_l, state="readonly",
+                    width=24, font=("Segoe UI", 10)
+                    ).grid(row=_fila_dc, column=1, sticky="w", pady=4, ipady=2)
     # La banda se dice ANTES de escribir, no cuando ya falló: es un dato que se
     # pacta con el cliente y quien llena esto no tiene por qué recordarlo.
     _tk.Label(dlg, text="El %% por ticket se pacta entre %s%% y %s%%." % (
@@ -1404,6 +1419,15 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
             lbl_e.configure(text=str(e)); return
         if not lid:
             lbl_e.configure(text="No se pudo crear el local."); return
+        # El día se escribe aparte, no por `crear_local`: su firma viaja al
+        # central con argumentos POSICIONALES (`_en_central`), así que sumarle
+        # uno dejaría sin entenderse a un servidor que todavía no se actualizó.
+        # "Como el cliente" no se escribe: -1 ya es el valor con que nace.
+        if _v_dia_l.get() in DIAS_SEMANA:
+            try:
+                actualizar_local(lid, dia_cobro=DIAS_SEMANA.index(_v_dia_l.get()))
+            except Exception:
+                pass
         dlg.destroy()
         _mb.showinfo("Local creado", f"Local «{nombre}» creado.", parent=parent)
         if al_terminar:
@@ -3321,7 +3345,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.26"
+VERSION_APP = "1.1.27"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -37887,6 +37911,28 @@ class SuperAdminApp:
             tk.Entry(frm, textvariable=v, font=self.f_norm, width=26, bg="#1E293B",
                      fg="white", insertbackground="white", relief="flat").grid(
                      row=i, column=1, sticky="w", pady=3, ipady=3)
+        # ── DÍa DE COBRO DEL CLIENTE ────────────────────────────
+        # Danny (29 oct 2026): "no sale para poner el día de cobro ni al llenar la
+        # información por primera vez ni al editar". Estaba en la ficha de ALTA
+        # (CAMPOS_CLIENTE, tipo "dia") pero esta pantalla de edición tiene su
+        # propia lista de campos escrita a mano, y el día no entró nunca. Sin
+        # él no había forma de corregirlo después de crear al cliente, y de ese
+        # día dependen los avisos de cobro (ver _dia_cobro_efectivo).
+        from tkinter import ttk as _ttk_dc
+        _fila_dc = len(campos)
+        tk.Label(frm, text="Día de cobro:", bg="#0F172A", fg="#CBD5E1",
+                 font=self.f_norm, anchor="e", width=20
+                 ).grid(row=_fila_dc, column=0, sticky="e", pady=3, padx=(0, 8))
+        try:
+            _d0_dc = int(cli.get("dia_cobro", -1) if cli.get("dia_cobro") is not None else -1)
+        except Exception:
+            _d0_dc = -1
+        _v_dia_cli = tk.StringVar(value=(DIAS_SEMANA[_d0_dc] if 0 <= _d0_dc <= 6
+                                         else "Sin día fijo"))
+        _ttk_dc.Combobox(frm, textvariable=_v_dia_cli,
+                         values=["Sin día fijo"] + DIAS_SEMANA, state="readonly",
+                         width=24, font=self.f_norm
+                         ).grid(row=_fila_dc, column=1, sticky="w", pady=3, ipady=2)
         # ── PRUEBA GRATIS DE 5 DÍAS ─────────────────────────────────────────
         #
         # Danny (22 oct 2026): "la posibilidad de entregar un periodo de prueba de
@@ -37963,7 +38009,9 @@ class SuperAdminApp:
                 campos_ok = dict(
                     usuario=usr, nombre_negocio=vs["nombre_negocio"].get().strip(),
                     nombre=vs["nombre"].get().strip(), apellido=vs["apellido"].get().strip(),
-                    pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip())
+                    pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip(),
+                    dia_cobro=(DIAS_SEMANA.index(_v_dia_cli.get())
+                               if _v_dia_cli.get() in DIAS_SEMANA else -1))
             except ValueError:
                 lbl_e.configure(text="Revisa los campos numéricos"); return
             # Sin bloque de porcentaje: se cobra POR LOCAL y se edita allá.
