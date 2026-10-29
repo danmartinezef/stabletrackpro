@@ -1,0 +1,9 @@
+[Unit]
+Description=Avisa antes de que se acabe el plan del servidor de StableTrack
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/st
+ExecStart=/home/azureuser/venv/bin/python /home/azureuser/st/VPS/vigilante_plan.py

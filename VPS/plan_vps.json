@@ -1,0 +1,9 @@
+{
+  "_comentario": "Lo que el servidor NO puede saber por si mismo. Se llena a mano mirando el portal de Azure.",
+  "_vence": "fecha en que se acaba el credito o el plan, en formato 2026-11-21",
+  "_credito_restante": "dolares que quedan, si se quiere proyeccion por gasto. Opcional.",
+  "_gasto_por_dia": "dolares al dia, del portal. Opcional, hace falta junto al anterior.",
+  "vence": "2026-11-21",
+  "credito_restante": null,
+  "gasto_por_dia": null
+}

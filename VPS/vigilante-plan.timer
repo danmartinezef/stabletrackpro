@@ -1,0 +1,11 @@
+[Unit]
+Description=Revisa a diario cuanto le queda al plan del servidor
+
+[Timer]
+# A las 8 de la mañana de Colombia (13:00 UTC): a esa hora Danny ya esta, y si
+# hay que pagar o mudar el servidor le queda el dia entero por delante.
+OnCalendar=*-*-* 13:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
