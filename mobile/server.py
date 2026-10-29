@@ -3304,6 +3304,64 @@ def staff_reabrir_carrera(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
                                    % (datos.hipodromo_nombre, datos.numero)}
 
 
+class PistaReabrirIn(BaseModel):
+    track_codigo: str
+    hipodromo_nombre: str = ""
+    password: str
+
+
+# REABRIR TODA LA PISTA DE UN GOLPE.
+#
+# Danny (29 oct 2026): "cuando yo CIERRO todas las carreras de un hipodromo,
+# para reabrirlas solo me deja reabrirlas una a una... el boton de «Cerrar
+# todas» debe suplantarse por uno que diga «Reabrir todas»".
+#
+# Hacia falta porque al cerrarlas todas el boton de cerrar se queda sin nada que
+# hacer: `ya_corrio` vale `not abierta`, asi que una cerrada a mano cuenta como
+# corrida. La unica salida era carrera por carrera, con una clave cada vez.
+#
+# CUALES SE REABREN LO DECIDE EL SERVIDOR, no el telefono: se vuelve a pedir la
+# lista con `staff_carreras_cerrables` y se toman las que ella marca
+# `cerrada_global`. Mandar la lista desde el cliente -como hace `/api/staff/pista`-
+# dejaria que el pedido nombrara carreras que el que llama no esta viendo.
+@app.post("/api/staff/pista/reabrir")
+def staff_pista_reabrir(datos: PistaReabrirIn, u: dict = Depends(solo_staff)):
+    if not _verificar_clave_staff(u, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    hips = staff_carreras_cerrables(u)
+    h = next((x for x in hips
+              if str(x.get("codigo") or "") == str(datos.track_codigo)), None)
+    cerradas = [c for c in ((h or {}).get("carreras") or []) if c.get("cerrada_global")]
+    _nom = datos.hipodromo_nombre or (h or {}).get("nombre") or datos.track_codigo
+    if not cerradas:
+        return {"ok": True, "n": 0,
+                "mensaje": "%s no tiene carreras cerradas a mano." % _nom}
+    n, saltadas = 0, 0
+    for c in cerradas:
+        carrera = {"db_carrera_id": c.get("db_id"), "numero": c.get("numero"),
+                   "track_codigo": datos.track_codigo,
+                   "hora_utc": c.get("hora_utc") or ""}
+        se_puede, _motivo = core.carrera_reabrible(carrera)
+        if not se_puede:
+            saltadas += 1
+            continue
+        try:
+            core.reabrir_carrera(carrera)
+            n += 1
+        except Exception:
+            saltadas += 1
+    if n:
+        core.notificar_evento_async(
+            "accion_dueno",
+            "%s: %d carrera(s) ABIERTAS otra vez" % (_nom, n),
+            None, "Para todos los clientes.")
+    _cola = ("" if not saltadas
+             else " %d no se pudieron y siguen cerradas." % saltadas)
+    return {"ok": True, "n": n,
+            "mensaje": "%s: %d carrera(s) vuelven a estar abiertas para todos.%s"
+                       % (_nom, n, _cola)}
+
+
 @app.post("/api/dueno/cerrar_carrera")
 def dueno_cerrar_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
@@ -3432,6 +3490,52 @@ def dueno_cerrar_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_duen
                        {"codigo": f"{_nom} · {n} carreras [{donde}]", "id": 0}, 0)
     return {"ok": True, "n": n,
             "mensaje": f"{n} carrera(s) de {_nom} cerradas en {donde}."}
+
+
+@app.post("/api/dueno/reabrir_hipodromo")
+def dueno_reabrir_hipodromo(datos: HipodromoAccionIn, u: dict = Depends(solo_dueno)):
+    """Vuelve a abrir TODAS las que el dueño habia cerrado en esa pista.
+
+    El espejo de `dueno_cerrar_hipodromo`, y por lo mismo que el de una sola
+    carrera va aparte: solo deshace CIERRES. Una suspendida no se reabre, que ya
+    se devolvio el dinero.
+
+    Cuales se reabren lo decide el servidor: se vuelve a pedir la lista con
+    `dueno_carreras_cerrables` -con el alcance de ESTE dueño y ESTE local- y se
+    toman las que ella marca `cerrada_aqui`.
+    """
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    hips = dueno_carreras_cerrables(datos.local_id, u)
+    h = next((x for x in hips
+              if str(x.get("codigo") or "") == str(datos.track_codigo)), None)
+    cerradas = [c for c in ((h or {}).get("carreras") or []) if c.get("cerrada_aqui")]
+    _nom = datos.hipodromo_nombre or (h or {}).get("nombre") or datos.track_codigo
+    donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
+    if not cerradas:
+        return {"ok": True, "n": 0,
+                "mensaje": "No hay carreras cerradas por ti en %s." % _nom}
+    n, saltadas = 0, 0
+    for c in cerradas:
+        carrera = {"db_carrera_id": c.get("db_id"), "numero": c.get("numero"),
+                   "track_codigo": datos.track_codigo,
+                   "hora_utc": c.get("hora_utc") or ""}
+        se_puede, _motivo = core.carrera_reabrible(carrera)
+        if not se_puede:
+            saltadas += 1
+            continue
+        try:
+            core.reabrir_carrera(carrera, datos.local_id, cid)
+            n += 1
+        except Exception:
+            saltadas += 1
+    _log_accion_dueno(cid, "REAPERTURA HIPODROMO COMPLETO (móvil)",
+                       {"codigo": f"{_nom} · {n} carreras [{donde}]", "id": 0}, 0)
+    _cola = ("" if not saltadas
+             else " %d no se pudieron y siguen cerradas." % saltadas)
+    return {"ok": True, "n": n,
+            "mensaje": f"{n} carrera(s) de {_nom} vuelven a estar abiertas en {donde}.{_cola}"}
 
 
 @app.post("/api/dueno/suspender_hipodromo")

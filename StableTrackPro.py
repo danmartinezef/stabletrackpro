@@ -3345,7 +3345,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.27"
+VERSION_APP = "1.1.28"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -36175,6 +36175,95 @@ class SuperAdminApp:
                                 % (hip_nombre, carrera["numero"]), parent=win)
             _ponerse_al_dia()
 
+        def _cerradas_a_mano_de(h):
+            """Las carreras de esa pista que estan CERRADAS A MANO, o sea las que
+            tiene sentido reabrir. `ya_corrio` no sirve para decidirlo: vale
+            `not abierta`, asi que una cerrada a mano cuenta como corrida.
+
+            Si la lista vino del SERVIDOR CENTRAL, ella misma dice cual lo esta
+            (`cerrada_global`) y se le cree a ella: el archivo de cierres de este
+            computador es una copia que se sincroniza, y preguntarle a el
+            mientras la lista es del servidor seria tener dos criterios que
+            pueden no coincidir. Sin ese dato -lista de aqui- se mira el archivo,
+            que es lo que hace el boton Reabrir de cada fila.
+            """
+            if h["carreras"] and "cerrada_global" in h["carreras"][0]:
+                return [c for c in h["carreras"] if c.get("cerrada_global")]
+            manuales = _cargar_cierres_manuales()
+            return [c for c in h["carreras"]
+                    if ("db:%s" % c["db_id"]) in manuales]
+
+        def _reabrir_pista(h):
+            """REABRIR TODA la pista de un golpe.
+
+            Danny (29 oct 2026): "cuando yo CIERRO todas las carreras de un
+            hipodromo, para reabrirlas solo me deja reabrirlas una a una... el
+            boton de «Cerrar todas» debe suplantarse por uno que diga «Reabrir
+            todas»".
+
+            Tenia que ser asi porque al cerrarlas todas el boton de arriba se
+            queda sin nada que hacer: `ya_corrio` vale `not abierta`, asi que una
+            cerrada a mano cuenta como corrida y «Cerrar todas» contestaba "ya no
+            tiene carreras por cerrar". La salida quedaba carrera por carrera,
+            con una clave por cada una.
+
+            No se mezcla con `_accion_pista`, por lo mismo que `_reabrir` va
+            aparte de `_accion`: suspender NO tiene vuelta atras y un interruptor
+            compartido invitaria a ofrecerla.
+            """
+            cerradas = _cerradas_a_mano_de(h)
+            # Se pregunta UNA por una si se puede, antes de tocar nada: una que
+            # ya tenga resultado no se reabre, y es mejor decirlo antes que
+            # dejar la pista a medio reabrir.
+            puedo, no_puedo = [], []
+            for c in cerradas:
+                car = {"db_carrera_id": c["db_id"], "numero": c["numero"],
+                       "track_codigo": h["codigo"], "hora_utc": c.get("hora_utc", "")}
+                se_puede, motivo = carrera_reabrible(car)
+                (puedo if se_puede else no_puedo).append((c, car, motivo))
+            if not puedo:
+                messagebox.showinfo(
+                    "Nada que reabrir",
+                    ("%s no tiene carreras cerradas a mano." % h["nombre"])
+                    if not no_puedo else
+                    ("Ninguna de las %d cerradas a mano se puede reabrir.%s%s"
+                     % (len(no_puedo), chr(10) + chr(10), no_puedo[0][2])),
+                    parent=win)
+                return
+            _aviso_resto = ""
+            if no_puedo:
+                _aviso_resto = ("%s%d de ellas NO se pueden reabrir y se quedan "
+                                "como estan (%s)." % (chr(10) + chr(10),
+                                                      len(no_puedo), no_puedo[0][2]))
+            if not messagebox.askyesno(
+                    "Reabrir toda la pista",
+                    "¿Volver a abrir las %d carreras cerradas a mano de %s, para "
+                    "TODOS los clientes?%sVuelven a aceptar apuestas.%s"
+                    % (len(puedo), h["nombre"], chr(10) + chr(10), _aviso_resto),
+                    parent=win):
+                return
+            # UNA sola clave para toda la pista, igual que al cerrarla: pedirla
+            # diez veces no protege mas, solo hace que se deje de leer.
+            if not self._pedir_clave("reabrir toda %s" % h["nombre"]):
+                return
+            hechas = 0
+            for c, car, _m in puedo:
+                try:
+                    reabrir_carrera(car)
+                except DatosIncompletos as e:
+                    # Se para y se dice cuantas SI: que no quede la duda de cuales.
+                    messagebox.showerror(
+                        "No se hizo",
+                        "%s%s%sAlcanzaron a reabrirse %d de %d. Las demás siguen "
+                        "cerradas." % (e, chr(10), chr(10), hechas, len(puedo)),
+                        parent=win)
+                    _ponerse_al_dia()
+                    return
+                hechas += 1
+            messagebox.showinfo("Listo", "%s: %d carrera(s) vuelven a estar "
+                                "abiertas." % (h["nombre"], hechas), parent=win)
+            _ponerse_al_dia()
+
         def _accion_pista(h, suspender):
             """CERRAR o SUSPENDER TODA la pista de un golpe.
 
@@ -36413,11 +36502,25 @@ class SuperAdminApp:
                               cursor="hand2",
                               command=lambda hh=h: _accion_pista(hh, True)
                               ).pack(side="right", padx=(6, 0))
-                RoundedButton(_cab, text="Cerrar todas", bg="#1E3A8A", fg="white",
-                              app_bg=PANEL, font=self.f_norm, padx=10, pady=2,
-                              cursor="hand2",
-                              command=lambda hh=h: _accion_pista(hh, False)
-                              ).pack(side="right")
+                # CERRAR TODAS <-> REABRIR TODAS. Cuando ya no queda nada por
+                # cerrar y hay cerradas a mano, el boton de cerrar no serviria
+                # para nada (contestaria "ya no tiene carreras por cerrar"), asi
+                # que en su sitio va el de deshacerlo. Los de cada carrera no se
+                # tocan: Danny quiere poder reabrir solo las que quiera.
+                _pend_h = [c for c in h["carreras"] if not c["ya_corrio"]]
+                _mano_h = _cerradas_a_mano_de(h)
+                if not _pend_h and _mano_h:
+                    RoundedButton(_cab, text="Reabrir todas", bg="#047857", fg="white",
+                                  app_bg=PANEL, font=self.f_norm, padx=10, pady=2,
+                                  cursor="hand2",
+                                  command=lambda hh=h: _reabrir_pista(hh)
+                                  ).pack(side="right")
+                else:
+                    RoundedButton(_cab, text="Cerrar todas", bg="#1E3A8A", fg="white",
+                                  app_bg=PANEL, font=self.f_norm, padx=10, pady=2,
+                                  cursor="hand2",
+                                  command=lambda hh=h: _accion_pista(hh, False)
+                                  ).pack(side="right")
                 for _i_c, c in enumerate(h["carreras"]):
                     # CADA CARRERA, SU LINEA FINA. Entre una y otra, no debajo de
                     # la ultima: ahi ya esta la de la pista siguiente.

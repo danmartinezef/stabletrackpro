@@ -1408,6 +1408,7 @@ def bloque_salud():
     print("")
     print("4b) SALUD - el semaforo dice la verdad?")
     guardados = (core.STAKE_ESPERA_PATH, core.STAKE_PISTAS_PATH, core._STAKE_LATIDO_PATH)
+    _lector_de_verdad = core._lector_vivo
     tmp = tempfile.mkdtemp()
 
     def poner(ruta, hace):
@@ -1420,20 +1421,32 @@ def bloque_salud():
         os.utime(ruta, (ts, ts))
 
     casos = [
-        ("con el lector pidiendo login, NO puede decir que va bien", 5, 60000, 60000, False),
-        ("sin leer nada hace horas, NO puede decir que va bien",  None, 60000, 60000, False),
-        ("sin haber leido nunca, NO puede decir que va bien",     None,  None,  None, False),
-        ("leyendo de verdad, SI dice que va bien",                None,    30,    30, True),
-        ("un aviso de login viejo no lo deja en rojo para siempre", 9000,  30,   30, True),
+        ("con el lector pidiendo login, NO puede decir que va bien", 5, 60000, 60000, True, False),
+        ("sin leer nada hace horas, NO puede decir que va bien",  None, 60000, 60000, True, False),
+        ("sin haber leido nunca, NO puede decir que va bien",     None,  None,  None, True, False),
+        ("leyendo de verdad, SI dice que va bien",                None,    30,    30, True, True),
+        ("un aviso de login viejo no lo deja en rojo para siempre", 9000,  30,   30, True, True),
+        # Lo que esta prueba comprobaba SIN QUERER hasta el 29 oct 2026, cuando
+        # leia el lector de la maquina: con el daemon muerto, un archivo fresco
+        # no alcanza (ver `_lector_vivo`). Ahora se comprueba a proposito.
+        ("con el lector MUERTO, un archivo fresco no alcanza",    None,    30,    30, False, False),
+        ("sin saber si el lector vive, un archivo fresco alcanza", None,   30,    30, None, True),
     ]
     try:
         core.STAKE_ESPERA_PATH = os.path.join(tmp, "espera.json")
         core.STAKE_PISTAS_PATH = os.path.join(tmp, "pistas.json")
         core._STAKE_LATIDO_PATH = os.path.join(tmp, "latido.json")
-        for texto, esp, pis, lat, quiero in casos:
+        for texto, esp, pis, lat, vivo, quiero in casos:
             poner(core.STAKE_ESPERA_PATH, esp)
             poner(core.STAKE_PISTAS_PATH, pis)
             poner(core._STAKE_LATIDO_PATH, lat)
+            # EL LECTOR SE FINGE. Antes no, y `_stake_salud` preguntaba por el
+            # daemon DE VERDAD de esta maquina: en el equipo de Danny la lectura
+            # vive en el VPS, asi que `_lector_vivo` contestaba False y los dos
+            # casos que esperan "va bien" fallaban siempre -bloqueando cada
+            # commit- sin que nada estuviera roto. Es el fallo que el mismo
+            # senalo: la auditoria leyendo la maquina en vez de probar la regla.
+            core._lector_vivo = lambda *_a, **_k: vivo
             ok, motivo = core._stake_salud()
             if ok is quiero:
                 print("   %sOK   %s  %s" % (VERDE, FIN, texto))
@@ -1444,6 +1457,7 @@ def bloque_salud():
     finally:
         (core.STAKE_ESPERA_PATH, core.STAKE_PISTAS_PATH,
          core._STAKE_LATIDO_PATH) = guardados
+        core._lector_vivo = _lector_de_verdad
     return fallos
 
 

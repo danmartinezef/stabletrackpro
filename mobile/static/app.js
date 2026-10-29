@@ -1219,9 +1219,19 @@ async function vistaCarreras() {
             <button class="btn-mini ambar" data-todas="suspender"
                     data-hip="${h.codigo}" data-nombre="${h.nombre}"
                     data-n="${h.carreras.length}">Suspender todas</button>
+            ${/* CERRAR TODAS <-> REABRIR TODAS (Danny, 29 oct 2026: "si yo
+                   cierro manualmente todas las carreras, el boton de Cerrar
+                   todas debe suplantarse por uno que diga Reabrir todas").
+                   Cuando ya no queda nada por cerrar y hay cerradas por ti, el
+                   de cerrar no serviria para nada. Los de cada carrera no se
+                   tocan: se sigue pudiendo reabrir solo las que se quiera. */
+              h.carreras.every(c => c.ya_corrio) && h.carreras.some(c => c.cerrada_aqui) ? `
+            <button class="btn-mini verde" data-todas="reabrir"
+                    data-hip="${h.codigo}" data-nombre="${h.nombre}"
+                    data-n="${h.carreras.filter(c => c.cerrada_aqui).length}">Reabrir todas</button>` : `
             <button class="btn-mini rojo" data-todas="cerrar"
                     data-hip="${h.codigo}" data-nombre="${h.nombre}"
-                    data-n="${h.carreras.length}">Cerrar todas</button>
+                    data-n="${h.carreras.length}">Cerrar todas</button>`}
           </div>
         </div>
         ${!desplegadas.has(h.codigo) ? "" : h.carreras.map(c => `
@@ -1322,21 +1332,26 @@ async function accionarHipodromo(ds, localSel, alTerminar) {
   // aqui con mas razon: suspender una pista entera devuelve el dinero de todos
   // sus tickets, y eso no se deshace.
   const esCierre = ds.todas === "cerrar";
+  const esReapertura = ds.todas === "reabrir";
   const donde = localSel ? "el local seleccionado" : "TODOS los locales";
   const r = await mostrarModal({
-    titulo: esCierre ? "Cerrar TODA la pista" : "Suspender TODA la pista",
-    texto: esCierre
+    titulo: esReapertura ? "Reabrir TODA la pista"
+            : esCierre ? "Cerrar TODA la pista" : "Suspender TODA la pista",
+    texto: esReapertura
+      ? `\u00bfVolver a abrir las ${ds.n} carreras que cerraste de ${ds.nombre}?\nVuelven a aceptar apuestas en ${donde}.`
+      : esCierre
       ? `\u00bfCerrar las ${ds.n} carreras abiertas de ${ds.nombre}?\nDejar\u00e1n de aceptar apuestas en ${donde}.`
       : `\u00bfMarcar SUSPENDIDAS las ${ds.n} carreras abiertas de ${ds.nombre}?\nSe DEVUELVE el dinero (reembolso) de sus tickets en ${donde}.\n\nEsto no se puede deshacer.`,
     pedirClave: true,
-    textoOk: esCierre ? "Cerrar todas" : "Suspender todas",
-    claseOk: esCierre ? "btn-rojo" : "btn-ambar",
+    textoOk: esReapertura ? "Reabrir todas" : esCierre ? "Cerrar todas" : "Suspender todas",
+    claseOk: esReapertura ? "btn-verde" : esCierre ? "btn-rojo" : "btn-ambar",
     etiquetaClave: "Tu contrase\u00f1a de due\u00f1o",
   });
   if (!r.ok) return;
   try {
-    const resp = await api(esCierre ? "/api/dueno/cerrar_hipodromo"
-                                    : "/api/dueno/suspender_hipodromo", {
+    const resp = await api(esReapertura ? "/api/dueno/reabrir_hipodromo"
+                           : esCierre ? "/api/dueno/cerrar_hipodromo"
+                                      : "/api/dueno/suspender_hipodromo", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         track_codigo: ds.hip, hipodromo_nombre: ds.nombre,
@@ -1411,8 +1426,12 @@ async function vistaStaffCarreras() {
           <div class="carrera-fila-botones">
             <button class="btn-mini ambar" data-pista="suspender" data-hip="${esc(h.codigo || "")}"
                     data-nombre="${esc(h.nombre)}">Suspender todas</button>
+            ${/* Igual que en el del dueño: cerradas todas, el boton se suplanta. */
+              h.carreras.every(c => c.ya_corrio) && h.carreras.some(c => c.cerrada_global) ? `
+            <button class="btn-mini verde" data-pista="reabrir" data-hip="${esc(h.codigo || "")}"
+                    data-nombre="${esc(h.nombre)}">Reabrir todas</button>` : `
             <button class="btn-mini rojo" data-pista="cerrar" data-hip="${esc(h.codigo || "")}"
-                    data-nombre="${esc(h.nombre)}">Cerrar todas</button>
+                    data-nombre="${esc(h.nombre)}">Cerrar todas</button>`}
           </div>
         </div>
         ${!desplegadasSC.has(h.codigo) ? "" : h.carreras.map(c => `
@@ -1470,6 +1489,30 @@ async function vistaStaffCarreras() {
 
 async function accionarPistaStaff(ds, carreras, alTerminar) {
   const esCierre = ds.pista === "cerrar";
+  // REABRIR TODA LA PISTA. Va por su propia ruta y NO manda la lista de
+  // carreras: cuales se reabren lo decide el servidor, que vuelve a pedir la
+  // lista y toma las que estan cerradas a mano. Asi un pedido no puede nombrar
+  // carreras que quien llama no esta viendo.
+  if (ds.pista === "reabrir") {
+    const rr = await mostrarModal({
+      titulo: "Reabrir TODA la pista",
+      texto: `\u00bfVolver a abrir todas las carreras cerradas a mano de ${ds.nombre}?\nVuelven a aceptar apuestas para TODOS los clientes.`,
+      pedirClave: true, textoOk: "Reabrir todas", claseOk: "btn-verde",
+      etiquetaClave: "Tu contrase\u00f1a",
+    });
+    if (!rr.ok) return;
+    try {
+      const resp = await api("/api/staff/pista/reabrir", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track_codigo: ds.hip || "", hipodromo_nombre: ds.nombre, password: rr.clave,
+        }),
+      });
+      alert(resp.mensaje || "Listo.");
+      alTerminar();
+    } catch (err) { mostrarError(err.message); }
+    return;
+  }
   if (!carreras.length) { alert(`${ds.nombre} ya no tiene carreras por cerrar.`); return; }
   const r = await mostrarModal({
     titulo: esCierre ? "Cerrar TODA la pista" : "Suspender TODA la pista",
