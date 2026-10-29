@@ -37881,6 +37881,54 @@ def _quemar_token(token):
         pass
 
 
+def token_pendiente_de(marca):
+    """El último token VIGENTE de esa marca, buscado en lo GUARDADO. None si no hay.
+
+    POR QUÉ EXISTE. El servidor recordaba "marca → su token" solo en memoria
+    (`_TOKENS_TG`, en mobile/server.py). Si el servidor se reiniciaba entre
+    abrir el enlace y pulsar START, ese índice se perdía y conectar Telegram
+    contestaba «Todavía no llega tu mensaje» para siempre. El 28 oct 2026 Danny
+    conectó `burro` desde el teléfono y en Azure no quedó nada: esa tarde el
+    servidor se reinició muchas veces por las subidas de versión.
+
+    El token SÍ estaba guardado —`tg_pend_<token>` = "<marca>|<cuándo>"—; lo
+    único que faltaba era poder buscarlo al revés.
+
+    NO RELAJA NADA. Lo que se devuelve lo sigue validando `_dueno_del_token` y
+    lo sigue quemando `_quemar_token`, y aquí solo se miran tokens de ESA marca
+    y sin caducar. El token de otro no puede salir de aquí.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        filas = conn.execute(
+            "SELECT clave, valor FROM negocio_config "
+            "WHERE cliente_id=0 AND clave LIKE 'tg_pend_%'").fetchall()
+        conn.close()
+    except Exception:
+        return None
+    ahora = _time_mod.time()
+    mejor, mejor_ts = None, -1.0
+    for clave, crudo in filas:
+        try:
+            dato = json.loads(crudo) if crudo else ""
+        except Exception:
+            continue
+        if not dato or "|" not in str(dato):
+            continue                      # vacío = ya quemado
+        quien, ts = str(dato).rsplit("|", 1)
+        if quien != marca:
+            continue
+        try:
+            ts = float(ts)
+        except Exception:
+            continue
+        if ahora - ts > _TOKEN_TTL:
+            continue                      # caducado: que lo pida de nuevo
+        if ts > mejor_ts:
+            mejor, mejor_ts = clave[len("tg_pend_"):], ts
+    return mejor
+
+
 def enlace_conectar_telegram(marca):
     """(enlace, usuario_del_bot) para que alguien conecte SU Telegram.
 

@@ -5709,7 +5709,14 @@ def _chat_actual(u: dict):
 def tg_capturar(u: dict = Depends(usuario_actual)):
     """Se llama DESPUÉS de pulsar START en el bot."""
     _marca = _marca_telegram(u)
-    chat_id = core.capturar_chat_telegram(_marca, _TOKENS_TG.get(_marca))
+    # SI EL SERVIDOR SE REINICIO EN MEDIO, el token sigue guardado aunque este
+    # indice de memoria se haya perdido. Sin esto, conectar Telegram contestaba
+    # «Todavia no llega tu mensaje» para siempre: le paso a Danny con `burro` el
+    # 28 oct 2026, una tarde con varias subidas de version. Ver
+    # `core.token_pendiente_de`: solo devuelve tokens de ESTA marca y sin
+    # caducar, y se siguen validando y quemando igual.
+    _tok = _TOKENS_TG.get(_marca) or core.token_pendiente_de(_marca)
+    chat_id = core.capturar_chat_telegram(_marca, _tok)
     if not chat_id:
         raise HTTPException(404, "Todavía no llega tu mensaje. Pulsa START en el bot "
                                  "y vuelve a intentar.")
