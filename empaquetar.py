@@ -224,6 +224,22 @@ def documentos_del_instalador():
             POLITICA: tx.politica_texto()}
 
 
+# LO QUE VA EN EL PENDRIVE, NUMERADO. Danny (29 oct 2026) pidio un minitutorial
+# "y demas documentos". Los nombres llevan numero porque en un pendrive los
+# archivos salen por orden alfabetico: sin el, «Terminos y condiciones» quedaba
+# antes que el LEEME y el minitutorial en medio, y quien lo abre no sabe por
+# donde empezar. Con el numero, el orden ES la instruccion.
+#
+# Va aparte de `documentos_del_instalador` a proposito: esa lista es la que el
+# INSTALADOR deja dentro del computador, y ahi los numeros no vienen a cuento.
+def documentos_del_pendrive():
+    import textos_cliente as tx
+    return {"1 - EMPIEZA AQUI (4 pasos).txt":                     tx.minitutorial(),
+            "2 - LEEME - Como instalar y primeros pasos.txt":      tx.guia_completa(),
+            "3 - Terminos y condiciones.txt":                     tx.terminos_texto(),
+            "4 - Politica de datos personales.txt":               tx.politica_texto()}
+
+
 def _carpeta_con_instalador(destino):
     """El instalador y sus tres documentos, y nada mas. Se abre el instalador y
     listo: ya no hay que copiar ninguna carpeta (Danny, 27 oct 2026). Lo mismo
@@ -238,7 +254,7 @@ def _carpeta_con_instalador(destino):
     os.makedirs(destino)
     shutil.copy2(os.path.join(SALIDA, archivo_instalador()),
                  os.path.join(destino, NOMBRE_INSTALADOR))
-    for nombre, texto in documentos_del_instalador().items():
+    for nombre, texto in documentos_del_pendrive().items():
         # \r\n: el Bloc de notas viejo de Windows muestra todo en una linea si no
         with open(os.path.join(destino, nombre), "w", encoding="utf-8-sig", newline="\r\n") as f:
             f.write(texto)

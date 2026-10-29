@@ -274,6 +274,79 @@ SI DESINSTALA
 """
 
 
+# EL MINITUTORIAL DEL PENDRIVE. Danny (29 oct 2026): "necesito que vuelvas a
+# crear o modificar la carpeta que voy a guardar en un pendrive con un
+# minitutorial y demas documentos para instalar manualmente segun yo considere".
+#
+# La guia completa son ocho paginas y esta bien que lo sean: resuelve dudas. Pero
+# a quien le entregan un pendrive en el mostrador no va a leer ocho paginas, y si
+# no lee nada se queda trabado en el aviso azul de Windows o sin activar el
+# equipo. Esto es UNA hoja con lo minimo para dejarlo andando, y cada paso dice
+# donde esta el detalle.
+#
+# No repite el texto de la guia a proposito: si se dijeran las cosas dos veces,
+# el dia que cambie un paso quedaria una de las dos mintiendo.
+MINITUTORIAL = """STABLETRACK PRO - EMPIEZA AQUI
+
+Cuatro pasos. No tarda ni cinco minutos.
+El detalle de todo esta en  «2 - LEEME - Como instalar y primeros pasos».
+
+
+PASO 1 - INSTALAR
+  Doble clic en  «Instalar StableTrack Pro».
+
+  Windows va a mostrar un aviso azul que dice «Windows protegio su PC».
+  Es NORMAL y no quiere decir que haya un virus: Windows avisa de todo
+  programa que no trae una firma digital comprada. Pulse
+  «Mas informacion»  y luego  «Ejecutar de todas formas».
+
+  Acepte los terminos y pulse Instalar. Queda el icono en el escritorio.
+
+
+PASO 2 - ACTIVAR ESTE EQUIPO
+  Abra el programa y pulse  «¿Primera vez? Activa con tu codigo».
+  Escriba el CODIGO DE ACTIVACION que le dieron.
+
+  Con eso el equipo queda configurado solo. No hay que escribir ninguna
+  direccion de servidor ni ninguna contrasena de internet.
+
+  OJO: cada local tiene SU codigo. Si va a instalar una segunda caja del
+  mismo negocio, use el codigo de ESE local.
+
+
+PASO 3 - SU USUARIO Y SU CONTRASENA
+  Entra directo a «Mi Cuenta». Ponga ahi su usuario y su contrasena,
+  y guarde. Esa contrasena es SUYA: no la sabe nadie mas, y es la que le
+  van a pedir para cerrar carreras o confirmar pagos.
+
+
+PASO 4 - DEJAR LA CAJA LISTA PARA VENDER
+  · Conecte la impresora de tickets ANTES de abrir la caja. Sin impresora
+    el programa no emite: un ticket que no se imprime no existe.
+  · Cree sus locales y sus cajeros desde «MIS LOCALES».
+  · Cada cajero entra con su propio usuario, en su propia caja.
+
+
+SI ALGO NO SALE
+  · «El codigo no sirve»  -> confirme que es el del local correcto y que el
+    computador tiene internet.
+  · No aparece ningun hipodromo  -> revise el internet; el programa los trae
+    del servidor.
+  · Cualquier otra cosa  -> escriba a su proveedor por Telegram desde el
+    propio programa: «Soporte».
+
+QUE HACE FALTA
+  Windows 10 o mas nuevo, internet, y una impresora de tickets por caja.
+  Sin internet el programa sigue vendiendo un tiempo, pero hay que volver a
+  conectarlo: pasados unos dias deja de emitir.
+"""
+
+
+def minitutorial() -> str:
+    """La hoja de «empieza aqui» del pendrive. Ver MINITUTORIAL."""
+    return MINITUTORIAL
+
+
 def guia_completa() -> str:
     """El documento entero: cómo instalar, lo primero que hay que hacer y cómo se
     usa. Es lo que muestra «Cómo instalar y usar» en la ventana de entrada y lo

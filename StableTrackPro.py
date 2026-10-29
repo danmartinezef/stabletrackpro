@@ -3632,7 +3632,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.34"
+VERSION_APP = "1.1.35"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -28748,9 +28748,14 @@ class DueñoApp:
                                   activebackground=T["suave"], relief="flat", bd=0,
                                   padx=8, cursor="hand2", command=self._toggle_tema)
         self.btn_tema.pack(side="right")
+        # ESTE BOTON YA EXISTIA, Y ENGAÑABA. Danny (29 oct 2026): "al perfil de
+        # dueño agregale el boton de refrescar pagina tambien". Ya estaba, pero
+        # solo repintaba la vista (`_ir_a`): no pedia nada al servidor, asi que
+        # un pago hecho desde el telefono seguia sin aparecer por mucho que se
+        # pulsara. Es el mismo engaño que tenia el de Superadmin.
         RoundedButton(head, text="Refrescar", font=self.f_normal_bold, bg=COLOR_AZUL,
                       fg="white", padx=14, pady=6, app_bg=T["app"],
-                      command=lambda: self._ir_a(self._vista_actual or "resumen")).pack(side="right", padx=(0, 8))
+                      command=self._refrescar_ahora_dueno).pack(side="right", padx=(0, 8))
         self._btn_campana = tk.Button(head, text="🔔", font=self.f_subtitulo, bg=T["app"],
                                       fg=T["texto"], activebackground=T["suave"], relief="flat",
                                       bd=0, padx=8, cursor="hand2", command=self._ver_notificaciones)
@@ -30797,6 +30802,58 @@ class DueñoApp:
                     self.local_seleccionado)
         except Exception:
             return None
+
+    def _refrescar_ahora_dueno(self):
+        """Trae la copia del servidor ya mismo y repinta la vista.
+
+        El espejo se baja cada 15 s por su cuenta; esto es para no esperarlos. Y
+        si este panel NO esta leyendo el servidor, lo DICE en vez de repintar lo
+        mismo y dejar creer que ya esta al dia.
+        """
+        from tkinter import messagebox
+        _vista = self._vista_actual or "resumen"
+        if not _SESION_CENTRAL.activa:
+            if _soy_caja_activada():
+                messagebox.showwarning(
+                    "No está conectado al servidor",
+                    "Este panel NO está conectado al servidor: está leyendo solo "
+                    "lo que hay en ESTE computador.\n\nPor eso no ves los pagos ni "
+                    "los tickets que entran por el teléfono. Cierra sesión y "
+                    "vuelve a entrar; si sigue igual, avísame.",
+                    parent=self.root)
+                return
+            self._firma_dueno_prev = None
+            self._ir_a(_vista)
+            return
+        ok = False
+        try:
+            ok = bajar_espejo()
+        except Exception:
+            ok = False
+        # Se repinta SIEMPRE, haya llegado o no: si no llego, lo que se ve es lo
+        # de antes y el aviso de arriba lo dice.
+        self._firma_dueno_prev = None
+        try:
+            self._ir_a(_vista)
+        except Exception:
+            pass
+        try:
+            if getattr(self, "_marco_espejo", None) is not None:
+                pintar_aviso_espejo(self._marco_espejo, self._etq_espejo)
+        except Exception:
+            pass
+        al_dia, motivo = espejo_al_dia()
+        if ok and al_dia:
+            return                      # al dia: la pantalla ya lo muestra, sin ventanita
+        if ok:
+            messagebox.showwarning("Ojo", "Se trajo lo del servidor, pero %s."
+                                   % motivo, parent=self.root)
+        else:
+            messagebox.showerror(
+                "No se pudo",
+                "No se pudo hablar con el servidor%s.\n\nLo que ves es de antes."
+                % ((": " + _espejo_hilo["error"]) if _espejo_hilo["error"] else ""),
+                parent=self.root)
 
     def _auto_refrescar_dueno(self):
         try:
