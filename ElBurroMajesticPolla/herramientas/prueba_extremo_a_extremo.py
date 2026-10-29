@@ -1632,6 +1632,54 @@ def main() -> int:
     r = admin.put("/api/mis-datos", json={**suyos, "usuario": "danny"})
     revisar("y vuelve a llamarse como antes", r.status_code == 200, r.text[:120])
 
+    # ── 19) LA TABLA ES DE LOS QUE JUEGAN ESA JORNADA ────────────────────
+    print("\n19) La tabla es de los que juegan esa jornada")
+
+    # Hace falta alguien que NO haya jugado esa jornada: Juan, Maria y Pedro
+    # jugaron todos, asi que se da de alta a uno nuevo.
+    codigo_mirón = alta(admin, "SoloMira", "Solo Mira", "clave-mira-1")
+    mirón = sesion_de("SoloMira", "clave-mira-1")
+
+    sin_jugar = mirón.get(f"/jornada/{jornada}")
+    revisar(
+        "quien no juega esa jornada puede entrar",
+        sin_jugar.status_code == 200,
+        f"dio {sin_jugar.status_code}",
+    )
+    revisar(
+        "pero NO ve la tabla de participantes",
+        "Esta tabla es de quienes están jugando" in sin_jugar.text
+        and '<table class="tabla-polla">' not in sin_jugar.text,
+        sin_jugar.text[-300:],
+    )
+    jugando = juan.get(f"/jornada/{jornada}")
+    revisar(
+        "quien si juega la ve entera",
+        "Esta tabla es de quienes están jugando" not in jugando.text
+        and "JuanPerez" in jugando.text,
+    )
+    # Tapar la tabla y dejar al lado el nombre del que va ganando seria tapar
+    # a medias: es el mismo dato dicho en una linea.
+    revisar(
+        "y a quien no juega tampoco se le dice quien va ganando",
+        "Líder actual" not in sin_jugar.text and "Líderes" not in sin_jugar.text,
+    )
+    revisar(
+        "pero los retirados y la pizarra si se ven: son de la carrera",
+        "Retirados" in sin_jugar.text and "Pizarra" in sin_jugar.text,
+    )
+    del_admin = admin.get(f"/jornada/{jornada}")
+    revisar(
+        "y el administrador la ve siempre, aunque no juegue",
+        "Esta tabla es de quienes están jugando" not in del_admin.text,
+    )
+    # El papel no lleva esa puerta: ahi la tabla ES el documento.
+    revisar(
+        "en el papel la tabla sale igual",
+        "Esta tabla es de quienes están jugando"
+        not in admin.get(f"/api/jornadas/{jornada}/informe.html").text,
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

@@ -77,6 +77,12 @@
 
 <div class="cuerpo">
   <div class="izquierda desliza">
+    {# LA TABLA ES DE LOS QUE JUEGAN ESA JORNADA.
+       `puede_ver_tabla` no llega cuando esta hoja se imprime o se manda al
+       grupo —ahi la tabla ES el documento—, asi que si no viene, se enseña.
+       Solo la pantalla de una jornada lo manda, y solo lo manda en false
+       cuando quien mira no puso una polla ahi. #}
+    {% if puede_ver_tabla is not defined or puede_ver_tabla %}
     <table class="tabla-polla">
       <thead>
         <tr>
@@ -117,6 +123,18 @@
         {% endif %}
       </tbody>
     </table>
+    {% else %}
+    <div class="tarjeta" style="text-align:center">
+      <h2>Esta tabla es de quienes están jugando</h2>
+      <p class="ayuda" style="margin:0">
+        Todavía no tienes ninguna polla en esta jornada, así que no ves quién
+        jugó ni con qué caballos.
+        {% if jornada.estado == 'abierta' %}
+        Llena la tuya y aparecerá al confirmarse tu pago.
+        {% endif %}
+      </p>
+    </div>
+    {% endif %}
   </div>
 
   <div class="derecha">
@@ -168,6 +186,11 @@
       </div>
     </div>
 
+    {# QUIEN VA GANANDO TAMBIEN ES DE LOS QUE JUEGAN. De poco sirve tapar la
+       tabla si al lado sigue el nombre del que va arriba: es el mismo dato,
+       dicho en una linea. Los retirados y la pizarra si se quedan: esos son
+       de la carrera, no de la gente. #}
+    {% if puede_ver_tabla is not defined or puede_ver_tabla %}
     <div class="panel lideres">
       <h2>{{ 'Líderes — van empatados' if empate_en_punta else 'Líder actual' }}</h2>
       <div class="dentro">
@@ -194,6 +217,7 @@
         {% endif %}
       </div>
     </div>
+    {% endif %}
 
   </div>
 </div>

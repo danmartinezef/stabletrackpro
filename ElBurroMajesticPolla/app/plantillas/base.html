@@ -132,17 +132,23 @@ function arrancarReloj(segundos) {
   if (!caja) return;
   let quedan = segundos;
   let tic = null;
-  let yaRecargue = false;
+
+  /* SOLO SE RECARGA SI EL RELOJ LLEGA A CERO MIENTRAS MIRAS.
+     Si la pantalla ya nace cerrada -porque la primera carrera largo hace
+     horas y la jornada sigue abierta- no hay nada nuevo que pedirle al
+     servidor. Recargar ahi es volver a pintar lo mismo, y lo que se pinta
+     vuelve a empezar en cero, asi que recarga otra vez, y otra, y otra.
+     Eso era el parpadeo: la pantalla no se dejaba leer.
+
+     Lo intente antes parando el contador, y no bastaba: en este caso el
+     contador ni siquiera llegaba a arrancar. */
+  const nacioCerrada = !(segundos > 0);
+
   function pintar() {
     if (quedan <= 0) {
       caja.textContent = "CERRADA";
-      /* SE RECARGA UNA VEZ, Y SE PARA EL RELOJ.
-         Antes no se paraba: el aviso seguia latiendo cada segundo y, como
-         `quedan` ya estaba en cero, volvia a recargar cada segundo. La
-         pantalla se redibujaba sin descanso y no se alcanzaban a leer ni los
-         totales. */
       if (tic) clearInterval(tic);
-      if (!yaRecargue) { yaRecargue = true; location.reload(); }
+      if (!nacioCerrada) location.reload();
       return;
     }
     const h = Math.floor(quedan / 3600);

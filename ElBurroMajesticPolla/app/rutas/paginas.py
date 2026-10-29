@@ -209,6 +209,11 @@ def pantalla_jornada(
     El jugador la ve PUBLICA aunque sea suya la polla que no pago: la tabla es
     la del grupo. Sus propias pollas, con su estado de pago, las ve abajo, que
     es asunto suyo y de nadie mas.
+
+    LA TABLA ES DE LOS QUE JUEGAN ESA JORNADA. Quien no esta en ella puede
+    entrar -tiene que poder, para apuntarse mientras este abierta- pero no ve
+    quien jugo ni con que caballos: eso es de los que pusieron su plata. El
+    administrador la ve siempre, que para eso la lleva.
     """
     if usuario is None:
         return _a_entrar()
@@ -239,12 +244,16 @@ def pantalla_jornada(
         for p in jornada.pollas
         if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
     )
+    juega_aqui = any(
+        p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in jornada.pollas
+    )
     return _pintar(
         peticion,
         "jornada.html",
         usuario,
         mis_pollas=mias,
         por_confirmar=por_confirmar,
+        puede_ver_tabla=usuario.es_admin or juega_aqui,
         pagina="jornadas",
         **datos,
     )
