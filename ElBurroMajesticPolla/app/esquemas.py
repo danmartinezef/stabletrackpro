@@ -39,8 +39,14 @@ class CambiarClave(BaseModel):
 
 
 class MisDatos(BaseModel):
-    """Lo que uno puede corregirse a sí mismo. Sin el nombre de usuario."""
+    """Lo que uno puede corregirse a sí mismo.
 
+    El administrador SÍ puede cambiarse el nombre de usuario; un jugador no,
+    porque el suyo es la identidad de todas sus pollas viejas. El admin no
+    juega, así que el suyo no identifica nada que haya que conservar.
+    """
+
+    usuario: str = Field(default="", max_length=40)
     nombre_real: str = Field(min_length=3, max_length=120)
     telefono: str = Field(default="", max_length=40)
     pais: str = Field(default="", max_length=60)

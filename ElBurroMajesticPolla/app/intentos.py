@@ -59,13 +59,14 @@ def _cerrado(clave: str, ahora: float) -> int:
 
 
 def cuanto_falta(usuario: str, direccion: str) -> int:
-    """Segundos que faltan para poder volver a intentar. 0 si se puede ya."""
-    ahora = time.time()
-    _limpiar(ahora)
-    return max(
-        _cerrado("u:" + usuario.strip().casefold(), ahora),
-        _cerrado("d:" + direccion, ahora),
-    )
+    """Siempre 0: ya no se cierra la puerta por fallar la clave.
+
+    Se deja la funcion en pie para no romper a quien la llame, y porque el
+    dia que esto deje de ser un grupo de conocidos basta con devolver otra
+    vez lo que calcula `_cerrado`.
+    """
+    _limpiar(time.time())
+    return 0
 
 
 def _apuntar(clave: str, tope: int, ahora: float) -> None:

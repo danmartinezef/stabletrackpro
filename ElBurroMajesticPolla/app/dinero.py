@@ -46,13 +46,15 @@ from __future__ import annotations
 #     COP   pesos colombianos
 #
 # {código: (cómo se llama, qué se pone delante de la cifra)}
+# Dos, que son con las que se cobra. Los bolívares estuvieron y salieron:
+# la polla se lleva desde Colombia y nadie pagaba en bolívares, así que era
+# una opción más que equivocarse al escoger.
 MONEDAS: dict[str, tuple[str, str]] = {
-    "USD": ("Dólares", "USD"),
-    "VES": ("Bolívares", "VES"),
     "COP": ("Pesos colombianos", "COP"),
+    "USD": ("Dólares", "USD"),
 }
 
-POR_DEFECTO = "USD"
+POR_DEFECTO = "COP"
 
 
 def moneda_valida(codigo: str) -> str:
@@ -60,8 +62,6 @@ def moneda_valida(codigo: str) -> str:
     cod = (codigo or "").strip().upper()
     # «BS» y «BSS» son como la gente escribe los bolívares; se aceptan y se
     # guardan como VES, que es el código de verdad.
-    if cod in ("BS", "BS.", "BSS", "BSF", "BOLIVARES", "BOLÍVARES"):
-        return "VES"
     if cod in ("DOLARES", "DÓLARES", "DOLAR", "$"):
         return "USD"
     if cod in ("PESOS", "PESO"):

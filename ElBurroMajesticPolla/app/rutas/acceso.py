@@ -94,16 +94,17 @@ def entrar(
     tenia que saber de antemano en cual de los dos estaba, y equivocarse de
     pestaña daba un error que no explicaba nada.
     """
-    # PROBAR CLAVES NO PUEDE SER GRATIS. A partir del quinto fallo esa cuenta
-    # queda cerrada un rato: una clave de seis letras se adivina probando, y
-    # probar sale gratis cuando el servidor contesta mil veces por segundo.
+    # YA NO SE CIERRA LA PUERTA POR FALLAR LA CLAVE.
+    #
+    # Lo tuvo: al quinto intento la cuenta quedaba cerrada diez minutos. En
+    # un grupo de conocidos eso estorba mas de lo que protege —el que se
+    # equivoca tres veces es el dueño de la cuenta, no un ladron— y el
+    # castigo caia justo cuando la persona ya estaba nerviosa por entrar
+    # antes de que cerrara la polla.
+    #
+    # Lo que SI se queda es la cuenta de los fallos, porque no molesta a
+    # nadie y deja rastro en el registro de quien estuvo probando.
     de_donde = peticion.client.host if peticion.client else "?"
-    falta = intentos.cuanto_falta(datos.usuario, de_donde)
-    if falta:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            f"Demasiados intentos. Prueba otra vez en {max(1, falta // 60)} minuto(s).",
-        )
 
     usuario = quien_entra(db, datos.usuario, datos.clave)
     if usuario is not None:
@@ -369,8 +370,10 @@ def cambiar_mis_datos(
     vuelve un juego de adivinanzas. El administrador no tiene a nadie encima,
     asi que los suyos los arregla el mismo.
 
-    El NOMBRE DE USUARIO no se toca nunca: es con lo que se entra y con lo que
-    se sale en la tabla.
+    EL NOMBRE DE USUARIO: el administrador SI se lo puede cambiar. A un
+    jugador no se le cambia nunca, porque el suyo es la identidad de todas
+    sus pollas viejas y cambiarlo se las cambia a todas. El admin no juega,
+    asi que el suyo no identifica ninguna jugada; es solo con lo que entra.
     """
     if not usuario.es_admin:
         raise HTTPException(
@@ -379,6 +382,13 @@ def cambiar_mis_datos(
         )
 
     from app.horas import zona_valida
+    from app.rutas.admin import _nombre_de_usuario_valido
+
+    nuevo = (datos.usuario or "").strip()
+    if nuevo and nuevo != usuario.usuario:
+        # Las mismas reglas que al crear: letras y numeros, y que no choque
+        # con otra cuenta ni siquiera en mayusculas.
+        usuario.usuario = _nombre_de_usuario_valido(nuevo, db, menos=usuario.id)
 
     usuario.nombre_real = datos.nombre_real.strip()
     usuario.telefono = datos.telefono.strip()

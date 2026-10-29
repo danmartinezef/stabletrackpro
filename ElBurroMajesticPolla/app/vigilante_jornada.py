@@ -63,7 +63,7 @@ def _una_vuelta() -> None:
         Resultado,
     )
     from app.puntos import hay_empate, recalcular_polla
-    from app.traer_programa import resultados_de
+    from app.traer_programa import carreras_de, resultados_de
 
     hoy = date.today().isoformat()
     retiros = llegadas = 0
@@ -92,17 +92,42 @@ def _una_vuelta() -> None:
             ficha = calendario.pista(jornada.fecha, jornada.hipodromo_codigo)
             slug = ficha.get("slug") if ficha else ""
 
-            # ── Retiros y horas, de lo último que se leyó del programa ──────
-            leidas = {
-                c["numero"]: c
-                for c in calendario.ultimas_seis(jornada.fecha, jornada.hipodromo_codigo)
-            }
+            # ── Retiros y horas, LEÍDOS AHORA MISMO ────────────────────────
+            #
+            # Esto se leía del archivo que deja el vigilante lento, y el
+            # archivo tiene hasta tres horas. Un caballo se retira veinte
+            # minutos antes de largar: para cuando el archivo se rehacía, la
+            # carrera ya había corrido. Pasó de verdad —en la 3ª de Lone Star
+            # retiraron al 2 y al 11 y en la tabla sólo salió el 11— y es el
+            # tipo de error que no se nota hasta que alguien reclama sus
+            # puntos.
+            #
+            # Así que aquí se le pide la página a la fuente, cada vuelta. Son
+            # seis carreras de UNA pista: una petición, no sesenta.
+            leidas = {}
+            if slug:
+                for c in carreras_de(slug, jornada.fecha, jornada.hipodromo_codigo):
+                    leidas[c["numero"]] = c
             for carrera in jornada.carreras:
                 leida = leidas.get(carrera.numero)
                 if leida is None:
                     continue
-                if leida["hora_utc"] and carrera.hora_utc != leida["hora_utc"]:
-                    carrera.hora_utc = leida["hora_utc"]
+                # La fuente da la hora como texto; en la base va como fecha.
+                # Sin esta conversion se guardaria una cadena en una columna
+                # de fechas y la comparacion del cierre reventaria despues.
+                nueva_hora = None
+                if leida.get("hora_utc"):
+                    try:
+                        nueva_hora = datetime.fromisoformat(leida["hora_utc"])
+                    except ValueError:
+                        nueva_hora = None
+                if nueva_hora and carrera.hora_utc != nueva_hora:
+                    carrera.hora_utc = nueva_hora
+                    # Si se movio la PRIMERA de las 6, se mueve el cierre con
+                    # ella: la polla cierra cuando larga esa carrera, no
+                    # cuando iba a largar.
+                    if carrera.orden == 1:
+                        jornada.cierre_utc = nueva_hora
                 fuera = {
                     h["numero"].strip().upper()
                     for h in leida["caballos"]

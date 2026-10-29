@@ -195,6 +195,21 @@ tr.con-empate td { background: #FFF8E3; }
   color: var(--rojo); text-decoration: line-through; font-weight: 800;
 }
 .equiv tbody tr { border-bottom: 1px solid #EEF2F7; }
+
+/* LOS RELOJES DE FUERA, EN UNA BANDA Y NO EN UNA TABLA.
+   Era una tabla con una columna por carrera: ocupaba media hoja y repetia
+   seis veces una informacion que la hoja ya trae arriba. Lo unico que hace
+   falta saber desde fuera es cuanto cambia tu reloj, y eso cabe en una
+   linea por sitio. De paso, el PDF vuelve a caber en una sola pagina. */
+.equiv .relojes { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; }
+.equiv .reloj {
+  flex: 1 1 30%; min-width: 180px; display: flex; gap: 6px;
+  align-items: baseline; justify-content: space-between;
+  border-bottom: 1px solid #EEF2F7; padding: 2px 0; font-size: 7.5pt;
+}
+.equiv .reloj b { color: var(--azul); font-weight: 700; }
+.equiv .reloj span { color: #41536B; white-space: nowrap; }
+.equiv .reloj.referencia b { color: var(--verde); }
 /* De aqui para abajo, el resto de America y España: horas para ubicarse. */
 .equiv tbody tr.empieza-el-resto > * { border-top: 2px solid var(--azul); }
 .aviso-horas { padding: 5px 10px; font-size: 7.5pt; color: #41536B; background: #F7FAFD; }
@@ -402,6 +417,17 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 .fila-campos { display: flex; gap: 12px; flex-wrap: wrap; }
 .fila-campos > * { flex: 1; min-width: 160px; }
 
+/* El ojito que enseña la clave. Va dentro del campo, a la derecha. */
+.con-ojito { position: relative; }
+.con-ojito input { padding-right: 44px !important; }
+.ojito {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  border: 0; background: transparent; cursor: pointer; padding: 4px 8px;
+  font-size: 14pt; line-height: 1; opacity: .45; border-radius: 8px;
+}
+.ojito:hover { opacity: .8; }
+.ojito.viendo { opacity: 1; }
+
 .aviso { border-radius: 10px; padding: 10px 14px; margin: 10px 0; font-size: 10pt; }
 .aviso.mal { background: #FDE9E7; color: #8E2A1F; border: 1px solid #F0B6AE; }
 .aviso.bien { background: #E7F5EC; color: #15572C; border: 1px solid #A9D9BB; }
@@ -579,14 +605,51 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .fila-campos > * { min-width: 0; }
   .caballo { min-width: 46%; flex: 1 1 46%; padding: 11px; font-size: 11pt; }
 
-  /* La tabla de la polla: el puesto y el nombre no se van de la pantalla. */
-  .tabla-polla td.pos, .tabla-polla thead th:first-child {
-    position: sticky; left: 0; z-index: 2;
+  /* ── LA TABLA DE LA POLLA, EN EL TELEFONO: UNA FICHA POR JUGADOR ───────
+     Quince columnas no caben en un telefono. Antes se arrastraba de lado
+     con el nombre pegado al borde, y arrastrar una tabla con el pulgar
+     mientras corre la carrera es justo lo que nadie quiere hacer.
+
+     Cada jugador pasa a ser una ficha: arriba su puesto, su nombre y su
+     total; debajo las seis carreras en dos lineas de tres. Se ve entero de
+     un vistazo y no hay nada que arrastrar. */
+  .izquierda.desliza { overflow-x: visible; }
+  .tabla-polla { min-width: 0; }
+  .tabla-polla, .tabla-polla tbody, .tabla-polla tr, .tabla-polla td { display: block; }
+  .tabla-polla thead { display: none; }
+  .tabla-polla tr {
+    display: grid; grid-template-columns: auto 1fr auto 1fr auto 1fr auto;
+    align-items: center; gap: 2px 5px;
+    border: 1px solid var(--borde); border-radius: 10px;
+    padding: 7px 9px; margin-bottom: 6px; background: #fff;
   }
-  .tabla-polla td.nombre, .tabla-polla thead th:nth-child(2) {
-    position: sticky; left: 26px; z-index: 2;
-    box-shadow: 2px 0 0 rgba(10,35,66,.12);
+  .tabla-polla td { border: 0; padding: 1px 0; text-align: left; }
+  .tabla-polla td.pos {
+    grid-column: 1; font-weight: 800; color: #8694A6; font-size: 9pt;
   }
+  .tabla-polla td.nombre { grid-column: 2 / 7; font-size: 11pt; font-weight: 700; }
+  .tabla-polla td.total {
+    grid-column: 7; justify-self: end; font-size: 13pt; font-weight: 800;
+    color: #fff; background: var(--azul); border-radius: 8px; padding: 2px 9px;
+  }
+  /* Las seis carreras: pares numero + puntos, tres por linea. */
+  .tabla-polla td.cab {
+    font-weight: 700; font-size: 10.5pt; text-align: right;
+    background: transparent;
+  }
+  .tabla-polla td.cab::before {
+    content: attr(data-carrera) "ª ";
+    color: #8694A6; font-weight: 600; font-size: 8pt;
+  }
+  .tabla-polla td.pts {
+    font-size: 9.5pt; color: #8694A6; background: transparent;
+    min-width: 20px;
+  }
+  .tabla-polla td.pts.acierto {
+    color: #fff; background: var(--verde); border-radius: 6px;
+    text-align: center; font-weight: 800;
+  }
+  .tabla-polla td.vacio { grid-column: 1 / 8; text-align: center; }
 
   /* Las tablas anchas de datos se vuelven fichas, una por fila.
      El `min-width` va con !important porque varias de estas tablas lo traen
@@ -649,8 +712,15 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .tabla-polla { min-width: 0 !important; }
 
   /* La hoja mantiene su forma: tabla a la izquierda, paneles a la derecha. */
-  .cuerpo { display: flex !important; flex-direction: row !important; }
-  .derecha { width: 250px !important; }
+  /* EN PAPEL, NADA DE FLEX PARA EL CUERPO.
+     Una caja flex no se deja partir entre dos hojas: si no cabe entera en lo
+     que queda de pagina, se va completa a la siguiente. Eso dejaba la
+     primera hoja con solo la cabecera y la franja de carreras, y la tabla
+     empezando en la segunda. Con el panel flotando a la derecha, la tabla
+     fluye y se parte donde toca. */
+  .cuerpo { display: block !important; }
+  .derecha { width: 250px !important; float: right !important; margin-left: 8px; }
+  .izquierda { overflow: visible !important; }
   .cabecera { flex-direction: row !important; }
   /* Hasta donde va esta hoja: cual carrera acaba de terminar. Va pegado a la
    fecha porque las dos cosas contestan la misma pregunta —"¿de cuándo es este
@@ -669,5 +739,9 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      ninguna fila quede partida por la mitad. */
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
-  .panel, .equiv { break-inside: avoid; }
+  .panel { break-inside: avoid; }
+  /* La banda de relojes NO lleva "break-inside: avoid": cuando lo llevaba y
+     no cabia en lo que quedaba de hoja, se iba entera a la pagina siguiente
+     y el PDF salia en dos, con una pagina de puros horarios. */
+  .equiv { break-inside: auto; }
 }

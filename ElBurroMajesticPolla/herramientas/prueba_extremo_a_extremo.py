@@ -654,7 +654,13 @@ def main() -> int:
     hoja = r.text
     revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
     revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
-    revisar("el informe dice a que hora corre cada carrera", "hora corre cada una" in hoja)
+    # La hoja ya trae las horas arriba; abajo solo dice CUANTO cambia el
+    # reloj de quien la lee desde fuera, que es lo unico que falta saber.
+    revisar(
+        "el informe dice cuanto cambia el reloj de quien esta fuera",
+        "cuánto cambia tu reloj" in hoja and ("horas más" in hoja or "horas menos" in hoja),
+        hoja[-500:],
+    )
     # El papel dice en que hora esta escrito, y esa es la OFICIAL de la polla
     # -hoy Colombia-, no la de quien lo abra.
     from app.config import PAIS_OFICIAL  # noqa: PLC0415
@@ -670,8 +676,8 @@ def main() -> int:
     # tres veces algo que no pregunto.
     pagina = juan.get(f"/jornada/{jornada}")
     revisar(
-        "la pantalla NO lleva la tabla de equivalencias",
-        pagina.status_code == 200 and "hora corre cada una" not in pagina.text,
+        "la pantalla NO lleva la banda de relojes",
+        pagina.status_code == 200 and "cuánto cambia tu reloj" not in pagina.text,
     )
     revisar(
         "pero la pantalla si dice a que hora cierra, en la hora de quien mira",
@@ -1148,6 +1154,38 @@ def main() -> int:
             lineas += ["", "el que se comprobo:", "-" * 60, resultados or "(ninguno)"]
             return "\n".join(lineas)
 
+    # DESPUES DE CADA CARRERA, EL RESULTADO. Antes este aviso decia que la
+    # carrera habia terminado y quien iba arriba, pero no quien la gano: para
+    # saberlo habia que abrir el PDF.
+    tras = texto_de("tras_carrera_1")
+    # En ESTA carrera hubo empate en el 1o, asi que no hay 2o: los dos
+    # primeros cobran 5 y el siguiente es el 3o con 1. Que el aviso lo diga
+    # asi es justamente lo que hay que comprobar.
+    revisar(
+        "al terminar una carrera, el aviso dice quien llego y en que puesto",
+        "1º" in tras and "3º" in tras,
+        tras[:220],
+    )
+    revisar(
+        "y lo que paga cada puesto",
+        "5 pts" in tras and "1 pts" in tras,
+        tras[:260],
+    )
+    revisar(
+        "con empate en el 1o no se inventa un 2o",
+        "2º" not in tras,
+        tras[:260],
+    )
+    revisar(
+        "si hubo empate en la meta, lo dice ahi mismo",
+        "empate, cada uno" in tras,
+        tras[:260],
+    )
+    revisar(
+        "ese aviso le llega tambien al administrador, no solo al grupo",
+        bool(texto_de("tras_carrera_admin_1")),
+    )
+
     revisar(
         "los resultados al grupo dicen quien gano y cuanto",
         "Resultados" in resultados and "JuanPerez" in resultados,
@@ -1381,27 +1419,22 @@ def main() -> int:
     )
     intentos.olvidar_todo()
 
-    # Y a partir del quinto fallo, esa cuenta se cierra un rato.
+    # FALLAR LA CLAVE YA NO CIERRA LA PUERTA. Lo tuvo, y en un grupo de
+    # conocidos estorbaba mas de lo que protegia: el que se equivoca tres
+    # veces es el dueño de la cuenta, y el castigo le caia justo cuando
+    # corria por entrar antes de que cerrara la polla.
     cliente = TestClient(aplicacion)
     codigos = [
         cliente.post("/api/entrar", json={"usuario": "Pedro", "clave": "mal"}).status_code
-        for _ in range(6)
+        for _ in range(8)
     ]
     revisar(
-        "al quinto intento fallido se cierra la puerta",
-        codigos[:4] == [401] * 4 and codigos[-1] == 429,
+        "fallar la clave muchas veces no cierra la cuenta",
+        codigos == [401] * 8,
         str(codigos),
     )
     revisar(
-        "y entonces ni la clave buena abre, hasta que pase el rato",
-        cliente.post(
-            "/api/entrar", json={"usuario": "Pedro", "clave": "clave-pedro-1"}
-        ).status_code
-        == 429,
-    )
-    intentos.olvidar_todo()
-    revisar(
-        "pasado el rato, vuelve a entrar con su clave",
+        "y la clave buena sigue entrando despues de ocho fallos",
         cliente.post(
             "/api/entrar", json={"usuario": "Pedro", "clave": "clave-pedro-1"}
         ).status_code
@@ -1499,18 +1532,21 @@ def main() -> int:
     # DELANTE DE LA CIFRA VA LA SIGLA, no el simbolo: el peso colombiano y el
     # dolar usan los dos el "$", asi que "$ 1.200" no dice cual de los dos es.
     revisar("los dolares llevan USD", dinero.plata(50, "USD") == "USD 50,00", dinero.plata(50, "USD"))
-    revisar("los bolivares llevan VES", dinero.plata(50, "VES") == "VES 50,00", dinero.plata(50, "VES"))
     revisar("los pesos llevan COP", dinero.plata(50, "COP") == "COP 50,00", dinero.plata(50, "COP"))
 
     # Escribir la moneda a mano dejaba entrar cuatro formas de decir lo mismo.
-    revisar('"bs" se guarda como VES', dinero.moneda_valida("bs") == "VES")
     revisar('"dolares" se guarda como USD', dinero.moneda_valida("dolares") == "USD")
-    revisar("una moneda que no existe cae en USD", dinero.moneda_valida("xyz") == "USD")
+    # Solo quedan dos monedas: los bolivares salieron porque nadie pagaba en
+    # ellos y era una opcion mas que equivocarse al escoger. Lo que ya se
+    # hubiera guardado como VES se endereza al pedirlo.
+    revisar("los bolivares viejos caen en pesos", dinero.moneda_valida("VES") == "COP")
+    revisar("y una moneda que no existe tambien", dinero.moneda_valida("xyz") == "COP")
 
     r = admin.get("/")
     revisar(
-        "la pantalla ofrece las tres monedas para escoger",
-        all(m in r.text for m in ("Dólares (USD)", "Bolívares (VES)", "Pesos colombianos (COP)")),
+        "la pantalla ofrece las dos monedas para escoger",
+        "Pesos colombianos (COP)" in r.text and "Dólares (USD)" in r.text
+        and "Bolívares" not in r.text,
     )
     revisar(
         "y ya no se escribe a mano",
@@ -1554,6 +1590,47 @@ def main() -> int:
         papel.status_code == 200 and "las de este aparato" not in papel.text,
     )
     revisar("y la hora oficial es la que dice la configuracion", ZONA_OFICIAL == "America/Bogota")
+
+    # ── 18) EL ADMINISTRADOR SE CAMBIA SU NOMBRE DE USUARIO ──────────────
+    print("\n18) El administrador se cambia su nombre de usuario")
+
+    suyos = {
+        "nombre_real": "Luis Daniel Sava",
+        "telefono": "+584120000000",
+        "zona_horaria": "America/Bogota",
+    }
+    r = admin.put("/api/mis-datos", json={**suyos, "usuario": "DonDanny"})
+    revisar("el admin se cambia el usuario", r.status_code == 200, r.text[:140])
+    revisar("y la respuesta trae el nuevo", r.json().get("usuario") == "DonDanny", r.text[:90])
+
+    revisar(
+        "con el nombre viejo ya no entra",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "danny", "clave": CLAVE_ADMIN})
+        .status_code
+        == 401,
+    )
+    revisar(
+        "con el nuevo si",
+        TestClient(aplicacion)
+        .post("/api/entrar", json={"usuario": "DonDanny", "clave": CLAVE_ADMIN})
+        .status_code
+        == 200,
+    )
+
+    # No puede ponerse el nombre de otro, ni siquiera cambiando mayusculas.
+    r = admin.put("/api/mis-datos", json={**suyos, "usuario": "juanperez"})
+    revisar("no puede quedarse con el nombre de un jugador", r.status_code == 409, r.text[:120])
+    r = admin.put("/api/mis-datos", json={**suyos, "usuario": "Don Danny"})
+    revisar("ni ponerse uno con espacios", r.status_code == 400, r.text[:120])
+
+    # Un jugador NO se lo puede cambiar: el suyo identifica sus pollas viejas.
+    r = juan.put("/api/mis-datos", json={**suyos, "usuario": "OtroNombre"})
+    revisar("un jugador no se cambia el suyo", r.status_code == 403, r.text[:120])
+
+    # Se deja como estaba, que lo usan las comprobaciones de despues.
+    r = admin.put("/api/mis-datos", json={**suyos, "usuario": "danny"})
+    revisar("y vuelve a llamarse como antes", r.status_code == 200, r.text[:120])
 
     print("\n" + "=" * 62)
     if fallos:

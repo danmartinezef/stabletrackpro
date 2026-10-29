@@ -404,6 +404,34 @@ OTROS_RELOJES: tuple[tuple[str, str], ...] = (
 )
 
 
+def _diferencia(instante, zona: str) -> str:
+    """«3 horas menos», «misma hora», «6 horas más» — respecto a la oficial.
+
+    Se dice en palabras y no con un signo porque un «-2» al lado de una hora
+    se lee como si hubiera que restarselo a ESA hora, y es al reves: la hoja
+    ya trae la hora de la polla, y esto dice que marca el reloj de allá.
+    """
+    if instante is None:
+        return ""
+    aqui = en_zona(instante, ZONA_OFICIAL)
+    alla = en_zona(instante, zona)
+    minutos = int(
+        (alla.utcoffset().total_seconds() - aqui.utcoffset().total_seconds()) // 60
+    )
+    if minutos == 0:
+        return "misma hora"
+    signo = "más" if minutos > 0 else "menos"
+    minutos = abs(minutos)
+    horas, resto = divmod(minutos, 60)
+    if horas and resto:
+        cuanto = f"{horas} h {resto} min"
+    elif horas:
+        cuanto = f"{horas} hora" + ("s" if horas != 1 else "")
+    else:
+        cuanto = f"{resto} min"
+    return f"{cuanto} {signo}"
+
+
 def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
     """LAS SEIS HORAS, DICHAS EN CADA SITIO, UNA FILA POR SITIO.
 
@@ -425,6 +453,11 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
     "Gulfstream Park" se entiende, "America/New_York" no.
     """
 
+    # El instante sobre el que se calculan las diferencias: la 1a de las 6.
+    momento = next(
+        (c["hora_utc"] for c in carreras if c["hora_utc"]), None
+    ) or ahora_utc()
+
     def _fila(etiqueta: str, zona: str, aclara: str = "") -> dict:
         return {
             "etiqueta": etiqueta,
@@ -438,6 +471,12 @@ def _horarios(carreras: list[dict], jornada: Jornada, zona_vista: str) -> dict:
             if carreras and carreras[0]["hora_utc"]
             else "",
             "cierre": _hora(limite_utc(jornada), zona) if limite_utc(jornada) else "—",
+            # CUANTO HAY QUE SUMAR O RESTAR. Es lo unico que de verdad hace
+            # falta saber: la hoja ya trae las horas de la polla, y quien
+            # esta en Madrid solo necesita "seis horas mas" para situarse.
+            # Se calcula sobre el instante de la 1a carrera y no sobre "hoy",
+            # porque el horario de verano cambia la cuenta segun el dia.
+            "diferencia": _diferencia(momento, zona),
         }
 
     # 1) Las que mandan. La de la pista va siempre, aunque marque lo mismo que

@@ -87,6 +87,13 @@
 arrancarReloj({{ jornada.segundos_para_cerrar }});
 {% endif %}
 
+{# MIENTRAS FALTE UNA CARRERA POR CORRER, la pantalla se pone al dia sola.
+   Es el rato en que todo el mundo esta mirando el telefono esperando los
+   puntos, y hasta ahora habia que recargar a mano para verlos. #}
+{% if carreras | selectattr('tiene_resultado', 'equalto', false) | list %}
+ponerseAlDia(45);
+{% endif %}
+
 async function cancelar(id, etiqueta) {
   const motivo = prompt("¿Por qué cancelas " + etiqueta + "?");
   if (motivo === null) return;

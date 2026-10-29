@@ -167,7 +167,7 @@ def _ficha_de_la_carrera(cabecera) -> dict:
     }
 
 
-def _carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
+def carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
     """Las carreras de una pista, con su hora, su ficha y sus caballos."""
     sopa = _pedir(f"{BASE}/{slug}/{fecha}")
     if sopa is None:
@@ -334,7 +334,7 @@ def traer(fecha: str) -> dict:
 
     salida = []
     for p in sirven:
-        carreras = _carreras_de(p["slug"], fecha, p["codigo"])
+        carreras = carreras_de(p["slug"], fecha, p["codigo"])
         if not carreras:
             print(f"    {p['nombre']}: sin entradas todavía")
             continue

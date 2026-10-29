@@ -27,7 +27,11 @@
   <form onsubmit="guardarMisDatos(event)">
     <div class="fila-campos">
       <label class="campo">Usuario
-        <input value="{{ usuario.usuario }}" disabled>
+        {# El administrador SI se lo puede cambiar: el suyo no identifica
+           ninguna polla vieja, porque el no juega. #}
+        <input name="usuario" value="{{ usuario.usuario }}"
+               autocapitalize="none" spellcheck="false"
+               {{ '' if usuario.es_admin else 'disabled' }} minlength="3">
       </label>
       <label class="campo">Nombre y apellido
         <input name="nombre_real" value="{{ usuario.nombre_real }}"
@@ -38,9 +42,10 @@
       <label class="campo">Teléfono
         <input name="telefono" value="{{ usuario.telefono }}" {{ '' if usuario.es_admin else 'disabled' }}>
       </label>
-      <label class="campo">País
-        <input name="pais" value="{{ usuario.pais }}" {{ '' if usuario.es_admin else 'disabled' }}>
-      </label>
+      {# EL PAIS NO SE PREGUNTA. Esta polla se lleva desde Colombia y la
+           juega gente de aqui; preguntarlo era pedir un dato que siempre es
+           el mismo y que despues no se usa para nada. Se guarda solo para
+           las cuentas que ya lo tenian. #}
       <label class="campo">Mi hora
         <select name="zona_horaria" {{ '' if usuario.es_admin else 'disabled' }}>
           {% for z in zonas %}
@@ -103,9 +108,10 @@
         <label class="campo">Teléfono
           <input name="telefono">
         </label>
-        <label class="campo">País
-          <input name="pais" value="Venezuela">
-        </label>
+        {# EL PAIS NO SE PREGUNTA. Esta polla se lleva desde Colombia y la
+           juega gente de aqui; preguntarlo era pedir un dato que siempre es
+           el mismo y que despues no se usa para nada. Se guarda solo para
+           las cuentas que ya lo tenian. #}
       </div>
       <button class="boton">Crear y darme el código</button>
     </form>
@@ -260,7 +266,16 @@ async function guardarMisDatos(e) {
   e.preventDefault();
   document.getElementById("aviso").style.display = "block";
   try {
-    await pedir("/api/mis-datos", {method: "PUT", body: JSON.stringify(datosDe(e.target))});
+    const antes = "{{ usuario.usuario }}";
+    const r = await pedir("/api/mis-datos", {method: "PUT", body: JSON.stringify(datosDe(e.target))});
+    /* Si se cambio el nombre de usuario, hay que decirlo con todas las
+       letras: con el viejo ya no se entra, y eso no se puede descubrir
+       mañana delante de la pantalla de entrar. */
+    if (r && r.usuario && r.usuario !== antes) {
+      avisar("Guardado. A partir de ahora entras como «" + r.usuario + "», no como «" + antes + "».", "bien");
+      setTimeout(() => location.reload(), 3500);
+      return;
+    }
     avisar("Guardado.", "bien");
   } catch (err) { avisar(err.message); }
 }

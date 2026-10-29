@@ -64,9 +64,10 @@
       <label class="campo">Teléfono
         <input name="telefono" value="{{ ficha.telefono }}">
       </label>
-      <label class="campo">País
-        <input name="pais" value="{{ ficha.pais }}">
-      </label>
+      {# EL PAIS NO SE PREGUNTA. Esta polla se lleva desde Colombia y la
+           juega gente de aqui; preguntarlo era pedir un dato que siempre es
+           el mismo y que despues no se usa para nada. Se guarda solo para
+           las cuentas que ya lo tenian. #}
     </div>
     <div class="fila-campos">
       <label class="campo">Su hora

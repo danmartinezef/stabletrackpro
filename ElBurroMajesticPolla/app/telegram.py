@@ -173,9 +173,16 @@ def _intentar(db: Session, aviso: Aviso, archivo: Path | None = None) -> None:
     db.commit()
 
 
-def avisar_admin(db: Session, texto: str, clase: str = "") -> Aviso:
-    """Al privado del administrador. Aqui SI van los datos de la persona."""
-    return anotar(db, ADMIN, texto, clase=clase)
+def avisar_admin(
+    db: Session, texto: str, archivo: Path | None = None, clase: str = ""
+) -> Aviso:
+    """Al privado del administrador. Aqui SI van los datos de la persona.
+
+    Acepta archivo porque la hoja de despues de cada carrera le llega tambien
+    a el: antes solo iba al grupo y acababa enterandose por el mismo canal
+    que todos, con el telefono lleno de mensajes de la gente.
+    """
+    return anotar(db, ADMIN, texto, archivo=archivo, clase=clase)
 
 
 def anunciar_grupo(

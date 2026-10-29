@@ -29,6 +29,7 @@ from app.acceso import admin_actual
 from app.config import VENTANA_PAGOS_MIN
 from app.db import dame_db
 from app.esquemas import AltaUsuario, BorrarPolla, ConfirmarPago, EditarUsuario
+from app.jugadas import limite_utc
 from app.horas import ahora_utc, texto, zona_valida
 from app.modelos import (
     PAGO_POR_CONFIRMAR,
@@ -55,10 +56,27 @@ def _dame_polla(db: Session, id_polla: int) -> Polla:
 
 
 def _en_ventana(jornada: Jornada) -> bool:
-    """True si estamos dentro de los 10 minutos de gracia para pagos."""
-    if jornada.cerrada_utc is None:
-        return False
-    return ahora_utc() <= jornada.cerrada_utc + timedelta(minutes=VENTANA_PAGOS_MIN)
+    """¿Se puede confirmar un pago SIN la clave?
+
+    Sí mientras la polla esté abierta, y hasta diez minutos después de que
+    deje de aceptar jugadas.
+
+    ANTES ESTO ESTABA MAL Y ESTORBABA. Contaba los diez minutos desde que el
+    administrador pulsaba «Cerrar»; si no los pulsaba —porque la polla se
+    cierra sola a la hora de la primera carrera—, `cerrada_utc` se quedaba
+    vacío y la cuenta salía siempre en «ya pasaron». Resultado: pedía la
+    clave para cada cobro desde el primer minuto, con la polla abierta y sin
+    que hubiera corrido nada. Justo al revés de para lo que está.
+
+    Ahora el reloj arranca cuando la polla PARA, da igual cómo pare: por la
+    hora de la primera carrera o porque el administrador la cerró antes.
+    """
+    paro = jornada.cerrada_utc or limite_utc(jornada)
+    if paro is None:
+        # Sin hora de cierre la jornada ni siquiera se puede abrir; si acaso
+        # está abierta, que no estorbe.
+        return jornada.estado == JORNADA_ABIERTA
+    return ahora_utc() <= paro + timedelta(minutes=VENTANA_PAGOS_MIN)
 
 
 def _por_cobrar(jornada: Jornada, admin: Usuario) -> list[dict]:
@@ -447,7 +465,7 @@ def usuarios(
 FORMA_DEL_USUARIO = re.compile(r"^[A-Za-z0-9._-]{3,40}$")
 
 
-def _nombre_de_usuario_valido(crudo: str, db: Session) -> str:
+def _nombre_de_usuario_valido(crudo: str, db: Session, menos: int | None = None) -> str:
     """Comprueba el nombre y devuelve el que se va a guardar.
 
     DOS REGLAS QUE PARECEN CONTRARIAS Y NO LO SON:
@@ -471,10 +489,11 @@ def _nombre_de_usuario_valido(crudo: str, db: Session) -> str:
             "Se permiten punto, guion y guion bajo.",
         )
 
+    # `menos` es la cuenta que se esta editando: no choca consigo misma.
     parecidos = [
         u.usuario
         for u in db.query(Usuario).all()
-        if u.usuario.casefold() == nombre.casefold()
+        if u.usuario.casefold() == nombre.casefold() and u.id != menos
     ]
     if parecidos:
         raise HTTPException(

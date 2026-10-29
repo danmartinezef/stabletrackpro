@@ -101,7 +101,9 @@
             {{ fila.jugador }}{% if fila.varias %} <span class="polla-num">{{ fila.indice }}</span>{% endif %}
           </td>
           {% for sel in fila.selecciones %}
-          <td class="cab corte{{ ' se-retiro' if sel.retirado }}"
+          {# data-carrera: en el telefono la tabla se vuelve fichas y no hay
+             encabezado arriba que diga de que carrera es cada numero. #}
+          <td class="cab corte{{ ' se-retiro' if sel.retirado }}" data-carrera="{{ sel.orden }}"
               {%- if sel.retirado %} title="Este caballo se retiró: esta carrera vale 0"{% endif %}>{{ sel.numero }}</td>
           <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
           {% endfor %}
@@ -208,42 +210,21 @@
    en hora de Venezuela, y lo lee gente en cuatro paises. #}
 {% if papel %}
 <div class="equiv">
-  <h2>¿A qué hora corre cada una? — la misma carrera, en la hora de cada quien</h2>
-  <table>
-    <thead>
-      <tr>
-        <th class="lugar">Dónde estás</th>
-        {% for t in horarios.titulos %}<th>{{ t }}</th>{% endfor %}
-        <th class="cierre">Cierre de la polla</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for f in horarios.filas %}
-      {# Una raya despues de las dos que mandan (Venezuela y la pista): de ahi
-         para abajo son horas para ubicarse, no para regirse. #}
-      <tr class="{{ 'referencia' if f.es_referencia }}{{ ' empieza-el-resto' if loop.index0 == horarios.desde_donde }}">
-        <td class="lugar">
-          {{ f.etiqueta }}
-          {% if f.aclara %}<span>{{ f.aclara }}</span>{% endif %}
-        </td>
-        {% for h in f.horas %}<td>{{ h }}</td>{% endfor %}
-        <td class="cierre">{{ f.cierre }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <h2>Si estás fuera de {{ pais_oficial }} — cuánto cambia tu reloj</h2>
+  <div class="relojes">
+    {% for f in horarios.filas %}
+    <div class="reloj {{ 'referencia' if f.es_referencia }}">
+      <b>{{ f.etiqueta }}</b>
+      <span>{{ f.diferencia }}</span>
+    </div>
+    {% endfor %}
+  </div>
   <div class="aviso-horas">
-    La polla cierra cuando larga la <b>1ª carrera</b>. Después de esa hora no
-    entran más jugadas, estés donde estés: es el mismo instante para todos,
-    sólo que cada reloj lo llama distinto.
+    Las horas de esta hoja son las de {{ pais_oficial }}. La polla cierra
+    cuando larga la <b>1ª carrera</b>: es el mismo instante para todos, sólo
+    que cada reloj lo llama distinto.
   </div>
 </div>
-{# LOS 10 MINUTOS DE GRACIA NO SE DICEN. Son cosa de adentro: existen para
-   que a nadie se le caiga la jugada por el segundo exacto en que larga la
-   carrera, no para que se cuente con ellos. Anunciarlos los convierte en
-   parte del plazo —la gente apuntaria a esos diez minutos en vez de al
-   cierre— y entonces harian falta otros diez. Afuera se dice UNA hora: la
-   del cierre, que ya los lleva sumados. #}
 {% elif horarios.cierre_tuyo %}
 <div class="aviso-horas">
   Cierra a las <b>{{ horarios.cierre_tuyo }}</b>, tu hora, cuando larga la

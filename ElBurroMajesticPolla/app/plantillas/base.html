@@ -131,8 +131,20 @@ function arrancarReloj(segundos) {
   const caja = document.getElementById("cuenta");
   if (!caja) return;
   let quedan = segundos;
+  let tic = null;
+  let yaRecargue = false;
   function pintar() {
-    if (quedan <= 0) { caja.textContent = "CERRADA"; location.reload(); return; }
+    if (quedan <= 0) {
+      caja.textContent = "CERRADA";
+      /* SE RECARGA UNA VEZ, Y SE PARA EL RELOJ.
+         Antes no se paraba: el aviso seguia latiendo cada segundo y, como
+         `quedan` ya estaba en cero, volvia a recargar cada segundo. La
+         pantalla se redibujaba sin descanso y no se alcanzaban a leer ni los
+         totales. */
+      if (tic) clearInterval(tic);
+      if (!yaRecargue) { yaRecargue = true; location.reload(); }
+      return;
+    }
     const h = Math.floor(quedan / 3600);
     const m = Math.floor((quedan % 3600) / 60);
     const s = quedan % 60;
@@ -143,7 +155,26 @@ function arrancarReloj(segundos) {
     quedan -= 1;
   }
   pintar();
-  setInterval(pintar, 1000);
+  tic = setInterval(pintar, 1000);
+}
+
+/* ── LA TABLA SE PONE AL DIA SOLA ──────────────────────────────────────────
+   Mientras queden carreras por correr, la pantalla se refresca cada tanto.
+   Antes solo se recargaba al llegar el reloj a cero: despues de eso la tabla
+   se quedaba quieta y los resultados no aparecian hasta que alguien
+   recargaba a mano, justo en el rato en que todo el mundo esta mirando.
+
+   No se refresca si hay algo escrito a medias en la pantalla -un formulario
+   empezado-: recargar encima de eso es borrarle el trabajo a alguien. */
+function ponerseAlDia(cadaSegundos) {
+  setInterval(() => {
+    if (document.hidden) return;
+    const escribiendo = document.querySelector("input:focus, select:focus, textarea:focus");
+    if (escribiendo) return;
+    if (document.getElementById("buzon") &&
+        document.getElementById("buzon").style.display === "block") return;
+    location.reload();
+  }, cadaSegundos * 1000);
 }
 /* ── La campana ───────────────────────────────────────────────────────────
    Se consulta al entrar y cada minuto. No hace falta nada en tiempo real: lo
@@ -262,6 +293,40 @@ function cerrarCarrera() {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") cerrarCarrera();
 });
+
+/* ── EL OJITO DE LAS CLAVES ────────────────────────────────────────────────
+   Un boton dentro de cada campo de clave que la enseña mientras se pulsa.
+   Escribir una clave a ciegas en un telefono, con el teclado tapando media
+   pantalla, es la mejor forma de equivocarse tres veces seguidas.
+
+   Se pone solo en todos los campos de clave que haya en la pantalla, para
+   no tener que acordarse de añadirlo cada vez que se crea uno. */
+function ponerOjitos() {
+  document.querySelectorAll('input[type="password"]').forEach(campo => {
+    if (campo.dataset.conOjito) return;
+    campo.dataset.conOjito = "1";
+
+    const caja = document.createElement("div");
+    caja.className = "con-ojito";
+    campo.parentNode.insertBefore(caja, campo);
+    caja.appendChild(campo);
+
+    const ojo = document.createElement("button");
+    ojo.type = "button";
+    ojo.className = "ojito";
+    ojo.setAttribute("aria-label", "Ver la clave");
+    ojo.textContent = "👁";
+    ojo.addEventListener("click", () => {
+      const viendo = campo.type === "text";
+      campo.type = viendo ? "password" : "text";
+      ojo.classList.toggle("viendo", !viendo);
+      ojo.setAttribute("aria-label", viendo ? "Ver la clave" : "Ocultar la clave");
+      campo.focus();
+    });
+    caja.appendChild(ojo);
+  });
+}
+ponerOjitos();
 
 {% block guion %}{% endblock %}
 </script>

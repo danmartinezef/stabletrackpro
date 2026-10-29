@@ -25,7 +25,7 @@ from __future__ import annotations
 from html import escape
 from pathlib import Path
 
-from app.config import PAIS_OFICIAL, ZONA_OFICIAL
+from app.config import PAIS_OFICIAL, PUNTOS_POR_PUESTO, ZONA_OFICIAL
 from app.db import Sesion
 from app.horas import texto as hora_texto
 from app.modelos import Jornada, Polla, Usuario
@@ -399,6 +399,31 @@ def _tras_carrera(db, id_jornada: int, orden: int) -> None:
     corte = datos["corte"]
     pdf = _pdf_de(jornada)
 
+    # EL RESULTADO, QUE ES LO QUE LA GENTE ESTA ESPERANDO.
+    #
+    # Antes este aviso decia que la carrera habia terminado y quien iba
+    # arriba, pero NO decia quien gano la carrera. El que esta pendiente del
+    # telefono quiere saber eso antes que ninguna otra cosa, y tenia que
+    # abrir el PDF para verlo. Ahora van los tres primeros con lo que paga
+    # cada puesto en esta polla.
+    la_carrera = next((c for c in datos["pizarra"] if c["orden"] == orden), None)
+    lineas = []
+    if la_carrera and la_carrera["cancelada"]:
+        lineas.append("<b>CANCELADA</b> — 0 puntos para todos")
+    elif la_carrera and la_carrera["llegada"]:
+        for puesto in la_carrera["llegada"]:
+            cuantos = PUNTOS_POR_PUESTO.get(puesto["puesto"], 0)
+            # En un empate, CADA UNO cobra los puntos de ese puesto enteros.
+            caballos = " = ".join(
+                f"{_limpio(c['numero'])} {_limpio(c['nombre'])}".strip()
+                for c in puesto["caballos"]
+            )
+            juntos = " (empate, cada uno)" if len(puesto["caballos"]) > 1 else ""
+            lineas.append(
+                f"{puesto['puesto']}º  {caballos} — <b>{cuantos} pts</b>{juntos}"
+            )
+    llegada = ("\n" + "\n".join(lineas)) if lineas else ""
+
     punta = datos["lider"]
     if punta:
         quien = " · ".join(
@@ -409,16 +434,20 @@ def _tras_carrera(db, id_jornada: int, orden: int) -> None:
     else:
         cabeza = ""
 
-    anunciar_grupo(
-        db,
+    texto = (
         f"<b>Terminó la {orden}ª carrera</b> — "
         f"{_limpio(jornada.hipodromo_nombre)} {_limpio(jornada.fecha)}\n"
-        f"{_limpio(corte['texto'])}\n"
+        f"{_limpio(corte['texto'])}"
+        f"{llegada}\n\n"
         f"Van {corte['cuantas_van']} de 6."
-        f"{cabeza}",
-        archivo=pdf,
-        clase=f"tras_carrera_{orden}",
+        f"{cabeza}"
     )
+
+    # A LOS DOS SITIOS. El grupo es quien juega; el privado del
+    # administrador es donde el mira sin tener que abrir el grupo. Antes solo
+    # iba al grupo y el acababa enterandose por el mismo canal que todos.
+    anunciar_grupo(db, texto, archivo=pdf, clase=f"tras_carrera_{orden}")
+    avisar_admin(db, texto, archivo=pdf, clase=f"tras_carrera_admin_{orden}")
 
 
 def jornada_cancelada(id_jornada: int, motivo: str) -> None:
