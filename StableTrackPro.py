@@ -3575,7 +3575,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.32"
+VERSION_APP = "1.1.33"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -39057,7 +39057,6 @@ def _iniciar_respaldo_automatico():
         return
     def _bucle():
         import time as _t
-        avisado = [False]
         while True:
             try:
                 r = hacer_respaldo()
@@ -39066,25 +39065,79 @@ def _iniciar_respaldo_automatico():
                 # protege de lo unico de lo que tiene que proteger: que el disco
                 # se muera.
                 fuera = copiar_respaldo_fuera(r)
-                if not fuera and not avisado[0]:
-                    avisado[0] = True
-                    print("[RESPALDO] No hay donde dejar la copia FUERA del disco. "
-                          "El respaldo local se hizo igual.", flush=True)
-                    try:
-                        notificar_evento(
-                            "El respaldo no sale de este disco",
-                            "La copia diaria de la base se esta guardando, pero solo "
-                            "en el mismo disco donde vive la base. Si ese disco falla "
-                            "se pierden las dos cosas.\n\nPara arreglarlo, poner "
-                            "`respaldo_fuera` en la configuracion, apuntando a una "
-                            "carpeta en OTRA unidad o en el VPS.")
-                    except Exception:
-                        pass
+                _avisar_estado_respaldo(bool(fuera))
             except Exception:
                 pass          # el respaldo nunca debe tumbar el programa
             _t.sleep(3600)
     _hilo_respaldo = threading.Thread(target=_bucle, daemon=True)
     _hilo_respaldo.start()
+
+
+# UNA VEZ AL DIA, Y CUANDO CAMBIE.
+#
+# Danny (29 oct 2026): "es fastidioso que mande tantos avisos de «La copia
+# diaria de la base se esta guardando pero solo en el mismo disco», no tienes
+# que decirmelo 70 veces en el dia, basta con que me lo digas una sola vez al
+# dia o si eso cambia de alguna manera".
+#
+# Habia una guarda, pero era una lista DENTRO del bucle: vivia en la memoria de
+# ese proceso. Cada arranque del programa -y cada reinicio del servicio en el
+# servidor- empezaba de cero y volvia a avisar. Un dia de pruebas, con varios
+# perfiles abriendose y cerrandose y el servidor reiniciandose, son docenas.
+#
+# La marca se guarda en la base (cliente 0, lo del sistema), asi que sobrevive a
+# los reinicios. Lleva el ESTADO y la FECHA:
+#   · si el estado cambio -se arreglo, o se rompio-, se avisa en el momento. Eso
+#     es lo que Danny pidio con "o si eso cambia de alguna manera", y es cuando
+#     el aviso de verdad sirve.
+#   · si no cambio, se avisa una sola vez al dia, y solo si va mal. Que funcione
+#     no se repite: nadie necesita un mensaje diario diciendo que todo bien.
+_CLAVE_RESPALDO_FUERA = "respaldo_fuera_estado"
+
+
+def _avisar_estado_respaldo(fuera: bool) -> bool:
+    """Avisa del respaldo fuera del disco sin repetirse. True si aviso."""
+    hoy = ahora_colombia().strftime("%Y-%m-%d")
+    ahora = "si" if fuera else "no"
+    try:
+        guardado = str(neg_get(0, _CLAVE_RESPALDO_FUERA, "") or "")
+    except Exception:
+        guardado = ""
+    antes, fecha = (guardado.split("|", 1) + [""])[:2] if guardado else ("", "")
+    cambio = bool(antes) and antes != ahora
+    primera_vez_hoy = fecha != hoy
+    try:
+        neg_set(0, _CLAVE_RESPALDO_FUERA, "%s|%s" % (ahora, hoy))
+    except Exception:
+        pass
+    if fuera:
+        # SE ARREGLO: se dice UNA vez, y nunca mas mientras siga bien.
+        if cambio:
+            print("[RESPALDO] Ya hay copia FUERA del disco.", flush=True)
+            try:
+                notificar_evento(
+                    "El respaldo ya sale de este disco",
+                    "La copia diaria de la base ya se esta guardando tambien "
+                    "FUERA del disco donde vive. Era lo que faltaba.")
+            except Exception:
+                pass
+            return True
+        return False
+    if not cambio and not primera_vez_hoy:
+        return False
+    print("[RESPALDO] No hay donde dejar la copia FUERA del disco. "
+          "El respaldo local se hizo igual.", flush=True)
+    try:
+        notificar_evento(
+            "El respaldo no sale de este disco",
+            "La copia diaria de la base se esta guardando, pero solo "
+            "en el mismo disco donde vive la base. Si ese disco falla "
+            "se pierden las dos cosas.\n\nPara arreglarlo, poner "
+            "`respaldo_fuera` en la configuracion, apuntando a una "
+            "carpeta en OTRA unidad o en el VPS.")
+    except Exception:
+        pass
+    return True
 
 
 _hilo_avisos_cobro = None
