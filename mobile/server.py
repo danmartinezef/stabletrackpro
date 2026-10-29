@@ -1673,8 +1673,12 @@ def _clave_secreta(clave) -> bool:
 # ventana de la prueba gratis y el porcentaje de StableTrack: deciden si se le
 # cobra.
 _AJUSTES_DEL_DUENO = {
-    "alertas_config", "alertas_tg_chat_id", "avisar_cuadre", "comision_cajeros",
-    "comision_default", "pool_limite", "pool_limite_carrera", "hipodromos",
+    # `comision_cajeros` y `comision_default` salieron de aqui el 28 oct 2026:
+    # los cajeros ya no cobran comision por ticket, asi que el telefono tampoco
+    # puede ponerla. `incentivo` SI se queda: es el extra al PREMIO del
+    # apostador, otra cosa (ver `incentivo_pago`).
+    "alertas_config", "alertas_tg_chat_id", "avisar_cuadre",
+    "pool_limite", "pool_limite_carrera", "hipodromos",
     "horas_cobro", "incentivo", "incentivo_tipo", "limite_apuesta",
     "min_caballos_suspender",
 }

@@ -4527,33 +4527,15 @@ def hipodromos_del_negocio(cliente_id) -> dict:
             "por_cajero": dict(cfg.get("hipodromos_por_cajero") or {})}
 
 
-def comision_default(cliente_id):
-    """Comisión por defecto del negocio: {'tipo': 'pct'|'mil', 'valor': float}."""
-    d = neg_get(cliente_id, "comision_default", {}) or {}
-    return {"tipo": d.get("tipo", "pct"), "valor": float(d.get("valor", 0) or 0)}
-
-
-def comision_de_cajero(cliente_id, login):
-    """(tipo, valor) resueltos: usa el ajuste del cajero si existe, si no el default."""
-    porcaj = neg_get(cliente_id, "comision_cajeros", {}) or {}
-    o = porcaj.get(login)
-    if isinstance(o, dict) and o.get("tipo"):
-        return o.get("tipo", "pct"), float(o.get("valor", 0) or 0)
-    d = comision_default(cliente_id)
-    return d["tipo"], d["valor"]
-
-
-def comision_monto(cliente_id, login, apostado):
-    """Comisión en dinero de un cajero dado su total apostado.
-    tipo 'pct' = porcentaje del apostado; 'mil' = 'valor' por cada 1000 apostado."""
-    tipo, valor = comision_de_cajero(cliente_id, login)
-    try:
-        apostado = float(apostado or 0)
-    except Exception:
-        return 0.0
-    if tipo == "mil":
-        return apostado / 1000.0 * valor
-    return apostado * valor / 100.0
+# AQUI VIVIAN `comision_default`, `comision_de_cajero` y `comision_monto`:
+# lo que un cajero cobraba por los tickets que vendia. Danny (28 oct 2026)
+# pidio eliminarlo por completo, "solo existe la venta normal". Se quitaron
+# de raiz -calculo, pantallas y guardado- para que no vuelva a aparecer.
+#
+# OJO AL NOMBRE: la "comision" que SI existe es otra, la que el DUEÑO le
+# paga a StableTrack (PCT_STABLETRACK_DEFAULT, el 0,45% de lo apostado).
+# Esa no se toco. Y el "incentivo" tampoco es esto: es un extra al PREMIO
+# del apostador (ver `incentivo_pago`).
 
 
 def limite_apuesta(cliente_id, hip=None, local_id=None):
@@ -7617,7 +7599,7 @@ MARCE_BIENVENIDA = ("¡Hola! Soy Marce 🤖, tu asistente de StableTrack. Cuént
 _MARCE_FAQ = [
     (["hola", "buenas", "buenos", "que tal", "saludos", "holi", "hey"],
      "¡Hola! 😊 ¿En qué te ayudo? Puedo resolverte cosas como: cambiar tu contraseña, agregar un "
-     "cajero, comisiones, cierres de caja, resultados, hipódromos, límites o cobrar/anular tickets."),
+     "cajero, cierres de caja, resultados, hipódromos, límites o cobrar/anular tickets."),
     (["cambi", "actualiz", "modific", "contrasen", "clave", "password", "pass"],
      "Para cambiar tu contraseña: entra a «Mi Cuenta» → «Cambiar contraseña». Pones tu contraseña "
      "ACTUAL, la nueva dos veces, y confirmas. ✅"),
@@ -7631,9 +7613,10 @@ _MARCE_FAQ = [
     (["elimin", "borr", "quit", "desactiv", "cerrar el cajero", "cajero"],
      "En «Cajeros», junto a cada uno tienes «Desactivar» (cerrarlo temporalmente) o «Eliminar». "
      "Si es temporal, mejor Desactivar."),
-    (["comision", "incentiv", "cuanto gana", "porcentaje del cajero", "pagarle al cajero", "cajero"],
-     "La comisión de cada cajero se controla en «Cajeros» → doble clic (o «Ver / editar») → sección "
-     "«Comisión». Puede ser por porcentaje o por cada $1000 apostado."),
+    (["comision", "cuanto gana", "porcentaje del cajero", "pagarle al cajero", "cajero"],
+     "Los cajeros no cobran comisión por los tickets que venden: solo existe la venta normal. "
+     "Lo que sí puedes poner es el INCENTIVO AL JUGADOR, en «Configuración» de cada local: un "
+     "extra que se le suma al premio del apostador cuando gana."),
     (["no cierra", "no cierran", "no se cierra", "sigue abierta", "queda abierta", "cerrar la carrera",
       "cerrar apuestas", "cerro", "aun abierta", "no cerraron"],
      "Las carreras se cierran SOLAS cuando arrancan. Si una no cierra, revisa que el internet de "
@@ -28680,17 +28663,9 @@ class DueñoApp:
         # (password=None => no se toca la clave).
         editar_cajero(self.cliente_id, login, nombre, None, self._ec_activo.get(),
                       usuario_login=user)
-        porcaj = neg_get(self.cliente_id, "comision_cajeros", {}) or {}
-        if self._ec_com_modo.get() == "propia":
-            try:
-                val = float((self._ec_com_val.get() or "0").replace(",", "."))
-            except Exception:
-                messagebox.showerror("Comisión", "El valor de la comisión debe ser un número.",
-                                     parent=win); return
-            porcaj[login] = {"tipo": self._ec_com_tipo.get(), "valor": val}
-        else:
-            porcaj.pop(login, None)
-        neg_set(self.cliente_id, "comision_cajeros", porcaj)
+        # Aqui se guardaba la comision del cajero. Los cajeros ya no cobran
+        # comision por ticket (Danny, 28 oct 2026), asi que no hay nada que
+        # guardar.
         self._notificar_accion("Cajero editado", f"{nombre} [{login}] · usuario: {user}")
         messagebox.showinfo("Guardado", "Cambios del cajero guardados.", parent=self.root)
         try:
@@ -28870,7 +28845,9 @@ class DueñoApp:
         # son la realidad de la gaveta, y verlas al lado es todo el punto.
         cols = cols + (("caja", "Caja", 220, "w"), ("tickets", "Tickets", 70, "center"),
                        ("apostado", "Apostado", 120, "e"), ("pagado", "Pagado", 120, "e"),
-                       ("utilidad", "Utilidad", 120, "e"), ("comision", "Comisión", 120, "e"),
+                       # La columna «Comisión» del cajero se quito: los cajeros
+                       # ya no cobran comision por ticket (Danny, 28 oct 2026).
+                       ("utilidad", "Utilidad", 120, "e"),
                        ("contado", "Contado", 120, "e"), ("dif", "Dif.", 110, "e"))
         tf = tk.Frame(card, bg=T["panel"]); tf.pack(fill="both", expand=True)
         tree_c = ttk.Treeview(tf, columns=[c[0] for c in cols], show="headings", height=12)
@@ -28898,8 +28875,7 @@ class DueñoApp:
             ta = [t for t in tc if not t["anulado"]]
             ap = sum(t["monto"] for t in ta)
             pg = sum(t["premio"] for t in ta if t.get("cobrado"))
-            com = comision_monto(self.cliente_id, login, ap)
-            return len(tc), ap, pg, com
+            return len(tc), ap, pg
 
         # Lo que cada caja conto, indexado por (caja, dia). Se lee UNA vez: al
         # pedirlo por fila serian tantas consultas como cajas por dias.
@@ -28929,7 +28905,7 @@ class DueñoApp:
             return (formato_monto(float(_c.get("contado") or 0)),
                     ("cuadró" if abs(_d) < 0.005 else _sig + formato_monto(_d)))
 
-        tot = {"n": 0, "ap": 0.0, "pg": 0.0, "com": 0.0,
+        tot = {"n": 0, "ap": 0.0, "pg": 0.0,
                "contado": 0.0, "dif": 0.0, "cerradas": 0}
         idx = 0
         if multi_dia:
@@ -28945,21 +28921,21 @@ class DueñoApp:
                     r = _fila_caja(dias[d], login, _nombre_de(login))
                     if not r:
                         continue
-                    n, ap, pg, com = r
-                    tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["com"] += com
+                    n, ap, pg = r
+                    tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg
                     idx += 1
                     _cnt, _dif = _cols_cuadre(login, d.strftime("%Y-%m-%d"))
                     tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
                         d.strftime("%Y-%m-%d"), f"{_nombre_de(login)} [{login}]", n,
                         formato_monto(ap), formato_monto(pg), formato_monto(ap - pg),
-                        formato_monto(com), _cnt, _dif))
+                        _cnt, _dif))
         else:
             for login, dd in cajeros_map.items():
                 r = _fila_caja(th, login, _nombre_de(login))
                 if not r:
                     continue
-                n, ap, pg, com = r
-                tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["com"] += com
+                n, ap, pg = r
+                tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg
                 idx += 1
                 _hoy_txt = (ahora_colombia().strftime("%Y-%m-%d") if actual == "hoy"
                             else (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d"))
@@ -28967,7 +28943,7 @@ class DueñoApp:
                 tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
                     f"{_nombre_de(login)} [{login}]", n,
                     formato_monto(ap), formato_monto(pg), formato_monto(ap - pg),
-                    formato_monto(com), _cnt, _dif))
+                    _cnt, _dif))
 
         def _total_contado():
             return formato_monto(tot["contado"]) if tot["cerradas"] else "—"
@@ -28990,12 +28966,12 @@ class DueñoApp:
             if multi_dia:
                 fila_total = ("TOTAL", f"{tot['n']} ticket(s)", "",
                               formato_monto(tot["ap"]), formato_monto(tot["pg"]),
-                              formato_monto(tot["ap"] - tot["pg"]), formato_monto(tot["com"]),
+                              formato_monto(tot["ap"] - tot["pg"]),
                               _total_contado(), _total_dif())
             else:
                 fila_total = ("TOTAL", tot["n"],
                               formato_monto(tot["ap"]), formato_monto(tot["pg"]),
-                              formato_monto(tot["ap"] - tot["pg"]), formato_monto(tot["com"]),
+                              formato_monto(tot["ap"] - tot["pg"]),
                               _total_contado(), _total_dif())
             tree_c.insert("", "end", tags=("total",), values=fila_total)
         # Exportar a PDF (opcional)
@@ -29556,38 +29532,11 @@ class DueñoApp:
 
         # ── Ajustes DE ESTE LOCAL ─────────────────────────────────────────────
         _cfgs = _cargar_config()
-        # ── Comisión por defecto de los cajeros ───────────────────────────────
-        # ESTABA A MEDIO CONECTAR. comision_default() leía "comision_default" de
-        # la configuración... y NO HABÍA NINGÚN SITIO donde escribirla. O sea que
-        # siempre devolvía 0, y la ficha de cada cajero ofrecía la opción "Usar la
-        # comisión por defecto (sin comisión)": una opción que solo podía
-        # significar cero. La comisión propia de cada cajero sí funcionaba, así
-        # que había que ponérsela uno por uno.
-        #
-        # Es del negocio entero, no por local: un cajero cobra lo mismo esté donde
-        # esté, y por eso va con neg_set y no con loc_set.
-        cdef = self._card(colM, "Comisión de los cajeros", fill="x")
-        _cd = comision_default(self.cliente_id)
-        self._cdef_tipo = tk.StringVar(value=_cd["tipo"] or "pct")
-        self._cdef_val = tk.StringVar(
-            value=("" if not _cd["valor"] else ("%g" % _cd["valor"]).replace(".", ",")))
-        _rcd = tk.Frame(cdef, bg=T["panel"]); _rcd.pack(fill="x", pady=4)
-        tk.Label(_rcd, text="Por defecto", bg=T["panel"], fg=T["texto_sec"],
-                 font=self.f_pequena, width=12, anchor="w").pack(side="left")
-        tk.Radiobutton(_rcd, text="%", variable=self._cdef_tipo, value="pct",
-                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
-                       font=self.f_pequena).pack(side="left")
-        tk.Radiobutton(_rcd, text="por $1000", variable=self._cdef_tipo, value="mil",
-                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
-                       font=self.f_pequena).pack(side="left", padx=(4, 0))
-        tk.Entry(_rcd, textvariable=self._cdef_val, font=self.f_normal, relief="flat",
-                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
-                 width=7).pack(side="left", padx=(8, 0), ipady=3)
-        tk.Label(cdef, text="Lo que gana un cajero al que no le pusiste una comisión "
-                 "propia. Vacío o 0 = sin comisión. Se cambia por cajero en su ficha, "
-                 "en Cajeros.",
-                 bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
-                 wraplength=300).pack(anchor="w", pady=(0, 2))
+        # AQUI VIVIA «Comisión de los cajeros». Se quito entera: Danny
+        # (28 oct 2026) pidio eliminar por completo las comisiones de los
+        # cajeros por tickets vendidos —"solo existe la venta normal"—.
+        # No se cambia nada de la comision que el DUEÑO le paga a
+        # StableTrack: esa es otra cosa y vive en el porcentaje del local.
 
         cs = self._card(colM, "Cobro de premios", fill="x")
         # El plazo para cobrar es de CADA LOCAL (Danny: "los días para cobrar un
@@ -30029,21 +29978,6 @@ class DueñoApp:
         # quitar esta seccion. Ahora cada una cuelga de SU propio widget.
         if getattr(self, "_avisar_cuadre", None) is not None:
             neg_set(self.cliente_id, "avisar_cuadre", self._avisar_cuadre.get())
-        # La comision por defecto de los cajeros. Cuelga de SU propio widget, como
-        # dice el aviso de arriba: si algun dia se quita la tarjeta, esto deja de
-        # guardarse y nada mas — no arrastra a los demas.
-        if getattr(self, "_cdef_val", None) is not None:
-            _cv = (self._cdef_val.get() or "").strip().replace(",", ".")
-            if _cv == "":
-                _cv = "0"
-            try:
-                _cvf = float(_cv)
-            except ValueError:
-                return ("Comisión", "La comisión de los cajeros debe ser un número.")
-            if _cvf < 0:
-                return ("Comisión", "La comisión de los cajeros no puede ser negativa.")
-            neg_set(self.cliente_id, "comision_default",
-                    {"tipo": self._cdef_tipo.get() or "pct", "valor": _cvf})
         return None
 
     # ── Gestión de locales (ver lista + editar nombre/encargado/contacto) ────────
@@ -31657,10 +31591,6 @@ class DueñoApp:
         monto_total = sum(t["monto"] for t in t_act)
         n_total = len(t_caja)
         pagado = sum(t["premio"] for t in t_act if t.get("cobrado"))
-        comision = comision_monto(self.cliente_id, login, monto_total)
-        tipo_com, val_com = comision_de_cajero(self.cliente_id, login)
-        com_txt = ("sin comisión" if not val_com else
-                   (f"{val_com:g}% del apostado" if tipo_com == "pct" else f"${val_com:g} por cada $1000"))
         n_disp = len(dispositivos_cajero(self.cliente_id, login))
         lim_disp = limite_dispositivos(self.cliente_id, login)
 
@@ -31706,28 +31636,12 @@ class DueñoApp:
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=440).pack(anchor="w")
 
-        # Comisión de ESTE cajero
-        porcaj = neg_get(self.cliente_id, "comision_cajeros", {}) or {}
-        tiene_propia = isinstance(porcaj.get(login), dict) and porcaj[login].get("tipo")
-        self._ec_com_modo = tk.StringVar(value=("propia" if tiene_propia else "def"))
-        self._ec_com_tipo = tk.StringVar(value=(tipo_com if tiene_propia else "pct"))
-        self._ec_com_val = tk.StringVar(value=(str(val_com) if (tiene_propia and val_com) else ""))
-        tk.Frame(ed, bg=T["borde"], height=1).pack(fill="x", pady=6)
-        tk.Label(ed, text="Comisión de este cajero", bg=T["panel"], fg=T["texto"],
-                 font=self.f_normal_bold, anchor="w").pack(fill="x")
-        tk.Radiobutton(ed, text=f"Usar la comisión por defecto ({com_txt})", variable=self._ec_com_modo,
-                       value="def", bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
-                       font=self.f_pequena).pack(anchor="w", pady=(2, 0))
-        r2 = tk.Frame(ed, bg=T["panel"]); r2.pack(fill="x", pady=(0, 2))
-        tk.Radiobutton(r2, text="Comisión propia:", variable=self._ec_com_modo, value="propia",
-                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"], font=self.f_pequena).pack(side="left")
-        tk.Radiobutton(r2, text="%", variable=self._ec_com_tipo, value="pct", bg=T["panel"],
-                       fg=T["texto"], selectcolor=T["suave"], font=self.f_pequena).pack(side="left", padx=(8, 0))
-        tk.Radiobutton(r2, text="por $1000", variable=self._ec_com_tipo, value="mil", bg=T["panel"],
-                       fg=T["texto"], selectcolor=T["suave"], font=self.f_pequena).pack(side="left")
-        tk.Entry(r2, textvariable=self._ec_com_val, font=self.f_pequena, relief="solid", bd=1,
-                 bg=T["suave"], fg=T["texto"], insertbackground=T["texto"], width=8).pack(side="left", padx=(8, 0), ipady=2)
-
+        # LOS CAJEROS NO COBRAN COMISION POR TICKET. Danny (28 oct 2026):
+        # "eliminar por completo los incentivos/comisiones de los cajeros por
+        # tickets vendidos: solo existe la venta normal". Aqui habia una seccion
+        # entera para ponerle una comision propia a cada cajero, o usar la del
+        # negocio. Se quito de raiz -pantalla, guardado y calculo- para que no
+        # vuelva a aparecer sola.
         tk.Checkbutton(ed, text="Activo (desmárcalo para cerrarlo temporalmente)",
                        variable=self._ec_activo, bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
                        font=self.f_pequena).pack(anchor="w", pady=(6, 0))
@@ -31766,8 +31680,12 @@ class DueñoApp:
         for i, (lbl, val, color, bg) in enumerate([
                 ("Tickets", str(n_total), COLOR_AZUL, "#EFF6FF"),
                 ("Apostado", formato_monto(monto_total), "#4B5563", "#F9FAFB"),
+                # La «Comisión» del cajero se quito: ya no existe (28 oct 2026).
+                # Queda la UTILIDAD, que es lo que de verdad le interesa al dueño
+                # de esta caja: lo apostado menos lo pagado.
                 ("Pagado", formato_monto(pagado), COLOR_ROJO, "#FEF2F2"),
-                ("Comisión", formato_monto(comision), COLOR_VERDE, "#ECFDF5")]):
+                ("Utilidad", formato_monto(monto_total - pagado),
+                 COLOR_VERDE if monto_total - pagado >= 0 else COLOR_ROJO, "#ECFDF5")]):
             grid.columnconfigure(i, weight=1)
             ck = RoundedFrame(grid, radius=10, bg=bg, bordecolor=T["borde"], app_bg=T["panel"], padx=12, pady=9)
             ck.grid(row=0, column=i, padx=(0 if i == 0 else 5, 0), sticky="ew")
@@ -31786,7 +31704,7 @@ class DueñoApp:
                 a["pg"] += t.get("premio", 0) or 0
         hdr = tk.Frame(cd, bg=T["panel"]); hdr.pack(fill="x")
         for txt, w in [("Fecha", 12), ("Tickets", 8), ("Apostado", 13), ("Pagado", 13),
-                       ("Utilidad", 13), ("Comisión", 13)]:
+                       ("Utilidad", 13)]:
             tk.Label(hdr, text=txt, bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
                      width=w, anchor="w").pack(side="left")
         tk.Frame(cd, bg=T["borde"], height=1).pack(fill="x", pady=3)
@@ -31795,13 +31713,11 @@ class DueñoApp:
                      font=self.f_normal).pack(anchor="w", pady=6)
         for dia in sorted(por_dia, reverse=True):
             a = por_dia[dia]; util = a["ap"] - a["pg"]
-            com = comision_monto(self.cliente_id, login, a["ap"])
             r = tk.Frame(cd, bg=T["panel"]); r.pack(fill="x", pady=1)
             for txt, w, col in [(dia, 12, T["texto"]), (str(a["n"]), 8, T["texto"]),
                                 (formato_monto(a["ap"]), 13, T["texto"]),
                                 (formato_monto(a["pg"]), 13, COLOR_ROJO),
-                                (formato_monto(util), 13, COLOR_VERDE if util >= 0 else COLOR_ROJO),
-                                (formato_monto(com), 13, COLOR_AZUL)]:
+                                (formato_monto(util), 13, COLOR_VERDE if util >= 0 else COLOR_ROJO)]:
                 tk.Label(r, text=txt, bg=T["panel"], fg=col, font=self.f_pequena,
                          width=w, anchor="w").pack(side="left")
 
