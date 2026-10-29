@@ -1061,7 +1061,8 @@ def _es_del_cliente(clave, sufijos) -> bool:
 
 
 @app.get("/api/caja/cierres")
-def cierres_para_la_caja(cliente_id: int, authorization: str = Header(default="")):
+def cierres_para_la_caja(cliente_id: Optional[int] = None,
+                         authorization: str = Header(default="")):
     """Los cierres y suspensiones que le tocan a las cajas de este cliente.
 
     Los globales (Admin/Superadmin, y las suspensiones que mandan las fuentes)
@@ -1070,7 +1071,21 @@ def cierres_para_la_caja(cliente_id: int, authorization: str = Header(default=""
     """
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
-    _exigir_caja_de(authorization, cliente_id)
+    # EL NEGOCIO SALE DE LA LLAVE, no de lo que diga quien llama.
+    #
+    # Antes era obligatorio mandarlo y tenia que coincidir con la llave, o 403.
+    # En el PC de Danny eso fallaba de verdad: cada vez que entra un cajero de
+    # OTRO negocio, el PC recibe una llave nueva de ese negocio y la anterior
+    # queda anulada (ver la tabla llaves_caja). Si el barrido seguia diciendo el
+    # cliente de la sesion anterior, el servidor contestaba «Esa llave no es de
+    # ese negocio» y la caja se quedaba sin bajar los cierres: por eso lo que
+    # suspendia desde el telefono no le llegaba a sus cajeros. En errores.log,
+    # 29 oct 2026 00:39: 403 Forbidden subiendo Y bajando.
+    #
+    # Es el mismo patron que ya usa /api/caja/copia unas lineas arriba. Si lo
+    # mandan, se sigue exigiendo que cuadre.
+    cliente_id = (_caja_de(authorization) if cliente_id is None
+                  else _exigir_caja_de(authorization, cliente_id))
     sufijos = _alcance_del_cliente(cliente_id)
     rec = core._cierre_reciente
     leer = core._leer_json_dict
@@ -1104,10 +1119,10 @@ def cierres_desde_la_caja(datos: dict, authorization: str = Header(default="")):
     """
     if not _token_central_ok(authorization):
         raise HTTPException(status_code=401, detail="token del servidor central invalido")
-    _exigir_caja_de(authorization, datos.get("cliente_id"))
+    # Igual que el GET: sin cliente_id, el de la llave.
     cid = datos.get("cliente_id")
-    if cid in (None, ""):
-        raise HTTPException(status_code=400, detail="falta cliente_id")
+    cid = (_caja_de(authorization) if cid in (None, "")
+           else _exigir_caja_de(authorization, cid))
     sufijos = _alcance_del_cliente(cid)
     n = 0
     for campo, ruta, cache in (
@@ -5841,8 +5856,25 @@ def tg_capturar(u: dict = Depends(usuario_actual)):
     # 28 oct 2026, una tarde con varias subidas de version. Ver
     # `core.token_pendiente_de`: solo devuelve tokens de ESTA marca y sin
     # caducar, y se siguen validando y quemando igual.
-    _tok = _TOKENS_TG.get(_marca) or core.token_pendiente_de(_marca)
-    chat_id = core.capturar_chat_telegram(_marca, _tok)
+    # SE PRUEBAN TODOS LOS VALES VIGENTES DE ESTA MARCA, no solo uno.
+    #
+    # El /start llega con UN token concreto: el del enlace que la persona abrio.
+    # Probar solo el de memoria fallaba cuando ese no era el del enlace -se
+    # habia pulsado «Conectar» antes, o se abrieron dos enlaces, o el servidor
+    # se reinicio-. Danny (29 oct 2026) pulso START y la app siguio diciendo
+    # que no lo habia pulsado.
+    _cands = []
+    _mem = _TOKENS_TG.get(_marca)
+    if _mem:
+        _cands.append(_mem)
+    for _t in core.tokens_vigentes_de(_marca):
+        if _t not in _cands:
+            _cands.append(_t)
+    chat_id = None
+    for _t in _cands:
+        chat_id = core.capturar_chat_telegram(_marca, _t)
+        if chat_id:
+            break
     if not chat_id:
         raise HTTPException(404, "Todavía no llega tu mensaje. Pulsa START en el bot "
                                  "y vuelve a intentar.")

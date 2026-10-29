@@ -2396,11 +2396,23 @@ def _sincronizar_cierres():
     """Sube los cierres de este cliente y baja los que le tocan."""
     global _susp_cache_ts
     try:
-        cid = cliente_en_sesion()
-        if not cid:
+        # EL NEGOCIO LO DICE LA LLAVE, no la sesion.
+        #
+        # Esto preguntaba `cliente_en_sesion()` y se lo mandaba al servidor, que
+        # exigia que cuadrara con la llave de la caja. En el PC de Danny no
+        # cuadraba: al entrar un cajero de OTRO negocio, el PC recibe una llave
+        # nueva de ese negocio y la vieja queda anulada, pero el hilo del
+        # barrido seguia con el cliente de antes. El servidor contestaba 403 y
+        # la caja se quedaba SIN BAJAR los cierres, asi que lo que el dueño
+        # suspendia desde el telefono no le llegaba a sus cajeros.
+        # (errores.log, 29 oct 2026 00:39: 403 subiendo y bajando.)
+        #
+        # Ahora no se manda: el servidor lo deduce de la llave, que pertenece a
+        # un solo negocio y no puede contradecirse consigo misma. Y de paso el
+        # barrido ya no depende de que alguien tenga sesion abierta.
+        if not str(_cargar_config().get("servidor_central_token") or "").startswith("caja-"):
             return
         propios = {
-            "cliente_id": int(cid),
             "cierres_locales": {k: v for k, v in _leer_json_dict(_CIERRES_LOCALES_PATH).items()
                                 if _cierre_reciente(v)},
             "suspendidas_locales": {k: v for k, v in
@@ -2427,7 +2439,7 @@ def _sincronizar_cierres():
                 _log_error("subir cierres/suspensiones: %r" % (e,))
 
         try:
-            datos = _hablar_con_central("/api/caja/cierres?cliente_id=%d" % int(cid))
+            datos = _hablar_con_central("/api/caja/cierres")
         except Exception as e:
             _log_error("bajar cierres/suspensiones: %r" % (e,))
             return
@@ -18062,15 +18074,39 @@ def carrera_reabrible(carrera) -> tuple:
     if codigo and numero is not None and _carrera_suspendida(codigo, numero):
         return False, "Esa carrera está suspendida, y eso no se puede deshacer."
     # YA ARRANCÓ: se mira con el instante, igual que `carreras_cerrables_hoy`.
-    # Si no se puede leer la hora, NO se ofrece reabrir: ante la duda, mejor no
-    # volver a aceptar apuestas de algo que quizá ya corrió.
     try:
         inst = datetime.fromisoformat(
             (carrera.get("hora_utc") or "").replace("Z", "+00:00"))
         if inst.tzinfo is None:
             inst = inst.replace(tzinfo=_tz.utc)
     except Exception:
-        return False, "No se sabe a qué hora corre esa carrera."
+        inst = None
+
+    if inst is None:
+        # SIN HORA NO SIEMPRE ES UN MISTERIO. Danny (29 oct 2026) intentó reabrir
+        # «KY Derby Futures» y le salía «No se sabe a qué hora corre esa
+        # carrera», sin salida posible. Y tenía razón: una apuesta A FUTURO no
+        # tiene hora de salida, nunca la va a tener, así que preguntarle la hora
+        # es preguntarle algo que no existe.
+        #
+        # Lo que sí se puede saber es si YA SE RESOLVIÓ. Si tiene resultado,
+        # corrió y no se reabre. Si no lo tiene, se deja reabrir: es lo mismo
+        # que permite cerrarla, y cerrar sin poder reabrir es justo lo que
+        # había que arreglar.
+        dbid = carrera.get("db_carrera_id") or carrera.get("db_id")
+        if dbid:
+            try:
+                conn = sqlite3.connect(DB_PATH, timeout=15)
+                ya = conn.execute("SELECT 1 FROM pagos_carrera WHERE id_carrera=?",
+                                  (dbid,)).fetchone()
+                conn.close()
+            except Exception:
+                return False, ("No se pudo comprobar si esa carrera ya se "
+                               "resolvió. Intentá de nuevo.")
+            if ya:
+                return False, "Esa carrera ya tiene resultado."
+        return True, ""
+
     if inst <= datetime.now(_tz.utc):
         return False, "Esa carrera ya arrancó."
     return True, ""
@@ -38029,6 +38065,50 @@ def _quemar_token(token):
         neg_set(0, "tg_pend_" + token, "")
     except Exception:
         pass
+
+
+def tokens_vigentes_de(marca):
+    """TODOS los vales de enlace vigentes de esa marca, del más nuevo al más viejo.
+
+    POR QUÉ TODOS Y NO SOLO EL ÚLTIMO. Danny (29 oct 2026) pulsó START y la app
+    siguió diciendo que no lo había pulsado. El `/start` llega con UN token
+    concreto, el del enlace que él abrió; si se prueba otro —el que quedó en
+    memoria de un «Conectar» anterior, o el más nuevo cuando abrió dos enlaces—
+    Telegram no encuentra ese texto y contesta que no llega nada.
+
+    Probar todos los vigentes lo resuelve sin aflojar nada: cada uno lo sigue
+    validando `_dueno_del_token`, solo son de ESTA marca, y el que acierta se
+    quema igual.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        filas = conn.execute(
+            "SELECT clave, valor FROM negocio_config "
+            "WHERE cliente_id=0 AND clave LIKE 'tg_pend_%'").fetchall()
+        conn.close()
+    except Exception:
+        return []
+    ahora = _time_mod.time()
+    vivos = []
+    for clave, crudo in filas:
+        try:
+            dato = json.loads(crudo) if crudo else ""
+        except Exception:
+            continue
+        if not dato or "|" not in str(dato):
+            continue                      # vacío = ya quemado
+        quien, ts = str(dato).rsplit("|", 1)
+        if quien != marca:
+            continue
+        try:
+            ts = float(ts)
+        except Exception:
+            continue
+        if ahora - ts > _TOKEN_TTL:
+            continue
+        vivos.append((ts, clave[len("tg_pend_"):]))
+    vivos.sort(reverse=True)
+    return [t for _ts, t in vivos]
 
 
 def token_pendiente_de(marca):
