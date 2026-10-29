@@ -2976,7 +2976,11 @@ def _base_de_la_caja() -> str:
             os.path.dirname(DB_PATH), "stabletrack.db")
     return _DB_DE_LA_CAJA
 _ESPEJO_CADA = 15.0
-_espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": ""}
+# `ultima` es el reloj del ultimo exito; `error` lo que fallo; `desacuerdo` lo
+# que el servidor dice que deberia haber y aqui no hay -ver `_contrastar_espejo`-;
+# `rehecho` cuantas veces se tuvo que rehacer la copia, para no entrar en bucle.
+_espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": "",
+                "desacuerdo": "", "rehecho": 0}
 
 _TABLAS_DEL_ESPEJO = ("clientes", "locales", "cajeros", "codigos_activacion", "pagos",
                       "solicitudes", "alertas", "mensajes_soporte", "vendedores",
@@ -3106,6 +3110,69 @@ def _espejo_de_quien() -> None:
         conn.close()
 
 
+def _resumen_del_espejo() -> dict:
+    """Cuantos tickets y cuanto suman EN ESTA COPIA, por cliente."""
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        return {str(r[0]): {"n": r[1], "suma": r[2] or 0} for r in conn.execute(
+            "SELECT cliente_id, COUNT(*), COALESCE(SUM(monto),0) "
+            "FROM tickets GROUP BY cliente_id")}
+    finally:
+        conn.close()
+
+
+def _rehacer_espejo() -> None:
+    """Vacia la copia y pone el cursor a cero, para bajarla entera otra vez."""
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    try:
+        for tabla in _TABLAS_DEL_ESPEJO + ("tickets",):
+            try:
+                conn.execute("DELETE FROM %s" % tabla)
+            except Exception:
+                pass
+        conn.execute("DELETE FROM espejo_estado WHERE clave='cambio'")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _contrastar_espejo() -> str:
+    """Compara la copia con el servidor. Devuelve "" si cuadra.
+
+    POR QUE EXISTE. Danny (29 oct 2026): "las deudas y lo que voy ganando sigue
+    saliendo en 0". La copia se habia quedado sin tickets y el panel mostraba 0
+    con total seguridad, mientras el servidor tenia las cifras bien. Arreglada
+    la causa de ESE fallo queda el riesgo de siempre: una copia que no cuadra y
+    nadie se entera, porque un numero equivocado tiene la misma cara que uno
+    bueno.
+
+    Preguntar "¿cuantos tickets deberia tener?" cuesta dos cuentas en el
+    servidor y tapa la familia entera de fallos, no solo el de hoy: cualquier
+    cosa que deje la copia corta -una tanda a medias, un borrado de mas, un
+    cursor que se adelanto- se nota aqui.
+
+    Si no cuadra se rehace la copia ENTERA una vez. Si tras rehacerla sigue sin
+    cuadrar, se devuelve el motivo y los paneles lo dicen en pantalla: mejor un
+    aviso que una cifra falsa.
+    """
+    datos = _hablar_con_central("/api/escritorio/espejo/resumen", timeout=30,
+                                sesion=_SESION_CENTRAL.token)
+    if not datos or not datos.get("ok"):
+        return ""          # no se pudo preguntar: no se acusa a nadie
+    alla = datos.get("por_cliente") or {}
+    aqui = _resumen_del_espejo()
+    faltan = []
+    for cid, r in alla.items():
+        mio = aqui.get(str(cid)) or {"n": 0, "suma": 0}
+        if int(mio["n"]) != int(r.get("n") or 0):
+            faltan.append("cliente %s: %s de %s tickets"
+                          % (cid, mio["n"], r.get("n")))
+        elif int(mio["suma"] or 0) != int(r.get("suma") or 0):
+            faltan.append("cliente %s: suma %s y deberia ser %s"
+                          % (cid, mio["suma"], r.get("suma")))
+    return "  ·  ".join(faltan)
+
+
 def bajar_espejo(maximo_tandas=1000) -> bool:
     """Trae del servidor todo lo que cambio desde la ultima vez. True si se pudo."""
     if not _SESION_CENTRAL.token:
@@ -3126,12 +3193,113 @@ def bajar_espejo(maximo_tandas=1000) -> bool:
             if not datos.get("mas"):
                 break
         import time as _t
+        # SE CONTRASTA ANTES DE DARLO POR BUENO. Si no cuadra, se rehace la copia
+        # entera -una vez- y se vuelve a contrastar. `rehecho` evita el bucle:
+        # si tras rehacerla sigue mal, se anota y los paneles lo dicen.
+        try:
+            falla = _contrastar_espejo()
+            if falla and _espejo_hilo["rehecho"] < 1:
+                _espejo_hilo["rehecho"] += 1
+                _log_error("espejo no cuadra, se rehace: %s" % falla)
+                _rehacer_espejo()
+                _espejo_hilo.update(ultima=_t.time(), error="", desacuerdo="")
+                return bajar_espejo(maximo_tandas)
+            _espejo_hilo["desacuerdo"] = falla
+            if falla:
+                _log_error("espejo sigue sin cuadrar tras rehacerlo: %s" % falla)
+            else:
+                _espejo_hilo["rehecho"] = 0
+        except Exception as e:
+            _espejo_hilo["desacuerdo"] = ""
+            _log_error("contrastar espejo: %r" % (e,))
         _espejo_hilo.update(ultima=_t.time(), error="")
         return True
     except Exception as e:
         _espejo_hilo["error"] = repr(e)
         _log_error("bajar_espejo: %r" % (e,))
         return False
+
+
+def tira_de_aviso_espejo(padre, debajo_de=None, encima_de=None):
+    """Crea la tira de «ojo, esto no esta al dia» y devuelve (marco, etiqueta).
+
+    Nace escondida. Se muestra o se esconde con `pintar_aviso_espejo`.
+
+    POR QUE. Los paneles de escritorio leen una COPIA del servidor, no el
+    servidor. El 29 oct 2026 esa copia se quedo sin tickets y el Superadmin
+    mostro deuda 0 y ventas 0 -el servidor las tenia bien-: Danny tomo por
+    cierto un cero que no existia. Un numero equivocado tiene la misma cara que
+    uno bueno, asi que la unica defensa es decirlo donde se esta mirando.
+    """
+    marco = tk.Frame(padre, bg="#7F1D1D")
+    # `debajo_de` se guarda en el propio marco para que al volver a mostrarlo
+    # quede OTRA VEZ pegado a la cabecera. Sin eso, un `pack` posterior lo
+    # manda al final de la ventana -donde nadie lo ve- porque el cuerpo ya se
+    # empaqueto antes.
+    marco._debajo_de = debajo_de
+    marco._encima_de = encima_de
+    etq = tk.Label(marco, text="", bg="#7F1D1D", fg="white",
+                   font=("Segoe UI", 10, "bold"), anchor="w", justify="left",
+                   wraplength=1200, padx=14, pady=7)
+    etq.pack(fill="x")
+    return marco, etq
+
+
+def pintar_aviso_espejo(marco, etq) -> bool:
+    """Muestra la tira si hace falta. True si se esta avisando de algo."""
+    try:
+        ok, motivo = espejo_al_dia()
+    except Exception:
+        return False
+    try:
+        if ok:
+            marco.pack_forget()
+            return False
+        etq.configure(text="\u26a0  OJO: estas cifras pueden no estar al dia \u2014 %s."
+                           "  No tomes decisiones de dinero con esta pantalla hasta "
+                           "que el aviso desaparezca." % motivo)
+        # `winfo_manager` y no `winfo_ismapped`: el segundo contesta 0 mientras
+        # la ventana este escondida o minimizada, asi que la tira se
+        # reempaquetaria en cada vuelta sin hacer falta.
+        if marco.winfo_manager() != "pack":
+            _ancla = getattr(marco, "_debajo_de", None)
+            _encima = getattr(marco, "_encima_de", None)
+            if _ancla is not None:
+                marco.pack(fill="x", after=_ancla)
+            elif _encima is not None:
+                marco.pack(fill="x", before=_encima)
+            else:
+                marco.pack(fill="x")
+        return True
+    except Exception:
+        return False
+
+
+def espejo_al_dia() -> tuple:
+    """(True, "") si lo que leen los paneles es de fiar; (False, motivo) si no.
+
+    Los paneles de escritorio NO leen el servidor: leen una copia que se baja
+    cada 15 segundos. Mientras esa copia no este al dia, cualquier cifra que
+    pinten es de antes -o de nada, si nunca se pudo bajar-, y una cifra vieja
+    tiene la misma cara que una buena. Esto es para decirlo en pantalla.
+    """
+    if not _SESION_CENTRAL.activa:
+        return True, ""        # sin servidor, la base de aqui es la unica verdad
+    if not _espejo_hilo["ultima"]:
+        return False, ("todavia no se ha podido traer la informacion del "
+                       "servidor%s" % ((": " + _espejo_hilo["error"])
+                                       if _espejo_hilo["error"] else ""))
+    if _espejo_hilo["desacuerdo"]:
+        return False, ("lo que hay aqui no cuadra con el servidor (%s)"
+                       % _espejo_hilo["desacuerdo"])
+    import time as _t
+    edad = _t.time() - _espejo_hilo["ultima"]
+    if edad > max(120.0, _ESPEJO_CADA * 6):
+        return False, ("la informacion es de hace %d minuto(s) y no se ha podido "
+                       "actualizar%s" % (int(edad // 60),
+                                         (": " + _espejo_hilo["error"])
+                                         if _espejo_hilo["error"] else ""))
+    return True, ""
 
 
 def usar_espejo_del_servidor() -> None:
@@ -3390,7 +3558,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.29"
+VERSION_APP = "1.1.30"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -28386,6 +28554,12 @@ class DueñoApp:
 
         cont0 = tk.Frame(self.root, bg=T["app"])
         cont0.pack(fill="both", expand=True)
+        # EL MISMO AVISO QUE EN SUPERADMIN. Este panel tambien lee la COPIA del
+        # servidor, no el servidor, asi que puede mostrar cifras que no son (ver
+        # `tira_de_aviso_espejo`). Va ENCIMA del cuerpo, que ya se empaqueto.
+        self._marco_espejo, self._etq_espejo = tira_de_aviso_espejo(
+            self.root, encima_de=cont0)
+        pintar_aviso_espejo(self._marco_espejo, self._etq_espejo)
 
         # ── Barra lateral (izquierda, oscura) ──
         self._sidebar = tk.Frame(cont0, bg=self._SB_BG, width=224)
@@ -30470,6 +30644,13 @@ class DueñoApp:
                 return
         except Exception:
             return
+        # En cada vuelta, no solo cuando cambian los datos: que la copia se
+        # quede atras no cambia ninguna firma -justamente-.
+        try:
+            if getattr(self, "_marco_espejo", None) is not None:
+                pintar_aviso_espejo(self._marco_espejo, self._etq_espejo)
+        except Exception:
+            pass
         try:
             # Con una ventana encima (un diálogo con grab), no se toca nada: el
             # dueño está en medio de algo.
@@ -34085,6 +34266,13 @@ class SuperAdminApp:
                 self._refrescar()
         except Exception:
             pass
+        # El aviso se mira en CADA vuelta, no solo cuando cambian los datos: que
+        # la copia se quede atras no cambia ninguna firma -justamente-.
+        try:
+            if getattr(self, "_marco_espejo", None) is not None:
+                pintar_aviso_espejo(self._marco_espejo, self._etq_espejo)
+        except Exception:
+            pass
         # El aviso de cobro del día siguiente se vigila desde acá también: así
         # arranca con solo tener el panel abierto, sin depender de qué perfil sea
         # el que esté corriendo.
@@ -34142,6 +34330,11 @@ class SuperAdminApp:
         _tit = (f"👤  ADMIN — {(self.usuario_actual.get('nombre') or 'Admin').upper()}"
                 if self.es_admin else "🛡  SUPER ADMINISTRADOR")
         tk.Label(top, text=_tit, bg=_cab_bg, fg="white", font=self.f_tit).pack(side="left", padx=16)
+        # LA TIRA VA PEGADA A LA CABECERA, antes de todo lo demas: es donde se
+        # mira, y lo que avisa es que las cifras de esta pantalla pueden no ser
+        # ciertas (ver `tira_de_aviso_espejo`).
+        self._marco_espejo, self._etq_espejo = tira_de_aviso_espejo(self.root, top)
+        pintar_aviso_espejo(self._marco_espejo, self._etq_espejo)
 
         def _tb(text, color, cmd):
             return RoundedButton(top, text=text, bg=color, fg="white", app_bg=_cab_bg,

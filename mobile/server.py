@@ -1338,6 +1338,42 @@ def _clientes_que_ve(u) -> Optional[list]:
     raise HTTPException(403, "Ese perfil no tiene panel.")
 
 
+# EL CONTRASTE DEL ESPEJO: cuantos tickets hay de verdad y cuanto suman.
+#
+# Danny (29 oct 2026): "las deudas y lo que voy ganando sigue saliendo en 0".
+# El espejo del escritorio se habia quedado sin tickets y el panel mostraba 0
+# con total seguridad -el servidor los tenia bien-. Arreglada la causa de ESE
+# fallo, queda el riesgo de siempre: una copia que no cuadra y nadie se entera.
+#
+# Con esto el escritorio puede preguntar "¿cuantos deberia tener?" y comparar
+# con lo que tiene. Si no cuadra, se rehace la copia entera en vez de pintar un
+# numero que no es.
+#
+# Es BARATO a proposito -dos COUNT/SUM por cliente, sin traer filas-, porque se
+# pregunta cada vez que se baja el espejo.
+@app.get("/api/escritorio/espejo/resumen")
+def esc_espejo_resumen(u: dict = Depends(usuario_actual)):
+    import sqlite3
+    cids = _clientes_que_ve(u)
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        sql = ("SELECT cliente_id, COUNT(*) AS n, COALESCE(SUM(monto), 0) AS suma "
+               "FROM tickets")
+        args = []
+        if cids is not None:
+            if not cids:
+                return {"ok": True, "por_cliente": {}}
+            sql += " WHERE cliente_id IN (%s)" % ",".join("?" * len(cids))
+            args = cids
+        sql += " GROUP BY cliente_id"
+        por = {str(r["cliente_id"]): {"n": r["n"], "suma": r["suma"]}
+               for r in conn.execute(sql, args)}
+    finally:
+        conn.close()
+    return {"ok": True, "por_cliente": por}
+
+
 @app.get("/api/escritorio/espejo")
 def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
     import sqlite3
