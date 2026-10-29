@@ -31800,12 +31800,27 @@ class DueñoApp:
         return avisos
 
     def _actualizar_campana(self):
+        """El numero de la campana: lo que se calcula en vivo MAS los avisos
+        guardados sin leer.
+
+        Danny (29 oct 2026): "a la seccion Alertas si llego pero no a la
+        campanita que esta arriba". Tenia razon y eran dos cosas separadas que
+        nunca se hablaron: la campana contaba solo lo que el panel calcula en
+        vivo -topes de pool, cajeros sin ventas, la conexion-, y los avisos de
+        la tabla `alertas` -ticket grande, deuda alta, abrir y cerrar caja- se
+        quedaban en su bandeja sin asomar por ningun lado. Un aviso que no se
+        ve es un aviso que no existe.
+        """
         if not getattr(self, "_btn_campana", None):
             return
         try:
             n = len(self._calcular_notificaciones())
         except Exception:
             n = 0
+        try:
+            n += alertas_no_leidas_dueno(self.cliente_id)
+        except Exception:
+            pass
         self._btn_campana.configure(text=(f"🔔 {n}" if n else "🔔"),
                                     fg=(COLOR_ROJO if n else self.T["texto"]))
 
@@ -31820,8 +31835,37 @@ class DueñoApp:
                  bg=T["app"], fg=T["texto_sec"], font=self.f_pequena, wraplength=440,
                  justify="left").pack(fill="x", padx=14, pady=(8, 0))
         cont = tk.Frame(win, bg=T["app"]); cont.pack(fill="both", expand=True, padx=12, pady=10)
+        # LOS AVISOS GUARDADOS, ARRIBA. Si la campana los cuenta, se tienen que
+        # VER aqui: un numero que no cuadra con lo que hay debajo es peor que no
+        # tener numero. Van primero porque son los que alguien decidio guardar.
+        try:
+            _guardados = [a for a in listar_alertas(self.cliente_id, limite=20)
+                          if not a.get("leido")]
+        except Exception:
+            _guardados = []
+        for _a in _guardados:
+            card = RoundedFrame(cont, radius=12, bg=T["panel"], bordecolor=T["borde"],
+                                app_bg=T["app"], padx=12, pady=10); card.pack(fill="x", pady=3)
+            tk.Label(card.inner, text=_a.get("titulo", ""), bg=T["panel"], fg=T["texto"],
+                     font=self.f_normal_bold, anchor="w").pack(anchor="w")
+            if _a.get("detalle"):
+                tk.Label(card.inner, text=_a["detalle"], bg=T["panel"], fg=T["texto_sec"],
+                         font=self.f_pequena, anchor="w", justify="left",
+                         wraplength=410).pack(anchor="w")
+            tk.Label(card.inner, text=_a.get("fecha", ""), bg=T["panel"], fg="#64748B",
+                     font=self.f_mini, anchor="w").pack(anchor="w", pady=(2, 0))
+        if _guardados:
+            # Vistos aqui, quedan leidos: es lo mismo que hace la seccion
+            # Alertas al abrirla, y si no, la campana seguiria con el numero
+            # puesto despues de haberlos mostrado.
+            try:
+                marcar_alertas_leidas(self.cliente_id)
+                self._actualizar_badge_alertas()
+                self._actualizar_campana()
+            except Exception:
+                pass
         avisos = self._calcular_notificaciones()
-        if not avisos:
+        if not avisos and not _guardados:
             card = RoundedFrame(cont, radius=12, bg=T["panel"], bordecolor=T["borde"],
                                 app_bg=T["app"], padx=14, pady=16); card.pack(fill="x")
             tk.Label(card.inner, text="✅ Todo en orden. No hay avisos.", bg=T["panel"],
