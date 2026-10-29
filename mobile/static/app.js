@@ -1228,12 +1228,20 @@ async function vistaCarreras() {
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
             <div class="carrera-fila-info">Carrera ${c.numero}${
               c.hora_utc ? " · " + horaLocal(c.hora_utc) : ""}${
-              c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRIÓ</span>' : ""}</div>
+              c.cerrada_aqui ? ' <span class="chip chip-verde">CERRADA POR TI</span>'
+              : c.suspendida_aqui ? ' <span class="chip chip-ambar">SUSPENDIDA</span>'
+              : c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRIÓ</span>' : ""}</div>
             <div class="carrera-fila-botones">
+              ${c.cerrada_aqui ? `
+              <!-- Cerrar es reversible mientras no arranque; suspender no lo es
+                   nunca. Por eso Reabrir sale solo si esta CERRADA, y en su
+                   lugar: no se ofrecen las dos cosas a la vez. -->
+              <button class="btn-mini verde" data-accion="reabrir" data-hip="${h.codigo}" data-nombre="${h.nombre}"
+                      data-num="${c.numero}" data-dbid="${c.db_id}">Reabrir</button>` : `
+              <button class="btn-mini rojo" data-accion="cerrar" data-hip="${h.codigo}" data-nombre="${h.nombre}"
+                      data-num="${c.numero}" data-dbid="${c.db_id}">Cerrar</button>`}
               <button class="btn-mini ambar" data-accion="suspender" data-hip="${h.codigo}" data-nombre="${h.nombre}"
                       data-num="${c.numero}" data-dbid="${c.db_id}">Suspender</button>
-              <button class="btn-mini rojo" data-accion="cerrar" data-hip="${h.codigo}" data-nombre="${h.nombre}"
-                      data-num="${c.numero}" data-dbid="${c.db_id}">Cerrar</button>
             </div>
           </div>
         `).join("")}
@@ -1277,20 +1285,24 @@ async function vistaCarreras() {
 
 async function accionarCarrera(ds, localSel, alTerminar) {
   const esCierre = ds.accion === "cerrar";
+  const esReapertura = ds.accion === "reabrir";
   const donde = localSel ? "el local seleccionado" : "TODOS los locales";
   const r = await mostrarModal({
-    titulo: esCierre ? "Cerrar carrera" : "Suspender carrera",
-    texto: esCierre
+    titulo: esReapertura ? "Reabrir carrera" : esCierre ? "Cerrar carrera" : "Suspender carrera",
+    texto: esReapertura
+      ? `¿Volver a abrir la carrera #${ds.num} de ${ds.nombre}?\nVuelve a aceptar apuestas en ${donde}.`
+      : esCierre
       ? `¿Cerrar la carrera #${ds.num} de ${ds.nombre}?\nDejará de aceptar apuestas en ${donde}.`
       : `¿Marcar SUSPENDIDA la carrera #${ds.num} de ${ds.nombre}?\nSe DEVUELVE el dinero (reembolso) de los tickets en ${donde}.`,
     pedirClave: true,
-    textoOk: esCierre ? "Cerrar" : "Suspender",
-    claseOk: esCierre ? "btn-rojo" : "btn-ambar",
+    textoOk: esReapertura ? "Reabrir" : esCierre ? "Cerrar" : "Suspender",
+    claseOk: esReapertura ? "btn-verde" : esCierre ? "btn-rojo" : "btn-ambar",
     etiquetaClave: "Tu contraseña de dueño",
   });
   if (!r.ok) return;
   try {
-    const resp = await api(esCierre ? "/api/dueno/cerrar_carrera" : "/api/dueno/suspender_carrera", {
+    const resp = await api(esReapertura ? "/api/dueno/reabrir_carrera"
+                           : esCierre ? "/api/dueno/cerrar_carrera" : "/api/dueno/suspender_carrera", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         db_id: Number(ds.dbid), track_codigo: ds.hip, numero: Number(ds.num),
@@ -1407,14 +1419,19 @@ async function vistaStaffCarreras() {
           <div class="carrera-fila"${c.ya_corrio ? ' style="opacity:.75"' : ""}>
             <div class="carrera-fila-info">Carrera ${c.numero}${
               c.hora_utc ? " \u00b7 " + horaLocal(c.hora_utc) : ""}${
-              c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRI\u00d3</span>' : ""}</div>
+              c.cerrada_global ? ' <span class="chip chip-verde">CERRADA A MANO</span>'
+              : c.ya_corrio ? ' <span class="chip chip-naranja">YA CORRI\u00d3</span>' : ""}</div>
             <div class="carrera-fila-botones">
+              ${c.cerrada_global ? `
+              <button class="btn-mini verde" data-accion="reabrir" data-nombre="${esc(h.nombre)}"
+                      data-hip="${esc(h.codigo || "")}"
+                      data-num="${c.numero}" data-dbid="${c.db_id}">Reabrir</button>` : `
+              <button class="btn-mini rojo" data-accion="cerrar" data-nombre="${esc(h.nombre)}"
+                      data-hip="${esc(h.codigo || "")}"
+                      data-num="${c.numero}" data-dbid="${c.db_id}">Cerrar</button>`}
               <button class="btn-mini ambar" data-accion="suspender" data-nombre="${esc(h.nombre)}"
                       data-hip="${esc(h.codigo || "")}"
                       data-num="${c.numero}" data-dbid="${c.db_id}">Suspender</button>
-              <button class="btn-mini rojo" data-accion="cerrar" data-nombre="${esc(h.nombre)}"
-                      data-hip="${esc(h.codigo || "")}"
-                      data-num="${c.numero}" data-dbid="${c.db_id}">Cerrar</button>
             </div>
           </div>`).join("")}
       </div>`).join("");
@@ -1481,24 +1498,29 @@ async function accionarPistaStaff(ds, carreras, alTerminar) {
 
 async function accionarCarreraStaff(ds, alTerminar) {
   const esCierre = ds.accion === "cerrar";
+  const esReapertura = ds.accion === "reabrir";
   const r = await mostrarModal({
-    titulo: esCierre ? "Cerrar carrera" : "Suspender carrera",
-    texto: esCierre
+    titulo: esReapertura ? "Reabrir carrera" : esCierre ? "Cerrar carrera" : "Suspender carrera",
+    texto: esReapertura
+      ? `\u00bfVolver a abrir la carrera #${ds.num} de ${ds.nombre}?\nVuelve a aceptar apuestas para TODOS los clientes.`
+      : esCierre
       ? `\u00bfCerrar la carrera #${ds.num} de ${ds.nombre}?\nDejar\u00e1 de aceptar apuestas para TODOS los clientes.`
       : `\u00bfMarcar SUSPENDIDA la carrera #${ds.num} de ${ds.nombre}?\nSe DEVUELVE el dinero de sus tickets, para TODOS los clientes.`,
     pedirClave: true,
-    textoOk: esCierre ? "Cerrar" : "Suspender",
-    claseOk: esCierre ? "btn-rojo" : "btn-ambar",
+    textoOk: esReapertura ? "Reabrir" : esCierre ? "Cerrar" : "Suspender",
+    claseOk: esReapertura ? "btn-verde" : esCierre ? "btn-rojo" : "btn-ambar",
     etiquetaClave: "Tu contrase\u00f1a",
   });
   if (!r.ok) return;
   try {
-    const resp = await api("/api/staff/carrera", {
+    // Reabrir va por su propia ruta: `/api/staff/carrera` usa `suspender` como
+    // interruptor entre dos cosas, y reabrir no es lo contrario de ninguna.
+    const resp = await api(esReapertura ? "/api/staff/carrera/reabrir" : "/api/staff/carrera", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         db_id: Number(ds.dbid), numero: Number(ds.num),
         hipodromo_nombre: ds.nombre, track_codigo: ds.hip || "",
-        suspender: !esCierre, password: r.clave,
+        suspender: !esCierre && !esReapertura, password: r.clave,
       }),
     });
     alert(resp.mensaje || "Listo.");

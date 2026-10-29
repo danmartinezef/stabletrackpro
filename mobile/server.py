@@ -3145,8 +3145,27 @@ def dueno_carreras_cerrables(local_id: Optional[int] = None, u: dict = Depends(s
             return False
         return _carrera_sigue_abierta(codigo, nombre, numero, db_id, hora_utc)
 
-    return core.carreras_cerrables_hoy(permitidos=permitidos,
+    hips = core.carreras_cerrables_hoy(permitidos=permitidos,
                                        sigue_abierta=_sigue_abierta_para_el)
+    # Y SE DICE CUAL ESTA CERRADA A MANO POR EL, para poder ofrecer «Reabrir».
+    #
+    # `ya_corrio` no sirve para eso: vale `not abierta`, asi que una carrera que
+    # el dueño cerro sale con esa marca aunque no haya corrido. Sin distinguirlo,
+    # el telefono ofreceria reabrir una que de verdad ya corrio.
+    #
+    # Se marca aqui y no en `carreras_cerrables_hoy` porque esa funcion la
+    # comparten el escritorio, el Admin y el Superadmin, y esto solo tiene
+    # sentido con el alcance de ESTE dueño.
+    cerradas = core._cargar_cierres_locales()
+    suspendidas = core._cargar_suspendidas_locales()
+    for h in hips:
+        for c in h.get("carreras") or []:
+            claves = core._claves_de_alcance({"db_carrera_id": c.get("db_id")},
+                                             local_id, cid)
+            c["suspendida_aqui"] = any(k in suspendidas for k in claves)
+            c["cerrada_aqui"] = (not c["suspendida_aqui"]
+                                 and any(k in cerradas for k in claves))
+    return hips
 
 
 class CarreraAccionIn(BaseModel):
@@ -3168,7 +3187,15 @@ class CarreraAccionIn(BaseModel):
 # porque la carrera realmente no corrio, y eso vale para todo el mundo.
 @app.get("/api/staff/carreras_cerrables")
 def staff_carreras_cerrables(u: dict = Depends(solo_staff)):
-    return core.carreras_cerrables_hoy(sigue_abierta=_carrera_sigue_abierta)
+    hips = core.carreras_cerrables_hoy(sigue_abierta=_carrera_sigue_abierta)
+    # CUAL ESTA CERRADA A MANO, para poder ofrecer «Reabrir». Igual que en el
+    # del dueño: `ya_corrio` vale `not abierta` y no distingue una cerrada a
+    # mano de una que de verdad corrio.
+    cerradas = core._cargar_cierres_manuales()
+    for h in hips:
+        for c in h.get("carreras") or []:
+            c["cerrada_global"] = ("db:%s" % c.get("db_id")) in cerradas
+    return hips
 
 
 class CarreraStaffIn(BaseModel):
@@ -3234,6 +3261,30 @@ def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
                                    % (datos.hipodromo_nombre, datos.numero, hecho)}
 
 
+@app.post("/api/staff/carrera/reabrir")
+def staff_reabrir_carrera(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
+    """Vuelve a abrir, para TODOS los clientes, una carrera cerrada a mano.
+
+    Danny (28 oct 2026): cerrar es reversible mientras no arranque. Va aparte de
+    `/api/staff/carrera` -que usa `suspender` como interruptor- porque reabrir no
+    es "lo contrario" de ninguna de las dos: suspender NO tiene vuelta atras, y
+    mezclarlo en el mismo sitio invitaria a ofrecerla.
+    """
+    if not _verificar_clave_staff(u, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    carrera = _carrera_con_su_hora(datos)
+    se_puede, motivo = core.carrera_reabrible(carrera)
+    if not se_puede:
+        raise HTTPException(400, motivo)
+    core.reabrir_carrera(carrera)
+    core.notificar_evento_async(
+        "accion_dueno",
+        "%s #%s: carrera ABIERTA otra vez" % (datos.hipodromo_nombre, datos.numero),
+        None, "Para todos los clientes.")
+    return {"ok": True, "mensaje": "%s #%s: vuelve a estar abierta para todos."
+                                   % (datos.hipodromo_nombre, datos.numero)}
+
+
 @app.post("/api/dueno/cerrar_carrera")
 def dueno_cerrar_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
@@ -3245,6 +3296,51 @@ def dueno_cerrar_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
     _log_accion_dueno(cid, "CIERRE CARRERA (móvil)",
                        {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]", "id": datos.db_id}, 0)
     return {"ok": True, "mensaje": f"Carrera #{datos.numero} cerrada en {donde}."}
+
+
+def _carrera_con_su_hora(datos) -> dict:
+    """La carrera del pedido, con su `hora_utc` sacada de la BASE.
+
+    `carrera_reabrible` necesita saber si ya arrancó, y el teléfono no manda la
+    hora. Se busca aquí en vez de pedírsela al cliente: la hora es justo el dato
+    con el que no se puede confiar en quien llama -mandando una futura se
+    reabriría una carrera ya corrida-.
+    """
+    import sqlite3
+    carrera = {"db_carrera_id": datos.db_id, "track_codigo": datos.track_codigo,
+               "numero": datos.numero, "hora_utc": ""}
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        fila = conn.execute("SELECT hora_utc FROM carreras WHERE id=?",
+                            (datos.db_id,)).fetchone()
+        conn.close()
+        if fila:
+            carrera["hora_utc"] = fila[0] or ""
+    except Exception:
+        pass
+    return carrera
+
+
+@app.post("/api/dueno/reabrir_carrera")
+def dueno_reabrir_carrera(datos: CarreraAccionIn, u: dict = Depends(solo_dueno)):
+    """Vuelve a abrir una carrera que el dueño habia cerrado.
+
+    Danny (28 oct 2026): cerrar es reversible mientras la carrera no arranque.
+    Solo deshace CIERRES: una suspendida no se reabre -ya se devolvio el dinero-.
+    """
+    cid = u["cliente_id"]
+    if not _verificar_clave_dueno(cid, datos.password):
+        raise HTTPException(400, "Contraseña incorrecta.")
+    carrera = _carrera_con_su_hora(datos)
+    se_puede, motivo = core.carrera_reabrible(carrera)
+    if not se_puede:
+        raise HTTPException(400, motivo)
+    core.reabrir_carrera(carrera, datos.local_id, cid)
+    donde = f"local {datos.local_id}" if datos.local_id else "TODOS los locales"
+    _log_accion_dueno(cid, "REABRIR CARRERA (móvil)",
+                       {"codigo": f"{datos.hipodromo_nombre} #{datos.numero} [{donde}]",
+                        "id": datos.db_id}, 0)
+    return {"ok": True, "mensaje": f"Carrera #{datos.numero} vuelve a estar abierta en {donde}."}
 
 
 @app.post("/api/dueno/suspender_carrera")

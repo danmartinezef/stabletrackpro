@@ -32632,6 +32632,29 @@ class DueñoApp:
             except Exception: pass
             _pintar()
 
+        def _reabrir(car, hip_nombre):
+            """Deshace el cierre. Danny (28 oct 2026): cerrar es reversible
+            mientras la carrera no haya arrancado; suspender no lo es nunca."""
+            donde = _donde()
+            se_puede, motivo = carrera_reabrible(car)
+            if not se_puede:
+                messagebox.showinfo("No se puede reabrir", motivo, parent=win)
+                return
+            if not self._pedir_clave_dueno(win, f"reabrir la carrera #{car.get('numero','?')}"):
+                return
+            if not messagebox.askyesno("Reabrir carrera",
+                    f"ALCANCE: {donde.upper()}\n\n"
+                    f"¿Volver a abrir la carrera #{car.get('numero','?')} de {hip_nombre}?\n\n"
+                    f"Vuelve a aceptar apuestas en: {donde}.", parent=win):
+                return
+            reabrir_carrera(car, self._cc_local, self.cliente_id)
+            self._log_accion_dueno("REABRIR CARRERA",
+                                   {"codigo": f"{hip_nombre} #{car.get('numero','?')} [{donde}]",
+                                    "id": car.get("db_carrera_id") or car.get("id")}, 0)
+            try: self._refrescar_datos(forzar=True)
+            except Exception: pass
+            _pintar()
+
         def _cerrar_hipodromo(h):
             donde = _donde()
             abiertas = [c for c in h.get("carreras", []) if estado_carrera(c) == "open"]
@@ -32802,6 +32825,12 @@ class DueñoApp:
                 if not cerr_aqui and not susp_aqui:
                     _btn_rojo(fila, "Cerrar",
                               lambda car=c, hn=nombre: _cerrar(car, hn)).pack(side="right", padx=(0, 10))
+                # CERRADA SE PUEDE DESHACER; suspendida no. Por eso el boton sale
+                # solo cuando esta cerrada y NO suspendida.
+                if cerr_aqui and not susp_aqui:
+                    RoundedButton(fila, text="Reabrir", bg=COLOR_VERDE, fg="white",
+                              font=self.f_pequena, padx=8, pady=3, cursor="hand2", app_bg=T["suave"],
+                              command=lambda car=c, hn=nombre: _reabrir(car, hn)).pack(side="right", padx=(0, 10))
                 if not susp_aqui:
                     RoundedButton(fila, text="Suspender", bg=COLOR_AMBAR, fg="white",
                               font=self.f_pequena, padx=8, pady=3, cursor="hand2", app_bg=T["suave"],
@@ -36074,6 +36103,38 @@ class SuperAdminApp:
                                 "suspendida" if suspender else "cerrada"), parent=win)
             _ponerse_al_dia()
 
+        def _reabrir(carrera, hip_nombre, codigo_pista=""):
+            """Vuelve a abrir una carrera cerrada a mano, para todos.
+
+            Va aparte de `_accion` -que usa `suspender` como interruptor- porque
+            reabrir no es lo contrario de ninguna de las dos: suspender NO tiene
+            vuelta atras (Danny, 28 oct 2026) y mezclarlo invitaria a ofrecerla.
+            """
+            car = {"db_carrera_id": carrera["db_id"], "numero": carrera["numero"],
+                   "track_codigo": codigo_pista, "hora_utc": carrera.get("hora_utc", "")}
+            se_puede, motivo = carrera_reabrible(car)
+            if not se_puede:
+                messagebox.showinfo("No se puede reabrir", motivo, parent=win)
+                return
+            if not messagebox.askyesno(
+                    "Reabrir carrera",
+                    "¿Volver a abrir %s #%s para TODOS los clientes?%s"
+                    % (hip_nombre, carrera["numero"], chr(10) + chr(10) +
+                       "Vuelve a aceptar apuestas."),
+                    parent=win):
+                return
+            if not self._pedir_clave("reabrir la carrera"):
+                return
+            try:
+                reabrir_carrera(car)
+            except DatosIncompletos as e:
+                # Contra el servidor: si no se pudo, NO se reabrio para nadie.
+                messagebox.showerror("No se hizo", str(e), parent=win)
+                return
+            messagebox.showinfo("Listo", "%s #%s: vuelve a estar abierta."
+                                % (hip_nombre, carrera["numero"]), parent=win)
+            _ponerse_al_dia()
+
         def _accion_pista(h, suspender):
             """CERRAR o SUSPENDER TODA la pista de un golpe.
 
@@ -36333,6 +36394,18 @@ class SuperAdminApp:
                     if c["ya_corrio"]:
                         tk.Label(fila, text="YA CORRIÓ", bg=PANEL, fg="#FDBA74",
                                  font=self.f_norm).pack(side="left", padx=(8, 0))
+                    # REABRIR solo si de verdad esta CERRADA A MANO. `ya_corrio`
+                    # no sirve para decidirlo: vale `not abierta`, y una cerrada a
+                    # mano tambien sale con esa marca aunque no haya corrido. Lo
+                    # que lo dice es el archivo de cierres.
+                    if ("db:%s" % c["db_id"]) in _cargar_cierres_manuales():
+                        tk.Label(fila, text="CERRADA A MANO", bg=PANEL, fg="#86EFAC",
+                                 font=self.f_norm).pack(side="left", padx=(8, 0))
+                        RoundedButton(fila, text="Reabrir", bg="#047857", fg="white",
+                                      app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
+                                      cursor="hand2",
+                                      command=lambda cc=c, hn=h["nombre"], cp=h["codigo"]: _reabrir(cc, hn, cp)
+                                      ).pack(side="right", padx=(6, 0))
                     RoundedButton(fila, text="Suspender", bg="#B45309", fg="white",
                                   app_bg=PANEL, font=self.f_norm, padx=12, pady=3,
                                   cursor="hand2",

@@ -247,6 +247,9 @@ html, body {
 }
 .btn-mini.rojo { background: var(--rojo); }
 .btn-mini.ambar { background: var(--ambar); }
+/* Reabrir una carrera cerrada. Verde porque devuelve algo a su estado
+   normal, al lado del rojo de cerrar y del ambar de suspender. */
+.btn-mini.verde { background: var(--verde); }
 
 /* ── Botones de acción dentro del detalle de ticket ── */
 .acciones-ticket { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
