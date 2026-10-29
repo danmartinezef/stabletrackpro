@@ -2406,6 +2406,12 @@ def _sincronizar_cierres():
             "suspendidas_locales": {k: v for k, v in
                                     _leer_json_dict(_SUSPENDIDAS_LOCALES_PATH).items()
                                     if _cierre_reciente(v)},
+            # Y LAS REAPERTURAS. Sin esto, reabrir desde un computador no
+            # llegaria a las demas cajas ni al telefono: el cierre si viaja y la
+            # reapertura no, asi que la carrera seguiria cerrada en todas menos
+            # en la que la reabrio.
+            "reaperturas": {k: v for k, v in _leer_json_dict(_REAPERTURAS_PATH).items()
+                            if _cierre_reciente(v)},
         }
         # SUBIR Y BAJAR SON DOS COSAS: si subir falla, igual se baja. Danny (28
         # oct 2026): suspendio Le Mans desde el TELEFONO de burro y la caja de
@@ -2413,7 +2419,8 @@ def _sincronizar_cierres():
         # existe en el servidor, y antes un fallo al subir (cualquiera, tragado
         # en silencio) saltaba la bajada entera. Ahora cada una va por su lado y
         # el fallo queda escrito.
-        if propios["cierres_locales"] or propios["suspendidas_locales"]:
+        if (propios["cierres_locales"] or propios["suspendidas_locales"]
+                or propios["reaperturas"]):
             try:
                 _hablar_con_central("/api/caja/cierres", propios)
             except Exception as e:
@@ -2429,6 +2436,7 @@ def _sincronizar_cierres():
         n = _fundir_en_archivo(_CIERRES_MANUALES_PATH, datos.get("cierres"))
         n += _fundir_en_archivo(_CIERRES_LOCALES_PATH, datos.get("cierres_locales"))
         n += _fundir_en_archivo(_SUSPENDIDAS_LOCALES_PATH, datos.get("suspendidas_locales"))
+        n += _fundir_en_archivo(_REAPERTURAS_PATH, datos.get("reaperturas"))
         with _stake_lock:
             n += _fundir_en_archivo(_SUSP_ARCHIVO, datos.get("suspendidas"))
         if n:
@@ -17555,6 +17563,100 @@ def _esta_corriendo(codigo_track: str, numero_carrera: int) -> bool:
 _CIERRES_MANUALES_PATH = os.path.join(_DIR, "cierres_manuales.json")
 _cierres_manuales_cache = {"mtime": None, "claves": set()}
 
+# ── REABRIR una carrera cerrada ──────────────────────────────────────────────
+#
+# Danny (28 oct 2026): cerrar una carrera es REVERSIBLE —solo deja de recibir
+# apuestas, no se devuelve nada— y tiene que poder volver a abrirla si todavía
+# no ha arrancado. Suspender NO: eso devuelve el dinero y es definitivo.
+#
+# POR QUÉ NO SE BORRA LA CLAVE DEL CIERRE, que es lo que uno haría.
+#
+# Los cierres viajan entre las cajas y el servidor con `_fundir_en_archivo`, que
+# dice en su propia línea: "Nunca quita ni cambia nada". Funde en los DOS
+# sentidos. Así que un borrado no llega a ninguna parte:
+#
+#   · si se borra en la caja, al siguiente sondeo la caja lo baja del servidor
+#     y la carrera se vuelve a cerrar sola;
+#   · si se borra en el servidor, la caja se lo devuelve al subir los suyos.
+#
+# Habría parecido que funcionaba —hasta el siguiente sondeo— que es justo la
+# clase de fallo que este proyecto ya ha pagado varias veces.
+#
+# Así que la reapertura se ANOTA, con su hora, bajo la MISMA clave que el cierre
+# que cancela. Manda la acción más reciente. Eso se funde igual de bien que lo
+# demás (solo se añaden claves) y además deja que volver a cerrarla después
+# funcione: el cierre nuevo es más nuevo que la reapertura y vuelve a ganar.
+_REAPERTURAS_PATH = os.path.join(_DIR, "reaperturas.json")
+_reaperturas_cache = {"mtime": None, "mapa": {}}
+
+
+def _cargar_reaperturas() -> dict:
+    """{clave: cuándo se reabrió}. Cache por mtime, como los cierres."""
+    try:
+        m = os.path.getmtime(_REAPERTURAS_PATH)
+    except OSError:
+        _reaperturas_cache["mtime"] = None
+        _reaperturas_cache["mapa"] = {}
+        return _reaperturas_cache["mapa"]
+    if m != _reaperturas_cache["mtime"]:
+        try:
+            data = json.load(open(_REAPERTURAS_PATH, encoding="utf-8"))
+            _reaperturas_cache["mapa"] = data if isinstance(data, dict) else {}
+        except Exception:
+            _reaperturas_cache["mapa"] = {}
+        _reaperturas_cache["mtime"] = m
+    return _reaperturas_cache["mapa"]
+
+
+def _mtime_reaperturas() -> float:
+    """Cuándo cambió el archivo de reaperturas, o 0 si no existe.
+
+    Las caches de cierres se refrescaban mirando SOLO el mtime de su propio
+    archivo. Con las reaperturas en otro archivo eso no basta: reabrir una
+    carrera no toca el de cierres, así que la cache no se habría enterado y la
+    carrera habría seguido cerrada hasta que cambiara otra cosa. Las dos caches
+    miran ahora los DOS archivos."""
+    try:
+        return os.path.getmtime(_REAPERTURAS_PATH)
+    except OSError:
+        return 0.0
+
+
+def _momento_de(valor):
+    """El instante de una entrada de estos archivos, o None.
+
+    Cada archivo guarda la fecha a su manera —texto ISO, {"cuando": ISO} o
+    segundos— igual que mira `_cierre_reciente`. Esto solo las compara."""
+    try:
+        if isinstance(valor, dict):
+            valor = valor.get("cuando")
+        if isinstance(valor, (int, float)):
+            return datetime.fromtimestamp(float(valor))
+        return datetime.fromisoformat(str(valor))
+    except Exception:
+        return None
+
+
+def _sin_las_reabiertas(data) -> set:
+    """Las claves cerradas, quitando las que tienen una reapertura más nueva.
+
+    Si no se puede leer la hora de alguna de las dos, el cierre MANDA: dejar de
+    cerrar una carrera por una fecha que no se entiende sería dejar vender algo
+    que alguien mandó cerrar."""
+    claves = set(data.keys() if isinstance(data, dict) else data)
+    reab = _cargar_reaperturas()
+    if not reab or not claves:
+        return claves
+    fuera = set()
+    for k in claves:
+        cuando_reab = _momento_de(reab.get(k)) if k in reab else None
+        if cuando_reab is None:
+            continue
+        cuando_cierre = _momento_de(data.get(k)) if isinstance(data, dict) else None
+        if cuando_cierre is None or cuando_reab >= cuando_cierre:
+            fuera.add(k)
+    return claves - fuera
+
 
 def _clave_carrera(carrera) -> str:
     """Clave ESTABLE de una carrera para los registros de cierre (manual y
@@ -17575,7 +17677,7 @@ def _cargar_cierres_manuales() -> set:
     lo hizo. Cache por mtime: estado_carrera se llama muchísimo y no debe leer disco
     en cada llamada."""
     try:
-        m = os.path.getmtime(_CIERRES_MANUALES_PATH)
+        m = (os.path.getmtime(_CIERRES_MANUALES_PATH), _mtime_reaperturas())
     except OSError:
         _cierres_manuales_cache["mtime"] = None
         _cierres_manuales_cache["claves"] = set()
@@ -17583,8 +17685,7 @@ def _cargar_cierres_manuales() -> set:
     if m != _cierres_manuales_cache["mtime"]:
         try:
             data = json.load(open(_CIERRES_MANUALES_PATH, encoding="utf-8"))
-            _cierres_manuales_cache["claves"] = set(
-                data.keys() if isinstance(data, dict) else data)
+            _cierres_manuales_cache["claves"] = _sin_las_reabiertas(data)
         except Exception:
             _cierres_manuales_cache["claves"] = set()
         _cierres_manuales_cache["mtime"] = m
@@ -17630,7 +17731,7 @@ def _cargar_cierres_locales() -> set:
     """Set de claves 'clave_carrera|local_id' cerradas manualmente SOLO en un local.
     Cache por mtime (se lee muy seguido, no debe pegar disco en cada llamada)."""
     try:
-        m = os.path.getmtime(_CIERRES_LOCALES_PATH)
+        m = (os.path.getmtime(_CIERRES_LOCALES_PATH), _mtime_reaperturas())
     except OSError:
         _cierres_locales_cache["mtime"] = None
         _cierres_locales_cache["claves"] = set()
@@ -17638,8 +17739,7 @@ def _cargar_cierres_locales() -> set:
     if m != _cierres_locales_cache["mtime"]:
         try:
             data = json.load(open(_CIERRES_LOCALES_PATH, encoding="utf-8"))
-            _cierres_locales_cache["claves"] = set(
-                data.keys() if isinstance(data, dict) else data)
+            _cierres_locales_cache["claves"] = _sin_las_reabiertas(data)
         except Exception:
             _cierres_locales_cache["claves"] = set()
         _cierres_locales_cache["mtime"] = m
@@ -17963,6 +18063,67 @@ def _cerrar_carrera_manual_local(carrera, local_id, cliente_id=None):
     os.replace(tmp, _CIERRES_LOCALES_PATH)
     _cierres_locales_cache["mtime"] = None            # forzar recarga
     _subir_cierres_pronto()
+
+
+def carrera_reabrible(carrera) -> tuple:
+    """(se_puede, motivo). Para que la pantalla no ofrezca lo que no se puede.
+
+    Danny (28 oct 2026): reabrir vale solo si la carrera está CERRADA a mano y
+    TODAVÍA NO HA ARRANCADO. Una suspendida no se reabre nunca -ya se devolvió
+    el dinero-, y una que ya corrió tampoco: dejarla vender seria aceptar
+    apuestas de algo cuyo resultado puede estar sabido.
+    """
+    from datetime import timezone as _tz
+    codigo = carrera.get("track_codigo") or carrera.get("codigo") or ""
+    numero = carrera.get("numero")
+    if codigo and numero is not None and _carrera_suspendida(codigo, numero):
+        return False, "Esa carrera está suspendida, y eso no se puede deshacer."
+    # YA ARRANCÓ: se mira con el instante, igual que `carreras_cerrables_hoy`.
+    # Si no se puede leer la hora, NO se ofrece reabrir: ante la duda, mejor no
+    # volver a aceptar apuestas de algo que quizá ya corrió.
+    try:
+        inst = datetime.fromisoformat(
+            (carrera.get("hora_utc") or "").replace("Z", "+00:00"))
+        if inst.tzinfo is None:
+            inst = inst.replace(tzinfo=_tz.utc)
+    except Exception:
+        return False, "No se sabe a qué hora corre esa carrera."
+    if inst <= datetime.now(_tz.utc):
+        return False, "Esa carrera ya arrancó."
+    return True, ""
+
+
+def reabrir_carrera(carrera, local_id=None, cliente_id=None):
+    """Deshace un cierre MANUAL. El espejo exacto de `_cerrar_carrera_manual_local`.
+
+    El alcance se elige igual que al cerrar, y con la MISMA clave, que es lo que
+    hace que una reapertura cancele justo el cierre que le toca:
+      · con `local_id`  -> solo ese local
+      · con `cliente_id`-> todos los locales de ese cliente
+      · sin ninguno     -> global (Admin y Superadmin)
+
+    No borra la clave del cierre a propósito: ver el comentario de
+    `_REAPERTURAS_PATH`. Se anota la reapertura y manda la más reciente.
+    """
+    ahora = datetime.now().isoformat(timespec="seconds")
+    if local_id:
+        clave = "%s|%d" % (_clave_carrera(carrera), int(local_id))
+    elif cliente_id:
+        clave = _clave_de_cliente(carrera, cliente_id)
+    else:
+        clave = _clave_carrera(carrera)
+        if _escritorio_en_central():
+            # La global vive en el servidor, que es de donde la bajan TODAS las
+            # cajas. Si no se puede, se levanta el error y no se anota nada
+            # aqui: seria creer que se reabrio. Igual que al cerrar.
+            _en_central("reabrir_carrera_global", [_carrera_minima(carrera)], {})
+            return
+    _anotar_en_archivo(_REAPERTURAS_PATH, clave, ahora, _reaperturas_cache)
+    # Que ESTE proceso lo vea ya, sin esperar la recarga por mtime.
+    _cierre_log.pop(clave, None)
+    carrera["cierre"] = None
+    if local_id or cliente_id:
+        _subir_cierres_pronto()
 
 
 _SUSPENDIDAS_LOCALES_PATH = os.path.join(_DIR, "suspendidas_locales.json")

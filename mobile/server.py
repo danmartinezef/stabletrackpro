@@ -1083,6 +1083,13 @@ def cierres_para_la_caja(cliente_id: int, authorization: str = Header(default=""
                             if rec(v) and _es_del_cliente(k, sufijos)},
         "suspendidas_locales": {k: v for k, v in leer(core._SUSPENDIDAS_LOCALES_PATH).items()
                                 if rec(v) and _es_del_cliente(k, sufijos)},
+        # LAS REAPERTURAS VAN CON LA MISMA REGLA QUE LOS CIERRES: las globales a
+        # todos, las de un local o de "todos mis locales" solo a ese cliente. Si
+        # una reapertura global no llegara, la carrera seguiria cerrada en las
+        # cajas aunque el Superadmin la hubiera vuelto a abrir.
+        "reaperturas": {k: v for k, v in leer(core._REAPERTURAS_PATH).items()
+                        if rec(v) and (_es_del_cliente(k, sufijos)
+                                       or "|" not in k)},
     }
 
 
@@ -1105,7 +1112,13 @@ def cierres_desde_la_caja(datos: dict, authorization: str = Header(default="")):
     n = 0
     for campo, ruta, cache in (
             ("cierres_locales", core._CIERRES_LOCALES_PATH, core._cierres_locales_cache),
-            ("suspendidas_locales", core._SUSPENDIDAS_LOCALES_PATH, core._susp_locales_cache)):
+            ("suspendidas_locales", core._SUSPENDIDAS_LOCALES_PATH, core._susp_locales_cache),
+            # Las reaperturas de SU cliente. Las globales no se aceptan por aqui,
+            # por lo mismo que los cierres: la llave es la misma en todas las
+            # cajas y con ella cualquiera reabriria carreras de todo el sistema.
+            # Una reapertura global se hace desde el telefono del Admin o el
+            # Superadmin, con su sesion.
+            ("reaperturas", core._REAPERTURAS_PATH, core._reaperturas_cache)):
         entradas = {k: v for k, v in (datos.get(campo) or {}).items()
                     if isinstance(k, str) and _es_del_cliente(k, sufijos)
                     and core._cierre_reciente(v)}
@@ -1523,6 +1536,16 @@ def _cerrar_global(carrera):
     return True
 
 
+def _reabrir_global(carrera):
+    """Deshace el cierre global de TODOS los clientes. Solo Admin/Superadmin.
+
+    Danny (28 oct 2026): cerrar es reversible y tiene que poder volver a abrir
+    una carrera que no ha arrancado. Esta es la contraparte de `_cerrar_global`.
+    """
+    core.reabrir_carrera(carrera)
+    return True
+
+
 def _suspender_pista_global(codigo, nombre, carreras):
     return core.suspender_pista_global(codigo, nombre, carreras)
 
@@ -1742,6 +1765,9 @@ _ACCIONES_ESCRITORIO = {
     "eliminar_vendedor":         ("eliminar_vendedor", _solo_superadmin_admins, None),
     # Cerrar o suspender una carrera para todos: el respaldo de Admin y Superadmin.
     "cerrar_carrera_global":     (_cerrar_global, _solo_staff_permiso, None),
+    # Cerrar es reversible: volver a abrir va por el mismo camino y con el
+    # mismo permiso. Suspender no tiene contraparte a proposito.
+    "reabrir_carrera_global":    (_reabrir_global, _solo_staff_permiso, None),
     "suspender_carrera_global":  (_suspender_global, _solo_staff_permiso, None),
     # Toda la pista de una vez, con UN aviso (con el rango de carreras).
     "suspender_pista_global":    (_suspender_pista_global, _solo_staff_permiso, None),
