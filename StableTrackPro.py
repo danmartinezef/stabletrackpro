@@ -2564,12 +2564,8 @@ def _aplicar_ordenes_del_servidor():
 
 _SENALES_CADA = 2.0
 # Cuanto puede tener un archivo alla para que todavia valga la pena copiarlo.
-# `stake_mtp.json` con 20 s: es un dato VIVO. Si lo que llega es mas viejo que
-# eso, no se usa -mejor el contador de TVG, que al menos es coherente, que uno
-# de Stake congelado-. Aun asi no envejece mal: guarda el INSTANTE de arranque,
-# no los segundos que faltan, asi que la caja resta contra su propio reloj.
 _SENALES_FRESCO = {"twinspires_off.json": 30, "multi_fuente_off.json": 30,
-                   "stake_pistas.json": 900, "stake_mtp.json": 20}
+                   "stake_pistas.json": 900}
 _senales_hilo = {"arrancado": False}
 
 
@@ -2680,8 +2676,7 @@ def _copiar_resultados_del_central():
 
 
 _SENALES_DE_LA_CAJA = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
-                       "multi_fuente_off.json", "carreras_suspendidas.json",
-                       "stake_mtp.json")
+                       "multi_fuente_off.json", "carreras_suspendidas.json")
 
 
 def seguir_senales_del_central():
@@ -3580,7 +3575,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.34"
+VERSION_APP = "1.1.33"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -18999,83 +18994,6 @@ def _stake_recibir(slug, numero):
         pass
 
 
-# EL CONTADOR DE STAKE, SOLO PARA MOSTRAR.
-#
-# Danny (29 oct 2026): "el contador de Stake esta como mas adelantado que el que
-# usa actualmente y cuando llega a 0, sube automaticamente a casi un minuto de
-# retraso porque es donde va Stake. ¿Sera que para las pistas en Stake usamos
-# especificamente su contador?".
-#
-# El contador del programa sale del `mtp` de TVG, y el de Stake va por delante.
-# Cuando el de TVG llega a 0 y la carrera no ha cerrado, la pantalla pasa a
-# contar atraso -ese "casi un minuto"-, cuando en realidad en Stake todavia
-# faltaba para largar.
-#
-# ESTO NO CIERRA NADA. El cierre lo sigue decidiendo la senal "Closed"
-# (`_stake_esta_cerrada`). Un contador sacado de una pagina es justo lo que
-# puede salir mal, y no puede tener permiso para cerrar una carrera.
-_STAKE_MTP_PATH = os.path.join(_DIR, "stake_mtp.json")
-_stake_mtp_cache: dict = {"mtime": None, "datos": {}}
-
-
-def _leer_stake_mtp() -> dict:
-    """{(slug_normalizado, numero): instante_de_arranque}. Cache por mtime."""
-    try:
-        m = os.path.getmtime(_STAKE_MTP_PATH)
-    except OSError:
-        _stake_mtp_cache["mtime"] = None
-        _stake_mtp_cache["datos"] = {}
-        return {}
-    if _stake_mtp_cache["mtime"] == m:
-        return _stake_mtp_cache["datos"]
-    d = {}
-    try:
-        with open(_STAKE_MTP_PATH, encoding="utf-8") as f:
-            crudo = (json.load(f) or {}).get("mtp") or {}
-        for k, v in crudo.items():
-            sn, _, num = str(k).rpartition("|")
-            try:
-                d[(sn, int(num))] = float(v)
-            except Exception:
-                continue
-    except Exception:
-        d = {}
-    _stake_mtp_cache["mtime"] = m
-    _stake_mtp_cache["datos"] = d
-    return d
-
-
-def _stake_mtp_de(codigo, numero):
-    """Segundos que faltan segun STAKE, o None si no lo sabe.
-
-    Se exige que Stake CUBRA la pista (`_stake_cubre`): si Stake no reporta, o
-    no tiene esta pista, su contador no existe y hay que quedarse con el de TVG.
-    """
-    if not codigo or numero is None or not _stake_cubre(codigo):
-        return None
-    nombre = next((h.get("nombre", "") for h in HIPODROMOS
-                   if h.get("codigo") == codigo), "")
-    nn = _norm_pista(nombre)
-    if not nn:
-        return None
-    try:
-        numero = int(numero)
-    except Exception:
-        return None
-    ahora = _time_mod.time()
-    for (sn, num), arranca in _leer_stake_mtp().items():
-        if num != numero or not (nn in sn or sn in nn):
-            continue
-        faltan = arranca - ahora
-        # Mas de dos horas es un dato malo, no un contador. Y por debajo de 0 se
-        # devuelve 0: que la pantalla haga lo de siempre -el circulo amarillo y
-        # el atraso-, porque a esa altura Stake tampoco esta contando.
-        if faltan > 7200:
-            return None
-        return max(0, int(faltan))
-    return None
-
-
 def _stake_esta_cerrada(codigo, numero):
     """True si Stake marcó 'Closed' esta carrera. Empareja el nombre de la pista
     mostrada (por su código) con el slug de Stake, ambos normalizados. Lee del
@@ -20392,17 +20310,6 @@ class UIManagerMixin:
                 mtp_secs, ts = tvg_mtp_entry
                 elapsed = _time.monotonic() - ts
                 secs = max(0, int(mtp_secs - elapsed))
-            # EN LAS PISTAS DE STAKE, MANDA EL CONTADOR DE STAKE: es el que el
-            # cajero esta viendo si abre la pagina, y el que va acorde con la
-            # senal que de verdad cierra. Si Stake no lo sabe, se queda el de
-            # TVG, que es lo que habia. Ver `_stake_mtp_de`.
-            _secs_stake = None
-            try:
-                _secs_stake = _stake_mtp_de(codigo, numero)
-            except Exception:
-                _secs_stake = None
-            if _secs_stake is not None:
-                secs = _secs_stake
             if secs == 0:
                 # Llegó la hora pero la fuente aún no la marca corriendo: círculo
                 # AMARILLO y, al lado, cuánto lleva de atraso. Antes solo se veía el

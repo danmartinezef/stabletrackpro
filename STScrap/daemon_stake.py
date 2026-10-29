@@ -27,23 +27,6 @@ import os, sys, time, json, re, subprocess, tempfile, traceback
 APP_DIR    = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".."))
 OFF_PATH   = os.path.join(APP_DIR, "stake_cerradas.json")        # Closed  → cerrar
-# LA CUENTA ATRAS DE STAKE, SOLO PARA MOSTRAR.
-#
-# Danny (29 oct 2026): "el contador de Stake esta como mas adelantado que el que
-# usa actualmente y cuando llega a 0, sube automaticamente a casi un minuto de
-# retraso porque es donde va Stake. ¿Sera que para las pistas en Stake usamos
-# especificamente su contador?".
-#
-# Tenia razon en el diagnostico: el contador del programa sale de la hora de
-# TVG, y la de Stake va por delante. Cuando el de TVG llega a 0 y la carrera
-# todavia no cerro, el programa empieza a contar retraso, y ese "casi un minuto"
-# es la diferencia entre las dos horas.
-#
-# ESTE ARCHIVO NO CIERRA NADA. Lo unico que cierra sigue siendo la senal
-# "Closed" de `stake_cerradas.json`. Un contador mal leido no puede tener
-# permiso para cerrar una carrera -y leerlo de una pagina es justo lo que
-# puede salir mal-, asi que viaja aparte y se usa solo para pintar el numero.
-MTP_PATH   = os.path.join(APP_DIR, "stake_mtp.json")            # cuenta atras
 SUSP_PATH  = os.path.join(APP_DIR, "carreras_suspendidas.json")  # Abandoned → reembolsar
 LOCK_PATH  = os.path.join(APP_DIR, "stake_daemon.lock")          # PID para el watchdog
 HB_PATH    = os.path.join(APP_DIR, "stake_daemon.hb")            # heartbeat (salud del daemon)
@@ -456,11 +439,7 @@ document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
   // Stake tuviera pocas, era que solo se contaban las que ya habian cerrado.
   //
   // Quien decide que carrera esta cerrada sigue siendo `status`, que no cambia.
-  // EL TEXTO VIAJA TAL CUAL, y el contador se saca en Python. En JS seria
-  // mas rapido pero tambien mas ciego: si Stake cambia el formato, aqui no
-  // hay como verlo. Con el texto en la mano, el daemon puede dejar una
-  // muestra en su log y se corrige sin tocar la pagina.
-  out.push({track: m[1], num: parseInt(m[2], 10), status: st, txt: txt.slice(0, 120)});
+  out.push({track: m[1], num: parseInt(m[2], 10), status: st});
 });
 return JSON.stringify(out);
 """.replace("__VOID__", _VOID_JS)
@@ -494,8 +473,7 @@ const recoger = () => {
     let st = null;
     if (__VOID__.test(txt)) st = 'suspendida';
     else if (/\b(closed|cerrado|cerrada)\b/.test(txt)) st = 'off';
-    encontrados.set(m[1] + '|' + m[2], {track: m[1], num: parseInt(m[2], 10),
-                                        status: st, txt: txt.slice(0, 120)});
+    encontrados.set(m[1] + '|' + m[2], {track: m[1], num: parseInt(m[2], 10), status: st});
   });
 };
 // QUIEN SCROLLEA NO ES LA VENTANA. La lista de Stake vive dentro de un div con
@@ -756,85 +734,6 @@ def _escribir_pistas(estados):
         pass
 
 
-# COMO ESCRIBE STAKE SU CUENTA ATRAS. Se aceptan varias formas porque no se
-# puede saber de antemano cual usa, y una sola equivocada dejaria el contador
-# vacio sin decir por que:
-#
-#     "3m 42s"  "3m42s"   -> minutos y segundos
-#     "4:07"              -> minutos:segundos
-#     "12m"               -> solo minutos
-#     "45s"               -> solo segundos
-#
-# Lo que NO se acepta es una hora de reloj ("1:16 PM"): eso no es cuenta atras
-# y tomarlo por una daria un contador absurdo. Por eso el formato "m:ss" exige
-# que los segundos sean menores de 60 y que no venga seguido de am/pm.
-_RE_MS   = re.compile(r"(\d{1,3})\s*m\s*(\d{1,2})\s*s")
-_RE_RELOJ = re.compile(r"\b(\d{1,3}):([0-5]\d)\b(?!\s*[ap]\.?m)")
-_RE_MIN  = re.compile(r"(?<![\d:])(\d{1,3})\s*m(?![\ds])")
-_RE_SEG  = re.compile(r"(?<![\d:])(\d{1,2})\s*s\b")
-_muestra_sin_contador = [0.0]
-
-
-def _segundos_del_texto(txt):
-    """Los segundos que faltan segun el texto de Stake, o None si no se ve."""
-    t = (txt or "").lower()
-    m = _RE_MS.search(t)
-    if m:
-        return int(m.group(1)) * 60 + int(m.group(2))
-    m = _RE_RELOJ.search(t)
-    if m:
-        return int(m.group(1)) * 60 + int(m.group(2))
-    m = _RE_MIN.search(t)
-    if m:
-        return int(m.group(1)) * 60
-    m = _RE_SEG.search(t)
-    if m:
-        return int(m.group(1))
-    return None
-
-
-def _escribir_mtp(estados):
-    """Guarda, por carrera abierta, EL MOMENTO EN QUE ARRANCA. Nunca levanta.
-
-    NO se guardan "los segundos que faltan", aunque sea lo que dice la pagina.
-    Al viajar a la caja, el transporte de senales corrige el reloj sumandole a
-    cada instante del archivo la diferencia entre los dos equipos
-    (`_correr_reloj`): a unos segundos-que-faltan eso los corromperia, mientras
-    que a un INSTANTE es exactamente la correccion que hace falta. Y de paso el
-    numero no envejece: la caja resta contra su propio reloj, asi que un archivo
-    de hace dos segundos sigue dando el contador correcto.
-
-    Solo las abiertas: en una cerrada el numero ya no significa nada. Y se
-    escribe ENTERO en cada vuelta, sin fundir con lo anterior: un contador es un
-    dato vivo, y uno viejo que sobreviviera seria peor que no tener ninguno.
-    """
-    try:
-        ahora = time.time()
-        d, sin = {}, []
-        for e in estados:
-            if e.get("status"):
-                continue                     # cerrada o suspendida: no aplica
-            seg = _segundos_del_texto(e.get("txt"))
-            if seg is None:
-                if e.get("txt"):
-                    sin.append(e["txt"])
-                continue
-            d["%s|%s" % (_norm(e["track"]), e["num"])] = ahora + seg
-        with open(MTP_PATH, "w", encoding="utf-8") as f:
-            json.dump({"ts": time.time(), "mtp": d}, f)
-        # SI NO SE PUDO LEER NINGUNO, se deja UNA muestra en el log cada cinco
-        # minutos. Sin esto, un cambio de formato en Stake dejaria el contador
-        # vacio para siempre y nadie sabria por que.
-        if not d and sin and (time.time() - _muestra_sin_contador[0]) > 300:
-            _muestra_sin_contador[0] = time.time()
-            print("[STAKE] no veo cuenta atras. Muestra del texto: %r" % sin[0],
-                  flush=True)
-        return len(d)
-    except Exception as e:
-        print("[STAKE] no se pudo guardar la cuenta atras: %r" % (e,), flush=True)
-        return 0
-
-
 def _escribir(estados):
     offs  = [(e["track"], e["num"]) for e in estados if e.get("status") == "off"]
     susps = [(e["track"], e["num"]) for e in estados if e.get("status") == "suspendida"]
@@ -843,9 +742,6 @@ def _escribir(estados):
     if susps:
         _merge_escribir(SUSP_PATH, susps, TTL_SUSP)
     _escribir_pistas(estados)
-    # Va al final y en su propio try: que la cuenta atras falle no puede
-    # estorbar al cierre, que es lo unico que de verdad importa aqui.
-    _escribir_mtp(estados)
     return len(offs), len(susps)
 
 

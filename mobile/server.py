@@ -873,11 +873,8 @@ def _ordenes_que_mandan(conn, cliente_id, codigo, fecha):
 # Se pregunta cada 2 s: se guarda la respuesta 1 s para que muchas cajas a la vez
 # no lean el disco cada una.
 
-# `stake_mtp.json` es el contador de Stake, SOLO para mostrar: no cierra nada
-# (ver `_stake_mtp_de` en el nucleo). Viaja por aqui como las demas senales.
 _SENALES = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
-            "multi_fuente_off.json", "carreras_suspendidas.json",
-            "stake_mtp.json")
+            "multi_fuente_off.json", "carreras_suspendidas.json")
 _senales_cache = {"ts": 0.0, "respuesta": None}
 _senales_lock = threading.Lock()
 
