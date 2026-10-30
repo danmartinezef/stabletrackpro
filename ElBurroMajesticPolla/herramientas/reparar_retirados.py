@@ -94,6 +94,7 @@ def main() -> int:
             return 0
 
         total = 0
+        tocadas: set[int] = set()
         for j in jornadas:
             marcados = [
                 (c, h) for c in j.carreras for h in c.caballos if h.retirado
@@ -128,9 +129,31 @@ def main() -> int:
                 motivo = "lista de espera" if "also" in dice else "sólo pista principal"
                 print(f"  {carrera.etiqueta} · #{caballo.numero}: NO estaba retirado ({motivo})")
                 total += 1
+                tocadas.add(j.id)
                 if hacerlo:
                     caballo.retirado = False
                     caballo.retirado_utc = None
+
+        # LOS PUNTOS SE VUELVEN A SACAR. Quitar la marca no basta: un caballo
+        # retirado vale 0 para quien lo jugo, asi que mientras estuvo tachado
+        # su casilla estaba en cero. Si se destacha y no se recalcula, la
+        # tabla sigue enseñando el cero de un caballo que si corrio, que es
+        # exactamente el daño que esto viene a deshacer.
+        if hacerlo and tocadas:
+            from app.puntos import recalcular_polla  # noqa: PLC0415
+
+            s.flush()
+            cuantas = 0
+            for j in jornadas:
+                if j.id not in tocadas:
+                    continue
+                for polla in j.pollas:
+                    antes = polla.puntos
+                    recalcular_polla(polla)
+                    if polla.puntos != antes:
+                        print(f"  {polla.etiqueta}: {antes} -> {polla.puntos} puntos")
+                    cuantas += 1
+            print(f"  recalculadas {cuantas} polla(s)")
 
         if hacerlo:
             s.commit()
