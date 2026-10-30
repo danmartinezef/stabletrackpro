@@ -38,6 +38,7 @@ from app.modelos import (
     Resultado,
     Usuario,
 )
+from app.traspaso import pasar_los_retirados
 from app.puntos import hay_empate, recalcular_polla
 from app.vista import armar
 
@@ -583,12 +584,20 @@ def revisar_retirados(
                         caballo.retirado_utc = ahora_utc()
                         nuevos_retiros.append(f"{carrera.etiqueta} · {caballo.nombre}")
 
+    # CON TODOS LOS RETIROS YA MARCADOS -los del programa y los de ultima
+    # hora- las apuestas que se quedaron sin caballo pasan al siguiente
+    # numero. Va al final a proposito: hacerlo entre los dos bloques movia
+    # una apuesta y acto seguido le retiraban tambien el caballo nuevo.
+    db.flush()
+    movidas = pasar_los_retirados(db, jornada)
+
     db.flush()
     _fijar_cierre(db, jornada)
     db.commit()
     db.refresh(jornada)
     return {
         "nuevos_retiros": nuevos_retiros,
+        "apuestas_movidas": movidas,
         "completadas": completadas,
         "lista_para_abrir": bool(jornada.cierre_utc)
         and all(c.caballos for c in jornada.carreras),
@@ -624,10 +633,19 @@ def traer_resultados(
             continue
 
         fuera = retirados.get(carrera.id_origen, set())
+        tenia_retiro_nuevo = False
         for caballo in carrera.caballos:
             if caballo.numero.strip().upper() in fuera and not caballo.retirado:
                 caballo.retirado = True
                 caballo.retirado_utc = ahora_utc()
+                tenia_retiro_nuevo = True
+
+        # ANTES de cargar la llegada: si el retiro se entera a la vez que el
+        # resultado, la apuesta tiene que estar ya movida para que el caballo
+        # nuevo puntue en esta misma carrera.
+        if tenia_retiro_nuevo:
+            db.flush()
+            pasar_los_retirados(db, jornada)
 
         res = programa.resultado_de(carrera.id_origen)
         if res is None:

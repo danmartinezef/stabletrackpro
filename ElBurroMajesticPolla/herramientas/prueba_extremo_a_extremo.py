@@ -2195,6 +2195,115 @@ def main() -> int:
         str(_cuantos),
     )
 
+    # -- 27) RETIRAN TU CABALLO: LA APUESTA PASA AL SIGUIENTE -------------
+    # La regla de la casa. El que juega no retira el caballo -lo retira el
+    # hipodromo, muchas veces con el pago ya hecho-, asi que cobrarle la
+    # carrera en cero es castigarlo por tener mala suerte. La apuesta pasa al
+    # SIGUIENTE NUMERO, saltando los que tambien esten retirados y los que
+    # dejarian su polla exactamente igual que la de otro.
+    print("\n27) Retiran tu caballo: la apuesta pasa al siguiente")
+
+    from app.modelos import CARRERA_CANCELADA as _CANCELADA  # noqa: PLC0415
+    from app.modelos import Caballo as _Cab  # noqa: PLC0415
+    from app.modelos import Carrera as _Car  # noqa: PLC0415
+    from app.modelos import Jornada as _Jor  # noqa: PLC0415
+    from app.modelos import Polla as _Pol  # noqa: PLC0415
+    from app.modelos import Seleccion as _Sel  # noqa: PLC0415
+    from app.modelos import Usuario as _Usu  # noqa: PLC0415
+    from app.jugadas import firma_de as _firma  # noqa: PLC0415
+    from app.puntos import recalcular_polla as _recalc  # noqa: PLC0415
+    from app.traspaso import pasar_los_retirados as _pasar  # noqa: PLC0415
+
+    with Sesion() as _s:
+        _u = _s.query(_Usu).filter(_Usu.es_admin.is_(False)).first()
+        _j = _Jor(
+            hipodromo_codigo="ZZ", hipodromo_nombre="Pista de Prueba",
+            fecha="2099-01-01", pozo=0, moneda="COP", estado="abierta",
+        )
+        _s.add(_j); _s.flush()
+        _carreras = []
+        for _o in range(1, 7):
+            _c = _Car(id_jornada=_j.id, numero=_o, orden=_o, estado="programada")
+            _s.add(_c); _s.flush()
+            for _n in range(1, 7):
+                _s.add(_Cab(id_carrera=_c.id, numero=str(_n).zfill(2),
+                            nombre=f"Caballo {_n}"))
+            _carreras.append(_c)
+        _s.flush()
+
+        def _polla(nums, indice):
+            _sel = [(_o, nums[_o - 1]) for _o in range(1, 7)]
+            _p = _Pol(id_jornada=_j.id, id_usuario=_u.id, indice=indice,
+                      estado="activa", pago_estado="PAGADO", firma=_firma(_sel))
+            _p.selecciones = [
+                _Sel(orden=_o, numero_caballo=_n, id_carrera=_carreras[_o - 1].id)
+                for _o, _n in _sel
+            ]
+            _s.add(_p)
+            return _p
+
+        _A = _polla(["03", "01", "01", "01", "01", "01"], 1)
+        _B = _polla(["04", "01", "01", "01", "01", "01"], 2)
+        _C = _polla(["05", "02", "01", "01", "01", "01"], 3)
+        _s.flush()
+
+        # 1) Le retiran el 03. El 04 lo dejaria IGUAL que B, asi que va al 05.
+        _carreras[0].caballos[2].retirado = True
+        _s.flush()
+        _pasar(_s, _j); _s.flush()
+        revisar("la apuesta no se queda en el caballo retirado",
+                _A.selecciones[0].numero_caballo != "03",
+                _A.selecciones[0].numero_caballo)
+        revisar("no pasa al que la dejaria igual que otra polla",
+                _A.selecciones[0].numero_caballo != "04",
+                _A.selecciones[0].numero_caballo)
+        revisar("sino al siguiente que si esta libre",
+                _A.selecciones[0].numero_caballo == "05",
+                _A.selecciones[0].numero_caballo)
+        revisar("se guarda cual habia elegido el",
+                _A.selecciones[0].numero_original == "03",
+                _A.selecciones[0].numero_original)
+        revisar("a quien no le retiraron nada no se le toca",
+                _B.selecciones[0].numero_caballo == "04"
+                and _C.selecciones[0].numero_caballo == "05")
+        revisar("y no quedan dos pollas iguales",
+                len({_p.firma for _p in (_A, _B, _C)}) == 3)
+
+        # 2) Dos retirados seguidos: sigue buscando.
+        _carreras[1].caballos[0].retirado = True
+        _carreras[1].caballos[1].retirado = True
+        _s.flush()
+        _pasar(_s, _j); _s.flush()
+        revisar("salta los retirados uno detras de otro",
+                _A.selecciones[1].numero_caballo == "03",
+                _A.selecciones[1].numero_caballo)
+
+        # 3) SUSPENDIDA: cero para todos, y no se mueve nada.
+        _carreras[2].estado = _CANCELADA
+        _carreras[2].caballos[0].retirado = True
+        _s.flush()
+        _antes = [_p.selecciones[2].numero_caballo for _p in (_A, _B, _C)]
+        _pasar(_s, _j); _s.flush()
+        revisar("en una carrera suspendida no se mueve ninguna apuesta",
+                _antes == [_p.selecciones[2].numero_caballo for _p in (_A, _B, _C)])
+        for _p in (_A, _B, _C):
+            _recalc(_p)
+        revisar("y la suspendida vale cero para todos",
+                all(_p.selecciones[2].puntos == 0 for _p in (_A, _B, _C)))
+
+        # 4) Ya corrida: no se toca.
+        _carreras[3].estado = "corrida"
+        _carreras[3].caballos[0].retirado = True
+        _s.flush()
+        _antes_4 = _A.selecciones[3].numero_caballo
+        _pasar(_s, _j); _s.flush()
+        revisar("una carrera ya corrida no se toca",
+                _A.selecciones[3].numero_caballo == _antes_4)
+
+        # La jornada de juguete no se queda en la base.
+        _s.delete(_j)
+        _s.commit()
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

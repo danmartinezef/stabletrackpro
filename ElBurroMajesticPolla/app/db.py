@@ -45,6 +45,7 @@ class Base(DeclarativeBase):
 COLUMNAS_NUEVAS = [
     ("pollas", "llenada_por", "INTEGER"),
     ("usuarios", "codigo_activacion", "TEXT DEFAULT ''"),
+    ("selecciones", "numero_original", "TEXT DEFAULT ''"),
 ]
 
 

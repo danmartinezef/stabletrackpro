@@ -293,6 +293,11 @@ class Seleccion(Base):
     orden: Mapped[int] = mapped_column(Integer)
     numero_caballo: Mapped[str] = mapped_column(String(8))
     nombre_caballo: Mapped[str] = mapped_column(String(120), default="")
+    # EL CABALLO QUE ELIGIO EL, si luego se lo retiraron y la apuesta paso al
+    # siguiente. Vacio mientras juegue el suyo. No es decoracion: es lo que
+    # permite ensenarle «jugaste el 5, te paso al 6» en vez de que vea un
+    # numero que el no puso y piense que el sistema se equivoco.
+    numero_original: Mapped[str] = mapped_column(String(8), default="")
     puntos: Mapped[int] = mapped_column(Integer, default=0)
 
     polla: Mapped[Polla] = relationship(back_populates="selecciones")

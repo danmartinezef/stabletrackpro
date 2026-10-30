@@ -83,6 +83,7 @@ def _una_vuelta() -> None:
     )
     from app.puntos import hay_empate, recalcular_polla
     from app.retirados_tvg import retirados_de
+    from app.traspaso import pasar_los_retirados
     from app.traer_programa import carreras_de, resultados_de
 
     # HOY Y AYER, por la misma razon que la cuenta final: el dia del servidor
@@ -168,6 +169,16 @@ def _una_vuelta() -> None:
                         caballo.retirado = True
                         caballo.retirado_utc = ahora_utc()
                         retiros += 1
+
+            # LAS APUESTAS QUE SE QUEDARON SIN CABALLO, AL SIGUIENTE NUMERO.
+            # Va AQUI y no mas abajo a proposito: primero se mueve la
+            # apuesta y despues se cargan las llegadas, para que el caballo
+            # nuevo puntue en esa misma carrera. Al reves, la apuesta se
+            # movia a toro pasado y el punto ya no lo cogia nadie.
+            movidas = pasar_los_retirados(db, jornada)
+            if movidas:
+                db.flush()
+                print(f"[vigilante] {len(movidas)} apuesta(s) pasadas al siguiente")
 
             # ── Llegadas ────────────────────────────────────────────────────
             if not slug:
