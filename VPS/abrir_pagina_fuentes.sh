@@ -37,6 +37,17 @@ BLOQUE=$(cat <<'BLOQ'
 	# Entra con el usuario y la clave del SUPERADMIN: eso lo comprueba el
 	# programa. La pantalla va con forward_auth porque su WebSocket no pasa
 	# por el programa, asi que Caddy pregunta antes si ya entro.
+	# EL WEBSOCKET DE LA PANTALLA VA AL PROGRAMA, y va PRIMERO porque es la
+	# ruta mas concreta. Medido el 30 oct 2026: con forward_auth delante, el
+	# puente recibia la peticion SIN las cabeceras del upgrade y contestaba
+	# "404 File not found" en vez de abrir el WebSocket. El programa lo
+	# atiende el mismo y comprueba la cookie del Superadmin; de ahi habla con
+	# el VNC por TCP.
+	handle /fuentes/pantalla/websockify {
+		reverse_proxy 127.0.0.1:8100
+	}
+	# Los ARCHIVOS de noVNC si salen del puente. Son javascript publico, pero
+	# igual se pide haber entrado: no hay motivo para servirlos a cualquiera.
 	handle_path /fuentes/pantalla/* {
 		forward_auth 127.0.0.1:8100 {
 			uri /fuentes/autorizado

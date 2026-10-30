@@ -29,7 +29,8 @@ import threading  # noqa: E402  — el candado de la cache de la cartelera
 import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
 core.ES_EL_SERVIDOR_CENTRAL = True   # ver estado_fuentes: el renglon del servidor
 
-from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request, Form
+from fastapi import (FastAPI, HTTPException, Depends, Header, Response, Request,
+                     Form, WebSocket)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -1213,6 +1214,77 @@ def pagina_fuentes_salir():
     r = RedirectResponse(url="/fuentes", status_code=303)
     r.delete_cookie(_FUENTES_COOKIE, path="/fuentes")
     return r
+
+
+# EL WEBSOCKET DE LA PANTALLA LO ATIENDE ESTE PROGRAMA, NO CADDY.
+#
+# Danny (30 oct 2026): "Dice failed to connect the server" y, tras arreglar la
+# direccion, "Sale exactamente lo mismo que antes".
+#
+# MEDIDO, no supuesto. En el log del puente:
+#     mi prueba directa a 127.0.0.1:6080  -> Path: '/websockify', conectando a 5900
+#     la misma peticion por Caddy          -> code 404, message File not found
+# O sea que al pasar por Caddy el puente YA NO VE un WebSocket: lo trata como una
+# peticion de archivo. El `forward_auth` se come las cabeceras del upgrade.
+#
+# Se podia pelear con la configuracion de Caddy a ciegas. Es mejor esto: el
+# WebSocket entra por el programa, que ya sabe si quien llama entro como
+# Superadmin, y el programa habla con el VNC por TCP. Asi el candado vive en UN
+# solo sitio -la misma cookie que guarda la pagina- y no depende de como trate
+# Caddy un upgrade. Los archivos de noVNC siguen saliendo del puente: son
+# javascript publico, no hay nada que proteger ahi.
+_PANTALLA_VNC = ("127.0.0.1", 5900)
+
+
+@app.websocket("/fuentes/pantalla/websockify")
+async def pantalla_websocket(ws: WebSocket):
+    import asyncio
+    # LA MISMA PUERTA QUE LA PAGINA. `ws` trae sus cookies, asi que se reusa la
+    # comprobacion tal cual: si no entro como Superadmin, se cierra con 1008
+    # (violacion de politica) y no se abre ningun socket al VNC.
+    if not _fuentes_vale(ws):
+        await ws.close(code=1008)
+        return
+    # noVNC pide el subprotocolo "binary"; si no se le contesta con el mismo,
+    # algunos navegadores cortan la conexion al instante.
+    pedidos = (ws.headers.get("sec-websocket-protocol") or "")
+    sub = "binary" if "binary" in pedidos else None
+    await ws.accept(subprotocol=sub)
+    try:
+        lector, escritor = await asyncio.open_connection(*_PANTALLA_VNC)
+    except Exception:
+        await ws.close(code=1011)       # el VNC no esta: no es culpa de quien mira
+        return
+
+    async def del_navegador_al_vnc():
+        while True:
+            dato = await ws.receive_bytes()
+            escritor.write(dato)
+            await escritor.drain()
+
+    async def del_vnc_al_navegador():
+        while True:
+            dato = await lector.read(65536)
+            if not dato:
+                break                   # el VNC cerro
+            await ws.send_bytes(dato)
+
+    # Las dos direcciones a la vez; cuando una termina -o falla- se corta todo.
+    tareas = [asyncio.create_task(del_navegador_al_vnc()),
+              asyncio.create_task(del_vnc_al_navegador())]
+    try:
+        await asyncio.wait(tareas, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for t in tareas:
+            t.cancel()
+        try:
+            escritor.close()
+        except Exception:
+            pass
+        try:
+            await ws.close()
+        except Exception:
+            pass
 
 
 @app.get("/fuentes/autorizado", include_in_schema=False)

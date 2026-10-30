@@ -611,8 +611,72 @@ def _leer_estados(drv):
     return combinado if algo else None
 
 
+# COMO SE SABE QUE UNA PESTAÑA PIDE UNA PERSONA.
+#
+# Danny (30 oct 2026): "en stake se abren dos ventanas, una de carreras normales
+# y una de trote, me dejo pasar el cloudfare en una pero en la otra cuando le voy
+# a dar se pasa de ventana y no me deja".
+#
+# No vale con contar carreras. Una pestaña puede tener CERO porque hoy no corre
+# nada de eso -el trote no corre todos los dias-, y eso no es un reto que
+# alguien tenga que pasar. Lo que sí es un reto se reconoce: el titulo que pone
+# Cloudflare, su marco de verificacion, o un campo de contraseña a la vista.
+_RETO_JS = r"""
+const t = (document.title || '').toLowerCase();
+const porTitulo = /just a moment|un momento|verifying|verificando|attention required/.test(t);
+const porMarco  = !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+const porReto   = !!document.querySelector('#challenge-form, #cf-challenge-stage, '
+                 + '[name="cf-turnstile-response"], .cf-turnstile');
+let porClave = false;
+for (const i of document.querySelectorAll('input[type="password"]')) {
+  const r = i.getBoundingClientRect();
+  if (r.width > 0 && r.height > 0) { porClave = true; break; }
+}
+const carreras = document.querySelectorAll('a[href*="/meeting/"]').length;
+return JSON.stringify({reto: (porTitulo || porMarco || porReto || porClave),
+                       carreras: carreras});
+"""
+
+
+def _pestana_con_reto(drv):
+    """La pestaña que necesita una persona, o None si ninguna.
+
+    Deja el navegador EN ESA PESTAÑA a proposito: asi lo que ve quien esta
+    mirando es justo lo que tiene que resolver, en vez de tener que buscarlo
+    entre pestañas que no puede cambiar -en el servidor no hay nada con que
+    cambiarlas-.
+    """
+    primera_con_reto = None
+    for h in list(drv.window_handles):
+        try:
+            drv.switch_to.window(h)
+            d = json.loads(drv.execute_script(_RETO_JS) or "{}")
+        except Exception:
+            continue
+        if d.get("reto") and primera_con_reto is None:
+            primera_con_reto = h
+    if primera_con_reto is not None:
+        try:
+            drv.switch_to.window(primera_con_reto)
+        except Exception:
+            pass
+    return primera_con_reto
+
+
 def _hay_carreras(drv):
-    """True si ALGUNA pestaña ya muestra enlaces de carrera (pasó Cloudflare/login)."""
+    """True si YA NO queda ninguna pestaña pidiendo una persona.
+
+    ANTES decia True con que UNA pestaña mostrara carreras, y eso dejaba media
+    sesion a medias: Danny paso el reto de la primera, el lector dio la cosa por
+    buena y ESCONDIO la ventana con la segunda todavia bloqueada. Para el lector
+    todo iba bien; para esa mitad de las pistas, no se leia nada.
+
+    Ahora se mira al contrario: hay carreras cuando NINGUNA pestaña tiene un
+    reto y alguna trae enlaces. Si una pestaña simplemente no tiene carreras hoy
+    -el trote no corre todos los dias- no cuenta como problema.
+    """
+    if _pestana_con_reto(drv) is not None:
+        return False
     for h in list(drv.window_handles):
         try:
             drv.switch_to.window(h)
@@ -850,7 +914,17 @@ def main():
                     if time.time() - _ultimo_saque[0] > 30:
                         _ultimo_saque[0] = time.time()
                         _mostrar_chrome()
-                    time.sleep(3)
+                    # CADA 20 SEGUNDOS, NO CADA 3.
+                    #
+                    # Comprobar si ya paso el reto obliga a recorrer las
+                    # pestañas, y recorrerlas CAMBIA de pestaña. A 3 segundos
+                    # eso le quitaba el raton de las manos a quien esta
+                    # intentando pasar el reto, justo en el clic (Danny, 30 oct
+                    # 2026: "cuando le voy a dar se pasa de ventana y no me
+                    # deja"). 20 segundos dan tiempo de sobra para un clic, y
+                    # tardar 20 segundos de mas en darse cuenta no le cuesta
+                    # nada a nadie.
+                    time.sleep(20)
                     continue
 
             estados = _leer_estados(drv)
