@@ -654,12 +654,24 @@ def main() -> int:
     hoja = r.text
     revisar("el informe HTML sale", r.status_code == 200 and "Polla de Carreras" in hoja)
     revisar("y lleva la marca El Burro Majestic", "EL BURRO MAJESTIC" in hoja)
-    # La hoja ya trae las horas arriba; abajo solo dice CUANTO cambia el
-    # reloj de quien la lee desde fuera, que es lo unico que falta saber.
+    # AQUI HUBO UNA TABLA de equivalencias -la misma hora dicha en cuatro
+    # sitios- y se quito: habia que buscarse en una lista, y encima invitaba
+    # a creer que esas eran "las horas de verdad" y la de uno una
+    # aproximacion. Lo unico que hace falta saber es en que hora esta escrito
+    # el papel, y donde ver la propia.
     revisar(
-        "el informe dice cuanto cambia el reloj de quien esta fuera",
-        "cuánto cambia tu reloj" in hoja and ("horas más" in hoja or "horas menos" in hoja),
+        "el papel dice en que hora esta escrito",
+        "hora local de" in hoja,
         hoja[-500:],
+    )
+    revisar(
+        "y donde ve cada quien la suya",
+        "entra a tu cuenta" in hoja,
+        hoja[-500:],
+    )
+    revisar(
+        "ya no lleva la tabla de equivalencias",
+        "cuánto cambia tu reloj" not in hoja and "Madrid" not in hoja,
     )
     # El papel dice en que hora esta escrito, y esa es la OFICIAL de la polla
     # -hoy Colombia-, no la de quien lo abra.
@@ -701,10 +713,6 @@ def main() -> int:
     revisar("la pantalla NO menciona los minutos de gracia", "gracia" not in pagina.text)
     revisar("el informe tampoco los menciona", "gracia" not in hoja)
 
-    # La tabla del papel cierra con el resto de America y España: la hoja se
-    # manda al grupo y la lee gente que no esta en Venezuela.
-    revisar("el informe lleva las horas del resto de America", "Buenos Aires" in hoja)
-    revisar("y las de España, al final de la tabla", "Madrid" in hoja)
     revisar("el empate se marca en SU carrera, con puesto y puntos", "EMPATE 1º" in hoja)
     revisar("la fecha va en castellano y completa", "DE OCTUBRE DE" in hoja or "DE " in hoja)
 

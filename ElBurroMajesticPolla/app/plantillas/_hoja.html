@@ -225,32 +225,22 @@
   </div>
 </div>
 
-{# LA TABLA DE EQUIVALENCIAS ES DEL PAPEL, NO DE LA PANTALLA.
+{# LAS HORAS: UNA FRASE EN EL PAPEL, TU PROPIA HORA EN LA PANTALLA.
 
-   En la pantalla cada quien ya esta viendo SU hora: las seis carreras salen
-   convertidas a la zona de quien mira. Ponerle al lado la misma hora dicha en
-   Venezuela, en la pista y en España es decirle tres veces algo que no
-   pregunto, y encima invita a creer que esas son "las horas de verdad" y la
-   suya una aproximacion.
+   Aqui hubo una tabla que decia la misma hora dicha en cuatro sitios, para
+   que cada quien buscara el suyo. Era un lio: hay que buscarse en una lista,
+   y encima invita a creer que esas son "las horas de verdad" y la de uno una
+   aproximacion. Lo que hace falta saber es solo una cosa -en que hora esta
+   escrito este papel- y eso cabe en una linea.
 
-   En el PDF si hace falta, y por lo contrario: ese papel sale una sola vez,
-   en hora de Venezuela, y lo lee gente en cuatro paises. #}
+   En la pantalla no hace falta ni eso: ahi cada quien ya esta viendo SU
+   hora, la de su propio aparato. #}
 {% if papel %}
-<div class="equiv">
-  <h2>Si estás fuera de {{ pais_oficial }} — cuánto cambia tu reloj</h2>
-  <div class="relojes">
-    {% for f in horarios.filas %}
-    <div class="sitio {{ 'referencia' if f.es_referencia }}">
-      <b>{{ f.etiqueta }}</b>
-      <span>{{ f.diferencia }}</span>
-    </div>
-    {% endfor %}
-  </div>
-  <div class="aviso-horas">
-    Las horas de esta hoja son las de {{ pais_oficial }}. La polla cierra
-    cuando larga la <b>1ª carrera</b>: es el mismo instante para todos, sólo
-    que cada reloj lo llama distinto.
-  </div>
+<div class="aviso-horas">
+  Los horarios de esta hoja están en <b>hora local de {{ pais_oficial }}</b>.
+  Si quieres verlos en la tuya, entra a tu cuenta: ahí salen en la hora de tu
+  propio teléfono. La polla cierra cuando larga la <b>1ª carrera</b>: es el
+  mismo instante para todos, sólo que cada reloj lo llama distinto.
 </div>
 {% elif horarios.cierre_tuyo %}
 <div class="aviso-horas">
