@@ -163,7 +163,11 @@ def pantalla_jornadas(
         jornadas = [
             j
             for j in jornadas
-            if j.estado == JORNADA_ABIERTA
+            # ABIERTA DE VERDAD, no solo de nombre: una jornada cuya primera
+            # carrera largo hace horas sigue marcada "abierta" hasta que el
+            # administrador la cierra, y mientras tanto se la enseñabamos a
+            # todo el mundo. Si ya no se puede jugar, no hay por que verla.
+            if esta_abierta(j)
             or any(
                 p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in j.pollas
             )
@@ -248,7 +252,7 @@ def pantalla_jornada(
     # A una jornada ajena que ya cerro no se entra: no hay nada que hacer
     # dentro y lo unico que se consigue es mirar las jugadas de otros. La
     # abierta si, porque todavia se puede entrar a jugarla.
-    if not usuario.es_admin and not juega_aqui and jornada.estado != JORNADA_ABIERTA:
+    if not usuario.es_admin and not juega_aqui and not esta_abierta(jornada):
         return RedirectResponse("/", status_code=303)
 
     datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=not usuario.es_admin)
