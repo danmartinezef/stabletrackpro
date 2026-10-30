@@ -215,6 +215,11 @@ def pantalla_jornadas(
         "jornadas.html",
         usuario,
         monedas=dinero.para_escoger(),
+        # La que viene puesta. Estaba escrita a mano en la pantalla y era el
+        # dolar, de cuando habia tres monedas; la polla se lleva desde
+        # Colombia y se cobra en pesos, asi que abrir en dolares era invitar
+        # a crear una jornada en la moneda equivocada de un clic.
+        moneda_por_defecto=dinero.POR_DEFECTO,
         jornadas=lista,
         hoy=date.today().isoformat(),
         pagina="jornadas",

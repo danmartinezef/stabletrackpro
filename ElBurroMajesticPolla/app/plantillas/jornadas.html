@@ -36,7 +36,7 @@
     <label class="campo">Moneda
       <select id="moneda">
         {% for m in monedas %}
-        <option value="{{ m.codigo }}"{{ ' selected' if m.codigo == 'USD' }}>{{ m.etiqueta }}</option>
+        <option value="{{ m.codigo }}"{{ ' selected' if m.codigo == moneda_por_defecto }}>{{ m.etiqueta }}</option>
         {% endfor %}
       </select>
     </label>
@@ -199,7 +199,7 @@ async function crear() {
     hipodromo_codigo: document.getElementById("pista").value,
     pozo: aNumero(document.getElementById("pozo").value),
     cuota: aNumero(document.getElementById("cuota").value),
-    moneda: document.getElementById("moneda").value || "USD"
+    moneda: document.getElementById("moneda").value || "{{ moneda_por_defecto }}"
   };
   if (!cuerpo.hipodromo_codigo) { avisar("Elige un hipódromo."); return; }
   try {

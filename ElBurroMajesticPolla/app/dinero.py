@@ -24,8 +24,8 @@ es una sorpresa.
 
 LAS MONEDAS
 -----------
-Tres, que son las del grupo. No es una lista cerrada por capricho: escribir
-la moneda a mano dejaba entrar "usd", "Usd", "dolares" y "$" como si fueran
+Dos: pesos colombianos y dólares. No es una lista cerrada por capricho:
+escribir la moneda a mano dejaba entrar "usd", "Usd", "dolares" y "$" como si fueran
 cuatro monedas distintas, y después no hay manera de sumar lo cobrado.
 """
 from __future__ import annotations
