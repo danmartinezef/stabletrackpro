@@ -1,0 +1,24 @@
+[Unit]
+# LA PANTALLA DEL SERVIDOR, para la pagina /fuentes.
+#
+# El servidor no tiene monitor, pero la fuente que lee con navegador corre en una
+# pantalla de mentira (Xvfb). Esto la publica como VNC para que la pagina la
+# pueda mostrar. SOLO en 127.0.0.1: quien entra, entra por Caddy y con su
+# contrasena. Sin -localhost esto seria la sesion de Stake abierta a internet.
+Description=Pantalla del servidor (VNC local) para la pagina de Fuentes
+After=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+# La cookie de X la crea xvfb-run con un nombre distinto en cada arranque, asi
+# que se busca en la linea de comandos del Xvfb que este corriendo. Si la fuente
+# no esta arriba todavia, se reintenta -por eso Restart=always-.
+ExecStart=/bin/bash -lc 'A=$(pgrep -a Xvfb | grep -oP "\-auth \K[^ ]+" | head -1); \
+  test -n "$A" || { echo "todavia no hay pantalla que publicar"; exit 1; }; \
+  exec x11vnc -display :99 -auth "$A" -localhost -nopw -forever -shared -noshm -quiet'
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -1017,6 +1017,120 @@ async def senales_esperando(desde: str = "", authorization: str = Header(default
     return respuesta
 
 
+# LA PAGINA DE LAS FUENTES: verlas todas, y arreglar la que necesite una persona.
+#
+# Danny (30 oct 2026): "creo deberia existir un controlador fisico que me permita
+# solucionar ese problema"... "no le pongas arreglar stake, es decir no incluyas
+# el nombre stake sino fuentes y debe servir para arreglar todas las fuentes, no
+# solo stake".
+#
+# QUE PROBLEMA RESUELVE. Una de las fuentes lee con un navegador de verdad en el
+# servidor, y cuando la pagina le pone un Cloudflare o le pide entrar, el lector
+# NO puede pasarlo: se queda esperando a una persona y lo reintenta cada media
+# hora. El servidor no tiene monitor, asi que hasta hoy la unica forma de tocar
+# ese navegador era montar un tunel y un visor VNC a mano -Danny, con razon: "no
+# entiendo nada"-. Esta pagina es ese monitor, en el navegador.
+#
+# SIRVE PARA TODAS, no solo para la que se cayo hoy: pinta `estado_fuentes()`
+# entero -las que leen, la cartelera, los respaldos, el disco- y ofrece la
+# pantalla solo cuando alguna la necesita de verdad.
+#
+# QUIEN PUEDE ENTRAR. Nada de esto comprueba claves: la puerta la guarda Caddy
+# con su propia contraseña antes de llegar aqui. Se hace asi a proposito, porque
+# quien necesita esta pagina es justo quien NO puede entrar al programa -si una
+# fuente esta caida puede que el programa tampoco responda-, y porque una
+# contraseña inventada por mi seria una contraseña que Danny no eligio.
+_FUENTES_HTML = """<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuentes</title>
+<style>
+ :root{--fondo:#0F172A;--panel:#1E293B;--borde:#334155;--txt:#E2E8F0;
+       --txt2:#94A3B8;--ok:#4ADE80;--aviso:#FBBF24;--mal:#F87171}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--fondo);color:var(--txt);
+      font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+ header{background:#1E3A8A;padding:14px 16px;font-size:18px;font-weight:600}
+ main{padding:16px;max-width:860px;margin:0 auto}
+ .f{background:var(--panel);border:1px solid var(--borde);border-radius:12px;
+    padding:12px 14px;margin-bottom:10px}
+ .f h2{margin:0 0 2px;font-size:16px;display:flex;align-items:center;gap:8px}
+ .p{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+ .ok .p{background:var(--ok)} .aviso .p{background:var(--aviso)}
+ .caido .p{background:var(--mal)} .na .p{background:var(--txt2)}
+ .ok h2{color:var(--ok)} .aviso h2{color:var(--aviso)} .caido h2{color:var(--mal)}
+ .q{color:var(--txt2);font-size:13px;margin:0}
+ .d{margin:6px 0 0}
+ .x{margin:8px 0 0;color:var(--aviso);font-size:14px}
+ a.btn{display:inline-block;margin-top:10px;background:#0D9488;color:#fff;
+       text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600}
+ .nota{color:var(--txt2);font-size:13px;margin-top:18px}
+ .recarga{float:right;font-size:13px;font-weight:400;opacity:.8}
+</style></head><body>
+<header>Fuentes del servidor<span class="recarga">se actualiza sola</span></header>
+<main id="m">Cargando…</main>
+<script>
+const M = document.getElementById("m");
+function pinta(d){
+  const fs = d.fuentes || [];
+  let h = "";
+  for (const f of fs){
+    const e = f.estado || "na";
+    h += '<div class="f '+e+'"><h2><span class="p"></span>'+esc(f.nombre||f.clave)+'</h2>'
+       + '<p class="q">'+esc(f.que_hace||"")+'</p>'
+       + '<p class="d">'+esc(f.detalle||"")+'</p>'
+       + (f.extra ? '<p class="x">'+esc(f.extra)+'</p>' : "")
+       + (f.pantalla ? '<a class="btn" href="pantalla/vnc.html?autoconnect=1&resize=scale'
+                       + '&path=pantalla/websockify">Abrir la pantalla de esta fuente</a>' : "")
+       + '</div>';
+  }
+  h += '<p class="nota">Si una fuente pide entrar o pasar una verificación, abre su '
+     + 'pantalla y hazlo ahí mismo: el lector lo nota solo y sigue por su cuenta. '
+     + 'Las demás fuentes siguen trabajando mientras tanto.</p>';
+  M.innerHTML = h;
+}
+function esc(t){const d=document.createElement("div");d.textContent=t==null?"":t;
+  return d.innerHTML}
+async function cargar(){
+  try{
+    const r = await fetch("estado", {cache:"no-store"});
+    pinta(await r.json());
+  }catch(e){ M.textContent = "No se pudo leer el estado: " + e.message; }
+}
+cargar(); setInterval(cargar, 5000);
+</script></body></html>"""
+
+
+@app.get("/fuentes", include_in_schema=False)
+def pagina_fuentes():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(_FUENTES_HTML)
+
+
+@app.get("/fuentes/estado", include_in_schema=False)
+def pagina_fuentes_estado():
+    """El estado de TODAS las fuentes, mas si alguna necesita una pantalla.
+
+    `pantalla` se marca solo cuando de verdad hace falta una persona: una fuente
+    que lee con navegador y esta caida. En las demas el boton no sale, porque
+    abrir una pantalla no arregla un disco lleno ni una cartelera vacia.
+    """
+    try:
+        fuentes = core.estado_fuentes() or []
+    except Exception as e:
+        return {"ok": False, "fuentes": [], "error": repr(e)}
+    # CUALES LEEN CON NAVEGADOR. Las demas son Python puro: no pueden quedarse
+    # esperando a nadie, asi que ofrecerles una pantalla seria ofrecer humo.
+    con_navegador = {"stake"}
+    salida = []
+    for f in fuentes:
+        f = dict(f)
+        f["pantalla"] = bool(f.get("clave") in con_navegador
+                             and f.get("estado") == "caido")
+        salida.append(f)
+    return {"ok": True, "fuentes": salida}
+
+
 # ── LOS RESULTADOS BAJAN A LA CAJA ──────────────────────────────────────────
 #
 # Danny (27 oct 2026): "siguen saliendo carreras como cerradas y no con el

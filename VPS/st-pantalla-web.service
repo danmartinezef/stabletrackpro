@@ -1,0 +1,15 @@
+[Unit]
+# EL PUENTE de la pantalla al navegador: websockify sirve noVNC y traduce el VNC
+# a algo que un navegador entiende. Tambien solo en 127.0.0.1, detras de Caddy.
+Description=Puente web de la pantalla del servidor (noVNC) para la pagina de Fuentes
+After=network-online.target st-pantalla.service
+
+[Service]
+Type=simple
+User=azureuser
+ExecStart=/usr/bin/websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
