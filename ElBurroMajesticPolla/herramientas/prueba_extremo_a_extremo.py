@@ -2122,15 +2122,24 @@ def main() -> int:
         sin_correr,
     )
     revisar(
-        "y dice que todavia no ha corrido nada",
-        "antes de empezar" in sin_correr,
+        "y dice que todavia no se ha sumado nada",
+        "antes de sumar puntos" in sin_correr,
         sin_correr,
     )
-    tras = nombre_archivo(_Falsa(), {"hay": True, "orden": 3})
+    # Durante una jornada salen SIETE tablas de la misma pista y el mismo
+    # dia; cada una tiene que decir de que momento es.
+    nombres = {
+        n: nombre_archivo(_Falsa(), {"hay": True, "orden": n}) for n in (1, 3, 6)
+    }
     revisar(
-        "o hasta donde llega esa hoja",
-        tras == "Tabla Lone Star Park 2026-10-29 - tras 3a.pdf",
-        tras,
+        "y cada una dice tras que carrera se saco",
+        nombres[3] == "Tabla Lone Star Park 2026-10-29 - despues de la 3a carrera.pdf",
+        nombres[3],
+    )
+    revisar(
+        "las siete se llaman distinto",
+        len({sin_correr, *nombres.values()}) == 4,
+        str(nombres),
     )
 
     class _Rara(_Falsa):

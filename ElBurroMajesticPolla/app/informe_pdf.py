@@ -87,7 +87,7 @@ def html_de(jornada: Jornada) -> str:
 
 
 def nombre_archivo(jornada: Jornada, corte: dict | None = None) -> str:
-    """Tabla Lone Star Park 2026-10-17 - tras 3a.pdf
+    """Tabla Lone Star Park 2026-10-17 - despues de la 3a carrera.pdf
 
     EL NOMBRE SE LEE EN EL TELEFONO DE LA GENTE. Estos archivos se mandan
     uno tras otro por Telegram y acaban todos juntos en la carpeta de
@@ -105,11 +105,17 @@ def nombre_archivo(jornada: Jornada, corte: dict | None = None) -> str:
         nombre = nombre.replace(malo, " ")
     nombre = " ".join(nombre.split())
 
+    # EN QUE MOMENTO SE SACO ESTA HOJA. Durante una jornada salen siete
+    # tablas de la misma pista y el mismo dia: la de antes de empezar y una
+    # detras de cada carrera. Sin esto, en la carpeta de descargas son siete
+    # archivos con el mismo nombre y no hay manera de saber cual vale.
     if corte and corte.get("hay"):
-        hasta = f" - tras {corte['orden']}a"
+        cuando = f" - despues de la {corte['orden']}a carrera"
     else:
-        hasta = " - antes de empezar"
-    return f"Tabla {nombre} {jornada.fecha}{hasta}.pdf"
+        cuando = " - antes de sumar puntos"
+    # Sin acentos a proposito: este nombre viaja por Telegram a telefonos de
+    # todo tipo y acaba escrito en la carpeta de descargas de cada uno.
+    return f"Tabla {nombre} {jornada.fecha}{cuando}.pdf"
 
 
 def _con_weasyprint(html: str, destino: Path) -> bool:
