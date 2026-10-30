@@ -16559,7 +16559,14 @@ def _estado_fuentes_de_este_equipo():
         _senal = None
     _ult = ("último cierre real hace %d min" % int(_senal / 60)
             if _senal is not None else "sin cierres reales todavía")
-    if _ok_stk:
+    try:
+        _en_cero = _pestanas_stake_en_cero() if _ok_stk else []
+    except Exception:
+        _en_cero = []
+    if _ok_stk and _en_cero:
+        _det = ("lee a medias: %s en 0 · hay que pasar el reto de Cloudflare en esa "
+                "pestaña%s" % (" y ".join(_en_cero), _detalle_pestanas_stake()))
+    elif _ok_stk:
         _det = "leyendo y observando · " + _ult + _detalle_pestanas_stake()
     elif not _receptor:
         _det = "NO está leyendo: " + _det_stk + " · y el receptor local tampoco responde"
@@ -16609,7 +16616,7 @@ def _estado_fuentes_de_este_equipo():
     fuentes.append({
         "clave": "stake", "nombre": "Stake",
         "que_hace": "cierre más rápido",
-        "estado": "ok" if _ok_stk else "caido",
+        "estado": ("aviso" if _en_cero else "ok") if _ok_stk else "caido",
         "detalle": _det, "extra": _extra,
     })
 
@@ -18928,8 +18935,12 @@ def _lector_vivo(ruta_lock, marcador) -> bool | None:
 # "leyendo" y habia que creerselo. Con esto dice "galope 380 · trote 170", y una
 # pestaña en cero se ve sola.
 #
-# Lo que el programa NO puede saber es si Stake tiene trote hoy, asi que un cero
-# no se pinta como fallo: se pinta, y lo juzga quien sabe si hoy corre.
+# UNA PESTAÑA EN CERO YA NO ES VERDE. Danny (30 oct 2026): "necesito la
+# distincion entre galope y trote para que el estado de salud de la fuente no lo
+# marque como estable si solo esta leyendo uno de los dos". Antes un cero se
+# pintaba y se dejaba en verde "porque el trote no corre todos los dias"; pero
+# en Stake hay trote y galope todos los dias (Australia, NZ, USA), y un cero es
+# casi siempre una pestaña con el reto de Cloudflare sin pasar.
 _NOMBRE_CALENDARIO = (("harness", "trote"), ("horse-racing", "galope"),
                       ("greyhound", "galgos"))
 
@@ -18962,6 +18973,18 @@ def _detalle_pestanas_stake() -> str:
         except Exception:
             continue
     return (" · " + " · ".join(partes)) if partes else ""
+
+
+def _pestanas_stake_en_cero() -> list:
+    """Los nombres de las pestañas de Stake que no ven ninguna carrera
+    (["trote"]), o [] si todas leen o no se sabe."""
+    try:
+        with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
+            pes = (json.load(f) or {}).get("pestanas") or []
+    except Exception:
+        return []
+    return [_nombre_de_calendario(p.get("url")) for p in pes
+            if isinstance(p, dict) and not int(p.get("carreras") or 0)]
 
 
 def _stake_salud():
