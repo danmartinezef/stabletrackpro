@@ -2152,6 +2152,49 @@ def main() -> int:
         raro,
     )
 
+    # -- 26) LA COPIA DE SEGURIDAD SE TIENE QUE PODER ABRIR ---------------
+    # Se hacia con una copia de archivo normal, y esta base trabaja en modo
+    # WAL: lo escrito ultimamente vive en otro archivo al lado, que la copia
+    # no se llevaba. Salia un archivo con buena pinta y sin una sola tabla.
+    print("\n26) La copia de seguridad sirve")
+
+    import sqlite3 as _sq  # noqa: PLC0415
+    import importlib.util as _iu  # noqa: PLC0415
+
+    _spec = _iu.spec_from_file_location("_ec", RAIZ / "herramientas" / "empezar_de_cero.py")
+    _ec = _iu.module_from_spec(_spec)
+    _spec.loader.exec_module(_ec)
+
+    _carpeta = BASE_DE_PRUEBA.parent / "copia_de_prueba"
+    _carpeta.mkdir(parents=True, exist_ok=True)
+    _origen = _carpeta / "origen.db"
+    _destino = _carpeta / "copia.db"
+    for _f in (_origen, _destino):
+        _f.unlink(missing_ok=True)
+
+    # Una base como la de verdad: en modo WAL y con lo ultimo sin volcar.
+    _c = _sq.connect(str(_origen))
+    _c.execute("PRAGMA journal_mode=WAL")
+    _c.execute("CREATE TABLE gente (nombre TEXT)")
+    _c.executemany("INSERT INTO gente VALUES (?)", [("Ana",), ("Luis",), ("Eva",)])
+    _c.commit()
+
+    _ec.guardar_copia(_origen, _destino)
+    _c.close()
+
+    revisar("la copia existe", _destino.exists())
+    try:
+        _d = _sq.connect("file:" + str(_destino) + "?mode=ro", uri=True)
+        _cuantos = _d.execute("SELECT count(*) FROM gente").fetchone()[0]
+        _d.close()
+    except Exception as e:  # noqa: BLE001
+        _cuantos = f"no se pudo abrir: {e}"
+    revisar(
+        "y se abre con TODO lo que habia dentro",
+        _cuantos == 3,
+        str(_cuantos),
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

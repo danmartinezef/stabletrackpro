@@ -25,7 +25,7 @@ con la fecha en el nombre, por si acaso.
 """
 from __future__ import annotations
 
-import shutil
+import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +70,33 @@ A_BORRAR = [
 ]
 
 
+def guardar_copia(origen: Path, destino: Path) -> None:
+    """Una copia de la base que de verdad se pueda abrir.
+
+    ESTO ESTABA MAL Y NO SE NOTABA. Se hacia con una copia de archivo
+    normal, y esta base trabaja en modo WAL: lo escrito ultimamente no esta
+    todavia en el archivo principal sino en otro, al lado, que la copia no
+    se llevaba. El resultado era un archivo con buena pinta y buen tamaño
+    que al abrirlo no tenia ni una tabla.
+
+    Se descubrio el dia que se borro todo para empezar de cero: la copia de
+    seguridad que se acababa de guardar estaba vacia. Si hubiera hecho falta
+    recuperar algo, no habria estado.
+
+    SQLite sabe hacerlo bien: `backup` copia la base entera -lo del archivo
+    principal y lo del de al lado- y deja algo que se abre.
+    """
+    o = sqlite3.connect(str(origen))
+    try:
+        d = sqlite3.connect(str(destino))
+        try:
+            o.backup(d)
+        finally:
+            d.close()
+    finally:
+        o.close()
+
+
 def main() -> int:
     sin_preguntar = "--si" in sys.argv
     tambien_usuarios = "--usuarios" in sys.argv
@@ -98,7 +125,7 @@ def main() -> int:
         if BURRO_DB.exists():
             sello = datetime.now().strftime("%Y%m%d_%H%M%S")
             copia = BURRO_DB.with_name(f"{BURRO_DB.stem}_antes_de_borrar_{sello}.db")
-            shutil.copy2(BURRO_DB, copia)
+            guardar_copia(BURRO_DB, copia)
             print(f"Copia de seguridad: {copia.name}")
 
         for nombre, modelo in A_BORRAR:
