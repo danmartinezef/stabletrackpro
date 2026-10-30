@@ -2022,6 +2022,80 @@ def main() -> int:
         str(de_ayer),
     )
 
+    # -- 24) LA JORNADA SE SELLA SOLA, Y AVISA ----------------------------
+    # La polla ya dejaba de aceptar jugadas a su hora. Lo que no salia era
+    # el aviso al grupo con la hoja sellada: salia solo si el administrador
+    # pulsaba «Cerrar», y justo esa hoja es para los que no se meten aqui.
+    print("\n24) La jornada se sella sola y manda la hoja")
+
+    from app import avisos as _avisos  # noqa: PLC0415
+    from app import vigilante_jornada as _vigilante  # noqa: PLC0415
+    from app.db import Sesion as _Sesion  # noqa: PLC0415
+    from app.jugadas import limite_utc as _limite  # noqa: PLC0415
+    from app.modelos import Jornada as _Jornada  # noqa: PLC0415
+
+    mandados = []
+    guardados = (_avisos.jornada_cerrada, _avisos.resumen_de_cobro)
+    _avisos.jornada_cerrada = lambda i: mandados.append(("hoja", i))
+    _avisos.resumen_de_cobro = lambda i: mandados.append(("cobro", i))
+    try:
+        # Una jornada abierta cuya primera carrera todavia no larga.
+        with _Sesion() as s:
+            j = s.get(_Jornada, de_mentira_abierta)
+            j.estado = "abierta"
+            j.cerrada_utc = None
+            j.cierre_utc = ahora_utc() + timedelta(hours=2)
+            s.commit()
+        revisar(
+            "si todavia no larga, no se sella",
+            _vigilante._cerrar_las_que_ya_largaron() == 0,
+        )
+
+        # Y durante los minutos de gracia TAMPOCO: ahi todavia se acepta.
+        with _Sesion() as s:
+            j = s.get(_Jornada, de_mentira_abierta)
+            j.cierre_utc = ahora_utc() - timedelta(minutes=1)
+            s.commit()
+        revisar(
+            "en los minutos de gracia tampoco: ahi todavia se juega",
+            _vigilante._cerrar_las_que_ya_largaron() == 0,
+        )
+
+        # Ahora su hora ya paso. Se resta mas que la hora de la carrera: la
+        # polla sigue aceptando durante los minutos de gracia, y se sella
+        # cuando deja de aceptar de verdad, no cuando larga.
+        with _Sesion() as s:
+            j = s.get(_Jornada, de_mentira_abierta)
+            j.cierre_utc = ahora_utc() - timedelta(minutes=30)
+            s.commit()
+            paro = _limite(j)
+        cuantas = _vigilante._cerrar_las_que_ya_largaron()
+        revisar("en cuanto larga, se sella sola", cuantas == 1, f"sello {cuantas}")
+
+        with _Sesion() as s:
+            j = s.get(_Jornada, de_mentira_abierta)
+            quedo, cuando = j.estado, j.cerrada_utc
+        revisar("y queda cerrada", quedo == "cerrada", str(quedo))
+        revisar(
+            "la hora de cierre es la de la carrera, no la de enterarse",
+            cuando is not None and abs((cuando - paro).total_seconds()) < 2,
+            f"{cuando} vs {paro}",
+        )
+        revisar(
+            "al grupo le va la hoja sellada, y al admin lo que falta cobrar",
+            ("hoja", de_mentira_abierta) in mandados
+            and ("cobro", de_mentira_abierta) in mandados,
+            str(mandados),
+        )
+
+        mandados.clear()
+        revisar(
+            "y no se vuelve a sellar ni a avisar en la vuelta siguiente",
+            _vigilante._cerrar_las_que_ya_largaron() == 0 and not mandados,
+        )
+    finally:
+        _avisos.jornada_cerrada, _avisos.resumen_de_cobro = guardados
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

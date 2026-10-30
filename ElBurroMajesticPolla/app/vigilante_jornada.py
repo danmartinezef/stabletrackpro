@@ -26,6 +26,9 @@ hoy, esto la mira solo y hace tres cosas:
                  los puntos de todas las pollas y manda la tabla al grupo con
                  su PDF.
     HORAS        si el hipódromo mueve una carrera, se mueve también aquí.
+    EL CIERRE    en cuanto larga la 1ª de las seis, sella la jornada y manda
+                 al grupo la hoja sellada con su PDF. La polla ya se cerraba
+                 sola a esa hora; lo que no salía era el aviso.
     LA CUENTA    cuando las seis están resueltas Y ya se cerraron los cobros,
                  hace la cuenta final: ganadores, monto repartido, victorias,
                  y los resultados al grupo. Espera a los cobros a propósito;
@@ -59,6 +62,7 @@ ultima_vuelta: dict = {
     "jornadas": 0,
     "retiros": 0,
     "llegadas": 0,
+    "cerradas": 0,
     "cuentas": 0,
     "error": "",
 }
@@ -209,6 +213,7 @@ def _una_vuelta() -> None:
             if nuevas:
                 avisos.tras_carrera(jornada.id, max(nuevas))
 
+    cerradas = _cerrar_las_que_ya_largaron()
     cuentas = _hacer_las_cuentas_que_tocan()
 
     ultima_vuelta.update(
@@ -216,8 +221,61 @@ def _una_vuelta() -> None:
         jornadas=cuantas,
         retiros=retiros,
         llegadas=llegadas,
+        cerradas=cerradas,
         cuentas=cuentas,
     )
+
+
+def _cerrar_las_que_ya_largaron() -> int:
+    """Sella la jornada en cuanto larga su primera carrera. Devuelve cuantas.
+
+    LA POLLA YA SE CERRABA SOLA; lo que no salia era el aviso. Desde la hora
+    de salida de la primera de las seis no entra ni una jugada mas -eso lo
+    decide el reloj, no un boton- pero el mensaje al grupo con la hoja
+    sellada salia unicamente si al administrador le daba por pulsar
+    «Cerrar». Si no lo pulsaba, la polla quedaba cerrada en silencio: los
+    que no se meten al sistema no se enteraban de nada, y justo para ellos
+    es esa hoja.
+
+    El boton pide la clave y seguira pidiendola: esta para cerrar ANTES de
+    tiempo, y eso si es irse de la mano. Cerrar a la hora que estaba puesta
+    no es una decision de nadie, es la hora.
+
+    La hora de cierre que se guarda es la de verdad -cuando largo la
+    carrera-, no el momento en que esto se dio cuenta: de ahi cuelgan los
+    minutos que tiene el administrador para confirmar pagos.
+    """
+    from app import avisos
+    from app.db import Sesion
+    from app.horas import ahora_utc
+    from app.jugadas import limite_utc
+    from app.modelos import JORNADA_ABIERTA, JORNADA_CERRADA, Jornada
+
+    # Aqui NO se mira que dia es, al reves que en lo demas. Lo demas lee una
+    # fuente de afuera y por eso le importa que la fuente sea de hoy; esto no
+    # lee nada: compara dos horas. Una jornada que quedo abierta y cuya
+    # carrera largo hace tres dias esta cerrada igual, y mejor sellarla que
+    # dejarla abierta para siempre.
+    cerradas = []
+    with Sesion() as db:
+        abiertas = (
+            db.query(Jornada).filter(Jornada.estado == JORNADA_ABIERTA).all()
+        )
+        for jornada in abiertas:
+            paro = limite_utc(jornada)
+            if paro is None or ahora_utc() < paro:
+                continue
+            jornada.estado = JORNADA_CERRADA
+            jornada.cerrada_utc = paro
+            cerradas.append(jornada.id)
+        db.commit()
+
+    # Los avisos DESPUES de guardar, y cada uno aparte: al grupo la hoja
+    # sellada con su PDF, al administrador lo que le falta por cobrar.
+    for id_jornada in cerradas:
+        avisos.jornada_cerrada(id_jornada)
+        avisos.resumen_de_cobro(id_jornada)
+    return len(cerradas)
 
 
 def _hacer_las_cuentas_que_tocan() -> int:
