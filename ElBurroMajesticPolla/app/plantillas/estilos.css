@@ -711,22 +711,26 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      diminutos. El nombre necesita lo justo para leerse; lo demas es de los
      numeros. */
   .tabla-polla { min-width: 0 !important; table-layout: fixed !important; }
+  /* EL NOMBRE, ENTERO. Se habia apretado al 17% y los nombres salian
+     cortados con puntos suspensivos: un nombre a medias no sirve de nada
+     en una hoja que se reparte. Se le devuelve ancho y los numeros vuelven
+     al tamaño de antes, que se leen igual de bien y dejan sitio. */
   .tabla-polla td.nombre, .tabla-polla thead th:nth-child(2) {
-    width: 17% !important;
+    width: 27% !important;
   }
   .tabla-polla td.nombre {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    font-size: 8pt !important;
+    font-size: 8.5pt !important;
   }
   /* La segunda fila del encabezado decia «Caballo / Pts» doce veces. En
      columnas de 28 px no cabe la palabra, y tampoco hace falta: debajo de
      «3ª» un par de numeros solo pueden ser el caballo y sus puntos. */
   .tabla-polla thead tr + tr { display: none !important; }
   .tabla-polla td.pos, .tabla-polla thead th:first-child { width: 4% !important; }
-  .tabla-polla td.cab { width: 8% !important; font-size: 10.5pt !important; }
-  .tabla-polla td.pts { width: 4.7% !important; font-size: 9pt !important; }
+  .tabla-polla td.cab { width: 6.3% !important; font-size: 9.5pt !important; }
+  .tabla-polla td.pts { width: 3.5% !important; font-size: 8pt !important; }
   .tabla-polla td.total, .tabla-polla thead th:last-child { width: 10% !important; }
-  .tabla-polla td.total { font-size: 10.5pt !important; }
+  .tabla-polla td.total { font-size: 9.5pt !important; }
   /* Treinta filas con un pelo menos de aire cada una. No es por apretar: la
      tabla entera cabia en la hoja y se iban a una segunda pagina las DOS
      LINEAS de abajo, ellas solas. Dos pixeles por fila las traen de vuelta. */
@@ -810,6 +814,12 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 
   /* «Lone Star Park» se partia en dos lineas y se montaba sobre lo de abajo.
      Que se encoja antes de partirse. */
+  /* «Lone Star Park» llegaba a tocar la raya de al lado. La raya se corre a
+     la derecha dandole al bloque del hipodromo un ancho minimo con su
+     propio aire: el nombre mas largo cabe entero y no roza nada. */
+  .cabecera .identidad .pista {
+    min-width: 165px !important; padding-right: 12px !important;
+  }
   .cabecera .identidad .pista .nombre {
     font-size: 13pt !important; line-height: 1.15 !important;
     white-space: nowrap !important;
@@ -824,6 +834,9 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .cabecera .monto {
     display: block !important; width: 150px !important;
     padding: 6px !important; text-align: center !important;
+    /* Los renglones se iban todos contra el borde de arriba y abajo
+       quedaba un hueco. Centrado en su altura, como el resto. */
+    align-self: center !important;
   }
   .cabecera .monto > * {
     display: block !important; float: none !important; position: static !important;
