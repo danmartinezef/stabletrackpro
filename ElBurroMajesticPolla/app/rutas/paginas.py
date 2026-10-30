@@ -32,6 +32,7 @@ from app.db import dame_db
 from app.horas import ahora_utc, texto, zona_de_quien_mira
 from app.jugadas import combinaciones_tomadas, esta_abierta
 from app.modelos import (
+    JORNADA_ABIERTA,
     PAGO_PAGADO,
     POLLA_ACTIVA,
     Jornada,
@@ -149,6 +150,25 @@ def pantalla_jornadas(
         return _a_entrar()
 
     jornadas = db.query(Jornada).order_by(Jornada.fecha.desc(), Jornada.id.desc()).all()
+
+    # UN JUGADOR SOLO VE LAS SUYAS Y LAS QUE PUEDE JUGAR.
+    #
+    # Las abiertas las ve todo el mundo: hay que poder entrar para apuntarse.
+    # Las demas -cerradas, calculadas, canceladas- solo las ve quien puso una
+    # polla ahi. Una jornada vieja en la que no jugaste no es asunto tuyo, y
+    # verla en la lista solo invita a abrirla para mirar quien jugo.
+    #
+    # El administrador las ve todas, que para eso las lleva.
+    if not usuario.es_admin:
+        jornadas = [
+            j
+            for j in jornadas
+            if j.estado == JORNADA_ABIERTA
+            or any(
+                p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in j.pollas
+            )
+        ]
+
     lista = [
         {
             "id": j.id,
@@ -222,6 +242,15 @@ def pantalla_jornada(
     if jornada is None:
         return RedirectResponse("/", status_code=303)
 
+    juega_aqui = any(
+        p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in jornada.pollas
+    )
+    # A una jornada ajena que ya cerro no se entra: no hay nada que hacer
+    # dentro y lo unico que se consigue es mirar las jugadas de otros. La
+    # abierta si, porque todavia se puede entrar a jugarla.
+    if not usuario.es_admin and not juega_aqui and jornada.estado != JORNADA_ABIERTA:
+        return RedirectResponse("/", status_code=303)
+
     datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=not usuario.es_admin)
 
     mias = [
@@ -243,9 +272,6 @@ def pantalla_jornada(
         1
         for p in jornada.pollas
         if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
-    )
-    juega_aqui = any(
-        p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in jornada.pollas
     )
     return _pintar(
         peticion,
@@ -363,6 +389,7 @@ def pantalla_mi_cuenta(
         )
 
     jornadas = db.query(Jornada).order_by(Jornada.fecha.desc(), Jornada.id.desc()).all()
+
     lista = []
     for j in jornadas:
         activas = [p for p in j.pollas if p.estado == POLLA_ACTIVA]

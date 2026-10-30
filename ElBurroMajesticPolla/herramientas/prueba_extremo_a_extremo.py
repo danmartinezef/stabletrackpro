@@ -1640,9 +1640,53 @@ def main() -> int:
     codigo_mirón = alta(admin, "SoloMira", "Solo Mira", "clave-mira-1")
     mirón = sesion_de("SoloMira", "clave-mira-1")
 
-    sin_jugar = mirón.get(f"/jornada/{jornada}")
+    # Una jornada abierta, para separar los dos casos: a la abierta entra
+    # cualquiera -hay que poder apuntarse-, a la cerrada ajena no.
+    otro_dia_2 = (datetime.now() + timedelta(days=45)).date()
+    r = admin.post(
+        "/api/jornadas",
+        json={
+            "fecha": str(otro_dia_2),
+            "hipodromo_codigo": "LRL",
+            "pozo": 10,
+            "cuota": 1,
+            "moneda": "COP",
+            "carreras_manuales": [
+                {
+                    "numero": n,
+                    "hora_pista": f"{otro_dia_2} {13 + i:02d}:10",
+                    "distancia": "6F",
+                    "superficie": "Dirt",
+                    "caballos": [
+                        {"numero": str(k), "nombre": f"Caballo {n}-{k}"} for k in range(1, 5)
+                    ],
+                }
+                for i, n in enumerate(range(1, 7))
+            ],
+        },
+    )
+    de_mentira_abierta = r.json()["id"]
+    admin.post(f"/api/jornadas/{de_mentira_abierta}/abrir")
+
+    # A una jornada AJENA Y YA CERRADA no se entra: no hay nada que hacer
+    # dentro, y lo unico que se consigue es mirar las jugadas de otros.
+    cerrada = mirón.get(f"/jornada/{jornada}", follow_redirects=False)
     revisar(
-        "quien no juega esa jornada puede entrar",
+        "a una jornada ajena ya cerrada no se entra",
+        cerrada.status_code == 303 and cerrada.headers.get("location") == "/",
+        f"dio {cerrada.status_code}",
+    )
+    suya = mirón.get("/").text
+    revisar(
+        "y tampoco sale en su lista de jornadas",
+        f'href="/jornada/{jornada}"' not in suya,
+        suya[:0],
+    )
+
+    # La ABIERTA si la ve, porque todavia puede apuntarse.
+    sin_jugar = mirón.get(f"/jornada/{de_mentira_abierta}")
+    revisar(
+        "a una jornada abierta si entra aunque no juegue",
         sin_jugar.status_code == 200,
         f"dio {sin_jugar.status_code}",
     )
@@ -1678,6 +1722,62 @@ def main() -> int:
         "en el papel la tabla sale igual",
         "Esta tabla es de quienes están jugando"
         not in admin.get(f"/api/jornadas/{jornada}/informe.html").text,
+    )
+
+    # ── 20) QUE CUENTA COMO RETIRADO ─────────────────────────────────────
+    # La columna de la fuente tiene cuatro valores y solo UNO es un retiro.
+    # Darlos todos por retirados tachaba caballos que si corrian y dejaba
+    # corriendo a los que no.
+    print("\n20) Que cuenta como retirado y que no")
+
+    from app import traer_programa  # noqa: PLC0415
+
+    def _lee(valor_por_caballo):
+        filas = ""
+        for numero, dice in valor_por_caballo:
+            filas += (
+                "<tr>"
+                "<td></td>"
+                f"<td>{numero}</td>"
+                '<td><a class="horse-link">Caballo ' + str(numero) + "</a></td>"
+                "<td><p>Entrenador</p><p>Jinete</p></td>"
+                f'<td class="table-entries-scratch-col">{dice}</td>'
+                "<td><p>5/1</p></td>"
+                "</tr>"
+            )
+        html = (
+            '<h2><a class="race-header" id="race-1">Pista Race # 1, 1:00 PM</a></h2>'
+            '<div class="row">6F, Dirt, Una carrera</div>'
+            '<table class="table-entries"><tbody>' + filas + "</tbody></table>"
+        )
+        sopa = BeautifulSoup(html, "html.parser")
+        guardado = traer_programa._pedir  # noqa: SLF001
+        traer_programa._pedir = lambda url: sopa  # noqa: SLF001
+        try:
+            carreras = traer_programa.carreras_de("pista", "2026-10-29", "XX")
+        finally:
+            traer_programa._pedir = guardado  # noqa: SLF001
+        return {h["numero"]: h["retirado"] for h in carreras[0]["caballos"]}
+
+    leido = _lee(
+        [
+            ("1", ""),
+            ("2", "(Scratched)"),
+            ("3", "(Also-eligible)"),
+            ("4", "(Main Track only)"),
+        ]
+    )
+    revisar("el que no tiene nada escrito, corre", leido["1"] is False, str(leido))
+    revisar("«(Scratched)» SI es un retiro", leido["2"] is True, str(leido))
+    revisar(
+        "«(Also-eligible)» NO lo es: esta en lista de espera",
+        leido["3"] is False,
+        str(leido),
+    )
+    revisar(
+        "«(Main Track only)» tampoco: corre si la carrera cambia de piso",
+        leido["4"] is False,
+        str(leido),
     )
 
     print("\n" + "=" * 62)

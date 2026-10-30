@@ -4,6 +4,10 @@
 {% block cuerpo %}
 <div id="aviso" style="display:none"></div>
 
+{# ESTE TROZO SE CAMBIA SOLO CUANDO CAMBIA. Lleva id para que la pantalla
+   pueda ponerlo al dia sin recargar la pagina entera, que es lo que te subia
+   al principio cuando estabas mirando el final de la tabla. #}
+<div id="estado-jornada">
 {% if jornada.estado == 'abierta' %}
 <div class="reloj no-imprimir" style="margin-bottom:10px">
   <div>
@@ -38,6 +42,7 @@
 {% else %}
 <div class="aviso ojo">Esta jornada todavía no está abierta.</div>
 {% endif %}
+</div>
 
 {% if usuario.es_admin and por_confirmar %}
 <div class="tarjeta no-imprimir" style="border-color:var(--ambar); margin-bottom:10px">

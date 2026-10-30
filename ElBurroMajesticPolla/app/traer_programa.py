@@ -231,12 +231,31 @@ def carreras_de(slug: str, fecha: str, codigo: str) -> list[dict]:
                 if len(parrafos) > 1:
                     jinete = parrafos[1]
 
-            # La columna de retirados: si trae algo, ese caballo no corre.
+            # LA COLUMNA DE RETIRADOS NO DICE SOLO "RETIRADO".
+            #
+            # Esto estuvo mal desde el primer dia y no se noto porque no
+            # reventaba nada: daba por retirado a cualquier caballo con algo
+            # escrito en esa columna, y esa columna tiene cuatro valores:
+            #
+            #     (vacio)             corre
+            #     (Scratched)         RETIRADO de verdad
+            #     (Also-eligible)     esta en lista de espera; puede correr
+            #     (Main Track only)   corre solo si la carrera se sale de la
+            #                         grama a la arena
+            #
+            # Los dos ultimos NO son retiros. En una sola tarde habia 75
+            # "also-eligible" y 13 "main track only" marcados como retirados,
+            # y en la 3a de Lone Star salia retirado el 11 -que era lista de
+            # espera- mientras el que de verdad no corrio no salia. Es decir:
+            # tachaba caballos que corrian y dejaba corriendo a los que no.
+            #
+            # Solo cuenta "(Scratched)".
             retirado = False
             for celda in celdas:
                 clases = celda.get("class") or []
                 if any("scratch" in c for c in clases):
-                    retirado = bool(" ".join(celda.get_text(" ").split()))
+                    dice = " ".join(celda.get_text(" ").split()).lower()
+                    retirado = "scratch" in dice
                     break
 
             caballos.append(

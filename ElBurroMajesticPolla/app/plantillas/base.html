@@ -127,7 +127,14 @@ async function salir() {
    servidor, NO desde la hora del telefono: el reloj de un telefono puede
    estar cinco minutos adelantado y entonces el jugador cree que todavia le
    queda tiempo. Al llegar a cero se recarga, y quien manda es el servidor. */
+let relojEnMarcha = null;
+
 function arrancarReloj(segundos) {
+  /* Si ya habia uno andando, se para: al poner la pantalla al dia se vuelve
+     a llamar a esto, y dos relojes sobre la misma casilla se pisan y la
+     dejan saltando entre dos valores. */
+  if (relojEnMarcha) { clearInterval(relojEnMarcha); relojEnMarcha = null; }
+
   const caja = document.getElementById("cuenta");
   if (!caja) return;
   let quedan = segundos;
@@ -162,6 +169,7 @@ function arrancarReloj(segundos) {
   }
   pintar();
   tic = setInterval(pintar, 1000);
+  relojEnMarcha = tic;
 }
 
 /* ── LA TABLA SE PONE AL DIA SOLA ──────────────────────────────────────────
@@ -172,14 +180,64 @@ function arrancarReloj(segundos) {
 
    No se refresca si hay algo escrito a medias en la pantalla -un formulario
    empezado-: recargar encima de eso es borrarle el trabajo a alguien. */
-function ponerseAlDia(cadaSegundos) {
-  setInterval(() => {
+/* LOS NUMEROS CAMBIAN SIN REDIBUJAR LA PAGINA.
+   Esto recargaba la pantalla entera, y recargar te devuelve arriba del todo:
+   si estabas mirando la fila 20 de la tabla, te subia al principio y tenias
+   que volver a bajar. Cada 45 segundos. Es lo que hacia que la pantalla no
+   se dejara usar, mas que el redibujado en si.
+
+   Ahora se le pide al servidor la misma pagina, se lee aparte y se cambian
+   SOLO los trozos que traen datos: la tabla, los paneles, la franja de
+   carreras y el cartel del estado. Lo que no cambio no se toca, asi que el
+   navegador no mueve nada: ni el scroll, ni lo que tengas seleccionado.
+
+   Y si el trozo viene igual que el que ya hay, no se toca tampoco. Cambiar
+   un pedazo de pagina por otro identico igual hace parpadear. */
+const TROZOS_AL_DIA = [".cuerpo", ".franja", "#estado-jornada", "#carreras-al-detalle"];
+
+async function ponerseAlDia(cadaSegundos) {
+  setInterval(async () => {
+    /* No se toca nada si la persona esta en medio de algo. */
     if (document.hidden) return;
-    const escribiendo = document.querySelector("input:focus, select:focus, textarea:focus");
-    if (escribiendo) return;
-    if (document.getElementById("buzon") &&
-        document.getElementById("buzon").style.display === "block") return;
-    location.reload();
+    if (document.querySelector("input:focus, select:focus, textarea:focus")) return;
+    const buzon = document.getElementById("buzon");
+    if (buzon && buzon.style.display === "block") return;
+    const ventana = document.getElementById("ventana-carrera");
+    if (ventana && ventana.style.display === "flex") return;
+    if (window.getSelection && String(window.getSelection())) return;
+
+    try {
+      const r = await fetch(location.href, {
+        headers: {"X-Requested-With": "al-dia"},
+        cache: "no-store",
+      });
+      if (!r.ok) return;
+      const recien = new DOMParser().parseFromString(await r.text(), "text/html");
+
+      let cambio = false;
+      TROZOS_AL_DIA.forEach(cual => {
+        const viejo = document.querySelector(cual);
+        const nuevo = recien.querySelector(cual);
+        if (!viejo || !nuevo) return;
+        if (viejo.innerHTML === nuevo.innerHTML) return;
+        viejo.innerHTML = nuevo.innerHTML;
+        cambio = true;
+      });
+
+      /* Los caballos de cada carrera viajan en un <script> con datos: si se
+         cambio, hay que olvidar lo que estaba guardado en memoria. */
+      if (cambio) carrerasAlDetalle = null;
+
+      /* Y si se cambio el cartel del estado, el reloj que vivia dentro se
+         fue con el: se vuelve a arrancar con los segundos que manda el
+         servidor ahora, que ademas son mas exactos que seguir restando. */
+      if (cambio && document.getElementById("cuenta")) {
+        const dice = recien.body.textContent.match(/arrancarReloj\((\d+)\)/);
+        if (dice) arrancarReloj(parseInt(dice[1], 10));
+      }
+    } catch (e) {
+      /* Si no hay red, no pasa nada: se vuelve a intentar en 45 segundos. */
+    }
   }, cadaSegundos * 1000);
 }
 /* ── La campana ───────────────────────────────────────────────────────────
