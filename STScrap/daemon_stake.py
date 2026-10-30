@@ -539,21 +539,48 @@ paso();
 INTERVALO_BARRIDO = 20.0     # s entre barridos completos con scroll
 _ultimo_barrido = [0.0]
 
+# LO QUE LEE CADA PESTAÑA, PARA QUE SE PUEDA VER.
+#
+# Danny (30 oct 2026): "ahora stake sale como bien conectado porque no distingue
+# que se debe pasar en las dos, eso es un error".
+#
+# El fallo que describia -dar la cosa por buena con UNA pestaña- ya se arreglo,
+# pero le quedaba un problema de fondo: no tenia NINGUNA forma de comprobarlo.
+# El semaforo decia "leyendo" y habia que creerselo. Esto guarda, por pestaña, su
+# direccion y cuantas carreras vio, y la pagina de Fuentes lo muestra: asi se ve
+# "galope 380 · trote 170" en vez de una palabra.
+#
+# Y tapa el hueco que quedaba: una pestaña sin reto y con CERO carreras se veia
+# igual que "hoy no corre nada de eso". Siguen siendo indistinguibles para el
+# programa -no puede saber si Stake tiene trote hoy-, pero ahora el cero esta a
+# la vista de quien si lo sabe.
+_POR_PESTANA = []
+
 
 def _barrer_con_scroll(drv):
     """Recorre el calendario ENTERO de cada pestaña, bajando. Devuelve la lista
     combinada, o None si no se pudo en ninguna."""
     combinado, algo, cuantas = [], False, 0
     _detalle = []
+    _pestanas = []
     for h in list(drv.window_handles):
+        _url = ""
         try:
             drv.switch_to.window(h)
+            # La direccion ANTES de leer: si la lectura falla, igual se sabe que
+            # pestaña es la que no esta dando nada.
+            try:
+                _url = drv.current_url or ""
+            except Exception:
+                _url = ""
             crudo = drv.execute_async_script(_BARRIDO_JS)
             if not crudo:
+                _pestanas.append({"url": _url, "carreras": 0})
                 continue
             d = json.loads(crudo)
             combinado.extend(d.get("items") or [])
             cuantas += len(d.get("items") or [])
+            _pestanas.append({"url": _url, "carreras": len(d.get("items") or [])})
             algo = True
             _detalle.append("%d en %d vueltas (alto %d)"
                             % (len(d.get("items") or []), d.get("vueltas", 0), d.get("alto", 0)))
@@ -563,7 +590,9 @@ def _barrer_con_scroll(drv):
             if d.get("al_volver", 0) < d.get("al_final", 0) * 0.6:
                 _lista_virtual[0] = True
         except Exception:
+            _pestanas.append({"url": _url, "carreras": 0})
             continue
+    _POR_PESTANA[:] = _pestanas
     if algo:
         # Las tres pistas con mas carreras, para poder comprobar de un vistazo que
         # la cartelera llega ENTERA: si una pista que hoy corre 14 sale con 3, el
@@ -792,7 +821,11 @@ def _escribir_pistas(estados):
         with open(tmp, "w", encoding="utf-8") as f:
             # `pistas` se sigue escribiendo con la lista plana: es lo que lee la
             # app (`_pistas_que_ve_stake`) y no hay por que obligarla a cambiar.
-            json.dump({"ts": ahora, "pistas": sorted(d), "vistas": d}, f)
+            # `pestanas` viaja aqui porque este archivo ya lo lee el
+            # programa y ya llega a las cajas con las senales: no hace falta
+            # otro camino para un dato que solo sirve para mirar.
+            json.dump({"ts": ahora, "pistas": sorted(d), "vistas": d,
+                       "pestanas": list(_POR_PESTANA)}, f)
         os.replace(tmp, PISTAS_PATH)
     except Exception:
         pass

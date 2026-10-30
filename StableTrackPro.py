@@ -16560,7 +16560,7 @@ def _estado_fuentes_de_este_equipo():
     _ult = ("último cierre real hace %d min" % int(_senal / 60)
             if _senal is not None else "sin cierres reales todavía")
     if _ok_stk:
-        _det = "leyendo y observando · " + _ult
+        _det = "leyendo y observando · " + _ult + _detalle_pestanas_stake()
     elif not _receptor:
         _det = "NO está leyendo: " + _det_stk + " · y el receptor local tampoco responde"
     else:
@@ -18916,6 +18916,52 @@ def _lector_vivo(ruta_lock, marcador) -> bool | None:
     _res = _proceso_vive_y_es(pid, marcador)
     _lectores_vivos[marcador] = (_ahora, pid, _res)
     return _res
+
+
+# CUANTO LEE CADA PESTAÑA DE STAKE, en palabras.
+#
+# Danny (30 oct 2026): "ahora stake sale como bien conectado porque no distingue
+# que se debe pasar en las dos, eso es un error".
+#
+# El fallo que describia -darlo por bueno con UNA pestaña- ya estaba arreglado,
+# pero le quedaba lo peor: no tenia forma de COMPROBARLO. El semaforo decia
+# "leyendo" y habia que creerselo. Con esto dice "galope 380 · trote 170", y una
+# pestaña en cero se ve sola.
+#
+# Lo que el programa NO puede saber es si Stake tiene trote hoy, asi que un cero
+# no se pinta como fallo: se pinta, y lo juzga quien sabe si hoy corre.
+_NOMBRE_CALENDARIO = (("harness", "trote"), ("horse-racing", "galope"),
+                      ("greyhound", "galgos"))
+
+
+def _nombre_de_calendario(url: str) -> str:
+    u = (url or "").lower()
+    for trozo, nombre in _NOMBRE_CALENDARIO:
+        if trozo in u:
+            return nombre
+    # Sin nombre conocido, el ultimo trozo util de la direccion: mejor algo
+    # reconocible que "pestaña 2".
+    partes = [p for p in u.split("/") if p and p not in ("https:", "all", "calendar", "today")]
+    return partes[-1] if partes else "otra"
+
+
+def _detalle_pestanas_stake() -> str:
+    """" · galope 380 · trote 170", o "" si no se sabe."""
+    try:
+        with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
+            pes = (json.load(f) or {}).get("pestanas") or []
+    except Exception:
+        return ""
+    if not pes:
+        return ""
+    partes = []
+    for p in pes:
+        try:
+            partes.append("%s %d" % (_nombre_de_calendario(p.get("url")),
+                                     int(p.get("carreras") or 0)))
+        except Exception:
+            continue
+    return (" · " + " · ".join(partes)) if partes else ""
 
 
 def _stake_salud():
