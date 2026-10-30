@@ -235,8 +235,12 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
 
     horarios = _horarios(carreras, jornada, zona)
 
-    punteros = lideres(jornada, publico)
-    reparto = reparto_del_pozo(jornada, publico) if punteros and punteros[0].puntos > 0 else []
+    # NADIE VA GANANDO MIENTRAS NADIE HAYA PUNTUADO. Antes de que corra la
+    # primera carrera todos estan a cero, y «van empatados» los treinta: la
+    # hoja sellada salia con la lista entera puesta de lideres, que no dice
+    # nada y encima la alarga. Lider es quien SACO puntos.
+    punteros = [p for p in lideres(jornada, publico) if p.puntos > 0]
+    reparto = reparto_del_pozo(jornada, publico) if punteros else []
 
     tope = limite_utc(jornada)
     cabecera = {

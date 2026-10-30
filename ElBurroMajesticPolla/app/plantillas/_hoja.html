@@ -162,7 +162,7 @@
         </div>
         {% endif %}
         {% else %}
-        <div class="sin">Todavía no hay a quién poner.</div>
+        <div class="sin">Todavía no ha puntuado nadie.</div>
         {% endif %}
       </div>
     </div>
@@ -256,12 +256,12 @@
 {% endif %}
 
 <footer>
-  <b>El Burro Majestic</b> &middot;
-  {% if papel %}
-  {# Lo de las horas ya lo dice el aviso de arriba, y decirlo dos veces con
-     otras palabras solo alarga la hoja. Aqui queda lo que no esta dicho. #}
-  Hipódromo en {{ jornada.zona_hipodromo }}. Generado {{ generado_oficial }}.
-  {% else %}
+  {# En el papel, el nombre y nada mas: sin el punto que separaba lo que
+     habia detras. Lo de las horas ya lo dice el aviso de arriba, y la zona
+     del hipodromo -«America/Chicago»- y la hora en que se genero el archivo
+     son cosas del sistema, no de quien lee la hoja. #}
+  <b>El Burro Majestic</b>{% if not papel %} &middot;{% endif %}
+  {% if not papel %}
   {# La zona sale del aparato desde el que se mira, asi que no hay nada que
      cambiar en ninguna ficha: si viajas, la pagina viaja contigo. #}
   Las horas que ves son las de este aparato{% if horarios.zona_tuya %} ({{ horarios.zona_tuya }}){% endif %}.
