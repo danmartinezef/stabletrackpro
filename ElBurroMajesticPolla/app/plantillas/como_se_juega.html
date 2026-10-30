@@ -1,12 +1,12 @@
 {# LA HOJA QUE SE LE PASA AL QUE ENTRA NUEVO.
 
-   Una sola pagina, para mandarla por WhatsApp o imprimirla y repartirla. No
-   explica el sistema por dentro: explica lo unico que necesita saber quien
-   va a jugar -como entra, como paga, cuanto vale cada cosa y que pasa cuando
-   algo se tuerce.
+   Una pagina, frases cortas, nada de parrafos. El que la lee no quiere
+   entender el sistema: quiere saber que hace el, que pasa si algo se
+   tuerce, y cuando cobra.
 
-   Va en vertical, al reves que la hoja de la polla: esto se lee de arriba
-   abajo en el telefono, y la otra es una tabla ancha. #}
+   Los numeros -cuantas carreras y cuanto paga cada puesto- salen de la
+   configuracion, no escritos a mano: el dia que cambie la regla, la hoja
+   cambia con ella en vez de quedarse mintiendo en veinte telefonos. #}
 <!doctype html>
 <html lang="es">
 <head>
@@ -21,56 +21,53 @@
     --borde:      #C9D6E6;
     --rojo:       #C0392B;
   }
-  @page { size: Letter portrait; size: 8.5in 11in; margin: 9mm; }
+  @page { size: Letter portrait; size: 8.5in 11in; margin: 10mm; }
 
   * { box-sizing: border-box; }
   body {
     margin: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    color: #15243A; font-size: 8.7pt; line-height: 1.3;
+    color: #15243A; font-size: 9.6pt; line-height: 1.32;
   }
 
   .tapa {
     background: var(--azul-hondo); color: #fff;
-    padding: 8px 13px; border-radius: 8px; margin-bottom: 7px;
+    padding: 9px 13px; border-radius: 8px; margin-bottom: 8px;
   }
-  .tapa h1 { margin: 0; font-size: 14.5pt; letter-spacing: .4px; }
+  .tapa h1 { margin: 0; font-size: 16pt; letter-spacing: .4px; }
   .tapa h1 span { color: #5FD08A; }
-  .tapa p { margin: 3px 0 0; font-size: 8.7pt; color: #C5D5EA; }
+  .tapa p { margin: 3px 0 0; font-size: 9.5pt; color: #C5D5EA; }
 
   h2 {
-    margin: 0 0 4px; font-size: 9.6pt; color: var(--azul);
+    margin: 0 0 4px; font-size: 10.5pt; color: var(--azul);
     text-transform: uppercase; letter-spacing: .5px;
   }
-  h2 b { color: var(--verde); }
-
   .paso {
-    border: 1px solid var(--borde); border-radius: 9px;
-    padding: 7px 10px; margin-bottom: 5px; background: #fff;
+    border: 1px solid var(--borde); border-radius: 8px;
+    padding: 7px 10px; margin-bottom: 6px; background: #fff;
     break-inside: avoid;
   }
-  p { margin: 0 0 4px; }
+  p { margin: 0 0 3px; }
   p:last-child { margin-bottom: 0; }
-  ol, ul { margin: 0 0 4px; padding-left: 15px; }
-  li { margin-bottom: 1px; }
+  ol, ul { margin: 0; padding-left: 16px; }
+  li { margin-bottom: 2px; }
 
-  .puntos { width: 100%; border-collapse: collapse; margin: 4px 0; }
-  .puntos td, .puntos th {
-    border: 1px solid var(--borde); padding: 2px 7px; text-align: left;
+  .puntos { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .puntos td {
+    border: 1px solid var(--borde); padding: 2px 9px; font-size: 9.6pt;
   }
-  .puntos th { background: var(--fondo); font-size: 8.6pt; text-transform: uppercase; }
-  .puntos td.n { font-weight: 800; color: var(--azul); width: 64px; text-align: center; }
+  .puntos td.n { font-weight: 800; color: var(--azul); width: 80px; text-align: center; }
 
   .ojo {
     border-left: 3px solid var(--rojo); background: #FCF1F0;
-    padding: 5px 9px; border-radius: 0 7px 7px 0; margin: 5px 0 0;
+    padding: 6px 10px; border-radius: 0 6px 6px 0; margin-top: 5px;
   }
-  .cierra {
+  .bien {
     border-left: 3px solid var(--verde); background: #EAF5EE;
-    padding: 5px 9px; border-radius: 0 7px 7px 0; margin: 5px 0 0;
+    padding: 6px 10px; border-radius: 0 6px 6px 0; margin-top: 5px;
   }
   footer {
-    margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--borde);
-    font-size: 7.8pt; color: #5A6B80; text-align: center;
+    margin-top: 8px; padding-top: 5px; border-top: 1px solid var(--borde);
+    font-size: 8.5pt; color: #5A6B80; text-align: center;
   }
 </style>
 </head>
@@ -78,103 +75,90 @@
 
 <div class="tapa">
   <h1>EL BURRO <span>MAJESTIC</span></h1>
-  <p>Cómo se juega la polla — todo lo que hay que saber, en una hoja.</p>
+  <p>Cómo se juega. Todo lo que hay que saber, en una hoja.</p>
 </div>
 
 <div class="paso">
   <h2>Qué es</h2>
-  <p>
-    Una polla son <b>{{ carreras }} carreras</b> seguidas de un mismo
-    hipódromo. Eliges <b>un caballo en cada una</b> y sumas puntos según cómo
-    lleguen. Gana quien más puntos saque.
-  </p>
+  <p><b>{{ carreras }} carreras.</b> Eliges <b>un caballo en cada una</b>.
+     Gana quien más puntos saque.</p>
 </div>
 
 <div class="paso">
-  <h2>1 · Tu cuenta, la primera vez</h2>
-  <p>Aquí nadie se registra solo. El administrador te crea la cuenta y te pasa
-     un <b>código</b> de un solo uso.</p>
+  <h2>1 · Entrar la primera vez</h2>
   <ol>
-    <li>Entra a <b>{{ sitio }}</b>.</li>
-    <li>Escribe tu usuario y, <b>en lugar de la clave, ese código</b>.</li>
-    <li>Revisa que tus datos estén bien y escribe tu clave, dos veces.</li>
+    <li>El administrador te crea la cuenta y te da un <b>código</b>.</li>
+    <li>Entras a <b>{{ sitio }}</b> con tu usuario y, <b>en lugar de la clave,
+        ese código</b>.</li>
+    <li>Escribes tu clave. Ya está.</li>
   </ol>
-  <p>El código se gasta ahí mismo. De tu clave no hay copia: no puede verla
-     nadie, ni el administrador. Si se te olvida, pídele un código nuevo.</p>
+  <p>El código sirve una sola vez. Si olvidas tu clave, pide otro código.</p>
 </div>
 
 <div class="paso">
   <h2>2 · Llenar tu polla</h2>
   <ul>
-    <li>Un caballo en cada una de las {{ carreras }} carreras.</li>
-    <li>Dos pollas con <b>los mismos {{ carreras }} caballos</b> no pueden
-        existir: la primera que entra se queda con esa combinación y la
-        segunda rebota. Si te rebota, cambia alguno.</li>
-    <li>Puedes llenar <b>más de una</b>, pagando cada una.</li>
+    <li>Un caballo en cada una de las {{ carreras }}.</li>
+    <li>Puedes llenar <b>varias</b>. Cada una se paga aparte.</li>
+    <li>No pueden existir dos pollas con <b>los mismos {{ carreras }} caballos</b>.
+        Si te rebota, cambia alguno.</li>
   </ul>
-  <div class="cierra">
-    <b>Cierra cuando larga la 1ª de las {{ carreras }}.</b> A partir de ahí no
-    entra ni una jugada más, y al grupo le llega la hoja sellada con todo lo
-    que se jugó.
+  <div class="bien">
+    <b>Cierra cuando larga la 1ª carrera.</b> Después no entra ninguna jugada.
   </div>
 </div>
 
 <div class="paso">
-  <h2>3 · El pago</h2>
-  <p>Cada polla tiene su cuota y se le paga <b>al administrador</b>. Él la
-     marca como pagada cuando le llega.</p>
+  <h2>3 · Pagar</h2>
+  <p>Le pagas al <b>administrador</b>. Él confirma tu pago.</p>
   <div class="ojo">
-    Mientras no te confirme el pago <b>no sales en la tabla</b> que ve el
-    grupo y <b>no entras en el reparto del monto</b>, aunque tu polla sea la
-    de más puntos. Paga antes de que cierre.
+    Si no te confirma el pago, <b>no sales en la tabla y no cobras</b>, aunque
+    tengas los más puntos. Paga antes de que cierre.
   </div>
 </div>
 
 <div class="paso">
   <h2>4 · Los puntos</h2>
   <table class="puntos">
-    <tr><th>Tu caballo llegó</th><th>Te da</th></tr>
     {% for puesto, cuantos in puntos %}
-    <tr><td>{{ puesto }}º</td><td class="n">{{ cuantos }} pts</td></tr>
+    <tr>
+      <td>Tu caballo llegó <b>{{ puesto }}º</b></td>
+      <td class="n">{{ cuantos }} {{ 'punto' if cuantos == 1 else 'puntos' }}</td>
+    </tr>
     {% endfor %}
-    <tr><td>Fuera de los tres</td><td class="n">0</td></tr>
+    <tr><td>No llegó entre los {{ puntos | length }} primeros</td><td class="n">0</td></tr>
   </table>
-  <p><b>Si dos caballos llegan juntos</b>, los dos cobran los puntos de ese
-     puesto <b>enteros</b>. Si empatan en el primero, los dos valen
-     {{ puntos[0][1] }} y <b>nadie</b> vale {{ puntos[1][1] }}: ese puesto no
-     existe en esa carrera.</p>
+  <p style="margin-top:4px">Si <b>dos caballos llegan juntos</b>, los dos cobran
+     los puntos de ese puesto enteros.</p>
 </div>
 
 <div class="paso">
-  <h2>5 · Si <b>retiran tu caballo</b> o <b>suspenden la carrera</b></h2>
-  <ul>
-    <li><b>Te retiran el caballo que elegiste:</b> esa carrera te vale
-        <b>0 puntos</b>. Tu polla sigue jugando con las otras
-        {{ carreras - 1 }}. No se cambia por otro caballo ni se devuelve la
-        cuota.</li>
-    <li><b>Suspenden o cancelan una carrera:</b> vale <b>0 para todos</b>, no
-        sólo para ti, y la polla se decide con las {{ carreras - 1 }}
-        restantes. Nadie sale perjudicado respecto a los demás.</li>
-  </ul>
-  <p>Los retirados se marcan solos y salen tachados en la tabla y en el
-     recuadro «Retirados», con su número. Conviene mirar antes de que cierre.</p>
+  <h2>5 · Si algo se tuerce</h2>
+  <p><b>Te retiran el caballo antes de esa carrera:</b> tu apuesta pasa sola
+     al <b>siguiente número</b> de la lista. Si ese también está retirado, al
+     siguiente. <b>No pierdes esa carrera.</b></p>
+  <p><b>Suspenden la carrera:</b> vale <b>0 para todos</b>, no sólo para ti.
+     La polla se decide con las {{ carreras - 1 }} que sí corrieron.</p>
+  <div class="bien">
+    En los dos casos es igual para todo el mundo. Nadie sale perjudicado
+    respecto a los demás.
+  </div>
 </div>
 
 <div class="paso">
   <h2>6 · Quién gana</h2>
-  <p><b>El monto completo es para la polla de más puntos.</b> No hay segundo
-     premio.</p>
-  <p>Si dos o más quedan empatadas arriba, el monto se parte en <b>partes
-     iguales</b> entre ellas y a cada una se le apunta su victoria.</p>
-  <p>No hay que esperar a nadie: los resultados entran solos, la tabla se
-     mueve mientras corre la jornada, y al terminar la última carrera sale al
-     grupo el resultado con el ganador y su hoja.</p>
+  <p><b>El monto completo</b> es para la polla de más puntos.
+     <b>No hay segundo premio.</b></p>
+  <p>Si dos o más empatan arriba, el monto se parte <b>en partes iguales</b>
+     entre ellas.</p>
+  <p>No hay que esperar a nadie: los resultados entran solos y la tabla se
+     mueve mientras corre la jornada.</p>
 </div>
 
 <footer>
   <b>El Burro Majestic</b> &middot; {{ sitio }} &middot;
-  Los horarios se muestran en hora local de {{ pais }}; en tu cuenta los ves
-  en la hora de tu propio teléfono.
+  Los horarios salen en hora de {{ pais }}; en tu cuenta los ves en la hora de
+  tu teléfono.
 </footer>
 
 </body>
