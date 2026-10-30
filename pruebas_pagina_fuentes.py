@@ -169,9 +169,15 @@ for trozo, que in (("/fuentes/estado", "el estado"),
                    ("/fuentes/salir", "cerrar sesion"),
                    ("/fuentes/pantalla/vnc.html", "la pantalla")):
     ver("%-16s apunta a %s" % (que, trozo), trozo in _panel)
-ver("y el WebSocket de la pantalla va relativo a ella (path=websockify)",
-    "path=websockify" in _panel,
-    "Caddy quita el prefijo, asi que llega como /websockify")
+# EL `path` DE noVNC ES DESDE LA RAIZ. Su ui.js hace `url += '/' + path`
+# sobre wss://host, sin mirar en que carpeta esta vnc.html. Con "websockify" a
+# secas pedia /websockify -que no existe- y la pantalla decia "Failed to
+# connect to server". Tiene que llevar el prefijo entero, que Caddy quita.
+ver("el WebSocket lleva el prefijo completo",
+    "path=fuentes/pantalla/websockify" in _panel,
+    "noVNC lo pone desde la raiz, no relativo a vnc.html")
+ver("y NO el relativo, que es el que fallaba",
+    "path=websockify\"" not in _panel and "path=websockify&" not in _panel)
 
 shutil.rmtree(_DIR, ignore_errors=True)
 print("")

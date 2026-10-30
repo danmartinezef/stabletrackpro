@@ -1081,7 +1081,14 @@ function pinta(d){
        + '<p class="d">'+esc(f.detalle||"")+'</p>'
        + (f.extra ? '<p class="x">'+esc(f.extra)+'</p>' : "")
        + (f.pantalla ? '<a class="btn" href="/fuentes/pantalla/vnc.html'
-                       + '?autoconnect=1&resize=scale&path=websockify">'
+                       // EL `path` DE noVNC ES DESDE LA RAIZ, no relativo a
+                       // vnc.html: su ui.js hace `url += '/' + path` sobre
+                       // wss://host. Con "websockify" a secas pedia
+                       // /websockify, que no existe -y el puente registraba
+                       // "404, File not found"-. Con el prefijo completo,
+                       // Caddy lo quita (handle_path) y llega como /websockify.
+                       + '?autoconnect=1&resize=scale'
+                       + '&path=fuentes/pantalla/websockify">'
                        + 'Abrir la pantalla de esta fuente</a>' : "")
        + '</div>';
   }
