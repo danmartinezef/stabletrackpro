@@ -111,6 +111,10 @@ class CancelarPolla(BaseModel):
 
 class ConfirmarPago(BaseModel):
     nota: str = ""
+    # «No me pidas la clave por la proxima hora». Solo se hace caso cuando
+    # viene JUNTO A la clave buena: el pase se da al entrar, no se pide sin
+    # entrar. Asi nadie lo activa sin saber la clave.
+    no_pedir_por_una_hora: bool = False
 
 
 class BorrarPolla(BaseModel):

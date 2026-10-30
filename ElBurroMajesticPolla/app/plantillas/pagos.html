@@ -26,6 +26,10 @@
 <div class="aviso bien">
   Estás dentro de los {{ datos.ventana_minutos }} minutos que siguen al cierre:
   confirmar <b>no pide clave</b>. La ventana termina a las {{ datos.ventana_hasta }}.
+  {% if datos.pase_vale_hasta %}
+  <br>Y dijiste que no te pidiera la clave: no te la pido hasta las
+  <b>{{ datos.pase_vale_hasta }}</b>.
+  {% endif %}
 </div>
 {% endif %}
 
@@ -104,22 +108,51 @@
 {% block guion %}
 const PIDE_CLAVE = {{ 'true' if datos.pide_clave_para_confirmar else 'false' }};
 
+/* EL PASE DE UNA HORA.
+
+   Dentro de los 10 minutos que siguen al cierre no se pide clave: el admin
+   está con el teléfono en la mano mirando transferencias, y pedírsela
+   treinta veces es garantizar que la deje pegada en un papel. Después sí se
+   pide... y vuelve el mismo problema, porque los cobros no terminan cuando
+   termina la ventana.
+
+   Así que al pedirla se ofrece no volver a pedirla durante una hora. El
+   pase lo da el servidor y SOLO JUNTO A LA CLAVE BUENA: aquí no se guarda
+   nada ni se decide nada. Mientras el pase esté vivo, el servidor contesta
+   sin pedirla y esta pantalla ni la menciona. */
+let pasePedido = false;
+
 function conClave(url) {
-  /* Dentro de los 10 minutos que siguen al cierre no se pide clave: el admin
-     está con el teléfono en la mano mirando transferencias, y pedírsela
-     treinta veces es garantizar que la deje pegada en un papel. Después, sí. */
-  if (!PIDE_CLAVE) return url;
+  if (!PIDE_CLAVE) return {url: url, cuerpo: {nota: ""}};
   const clave = prompt("Pasaron los 10 minutos: escribe tu clave");
   if (!clave) return null;
-  return url + (url.includes("?") ? "&" : "?") + "clave=" + encodeURIComponent(clave);
+  const porUnaHora = confirm(
+    "¿No volver a pedirte la clave por la próxima hora?
+
+" +
+    "Aceptar: cobras el resto sin teclearla.
+" +
+    "Cancelar: te la pido en cada cobro."
+  );
+  pasePedido = porUnaHora;
+  return {
+    url: url + (url.includes("?") ? "&" : "?") + "clave=" + encodeURIComponent(clave),
+    cuerpo: {nota: "", no_pedir_por_una_hora: porUnaHora},
+  };
+}
+
+function avisarDelPase(r) {
+  if (r && r.pase === "recien dado") {
+    avisar("Listo. No te pido la clave hasta dentro de una hora.", "bien");
+  }
 }
 
 async function cobrarTodo(idUsuario, usuario, cuantas) {
-  const url = conClave("/api/admin/jornadas/{{ datos.jornada.id }}/cobrar-todo/" + idUsuario);
-  if (!url) return;
+  const con = conClave("/api/admin/jornadas/{{ datos.jornada.id }}/cobrar-todo/" + idUsuario);
+  if (!con) return;
   document.getElementById("aviso").style.display = "block";
   try {
-    const r = await pedir(url, {method: "POST", body: JSON.stringify({nota: ""})});
+    const r = await pedir(con.url, {method: "POST", body: JSON.stringify(con.cuerpo)});
     avisar(usuario + ": " + r.cuantas + (r.cuantas === 1 ? " polla confirmada" : " pollas confirmadas") +
            ". Ya está en la tabla.", "bien");
     setTimeout(() => location.reload(), 1200);
@@ -127,11 +160,16 @@ async function cobrarTodo(idUsuario, usuario, cuantas) {
 }
 
 async function pago(id, que) {
-  const url = conClave("/api/admin/pollas/" + id + "/" + que);
-  if (!url) return;
+  const con = conClave("/api/admin/pollas/" + id + "/" + que);
+  if (!con) return;
   document.getElementById("aviso").style.display = "block";
   try {
-    await pedir(url, {method: "POST", body: JSON.stringify({nota: ""})});
+    const r = await pedir(con.url, {method: "POST", body: JSON.stringify(con.cuerpo)});
+    if (r && r.pase === "recien dado") {
+      avisarDelPase(r);
+      setTimeout(() => location.reload(), 1400);
+      return;
+    }
     location.reload();
   } catch (err) { avisar(err.message); }
 }

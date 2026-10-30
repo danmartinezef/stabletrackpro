@@ -2375,6 +2375,99 @@ def main() -> int:
         _s.execute(_del(_Jor).where(_Jor.id.in_(_ids_j)))
         _s.commit()
 
+    # -- 28) EL PASE DE COBRO: «no me pidas la clave por una hora» --------
+    # Confirmar un pago fuera de la ventana pide la clave. En una noche de
+    # treinta pollas eso son treinta veces la misma clave, que es la mejor
+    # manera de que acabe escrita en un papel pegado al monitor. Se puede
+    # pedir un pase de una hora, pero SOLO ensenando la clave buena.
+    print("\n28) El pase de cobro de una hora")
+
+    from datetime import timedelta as _td  # noqa: PLC0415
+    from app.horas import ahora_utc as _ahora  # noqa: PLC0415
+    from app.modelos import Jornada as _JJ  # noqa: PLC0415
+    from app.modelos import Usuario as _U  # noqa: PLC0415
+
+    with Sesion() as _s:
+        _adm = _s.query(_U).filter(_U.es_admin.is_(True)).first()
+        _id_adm = _adm.id
+        _adm.pago_sin_clave_hasta = None
+        _s.commit()
+
+    # La prueba se monta su propio escenario en vez de confiar en lo que
+    # hayan dejado los apartados de antes: una jornada que cerro hace cinco
+    # horas -o sea, con la ventana de pagos pasada- y tres pollas sin cobrar.
+    from app.modelos import POLLA_ACTIVA as _ACT  # noqa: PLC0415
+    from app.modelos import Polla as _PP  # noqa: PLC0415
+
+    with Sesion() as _s:
+        _jj = (
+            _s.query(_JJ)
+            .join(_PP, _PP.id_jornada == _JJ.id)
+            .order_by(_JJ.id)
+            .first()
+        )
+        _idj = _jj.id if _jj else None
+        _pendientes = []
+        if _jj is not None:
+            _jj.cierre_utc = _ahora() - _td(hours=5)
+            _jj.cerrada_utc = _ahora() - _td(hours=5)
+            for _pp in [x for x in _jj.pollas if x.estado == _ACT][:3]:
+                _pp.pago_estado = "POR CONFIRMAR"
+                _pendientes.append(_pp.id)
+            _s.commit()
+
+    revisar("hay con que probar el pase", len(_pendientes) >= 2,
+            f"{len(_pendientes)} polla(s) sin cobrar")
+
+    if _idj is not None:
+        if _pendientes:
+            _r = admin.post(
+                f"/api/admin/pollas/{_pendientes[0]}/pagada", json={"nota": ""}
+            )
+            revisar("fuera de la ventana, sin clave, no deja cobrar",
+                    _r.status_code == 403, _r.status_code)
+
+            # El pase NO se abre con una clave equivocada.
+            admin.post(
+                f"/api/admin/pollas/{_pendientes[0]}/pagada?clave=noesesa",
+                json={"nota": "", "no_pedir_por_una_hora": True},
+            )
+            with Sesion() as _s:
+                revisar("con la clave mala no queda pase abierto",
+                        _s.get(_U, _id_adm).pago_sin_clave_hasta is None)
+
+            _r = admin.post(
+                f"/api/admin/pollas/{_pendientes[0]}/pagada?clave={CLAVE_ADMIN}",
+                json={"nota": "", "no_pedir_por_una_hora": True},
+            )
+            revisar("con la clave buena cobra", _r.status_code == 200, _r.text[:70])
+            revisar("y da el pase", _r.json().get("pase") == "recien dado", _r.json())
+            with Sesion() as _s:
+                _hasta = _s.get(_U, _id_adm).pago_sin_clave_hasta
+                _min = (_hasta - _ahora()).total_seconds() / 60 if _hasta else 0
+                revisar("que dura una hora", 55 < _min <= 60, f"{_min:.0f} min")
+
+            if len(_pendientes) > 1:
+                _r = admin.post(
+                    f"/api/admin/pollas/{_pendientes[1]}/pagada", json={"nota": ""}
+                )
+                revisar("el siguiente cobro ya no pide clave",
+                        _r.status_code == 200, _r.status_code)
+                revisar("y queda escrito que no se uso la clave",
+                        _r.json().get("con_clave") is False, _r.json())
+
+            # Caducado, vuelve a pedirla.
+            with Sesion() as _s:
+                _a = _s.get(_U, _id_adm)
+                _a.pago_sin_clave_hasta = _ahora() - _td(minutes=1)
+                _s.commit()
+            _ultima = _pendientes[-1]
+            _r = admin.post(f"/api/admin/pollas/{_ultima}/pagada", json={"nota": ""})
+            revisar("pasada la hora, la vuelve a pedir",
+                    _r.status_code == 403, _r.status_code)
+            with Sesion() as _s:
+                _a = _s.get(_U, _id_adm); _a.pago_sin_clave_hasta = None; _s.commit()
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

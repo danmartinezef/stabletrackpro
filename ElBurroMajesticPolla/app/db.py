@@ -47,6 +47,7 @@ COLUMNAS_NUEVAS = [
     ("usuarios", "codigo_activacion", "TEXT DEFAULT ''"),
     ("selecciones", "numero_original", "TEXT DEFAULT ''"),
     ("pollas", "forzada", "BOOLEAN DEFAULT 0"),
+    ("usuarios", "pago_sin_clave_hasta", "DATETIME"),
 ]
 
 

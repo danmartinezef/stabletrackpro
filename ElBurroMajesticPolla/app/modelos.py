@@ -84,6 +84,13 @@ class Usuario(Base):
     # dejarlo vivo seria dejar una segunda llave de esa cuenta para siempre.
     clave_hash: Mapped[str] = mapped_column(String(200), default="")
     codigo_activacion: Mapped[str] = mapped_column(String(16), default="", index=True)
+    # EL PASE DE COBRO. Confirmar un pago pide la clave, y en una noche de
+    # treinta pollas eso son treinta veces la misma clave. Marcando «no me
+    # la pidas por la proxima hora» se guarda aqui hasta cuando vale.
+    # Vacio = pidesela siempre.
+    pago_sin_clave_hasta: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
     es_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     # Victorias historicas. Un empate suma +1 a CADA ganador (regla del pozo).

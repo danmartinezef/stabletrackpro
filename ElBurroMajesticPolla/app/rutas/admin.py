@@ -55,6 +55,12 @@ def _dame_polla(db: Session, id_polla: int) -> Polla:
     return polla
 
 
+def _pase_vivo(admin: Usuario) -> bool:
+    """¿El administrador dijo «no me pidas la clave por una hora», y sigue?"""
+    hasta = admin.pago_sin_clave_hasta
+    return hasta is not None and hasta > ahora_utc()
+
+
 def _en_ventana(jornada: Jornada) -> bool:
     """¿Se puede confirmar un pago SIN la clave?
 
@@ -127,14 +133,10 @@ def confirmar_todo_de(
     if jornada is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa jornada no existe")
 
-    dentro = _en_ventana(jornada)
-    if not dentro:
-        if not clave:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                f"Pasaron los {VENTANA_PAGOS_MIN} minutos: manda tu clave en `clave`",
-            )
-        exigir_clave(admin, clave)
+    paso = _puerta_del_cobro(
+        db, admin, jornada, clave, datos.no_pedir_por_una_hora
+    )
+    dentro = not paso["con_clave"]
 
     suyas = [
         p
@@ -208,7 +210,15 @@ def pagos(
         "ventana_abierta": ventana,
         "ventana_hasta": texto(hasta, admin.zona_horaria) if hasta else "—",
         "ventana_minutos": VENTANA_PAGOS_MIN,
-        "pide_clave_para_confirmar": not ventana,
+        # Con el pase vivo la pantalla no la menciona siquiera: si la pidiera
+        # y el servidor no la necesitara, el administrador la teclearia para
+        # nada y pensaria que el pase no sirve.
+        "pide_clave_para_confirmar": not ventana and not _pase_vivo(admin),
+        "pase_vale_hasta": (
+            texto(admin.pago_sin_clave_hasta, admin.zona_horaria)
+            if _pase_vivo(admin)
+            else ""
+        ),
         "pollas": [
             {
                 "id": p.id,
@@ -238,6 +248,60 @@ def pagos(
     }
 
 
+PASE_DE_COBRO_MIN = 60
+
+
+def _puerta_del_cobro(
+    db: Session,
+    admin: Usuario,
+    jornada: Jornada,
+    clave: str | None,
+    quiere_pase: bool,
+) -> dict:
+    """Decide si este cobro necesita la clave, y da el pase si lo piden.
+
+    TRES MANERAS DE PASAR, en este orden:
+
+    1. DENTRO DE LA VENTANA (la polla abierta, y diez minutos mas). Ahi se
+       esta cobrando en caliente, con la gente delante, y pedir la clave en
+       cada uno solo estorba.
+
+    2. CON EL PASE VIVO. El administrador dijo «no me la pidas por la
+       proxima hora» y esa hora no ha pasado.
+
+    3. CON LA CLAVE. Lo de siempre.
+
+    EL PASE SOLO SE DA JUNTO A LA CLAVE BUENA. No se pide sin entrar: quien
+    no sabe la clave no puede abrirse la puerta para la hora siguiente. Y
+    dura una hora, no una noche, porque lo que se quiere evitar es teclearla
+    treinta veces seguidas, no dejar la caja abierta.
+    """
+    if _en_ventana(jornada):
+        return {"con_clave": False, "pase": "ventana"}
+
+    ahora = ahora_utc()
+    hasta = admin.pago_sin_clave_hasta
+    if hasta is not None and hasta > ahora:
+        return {"con_clave": False, "pase": "vivo", "vale_hasta": hasta}
+
+    if not clave:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Pasaron los {VENTANA_PAGOS_MIN} minutos: manda tu clave en `clave` para confirmar",
+        )
+    exigir_clave(admin, clave)
+
+    if quiere_pase:
+        admin.pago_sin_clave_hasta = ahora + timedelta(minutes=PASE_DE_COBRO_MIN)
+        db.flush()
+        return {
+            "con_clave": True,
+            "pase": "recien dado",
+            "vale_hasta": admin.pago_sin_clave_hasta,
+        }
+    return {"con_clave": True, "pase": "no"}
+
+
 @ruta.post("/pollas/{id_polla}/pagada")
 def confirmar_pago(
     id_polla: int,
@@ -248,14 +312,10 @@ def confirmar_pago(
 ):
     """Marca la polla como PAGADA. Dentro de la ventana, sin clave."""
     polla = _dame_polla(db, id_polla)
-    dentro = _en_ventana(polla.jornada)
-    if not dentro:
-        if not clave:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                f"Pasaron los {VENTANA_PAGOS_MIN} minutos: manda tu clave en `clave` para confirmar",
-            )
-        exigir_clave(admin, clave)
+    paso = _puerta_del_cobro(
+        db, admin, polla.jornada, clave, datos.no_pedir_por_una_hora
+    )
+    dentro = not paso["con_clave"]
 
     polla.pago_estado = PAGO_PAGADO
     polla.pago_utc = ahora_utc()
@@ -282,7 +342,13 @@ def confirmar_pago(
         )
     )
     db.commit()
-    return {"id": polla.id, "pago_estado": polla.pago_estado, "con_clave": not dentro}
+    return {
+        "id": polla.id,
+        "pago_estado": polla.pago_estado,
+        "con_clave": paso["con_clave"],
+        "pase": paso["pase"],
+        "pase_vale_hasta": paso.get("vale_hasta"),
+    }
 
 
 @ruta.post("/pollas/{id_polla}/no-pagada")
@@ -295,14 +361,10 @@ def desmarcar_pago(
 ):
     """Vuelve a NO PAGADO. Misma regla de la ventana: se puede deshacer."""
     polla = _dame_polla(db, id_polla)
-    dentro = _en_ventana(polla.jornada)
-    if not dentro:
-        if not clave:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                f"Pasaron los {VENTANA_PAGOS_MIN} minutos: manda tu clave en `clave`",
-            )
-        exigir_clave(admin, clave)
+    paso = _puerta_del_cobro(
+        db, admin, polla.jornada, clave, datos.no_pedir_por_una_hora
+    )
+    dentro = not paso["con_clave"]
 
     polla.pago_estado = PAGO_POR_CONFIRMAR
     polla.pago_utc = None
