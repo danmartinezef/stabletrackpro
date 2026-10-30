@@ -150,6 +150,29 @@ c3.cookies.set("fuentes", otro2, path="/fuentes")
 ver("bien firmada pero de otro proposito -> rechazada (%s)" % c3.get("/fuentes").status_code,
     c3.get("/fuentes").status_code == 401)
 
+print("")
+print("7) LAS RUTAS DE LA PAGINA SON COMPLETAS, no relativas")
+# EL FALLO QUE SE ESCAPO. La pagina vive en /fuentes SIN barra final, asi que
+# para el navegador la carpeta actual es la RAIZ: action="entrar" apuntaba a
+# /entrar, donde solo esta el servidor de archivos, y Danny vio
+# {"detail":"Method Not Allowed"}. Las 22 comprobaciones de arriba no lo cazaron
+# porque TestClient resuelve lo relativo contra la ruta de la peticion y un
+# navegador no: hay que mirar el HTML.
+_login = cliente().get("/fuentes").text
+ver("el formulario manda a /fuentes/entrar",
+    'action="/fuentes/entrar"' in _login,
+    "si fuera relativo iria a /entrar y daria 405")
+CL2 = cliente()
+CL2.post("/fuentes/entrar", data={"usuario": USUARIO, "clave": CLAVE})
+_panel = CL2.get("/fuentes").text
+for trozo, que in (("/fuentes/estado", "el estado"),
+                   ("/fuentes/salir", "cerrar sesion"),
+                   ("/fuentes/pantalla/vnc.html", "la pantalla")):
+    ver("%-16s apunta a %s" % (que, trozo), trozo in _panel)
+ver("y el WebSocket de la pantalla va relativo a ella (path=websockify)",
+    "path=websockify" in _panel,
+    "Caddy quita el prefijo, asi que llega como /websockify")
+
 shutil.rmtree(_DIR, ignore_errors=True)
 print("")
 print("%s" % ("TODO BIEN" if not mal else "%d FALLARON" % mal))

@@ -1080,21 +1080,22 @@ function pinta(d){
        + '<p class="q">'+esc(f.que_hace||"")+'</p>'
        + '<p class="d">'+esc(f.detalle||"")+'</p>'
        + (f.extra ? '<p class="x">'+esc(f.extra)+'</p>' : "")
-       + (f.pantalla ? '<a class="btn" href="pantalla/vnc.html?autoconnect=1&resize=scale'
-                       + '&path=pantalla/websockify">Abrir la pantalla de esta fuente</a>' : "")
+       + (f.pantalla ? '<a class="btn" href="/fuentes/pantalla/vnc.html'
+                       + '?autoconnect=1&resize=scale&path=websockify">'
+                       + 'Abrir la pantalla de esta fuente</a>' : "")
        + '</div>';
   }
   h += '<p class="nota">Si una fuente pide entrar o pasar una verificación, abre su '
      + 'pantalla y hazlo ahí mismo: el lector lo nota solo y sigue por su cuenta. '
      + 'Las demás fuentes siguen trabajando mientras tanto.</p>'
-     + '<p class="nota"><a href="salir" style="color:#94A3B8">Cerrar sesión</a></p>';
+     + '<p class="nota"><a href="/fuentes/salir" style="color:#94A3B8">Cerrar sesión</a></p>';
   M.innerHTML = h;
 }
 function esc(t){const d=document.createElement("div");d.textContent=t==null?"":t;
   return d.innerHTML}
 async function cargar(){
   try{
-    const r = await fetch("estado", {cache:"no-store"});
+    const r = await fetch("/fuentes/estado", {cache:"no-store"});
     pinta(await r.json());
   }catch(e){ M.textContent = "No se pudo leer el estado: " + e.message; }
 }
@@ -1155,7 +1156,7 @@ _FUENTES_LOGIN = """<!doctype html>
         background:#1E3A8A;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
  .mal{color:#F87171;margin-top:12px;font-size:14px;min-height:20px}
 </style></head><body>
-<form method="post" action="entrar">
+<form method="post" action="/fuentes/entrar">
   <h1>Fuentes del servidor</h1>
   <p>Entra con tu usuario y contrase&ntilde;a de SUPERADMIN, los mismos del programa.</p>
   <label>Usuario</label>
