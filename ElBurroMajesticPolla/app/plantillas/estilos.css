@@ -609,9 +609,6 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
     padding: 3px 1px; text-align: center; font-size: 8.5pt;
   }
   .tabla-polla thead th { font-size: 8pt; letter-spacing: 0; overflow: hidden; }
-  /* «PUNTOS» no cabe en su columna y se salia por la derecha: era la unica
-     palabra larga de toda la tabla. Se escribe mas chica. */
-  .tabla-polla thead th:last-child { font-size: 6.5pt; line-height: 1.15; }
 
   /* La raya que separa una carrera de otra: de 2px a 1px. Son seis, y con
      la tabla al milimetro esos seis pixeles de mas la sacaban por la
@@ -625,18 +622,25 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
     font-weight: 700; font-size: 9pt;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .tabla-polla td.cab { width: 6.8%; font-weight: 700; font-size: 9pt; }
+  .tabla-polla td.cab { width: 6.5%; font-weight: 700; font-size: 9pt; }
   /* En escritorio este prefijo no esta; lo llevaba la ficha del telefono
      para decir de que carrera era el numero. Con el encabezado puesto
      sobraria, y ademas no cabe. */
   .tabla-polla td.cab::before { content: none; }
-  .tabla-polla td.pts { width: 4.5%; padding: 3px 0; }
+  .tabla-polla td.pts { width: 4.3%; padding: 3px 0; }
   .tabla-polla td.pts.acierto {
     color: #fff; background: var(--verde); font-weight: 800;
   }
   .tabla-polla td.total, .tabla-polla thead th:last-child {
-    width: 12%; font-weight: 800; font-size: 9.5pt;
+    width: 14%; font-weight: 800;
   }
+  .tabla-polla td.total { font-size: 9.5pt; }
+  /* «PUNTOS» es la unica palabra larga de la tabla y es la ultima: si no
+     cabe, se come su propia «S». Se le da su columna un poco mas ancha y se
+     escribe mas chica, y entre las dos cosas entra entera. Esta regla va
+     DESPUES de la de arriba a proposito: comparten selector, y la ultima es
+     la que manda. */
+  .tabla-polla thead th:last-child { font-size: 7.5pt; line-height: 1.15; }
   .tabla-polla td.vacio { text-align: center; }
 
   /* Las tablas anchas de datos se vuelven fichas, una por fila.
