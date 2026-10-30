@@ -376,19 +376,9 @@ def main() -> int:
     revisar("la polla se llama 'JuanPerez 1'", r.json()["etiqueta"] == "JuanPerez 1")
     polla_juan = r.json()["id"]
 
-    r = maria.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
-    revisar(
-        "la misma combinacion exacta se rechaza (otro jugador)",
-        r.status_code == 409,
-        f"dio {r.status_code}",
-    )
-
-    r = juan.post(f"/api/jornadas/{jornada}/pollas", json={"elecciones": combinacion})
-    revisar(
-        "la misma combinacion exacta se rechaza (el mismo jugador)",
-        r.status_code == 409,
-        f"dio {r.status_code}",
-    )
+    # (Que la misma combinacion SE PUEDA repetir se comprueba al final,
+    #  en el apartado 29, con su propia jornada: hacerlo aqui descuadra la
+    #  numeracion de las pollas que cuenta todo lo que viene detras.)
 
     r = maria.post(
         f"/api/jornadas/{jornada}/pollas",
@@ -2210,7 +2200,6 @@ def main() -> int:
     from app.modelos import Polla as _Pol  # noqa: PLC0415
     from app.modelos import Seleccion as _Sel  # noqa: PLC0415
     from app.modelos import Usuario as _Usu  # noqa: PLC0415
-    from app.jugadas import firma_de as _firma  # noqa: PLC0415
     from app.puntos import recalcular_polla as _recalc  # noqa: PLC0415
     from app.traspaso import pasar_los_retirados as _pasar  # noqa: PLC0415
 
@@ -2234,7 +2223,7 @@ def main() -> int:
         def _polla(nums, indice):
             _sel = [(_o, nums[_o - 1]) for _o in range(1, 7)]
             _p = _Pol(id_jornada=_j.id, id_usuario=_u.id, indice=indice,
-                      estado="activa", pago_estado="PAGADO", firma=_firma(_sel))
+                      estado="activa", pago_estado="PAGADO")
             _p.selecciones = [
                 _Sel(orden=_o, numero_caballo=_n, id_carrera=_carreras[_o - 1].id)
                 for _o, _n in _sel
@@ -2254,11 +2243,11 @@ def main() -> int:
         revisar("la apuesta no se queda en el caballo retirado",
                 _A.selecciones[0].numero_caballo != "03",
                 _A.selecciones[0].numero_caballo)
-        revisar("no pasa al que la dejaria igual que otra polla",
-                _A.selecciones[0].numero_caballo != "04",
-                _A.selecciones[0].numero_caballo)
-        revisar("sino al siguiente que si esta libre",
-                _A.selecciones[0].numero_caballo == "05",
+        # AL SIGUIENTE Y PUNTO. Antes habia que esquivar los numeros que
+        # dejarian su polla igual que la de otro; esa regla se quito, asi
+        # que ahora se coge el siguiente que corra aunque B juegue ese.
+        revisar("pasa al siguiente numero, sin esquivar nada",
+                _A.selecciones[0].numero_caballo == "04",
                 _A.selecciones[0].numero_caballo)
         revisar("se guarda cual habia elegido el",
                 _A.selecciones[0].numero_original == "03",
@@ -2266,8 +2255,6 @@ def main() -> int:
         revisar("a quien no le retiraron nada no se le toca",
                 _B.selecciones[0].numero_caballo == "04"
                 and _C.selecciones[0].numero_caballo == "05")
-        revisar("y no quedan dos pollas iguales",
-                len({_p.firma for _p in (_A, _B, _C)}) == 3)
 
         # 2) Dos retirados seguidos: sigue buscando.
         _carreras[1].caballos[0].retirado = True
@@ -2300,13 +2287,7 @@ def main() -> int:
         revisar("una carrera ya corrida no se toca",
                 _A.selecciones[3].numero_caballo == _antes_4)
 
-        # 5 y 6) EL CASO SIN SALIDA va en su propia jornada: con tres
-        #    caballos por carrera y tres pollas que solo se diferencian en
-        #    la primera, al retirar uno NO QUEDA ningun numero que deje su
-        #    polla distinta de todas. Mandar la regla principal -no perder
-        #    la carrera- y darle el primer caballo que siga corriendo,
-        #    aunque quede igual que otra. Es la unica excepcion, y la pone
-        #    el sistema, no el jugador.
+        # 5) Si NO corre ni uno, no se inventa un caballo.
         _j2 = _Jor(
             hipodromo_codigo="ZY", hipodromo_nombre="Pista Estrecha",
             fecha="2099-01-02", pozo=0, moneda="COP", estado="abierta",
@@ -2316,50 +2297,24 @@ def main() -> int:
         for _o in range(1, 7):
             _c = _Car(id_jornada=_j2.id, numero=_o, orden=_o, estado="programada")
             _s.add(_c); _s.flush()
-            for _n in ("01", "02", "03"):
+            for _n in ("01", "02"):
                 _s.add(_Cab(id_carrera=_c.id, numero=_n, nombre="Caballo " + _n))
             _c2.append(_c)
         _s.flush()
-
-        def _polla2(nums, indice):
-            _sel = [(_o, nums[_o - 1]) for _o in range(1, 7)]
-            _p = _Pol(id_jornada=_j2.id, id_usuario=_u.id, indice=indice,
-                      estado="activa", pago_estado="PAGADO", firma=_firma(_sel))
-            _p.selecciones = [
-                _Sel(orden=_o, numero_caballo=_n, id_carrera=_c2[_o - 1].id)
-                for _o, _n in _sel
-            ]
-            _s.add(_p)
-            return _p
-
-        _X = _polla2(["01", "01", "01", "01", "01", "01"], 1)
-        _Y = _polla2(["02", "01", "01", "01", "01", "01"], 2)
-        _Z = _polla2(["03", "01", "01", "01", "01", "01"], 3)
-        _s.flush()
-
-        _num = {_c.numero: _c for _c in _c2[0].caballos}
-        _num["01"].retirado = True
-        _s.flush()
-        _pasar(_s, _j2); _s.flush()
-        revisar("sin salida, NO se queda en el caballo retirado",
-                _X.selecciones[0].numero_caballo != "01",
-                _X.selecciones[0].numero_caballo)
-        revisar("le dan el primer numero que sigue corriendo",
-                _X.selecciones[0].numero_caballo == "02",
-                _X.selecciones[0].numero_caballo)
-        revisar("queda igual que otra polla, y se admite",
-                _X.firma == _Y.firma)
-        revisar("y queda marcada como forzada por el sistema",
-                bool(_X.forzada) and not bool(_Y.forzada))
-
-        # Si no corre NI UNO, no se inventa un caballo.
+        _W = _Pol(id_jornada=_j2.id, id_usuario=_u.id, indice=1,
+                  estado="activa", pago_estado="PAGADO")
+        _W.selecciones = [
+            _Sel(orden=_o, numero_caballo="01", id_carrera=_c2[_o - 1].id)
+            for _o in range(1, 7)
+        ]
+        _s.add(_W); _s.flush()
         for _cab in _c2[0].caballos:
             _cab.retirado = True
         _s.flush()
-        _antes_z = _Z.selecciones[0].numero_caballo
+        _antes_w = _W.selecciones[0].numero_caballo
         _pasar(_s, _j2); _s.flush()
         revisar("si no corre ninguno, la jugada se queda como estaba",
-                _Z.selecciones[0].numero_caballo == _antes_z)
+                _W.selecciones[0].numero_caballo == _antes_w)
 
         # La jornada de juguete no se queda en la base. Se borra de dentro
         # hacia fuera: las jugadas apuntan a las carreras, y la base no deja
@@ -2409,6 +2364,11 @@ def main() -> int:
         _idj = _jj.id if _jj else None
         _pendientes = []
         if _jj is not None:
+            # La ventana sin clave cuelga de cuando LARGA la primera, asi
+            # que es esa hora la que hay que dejar atras.
+            for _cc in _jj.carreras:
+                if _cc.orden == 1:
+                    _cc.hora_utc = _ahora() - _td(hours=5)
             _jj.cierre_utc = _ahora() - _td(hours=5)
             _jj.cerrada_utc = _ahora() - _td(hours=5)
             for _pp in [x for x in _jj.pollas if x.estado == _ACT][:3]:
@@ -2425,7 +2385,7 @@ def main() -> int:
                 f"/api/admin/pollas/{_pendientes[0]}/pagada", json={"nota": ""}
             )
             revisar("fuera de la ventana, sin clave, no deja cobrar",
-                    _r.status_code == 403, _r.status_code)
+                    _r.status_code == 403, str(_r.status_code))
 
             # El pase NO se abre con una clave equivocada.
             admin.post(
@@ -2441,7 +2401,7 @@ def main() -> int:
                 json={"nota": "", "no_pedir_por_una_hora": True},
             )
             revisar("con la clave buena cobra", _r.status_code == 200, _r.text[:70])
-            revisar("y da el pase", _r.json().get("pase") == "recien dado", _r.json())
+            revisar("y da el pase", _r.json().get("pase") == "recien dado", str(_r.json()))
             with Sesion() as _s:
                 _hasta = _s.get(_U, _id_adm).pago_sin_clave_hasta
                 _min = (_hasta - _ahora()).total_seconds() / 60 if _hasta else 0
@@ -2452,9 +2412,9 @@ def main() -> int:
                     f"/api/admin/pollas/{_pendientes[1]}/pagada", json={"nota": ""}
                 )
                 revisar("el siguiente cobro ya no pide clave",
-                        _r.status_code == 200, _r.status_code)
+                        _r.status_code == 200, str(_r.status_code))
                 revisar("y queda escrito que no se uso la clave",
-                        _r.json().get("con_clave") is False, _r.json())
+                        _r.json().get("con_clave") is False, str(_r.json()))
 
             # Caducado, vuelve a pedirla.
             with Sesion() as _s:
@@ -2464,9 +2424,71 @@ def main() -> int:
             _ultima = _pendientes[-1]
             _r = admin.post(f"/api/admin/pollas/{_ultima}/pagada", json={"nota": ""})
             revisar("pasada la hora, la vuelve a pedir",
-                    _r.status_code == 403, _r.status_code)
+                    _r.status_code == 403, str(_r.status_code))
             with Sesion() as _s:
                 _a = _s.get(_U, _id_adm); _a.pago_sin_clave_hasta = None; _s.commit()
+
+    # -- 29) LA MISMA COMBINACION SE PUEDE REPETIR ------------------------
+    # Hasta ahora no podian existir dos pollas con los mismos seis caballos.
+    # Esa regla se quito entera -con su firma, su indice y sus avisos- y lo
+    # que hay que comprobar es justo lo contrario de lo que se comprobaba.
+    print("\n29) Dos pollas iguales pueden existir")
+
+    with Sesion() as _s:
+        _u1 = _s.query(_U).filter(_U.es_admin.is_(False)).first()
+        _j3 = _JJ(
+            hipodromo_codigo="ZX", hipodromo_nombre="Pista Repetida",
+            fecha="2099-01-03", pozo=0, moneda="COP", estado="abierta",
+        )
+        _s.add(_j3); _s.flush()
+        _c3 = []
+        for _o in range(1, 7):
+            _c = _Car(id_jornada=_j3.id, numero=_o, orden=_o, estado="programada")
+            _s.add(_c); _s.flush()
+            for _n in ("01", "02"):
+                _s.add(_Cab(id_carrera=_c.id, numero=_n, nombre="Caballo " + _n))
+            _c3.append(_c)
+        _s.flush()
+
+        for _i in (1, 2):
+            _p = _PP(id_jornada=_j3.id, id_usuario=_u1.id, indice=_i,
+                     estado="activa", pago_estado="PAGADO")
+            _p.selecciones = [
+                _Sel(orden=_o, numero_caballo="01", id_carrera=_c3[_o - 1].id)
+                for _o in range(1, 7)
+            ]
+            _s.add(_p)
+        try:
+            _s.commit()
+            _entraron = True
+        except Exception:  # noqa: BLE001
+            _s.rollback()
+            _entraron = False
+
+        revisar("dos pollas con los mismos 6 caballos entran", _entraron)
+
+    with Sesion() as _s:
+        _j3 = _s.query(_JJ).filter(_JJ.fecha == "2099-01-03").one_or_none()
+        revisar("y las dos quedan guardadas",
+                _j3 is not None and len(_j3.pollas) == 2,
+                len(_j3.pollas) if _j3 else "no quedo la jornada")
+        if _j3 is not None:
+            _ids = [_c.id for _c in _j3.carreras]
+            _idj3 = _j3.id
+            _s.expunge_all()
+            from sqlalchemy import delete as _del2  # noqa: PLC0415
+            _s.execute(_del2(_Sel).where(_Sel.id_carrera.in_(_ids)))
+            _s.execute(_del2(_PP).where(_PP.id_jornada == _idj3))
+            _s.execute(_del2(_Cab).where(_Cab.id_carrera.in_(_ids)))
+            _s.execute(_del2(_Car).where(_Car.id.in_(_ids)))
+            _s.execute(_del2(_JJ).where(_JJ.id == _idj3))
+            _s.commit()
+
+    # Y la pantalla de jugar ya no lleva nada de aquello.
+    _jugar = Path(RAIZ / "app" / "plantillas" / "jugar.html").read_text(encoding="utf-8")
+    revisar("la pantalla ya no calcula firmas",
+            "firmaDe" not in _jugar and "TOMADAS" not in _jugar)
+    revisar("ni avisa de repetidas", "repetida" not in _jugar)
 
     print("\n" + "=" * 62)
     if fallos:

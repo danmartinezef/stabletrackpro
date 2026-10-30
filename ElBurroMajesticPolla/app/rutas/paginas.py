@@ -30,7 +30,7 @@ from app import dinero
 from app.acceso import usuario_opcional
 from app.db import dame_db
 from app.horas import ahora_utc, texto, zona_de_quien_mira
-from app.jugadas import combinaciones_tomadas, esta_abierta
+from app.jugadas import esta_abierta
 from app.modelos import (
     JORNADA_ABIERTA,
     PAGO_PAGADO,
@@ -320,7 +320,8 @@ def pantalla_jugar(
         peticion,
         "jugar.html",
         usuario,
-        tomadas=sorted(combinaciones_tomadas(jornada)),
+        # Ya se pueden repetir combinaciones: no hay lista que mandar.
+        tomadas=[],
         para=None,
         pagina="jornadas",
         **datos,
@@ -670,7 +671,7 @@ def pantalla_jugar_por(
         peticion,
         "jugar.html",
         usuario,
-        tomadas=sorted(combinaciones_tomadas(elegida)),
+        tomadas=[],
         para={"usuario": destinatario.usuario, "nombre_real": destinatario.nombre_real},
         pagina="usuarios",
         **datos,

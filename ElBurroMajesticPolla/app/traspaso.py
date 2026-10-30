@@ -3,11 +3,9 @@
 
 LA REGLA, EN UNA FRASE
 ----------------------
-Si retiran tu caballo ANTES de que arranque esa carrera, tu apuesta no se
-pierde: pasa al SIGUIENTE NUMERO de la lista. Si ese tambien esta retirado,
-al siguiente, y asi. Si al pasarlo tu polla quedaria EXACTAMENTE IGUAL que
-la de otro, se salta ese y sigue, porque dos pollas iguales no pueden
-existir.
+Si retiran tu caballo ANTES de que corra esa carrera, tu apuesta no se
+pierde: pasa al SIGUIENTE NUMERO de la lista. Si ese tambien esta
+retirado, al siguiente, y asi hasta encontrar uno que corra.
 
 POR QUE ESTO Y NO UN CERO
 -------------------------
@@ -16,13 +14,19 @@ horas despues de que el pago ya esta hecho. Cobrarle una carrera en cero
 por algo que no decidio es castigarlo por tener mala suerte. Pasandolo al
 siguiente, sigue jugando las seis.
 
+AQUI HUBO UNA REGLA MAS, Y SE FUE
+---------------------------------
+Mientras no se podian repetir combinaciones, al pasar la apuesta habia
+que saltarse los numeros que dejarian esa polla identica a otra. Ya se
+pueden repetir, asi que no hay nada que esquivar: se coge el siguiente
+que corra y punto.
+
 DOS COSAS QUE NO SON ESTO
 -------------------------
 - Si SUSPENDEN la carrera, no hay a quien pasar la apuesta: esa carrera
   vale CERO PARA TODOS, no solo para uno. Nadie sale perjudicado respecto
   a los demas, que es lo que importa.
-- Si el caballo cae con la carrera YA CORRIDA, no hay traspaso: lo que
-  paso, paso.
+- Si la carrera YA CORRIO, no hay traspaso: lo que paso, paso.
 
 CUANDO SE HACE
 --------------
@@ -34,7 +38,6 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.jugadas import firma_de
 from app.modelos import (
     CARRERA_CANCELADA,
     POLLA_ACTIVA,
@@ -73,21 +76,8 @@ def _retirados_de(carrera: Carrera) -> set[str]:
 
 
 def pasar_los_retirados(db: Session, jornada: Jornada) -> list[dict]:
-    """Mueve cada apuesta que se quedo sin caballo. Devuelve lo que movio.
-
-    Se hace polla por polla y EN ORDEN DE ID -la que se jugo antes, antes-
-    para que el resultado sea siempre el mismo y no dependa de en que orden
-    las lea la base. Si dos pollas se quedan sin caballo en la misma
-    carrera, la primera se lleva el siguiente numero libre y la segunda el
-    de despues.
-    """
+    """Mueve cada apuesta que se quedo sin caballo. Devuelve lo que movio."""
     movidas: list[dict] = []
-
-    # Las firmas que ya existen. Se va actualizando sobre la marcha: si una
-    # polla se mueve, su firma nueva pasa a estar ocupada para las demas.
-    tomadas = {
-        p.firma for p in jornada.pollas if p.estado == POLLA_ACTIVA and p.firma
-    }
 
     activas = sorted(
         (p for p in jornada.pollas if p.estado == POLLA_ACTIVA),
@@ -115,56 +105,19 @@ def pasar_los_retirados(db: Session, jornada: Jornada) -> list[dict]:
             # asi siempre queda por donde seguir buscando.
             desde = numeros.index(actual)
             vueltas = numeros[desde + 1 :] + numeros[:desde]
-
-            elegido = None
-            firma_nueva = None
-            for candidato in vueltas:
-                if candidato in fuera:
-                    continue  # ese tambien esta retirado
-                prueba = [
-                    (s.orden, candidato if s is sel else s.numero_caballo)
-                    for s in polla.selecciones
-                ]
-                f = firma_de(prueba)
-                if f in tomadas:
-                    continue  # quedaria igual que otra polla: al siguiente
-                elegido, firma_nueva = candidato, f
-                break
-
+            elegido = next((n for n in vueltas if n not in fuera), None)
             if elegido is None:
-                # NO HAY NINGUNA COMBINACION LIBRE. Pasa cuando quedan pocos
-                # caballos corriendo y muchas pollas: mires donde mires, la
-                # suya queda igual que la de alguien.
-                #
-                # Entonces manda la regla principal -no perder la carrera- y
-                # se le da el PRIMER numero que siga corriendo, aunque su
-                # polla quede igual que otra. Es la unica excepcion a lo de
-                # que no haya dos pollas iguales, y se admite porque la
-                # alternativa es peor: dejarlo con un caballo que no corre y
-                # cobrarle la carrera en cero por algo que el no decidio.
-                #
-                # Las dos pollas iguales no se estorban: si ganan, ganan las
-                # dos y el monto se parte, que es lo que ya pasa con
-                # cualquier empate.
-                elegido = next((c for c in vueltas if c not in fuera), None)
-                if elegido is None:
-                    continue  # no corre NI UNO: no hay nada que hacer
-                firma_nueva = firma_de(
-                    [
-                        (s.orden, elegido if s is sel else s.numero_caballo)
-                        for s in polla.selecciones
-                    ]
-                )
-                # Queda marcada: la igualo el sistema, no el jugador. Es lo
-                # que la deja pasar por delante de la regla de la base.
-                polla.forzada = True
+                # No corre NI UNO. No pasa en la practica; si pasara, la
+                # jugada se queda como estaba. Mejor eso que inventarse un
+                # caballo que no existe.
+                continue
 
             caballo = next(
                 (c for c in lista if c.numero.strip().upper() == elegido), None
             )
-            # De donde venia, para poder ensenarlo y para poder explicarlo
-            # si alguien reclama. Solo la primera vez: si lo mueven dos
-            # veces, el origen sigue siendo el caballo que el eligio.
+            # De donde venia, para poder ensenarlo y para poder explicarlo si
+            # alguien reclama. Solo la primera vez: si lo mueven dos veces, el
+            # origen sigue siendo el caballo que el eligio.
             if not sel.numero_original:
                 sel.numero_original = sel.numero_caballo
             movidas.append(
@@ -175,11 +128,8 @@ def pasar_los_retirados(db: Session, jornada: Jornada) -> list[dict]:
                     "a": elegido,
                 }
             )
-            tomadas.discard(polla.firma)
             sel.numero_caballo = elegido
             sel.nombre_caballo = caballo.nombre if caballo else ""
-            polla.firma = firma_nueva
-            tomadas.add(firma_nueva)
             cambio = True
 
         if cambio:

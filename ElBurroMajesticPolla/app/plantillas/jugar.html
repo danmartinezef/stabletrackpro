@@ -12,7 +12,6 @@
 .polla-caja > header .nombre { font-size: 12pt; font-weight: 800; }
 .polla-caja > header .estado { margin-left: auto; font-size: 9.5pt; }
 .polla-caja > header .estado.lista { color: #9BE3B4; font-weight: 700; }
-.polla-caja > header .estado.repetida { color: #FFC9C2; font-weight: 700; }
 .polla-caja > .dentro { padding: 10px; }
 .quitar {
   background: none; border: 1px solid rgba(255,255,255,.5); color: #fff;
@@ -106,7 +105,6 @@ const JORNADA = {{ jornada.id }};
    el duplicado es la base de datos, que tiene un índice único; entre mirar
    esta lista y guardar pasan segundos, y en el último minuto dos personas
    pueden pulsar a la vez. */
-const TOMADAS = new Set({{ tomadas | tojson }});
 
 let cuantas = 0;
 
@@ -170,61 +168,35 @@ function eleccionesDe(caja) {
   return datos;
 }
 
-/* La misma firma que calcula el servidor: las 6 elecciones en orden, unidas,
-   hechas un hash. Si se calculara distinto, el aviso diría una cosa y el
-   servidor otra. */
-async function firmaDe(elegidas) {
-  const partes = Object.keys(elegidas).sort((a, b) => a - b)
-    .map(o => o + ":" + elegidas[o].trim().toUpperCase());
-  const bytes = new TextEncoder().encode(partes.join("|"));
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
+/* AQUI SE CALCULABA LA FIRMA de cada polla -las 6 elecciones hechas un
+   hash- para avisar en la pantalla de que esa combinacion ya estaba
+   jugada. Esa regla se quito: ahora se puede repetir, asi que no hay nada
+   que avisar ni nada que calcular. */
 
-async function revisar() {
+function revisar() {
   const cajas = Array.from(document.querySelectorAll(".polla-caja"));
-  const firmas = [];
-  let completas = 0, repetidas = 0, faltan = 0;
+  let completas = 0, faltan = 0;
 
   for (const caja of cajas) {
-    const elegidas = eleccionesDe(caja);
-    const llenas = Object.keys(elegidas).length;
+    const llenas = Object.keys(eleccionesDe(caja)).length;
     const estado = caja.querySelector(".estado");
 
     if (llenas < 6) {
       estado.textContent = llenas + " de 6";
       estado.className = "estado";
       faltan += 1;
-      continue;
-    }
-    const firma = await firmaDe(elegidas);
-    /* Repetida contra las ya jugadas Y contra las otras que estoy llenando
-       ahora mismo: si no, se mandan dos iguales y la segunda la rebota el
-       servidor cuando ya es tarde para mirar la pantalla. */
-    if (TOMADAS.has(firma) || firmas.includes(firma)) {
-      estado.textContent = "repetida — cambia un caballo";
-      estado.className = "estado repetida";
-      repetidas += 1;
     } else {
       estado.textContent = "lista";
       estado.className = "estado lista";
       completas += 1;
     }
-    firmas.push(firma);
   }
 
   document.getElementById("resumen").textContent =
     cajas.length + (cajas.length === 1 ? " polla" : " pollas");
 
   const nota = document.getElementById("pendiente");
-  if (repetidas) {
-    nota.innerHTML = "<b style='color:#C0392B'>" + repetidas +
-      (repetidas === 1 ? " está repetida." : " están repetidas.") + "</b>";
-  } else if (faltan) {
-    nota.textContent = faltan + " sin terminar.";
-  } else {
-    nota.textContent = "Todas listas.";
-  }
+  nota.textContent = faltan ? faltan + " sin terminar." : "Todas listas.";
   document.getElementById("boton-guardar").disabled =
     !(cajas.length > 0 && completas === cajas.length);
 }
@@ -245,7 +217,6 @@ async function guardar(e) {
       const hecha = await pedir("/api/jornadas/" + JORNADA + "/pollas",
                                 {method: "POST", body: JSON.stringify(cuerpo)});
       hechas.push(hecha.etiqueta);
-      TOMADAS.add(hecha.firma);
     }
     avisar(
       (hechas.length === 1 ? "Sellada: " : "Selladas " + hechas.length + ": ") +

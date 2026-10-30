@@ -3,8 +3,11 @@
 
 LA FIRMA
 --------
-Una polla son 6 elecciones en 6 carreras concretas. La firma es esas 6 cosas,
-en orden, hechas un hash. Dos pollas con la misma firma son la misma jugada.
+Una polla son 6 elecciones en 6 carreras concretas.
+
+AQUI SE CALCULABA UNA FIRMA -las 6 elecciones hechas un hash- para que no
+existieran dos pollas iguales. Esa regla se quito: ahora dos personas
+pueden jugar exactamente los mismos seis caballos.
 
 Se guarda en una columna con indice UNICO por jornada, asi que la que decide si
 hay duplicado es la base de datos, no una consulta previa. La diferencia
@@ -27,7 +30,6 @@ Si lo que quieres es que cierre 10 minutos ANTES, es cambiar el signo en
 """
 from __future__ import annotations
 
-import hashlib
 from datetime import timedelta
 
 from app.horas import ahora_utc
@@ -39,19 +41,6 @@ from app.modelos import (
     Jornada,
     Polla,
 )
-
-
-def firma_de(selecciones: list[tuple[int, str]]) -> str:
-    """selecciones = [(orden, numero_caballo), ...] -> hash de 64 caracteres."""
-    partes = [
-        f"{orden}:{(numero or '').strip().upper()}"
-        for orden, numero in sorted(selecciones, key=lambda s: s[0])
-    ]
-    return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()
-
-
-def firma_de_polla(polla: Polla) -> str:
-    return firma_de([(s.orden, s.numero_caballo) for s in polla.selecciones])
 
 
 def limite_utc(jornada: Jornada):
@@ -78,11 +67,6 @@ def segundos_para_cerrar(jornada: Jornada) -> int:
     if tope is None:
         return 0
     return max(0, int((tope - ahora_utc()).total_seconds()))
-
-
-def combinaciones_tomadas(jornada: Jornada) -> set[str]:
-    """Las firmas que ya estan jugadas (las canceladas liberan su combinacion)."""
-    return {p.firma for p in jornada.pollas if p.estado == POLLA_ACTIVA}
 
 
 def caballos_validos(carrera: Carrera) -> list[dict]:

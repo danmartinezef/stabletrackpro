@@ -11,7 +11,7 @@ se vuelven a preguntar porque cambian en vivo:
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app import avisos, calendario, dinero, pistas, programa
 from app.acceso import admin_actual, exigir_clave, usuario_actual
-from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
+from app.config import CARRERAS_POR_JORNADA, CIERRE_ANTES_MIN, GRACIA_MIN
 from app.cuenta_final import cerrar_la_cuenta
 from app.db import dame_db
 from app.esquemas import CargarResultado, NuevaJornada
@@ -303,10 +303,20 @@ def crear_jornada(
 
 
 def _fijar_cierre(db: Session, jornada: Jornada) -> None:
-    """El cierre es la salida de la 1a de las 6. Ni antes ni despues."""
+    """DIEZ MINUTOS ANTES de que largue la 1a de las 6.
+
+    Antes se cerraba justo al largar. Dejarlo ahi tenia dos problemas: se
+    podia jugar con los caballos ya en el aparato -cuando media carrera se
+    ve venir- y al administrador no le quedaba ni un minuto de margen para
+    cobrar antes de que empezara todo.
+    """
     db.refresh(jornada)
     primera = next((c for c in jornada.carreras if c.orden == 1), None)
-    jornada.cierre_utc = primera.hora_utc if primera else None
+    jornada.cierre_utc = (
+        primera.hora_utc - timedelta(minutes=CIERRE_ANTES_MIN)
+        if primera and primera.hora_utc
+        else None
+    )
 
 
 @ruta.post("/jornadas/{id_jornada}/abrir")

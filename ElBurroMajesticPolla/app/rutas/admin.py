@@ -61,28 +61,34 @@ def _pase_vivo(admin: Usuario) -> bool:
     return hasta is not None and hasta > ahora_utc()
 
 
+def _arranque(jornada: Jornada):
+    """Cuando larga la 1a de las 6. Es la hora de la que cuelga todo."""
+    primera = next((c for c in jornada.carreras if c.orden == 1), None)
+    return primera.hora_utc if primera else None
+
+
 def _en_ventana(jornada: Jornada) -> bool:
     """¿Se puede confirmar un pago SIN la clave?
 
-    Sí mientras la polla esté abierta, y hasta diez minutos después de que
-    deje de aceptar jugadas.
+    Si hasta DIEZ MINUTOS DESPUES DE QUE LARGUE la primera carrera.
 
-    ANTES ESTO ESTABA MAL Y ESTORBABA. Contaba los diez minutos desde que el
-    administrador pulsaba «Cerrar»; si no los pulsaba —porque la polla se
-    cierra sola a la hora de la primera carrera—, `cerrada_utc` se quedaba
-    vacío y la cuenta salía siempre en «ya pasaron». Resultado: pedía la
-    clave para cada cobro desde el primer minuto, con la polla abierta y sin
-    que hubiera corrido nada. Justo al revés de para lo que está.
+    La cuenta cuelga de la hora de ARRANQUE, no de la del cierre. Son cosas
+    distintas desde que la polla se sella diez minutos antes de largar: el
+    administrador sigue cobrando mientras la gente llega, y la carrera
+    empieza con cobros a medio confirmar. Cortarle en el cierre seria
+    pedirle la clave justo en el rato de mas trajin.
 
-    Ahora el reloj arranca cuando la polla PARA, da igual cómo pare: por la
-    hora de la primera carrera o porque el administrador la cerró antes.
+    Y ANTES ESTUVO PEOR: contaba desde que el administrador pulsaba
+    «Cerrar». Como la polla se cierra sola, ese campo se quedaba vacio y la
+    cuenta salia siempre en «ya paso»: pedia la clave para cada cobro desde
+    el primer minuto, con la polla abierta y sin que hubiera corrido nada.
     """
-    paro = jornada.cerrada_utc or limite_utc(jornada)
-    if paro is None:
-        # Sin hora de cierre la jornada ni siquiera se puede abrir; si acaso
-        # está abierta, que no estorbe.
+    larga = _arranque(jornada)
+    if larga is None:
+        # Sin hora de la primera, la jornada ni se puede abrir; si acaso
+        # esta abierta, que no estorbe.
         return jornada.estado == JORNADA_ABIERTA
-    return ahora_utc() <= paro + timedelta(minutes=VENTANA_PAGOS_MIN)
+    return ahora_utc() <= larga + timedelta(minutes=VENTANA_PAGOS_MIN)
 
 
 def _por_cobrar(jornada: Jornada, admin: Usuario) -> list[dict]:
@@ -194,11 +200,10 @@ def pagos(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa jornada no existe")
 
     ventana = _en_ventana(jornada)
-    hasta = (
-        jornada.cerrada_utc + timedelta(minutes=VENTANA_PAGOS_MIN)
-        if jornada.cerrada_utc
-        else None
-    )
+    # La misma cuenta que hace `_en_ventana`, para que la pantalla diga la
+    # hora de verdad: diez minutos despues de que largue la primera.
+    larga = _arranque(jornada)
+    hasta = larga + timedelta(minutes=VENTANA_PAGOS_MIN) if larga else None
     return {
         "jornada": {
             "id": jornada.id,

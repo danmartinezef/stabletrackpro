@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import avisos
@@ -13,9 +12,7 @@ from app.esquemas import CancelarPolla, JugarPolla
 from app.horas import ahora_utc, texto
 from app.jugadas import (
     JugadaRechazada,
-    combinaciones_tomadas,
     esta_abierta,
-    firma_de,
     limite_utc,
     revisar_seleccion,
     segundos_para_cerrar,
@@ -53,7 +50,10 @@ def tomadas(
     if jornada is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa jornada no existe")
     return {
-        "firmas": sorted(combinaciones_tomadas(jornada)),
+        # Aqui iban las combinaciones ya jugadas, para que la pantalla
+        # avisara antes de mandar. Ya se pueden repetir: no hay nada que
+        # avisar. Se deja la lista vacia para no romper lo que la lea.
+        "firmas": [],
         "abierta": esta_abierta(jornada),
         "segundos_para_cerrar": segundos_para_cerrar(jornada),
     }
@@ -126,13 +126,10 @@ def jugar(
     except JugadaRechazada as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, e.motivo)
 
-    firma = firma_de([(c.orden, num) for c, num, _ in resueltas])
-
     polla = Polla(
         id_jornada=jornada.id,
         id_usuario=dueno.id,
         indice=siguiente_indice(jornada, dueno.id),
-        firma=firma,
         estado=POLLA_ACTIVA,
         sellada=True,
         pago_estado=PAGO_POR_CONFIRMAR,
@@ -140,17 +137,10 @@ def jugar(
         llenada_por=usuario.id if dueno.id != usuario.id else None,
     )
     db.add(polla)
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        # Aqui aterriza el duplicado exacto en las 6 carreras, venga del mismo
-        # jugador o de otro, y aterriza aunque dos pulsen a la vez.
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Esa combinacion de 6 caballos ya la jugo alguien en esta jornada. "
-            "Cambia al menos un caballo.",
-        )
+    # AQUI SE RECHAZABA el duplicado exacto en las 6 carreras. Ya no: dos
+    # personas pueden jugar los mismos seis caballos, y si ganan, ganan las
+    # dos y el monto se parte, como cualquier empate.
+    db.flush()
 
     for carrera, numero, nombre in resueltas:
         db.add(
@@ -186,7 +176,6 @@ def jugar(
         "etiqueta": polla.etiqueta,
         "de": dueno.usuario,
         "la_lleno_el_admin": polla.llenada_por is not None,
-        "firma": polla.firma,
         "pago_estado": polla.pago_estado,
         "selecciones": [
             {

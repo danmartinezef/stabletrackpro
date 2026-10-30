@@ -25,7 +25,8 @@
 {% if datos.ventana_abierta %}
 <div class="aviso bien">
   Estás dentro de los {{ datos.ventana_minutos }} minutos que siguen al cierre:
-  confirmar <b>no pide clave</b>. La ventana termina a las {{ datos.ventana_hasta }}.
+  confirmar <b>no pide clave</b>. Se puede cobrar sin clave hasta diez minutos
+  despues de que largue la primera: las {{ datos.ventana_hasta }}.
   {% if datos.pase_vale_hasta %}
   <br>Y dijiste que no te pidiera la clave: no te la pido hasta las
   <b>{{ datos.pase_vale_hasta }}</b>.
