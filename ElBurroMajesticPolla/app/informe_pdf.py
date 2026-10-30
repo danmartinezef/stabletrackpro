@@ -87,20 +87,29 @@ def html_de(jornada: Jornada) -> str:
 
 
 def nombre_archivo(jornada: Jornada, corte: dict | None = None) -> str:
-    """polla_2026-10-17_GP_tras-3a.pdf
+    """Tabla Lone Star Park 2026-10-17 - tras 3a.pdf
 
-    El nombre lleva la fecha y la carrera que acaba de terminar, porque estos
-    archivos se mandan uno tras otro por Telegram y acaban todos juntos en la
-    carpeta de descargas de alguien. Un nombre con solo la hora no dice cual
-    es cual.
+    EL NOMBRE SE LEE EN EL TELEFONO DE LA GENTE. Estos archivos se mandan
+    uno tras otro por Telegram y acaban todos juntos en la carpeta de
+    descargas de alguien; un nombre en clave -«polla_2026-10-17_GP»- obliga
+    a abrirlos para saber cual es cual. Asi que va escrito como se diria:
+    la palabra Tabla, el hipodromo con su nombre entero y la fecha.
+
+    Y detras, hasta donde llega esa hoja: dos tablas del mismo dia no son la
+    misma, y la de «tras 3a» no vale para discutir lo que paso en la 5a.
     """
-    pista = "".join(ch for ch in jornada.hipodromo_codigo if ch.isalnum()) or "pista"
+    nombre = jornada.hipodromo_nombre or jornada.hipodromo_codigo or "Hipodromo"
+    # Lo que un nombre de archivo no admite. El resto -acentos, espacios- si,
+    # y es justo lo que lo hace legible.
+    for malo in '\\/:*?"<>|':
+        nombre = nombre.replace(malo, " ")
+    nombre = " ".join(nombre.split())
+
     if corte and corte.get("hay"):
-        hasta = f"tras-{corte['orden']}a"
+        hasta = f" - tras {corte['orden']}a"
     else:
-        hasta = "antes-de-empezar"
-    sello = datetime.now().strftime("%H%M%S")
-    return f"polla_{jornada.fecha}_{pista}_{hasta}_{sello}.pdf"
+        hasta = " - antes de empezar"
+    return f"Tabla {nombre} {jornada.fecha}{hasta}.pdf"
 
 
 def _con_weasyprint(html: str, destino: Path) -> bool:

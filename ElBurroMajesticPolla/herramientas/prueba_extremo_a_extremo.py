@@ -2102,6 +2102,47 @@ def main() -> int:
     finally:
         _avisos.jornada_cerrada, _avisos.resumen_de_cobro = guardados
 
+    # -- 25) COMO SE LLAMA EL ARCHIVO QUE SE MANDA ------------------------
+    # Estos PDF se mandan uno tras otro por Telegram y acaban todos juntos
+    # en la carpeta de descargas de alguien. Un nombre en clave obliga a
+    # abrirlos para saber cual es cual.
+    print("\n25) El nombre del archivo se lee")
+
+    from app.informe_pdf import nombre_archivo  # noqa: PLC0415
+
+    class _Falsa:
+        hipodromo_nombre = "Lone Star Park"
+        hipodromo_codigo = "LS"
+        fecha = "2026-10-29"
+
+    sin_correr = nombre_archivo(_Falsa(), None)
+    revisar(
+        "lleva la palabra Tabla, el hipodromo y la fecha",
+        sin_correr.startswith("Tabla Lone Star Park 2026-10-29"),
+        sin_correr,
+    )
+    revisar(
+        "y dice que todavia no ha corrido nada",
+        "antes de empezar" in sin_correr,
+        sin_correr,
+    )
+    tras = nombre_archivo(_Falsa(), {"hay": True, "orden": 3})
+    revisar(
+        "o hasta donde llega esa hoja",
+        tras == "Tabla Lone Star Park 2026-10-29 - tras 3a.pdf",
+        tras,
+    )
+
+    class _Rara(_Falsa):
+        hipodromo_nombre = 'Woodbine/Mohawk: "Park"'
+
+    raro = nombre_archivo(_Rara(), None)
+    revisar(
+        "los signos que un archivo no admite se quitan",
+        not any(c in raro[:-4] for c in '/:*?"<>|'),
+        raro,
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
