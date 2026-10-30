@@ -206,6 +206,8 @@ def _mis_vigilantes() -> list[dict]:
             else "sin jornadas hoy: nada que mirar"
         ),
     )
+    if ultima_vuelta.get("cuentas"):
+        jornada["dice"] += f" · {ultima_vuelta['cuentas']} cuenta(s) cerrada(s)"
     if ultima_vuelta["error"]:
         jornada["dice"] += f" · último tropiezo: {ultima_vuelta['error']}"
 

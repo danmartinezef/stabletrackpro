@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app import avisos, calendario, dinero, pistas, programa
 from app.acceso import admin_actual, exigir_clave, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, GRACIA_MIN
+from app.cuenta_final import cerrar_la_cuenta
 from app.db import dame_db
 from app.esquemas import CargarResultado, NuevaJornada
 from app.horas import a_utc, ahora_utc, zona_de_pista
@@ -28,19 +29,16 @@ from app.modelos import (
     CARRERA_CORRIDA,
     JORNADA_ABIERTA,
     JORNADA_BORRADOR,
-    JORNADA_CALCULADA,
     JORNADA_CANCELADA,
     JORNADA_CERRADA,
-    PAGO_PAGADO,
     POLLA_ACTIVA,
     Caballo,
     Carrera,
-    Ganador,
     Jornada,
     Resultado,
     Usuario,
 )
-from app.puntos import hay_empate, recalcular_polla, reparto_del_pozo
+from app.puntos import hay_empate, recalcular_polla
 from app.vista import armar
 
 ruta = APIRouter(prefix="/api", tags=["jornadas"])
@@ -671,84 +669,32 @@ def calcular(
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
-    """Cierra la cuenta: puntos finales, ganadores, pozo repartido, victorias.
+    """Cierra la cuenta a mano. La misma cuenta que hace el vigilante solo.
 
-    Se exige que las 6 esten resueltas (corrida o cancelada). Calcular con una
-    carrera a medias es declarar un ganador que puede cambiar: eso se arregla
-    despues a los gritos, no con codigo.
+    El boton sigue aqui para quien tenga prisa: el vigilante espera a que se
+    cierren los cobros antes de calcular, y hay dias en que ya se sabe que no
+    falta ningun pago por confirmar. Lo que hacen los dos es lo mismo, escrito
+    en un solo sitio (`app/cuenta_final.py`), para que no puedan diferir.
     """
     jornada = _dame_jornada(db, id_jornada)
 
-    pendientes = [
-        c.etiqueta
-        for c in jornada.carreras
-        if c.estado != CARRERA_CANCELADA and c.resultado is None
-    ]
-    if pendientes:
+    try:
+        hecho = cerrar_la_cuenta(db, jornada)
+    except ValueError as falta:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Faltan resultados: " + ", ".join(pendientes),
+            "Faltan resultados: " + str(falta),
         )
 
-    for polla in jornada.pollas:
-        recalcular_polla(polla)
-    db.flush()
-
-    # EL POZO SOLO LO COBRA QUIEN PAGO. Va de la mano con la hoja publica: si
-    # al que no pago no se le muestra en la tabla que ve el grupo, tampoco
-    # puede llevarse el monto. Lo contrario seria premiar al unico que no puso.
-    # Si quieres que el que no pago igual pueda ganar, es quitar el True.
-    reparto = reparto_del_pozo(jornada, solo_pagadas=True)
-
-    sin_pagar = [
-        p.etiqueta
-        for p in jornada.pollas
-        if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
-    ]
-
-    # Se borran los ganadores anteriores: recalcular dos veces no puede dejar
-    # dos juegos de ganadores pegados uno al lado del otro.
-    for viejo in db.query(Ganador).filter(Ganador.id_jornada == jornada.id).all():
-        viejo.usuario.victorias = max(0, viejo.usuario.victorias - 1)
-        db.delete(viejo)
-    db.flush()
-
-    ganadores = []
-    for r in reparto:
-        polla = r["polla"]
-        db.add(
-            Ganador(
-                id_jornada=jornada.id,
-                id_polla=polla.id,
-                id_usuario=polla.id_usuario,
-                puntos=r["puntos"],
-                premio=r["premio"],
-                compartido_entre=r["compartido_entre"],
-            )
-        )
-        # Empate = reparto igualitario Y +1 victoria historica a CADA UNO.
-        polla.usuario.victorias += 1
-        ganadores.append(
-            {
-                "etiqueta": polla.etiqueta,
-                "jugador": polla.usuario.usuario,
-                "puntos": r["puntos"],
-                "premio": r["premio"],
-                "compartido_entre": r["compartido_entre"],
-            }
-        )
-
-    jornada.estado = JORNADA_CALCULADA
-    jornada.calculada_utc = ahora_utc()
     db.commit()
     # Los resultados al grupo, con el PDF final.
     luego.add_task(avisos.resultados, jornada.id)
     return {
-        "ganadores": ganadores,
+        "ganadores": hecho["ganadores"],
         # Que no sea una sorpresa: si alguien quedo fuera por no tener el pago
         # confirmado, se dice aqui, con nombre, mientras todavia se puede
         # confirmar y volver a calcular.
-        "dejadas_fuera_por_pago": sin_pagar,
+        "dejadas_fuera_por_pago": hecho["dejadas_fuera_por_pago"],
         "vista": armar(jornada, admin.zona_horaria),
     }
 

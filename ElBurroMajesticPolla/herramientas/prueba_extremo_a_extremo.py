@@ -1799,6 +1799,87 @@ def main() -> int:
         str(leido),
     )
 
+    # -- 21) CUANDO LE TOCA LA CUENTA SOLA --------------------------------
+    # La cuenta final la hace el vigilante sin que nadie pulse nada, pero NO
+    # en cuanto llega la ultima carrera: del monto solo participa quien tiene
+    # el pago confirmado, y el administrador tiene su rato para confirmarlo.
+    # Calcular antes dejaria fuera del reparto a alguien que si pago.
+    print("\n21) Cuando le toca la cuenta sola")
+
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from app.config import VENTANA_PAGOS_MIN  # noqa: PLC0415
+    from app.cuenta_final import le_toca_sola  # noqa: PLC0415
+    from app.horas import ahora_utc  # noqa: PLC0415
+    from app.modelos import (  # noqa: PLC0415
+        CARRERA_CANCELADA,
+        JORNADA_ABIERTA,
+        JORNADA_CALCULADA,
+        JORNADA_CERRADA,
+    )
+
+    def _finge(estado=JORNADA_CERRADA, faltan=0, canceladas=0, hace_minutos=60):
+        """Una jornada de mentira: 6 carreras y el cierre hace tanto rato."""
+        carreras = []
+        for orden in range(1, 7):
+            if canceladas:
+                canceladas -= 1
+                carreras.append(
+                    SimpleNamespace(
+                        estado=CARRERA_CANCELADA, resultado=None, etiqueta=f"{orden}a"
+                    )
+                )
+                continue
+            tiene = faltan <= 0
+            faltan -= 1
+            carreras.append(
+                SimpleNamespace(
+                    estado="corrida" if tiene else "programada",
+                    resultado=object() if tiene else None,
+                    etiqueta=f"{orden}a",
+                )
+            )
+        cuando = ahora_utc() - timedelta(minutes=hace_minutos)
+        return SimpleNamespace(
+            estado=estado,
+            carreras=carreras,
+            cerrada_utc=cuando,
+            cierre_utc=cuando,
+            gracia_min=0,
+        )
+
+    revisar(
+        "las 6 resueltas y los cobros cerrados: le toca",
+        le_toca_sola(_finge()) is True,
+    )
+    revisar(
+        "si falta una llegada, no le toca",
+        le_toca_sola(_finge(faltan=1)) is False,
+    )
+    revisar(
+        "una carrera cancelada no cuenta como que falta",
+        le_toca_sola(_finge(canceladas=2)) is True,
+    )
+    revisar(
+        "con los cobros todavia abiertos, ESPERA",
+        le_toca_sola(_finge(hace_minutos=VENTANA_PAGOS_MIN - 1)) is False,
+    )
+    revisar(
+        "una jornada abierta que ya corrio entera tambien le toca",
+        le_toca_sola(_finge(estado=JORNADA_ABIERTA)) is True,
+    )
+    revisar(
+        "una ya calculada no se vuelve a calcular sola",
+        le_toca_sola(_finge(estado=JORNADA_CALCULADA)) is False,
+    )
+    sin_hora = _finge()
+    sin_hora.cerrada_utc = None
+    sin_hora.cierre_utc = None
+    revisar(
+        "sin hora de cierre no decide esto: lo decide una persona",
+        le_toca_sola(sin_hora) is False,
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

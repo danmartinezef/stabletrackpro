@@ -24,6 +24,10 @@ hoy, esto la mira solo y hace tres cosas:
                  los puntos de todas las pollas y manda la tabla al grupo con
                  su PDF.
     HORAS        si el hipódromo mueve una carrera, se mueve también aquí.
+    LA CUENTA    cuando las seis están resueltas Y ya se cerraron los cobros,
+                 hace la cuenta final: ganadores, monto repartido, victorias,
+                 y los resultados al grupo. Espera a los cobros a propósito;
+                 el por qué está en `app/cuenta_final.py`.
 
 LOS EMPATES SALEN SOLOS
 -----------------------
@@ -42,11 +46,18 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 CADA_SEGUNDOS = 150
 
-ultima_vuelta: dict = {"cuando": None, "jornadas": 0, "retiros": 0, "llegadas": 0, "error": ""}
+ultima_vuelta: dict = {
+    "cuando": None,
+    "jornadas": 0,
+    "retiros": 0,
+    "llegadas": 0,
+    "cuentas": 0,
+    "error": "",
+}
 
 
 def _una_vuelta() -> None:
@@ -79,14 +90,6 @@ def _una_vuelta() -> None:
             .all()
         )
         cuantas = len(jornadas)
-        if not jornadas:
-            ultima_vuelta.update(
-                cuando=datetime.now().isoformat(timespec="seconds"),
-                jornadas=0,
-                retiros=0,
-                llegadas=0,
-            )
-            return
 
         for jornada in jornadas:
             ficha = calendario.pista(jornada.fecha, jornada.hipodromo_codigo)
@@ -183,12 +186,64 @@ def _una_vuelta() -> None:
             if nuevas:
                 avisos.tras_carrera(jornada.id, max(nuevas))
 
+    cuentas = _hacer_las_cuentas_que_tocan()
+
     ultima_vuelta.update(
         cuando=datetime.now().isoformat(timespec="seconds"),
         jornadas=cuantas,
         retiros=retiros,
         llegadas=llegadas,
+        cuentas=cuentas,
     )
+
+
+def _hacer_las_cuentas_que_tocan() -> int:
+    """La cuenta final de las jornadas a las que ya les toca. Devuelve cuántas.
+
+    Mira HOY Y AYER, no sólo hoy. La última carrera de una jornada puede
+    largar de noche y los cobros cierran diez minutos después: si sólo mirara
+    hoy, una jornada que terminó a las once y media se quedaría sin cuenta
+    para siempre, esperando un botón que ya nadie piensa pulsar.
+
+    Una jornada a la que no le toca se queda quieta, y mañana se vuelve a
+    mirar. Lo que decide si le toca está en `cuenta_final.le_toca_sola`.
+    """
+    from app import avisos
+    from app.cuenta_final import cerrar_la_cuenta, le_toca_sola
+    from app.db import Sesion
+    from app.modelos import JORNADA_ABIERTA, JORNADA_CERRADA, Jornada
+
+    hoy = date.today()
+    dias = [hoy.isoformat(), (hoy - timedelta(days=1)).isoformat()]
+
+    hechas = []
+    with Sesion() as db:
+        candidatas = (
+            db.query(Jornada)
+            .filter(
+                Jornada.fecha.in_(dias),
+                Jornada.estado.in_([JORNADA_ABIERTA, JORNADA_CERRADA]),
+            )
+            .all()
+        )
+        for jornada in candidatas:
+            if not le_toca_sola(jornada):
+                continue
+            try:
+                cerrar_la_cuenta(db, jornada)
+            except ValueError:
+                # No puede pasar —le_toca_sola ya lo comprobó— pero si pasara,
+                # es que falta una llegada: se deja para la vuelta siguiente.
+                db.rollback()
+                continue
+            db.commit()
+            hechas.append(jornada.id)
+
+    # Los avisos van DESPUÉS de guardar, y cada uno aparte: si Telegram está
+    # caído, la cuenta ya está hecha y guardada igual.
+    for id_jornada in hechas:
+        avisos.resultados(id_jornada)
+    return len(hechas)
 
 
 async def mirar_la_jornada() -> None:
