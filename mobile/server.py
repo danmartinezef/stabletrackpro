@@ -29,7 +29,7 @@ import threading  # noqa: E402  — el candado de la cache de la cartelera
 import StableTrackPro as core  # noqa: E402  — reusa TODA la lógica de negocio ya existente
 core.ES_EL_SERVIDOR_CENTRAL = True   # ver estado_fuentes: el renglon del servidor
 
-from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request
+from fastapi import FastAPI, HTTPException, Depends, Header, Response, Request, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -1086,7 +1086,8 @@ function pinta(d){
   }
   h += '<p class="nota">Si una fuente pide entrar o pasar una verificación, abre su '
      + 'pantalla y hazlo ahí mismo: el lector lo nota solo y sigue por su cuenta. '
-     + 'Las demás fuentes siguen trabajando mientras tanto.</p>';
+     + 'Las demás fuentes siguen trabajando mientras tanto.</p>'
+     + '<p class="nota"><a href="salir" style="color:#94A3B8">Cerrar sesión</a></p>';
   M.innerHTML = h;
 }
 function esc(t){const d=document.createElement("div");d.textContent=t==null?"":t;
@@ -1101,20 +1102,134 @@ cargar(); setInterval(cargar, 5000);
 </script></body></html>"""
 
 
+# LA PUERTA: EL MISMO USUARIO Y CLAVE DEL SUPERADMIN.
+#
+# Danny (30 oct 2026): "el usuario y clave para entrar a arreglar ahi debe ser la
+# misma de SUPERADMIN".
+#
+# Antes esto iba a ir con una contraseña aparte en Caddy. Esta es mejor y no solo
+# por comodidad: una credencial mas es una credencial mas que olvidar, que anotar
+# en un papel, y que nadie cambia cuando hace falta. Con la del Superadmin, el
+# dia que la cambie cambia tambien esta puerta, sin acordarse de nada.
+#
+# COMO SE GUARDA QUE YA ENTRO: un JWT firmado con la misma SECRET_KEY del resto
+# del servidor, en una cookie. No se guarda la clave en ningun sitio, y la cookie
+# se puede caducar sola. `Secure` y `HttpOnly` porque viaja por HTTPS y ningun
+# JavaScript tiene nada que hacer con ella; `SameSite=Lax` para que el enlace de
+# Telegram funcione al abrirlo.
+#
+# LA PANTALLA (el VNC) la guarda Caddy con `forward_auth` contra
+# /fuentes/autorizado: un WebSocket no pasa por este codigo, asi que la puerta
+# tiene que estar delante. Sin eso, la direccion de la pantalla seria publica.
+_FUENTES_COOKIE = "fuentes"
+_FUENTES_HORAS = 8
+
+
+def _fuentes_vale(request) -> bool:
+    """True si esta peticion ya entro como Superadmin y no ha caducado."""
+    tk = request.cookies.get(_FUENTES_COOKIE) or ""
+    if not tk:
+        return False
+    try:
+        d = jwt.decode(tk, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return False
+    return d.get("para") == "fuentes" and d.get("rol") == "superadmin"
+
+
+_FUENTES_LOGIN = """<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuentes</title>
+<style>
+ body{margin:0;background:#0F172A;color:#E2E8F0;display:flex;min-height:100vh;
+      align-items:center;justify-content:center;
+      font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+ form{background:#1E293B;border:1px solid #334155;border-radius:14px;
+      padding:26px;width:min(380px,92vw)}
+ h1{margin:0 0 4px;font-size:20px} p{color:#94A3B8;font-size:13px;margin:0 0 18px}
+ label{display:block;margin:12px 0 4px;font-size:13px;color:#CBD5E1}
+ input{width:100%;padding:11px;border-radius:9px;border:1px solid #334155;
+       background:#0F172A;color:#E2E8F0;font-size:15px}
+ button{width:100%;margin-top:18px;padding:12px;border:0;border-radius:10px;
+        background:#1E3A8A;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+ .mal{color:#F87171;margin-top:12px;font-size:14px;min-height:20px}
+</style></head><body>
+<form method="post" action="entrar">
+  <h1>Fuentes del servidor</h1>
+  <p>Entra con tu usuario y contrase&ntilde;a de SUPERADMIN, los mismos del programa.</p>
+  <label>Usuario</label>
+  <input name="usuario" autocomplete="username" autocapitalize="characters" autofocus>
+  <label>Contrase&ntilde;a</label>
+  <input name="clave" type="password" autocomplete="current-password">
+  <button type="submit">Entrar</button>
+  <div class="mal">__ERROR__</div>
+</form></body></html>"""
+
+
 @app.get("/fuentes", include_in_schema=False)
-def pagina_fuentes():
+def pagina_fuentes(request: Request):
     from fastapi.responses import HTMLResponse
+    if not _fuentes_vale(request):
+        return HTMLResponse(_FUENTES_LOGIN.replace("__ERROR__", ""), status_code=401)
     return HTMLResponse(_FUENTES_HTML)
 
 
+@app.post("/fuentes/entrar", include_in_schema=False)
+def pagina_fuentes_entrar(request: Request, usuario: str = Form(""),
+                          clave: str = Form("")):
+    from fastapi.responses import HTMLResponse, RedirectResponse
+    bien = False
+    try:
+        bien = ((usuario or "").strip().upper() == str(core.usuario_superadmin()).upper()
+                and bool(core._verificar_password_superadmin(clave)))
+    except Exception:
+        bien = False
+    if not bien:
+        # NO se dice cual de los dos esta mal: decirlo regala la mitad.
+        return HTMLResponse(
+            _FUENTES_LOGIN.replace("__ERROR__", "Usuario o contrase&ntilde;a incorrectos."),
+            status_code=401)
+    tk = jwt.encode({"para": "fuentes", "rol": "superadmin",
+                     "exp": datetime.now(timezone.utc) + timedelta(hours=_FUENTES_HORAS)},
+                    SECRET_KEY, algorithm=ALGORITHM)
+    r = RedirectResponse(url="/fuentes", status_code=303)
+    r.set_cookie(_FUENTES_COOKIE, tk, max_age=_FUENTES_HORAS * 3600,
+                 httponly=True, secure=True, samesite="lax", path="/fuentes")
+    return r
+
+
+@app.get("/fuentes/salir", include_in_schema=False)
+def pagina_fuentes_salir():
+    from fastapi.responses import RedirectResponse
+    r = RedirectResponse(url="/fuentes", status_code=303)
+    r.delete_cookie(_FUENTES_COOKIE, path="/fuentes")
+    return r
+
+
+@app.get("/fuentes/autorizado", include_in_schema=False)
+def pagina_fuentes_autorizado(request: Request):
+    """Para el `forward_auth` de Caddy: 200 si puede ver la pantalla, 401 si no.
+
+    Caddy pregunta aqui ANTES de dejar pasar el WebSocket del VNC, que no pasa
+    por este programa. Devuelve un cuerpo vacio a proposito: lo unico que Caddy
+    mira es el codigo.
+    """
+    from fastapi.responses import Response
+    return Response(status_code=200 if _fuentes_vale(request) else 401)
+
+
 @app.get("/fuentes/estado", include_in_schema=False)
-def pagina_fuentes_estado():
+def pagina_fuentes_estado(request: Request):
     """El estado de TODAS las fuentes, mas si alguna necesita una pantalla.
 
     `pantalla` se marca solo cuando de verdad hace falta una persona: una fuente
     que lee con navegador y esta caida. En las demas el boton no sale, porque
     abrir una pantalla no arregla un disco lleno ni una cartelera vacia.
     """
+    if not _fuentes_vale(request):
+        # El estado del servidor no es publico: dice que fuentes lee y como va.
+        raise HTTPException(status_code=401, detail="hay que entrar")
     try:
         fuentes = core.estado_fuentes() or []
     except Exception as e:

@@ -1,60 +1,50 @@
 #!/usr/bin/env bash
-# ABRE LA PAGINA DE FUENTES EN INTERNET, CON TU CONTRASEÑA.
+# ABRE LA PAGINA DE FUENTES EN INTERNET.
 #
 # Danny (30 oct 2026): "hagamos lo que dijiste de un enlace... debe servir para
-# arreglar todas las fuentes, no solo stake".
+# arreglar todas las fuentes, no solo stake"  +  "el usuario y clave para entrar
+# a arreglar ahi debe ser la misma de SUPERADMIN".
 #
-# Esto es lo ULTIMO que falta, y lo corres TU porque pide una contraseña y esa la
-# eliges tu: yo no debo inventarla ni verla. El script la pide, la convierte en
-# un hash (ni Caddy guarda la contraseña en claro) y abre la ruta.
+# NO PIDE NINGUNA CONTRASENA NUEVA. La puerta la guarda el propio programa con el
+# usuario y la clave del Superadmin (ver /fuentes en mobile/server.py), asi que
+# aqui no hay ninguna credencial que inventar. La primera version de este script
+# si pedia una contrasena aparte; se quito al cambiarlo por la del Superadmin.
 #
-# QUE ABRE, exactamente:
+# QUE ABRE:
 #     https://stabletrackpro.com/fuentes            el estado de todas
 #     https://stabletrackpro.com/fuentes/pantalla/  la pantalla del servidor
-# Las dos piden usuario y contraseña ANTES de llegar al programa.
 #
-# QUE NO ABRE: el VNC y el puente siguen escuchando solo en 127.0.0.1. A ellos no
-# se llega desde internet; se llega por aqui, y aqui hay contraseña. Sin eso,
-# esto seria la sesion de las fuentes abierta a cualquiera.
+# LA PANTALLA VA CON forward_auth. Un WebSocket -el del VNC- no pasa por el
+# codigo de Python, asi que Caddy tiene que preguntar ANTES si quien llama ya
+# entro: le pregunta a /fuentes/autorizado, que contesta 200 o 401. Sin eso la
+# direccion de la pantalla seria publica, y detras de ella esta la sesion de las
+# fuentes.
 #
-# Se corre EN EL SERVIDOR:
-#     bash ~/st/VPS/abrir_pagina_fuentes.sh
-# Para cambiar la contraseña despues, se vuelve a correr.
+# El VNC y su puente siguen escuchando SOLO en 127.0.0.1: desde internet no se
+# llega a ellos, se llega por aqui.
+#
+# Se corre en el servidor:   bash ~/st/VPS/abrir_pagina_fuentes.sh
 set -euo pipefail
 
 CADDYFILE=/etc/caddy/Caddyfile
-USUARIO="${1:-danny}"
 
-echo "=== Pagina de Fuentes ==="
-echo
-echo "Usuario: $USUARIO    (para otro:  bash $0 otro_usuario)"
-echo
-echo "Ahora escribe la contraseña que quieras para esa pagina."
-echo "No se ve al escribirla y no queda guardada en ningun sitio en claro."
-echo
-
-HASH="$(caddy hash-password)"
-if [ -z "$HASH" ]; then
-  echo "FALLO: no se genero el hash. No se toco nada."
-  exit 1
-fi
-
-BLOQUE=$(cat <<BLOQ
+BLOQUE=$(cat <<'BLOQ'
 
 	# -- La pagina de Fuentes (ver VPS/abrir_pagina_fuentes.sh) --------------
 	# El estado de todas las fuentes, y la pantalla del servidor para la que
-	# necesite que una persona pase una verificacion o entre. Con contrasena:
-	# detras de esto esta la sesion de las fuentes.
+	# necesite que una persona pase una verificacion o entre.
+	#
+	# Entra con el usuario y la clave del SUPERADMIN: eso lo comprueba el
+	# programa. La pantalla va con forward_auth porque su WebSocket no pasa
+	# por el programa, asi que Caddy pregunta antes si ya entro.
 	handle_path /fuentes/pantalla/* {
-		basic_auth {
-			$USUARIO $HASH
+		forward_auth 127.0.0.1:8100 {
+			uri /fuentes/autorizado
+			copy_headers Cookie
 		}
 		reverse_proxy 127.0.0.1:6080
 	}
 	handle /fuentes* {
-		basic_auth {
-			$USUARIO $HASH
-		}
 		reverse_proxy 127.0.0.1:8100
 	}
 BLOQ
@@ -88,8 +78,5 @@ if ! sudo caddy validate --config "$CADDYFILE" >/dev/null 2>&1; then
 fi
 sudo systemctl reload caddy
 echo
-echo "LISTO. Entra desde cualquier navegador, incluido el telefono:"
-echo
-echo "    https://stabletrackpro.com/fuentes"
-echo
-echo "Te va a pedir el usuario ($USUARIO) y la contrasena que acabas de poner."
+echo "LISTO:  https://stabletrackpro.com/fuentes"
+echo "        entra con tu usuario y clave de SUPERADMIN"
