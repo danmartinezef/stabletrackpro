@@ -17,7 +17,9 @@ Solo marca. Nunca des-marca: si un caballo quedo fuera, se queda fuera.
 Devolverlo a la carrera por un dato que llego a medias seria darle puntos a
 quien no los tiene.
 
-Solo las jornadas de HOY, porque la lista que se lee es la del dia corriendo.
+Solo las jornadas de HOY y de AYER, porque la lista que se lee es la de la
+tarjeta que esta corriendo, y una pista americana sigue con la suya cuando
+aqui ya es manana.
 
 Despues de marcar vuelve a sacar los puntos de las pollas tocadas. Un caballo
 retirado vale cero para quien lo jugo, asi que marcar sin recalcular dejaria
@@ -29,7 +31,7 @@ Sin `--hacerlo` no cambia nada: solo dice que encontro.
 from __future__ import annotations
 
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -44,12 +46,13 @@ from app.retirados_tvg import retirados_de  # noqa: E402
 
 def main() -> int:
     hacerlo = "--hacerlo" in sys.argv
-    hoy = date.today().isoformat()
+    hoy = date.today()
+    dias = [hoy.isoformat(), (hoy - timedelta(days=1)).isoformat()]
 
     with Sesion() as s:
-        jornadas = s.query(Jornada).filter(Jornada.fecha == hoy).all()
+        jornadas = s.query(Jornada).filter(Jornada.fecha.in_(dias)).all()
         if not jornadas:
-            print(f"No hay jornadas del {hoy}. Nada que mirar.")
+            print(f"No hay jornadas del {dias[0]} ni del {dias[1]}. Nada que mirar.")
             return 0
 
         marcados = 0

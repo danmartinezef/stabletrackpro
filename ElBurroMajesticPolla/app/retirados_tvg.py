@@ -37,7 +37,7 @@ se cayo una pagina seria peor.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 
@@ -94,12 +94,20 @@ def _nuestro_codigo(suyo: str) -> str:
 
 
 def retirados_de(codigo_pista: str, fecha: str) -> dict[int, set[str]]:
-    """{numero de carrera: {numeros retirados}} para esa pista, hoy.
+    """{numero de carrera: {numeros retirados}} para esa pista, de su tarjeta.
 
-    Fuera de hoy devuelve vacio a proposito: lo que se publica es la lista
-    del dia, y darla por buena para otro dia seria marcar retiros que no son.
+    SIRVE PARA HOY Y PARA AYER, y lo segundo no es un descuido. El dia del
+    servidor cambia a medianoche en Londres, que son las siete de la tarde en
+    Nueva York y las seis en Texas: justo cuando empiezan las carreras de la
+    noche. Una pista americana sigue corriendo su tarjeta de ayer durante
+    horas despues de que aqui ya sea manana, y mirando solo hoy los retiros
+    de las ultimas carreras no se leerian nunca.
+
+    Mas atras no: lo que se publica es la tarjeta que esta corriendo, y darla
+    por buena para la semana pasada seria marcar retiros que no son.
     """
-    if fecha != date.today().isoformat():
+    hoy = date.today()
+    if fecha not in (hoy.isoformat(), (hoy - timedelta(days=1)).isoformat()):
         return {}
 
     nuestro = codigo_pista.strip().upper()

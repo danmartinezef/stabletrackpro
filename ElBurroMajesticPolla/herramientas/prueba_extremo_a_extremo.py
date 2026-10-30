@@ -2000,9 +2000,26 @@ def main() -> int:
     revisar("si la fuente se cae, devuelve vacio y no revienta", caida == {}, str(caida))
 
     revisar(
-        "de un dia que no es hoy no se leen retirados",
+        "de un dia viejo no se leen retirados",
         _con({"data": {"races": [_carrera(3, "LS", {2})]}}) is not None
         and retirados_tvg.retirados_de("LS", "2020-01-01") == {},
+    )
+
+    # AYER SI, y no es un descuido: el dia del servidor cambia a medianoche
+    # en Londres, media tarde en America, y la pista sigue con su tarjeta.
+    ayer_fue = (_fecha.today() - timedelta(days=1)).isoformat()
+    guardado = retirados_tvg.httpx.post
+    retirados_tvg.httpx.post = lambda *a, **k: _Respuesta(
+        {"data": {"races": [_carrera(3, "LS", {2})]}}
+    )
+    try:
+        de_ayer = retirados_tvg.retirados_de("LS", ayer_fue)
+    finally:
+        retirados_tvg.httpx.post = guardado
+    revisar(
+        "los de ayer SI se leen: la pista sigue corriendo su tarjeta",
+        de_ayer == {3: {"2"}},
+        str(de_ayer),
     )
 
     print("\n" + "=" * 62)

@@ -40,7 +40,9 @@ como ganador y los dos quedan en el puesto 1: el empate se carga solo, con sus
 
 CUÁNDO TRABAJA Y CUÁNDO NO
 --------------------------
-Solo cuando hay algo que mirar: una jornada de hoy, abierta o cerrada. Si no
+Solo cuando hay algo que mirar: una jornada de hoy o de ayer -una pista
+americana sigue corriendo su tarjeta cuando aqui ya es manana-, abierta o
+cerrada. Si no
 hay ninguna, se duerme. No tiene sentido pedirle la misma página a nadie un
 martes a las tres de la mañana.
 """
@@ -63,7 +65,7 @@ ultima_vuelta: dict = {
 
 
 def _una_vuelta() -> None:
-    """Mira las jornadas de hoy. Se corre en un hilo: las peticiones esperan."""
+    """Mira las jornadas de hoy y de ayer. En un hilo: las peticiones esperan."""
     from app import avisos, calendario
     from app.db import Sesion
     from app.horas import ahora_utc
@@ -79,7 +81,12 @@ def _una_vuelta() -> None:
     from app.retirados_tvg import retirados_de
     from app.traer_programa import carreras_de, resultados_de
 
-    hoy = date.today().isoformat()
+    # HOY Y AYER, por la misma razon que la cuenta final: el dia del servidor
+    # cambia a medianoche en Londres, que es media tarde en America. Mirando
+    # solo hoy, una jornada que empieza de noche se quedaba sin vigilante a
+    # mitad de camino: ni retiros ni llegadas de las ultimas carreras.
+    ayer = date.today() - timedelta(days=1)
+    dias = [date.today().isoformat(), ayer.isoformat()]
     retiros = llegadas = 0
     cuantas = 0
 
@@ -87,7 +94,7 @@ def _una_vuelta() -> None:
         jornadas = (
             db.query(Jornada)
             .filter(
-                Jornada.fecha == hoy,
+                Jornada.fecha.in_(dias),
                 Jornada.estado.in_([JORNADA_ABIERTA, JORNADA_CERRADA]),
             )
             .all()
