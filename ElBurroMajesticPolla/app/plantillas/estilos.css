@@ -571,51 +571,73 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .fila-campos > * { min-width: 0; }
   .caballo { min-width: 46%; flex: 1 1 46%; padding: 11px; font-size: 11pt; }
 
-  /* ── LA TABLA DE LA POLLA, EN EL TELEFONO: UNA FICHA POR JUGADOR ───────
-     Quince columnas no caben en un telefono. Antes se arrastraba de lado
-     con el nombre pegado al borde, y arrastrar una tabla con el pulgar
-     mientras corre la carrera es justo lo que nadie quiere hacer.
+  /* ── LA TABLA DE LA POLLA, EN EL TELEFONO: SIGUE SIENDO UNA TABLA ───
+     Quince columnas no caben a su tamano de escritorio, y arrastrar de lado
+     con el pulgar mientras corre la carrera es justo lo que nadie quiere
+     hacer. Pero convertirla en una ficha por jugador tampoco vale: entonces
+     ya no es la tabla, y lo que se quiere ver es QUIEN VA GANANDO, que es
+     justo lo que una tabla ensena de un vistazo y una pila de fichas no.
 
-     Cada jugador pasa a ser una ficha: arriba su puesto, su nombre y su
-     total; debajo las seis carreras en dos lineas de tres. Se ve entero de
-     un vistazo y no hay nada que arrastrar. */
+     Asi que se queda tabla y se hace caber: se va el numero de orden, se va
+     la fila de "Caballo / Pts" -el encabezado de arriba ya dice de que
+     carrera es cada par- y el reparto del ancho se fija a mano. Nada que
+     arrastrar y nada que adivinar. */
+  .cuerpo > * { width: 100%; }
   .izquierda.desliza { overflow-x: visible; }
-  .tabla-polla { min-width: 0; }
-  .tabla-polla, .tabla-polla tbody, .tabla-polla tr, .tabla-polla td { display: block; }
-  .tabla-polla thead { display: none; }
-  .tabla-polla tr {
-    display: grid; grid-template-columns: auto 1fr auto 1fr auto 1fr auto;
-    align-items: center; gap: 2px 5px;
-    border: 1px solid var(--borde); border-radius: 10px;
-    padding: 7px 9px; margin-bottom: 6px; background: #fff;
+
+  .tabla-polla {
+    min-width: 0; width: 100%; table-layout: fixed;
+    /* `collapse` deja las rayas FUERA del ancho de la casilla: seis rayas
+       de dos pixeles sacaban la tabla doce pixeles por la derecha, por mas
+       que las columnas sumaran justo. Con `separate` y el relleno a cero,
+       el ancho que se fija es el ancho de verdad. */
+    border-collapse: separate; border-spacing: 0;
   }
-  .tabla-polla td { border: 0; padding: 1px 0; text-align: left; }
-  .tabla-polla td.pos {
-    grid-column: 1; font-weight: 800; color: #8694A6; font-size: 9pt;
+  /* El numero de orden se va: la tabla ya viene ordenada, y esa columna
+     cuesta el ancho que necesita el nombre. */
+  .tabla-polla thead tr:first-child th:first-child,
+  .tabla-polla td.pos { display: none; }
+  /* La segunda fila del encabezado tampoco hace falta: debajo de "3a" un
+     par de numeros solo pueden ser el caballo y sus puntos. */
+  .tabla-polla thead tr + tr { display: none; }
+
+  .tabla-polla th, .tabla-polla td {
+    /* El ancho que se fija abajo es el de la casilla ENTERA. Sin esto, el
+       relleno de cada una se suma por fuera -catorce casillas, veintiocho
+       pixeles- y la tabla se sale por la derecha. */
+    box-sizing: border-box;
+    padding: 3px 1px; text-align: center; font-size: 8.5pt;
   }
-  .tabla-polla td.nombre { grid-column: 2 / 7; font-size: 11pt; font-weight: 700; }
-  .tabla-polla td.total {
-    grid-column: 7; justify-self: end; font-size: 13pt; font-weight: 800;
-    color: #fff; background: var(--azul); border-radius: 8px; padding: 2px 9px;
+  .tabla-polla thead th { font-size: 8pt; letter-spacing: 0; overflow: hidden; }
+  /* «PUNTOS» no cabe en su columna y se salia por la derecha: era la unica
+     palabra larga de toda la tabla. Se escribe mas chica. */
+  .tabla-polla thead th:last-child { font-size: 6.5pt; line-height: 1.15; }
+
+  /* La raya que separa una carrera de otra: de 2px a 1px. Son seis, y con
+     la tabla al milimetro esos seis pixeles de mas la sacaban por la
+     derecha -el ancho de la raya se suma por fuera del de la casilla. */
+  .tabla-polla th.corte, .tabla-polla td.corte { border-left-width: 1px; }
+
+  .tabla-polla td.nombre, .tabla-polla thead th:nth-child(2) {
+    width: 18%; text-align: left; padding-left: 4px;
   }
-  /* Las seis carreras: pares numero + puntos, tres por linea. */
-  .tabla-polla td.cab {
-    font-weight: 700; font-size: 10.5pt; text-align: right;
-    background: transparent;
+  .tabla-polla td.nombre {
+    font-weight: 700; font-size: 9pt;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .tabla-polla td.cab::before {
-    content: attr(data-carrera) "ª ";
-    color: #8694A6; font-weight: 600; font-size: 8pt;
-  }
-  .tabla-polla td.pts {
-    font-size: 9.5pt; color: #8694A6; background: transparent;
-    min-width: 20px;
-  }
+  .tabla-polla td.cab { width: 6.8%; font-weight: 700; font-size: 9pt; }
+  /* En escritorio este prefijo no esta; lo llevaba la ficha del telefono
+     para decir de que carrera era el numero. Con el encabezado puesto
+     sobraria, y ademas no cabe. */
+  .tabla-polla td.cab::before { content: none; }
+  .tabla-polla td.pts { width: 4.5%; padding: 3px 0; }
   .tabla-polla td.pts.acierto {
-    color: #fff; background: var(--verde); border-radius: 6px;
-    text-align: center; font-weight: 800;
+    color: #fff; background: var(--verde); font-weight: 800;
   }
-  .tabla-polla td.vacio { grid-column: 1 / 8; text-align: center; }
+  .tabla-polla td.total, .tabla-polla thead th:last-child {
+    width: 12%; font-weight: 800; font-size: 9.5pt;
+  }
+  .tabla-polla td.vacio { text-align: center; }
 
   /* Las tablas anchas de datos se vuelven fichas, una por fila.
      El `min-width` va con !important porque varias de estas tablas lo traen

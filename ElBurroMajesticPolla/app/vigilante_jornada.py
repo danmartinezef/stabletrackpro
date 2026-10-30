@@ -16,7 +16,9 @@ hasta que al administrador le da por mirar el teléfono.
 Así que no hay botón. Mientras haya una jornada abierta o cerrada del día de
 hoy, esto la mira solo y hace tres cosas:
 
-    RETIROS      marca el caballo que ya no corre. Nunca lo des-marca: si
+    RETIROS      marca el caballo que ya no corre, leidos de la casa de
+                 apuestas, que es quien los sabe (`retirados_tvg.py`), mas
+                 los que marque la pagina del programa. Nunca lo des-marca: si
                  quedó fuera, se queda fuera. Devolverlo a la carrera por un
                  dato que llegó a medias sería darle puntos a quien no los
                  tiene.
@@ -74,6 +76,7 @@ def _una_vuelta() -> None:
         Resultado,
     )
     from app.puntos import hay_empate, recalcular_polla
+    from app.retirados_tvg import retirados_de
     from app.traer_programa import carreras_de, resultados_de
 
     hoy = date.today().isoformat()
@@ -107,6 +110,12 @@ def _una_vuelta() -> None:
             #
             # Así que aquí se le pide la página a la fuente, cada vuelta. Son
             # seis carreras de UNA pista: una petición, no sesenta.
+            # Los retirados, de quien de verdad los sabe (ver
+            # `app/retirados_tvg.py`). Si no contesta vuelve vacio y se sigue
+            # con lo que haya: un retiro que no llega es malo, pero dar por
+            # bueno que no hay ninguno seria peor.
+            de_la_casa = retirados_de(jornada.hipodromo_codigo, jornada.fecha)
+
             leidas = {}
             if slug:
                 for c in carreras_de(slug, jornada.fecha, jornada.hipodromo_codigo):
@@ -131,7 +140,14 @@ def _una_vuelta() -> None:
                     # cuando iba a largar.
                     if carrera.orden == 1:
                         jornada.cierre_utc = nueva_hora
-                fuera = {
+                # Los de la casa de apuestas MANDAN, y los de la pagina del
+                # programa se suman. La pagina casi nunca marca un retiro
+                # -el dia de Lone Star no marco ninguno y habia seis
+                # carreras con retirados- pero cuando marca, acierta. Se
+                # juntan los dos: un retiro de mas no existe aqui, porque
+                # ninguna de las dos lo inventa.
+                fuera = set(de_la_casa.get(carrera.numero) or set())
+                fuera |= {
                     h["numero"].strip().upper()
                     for h in leida["caballos"]
                     if h["retirado"]

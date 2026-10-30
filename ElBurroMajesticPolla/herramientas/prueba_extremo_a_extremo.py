@@ -1904,6 +1904,107 @@ def main() -> int:
         f"dio {salud_admin.status_code}",
     )
 
+    # -- 23) LOS RETIRADOS LOS DA LA CASA DE APUESTAS ---------------------
+    # La pagina del programa no los da: el dia de Lone Star no marco ni uno
+    # y seis de las ocho carreras tenian retirados.
+    print("\n23) Los retirados, de quien los sabe")
+
+    from datetime import date as _fecha  # noqa: PLC0415
+
+    from app import retirados_tvg  # noqa: PLC0415
+
+    hoy_es = _fecha.today().isoformat()
+
+    class _Respuesta:
+        def __init__(self, datos):
+            self._datos = datos
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._datos
+
+    def _con(datos):
+        """Pone una respuesta de mentira y devuelve lo que se leyo de ella."""
+        guardado = retirados_tvg.httpx.post
+        retirados_tvg.httpx.post = lambda *a, **k: _Respuesta(datos)
+        try:
+            return retirados_tvg.retirados_de("LS", hoy_es)
+        finally:
+            retirados_tvg.httpx.post = guardado
+
+    def _carrera(numero, pista, numeros_retirados):
+        return {
+            "number": numero,
+            "track": {"code": pista},
+            "bettingInterests": [
+                {"biNumber": n, "runners": [{"scratched": n in numeros_retirados}]}
+                for n in (1, 2, 3)
+            ],
+        }
+
+    leido = _con(
+        {
+            "data": {
+                "races": [
+                    _carrera(3, "LS", {2}),
+                    _carrera(4, "LS", set()),
+                    _carrera(1, "BEL", {1, 3}),
+                ]
+            }
+        }
+    )
+    revisar(
+        "saca los retirados de la pista que se le pide",
+        leido == {3: {"2"}},
+        str(leido),
+    )
+    revisar(
+        "una carrera sin retirados no sale en la lista",
+        4 not in leido,
+        str(leido),
+    )
+    revisar(
+        "los de otra pista no se cuelan",
+        all(n in (3,) for n in leido),
+        str(leido),
+    )
+
+    # Las pistas a las que ellos le dicen distinto que nosotros.
+    guardado = retirados_tvg.httpx.post
+    retirados_tvg.httpx.post = lambda *a, **k: _Respuesta(
+        {"data": {"races": [_carrera(2, "CHT", {3})]}}
+    )
+    try:
+        por_alias = retirados_tvg.retirados_de("CT", hoy_es)
+    finally:
+        retirados_tvg.httpx.post = guardado
+    revisar(
+        "«CHT» alla es «CT» aqui, y se reconoce",
+        por_alias == {2: {"3"}},
+        str(por_alias),
+    )
+
+    # Si la fuente se cae no se inventa que no hay ninguno.
+    guardado = retirados_tvg.httpx.post
+
+    def _se_cayo(*a, **k):
+        raise RuntimeError("no contesta")
+
+    retirados_tvg.httpx.post = _se_cayo
+    try:
+        caida = retirados_tvg.retirados_de("LS", hoy_es)
+    finally:
+        retirados_tvg.httpx.post = guardado
+    revisar("si la fuente se cae, devuelve vacio y no revienta", caida == {}, str(caida))
+
+    revisar(
+        "de un dia que no es hoy no se leen retirados",
+        _con({"data": {"races": [_carrera(3, "LS", {2})]}}) is not None
+        and retirados_tvg.retirados_de("LS", "2020-01-01") == {},
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
