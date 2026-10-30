@@ -2200,6 +2200,8 @@ def main() -> int:
     from app.modelos import Polla as _Pol  # noqa: PLC0415
     from app.modelos import Seleccion as _Sel  # noqa: PLC0415
     from app.modelos import Usuario as _Usu  # noqa: PLC0415
+    from app.horas import ahora_utc as _ahora_utc  # noqa: PLC0415
+    from datetime import timedelta as _timedelta  # noqa: PLC0415
     from app.puntos import recalcular_polla as _recalc  # noqa: PLC0415
     from app.traspaso import pasar_los_retirados as _pasar  # noqa: PLC0415
 
@@ -2286,6 +2288,21 @@ def main() -> int:
         _pasar(_s, _j); _s.flush()
         revisar("una carrera ya corrida no se toca",
                 _A.selecciones[3].numero_caballo == _antes_4)
+
+        # 4b) EL CORTE ES LA HORA DE SALIDA, no la de los resultados.
+        #     Entre que larga una carrera y que se cargan sus llegadas pasan
+        #     minutos, y ahi aparecen los retiros de ultima hora -los que se
+        #     cantan con el caballo ya en el aparato. Esos valen cero.
+        _c5 = _carreras[4]
+        _c5.hora_utc = _ahora_utc() - _timedelta(minutes=1)
+        _num5 = {_c.numero: _c for _c in _c5.caballos}
+        _suyo = _A.selecciones[4].numero_caballo
+        _num5[_suyo].retirado = True
+        _s.flush()
+        _pasar(_s, _j); _s.flush()
+        revisar("un retiro con la carrera ya arrancada NO se traspasa",
+                _A.selecciones[4].numero_caballo == _suyo,
+                _A.selecciones[4].numero_caballo)
 
         # 5) Si NO corre ni uno, no se inventa un caballo.
         _j2 = _Jor(

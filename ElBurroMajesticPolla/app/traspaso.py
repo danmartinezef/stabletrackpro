@@ -26,7 +26,9 @@ DOS COSAS QUE NO SON ESTO
 - Si SUSPENDEN la carrera, no hay a quien pasar la apuesta: esa carrera
   vale CERO PARA TODOS, no solo para uno. Nadie sale perjudicado respecto
   a los demas, que es lo que importa.
-- Si la carrera YA CORRIO, no hay traspaso: lo que paso, paso.
+- Si la carrera YA ARRANCO, no hay traspaso: un retiro cantado con el
+  caballo en el aparato, o despues, vale cero y ya. El corte es la HORA
+  DE SALIDA, no la de los resultados.
 
 CUANDO SE HACE
 --------------
@@ -38,6 +40,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.horas import ahora_utc
 from app.modelos import (
     CARRERA_CANCELADA,
     POLLA_ACTIVA,
@@ -63,12 +66,23 @@ def _orden_de_lista(numero: str) -> tuple[int, str]:
 
 
 def _se_puede_tocar(carrera: Carrera) -> bool:
-    """Solo mientras esa carrera no haya corrido."""
+    """Solo ANTES de que esa carrera arranque.
+
+    EL CORTE ES LA HORA DE SALIDA, no la de los resultados. Parece lo
+    mismo y no lo es: entre que larga una carrera y que se cargan sus
+    llegadas pasan varios minutos, y en ese rato puede aparecer un retiro
+    de los de ultima hora -los que se cantan con el caballo ya en el
+    aparato. Mirando solo los resultados, esos se habrian traspasado, que
+    es justo lo que no debe pasar: retirado durante o despues de correr,
+    la carrera vale cero y ya.
+    """
     if carrera.estado == CARRERA_CANCELADA:
         return False  # suspendida: cero para todos, no hay a donde pasar
-    if carrera.resultado is not None:
+    if carrera.resultado is not None or carrera.estado == "corrida":
         return False  # ya llego: lo que paso, paso
-    return carrera.estado != "corrida"
+    if carrera.hora_utc is not None and carrera.hora_utc <= ahora_utc():
+        return False  # ya arranco, aunque todavia no se sepa como quedo
+    return True
 
 
 def _retirados_de(carrera: Carrera) -> set[str]:
