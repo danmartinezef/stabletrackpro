@@ -95,7 +95,12 @@ body {
 .franja .cancelada .abajo { background: #7A8795; font-size: 8pt; }
 
 /* ---- Cuerpo: tabla a la izquierda, paneles a la derecha ------------------ */
+/* Los paneles van escritos ANTES que la tabla (lo pide el papel: ver el
+   comentario en `_hoja.html`). Aqui se recolocan para que se vean donde
+   siempre: la tabla a la izquierda y los paneles a la derecha. */
 .cuerpo { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
+.cuerpo > .izquierda { order: 1; }
+.cuerpo > .derecha { order: 2; }
 .izquierda {
   flex: 1; min-width: 0; background: #fff; border: 1px solid var(--borde);
   border-radius: 12px; overflow: hidden;
@@ -701,7 +706,27 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      deslizar, asi que el contenedor tiene que dejarla salir entera. Si no, el
      navegador la recorta en el borde y el PDF pierde las ultimas carreras. */
   .desliza { overflow: visible !important; }
-  .tabla-polla { min-width: 0 !important; }
+  /* EL ANCHO, REPARTIDO A MANO. El nombre se quedaba con mas de la mitad de
+     la tabla -533 px de 994- y los numeros, que son lo que se mira, salian
+     diminutos. El nombre necesita lo justo para leerse; lo demas es de los
+     numeros. */
+  .tabla-polla { min-width: 0 !important; table-layout: fixed !important; }
+  .tabla-polla td.nombre, .tabla-polla thead th:nth-child(2) {
+    width: 17% !important;
+  }
+  .tabla-polla td.nombre {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: 8pt !important;
+  }
+  /* La segunda fila del encabezado decia «Caballo / Pts» doce veces. En
+     columnas de 28 px no cabe la palabra, y tampoco hace falta: debajo de
+     «3ª» un par de numeros solo pueden ser el caballo y sus puntos. */
+  .tabla-polla thead tr + tr { display: none !important; }
+  .tabla-polla td.pos, .tabla-polla thead th:first-child { width: 4% !important; }
+  .tabla-polla td.cab { width: 8% !important; font-size: 10.5pt !important; }
+  .tabla-polla td.pts { width: 4.7% !important; font-size: 9pt !important; }
+  .tabla-polla td.total, .tabla-polla thead th:last-child { width: 10% !important; }
+  .tabla-polla td.total { font-size: 10.5pt !important; }
 
   /* La hoja mantiene su forma: tabla a la izquierda, paneles a la derecha. */
   /* EN PAPEL, NADA DE FLEX PARA EL CUERPO.
@@ -711,8 +736,17 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      empezando en la segunda. Con el panel flotando a la derecha, la tabla
      fluye y se parte donde toca. */
   .cuerpo { display: block !important; }
+  .cuerpo::after { content: ""; display: block; clear: both; }
+  /* DOS COLUMNAS DE VERDAD. Los paneles a la derecha y la tabla a su lado,
+     cada uno con su ancho. Antes la tabla pedia el ancho entero y, como no
+     cabia junto al panel, se iba debajo: con treinta jugadores eso dejaba
+     los retirados y la pizarra en la segunda hoja, lejos de lo que
+     explican. */
   .derecha { width: 250px !important; float: right !important; margin-left: 8px; }
-  .izquierda { overflow: visible !important; }
+  .izquierda {
+    float: left !important; width: calc(100% - 258px) !important;
+    overflow: visible !important;
+  }
   .cabecera { flex-direction: row !important; }
   /* Hasta donde va esta hoja: cual carrera acaba de terminar. Va pegado a la
    fecha porque las dos cosas contestan la misma pregunta —"¿de cuándo es este
@@ -749,9 +783,32 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .panel.lideres .lider-fila .cuanto { margin-left: 3px; }
   .panel.lideres .premio { margin-top: 2px !important; }
 
-  .cabecera { padding: 7px 10px !important; }
-  .cabecera .identidad .pista { font-size: 15pt !important; }
-  .cabecera .monto .cifra { font-size: 19pt !important; }
+  /* LA CABECERA, APRETADA. Medía casi la quinta parte de la hoja para decir
+     cuatro cosas que caben en dos renglones, y lo que se come ahi se le
+     quita a la lista de jugadores, que es a lo que viene la gente. */
+  .cabecera { padding: 6px 9px !important; gap: 8px !important; }
+  .cabecera .titulo .grande { font-size: 13pt !important; line-height: 1.1; }
+  .cabecera .titulo .chico { font-size: 6.5pt !important; }
+  .cabecera .titulo .marca { font-size: 7pt !important; }
+  .cabecera .titulo .fecha { font-size: 8.5pt !important; margin-top: 2px !important; }
+  .cabecera .titulo .corte { margin-top: 2px !important; font-size: 7.5pt !important; }
+  .cabecera .caballito, .cabecera .titulo svg { display: none !important; }
+
+  /* «Lone Star Park» se partia en dos lineas y se montaba sobre lo de abajo.
+     Que se encoja antes de partirse. */
+  .cabecera .identidad .pista .nombre {
+    font-size: 13pt !important; line-height: 1.15 !important;
+    white-space: nowrap !important;
+  }
+  .cabecera .identidad .pista .lugar { font-size: 7pt !important; }
+
+  /* La cifra del monto se salia de su caja y pisaba las letras de al lado. */
+  .cabecera .monto { width: 150px !important; padding: 4px 6px !important; }
+  .cabecera .monto .cifra {
+    font-size: 15pt !important; line-height: 1.15 !important;
+    white-space: nowrap !important;
+  }
+  .cabecera .monto .etq { font-size: 6.5pt !important; }
   .panel h2 { padding: 3px 8px !important; font-size: 8pt !important; }
   .panel .dentro { padding: 4px 8px !important; }
   .panel td, .panel th { padding: 1px 4px !important; line-height: 1.2 !important; }

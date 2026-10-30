@@ -659,15 +659,12 @@ def main() -> int:
     # a creer que esas eran "las horas de verdad" y la de uno una
     # aproximacion. Lo unico que hace falta saber es en que hora esta escrito
     # el papel, y donde ver la propia.
+    # (Que diga en que hora esta escrito se comprueba unas lineas mas abajo,
+    # con PAIS_OFICIAL, para no decirlo dos veces.)
     revisar(
-        "el papel dice en que hora esta escrito",
-        "hora local de" in hoja,
-        hoja[-500:],
-    )
-    revisar(
-        "y donde ve cada quien la suya",
-        "entra a tu cuenta" in hoja,
-        hoja[-500:],
+        "y dice donde ve cada quien la suya",
+        "En tu cuenta" in hoja,
+        hoja[-700:],
     )
     revisar(
         "ya no lleva la tabla de equivalencias",
@@ -1183,7 +1180,8 @@ def main() -> int:
     )
     revisar(
         "y lo que paga cada puesto",
-        "5 pts" in tras and "1 pts" in tras,
+        # «1 pts» no se dice: el tercero cobra UN punto, en singular.
+        "5 pts" in tras and "1 pt<" in tras and "1 pts" not in tras,
         tras[:260],
     )
     revisar(

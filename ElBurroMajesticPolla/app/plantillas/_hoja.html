@@ -76,67 +76,13 @@
 {% endif %}
 
 <div class="cuerpo">
-  <div class="izquierda desliza">
-    {# LA TABLA ES DE LOS QUE JUEGAN ESA JORNADA.
-       `puede_ver_tabla` no llega cuando esta hoja se imprime o se manda al
-       grupo —ahi la tabla ES el documento—, asi que si no viene, se enseña.
-       Solo la pantalla de una jornada lo manda, y solo lo manda en false
-       cuando quien mira no puso una polla ahi. #}
-    {% if puede_ver_tabla is not defined or puede_ver_tabla %}
-    <table class="tabla-polla">
-      <thead>
-        <tr>
-          <th rowspan="2">Nº</th>
-          <th rowspan="2" style="text-align:left; padding-left:10px">USUARIO</th>
-          {% for c in carreras %}
-          <th colspan="2" class="corte">{{ c.orden }}ª</th>
-          {% endfor %}
-          <th rowspan="2">TOTAL<br>PUNTOS</th>
-        </tr>
-        <tr>
-          {% for c in carreras %}
-          <th class="sub corte">Caballo</th><th class="sub">Pts</th>
-          {% endfor %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for fila in tabla %}
-        <tr>
-          <td class="pos">{{ fila.puesto }}</td>
-          <td class="nombre">
-            {{ fila.jugador }}{% if fila.varias %} <span class="polla-num">{{ fila.indice }}</span>{% endif %}
-          </td>
-          {% for sel in fila.selecciones %}
-          {# data-carrera: en el telefono la tabla se vuelve fichas y no hay
-             encabezado arriba que diga de que carrera es cada numero. #}
-          <td class="cab corte{{ ' se-retiro' if sel.retirado }}" data-carrera="{{ sel.orden }}"
-              {%- if sel.retirado %} title="Este caballo se retiró: esta carrera vale 0"{% endif %}>{{ sel.numero }}</td>
-          <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
-          {% endfor %}
-          <td class="total">{{ fila.puntos }}</td>
-        </tr>
-        {% endfor %}
-        {% if not tabla %}
-        <tr><td class="vacio" colspan="{{ 3 + carreras|length * 2 }}">
-          Todavía no hay pollas con pago confirmado.
-        </td></tr>
-        {% endif %}
-      </tbody>
-    </table>
-    {% else %}
-    <div class="tarjeta" style="text-align:center">
-      <h2>Esta tabla es de quienes están jugando</h2>
-      <p class="ayuda" style="margin:0">
-        Todavía no tienes ninguna polla en esta jornada, así que no ves quién
-        jugó ni con qué caballos.
-        {% if jornada.estado == 'abierta' %}
-        Llena la tuya y aparecerá al confirmarse tu pago.
-        {% endif %}
-      </p>
-    </div>
-    {% endif %}
-  </div>
-
+  {# LOS PANELES VAN ESCRITOS ANTES QUE LA TABLA, aunque se vean despues.
+     En el papel la tabla se pone AL LADO de los paneles, y eso se consigue
+     con un flotante; un flotante solo aparta lo que viene detras de el en el
+     texto, nunca lo que ya estaba escrito antes. Escritos al reves, los
+     paneles acababan debajo de la tabla -con treinta jugadores, en la pagina
+     siguiente. En pantalla se recoloca con `order`, asi que se siguen viendo
+     a la derecha. #}
   <div class="derecha">
 
     <div class="panel">
@@ -223,6 +169,68 @@
     {% endif %}
 
   </div>
+  <div class="izquierda desliza">
+    {# LA TABLA ES DE LOS QUE JUEGAN ESA JORNADA.
+       `puede_ver_tabla` no llega cuando esta hoja se imprime o se manda al
+       grupo —ahi la tabla ES el documento—, asi que si no viene, se enseña.
+       Solo la pantalla de una jornada lo manda, y solo lo manda en false
+       cuando quien mira no puso una polla ahi. #}
+    {% if puede_ver_tabla is not defined or puede_ver_tabla %}
+    <table class="tabla-polla">
+      <thead>
+        <tr>
+          <th rowspan="2">Nº</th>
+          <th rowspan="2" style="text-align:left; padding-left:10px">USUARIO</th>
+          {% for c in carreras %}
+          <th colspan="2" class="corte">{{ c.orden }}ª</th>
+          {% endfor %}
+          <th rowspan="2">TOTAL<br>PUNTOS</th>
+        </tr>
+        <tr>
+          {% for c in carreras %}
+          <th class="sub corte">Caballo</th><th class="sub">Pts</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in tabla %}
+        <tr>
+          <td class="pos">{{ fila.puesto }}</td>
+          <td class="nombre">
+            {{ fila.jugador }}{% if fila.varias %} <span class="polla-num">{{ fila.indice }}</span>{% endif %}
+          </td>
+          {% for sel in fila.selecciones %}
+          {# data-carrera: en el telefono la tabla se vuelve fichas y no hay
+             encabezado arriba que diga de que carrera es cada numero. #}
+          <td class="cab corte{{ ' se-retiro' if sel.retirado }}" data-carrera="{{ sel.orden }}"
+              {%- if sel.retirado %} title="Este caballo se retiró: esta carrera vale 0"{% endif %}>{{ sel.numero }}</td>
+          <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
+          {% endfor %}
+          <td class="total">{{ fila.puntos }}</td>
+        </tr>
+        {% endfor %}
+        {% if not tabla %}
+        <tr><td class="vacio" colspan="{{ 3 + carreras|length * 2 }}">
+          Todavía no hay pollas con pago confirmado.
+        </td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="tarjeta" style="text-align:center">
+      <h2>Esta tabla es de quienes están jugando</h2>
+      <p class="ayuda" style="margin:0">
+        Todavía no tienes ninguna polla en esta jornada, así que no ves quién
+        jugó ni con qué caballos.
+        {% if jornada.estado == 'abierta' %}
+        Llena la tuya y aparecerá al confirmarse tu pago.
+        {% endif %}
+      </p>
+    </div>
+    {% endif %}
+  </div>
+
+
 </div>
 
 {# LAS HORAS: UNA FRASE EN EL PAPEL, TU PROPIA HORA EN LA PANTALLA.
@@ -237,10 +245,8 @@
    hora, la de su propio aparato. #}
 {% if papel %}
 <div class="aviso-horas">
-  Los horarios de esta hoja están en <b>hora local de {{ pais_oficial }}</b>.
-  Si quieres verlos en la tuya, entra a tu cuenta: ahí salen en la hora de tu
-  propio teléfono. La polla cierra cuando larga la <b>1ª carrera</b>: es el
-  mismo instante para todos, sólo que cada reloj lo llama distinto.
+  Horarios en <b>hora de {{ pais_oficial }}</b>. En tu cuenta los ves en la
+  hora de tu teléfono.
 </div>
 {% elif horarios.cierre_tuyo %}
 <div class="aviso-horas">
@@ -252,11 +258,9 @@
 <footer>
   <b>El Burro Majestic</b> &middot;
   {% if papel %}
-  {# El papel no sabe quien lo va a leer, asi que tiene que decir en que hora
-     esta escrito. La pantalla si lo sabe: esta en la de quien mira. #}
-  Todas las horas de esta hoja están en hora de {{ pais_oficial }}.
-  La hora del hipódromo es {{ jornada.zona_hipodromo }}{% if jornada.zona_hipodromo_origen != 'tabla' %} (zona por {{ jornada.zona_hipodromo_origen }}){% endif %}.
-  Generado {{ generado_oficial }}.
+  {# Lo de las horas ya lo dice el aviso de arriba, y decirlo dos veces con
+     otras palabras solo alarga la hoja. Aqui queda lo que no esta dicho. #}
+  Hipódromo en {{ jornada.zona_hipodromo }}. Generado {{ generado_oficial }}.
   {% else %}
   {# La zona sale del aparato desde el que se mira, asi que no hay nada que
      cambiar en ninguna ficha: si viajas, la pagina viaja contigo. #}

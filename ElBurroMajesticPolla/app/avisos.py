@@ -28,7 +28,7 @@ from pathlib import Path
 from app.config import PAIS_OFICIAL, PUNTOS_POR_PUESTO, ZONA_OFICIAL
 from app.db import Sesion
 from app.horas import texto as hora_texto
-from app.modelos import Jornada, Polla, Usuario
+from app.modelos import POLLA_ACTIVA, Jornada, Polla, Usuario
 from app import notificaciones
 from app.puntos import reparto_del_pozo
 from app.telegram import anunciar_grupo, avisar_admin
@@ -304,9 +304,22 @@ def _resultados(db, id_jornada: int) -> None:
     pdf = _pdf_de(jornada)
     # El reparto se vuelve a calcular aqui en vez de recibirlo hecho: asi el
     # mensaje dice lo mismo que la hoja, salga cuando salga.
+    # CUANTAS POLLAS LLEVA CADA UNO. El nombre de una polla es «quien 1»,
+    # «quien 2»... y ese numero solo informa cuando esa persona jugo varias.
+    # Pegado al nombre del ganador, «BeatrizCru 1» se lee como un error de
+    # escritura en el mensaje que lee todo el grupo.
+    cuantas_lleva: dict[int, int] = {}
+    for polla in jornada.pollas:
+        if polla.estado == POLLA_ACTIVA:
+            cuantas_lleva[polla.id_usuario] = cuantas_lleva.get(polla.id_usuario, 0) + 1
+
     reparto = [
         {
-            "etiqueta": r["polla"].etiqueta,
+            "etiqueta": (
+                r["polla"].etiqueta
+                if cuantas_lleva.get(r["polla"].id_usuario, 1) > 1
+                else r["polla"].usuario.usuario
+            ),
             "puntos": r["puntos"],
             "premio": r["premio"],
         }
@@ -420,8 +433,11 @@ def _tras_carrera(db, id_jornada: int, orden: int) -> None:
                 f"#{_limpio(c['numero'])}" for c in puesto["caballos"]
             )
             juntos = " (empate, cada uno)" if len(puesto["caballos"]) > 1 else ""
+            # «1 pts» no se dice. Es un detalle, pero este mensaje lo lee
+            # el grupo entero despues de cada carrera.
+            unidad = "pt" if cuantos == 1 else "pts"
             lineas.append(
-                f"{puesto['puesto']}º  {caballos} — <b>{cuantos} pts</b>{juntos}"
+                f"{puesto['puesto']}º  {caballos} — <b>{cuantos} {unidad}</b>{juntos}"
             )
     llegada = ("\n" + "\n".join(lineas)) if lineas else ""
 
