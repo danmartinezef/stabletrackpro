@@ -17,9 +17,16 @@
       <div class="fecha">{{ jornada.fecha_larga }}</div>
       <div class="corte">
         {% if corte.hay %}
+        {# En el papel, corta: escrita entera no cabia en el ancho de la
+           hoja de pie y se partia en dos renglones justo debajo de la
+           fecha. La carrera del programa ya sale en cada recuadro. #}
+        {% if papel %}
+        Al terminar la <b>{{ corte.orden }}ª</b> · van {{ corte.cuantas_van }} de 6
+        {% else %}
         Al terminar la <b>{{ corte.orden }}ª carrera</b>
         (Carrera {{ corte.numero }} del programa{% if corte.cancelada %}, cancelada{% else %}, corrió {{ corte.hora }}{% endif %})
         · van {{ corte.cuantas_van }} de 6
+        {% endif %}
         {% else %}
         Antes de la 1ª carrera · todavía no ha corrido ninguna
         {% endif %}

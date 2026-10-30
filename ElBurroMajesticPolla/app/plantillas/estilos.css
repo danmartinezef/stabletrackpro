@@ -727,6 +727,12 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .tabla-polla td.pts { width: 4.7% !important; font-size: 9pt !important; }
   .tabla-polla td.total, .tabla-polla thead th:last-child { width: 10% !important; }
   .tabla-polla td.total { font-size: 10.5pt !important; }
+  /* Treinta filas con un pelo menos de aire cada una. No es por apretar: la
+     tabla entera cabia en la hoja y se iban a una segunda pagina las DOS
+     LINEAS de abajo, ellas solas. Dos pixeles por fila las traen de vuelta. */
+  .tabla-polla tbody td {
+    padding-top: 2px !important; padding-bottom: 2px !important;
+  }
 
   /* La hoja mantiene su forma: tabla a la izquierda, paneles a la derecha. */
   /* EN PAPEL, NADA DE FLEX PARA EL CUERPO.
@@ -742,9 +748,17 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      cabia junto al panel, se iba debajo: con treinta jugadores eso dejaba
      los retirados y la pizarra en la segunda hoja, lejos de lo que
      explican. */
-  .derecha { width: 250px !important; float: right !important; margin-left: 8px; }
+  /* LOS DOS ANCHOS, EN PORCENTAJE Y NO EN `calc()`. El motor que hace los
+     PDF del servidor no aplica `calc()` aqui: se saltaba el ancho de la
+     tabla, la dejaba a hoja completa, y entonces ya no cabia al lado del
+     panel y se iba entera a la pagina siguiente -la primera hoja quedaba
+     con los paneles solos y la tabla empezaba en la segunda.
+
+     Suman 98 y no 100 a proposito: el 2 que falta es el hueco entre las dos
+     columnas. Apurado a 100, el redondeo las encima. */
+  .derecha { width: 32% !important; float: right !important; }
   .izquierda {
-    float: left !important; width: calc(100% - 258px) !important;
+    float: left !important; width: 66% !important;
     overflow: visible !important;
   }
   .cabecera { flex-direction: row !important; }
@@ -802,13 +816,25 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   }
   .cabecera .identidad .pista .lugar { font-size: 7pt !important; }
 
-  /* La cifra del monto se salia de su caja y pisaba las letras de al lado. */
-  .cabecera .monto { width: 150px !important; padding: 4px 6px !important; }
+  /* EL MONTO, EN FILA Y SIN PISARSE. La cifra ocupaba de 85 a 108 y el
+     «23 PARTICIPANTES» empezaba en 89: escrito encima. El recuadro se
+     colocaba por su cuenta y los renglones se montaban unos sobre otros.
+     Puestos en flujo normal, cada uno debajo del anterior y con su hueco,
+     no hay manera de que se pisen. */
+  .cabecera .monto {
+    display: block !important; width: 150px !important;
+    padding: 6px !important; text-align: center !important;
+  }
+  .cabecera .monto > * {
+    display: block !important; float: none !important; position: static !important;
+    margin: 0 0 3px !important;
+  }
+  .cabecera .monto > *:last-child { margin-bottom: 0 !important; }
   .cabecera .monto .cifra {
     font-size: 15pt !important; line-height: 1.15 !important;
     white-space: nowrap !important;
   }
-  .cabecera .monto .etq { font-size: 6.5pt !important; }
+  .cabecera .monto .etq { font-size: 6.5pt !important; line-height: 1.2 !important; }
   .panel h2 { padding: 3px 8px !important; font-size: 8pt !important; }
   .panel .dentro { padding: 4px 8px !important; }
   .panel td, .panel th { padding: 1px 4px !important; line-height: 1.2 !important; }
