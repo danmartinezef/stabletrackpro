@@ -737,6 +737,18 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      pasa, se va a una segunda hoja -que para eso estan las reglas de abajo,
      que repiten el encabezado y no parten ninguna fila por la mitad- y no se
      pierde nada. Lo que no puede pasar es irse a dos hojas con cuatro. */
+  /* EL PANEL QUE CRECE. Los demas miden lo mismo siempre; este pone UNA
+     FILA POR CADA LIDER, y en un empate son varios. Ahi es donde la hoja se
+     iba a la segunda pagina: no por la gente que juega, sino por la gente
+     que va ganando. En el papel van todos seguidos en una linea, separados
+     por un punto. Se lee igual y mide lo mismo haya uno o haya seis. */
+  .panel.lideres .lider-fila { display: inline !important; }
+  .panel.lideres .lider-fila + .lider-fila::before {
+    content: " · "; color: #8694A6;
+  }
+  .panel.lideres .lider-fila .cuanto { margin-left: 3px; }
+  .panel.lideres .premio { margin-top: 2px !important; }
+
   .cabecera { padding: 7px 10px !important; }
   .cabecera .identidad .pista { font-size: 15pt !important; }
   .cabecera .monto .cifra { font-size: 19pt !important; }
