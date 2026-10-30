@@ -1,73 +1,44 @@
-{# LA HOJA QUE SE LE PASA AL QUE ENTRA NUEVO.
+{# LA HOJA DEL QUE ENTRA NUEVO. Corta a proposito.
 
-   Una pagina, frases cortas, nada de parrafos. El que la lee no quiere
-   entender el sistema: quiere saber que hace el, que pasa si algo se
-   tuerce, y cuando cobra.
+   Nadie lee una pagina entera de reglas. Aqui va lo minimo para poder
+   jugar sin preguntar nada: que haces, que pasa si algo se tuerce, y
+   cuando cobras. Lo demas sobra, aunque sea verdad.
 
-   Los numeros -cuantas carreras y cuanto paga cada puesto- salen de la
-   configuracion, no escritos a mano: el dia que cambie la regla, la hoja
-   cambia con ella en vez de quedarse mintiendo en veinte telefonos. #}
+   Los numeros salen de la configuracion, no escritos a mano: si cambia la
+   regla, la hoja cambia con ella. #}
 <!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <title>El Burro Majestic — Cómo se juega</title>
 <style>
-  :root {
-    --azul:       #0E2A52;
-    --azul-hondo: #0A2342;
-    --verde:      #1F7A3D;
-    --fondo:      #EDF1F7;
-    --borde:      #C9D6E6;
-    --rojo:       #C0392B;
-  }
-  @page { size: Letter portrait; size: 8.5in 11in; margin: 10mm; }
-
+  :root { --azul: #0E2A52; --hondo: #0A2342; --verde: #1F7A3D; --borde: #C9D6E6; }
+  @page { size: Letter portrait; size: 8.5in 11in; margin: 14mm; }
   * { box-sizing: border-box; }
   body {
     margin: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    color: #15243A; font-size: 9.6pt; line-height: 1.32;
+    color: #15243A; font-size: 12pt; line-height: 1.45;
   }
-
   .tapa {
-    background: var(--azul-hondo); color: #fff;
-    padding: 9px 13px; border-radius: 8px; margin-bottom: 8px;
+    background: var(--hondo); color: #fff;
+    padding: 12px 16px; border-radius: 8px; margin-bottom: 14px;
   }
-  .tapa h1 { margin: 0; font-size: 16pt; letter-spacing: .4px; }
+  .tapa h1 { margin: 0; font-size: 19pt; letter-spacing: .4px; }
   .tapa h1 span { color: #5FD08A; }
-  .tapa p { margin: 3px 0 0; font-size: 9.5pt; color: #C5D5EA; }
-
   h2 {
-    margin: 0 0 4px; font-size: 10.5pt; color: var(--azul);
+    margin: 14px 0 4px; font-size: 12pt; color: var(--azul);
     text-transform: uppercase; letter-spacing: .5px;
   }
-  .paso {
-    border: 1px solid var(--borde); border-radius: 8px;
-    padding: 7px 10px; margin-bottom: 6px; background: #fff;
-    break-inside: avoid;
-  }
-  p { margin: 0 0 3px; }
-  p:last-child { margin-bottom: 0; }
-  ol, ul { margin: 0; padding-left: 16px; }
-  li { margin-bottom: 2px; }
-
-  .puntos { width: 100%; border-collapse: collapse; margin-top: 4px; }
-  .puntos td {
-    border: 1px solid var(--borde); padding: 2px 9px; font-size: 9.6pt;
-  }
-  .puntos td.n { font-weight: 800; color: var(--azul); width: 80px; text-align: center; }
-
+  p { margin: 0 0 4px; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin-bottom: 3px; }
   .ojo {
-    border-left: 3px solid var(--rojo); background: #FCF1F0;
-    padding: 6px 10px; border-radius: 0 6px 6px 0; margin-top: 5px;
-  }
-  .bien {
-    border-left: 3px solid var(--verde); background: #EAF5EE;
-    padding: 6px 10px; border-radius: 0 6px 6px 0; margin-top: 5px;
+    border-left: 4px solid var(--verde); background: #EAF5EE;
+    padding: 8px 12px; border-radius: 0 7px 7px 0; margin-top: 8px;
   }
   footer {
-    margin-top: 8px; padding-top: 5px; border-top: 1px solid var(--borde);
-    font-size: 8.5pt; color: #5A6B80; text-align: center;
+    margin-top: 16px; padding-top: 7px; border-top: 1px solid var(--borde);
+    font-size: 10pt; color: #5A6B80; text-align: center;
   }
 </style>
 </head>
@@ -75,90 +46,49 @@
 
 <div class="tapa">
   <h1>EL BURRO <span>MAJESTIC</span></h1>
-  <p>Cómo se juega. Todo lo que hay que saber, en una hoja.</p>
 </div>
 
-<div class="paso">
-  <h2>Qué es</h2>
-  <p><b>{{ carreras }} carreras.</b> Eliges <b>un caballo en cada una</b>.
-     Gana quien más puntos saque.</p>
-</div>
+<h2>El juego</h2>
+<p>{{ carreras }} carreras. Eliges <b>un caballo en cada una</b>.
+   Gana quien más puntos saque.</p>
 
-<div class="paso">
-  <h2>1 · Entrar la primera vez</h2>
-  <ol>
-    <li>El administrador te crea la cuenta y te da un <b>código</b>.</li>
-    <li>Entras a <b>{{ sitio }}</b> con tu usuario y, <b>en lugar de la clave,
-        ese código</b>.</li>
-    <li>Escribes tu clave. Ya está.</li>
-  </ol>
-  <p>El código sirve una sola vez. Si olvidas tu clave, pide otro código.</p>
-</div>
+<h2>Los puntos</h2>
+<p>{% for puesto, cuantos in puntos %}Llega
+   <b>{{ puesto }}º</b> = <b>{{ cuantos }}</b>{{ ' · ' if not loop.last }}{% endfor %}.
+   Más atrás, 0.</p>
 
-<div class="paso">
-  <h2>2 · Llenar tu polla</h2>
-  <ul>
-    <li>Un caballo en cada una de las {{ carreras }}.</li>
-    <li>Puedes llenar <b>varias</b>. Cada una se paga aparte.</li>
-    <li>No pueden existir dos pollas con <b>los mismos {{ carreras }} caballos</b>.
-        Si te rebota, cambia alguno.</li>
-  </ul>
-  <div class="bien">
-    <b>Cierra cuando larga la 1ª carrera.</b> Después no entra ninguna jugada.
-  </div>
-</div>
+<h2>Entrar</h2>
+<p>Pide tu <b>código</b> al administrador. En <b>{{ sitio }}</b> pon tu usuario
+   y ese código en lugar de la clave. Luego eliges tu clave.</p>
 
-<div class="paso">
-  <h2>3 · Pagar</h2>
-  <p>Le pagas al <b>administrador</b>. Él confirma tu pago.</p>
-  <div class="ojo">
-    Si no te confirma el pago, <b>no sales en la tabla y no cobras</b>, aunque
-    tengas los más puntos. Paga antes de que cierre.
-  </div>
-</div>
+<h2>Jugar</h2>
+<ul>
+  <li>Puedes llenar <b>varias pollas</b>. Cada una se paga.</li>
+  <li>No puede haber dos pollas con los <b>mismos {{ carreras }} caballos</b>.</li>
+  <li><b>Cierra cuando larga la 1ª carrera.</b></li>
+</ul>
 
-<div class="paso">
-  <h2>4 · Los puntos</h2>
-  <table class="puntos">
-    {% for puesto, cuantos in puntos %}
-    <tr>
-      <td>Tu caballo llegó <b>{{ puesto }}º</b></td>
-      <td class="n">{{ cuantos }} {{ 'punto' if cuantos == 1 else 'puntos' }}</td>
-    </tr>
-    {% endfor %}
-    <tr><td>No llegó entre los {{ puntos | length }} primeros</td><td class="n">0</td></tr>
-  </table>
-  <p style="margin-top:4px">Si <b>dos caballos llegan juntos</b>, los dos cobran
-     los puntos de ese puesto enteros.</p>
-</div>
+<h2>Pagar</h2>
+<p>Le pagas al administrador. <b>Si no confirma tu pago, no cobras.</b></p>
 
-<div class="paso">
-  <h2>5 · Si algo se tuerce</h2>
-  <p><b>Te retiran el caballo antes de esa carrera:</b> tu apuesta pasa sola
-     al <b>siguiente número</b> de la lista. Si ese también está retirado, al
-     siguiente. <b>No pierdes esa carrera.</b></p>
-  <p><b>Suspenden la carrera:</b> vale <b>0 para todos</b>, no sólo para ti.
-     La polla se decide con las {{ carreras - 1 }} que sí corrieron.</p>
-  <div class="bien">
-    En los dos casos es igual para todo el mundo. Nadie sale perjudicado
-    respecto a los demás.
-  </div>
-</div>
+<h2>Si algo se tuerce</h2>
+<ul>
+  <li><b>Retiran tu caballo:</b> tu apuesta pasa sola al siguiente número.
+      No pierdes la carrera.</li>
+  <li><b>Suspenden la carrera:</b> 0 para todos.</li>
+</ul>
 
-<div class="paso">
-  <h2>6 · Quién gana</h2>
-  <p><b>El monto completo</b> es para la polla de más puntos.
-     <b>No hay segundo premio.</b></p>
-  <p>Si dos o más empatan arriba, el monto se parte <b>en partes iguales</b>
-     entre ellas.</p>
-  <p>No hay que esperar a nadie: los resultados entran solos y la tabla se
-     mueve mientras corre la jornada.</p>
+<h2>El premio</h2>
+<p><b>Todo el monto para el de más puntos.</b> No hay segundo. Si empatan,
+   se parte entre ellos.</p>
+
+<div class="ojo">
+  No tienes que hacer nada más. Los resultados entran solos y la tabla se
+  mueve sola.
 </div>
 
 <footer>
-  <b>El Burro Majestic</b> &middot; {{ sitio }} &middot;
-  Los horarios salen en hora de {{ pais }}; en tu cuenta los ves en la hora de
-  tu teléfono.
+  <b>El Burro Majestic</b> &middot; {{ sitio }}
 </footer>
 
 </body>

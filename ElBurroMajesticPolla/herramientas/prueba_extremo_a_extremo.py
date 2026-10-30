@@ -2300,8 +2300,79 @@ def main() -> int:
         revisar("una carrera ya corrida no se toca",
                 _A.selecciones[3].numero_caballo == _antes_4)
 
-        # La jornada de juguete no se queda en la base.
-        _s.delete(_j)
+        # 5 y 6) EL CASO SIN SALIDA va en su propia jornada: con tres
+        #    caballos por carrera y tres pollas que solo se diferencian en
+        #    la primera, al retirar uno NO QUEDA ningun numero que deje su
+        #    polla distinta de todas. Mandar la regla principal -no perder
+        #    la carrera- y darle el primer caballo que siga corriendo,
+        #    aunque quede igual que otra. Es la unica excepcion, y la pone
+        #    el sistema, no el jugador.
+        _j2 = _Jor(
+            hipodromo_codigo="ZY", hipodromo_nombre="Pista Estrecha",
+            fecha="2099-01-02", pozo=0, moneda="COP", estado="abierta",
+        )
+        _s.add(_j2); _s.flush()
+        _c2 = []
+        for _o in range(1, 7):
+            _c = _Car(id_jornada=_j2.id, numero=_o, orden=_o, estado="programada")
+            _s.add(_c); _s.flush()
+            for _n in ("01", "02", "03"):
+                _s.add(_Cab(id_carrera=_c.id, numero=_n, nombre="Caballo " + _n))
+            _c2.append(_c)
+        _s.flush()
+
+        def _polla2(nums, indice):
+            _sel = [(_o, nums[_o - 1]) for _o in range(1, 7)]
+            _p = _Pol(id_jornada=_j2.id, id_usuario=_u.id, indice=indice,
+                      estado="activa", pago_estado="PAGADO", firma=_firma(_sel))
+            _p.selecciones = [
+                _Sel(orden=_o, numero_caballo=_n, id_carrera=_c2[_o - 1].id)
+                for _o, _n in _sel
+            ]
+            _s.add(_p)
+            return _p
+
+        _X = _polla2(["01", "01", "01", "01", "01", "01"], 1)
+        _Y = _polla2(["02", "01", "01", "01", "01", "01"], 2)
+        _Z = _polla2(["03", "01", "01", "01", "01", "01"], 3)
+        _s.flush()
+
+        _num = {_c.numero: _c for _c in _c2[0].caballos}
+        _num["01"].retirado = True
+        _s.flush()
+        _pasar(_s, _j2); _s.flush()
+        revisar("sin salida, NO se queda en el caballo retirado",
+                _X.selecciones[0].numero_caballo != "01",
+                _X.selecciones[0].numero_caballo)
+        revisar("le dan el primer numero que sigue corriendo",
+                _X.selecciones[0].numero_caballo == "02",
+                _X.selecciones[0].numero_caballo)
+        revisar("queda igual que otra polla, y se admite",
+                _X.firma == _Y.firma)
+        revisar("y queda marcada como forzada por el sistema",
+                bool(_X.forzada) and not bool(_Y.forzada))
+
+        # Si no corre NI UNO, no se inventa un caballo.
+        for _cab in _c2[0].caballos:
+            _cab.retirado = True
+        _s.flush()
+        _antes_z = _Z.selecciones[0].numero_caballo
+        _pasar(_s, _j2); _s.flush()
+        revisar("si no corre ninguno, la jugada se queda como estaba",
+                _Z.selecciones[0].numero_caballo == _antes_z)
+
+        # La jornada de juguete no se queda en la base. Se borra de dentro
+        # hacia fuera: las jugadas apuntan a las carreras, y la base no deja
+        # borrar una carrera que todavia tiene jugadas colgando.
+        _ids_c = [_c.id for _c in _j.carreras] + [_c.id for _c in _j2.carreras]
+        _ids_j = [_j.id, _j2.id]
+        _s.expunge_all()
+        from sqlalchemy import delete as _del  # noqa: PLC0415
+        _s.execute(_del(_Sel).where(_Sel.id_carrera.in_(_ids_c)))
+        _s.execute(_del(_Pol).where(_Pol.id_jornada.in_(_ids_j)))
+        _s.execute(_del(_Cab).where(_Cab.id_carrera.in_(_ids_c)))
+        _s.execute(_del(_Car).where(_Car.id.in_(_ids_c)))
+        _s.execute(_del(_Jor).where(_Jor.id.in_(_ids_j)))
         _s.commit()
 
     print("\n" + "=" * 62)

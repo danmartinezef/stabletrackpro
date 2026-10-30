@@ -24,11 +24,13 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -233,8 +235,23 @@ class Polla(Base):
 
     __tablename__ = "pollas"
     __table_args__ = (
-        # La duplicidad la cuida la base, no un condicional. Ver arriba.
-        UniqueConstraint("id_jornada", "firma", name="una_combinacion_por_jornada"),
+        # LA DUPLICIDAD LA CUIDA LA BASE, no un condicional. Ver arriba. Pero
+        # con una puerta: `forzada`.
+        #
+        # Nadie puede JUGAR una combinacion que ya existe, y eso lo sigue
+        # parando la base aunque dos pulsen el boton a la vez. Lo que si
+        # puede pasar es que el SISTEMA deje dos pollas iguales sin que
+        # nadie lo pidiera: cuando retiran un caballo y, por mas que se
+        # busque, no queda ningun numero que no choque con otra polla. Ahi
+        # manda la regla principal -no perder la carrera- y esa polla sale
+        # marcada `forzada`, fuera de este indice.
+        Index(
+            "ux_pollas_combinacion",
+            "id_jornada",
+            "firma",
+            unique=True,
+            sqlite_where=text("forzada = 0"),
+        ),
         UniqueConstraint("id_jornada", "id_usuario", "indice", name="un_indice_por_jugador"),
     )
 
@@ -245,6 +262,9 @@ class Polla(Base):
     id_usuario: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
     indice: Mapped[int] = mapped_column(Integer, default=1)  # "JuanPerez 1"
     firma: Mapped[str] = mapped_column(String(64), index=True)
+    # La puso igual que otra el sistema, no el jugador: le retiraron el
+    # caballo y no habia ningun numero libre al que pasarla.
+    forzada: Mapped[bool] = mapped_column(Boolean, default=False)
     estado: Mapped[str] = mapped_column(String(20), default=POLLA_ACTIVA)
     sellada: Mapped[bool] = mapped_column(Boolean, default=True)
     puntos: Mapped[int] = mapped_column(Integer, default=0)

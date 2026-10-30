@@ -132,10 +132,32 @@ def pasar_los_retirados(db: Session, jornada: Jornada) -> list[dict]:
                 break
 
             if elegido is None:
-                # Todos retirados, o todos chocan. No pasa en la practica; si
-                # pasara, la jugada se queda como estaba y esa carrera vale
-                # cero. Mejor eso que inventarse un caballo.
-                continue
+                # NO HAY NINGUNA COMBINACION LIBRE. Pasa cuando quedan pocos
+                # caballos corriendo y muchas pollas: mires donde mires, la
+                # suya queda igual que la de alguien.
+                #
+                # Entonces manda la regla principal -no perder la carrera- y
+                # se le da el PRIMER numero que siga corriendo, aunque su
+                # polla quede igual que otra. Es la unica excepcion a lo de
+                # que no haya dos pollas iguales, y se admite porque la
+                # alternativa es peor: dejarlo con un caballo que no corre y
+                # cobrarle la carrera en cero por algo que el no decidio.
+                #
+                # Las dos pollas iguales no se estorban: si ganan, ganan las
+                # dos y el monto se parte, que es lo que ya pasa con
+                # cualquier empate.
+                elegido = next((c for c in vueltas if c not in fuera), None)
+                if elegido is None:
+                    continue  # no corre NI UNO: no hay nada que hacer
+                firma_nueva = firma_de(
+                    [
+                        (s.orden, elegido if s is sel else s.numero_caballo)
+                        for s in polla.selecciones
+                    ]
+                )
+                # Queda marcada: la igualo el sistema, no el jugador. Es lo
+                # que la deja pasar por delante de la regla de la base.
+                polla.forzada = True
 
             caballo = next(
                 (c for c in lista if c.numero.strip().upper() == elegido), None
