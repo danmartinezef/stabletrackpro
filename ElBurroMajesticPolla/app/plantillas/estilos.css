@@ -727,6 +727,25 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   .separador { width: 2px !important; height: auto !important; }
   .franja { flex-wrap: nowrap !important; }
 
+  /* QUE QUEPA EN UNA HOJA. La hoja se iba a dos por muy poco -un 6% con
+     cuatro jugadores- y la culpa no era de la tabla sino de lo que vale lo
+     mismo haya dos jugadores o veinte: la cabecera y los tres paneles de la
+     derecha. Apretando eso, lo que queda de hoja es para los jugadores.
+
+     Un numero que no se podia dejar al aire: cuantos caben. Con esto entran
+     holgados los que juegan hoy; si algun dia la lista crece tanto que se
+     pasa, se va a una segunda hoja -que para eso estan las reglas de abajo,
+     que repiten el encabezado y no parten ninguna fila por la mitad- y no se
+     pierde nada. Lo que no puede pasar es irse a dos hojas con cuatro. */
+  .cabecera { padding: 7px 10px !important; }
+  .cabecera .identidad .pista { font-size: 15pt !important; }
+  .cabecera .monto .cifra { font-size: 19pt !important; }
+  .panel h2 { padding: 3px 8px !important; font-size: 8pt !important; }
+  .panel .dentro { padding: 4px 8px !important; }
+  .panel td, .panel th { padding: 1px 4px !important; line-height: 1.2 !important; }
+  .franja .casilla { padding: 4px 2px !important; }
+  .aviso-horas { padding: 4px 8px !important; margin-top: 5px !important; }
+
   /* Si la tabla pasa de una pagina, que el encabezado se repita arriba y que
      ninguna fila quede partida por la mitad. */
   thead { display: table-header-group; }
