@@ -147,9 +147,12 @@
           {% for r in retirados %}
           <tr>
             <td class="etq-carrera">{{ r.titulo }} carrera<small>{{ r.del_programa }}</small></td>
+            {# SOLO EL NUMERO. El nombre del caballo no hace falta aqui y
+               ocupa tres renglones por carrera: quien juega eligio un NUMERO
+               y por el numero busca. La almohadilla es para que no se
+               confunda con los puntos ni con el numero de la carrera. #}
             <td class="numeros fuera">
-              {{ r.numeros }}
-              <small>{% for cab in r.caballos %}{{ cab.numero }} {{ cab.nombre }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</small>
+              {% for cab in r.caballos %}#{{ cab.numero }}{% if not loop.last %} &middot; {% endif %}{% endfor %}
             </td>
           </tr>
           {% endfor %}
@@ -175,7 +178,7 @@
               {% for e in p.empates %}<span class="sello-empate">EMPATE {{ e.puesto }}º · {{ e.puntos }} pts a cada uno</span>{% endfor %}
               <small>
                 {% for puesto in p.llegada %}{{ puesto.puesto }}º
-                  {%- for cab in puesto.caballos %} {{ cab.numero }} {{ cab.nombre or '' }}{% if not loop.last %} <b>y</b>{% endif %}{% endfor %}
+                  {%- for cab in puesto.caballos %} #{{ cab.numero }}{% if not loop.last %} <b>y</b>{% endif %}{% endfor %}
                 {%- if not loop.last %} &middot; {% endif %}{% endfor %}
               </small>
               {% endif %}

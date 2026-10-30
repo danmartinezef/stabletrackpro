@@ -665,6 +665,13 @@ def main() -> int:
     # -hoy Colombia-, no la de quien lo abra.
     from app.config import PAIS_OFICIAL  # noqa: PLC0415
 
+    # En la hoja, los retirados y la pizarra tambien van por numero.
+    revisar(
+        "en la hoja, los retirados van por numero y sin nombre",
+        "#08" in hoja and "Caballo 5-8" not in hoja,
+        hoja[:0],
+    )
+
     revisar(
         "el informe dice en que hora esta escrito",
         f"hora de {PAIS_OFICIAL}" in hoja,
@@ -1179,6 +1186,18 @@ def main() -> int:
     revisar(
         "si hubo empate en la meta, lo dice ahi mismo",
         "empate, cada uno" in tras,
+        tras[:260],
+    )
+    # EN LOS RESULTADOS VA EL NUMERO, NO EL NOMBRE. Quien juega eligio un
+    # numero y por el numero busca; el nombre solo alarga el mensaje.
+    revisar(
+        "el resultado va por numero, con almohadilla",
+        "#01" in tras or "#05" in tras,
+        tras[:260],
+    )
+    revisar(
+        "y no lleva el nombre del caballo",
+        "Caballo 5-1" not in tras,
         tras[:260],
     )
     revisar(

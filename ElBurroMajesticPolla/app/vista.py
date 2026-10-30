@@ -533,8 +533,12 @@ def _llegada(carrera: dict) -> list[dict]:
     return [
         {
             "puesto": puesto,
+            # Con dos cifras, igual que la linea de arriba de la pizarra y
+            # que los retirados: si arriba dice "04=05" y abajo "#4 y #5",
+            # parecen dos cosas distintas.
             "caballos": [
-                {"numero": n, "nombre": nombres.get(n, "")} for n in sorted(por_puesto[puesto])
+                {"numero": _dos(n), "nombre": nombres.get(n, "")}
+                for n in sorted(por_puesto[puesto])
             ],
         }
         for puesto in sorted(por_puesto)

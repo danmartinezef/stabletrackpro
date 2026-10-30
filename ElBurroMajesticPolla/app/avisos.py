@@ -317,7 +317,7 @@ def _resultados(db, id_jornada: int) -> None:
 
     empates = [
         f"{c['titulo']} carrera: empate en el {e['puesto']}º "
-        f"({', '.join(_limpio(cab['numero']) + ' ' + _limpio(cab['nombre']) for cab in e['caballos'])})"
+        f"({', '.join('#' + _limpio(cab['numero']) for cab in e['caballos'])})"
         for c in datos["pizarra"]
         for e in c["empates"]
     ]
@@ -414,9 +414,10 @@ def _tras_carrera(db, id_jornada: int, orden: int) -> None:
         for puesto in la_carrera["llegada"]:
             cuantos = PUNTOS_POR_PUESTO.get(puesto["puesto"], 0)
             # En un empate, CADA UNO cobra los puntos de ese puesto enteros.
+            # Solo el numero, con almohadilla: es lo que la gente jugo, y el
+            # nombre del caballo solo alarga el mensaje en el telefono.
             caballos = " = ".join(
-                f"{_limpio(c['numero'])} {_limpio(c['nombre'])}".strip()
-                for c in puesto["caballos"]
+                f"#{_limpio(c['numero'])}" for c in puesto["caballos"]
             )
             juntos = " (empate, cada uno)" if len(puesto["caballos"]) > 1 else ""
             lineas.append(
