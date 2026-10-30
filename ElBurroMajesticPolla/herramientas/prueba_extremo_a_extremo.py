@@ -1880,6 +1880,30 @@ def main() -> int:
         le_toca_sola(sin_hora) is False,
     )
 
+    # -- 22) EL PLANO DE LA CASA NO SE DEJA EN LA ACERA -------------------
+    # /api/salud contestaba a cualquiera desde internet, y de paso decia en
+    # que carpeta vive la base y los numeros de los dos chats de Telegram.
+    print("\n22) La salud del sistema es del administrador")
+
+    salud_fuera = TestClient(aplicacion).get("/api/salud")
+    revisar(
+        "sin entrar, la salud del sistema no se ve",
+        salud_fuera.status_code == 401,
+        f"dio {salud_fuera.status_code}",
+    )
+    salud_jugador = mirón.get("/api/salud")
+    revisar(
+        "un jugador tampoco la ve",
+        salud_jugador.status_code in (401, 403),
+        f"dio {salud_jugador.status_code}",
+    )
+    salud_admin = admin.get("/api/salud")
+    revisar(
+        "el administrador si la ve",
+        salud_admin.status_code == 200 and "telegram" in salud_admin.json(),
+        f"dio {salud_admin.status_code}",
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

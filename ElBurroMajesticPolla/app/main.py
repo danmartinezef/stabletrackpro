@@ -17,12 +17,14 @@ import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app import programa, telegram, vigilante, vigilante_jornada
+from app.acceso import admin_actual
 from app.config import BURRO_DB, STABLETRACK_DB
 from app.db import crear_tablas
 from app.informe_pdf import como_se_imprime
+from app.modelos import Usuario
 
 from app.rutas import acceso, admin, informes, jornadas, paginas, pollas
 
@@ -128,11 +130,17 @@ aplicacion.include_router(paginas.ruta)
 
 
 @aplicacion.get("/api/salud")
-def salud() -> dict:
+def salud(_: Usuario = Depends(admin_actual)) -> dict:
     """Si algo no esta, que se vea aqui y no a mitad de una jornada.
 
     StableTrackPro aprendio esto por las malas: un vigilante que no deja rastro
     de haber mirado es un vigilante que nadie sabe si esta vivo.
+
+    SOLO EL ADMINISTRADOR. Esto contestaba a cualquiera que escribiera la
+    direccion, y de paso le decia en que carpeta vive la base de datos y los
+    numeros de los dos chats de Telegram. Ninguna de las dos cosas es una
+    llave, pero las dos son el plano de la casa, y el plano no se deja en la
+    acera. Quien lo mira de verdad es el administrador, desde «Mi cuenta».
     """
     return {
         "sistema": "El Burro Majestic",
