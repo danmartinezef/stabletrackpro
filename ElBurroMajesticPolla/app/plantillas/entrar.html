@@ -47,12 +47,16 @@
         </label>
         <button class="boton" style="width:100%">Entrar</button>
       </form>
-      <p class="ayuda" style="margin:10px 0 0">
-        ¿Es tu primera vez? Escribe tu usuario y, en lugar de la clave, el
-        <b>código</b> que te dio el administrador.
+      {# CREARSE LA CUENTA ES UN BOTON, no un enlace de texto gris. Es la
+         mitad de lo que se puede hacer en esta pantalla: o entras, o te
+         haces una. Quien llega por primera vez tiene que verlo sin
+         buscarlo. #}
+      <p style="margin:14px 0 0; text-align:center">
+        <button type="button" class="boton verde" style="width:100%"
+                onclick="irACrear()">
+          Crear mi cuenta
+        </button>
       </p>
-      {# Esto PIDE algo al administrador: no es un enlace a otra pantalla, es
-         una accion. De texto gris nadie sabia que se podia pulsar. #}
       <p style="margin:12px 0 0; text-align:center">
         <button type="button" class="boton gris chico" onclick="pedirReinicio()">
           Se me olvidó mi clave
@@ -61,18 +65,34 @@
     </div>
   </div>
 
-  {# PASO 2: confirma que la cuenta es la suya y elige su clave. #}
-  <div class="paso" id="paso-clave">
+  {# PASO 2: la cuenta, de principio a fin y en una sola pantalla.
+
+     Aqui antes se ponia la clave de una cuenta que ya existia, creada por
+     el administrador con un codigo. Ya no hay codigos ni espera: la
+     persona escribe sus cuatro cosas y entra.
+
+     Lo que NO cambia -y por eso se dice aqui, no en letra pequeña- es que
+     hacerse la cuenta no es jugar: el pago lo confirma el administrador. #}
+  <div class="paso" id="paso-crear">
     <div class="tarjeta">
-      <h2>Pon tu clave</h2>
-      <p class="ayuda" style="margin:0 0 12px">
-        Esta cuenta es tuya y todavía no tiene clave. Mira que tus datos estén
-        bien —si hay algo mal, díselo al administrador— y elige tu clave.
-      </p>
+      <h2>Crear mi cuenta</h2>
 
-      <div class="sus-datos" id="sus-datos"></div>
-
-      <form onsubmit="ponerClave(event)">
+      <form onsubmit="crearCuenta(event)">
+        <label class="campo">Nombre y apellido
+          <input name="nombre_real" required minlength="3" maxlength="120"
+                 autocomplete="name" placeholder="Carlos Ramírez">
+        </label>
+        <label class="campo">Teléfono
+          <input name="telefono" required minlength="5" maxlength="40"
+                 inputmode="tel" autocomplete="tel" placeholder="+573001234567">
+          <span class="ayuda">Con el código del país delante y sin espacios. Colombia: +57.</span>
+        </label>
+        <label class="campo">Usuario
+          <input name="usuario" required minlength="3" maxlength="40"
+                 autocomplete="username" autocapitalize="none"
+                 spellcheck="false" placeholder="CarlosR">
+          <span class="ayuda">Con el que vas a entrar. Letras y números, sin espacios ni acentos; se permiten punto, guion y guion bajo.</span>
+        </label>
         <label class="campo">Tu clave
           <input name="clave" type="password" required minlength="6"
                  autocomplete="new-password">
@@ -83,13 +103,19 @@
         </label>
         <p class="ayuda" style="margin:0 0 10px">
           Seis letras o más. Distingue mayúsculas de minúsculas, así que
-          escríbela como la vayas a escribir siempre.
+          escríbela como la vayas a escribir siempre. Nadie puede vértela,
+          ni el administrador.
         </p>
-        <button class="boton" style="width:100%">Guardar mi clave y entrar</button>
+        <button class="boton" style="width:100%">Crear mi cuenta y entrar</button>
       </form>
+
+      <p class="ayuda" style="margin:12px 0 0">
+        <b>Ojo:</b> tener cuenta no es estar jugando. Para entrar en la tabla
+        y cobrar, el administrador tiene que confirmarte el pago.
+      </p>
       <p style="margin:12px 0 0; text-align:center">
         <button type="button" class="boton gris chico" onclick="volverAEntrar()">
-          No soy yo, volver
+          Ya tengo cuenta, volver
         </button>
       </p>
     </div>
@@ -98,10 +124,12 @@
 {% endblock %}
 
 {% block guion %}
-/* El codigo con el que entro, para el segundo paso. Vive en memoria y nada
-   mas: no se escribe en la pantalla ni se guarda en el telefono. */
-let laLlave = null;
-let elUsuario = null;
+/* La zona del aparato, para que las horas le salgan en la suya desde el
+   primer momento. No se le pregunta: el telefono ya lo sabe. */
+function miZona() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Bogota"; }
+  catch (e) { return "America/Bogota"; }
+}
 
 function datosDe(formulario) {
   const datos = {};
@@ -115,11 +143,8 @@ function verPaso(cual) {
   document.getElementById("aviso").style.display = "none";
 }
 
-function volverAEntrar() {
-  laLlave = null;
-  elUsuario = null;
-  verPaso("entrar");
-}
+function volverAEntrar() { verPaso("entrar"); }
+function irACrear() { verPaso("crear"); }
 
 function sinEtiquetas(texto) {
   return String(texto)
@@ -135,46 +160,25 @@ function fila(etq, val) {
 async function entrar(e) {
   e.preventDefault();
   document.getElementById("aviso").style.display = "block";
-  const datos = datosDe(e.target);
   try {
-    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datos)});
+    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datosDe(e.target))});
     location.href = "/";
-  } catch (err) {
-    /* Cuando lo que escribio era su codigo de activacion, el servidor
-       contesta con sus datos. Eso no es un error: es el primer paso, que
-       salio bien. */
-    const quien = err.datos;
-    if (quien && quien.hay_que_activar) {
-      laLlave = datos.clave;
-      elUsuario = quien.usuario;
-      document.getElementById("sus-datos").innerHTML =
-        fila("Usuario", quien.usuario) +
-        fila("Nombre", quien.nombre_real) +
-        fila("Teléfono", quien.telefono) +
-        fila("País", quien.pais);
-      verPaso("clave");
-      return;
-    }
-    avisar(err.message);
-  }
+  } catch (err) { avisar(err.message); }
 }
 
-async function ponerClave(e) {
+async function crearCuenta(e) {
   e.preventDefault();
   document.getElementById("aviso").style.display = "block";
   const datos = datosDe(e.target);
+  /* Se mira aqui ademas de en el servidor: enterarse de que las dos claves
+     no coinciden sin esperar al viaje de ida y vuelta. */
   if (datos.clave !== datos.clave_otra_vez) {
     avisar("Las dos claves no son iguales. Escríbelas de nuevo.");
     return;
   }
+  datos.zona_horaria = miZona();
   try {
-    await pedir("/api/activar", {method: "POST", body: JSON.stringify({
-      usuario: elUsuario,
-      codigo: laLlave,
-      clave: datos.clave,
-      clave_otra_vez: datos.clave_otra_vez
-    })});
-    laLlave = null;
+    await pedir("/api/registro", {method: "POST", body: JSON.stringify(datos)});
     location.href = "/";
   } catch (err) { avisar(err.message); }
 }

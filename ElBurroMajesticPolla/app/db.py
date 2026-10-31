@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.config import BURRO_DB
+from app.config import BURRO_DB, CUOTA_POLLA
 
 motor = create_engine(
     f"sqlite:///{BURRO_DB.as_posix()}",
@@ -153,6 +153,54 @@ def _poner_columnas_al_dia() -> None:
             )
             if r.rowcount:
                 print(f"[base] {tabla}.{columna}: {r.rowcount} filas «{viejo}» -> «{nuevo}»")
+
+        # LAS JORNADAS QUE QUEDARON SIN PRECIO. Cuando la cuota la escribia
+        # el admin, alguna quedo en 0 por olvido y sus cobros salian en 0.
+        # La cuota ya es fija; esto arregla las que nacieron antes.
+        if con.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='jornadas'"
+        ).fetchone():
+            r = con.exec_driver_sql(
+                "UPDATE jornadas SET cuota = ? WHERE cuota IS NULL OR cuota <= 0",
+                (CUOTA_POLLA,),
+            )
+            if r.rowcount:
+                print(f"[base] jornadas sin cuota: {r.rowcount} puestas en {CUOTA_POLLA:.0f}")
+
+        _nombres_y_telefonos_al_dia(con)
+
+
+def _nombres_y_telefonos_al_dia(con) -> None:
+    """Las cuentas de antes de exigir «+57...» y el nombre con mayuscula.
+
+    Los nombres se escriben bien sin mas. Los telefonos se pegan, y si son un
+    celular de Colombia sin codigo (10 cifras que empiezan por 3) se les pone
+    el +57. Lo que no se pueda adivinar se queda como estaba.
+    """
+    import re  # noqa: PLC0415
+
+    from app.rutas.admin import nombre_bien_escrito  # noqa: PLC0415
+
+    if not con.exec_driver_sql(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='usuarios'"
+    ).fetchone():
+        return
+    cambiados = 0
+    for ident, nombre, tel in con.exec_driver_sql(
+        "SELECT id, nombre_real, telefono FROM usuarios"
+    ).fetchall():
+        nuevo_nombre = nombre_bien_escrito(nombre or "") or (nombre or "")
+        nuevo_tel = re.sub(r"\s+", "", tel or "")
+        if re.fullmatch(r"3\d{9}", nuevo_tel):
+            nuevo_tel = "+57" + nuevo_tel
+        if (nuevo_nombre, nuevo_tel) != (nombre, tel):
+            con.exec_driver_sql(
+                "UPDATE usuarios SET nombre_real = ?, telefono = ? WHERE id = ?",
+                (nuevo_nombre, nuevo_tel, ident),
+            )
+            cambiados += 1
+    if cambiados:
+        print(f"[base] nombres y telefonos puestos al dia: {cambiados} cuentas")
 
 
 def dame_db() -> Iterator[Session]:

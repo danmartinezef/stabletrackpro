@@ -62,6 +62,18 @@ CIERRE_ANTES_MIN: int = int(os.getenv("BURRO_CIERRE_ANTES_MIN", "10"))
 GRACIA_MIN: int = int(os.getenv("BURRO_GRACIA_MIN", "0"))
 VENTANA_PAGOS_MIN: int = int(os.getenv("BURRO_VENTANA_PAGOS_MIN", "10"))
 
+# LA COOKIE DE SESION SOLO VIAJA POR HTTPS. En el servidor todo va por
+# HTTPS (Caddy), asi que alli es obligatorio. En Windows, donde se prueba por
+# http://127.0.0.1, no: si no, la cookie no viaja y nadie puede entrar.
+COOKIE_SEGURA: bool = os.getenv(
+    "BURRO_COOKIE_SEGURA", "0" if os.name == "nt" else "1"
+) == "1"
+
+# LO QUE CUESTA CADA POLLA, FIJO. Antes lo escribia el admin al crear la
+# jornada, y un dia se le olvido: la jornada quedo en 0 y no habia con que
+# cobrar. Ahora no se escribe: vale esto siempre.
+CUOTA_POLLA: float = 20000
+
 # Las 6 carreras de la polla son las ULTIMAS 6 del programa.
 CARRERAS_POR_JORNADA: int = 6
 

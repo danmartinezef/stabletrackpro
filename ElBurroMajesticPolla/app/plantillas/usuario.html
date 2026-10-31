@@ -15,38 +15,30 @@
   <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
     <div style="flex:1; min-width:240px">
       {% if ficha.activada %}
-      <span class="sello si">ACTIVADA</span>
+      <span class="sello si">TIENE CLAVE</span>
       <p class="ayuda" style="margin:6px 0 0">
-        Ya puso su clave y entra con ella. Nadie más la conoce, ni tú.
-        Si se le olvidó, reiníciala: aquí sale <b>un código nuevo</b>, ella
-        entra con ese código en lugar de la clave y pone una nueva,
-        <b>sin perder nada de su historial</b>.
+        Entra con su clave, y nadie más la conoce, ni tú. Si se le olvidó,
+        reiníciala: aquí sale una <b>clave provisional</b> para pasársela.
+        Entra con ella y la cambia desde «Mi cuenta», <b>sin perder nada de
+        su historial</b>.
       </p>
       {% else %}
-      <span class="sello no">SIN ACTIVAR</span>
+      <span class="sello no">SIN CLAVE</span>
       <p class="ayuda" style="margin:6px 0 0">
-        Todavía no ha entrado. Pásale el código: entra con su usuario y ese
-        código en lugar de la clave, y ahí pone la suya.
+        Esta cuenta no tiene clave y no puede entrar. Reiníciala para darle
+        una clave provisional.
       </p>
       {% endif %}
     </div>
-    {# EL CODIGO SOLO SE ENSEÑA CUANDO SIRVE.
-       Mientras la cuenta tenga clave, el codigo guardado no abre nada -el
-       sistema lo rechaza- y tenerlo ahi en pantalla solo confunde: parece una
-       llave y no lo es. Aparece cuando la cuenta esta esperando que su dueño
-       entre, que es cuando hay algo que pasarle. #}
+    {# LA CLAVE PROVISIONAL SOLO SE ENSEÑA AL DARLA: se guarda cifrada, asi
+       que despues no se puede volver a ver. #}
     <div style="text-align:center">
-      <div class="ayuda" style="margin:0; font-size:8.5pt">CÓDIGO DE UN SOLO USO</div>
-      <div id="codigo" style="font-size:17pt; font-weight:800; letter-spacing:3px; color:var(--azul)">
-        {{ '••••-••••' if ficha.activada else (ficha.codigo or '—') }}
+      <div class="ayuda" style="margin:0; font-size:8.5pt">CLAVE PROVISIONAL</div>
+      <div id="codigo" style="font-size:17pt; font-weight:800; letter-spacing:3px; color:var(--azul)">—</div>
+      <div class="ayuda" style="margin:2px 0 0; font-size:8.5pt" id="codigo-nota">
+        sale aquí al reiniciar
       </div>
-      {% if ficha.activada %}
-      <div class="ayuda" style="margin:2px 0 0; font-size:8.5pt">
-        ya tiene clave · reinicia para dar uno nuevo
-      </div>
-      {% else %}
-      <button class="boton gris chico" onclick="copiar()">Copiar</button>
-      {% endif %}
+      <button class="boton gris chico" id="boton-copiar" style="display:none" onclick="copiar()">Copiar</button>
     </div>
     {% if not ficha.es_admin %}
     <button class="boton roja" onclick="reiniciar()">Reiniciar su clave</button>
@@ -62,7 +54,7 @@
     </label>
     <div class="fila-campos">
       <label class="campo">Teléfono
-        <input name="telefono" value="{{ ficha.telefono }}">
+        <input name="telefono" value="{{ ficha.telefono }}" placeholder="+573001234567">
       </label>
       {# EL PAIS NO SE PREGUNTA. Esta polla se lleva desde Colombia y la
            juega gente de aqui; preguntarlo era pedir un dato que siempre es
@@ -88,10 +80,6 @@
       pollas viejas.
     </p>
     <button class="boton">Guardar los cambios</button>
-    {% if not ficha.es_admin %}
-    <a class="boton chico" style="margin-left:8px" href="/admin/usuarios/{{ ficha.id }}/jugar">Llenarle una polla</a>
-    {% endif %}
-    <a class="boton gris chico" style="margin-left:4px" href="/admin/usuarios">Volver</a>
   </form>
 </div>
 
@@ -101,13 +89,18 @@
    por jugar todavia. #}
 {% if not ficha.es_admin %}
 <div class="tarjeta">
-  <h2>Sus pollas ({{ pollas|length }})</h2>
+  {# «Llenarle una polla» vive aqui, con sus pollas, y no pegado a «Guardar
+     los cambios»: en el telefono quedaban uno encima del otro. #}
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px">
+    <h2 style="margin:0">Sus pollas ({{ pollas|length }})</h2>
+    <a class="boton chico" style="margin-left:auto" href="/admin/usuarios/{{ ficha.id }}/jugar">Llenarle una polla</a>
+  </div>
   {% if not pollas %}
   <p class="ayuda" style="margin:0">Todavía no ha jugado ninguna.</p>
   {% else %}
   <div class="desliza">
     <table class="lista-pollas a-tarjetas" style="min-width:600px">
-      <tr><th>Polla</th><th>Jornada</th><th>Caballos</th><th>Puntos</th><th>Pago</th></tr>
+      <tr><th>Polla</th><th>Jornada</th><th>Caballos</th><th>Puntos</th><th>Pago</th><th></th></tr>
       {% for p in pollas %}
       <tr>
         <td data-etq="Polla"><b>{{ p.etiqueta }}</b>{% if p.llenada_por_admin %} <span class="sello gris">la cargó el admin</span>{% endif %}</td>
@@ -115,6 +108,18 @@
         <td data-etq="Caballos">{% for s in p.selecciones %}{{ s }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
         <td data-etq="Puntos"><b>{{ p.puntos }}</b></td>
         <td data-etq="Pago"><span class="sello {{ 'si' if p.pago_estado == 'PAGADO' else 'ojo' }}">{{ p.pago_estado | pago }}</span></td>
+        {# Editar y borrar AQUI, junto a la polla: nada escondido en otra
+           pantalla. Editar solo con la polla abierta. #}
+        <td style="white-space:nowrap">
+          {% if p.editable %}
+          <a class="boton chico azul" href="/pollas/{{ p.id }}/editar">Editar</a>
+          {% endif %}
+          {% if p.activa %}
+          <button class="boton chico roja" onclick="borrar({{ p.id }}, '{{ p.etiqueta }}')">Borrar</button>
+          {% else %}
+          <span class="sello gris">CANCELADA</span>
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </table>
@@ -139,23 +144,44 @@ async function guardar(e) {
   } catch (err) { avisar(err.message); }
 }
 
+async function borrar(id, etiqueta) {
+  /* Borrar NO se deshace: pide motivo y clave, igual que en la pantalla de
+     pagos. */
+  if (!confirm("¿Borrar " + etiqueta + "? Esto no se deshace.\n\n" +
+               "La persona puede volver a hacerla mientras la polla esté abierta. " +
+               "Si ya estaba pagada, a la nueva le confirmas el pago otra vez.")) return;
+  const motivo = prompt("¿Por qué la borras?");
+  if (motivo === null) return;
+  const clave = prompt("Escribe tu clave:");
+  if (!clave) return;
+  document.getElementById("aviso").style.display = "block";
+  try {
+    await pedir("/api/admin/pollas/" + id,
+      {method: "DELETE", body: JSON.stringify({clave: clave, motivo: motivo})});
+    avisar(etiqueta + " borrada.", "bien");
+    setTimeout(() => location.reload(), 1200);
+  } catch (err) { avisar(err.message); }
+}
+
 function copiar() {
   navigator.clipboard.writeText(document.getElementById("codigo").textContent.trim())
-    .then(() => avisar("Código copiado.", "bien"));
+    .then(() => avisar("Clave copiada.", "bien"));
 }
 
 async function reiniciar() {
-  /* No se le inventa una clave: se le vacía, y vuelve a entrar con su código
-     de siempre. La cuenta sigue siendo la suya, con todo su historial. */
+  /* La clave de ahora deja de servir y sale una provisional para pasársela.
+     La cuenta sigue siendo la suya, con todo su historial. */
   const pregunta = "¿Reiniciarle la clave a {{ ficha.usuario }}?\n\n" +
-    "Se queda sin clave y vuelve a entrar con su código de activación, como " +
-    "la primera vez. No pierde sus pollas ni sus victorias.";
+    "Su clave de ahora deja de servir y te sale una provisional para " +
+    "pasársela. No pierde sus pollas ni sus victorias.";
   if (!confirm(pregunta)) return;
   document.getElementById("aviso").style.display = "block";
   try {
     const r = await pedir("/api/admin/usuarios/{{ ficha.id }}/reiniciar-clave", {method: "POST"});
     document.getElementById("codigo").textContent = r.codigo_activacion;
-    avisar(r.aviso + "  CÓDIGO NUEVO: " + r.codigo_activacion, "bien");
+    document.getElementById("codigo-nota").textContent = "cópiala ahora: después no se vuelve a ver";
+    document.getElementById("boton-copiar").style.display = "";
+    avisar(r.aviso + "  CLAVE PROVISIONAL: " + r.codigo_activacion, "bien");
     /* Sin recargar: si la pantalla se refresca sola, el codigo se va de la
        vista antes de que a uno le de tiempo de copiarlo. */
   } catch (err) { avisar(err.message); }

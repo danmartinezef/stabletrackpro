@@ -73,7 +73,9 @@
       </td>
       <td>
         {% if p.estado == 'activa' %}
-        <button class="boton roja chico" onclick="cancelar({{ p.id }}, '{{ p.etiqueta }}')">Cancelar</button>
+        {% if jornada.estado == 'abierta' %}
+        <a class="boton chico" href="/pollas/{{ p.id }}/editar">Editar</a>
+        {% endif %}
         {% else %}
         <span class="sello gris">CANCELADA</span>
         {% endif %}
@@ -81,6 +83,10 @@
     </tr>
     {% endfor %}
   </table>
+  {% if jornada.estado == 'abierta' %}
+  {# El jugador no cancela ni borra por su cuenta: lo pide al administrador. #}
+  <p class="ayuda" style="margin:8px 0 0">¿Te equivocaste? Edítala hasta que cierre la polla. Para cancelarla o borrarla, escríbele al administrador.</p>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}
@@ -96,20 +102,4 @@ arrancarReloj({{ jornada.segundos_para_cerrar }});
 {% if carreras | selectattr('tiene_resultado', 'equalto', false) | list %}
 ponerseAlDia(45);
 {% endif %}
-
-async function cancelar(id, etiqueta) {
-  const motivo = prompt("¿Por qué cancelas " + etiqueta + "?");
-  if (motivo === null) return;
-  // La clave se pide porque esto NO se deshace: la polla queda cancelada y el
-  // administrador tiene que devolver la plata a mano.
-  const clave = prompt("Escribe tu clave para confirmar la cancelación:");
-  if (!clave) return;
-  document.getElementById("aviso").style.display = "block";
-  try {
-    await pedir("/api/pollas/" + id + "/cancelar",
-                {method: "POST", body: JSON.stringify({clave: clave, motivo: motivo})});
-    avisar("Polla cancelada. El administrador ya tiene el aviso para devolverte la plata.", "bien");
-    setTimeout(() => location.reload(), 1500);
-  } catch (err) { avisar(err.message); }
-}
 {% endblock %}

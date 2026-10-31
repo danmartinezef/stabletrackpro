@@ -34,6 +34,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.config import CUOTA_POLLA
 from app.db import Base
 from app.horas import ahora_utc
 
@@ -130,9 +131,9 @@ class Jornada(Base):
     zona_horaria: Mapped[str] = mapped_column(String(60), default="America/New_York")
     zona_origen: Mapped[str] = mapped_column(String(20), default="defecto")
 
-    # Pozo y cuota los pone el admin a mano, siempre. No se calculan.
+    # El pozo lo pone el admin a mano; la cuota es fija (config.CUOTA_POLLA).
     pozo: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
-    cuota: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
+    cuota: Mapped[float] = mapped_column(Numeric(12, 2), default=CUOTA_POLLA)
     moneda: Mapped[str] = mapped_column(String(8), default="USD")
 
     estado: Mapped[str] = mapped_column(String(20), default=JORNADA_BORRADOR)

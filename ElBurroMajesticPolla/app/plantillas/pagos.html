@@ -71,13 +71,16 @@
   {% endif %}
 </div>
 
-<details class="tarjeta">
+{# ABIERTO DE ENTRADA. Cerrado nadie encontraba como borrarle una polla
+   ya pagada a quien se equivoco y la quiere volver a hacer. #}
+<details class="tarjeta" open>
   <summary style="cursor:pointer; font-weight:700; color:var(--azul)">
-    Ver las {{ datos.pollas|length }} pollas de esta jornada, una por una
+    Borrar o corregir una polla ({{ datos.pollas|length }} en esta jornada)
   </summary>
   <p class="ayuda" style="margin:10px 0">
-    Esto es para corregir: desmarcar un pago puesto por error, o borrar una
-    polla. Para cobrar, usa la lista de arriba.
+    Para desmarcar un pago puesto por error, o borrar una polla —también una
+    ya pagada— si la persona se equivocó y la quiere volver a hacer. Para
+    cobrar, usa la lista de arriba.
   </p>
   <div class="desliza">
     <table class="lista-pollas a-tarjetas" style="min-width:700px">
@@ -128,11 +131,8 @@ function conClave(url) {
   const clave = prompt("Pasaron los 10 minutos: escribe tu clave");
   if (!clave) return null;
   const porUnaHora = confirm(
-    "¿No volver a pedirte la clave por la próxima hora?
-
-" +
-    "Aceptar: cobras el resto sin teclearla.
-" +
+    "¿No volver a pedirte la clave por la próxima hora?\n\n" +
+    "Aceptar: cobras el resto sin teclearla.\n" +
     "Cancelar: te la pido en cada cobro."
   );
   pasePedido = porUnaHora;
@@ -178,7 +178,9 @@ async function pago(id, que) {
 async function borrar(id, etiqueta) {
   /* Borrar NO se deshace, así que pide clave siempre, dentro o fuera de la
      ventana. Confirmar un pago se arregla desmarcándolo; esto no. */
-  if (!confirm("¿Borrar " + etiqueta + " de la tabla? Esto no se deshace.")) return;
+  if (!confirm("¿Borrar " + etiqueta + " de la tabla? Esto no se deshace.\n\n" +
+               "La persona puede volver a hacerla mientras la polla esté abierta. " +
+               "Si ya estaba pagada, a la nueva le confirmas el pago otra vez.")) return;
   const motivo = prompt("¿Por qué la borras?");
   if (motivo === null) return;
   const clave = prompt("Escribe tu clave:");

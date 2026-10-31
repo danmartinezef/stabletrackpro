@@ -4,7 +4,7 @@
 DOS DESTINOS, Y NO SE MEZCLAN NUNCA
 -----------------------------------
   ADMIN (privado)  lo que lleva datos de una persona: nombre real, usuario,
-                   telefono, pais, cuanto hay que cobrarle o devolverle.
+                   telefono, cuanto hay que cobrarle o devolverle.
   GRUPO (difusion) lo que puede leer cualquiera: que se abrio la jornada, que
                    cerro, la tabla y los ganadores, con su PDF.
 

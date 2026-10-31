@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app import avisos
+from app import avisos, notificaciones
 from app.acceso import exigir_clave, usuario_actual
 from app.db import dame_db
 from app.esquemas import CancelarPolla, JugarPolla
@@ -189,6 +189,79 @@ def jugar(
     }
 
 
+@ruta.put("/pollas/{id_polla}/caballos")
+def editar_caballos(
+    id_polla: int,
+    datos: JugarPolla,
+    db: Session = Depends(dame_db),
+    quien: Usuario = Depends(usuario_actual),
+):
+    """Cambiar los caballos de una polla: el jugador la suya, el admin cualquiera.
+
+    Borrar es solo del administrador; editar no, porque equivocarse de
+    caballo es cosa de todos y no deberia hacer falta llamar a nadie.
+
+    Solo mientras la jornada este abierta: cerrada, ya se sabe o se va a saber
+    como quedo cada carrera, y cambiar caballos entonces seria hacer trampa.
+    La polla sigue siendo la misma -su nombre, su pago- y el cambio queda
+    anotado: que habia antes y quien lo cambio.
+    """
+    polla = db.get(Polla, id_polla)
+    # La de otro se contesta igual que la que no existe: ni se confirma que esta.
+    if polla is None or (not quien.es_admin and polla.id_usuario != quien.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa polla no existe")
+    if polla.estado != POLLA_ACTIVA:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esa polla esta cancelada")
+    jornada = polla.jornada
+    if not esta_abierta(jornada):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "La polla ya cerro: los caballos no se pueden cambiar.",
+        )
+    try:
+        resueltas = revisar_seleccion(jornada, datos.elecciones)
+    except JugadaRechazada as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, e.motivo)
+
+    antes = " · ".join(s.numero_caballo for s in polla.selecciones)
+    polla.selecciones.clear()
+    db.flush()
+    for carrera, numero, nombre in resueltas:
+        polla.selecciones.append(
+            Seleccion(
+                id_carrera=carrera.id,
+                orden=carrera.orden,
+                numero_caballo=numero,
+                nombre_caballo=nombre,
+            )
+        )
+    db.flush()
+    ahora = " · ".join(s.numero_caballo for s in polla.selecciones)
+    recalcular_polla(polla)
+
+    db.add(
+        MovimientoPago(
+            id_polla=polla.id,
+            estado=polla.pago_estado,
+            monto=jornada.cuota,
+            hecho_por=quien.id,
+            nota=f"EDITADA: antes {antes}, ahora {ahora}",
+        )
+    )
+    # Si se la cambio el administrador, que el jugador se entere.
+    if quien.id != polla.id_usuario:
+        notificaciones.para(
+            db,
+            polla.id_usuario,
+            "polla_editada",
+            f"Se cambiaron los caballos de tu polla {polla.etiqueta}",
+            f"Antes: {antes}. Ahora: {ahora}.",
+            f"/jornada/{jornada.id}",
+        )
+    db.commit()
+    return {"id": polla.id, "etiqueta": polla.etiqueta, "antes": antes, "ahora": ahora}
+
+
 @ruta.get("/mis-pollas")
 def mis_pollas(
     db: Session = Depends(dame_db),
@@ -238,16 +311,21 @@ def cancelar(
     db: Session = Depends(dame_db),
     usuario: Usuario = Depends(usuario_actual),
 ):
-    """El jugador cancela su propia polla. Pide clave, porque no se deshace.
+    """Cancela una polla. SOLO EL ADMINISTRADOR. Pide clave: no se deshace.
 
-    Queda una solicitud para que el admin devuelva la plata. (Fase 3: de aqui
-    sale el aviso al privado del administrador.)
+    El jugador no cancela ni borra por su cuenta: se lo pide al
+    administrador. Lo que si puede es editarla mientras la polla este
+    abierta. Queda una solicitud para que el admin devuelva la plata.
     """
+    if not usuario.es_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Para cancelar o borrar una polla escríbele al administrador. "
+            "Mientras la polla esté abierta, puedes editarla.",
+        )
     polla = db.get(Polla, id_polla)
     if polla is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa polla no existe")
-    if polla.id_usuario != usuario.id and not usuario.es_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Esa polla no es tuya")
     if polla.estado == POLLA_CANCELADA:
         raise HTTPException(status.HTTP_409_CONFLICT, "Esa polla ya estaba cancelada")
 
@@ -259,7 +337,8 @@ def cancelar(
     db.add(
         SolicitudCancelacion(
             id_polla=polla.id,
-            id_usuario=usuario.id,
+            # A nombre del DUEÑO: a el es a quien se le devuelve la plata.
+            id_usuario=polla.id_usuario,
             motivo=datos.motivo,
         )
     )
@@ -270,7 +349,7 @@ def cancelar(
             monto=polla.jornada.cuota,
             hecho_por=usuario.id,
             con_clave=True,
-            nota=f"Cancelada por el jugador: {datos.motivo}".strip(),
+            nota=f"Cancelada por el administrador, a pedido del jugador: {datos.motivo}".strip(),
         )
     )
     db.commit()
@@ -279,10 +358,10 @@ def cancelar(
         "id": polla.id,
         "estado": polla.estado,
         "aviso_al_admin": {
-            "nombre_real": usuario.nombre_real,
-            "usuario": usuario.usuario,
-            "telefono": usuario.telefono,
-            "pais": usuario.pais,
+            "nombre_real": polla.usuario.nombre_real,
+            "usuario": polla.usuario.usuario,
+            "telefono": polla.usuario.telefono,
+            "pais": polla.usuario.pais,
             "polla": polla.etiqueta,
             "jornada": f"{polla.jornada.hipodromo_nombre} {polla.jornada.fecha}",
             "reembolso": float(polla.jornada.cuota or 0),

@@ -142,44 +142,28 @@ def alta_admin(usuario: str, nombre: str, clave: str) -> None:
 
 
 def alta(admin_cliente: TestClient, usuario: str, nombre: str, clave: str) -> str:
-    """Como pasa de verdad: el admin crea la cuenta y la persona la activa.
+    """Como pasa de verdad: la persona se crea su cuenta sola.
 
-    Devuelve el codigo de activacion, que es lo unico que el admin le pasa.
+    Antes la creaba el administrador y mandaba un codigo de activacion. Eso
+    se quito: ahora hay un boton «Crear mi cuenta» en la pantalla de entrar
+    y cada uno pone sus datos y su clave. El `admin_cliente` se queda en la
+    firma porque todo el resto de la prueba lo pasa, pero ya no hace falta
+    para esto, que es justo lo que se queria conseguir.
     """
-    r = admin_cliente.post(
-        "/api/admin/usuarios",
+    propio = TestClient(aplicacion)
+    r = propio.post(
+        "/api/registro",
         json={
             "usuario": usuario,
             "nombre_real": nombre,
-            "telefono": "+58412" + usuario[:7].ljust(7, "0"),
-            "pais": "Venezuela",
+            "telefono": f"+58412{sum(map(ord, usuario)) % 10**7:07d}",
+            "clave": clave,
+            "clave_otra_vez": clave,
             "zona_horaria": "America/Caracas",
         },
     )
     assert r.status_code == 201, r.text
-    codigo = r.json()["codigo_activacion"]
-
-    # LA PRIMERA ENTRADA, COMO PASA DE VERDAD: la persona escribe su usuario
-    # y, en lugar de la clave, el codigo. El sistema lo reconoce y contesta
-    # con sus datos para que los confirme antes de poner su clave.
-    activador = TestClient(aplicacion)
-    r = activador.post("/api/entrar", json={"usuario": usuario, "clave": codigo})
-    assert r.status_code == 409, r.text
-    quien = r.json()["detail"]
-    assert quien["hay_que_activar"] is True, r.text
-    assert quien["nombre_real"] == nombre, r.text
-
-    r = activador.post(
-        "/api/activar",
-        json={
-            "usuario": usuario,
-            "codigo": codigo,
-            "clave": clave,
-            "clave_otra_vez": clave,
-        },
-    )
-    assert r.status_code == 200, r.text
-    return codigo
+    return usuario
 
 
 def sesion_de(usuario: str, clave: str) -> TestClient:
@@ -201,50 +185,112 @@ def main() -> int:
     codigo_maria_viejo = alta(admin, "MariaG", "Maria Gonzalez", "clave-maria-1")
     alta(admin, "Pedro", "Pedro Ramirez", "clave-pedro-1")
 
+    # CADA UNO SE CREA SU CUENTA. Esto antes era al reves -el administrador
+    # la creaba y mandaba un codigo por WhatsApp- y era un cuello de
+    # botella: nadie jugaba hasta que el estuviera disponible, y las pollas
+    # cierran a una hora fija.
     revisar(
-        "aqui nadie se registra solo: no existe esa puerta",
-        TestClient(aplicacion).post("/api/registro", json={}).status_code == 404,
-    )
-    # EL CODIGO ES DE UN SOLO USO. Se gasta al activar la cuenta, y desde ahi
-    # no vale ni para esa cuenta ni para ninguna: el que anda dando vueltas
-    # por WhatsApp deja de ser una llave.
-    revisar(
-        "un codigo ya usado no sirve otra vez",
+        "cualquiera puede crearse su cuenta",
         TestClient(aplicacion)
         .post(
-            "/api/activar",
+            "/api/registro",
             json={
-                "usuario": "JuanPerez",
-                "codigo": codigo_juan,
-                "clave": "otra-mas",
-                "clave_otra_vez": "otra-mas",
+                "usuario": "SeApunta",
+                "nombre_real": "se APUNTA solo",
+                "telefono": "+573001112233",
+                "clave": "clave-suya-1",
+                "clave_otra_vez": "clave-suya-1",
             },
         )
         .status_code
-        == 403,
+        == 201,
     )
     revisar(
-        "y entrar con el codigo gastado da el error de siempre",
+        "y entra con ella",
         TestClient(aplicacion)
-        .post("/api/entrar", json={"usuario": "JuanPerez", "clave": codigo_juan})
+        .post("/api/entrar", json={"usuario": "SeApunta", "clave": "clave-suya-1"})
         .status_code
-        == 401,
+        == 200,
     )
+    # EL NOMBRE SE GUARDA BIEN ESCRITO, lo escriba como lo escriba.
+    _ficha = TestClient(aplicacion)
+    _ficha.post("/api/entrar", json={"usuario": "SeApunta", "clave": "clave-suya-1"})
     revisar(
-        "un codigo inventado no abre nada",
-        TestClient(aplicacion)
-        .post(
-            "/api/activar",
+        "el nombre se guarda con mayuscula inicial y lo demas en minuscula",
+        _ficha.get("/api/yo").json()["nombre_real"] == "Se Apunta Solo",
+        _ficha.get("/api/yo").json()["nombre_real"],
+    )
+    # EL TELEFONO LLEVA SU CODIGO DE PAIS Y VA PEGADO.
+    def _registro_con(tel):
+        return TestClient(aplicacion).post(
+            "/api/registro",
             json={
-                "usuario": "JuanPerez",
-                "codigo": "XXXX-9999",
-                "clave": "nueva-1",
-                "clave_otra_vez": "nueva-1",
+                "usuario": "OtroMas",
+                "nombre_real": "Otro Mas",
+                "telefono": tel,
+                "clave": "clave-otro-1",
+                "clave_otra_vez": "clave-otro-1",
             },
         )
-        .status_code
-        == 403,
+    r = _registro_con("3001112233")
+    revisar("sin codigo de pais no se acepta el telefono", r.status_code == 400 and "+57" in r.text, r.text[:90])
+    r = _registro_con("+57 300 111 2233")
+    revisar("con espacios tampoco", r.status_code == 400 and "espacios" in r.text, r.text[:90])
+
+    # UNA SOLA REGLA PARA EL USUARIO, se cree solo o se la cree el admin.
+    r = TestClient(aplicacion).post(
+        "/api/registro",
+        json={
+            "usuario": "Punto.Guion-1",
+            "nombre_real": "Con Punto",
+            "telefono": "+573001112244",
+            "clave": "clave-punto-1",
+            "clave_otra_vez": "clave-punto-1",
+        },
     )
+    revisar("al registrarse vale punto y guion, como cuando lo crea el admin", r.status_code == 201, r.text[:90])
+    r = TestClient(aplicacion).post(
+        "/api/registro",
+        json={
+            "usuario": "seapunta",
+            "nombre_real": "Otro Igual",
+            "telefono": "+573001112255",
+            "clave": "clave-igual-1",
+            "clave_otra_vez": "clave-igual-1",
+        },
+    )
+    revisar("y no se repite un usuario que solo cambia en mayusculas", r.status_code == 409, r.text[:90])
+
+    # UN ADMINISTRADOR NUEVO ENTRA con la clave provisional que se le da.
+    r = admin.post(
+        "/api/admin/administradores",
+        json={"usuario": "OtroAdmin", "nombre_real": "otro ADMIN", "telefono": "+573001112266"},
+    )
+    revisar("se crea otro administrador", r.status_code == 201, r.text[:120])
+    r = TestClient(aplicacion).post(
+        "/api/entrar", json={"usuario": "OtroAdmin", "clave": r.json().get("codigo_activacion", "")}
+    )
+    revisar(
+        "y entra con su clave provisional",
+        r.status_code == 200 and r.json()["es_admin"] is True,
+        r.text[:120],
+    )
+
+    # LA PUERTA DE LOS CODIGOS SE CERRO. No es que ya no se usen: es que no
+    # existe. Una ruta muerta que todavia responde es una llave olvidada.
+    revisar(
+        "la puerta de los codigos de activacion ya no existe",
+        TestClient(aplicacion).post("/api/activar", json={}).status_code == 404,
+    )
+    # ABRIR EL REGISTRO NO ABRE LA POLLA. El que se apunta solo no puede
+    # tocar nada de lo que es del administrador.
+    _suyo = TestClient(aplicacion)
+    _suyo.post("/api/entrar", json={"usuario": "SeApunta", "clave": "clave-suya-1"})
+    revisar(
+        "pero no puede confirmar pagos ni ver lo del admin",
+        _suyo.get("/api/admin/usuarios").status_code in (401, 403),
+    )
+
     # EL USUARIO DISTINGUE MAYUSCULAS, y no se pueden crear dos que solo se
     # diferencien en eso: en la tabla de cobros nadie sabria cual es cual.
     # EL NOMBRE DA IGUAL EN MAYUSCULAS; LA CLAVE NO.
@@ -338,6 +384,26 @@ def main() -> int:
     jornada = r.json()["id"]
     vista = r.json()["vista"]
     revisar("la jornada tiene 6 carreras", len(vista["carreras"]) == 6)
+    # LA CUOTA ES FIJA. Se mando 5 a proposito: no se hace caso.
+    revisar(
+        "la cuota es 20.000 fijo, mande lo que mande el admin",
+        admin.get(f"/admin/pagos/{jornada}").text.count("20.000") >= 1,
+    )
+    # A MEDIO LLENAR NO SE SUBE. Sin pozo, la polla anunciaria un premio de 0.
+    r = admin.post(
+        "/api/jornadas",
+        json={
+            "fecha": str(manana + timedelta(days=7)),
+            "hipodromo_codigo": "SA",
+            "moneda": "USD",
+            "carreras_manuales": carreras,
+        },
+    )
+    revisar(
+        "sin el monto del pozo no se crea la jornada",
+        r.status_code == 400 and "pozo" in r.text,
+        f"dio {r.status_code}: {r.text[:90]}",
+    )
     revisar(
         "la nomenclatura es clara",
         vista["carreras"][0]["etiqueta"] == "Carrera 5 (1ª de 6)",
@@ -408,6 +474,74 @@ def main() -> int:
         [maria_1.json()["etiqueta"], maria_2.json()["etiqueta"]] == ["MariaG 1", "MariaG 2"],
         f"{maria_1.json()['etiqueta']} / {maria_2.json()['etiqueta']}",
     )
+    # EDITAR LOS CABALLOS: el jugador la suya, el admin cualquiera, con la
+    # polla abierta. Se cambia y se devuelve como estaba, para no mover las
+    # cuentas de mas abajo.
+    id_m1 = maria_1.json()["id"]
+    original = {"1": "5", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6"}
+    r = maria.put(f"/api/pollas/{id_m1}/caballos", json={"elecciones": {**original, "3": "7"}})
+    revisar(
+        "el jugador edita su propia polla mientras esta abierta",
+        r.status_code == 200 and r.json()["ahora"].split(" · ")[2] == "7",
+        r.text[:120],
+    )
+    r = maria.get(f"/pollas/{id_m1}/editar")
+    revisar(
+        "y tiene su pantalla de editar",
+        r.status_code == 200 and "Editar MariaG 1" in r.text,
+    )
+    revisar(
+        "y en su tabla le sale el boton Editar",
+        f"/pollas/{id_m1}/editar" in maria.get(f"/jornada/{jornada}").text,
+    )
+    revisar(
+        "y le dice que para cancelar o borrar le escriba al administrador",
+        "escríbele al administrador" in maria.get(f"/jornada/{jornada}").text
+        and "escríbele al administrador" in maria.get("/mis-pollas").text,
+    )
+    r = juan.put(f"/api/pollas/{id_m1}/caballos", json={"elecciones": {**original, "2": "7"}})
+    revisar("pero no la de otro jugador", r.status_code == 404, str(r.status_code))
+    revisar(
+        "ni puede abrir su pantalla de editar",
+        "Editar MariaG 1" not in juan.get(f"/pollas/{id_m1}/editar").text,
+    )
+    r = juan.request(
+        "DELETE", f"/api/admin/pollas/{id_m1}", json={"clave": "clave-juan-1", "motivo": "x"}
+    )
+    revisar("y un jugador no puede borrar pollas", r.status_code in (401, 403), str(r.status_code))
+    r = admin.put(f"/api/pollas/{id_m1}/caballos", json={"elecciones": {**original, "2": "7"}})
+    revisar(
+        "el admin le cambia los caballos a una polla abierta",
+        r.status_code == 200 and r.json()["ahora"].split(" · ")[1] == "7",
+        r.text[:120],
+    )
+    r = admin.put(f"/api/pollas/{id_m1}/caballos", json={"elecciones": {"1": "5"}})
+    revisar("y no la deja a medio llenar", r.status_code == 400, str(r.status_code))
+    r = admin.put(f"/api/pollas/{id_m1}/caballos", json={"elecciones": original})
+    revisar("y la puede volver a dejar como estaba", r.status_code == 200, r.text[:120])
+    revisar(
+        "a la jugadora le avisan del cambio",
+        any(
+            n["titulo"].startswith("Se cambiaron los caballos")
+            for n in maria.get("/api/notificaciones").json()["lista"]
+        ),
+    )
+    r = admin.get(f"/pollas/{id_m1}/editar")
+    revisar(
+        "la pantalla de editar sale con sus caballos",
+        r.status_code == 200 and "Editar MariaG 1" in r.text and "Guardar los cambios" in r.text,
+    )
+    id_maria = maria.get("/api/yo").json()["id"]
+    r = admin.get(f"/admin/usuarios/{id_maria}")
+    revisar(
+        "en la ficha del usuario, cada polla trae Editar y Borrar",
+        f"/pollas/{id_m1}/editar" in r.text and "borrar(" in r.text,
+    )
+    revisar(
+        "y su guion no tiene textos partidos",
+        not any(linea.strip() == '" +' for linea in r.text.splitlines()),
+    )
+
 
     r = pedro.post(
         f"/api/jornadas/{jornada}/pollas",
@@ -623,17 +757,42 @@ def main() -> int:
         json={"clave": CLAVE_ADMIN, "motivo": "prueba de borrado"},
     )
     revisar("borrar con clave si borra", r.status_code == 200, r.text)
+    revisar(
+        "y al jugador le avisan que se la borraron y que puede rehacerla",
+        any(
+            n["titulo"].startswith("Se borró tu polla")
+            for n in pedro.get("/api/notificaciones").json()["lista"]
+        ),
+    )
 
-    print("\n8) Cancelacion por el jugador")
+    print("\n8) Cancelacion: la pide el jugador, la hace el administrador")
+    # EL JUGADOR NO CANCELA NI BORRA POR SU CUENTA: se lo pide al admin.
     r = maria.post(
         f"/api/pollas/{maria_2.json()['id']}/cancelar",
         json={"clave": "clave-maria-1", "motivo": "me equivoque"},
     )
-    revisar("el jugador cancela con su clave", r.status_code == 200, r.text)
-    aviso = r.json()["aviso_al_admin"]
     revisar(
-        "el aviso al admin lleva nombre real, usuario, telefono y pais",
-        all(aviso[c] for c in ("nombre_real", "usuario", "telefono", "pais")),
+        "el jugador no puede cancelar su polla por su cuenta",
+        r.status_code == 403 and "administrador" in r.text,
+        r.text[:120],
+    )
+    revisar(
+        "y en sus pantallas no hay boton de cancelar",
+        "cancelar(" not in maria.get(f"/jornada/{jornada}").text
+        and "cancelar(" not in maria.get("/mis-pollas").text,
+    )
+    r = admin.post(
+        f"/api/pollas/{maria_2.json()['id']}/cancelar",
+        json={"clave": CLAVE_ADMIN, "motivo": "me equivoque"},
+    )
+    revisar("el administrador se la cancela con su clave", r.status_code == 200, r.text)
+    aviso = r.json()["aviso_al_admin"]
+    revisar("y queda a nombre de ella, no del admin", aviso["usuario"] == "MariaG", str(aviso))
+    revisar(
+        "el aviso al admin lleva nombre real, usuario y telefono",
+        # El pais ya no se pide al crearse la cuenta: nombre, telefono y
+        # usuario es todo lo que hace falta para llamar a alguien y cobrarle.
+        all(aviso[c] for c in ("nombre_real", "usuario", "telefono")),
         str(aviso),
     )
     pendientes = admin.get("/api/admin/solicitudes").json()
@@ -727,6 +886,14 @@ def main() -> int:
         "y la hoja publica no lo lleva ni como dato",
         "pago_estado" not in hoja,
     )
+    # UN JUGADOR NO VE LO DE LOS DEMAS: ni pidiendolo directo a la API.
+    suya = juan.get(f"/api/jornadas/{jornada}").json()
+    revisar(
+        "a un jugador la API le da la hoja publica: sin pagos ni nombres reales",
+        suya["publico"] is True
+        and all("pago_estado" not in f and "nombre_real" not in f for f in suya["tabla"])
+        and "cuota" not in suya["jornada"],
+    )
 
     from app.informe_pdf import como_se_imprime  # noqa: PLC0415
 
@@ -750,12 +917,16 @@ def main() -> int:
     )
     r = TestClient(aplicacion).get("/entrar")
     revisar(
-        "la pantalla de entrar sale, y ya no ofrece registrarse solo",
+        "la pantalla de entrar ofrece crearse la cuenta",
         r.status_code == 200
-        and "Crea tu usuario" not in r.text
-        # Ya no hay dos pestañas: una sola puerta, y la primera vez se entra
-        # con el codigo en lugar de la clave.
-        and "Pon tu clave" in r.text,
+        and "Crear mi cuenta" in r.text
+        # Y lo dice donde se ve: es la mitad de lo que se puede hacer ahi.
+        and "Nombre y apellido" in r.text
+        and "Teléfono" in r.text,
+    )
+    revisar(
+        "y ya no menciona ningun codigo de activacion",
+        "código</b> que te dio el administrador" not in r.text,
     )
     revisar(
         "y ofrece pedir el reinicio de la clave",
@@ -941,11 +1112,11 @@ def main() -> int:
         "/api/olvide-mi-clave", json={"usuario": "MariaG"}
     )
     revisar("cualquiera puede pedir que le reinicien la clave", r.status_code == 200)
-    # Lo que se le dice al que lo pide: que le van a dar un codigo NUEVO. El
-    # de la primera vez ya se gasto.
+    # Lo que se le dice al que lo pide: que le van a dar una clave
+    # provisional, y que la cambie el.
     revisar(
-        "y se le avisa que el codigo sera otro, no el de siempre",
-        "CÓDIGO NUEVO" in r.json()["aviso"] and "mismo código" not in r.json()["aviso"],
+        "y se le avisa que le daran una clave provisional",
+        "PROVISIONAL" in r.json()["aviso"] and "Mi " in r.json()["aviso"],
         r.json()["aviso"][:110],
     )
     revisar(
@@ -980,37 +1151,21 @@ def main() -> int:
         == 401,
     )
 
-    # AL REINICIAR, EL CODIGO ES OTRO. El anterior ya se uso y anda dando
-    # vueltas por ahi; reusarlo seria dejar una segunda llave suelta para
+    # AL REINICIAR, LA CLAVE PROVISIONAL ES OTRA. La anterior ya anda dando
+    # vueltas por ahi; reusarla seria dejar una segunda llave suelta para
     # siempre. Lo que NO cambia es la cuenta: su historial se queda.
     revisar(
-        "el codigo del reinicio no es el que ya se habia usado",
+        "la clave del reinicio no es la que ya se habia dado",
         codigo_maria != codigo_maria_viejo,
         f"{codigo_maria} vs {codigo_maria_viejo}",
     )
     nueva = TestClient(aplicacion)
-    r = nueva.post(
-        "/api/activar",
-        json={
-            "usuario": "MariaG",
-            "codigo": codigo_maria_viejo,
-            "clave": "maria-2",
-            "clave_otra_vez": "maria-2",
-        },
-    )
-    revisar("el codigo viejo ya no sirve", r.status_code == 403, r.text[:90])
+    r = nueva.post("/api/entrar", json={"usuario": "MariaG", "clave": codigo_maria_viejo})
+    revisar("la provisional vieja no sirve", r.status_code == 401, str(r.status_code))
 
     nueva = TestClient(aplicacion)
-    r = nueva.post(
-        "/api/activar",
-        json={
-            "usuario": "MariaG",
-            "codigo": codigo_maria,
-            "clave": "maria-2",
-            "clave_otra_vez": "maria-2",
-        },
-    )
-    revisar("con el codigo nuevo vuelve a entrar", r.status_code == 200, r.text[:90])
+    r = nueva.post("/api/entrar", json={"usuario": "MariaG", "clave": codigo_maria})
+    revisar("con la provisional nueva entra", r.status_code == 200, r.text[:90])
     revisar(
         "y NO pierde su historial",
         len(nueva.get("/api/mis-pollas").json()) >= 1,
@@ -1031,14 +1186,14 @@ def main() -> int:
     revisar("sin la clave anterior no se cambia nada", r.status_code == 403)
     r = nueva.post(
         "/api/mi-clave",
-        json={"actual": "maria-2", "nueva": "maria-3", "nueva_otra_vez": "maria-4"},
+        json={"actual": codigo_maria, "nueva": "maria-3", "nueva_otra_vez": "maria-4"},
     )
     revisar("y las dos nuevas tienen que coincidir", r.status_code == 400)
     r = nueva.post(
         "/api/mi-clave",
-        json={"actual": "maria-2", "nueva": "maria-3", "nueva_otra_vez": "maria-3"},
+        json={"actual": codigo_maria, "nueva": "maria-3", "nueva_otra_vez": "maria-3"},
     )
-    revisar("con la anterior y las dos iguales, si", r.status_code == 200, r.text[:80])
+    revisar("con la provisional y las dos iguales, si: cambia la suya", r.status_code == 200, r.text[:80])
     revisar(
         "entra con la nueva",
         TestClient(aplicacion)
@@ -1051,6 +1206,12 @@ def main() -> int:
     revisar(
         "la pantalla de pagos lleva nombre real y telefono",
         r.status_code == 200 and "Juan Perez" in r.text and "+58412" in r.text,
+    )
+    # UN TEXTO PARTIDO EN DOS LINEAS ROMPE TODO EL GUION de la pantalla, y
+    # con el los botones: «Ya me pagó» no hacia nada y no se podia cobrar.
+    revisar(
+        "el guion de la pantalla de pagos no tiene textos partidos",
+        not any(linea.strip() == '" +' for linea in r.text.splitlines()),
     )
 
     print("\n11) Los avisos de Telegram")
@@ -1083,15 +1244,15 @@ def main() -> int:
         "",
     )
     revisar(
-        "al admin le llega nombre real, usuario, telefono y pais",
-        all(x in sellada for x in ("Juan Perez", "JuanPerez", "+58412", "Venezuela")),
+        "al admin le llega nombre real, usuario y telefono",
+        all(x in sellada for x in ("Juan Perez", "JuanPerez", "+58412")),
         sellada[:120],
     )
     # La cifra va como se escribe aqui: punto para los miles, coma para los
     # decimales, y el simbolo de la moneda delante.
     revisar(
         "y cuanto tiene que cobrar, escrito como se escribe aqui",
-        "Cobrar" in sellada and "USD 5,00" in sellada,
+        "Cobrar" in sellada and "USD 20.000,00" in sellada,
         sellada[:160],
     )
 

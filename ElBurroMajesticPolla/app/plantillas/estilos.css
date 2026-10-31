@@ -659,6 +659,9 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
   table.a-tarjetas { min-width: 0 !important; }
   .desliza:has(table.a-tarjetas) { overflow-x: visible; }
   table.a-tarjetas thead { display: none; }
+  /* Las tablas ponen sus titulos en una fila suelta, no en thead, y esa
+     fila salia como una tarjeta azul repitiendo lo que cada tarjeta ya dice. */
+  table.a-tarjetas tr:has(> th) { display: none; }
   table.a-tarjetas tr {
     border: 1px solid var(--borde); border-radius: 10px;
     margin-bottom: 8px; padding: 6px 4px; background: #fff;

@@ -40,9 +40,12 @@ from app.acceso import (
     usuario_actual,
 )
 from app import intentos
+from app.config import COOKIE_SEGURA
 from app.db import dame_db
+from app import avisos
+from app.horas import zona_valida
 from app.esquemas import (
-    Activar,
+    Registro,
     CambiarClave,
     Entrada,
     MisDatos,
@@ -69,9 +72,9 @@ def _poner_cookie(respuesta: Response, ficha: str) -> None:
         httponly=True,
         samesite="lax",
         max_age=DIAS_DE_SESION * 24 * 3600,
-        # En el VPS, detras de HTTPS, esto pasa a True. En local no, o la
-        # cookie no viaja y nadie puede entrar durante las pruebas.
-        secure=False,
+        # En el VPS, detras de HTTPS, va en True. En local no, o la cookie no
+        # viaja y nadie puede entrar durante las pruebas (ver config).
+        secure=COOKIE_SEGURA,
     )
 
 
@@ -112,79 +115,37 @@ def entrar(
         _poner_cookie(respuesta, abrir_sesion(db, usuario))
         return usuario
 
-    # ¿Sera la primera vez? Hace falta el usuario Y su codigo; ni el codigo
-    # suelto ni el usuario suelto sirven de nada.
-    # Sin mirar mayusculas, por lo mismo que al entrar: el teclado del
-    # telefono pone mayuscula a la primera letra y la cuenta no aparecia.
-    buscado = datos.usuario.strip().casefold()
-    sin_activar = next(
-        (
-            u
-            for u in db.query(Usuario)
-            .filter(Usuario.clave_hash == "", Usuario.activo.is_(True))
-            .all()
-            if u.usuario.casefold() == buscado
-        ),
-        None,
-    )
-    if sin_activar is not None and sin_activar.codigo_activacion:
-        # El codigo se compara sin mirar mayusculas a proposito: se dicta por
-        # telefono o se copia de un mensaje, y no esta hecho para recordarse.
-        # La CLAVE, en cambio, se compara tal cual se escribio.
-        if iguales(
-            sin_activar.codigo_activacion.strip().upper(), datos.clave.strip().upper()
-        ):
-            intentos.acerto(datos.usuario, de_donde)
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                detail={
-                    "hay_que_activar": True,
-                    "usuario": sin_activar.usuario,
-                    "nombre_real": sin_activar.nombre_real,
-                    "telefono": sin_activar.telefono,
-                    "pais": sin_activar.pais,
-                },
-            )
-
-    # Todo lo demas es el MISMO error, siempre. Que el usuario no exista, que
-    # la clave este mal, que la cuenta este inhabilitada o que el codigo no
-    # sea el suyo: si cada caso dijera algo distinto, probando nombres se
-    # averiguaria quien juega en esta polla.
-    # QUE QUEDE ESCRITO QUE FALLO, Y CON QUE.
-    #
-    # NUNCA la clave, ni entera ni en trozos: en el registro de un servidor
-    # la lee cualquiera que entre a mirar por que algo no arranca. Lo que si
-    # queda es el nombre tal como llego y CUANTAS LETRAS traia la clave, que
-    # es lo que hace falta para distinguir los tres fallos de siempre y que
-    # no se pueden distinguir de otra forma:
-    #
-    #   el nombre venia con mayuscula del teclado del telefono,
-    #   la clave se pego con un espacio detras,
-    #   o la clave se pego a medias.
-    #
-    # Sin esto, "usuario o clave incorrectos" es todo lo que hay, y se acaba
-    # adivinando por mensajes de ida y vuelta.
-    print(
-        f"ENTRADA FALLIDA · usuario recibido: {datos.usuario!r} "
-        f"· letras de la clave: {len(datos.clave)} "
-        f"· desde: {de_donde}",
-        flush=True,
-    )
+    # AQUI SE MIRABA SI ERA LA PRIMERA VEZ, comparando lo escrito con un
+    # codigo de activacion. Ya no hay codigos: la cuenta se la crea cada uno
+    # con su clave desde el primer momento, asi que una clave que no entra
+    # es sencillamente una clave que no entra.
     intentos.fallo(datos.usuario, de_donde)
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario o clave incorrectos")
 
 
-@ruta.post("/activar", response_model=SalidaUsuario)
-def activar(datos: Activar, respuesta: Response, db: Session = Depends(dame_db)):
-    """El segundo paso de la primera entrada: confirmar y poner la clave.
 
-    Sirve tambien cuando el admin le reinicia la clave a alguien que la
-    olvido: el codigo es el mismo de siempre y la cuenta sigue siendo la
-    suya, con todo su historial —sus pollas, sus puntos y sus victorias—.
+
+@ruta.post("/registro", response_model=SalidaUsuario, status_code=status.HTTP_201_CREATED)
+def registro(datos: Registro, respuesta: Response, db: Session = Depends(dame_db)):
+    """CADA UNO SE CREA SU CUENTA. Nombre, telefono, usuario y clave.
+
+    Antes la creaba el administrador y mandaba un codigo por WhatsApp. Eso
+    era un cuello de botella: nadie podia jugar hasta que el estuviera
+    disponible, y las pollas cierran a una hora fija.
+
+    Abrir esto NO abre la polla. Cualquiera puede hacerse una cuenta, pero
+    para entrar en la tabla y cobrar hace falta que el administrador le
+    confirme el pago, y eso no lo toca nadie mas. Una cuenta de mas sin
+    pagar no estorba a nadie: no sale en la hoja ni cuenta para el monto.
+
+    Al terminar queda dentro, sin tener que escribir otra vez lo mismo.
     """
+    from app.rutas.admin import _nombre_de_usuario_valido, nombre_bien_escrito, telefono_valido
+
     if datos.clave != datos.clave_otra_vez:
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Las dos claves no son iguales. Escríbelas de nuevo."
+            status.HTTP_400_BAD_REQUEST,
+            "Las dos claves no son iguales. Escribelas de nuevo.",
         )
     if datos.clave.strip() != datos.clave:
         raise HTTPException(
@@ -192,50 +153,28 @@ def activar(datos: Activar, respuesta: Response, db: Session = Depends(dame_db))
             "La clave no puede empezar ni terminar con un espacio: se pierde al copiarla.",
         )
 
-    nombre = datos.usuario.strip()
-    codigo = datos.codigo.strip().upper()
-    usuario = next(
-        (
-            u
-            for u in db.query(Usuario).filter(Usuario.activo.is_(True)).all()
-            if u.usuario.casefold() == nombre.casefold()
-        ),
-        None,
-    )
-    # El mismo error para todo: codigo que no es, usuario que no existe,
-    # cuenta que ya tiene clave. No se dice cual de las tres.
-    malo = HTTPException(
-        status.HTTP_403_FORBIDDEN,
-        "Ese código no sirve para esa cuenta. Pídele al administrador que te lo dé otra vez.",
-    )
-    if usuario is None:
-        perder_el_tiempo(datos.clave)
-        raise malo
-    if usuario.clave_hash:
-        raise malo
-    if not usuario.codigo_activacion or not iguales(
-        usuario.codigo_activacion.strip().upper(), codigo
-    ):
-        raise malo
+    # LA MISMA REGLA QUE CUANDO LA CREA EL ADMINISTRADOR: una sola, en un
+    # solo sitio. Antes cada puerta tenia la suya y no coincidian.
+    nombre = _nombre_de_usuario_valido(datos.usuario, db)
 
-    # LA CLAVE DISTINGUE MAYUSCULAS, porque se guarda tal cual: lo que se
-    # cifra son los bytes que escribio su dueño.
-    usuario.clave_hash = cifrar_clave(datos.clave)
-    # EL CODIGO ERA DE UN SOLO USO, y se gasta aqui. Si mañana esta persona
-    # olvida la clave, el administrador le genera uno nuevo: dejar el viejo
-    # vivo seria dejar una segunda llave dando vueltas por WhatsApp.
-    usuario.codigo_activacion = codigo_nuevo()
-    # Lo que estuviera pedido queda atendido: ya entro.
-    for s in (
-        db.query(SolicitudClave)
-        .filter(SolicitudClave.id_usuario == usuario.id, SolicitudClave.atendida_utc.is_(None))
-        .all()
-    ):
-        s.atendida_utc = ahora_utc()
+    persona = Usuario(
+        usuario=nombre,
+        nombre_real=nombre_bien_escrito(datos.nombre_real),
+        telefono=telefono_valido(datos.telefono),
+        pais="",
+        zona_horaria=zona_valida(datos.zona_horaria),
+        clave_hash=cifrar_clave(datos.clave),
+        codigo_activacion="",
+        es_admin=False,
+        activo=True,
+    )
+    db.add(persona)
     db.commit()
+    db.refresh(persona)
 
-    _poner_cookie(respuesta, abrir_sesion(db, usuario))
-    return usuario
+    avisos.alguien_se_registro(db, persona)
+    _poner_cookie(respuesta, abrir_sesion(db, persona))
+    return persona
 
 
 @ruta.post("/mi-clave")
@@ -296,9 +235,9 @@ def olvide_mi_clave(datos: OlvideLaClave, db: Session = Depends(dame_db)):
     return {
         "pedido": True,
         "aviso": (
-            "Listo. El administrador te va a dar un CÓDIGO NUEVO. Entras con "
-            "tu usuario y ese código en lugar de la clave, y ahí mismo pones "
-            "una clave nueva. No pierdes nada de tu historial."
+            "Listo. El administrador te va a dar una CLAVE PROVISIONAL. "
+            "Entras con tu usuario y esa clave, y la cambias desde «Mi "
+            "cuenta». No pierdes nada de tu historial."
         ),
     }
 
@@ -382,7 +321,7 @@ def cambiar_mis_datos(
         )
 
     from app.horas import zona_valida
-    from app.rutas.admin import _nombre_de_usuario_valido
+    from app.rutas.admin import _nombre_de_usuario_valido, nombre_bien_escrito, telefono_valido
 
     nuevo = (datos.usuario or "").strip()
     if nuevo and nuevo != usuario.usuario:
@@ -390,8 +329,8 @@ def cambiar_mis_datos(
         # con otra cuenta ni siquiera en mayusculas.
         usuario.usuario = _nombre_de_usuario_valido(nuevo, db, menos=usuario.id)
 
-    usuario.nombre_real = datos.nombre_real.strip()
-    usuario.telefono = datos.telefono.strip()
+    usuario.nombre_real = nombre_bien_escrito(datos.nombre_real)
+    usuario.telefono = telefono_valido(datos.telefono, obligatorio=False)
     usuario.pais = datos.pais.strip()
     usuario.zona_horaria = zona_valida(datos.zona_horaria)
     db.commit()

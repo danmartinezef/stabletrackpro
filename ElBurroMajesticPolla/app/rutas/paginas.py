@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app.config import PLANTILLAS
+from app.config import CUOTA_POLLA, PLANTILLAS
 from app import dinero
 from app.acceso import usuario_opcional
 from app.db import dame_db
@@ -220,6 +220,7 @@ def pantalla_jornadas(
         # Colombia y se cobra en pesos, asi que abrir en dolares era invitar
         # a crear una jornada en la moneda equivocada de un clic.
         moneda_por_defecto=dinero.POR_DEFECTO,
+        cuota_polla=CUOTA_POLLA,
         jornadas=lista,
         hoy=date.today().isoformat(),
         pagina="jornadas",
@@ -575,7 +576,11 @@ def pantalla_usuario(
 
     pollas = [
         {
+            "id": p.id,
             "etiqueta": p.etiqueta,
+            "activa": p.estado == POLLA_ACTIVA,
+            # Los caballos solo se cambian con la polla abierta.
+            "editable": p.estado == POLLA_ACTIVA and esta_abierta(p.jornada),
             "jornada": f"{p.jornada.hipodromo_nombre} {p.jornada.fecha}",
             "puntos": p.puntos,
             "pago_estado": p.pago_estado,
@@ -678,6 +683,51 @@ def pantalla_jugar_por(
     )
 
 
+@ruta.get("/pollas/{id_polla}/editar", response_class=HTMLResponse)
+def pantalla_editar_polla(
+    id_polla: int,
+    peticion: Request,
+    db: Session = Depends(dame_db),
+    usuario: Usuario | None = Depends(usuario_opcional),
+):
+    """La misma pantalla de llenar, con los caballos que tenia ya marcados.
+
+    El jugador, la suya; el administrador, cualquiera.
+    """
+    if usuario is None:
+        return _a_entrar()
+
+    polla = db.get(Polla, id_polla)
+    if polla is None or (not usuario.es_admin and polla.id_usuario != usuario.id):
+        return RedirectResponse("/", status_code=303)
+    volver = (
+        f"/admin/usuarios/{polla.id_usuario}" if usuario.es_admin else f"/jornada/{polla.id_jornada}"
+    )
+    if polla.estado != POLLA_ACTIVA or not esta_abierta(polla.jornada):
+        return RedirectResponse(volver, status_code=303)
+
+    datos = armar(polla.jornada, zona_de_quien_mira(peticion, usuario), publico=True)
+    return _pintar(
+        peticion,
+        "jugar.html",
+        usuario,
+        tomadas=[],
+        para=(
+            {"usuario": polla.usuario.usuario, "nombre_real": polla.usuario.nombre_real}
+            if usuario.es_admin
+            else None
+        ),
+        editando={
+            "id": polla.id,
+            "etiqueta": polla.etiqueta,
+            "volver": volver,
+            "elecciones": {str(s.orden): s.numero_caballo for s in polla.selecciones},
+        },
+        pagina="usuarios",
+        **datos,
+    )
+
+
 @ruta.get("/mi-clave", response_class=HTMLResponse)
 def pantalla_mi_clave_vieja():
     """Estuvo separada un tiempo; ahora la clave vive dentro de Mi cuenta."""
@@ -718,7 +768,10 @@ def pantalla_historial(
     # nada y no hay zonas horarias de por medio —la fecha de una jornada es la
     # del hipódromo, y es la misma la mire quien la mire—.
     consulta = db.query(Jornada).filter(
-        Jornada.estado.in_(["cerrada", "calculada", "cancelada"])
+        # LA ABIERTA TAMBIEN CUENTA: sus pollas ya estan pagadas y esa plata
+        # ya entro. Dejarla fuera hasta que cerrara ponia el historial en 0
+        # con la caja llena.
+        Jornada.estado.in_(["abierta", "cerrada", "calculada", "cancelada"])
     )
     desde = (desde or "").strip()
     hasta = (hasta or "").strip()
@@ -802,8 +855,15 @@ def pantalla_historial(
         resumen = [
             {"cifra": len(lista), "etq": "JORNADAS"},
             {"cifra": sum(x["pollas"] for x in lista), "etq": "POLLAS PAGADAS"},
-            {"cifra": f"{sum(x['cobrado'] for x in lista):,.0f}", "etq": "COBRADO EN TOTAL"},
-            {"cifra": f"{sum(x['pozo'] for x in lista):,.0f}", "etq": "REPARTIDO EN MONTOS"},
+            {"cifra": dinero.cifra(sum(x["cobrado"] for x in lista), 0), "etq": "COBRADO EN TOTAL"},
+            # Repartido es lo que ya se pago a ganadores: solo de las
+            # jornadas con resultados calculados, no de las que siguen en juego.
+            {
+                "cifra": dinero.cifra(
+                    sum(x["pozo"] for x in lista if x["estado"] == "calculada"), 0
+                ),
+                "etq": "REPARTIDO EN MONTOS",
+            },
         ]
     else:
         # Lo del jugador es un resumen, no un expediente: cuantas, cuantas

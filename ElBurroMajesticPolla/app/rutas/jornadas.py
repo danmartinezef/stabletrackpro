@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app import avisos, calendario, dinero, pistas, programa
 from app.acceso import admin_actual, exigir_clave, usuario_actual
-from app.config import CARRERAS_POR_JORNADA, CIERRE_ANTES_MIN, GRACIA_MIN
+from app.config import CARRERAS_POR_JORNADA, CIERRE_ANTES_MIN, CUOTA_POLLA, GRACIA_MIN
 from app.cuenta_final import cerrar_la_cuenta
 from app.db import dame_db
 from app.esquemas import CargarResultado, NuevaJornada
@@ -170,6 +170,14 @@ def crear_jornada(
 
     codigo = datos.hipodromo_codigo.strip().upper()
 
+    # NO SE SUBE A MEDIO LLENAR. Lo unico que el admin escribe es el pozo
+    # (la cuota es fija); sin el, la polla saldria anunciando un premio de 0.
+    if not datos.pozo or datos.pozo <= 0:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Falta el monto del pozo. Llénalo antes de crear la jornada.",
+        )
+
     if datos.carreras_manuales:
         if len(datos.carreras_manuales) != CARRERAS_POR_JORNADA:
             raise HTTPException(
@@ -221,7 +229,7 @@ def crear_jornada(
         zona_horaria=zona,
         zona_origen=origen,
         pozo=datos.pozo,
-        cuota=datos.cuota,
+        cuota=CUOTA_POLLA,
         moneda=dinero.moneda_valida(datos.moneda),
         nota=(datos.nota + (" " + aviso if aviso else "")).strip(),
         gracia_min=GRACIA_MIN,
@@ -756,6 +764,10 @@ def ver(
     db: Session = Depends(dame_db),
     usuario: Usuario = Depends(usuario_actual),
 ):
-    """La pantalla completa, en la hora del jugador que la pide."""
+    """La pantalla completa, en la hora del jugador que la pide.
+
+    Al jugador, la hoja PUBLICA: solo quien pago, sin nombres reales ni
+    estado del pago. Lo demas es del administrador, igual que en la pagina.
+    """
     jornada = _dame_jornada(db, id_jornada)
-    return armar(jornada, usuario.zona_horaria)
+    return armar(jornada, usuario.zona_horaria, publico=not usuario.es_admin)

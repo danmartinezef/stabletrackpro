@@ -44,25 +44,15 @@
   <div style="margin-top:10px; display:flex; gap:8px">
     <a class="boton azul chico" href="/jornada/{{ p.jornada.id }}">Ver la tabla</a>
     {% if p.estado == 'activa' and p.jornada.estado == 'abierta' %}
-    <button class="boton roja chico" onclick="cancelar({{ p.id }}, '{{ p.etiqueta }}')">Cancelar esta polla</button>
+    <a class="boton chico" href="/pollas/{{ p.id }}/editar">Editar</a>
     {% endif %}
   </div>
+  {% if p.estado == 'activa' and p.jornada.estado == 'abierta' %}
+  <p class="ayuda" style="margin:8px 0 0">¿Te equivocaste? Edítala hasta que cierre la polla. Para cancelarla o borrarla, escríbele al administrador.</p>
+  {% endif %}
 </div>
 {% endfor %}
 {% endblock %}
 
 {% block guion %}
-async function cancelar(id, etiqueta) {
-  const motivo = prompt("¿Por qué cancelas " + etiqueta + "?");
-  if (motivo === null) return;
-  const clave = prompt("Escribe tu clave para confirmar:");
-  if (!clave) return;
-  document.getElementById("aviso").style.display = "block";
-  try {
-    await pedir("/api/pollas/" + id + "/cancelar",
-                {method: "POST", body: JSON.stringify({clave: clave, motivo: motivo})});
-    avisar("Polla cancelada. El administrador ya tiene el aviso para devolverte la plata.", "bien");
-    setTimeout(() => location.reload(), 1500);
-  } catch (err) { avisar(err.message); }
-}
 {% endblock %}

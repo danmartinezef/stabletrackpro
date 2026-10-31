@@ -8,14 +8,37 @@ from pydantic import BaseModel, Field
 
 
 class AltaUsuario(BaseModel):
-    """La crea el ADMINISTRADOR. Fijate que no lleva clave: la pone su dueño
-    la primera vez que entra, con el código de activación."""
+    """La crea el ADMINISTRADOR, para quien no se la pueda crear solo.
+
+    Lleva clave porque ya no hay codigos de activacion: el administrador
+    pone una provisional y se la pasa, y el dueño la cambia cuando entra.
+    """
 
     usuario: str = Field(min_length=3, max_length=40)
     nombre_real: str = Field(min_length=3, max_length=120)
     telefono: str = Field(default="", max_length=40)
     pais: str = Field(default="", max_length=60)
     zona_horaria: str = Field(default="America/Caracas", max_length=60)
+
+
+class Registro(BaseModel):
+    """LA CUENTA SE LA CREA LA PERSONA. Esto es lo que escribe, y nada mas.
+
+    Antes la creaba el administrador y mandaba un codigo por WhatsApp. Eso
+    era un cuello de botella: nadie podia jugar hasta que el estuviera
+    disponible para darle de alta, y las pollas cierran a una hora.
+
+    Lo que NO cambia es que el pago lo confirma el: cualquiera puede
+    hacerse una cuenta, pero nadie entra en la tabla ni cobra sin que el
+    administrador le confirme el pago. Esa es la puerta que importa.
+    """
+
+    usuario: str = Field(min_length=3, max_length=40)
+    nombre_real: str = Field(min_length=3, max_length=120)
+    telefono: str = Field(min_length=5, max_length=40)
+    clave: str = Field(min_length=6, max_length=120)
+    clave_otra_vez: str = Field(min_length=6, max_length=120)
+    zona_horaria: str = Field(default="America/Bogota", max_length=60)
 
 
 class Activar(BaseModel):
@@ -66,7 +89,7 @@ class NuevaJornada(BaseModel):
     fecha: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     hipodromo_codigo: str = Field(min_length=1, max_length=12)
     pozo: float = Field(default=0, ge=0)
-    cuota: float = Field(default=0, ge=0)
+    # La cuota ya no viene de aqui: es fija (config.CUOTA_POLLA).
     moneda: str = Field(default="USD", max_length=8)
     nota: str = ""
     # Si no hay base de StableTrackPro, el admin manda el programa a mano.

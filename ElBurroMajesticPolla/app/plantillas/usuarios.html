@@ -30,8 +30,9 @@
   <div style="flex:1; min-width:220px">
     <b style="font-size:11.5pt; color:var(--azul)">Crear un usuario</b>
     <div class="ayuda" style="margin:2px 0 0">
-      Aquí nadie se registra solo: tú creas la cuenta y le das un código de
-      activación con el que esa persona entra y pone su clave.
+      Cada uno puede crearse la suya desde la pantalla de entrar. Esto es
+      para quien no pueda: le creas la cuenta y le pasas una clave
+      provisional, que él cambia cuando entre.
     </div>
   </div>
   <a class="boton" href="/admin/usuarios/nuevo">+ Crear usuario</a>
@@ -49,7 +50,7 @@
     <div class="quien">
       <b>{{ u.usuario }}</b>
       {% if u.es_admin %}<span class="sello gris">ADMINISTRADOR</span>{% endif %}
-      {% if not u.activada %}<span class="sello no">SIN ACTIVAR</span>{% endif %}
+      {% if not u.activada %}<span class="sello no">SIN CLAVE</span>{% endif %}
       {% if u.clave_olvidada %}<span class="sello no">PIDIÓ REINICIO</span>{% endif %}
       {% if not u.activo %}<span class="sello no">INHABILITADO</span>{% endif %}
       <div>

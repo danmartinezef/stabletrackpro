@@ -27,8 +27,10 @@
     <label class="campo">Monto total del pozo
       <input type="text" id="pozo" inputmode="decimal" value="0" class="plata">
     </label>
+    {# La cuota es fija: se enseña, no se escribe. Un dia se dejo en 0 por
+       olvido y no habia con que cobrar. #}
     <label class="campo">Cuota por polla (no sale en la hoja)
-      <input type="text" id="cuota" inputmode="decimal" value="0" class="plata">
+      <input type="text" value="{{ cuota_polla | cifra(0) }}" disabled>
     </label>
     {# ESCOGER, NO ESCRIBIR. A mano entraban "usd", "Usd", "dolares" y "$"
        como si fueran cuatro monedas distintas, y despues no hay manera de
@@ -43,7 +45,7 @@
   </div>
   <p class="ayuda" style="margin:0 0 10px">
     Se toman solas las <b>últimas 6 carreras</b> del programa de esa pista. El
-    monto y la cuota los pones tú: no se calculan.
+    monto del pozo lo pones tú, y sin él no se crea; la cuota es fija.
     ¿No aparece ninguna pista? Mira la salud del sistema en
     <a href="/mi-cuenta">Mi cuenta</a>.
   </p>
@@ -198,10 +200,10 @@ async function crear() {
     fecha: document.getElementById("fecha").value,
     hipodromo_codigo: document.getElementById("pista").value,
     pozo: aNumero(document.getElementById("pozo").value),
-    cuota: aNumero(document.getElementById("cuota").value),
     moneda: document.getElementById("moneda").value || "{{ moneda_por_defecto }}"
   };
   if (!cuerpo.hipodromo_codigo) { avisar("Elige un hipódromo."); return; }
+  if (!(cuerpo.pozo > 0)) { avisar("Falta el monto del pozo. Llénalo antes de crear la jornada."); return; }
   try {
     const hecha = await pedir("/api/jornadas", {method: "POST", body: JSON.stringify(cuerpo)});
     avisar("Jornada creada. " + (hecha.aviso || "Ábrela cuando quieras que empiecen a jugar."), "bien");

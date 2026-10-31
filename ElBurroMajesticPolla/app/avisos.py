@@ -7,7 +7,7 @@ si algo sobra o falta sin pelearse con peticiones HTTP.
 
 LA LINEA, OTRA VEZ
 ------------------
-  AL ADMIN van los datos de una persona: nombre real, usuario, telefono, pais,
+  AL ADMIN van los datos de una persona: nombre real, usuario, telefono,
   y cuanto hay que cobrarle o devolverle. Es su privado, y es lo que necesita
   para perseguir un cobro.
 
@@ -97,8 +97,7 @@ def _polla_sellada(db, id_polla: int) -> None:
         f"<b>{_limpio(polla.etiqueta)}</b>{quien_la_lleno}\n\n"
         f"Nombre: {_limpio(u.nombre_real)}\n"
         f"Usuario: {_limpio(u.usuario)}\n"
-        f"Teléfono: {_limpio(u.telefono) or '—'}\n"
-        f"País: {_limpio(u.pais) or '—'}\n\n"
+        f"Teléfono: {_limpio(u.telefono) or '—'}\n\n"
         f"Jornada: {_limpio(j.hipodromo_nombre)} {_limpio(j.fecha)}\n"
         f"Cobrar: <b>{_plata(j, j.cuota)}</b>\n"
         f"Jugada: {elegidos}\n"
@@ -137,8 +136,7 @@ def _polla_cancelada(db, id_polla: int, motivo: str) -> None:
         f"<b>{_limpio(polla.etiqueta)}</b>\n\n"
         f"Nombre: {_limpio(u.nombre_real)}\n"
         f"Usuario: {_limpio(u.usuario)}\n"
-        f"Teléfono: {_limpio(u.telefono) or '—'}\n"
-        f"País: {_limpio(u.pais) or '—'}\n\n"
+        f"Teléfono: {_limpio(u.telefono) or '—'}\n\n"
         f"Jornada: {_limpio(j.hipodromo_nombre)} {_limpio(j.fecha)}\n"
         f"Motivo: {_limpio(motivo) or '—'}\n"
         f"{devolver}",
@@ -150,6 +148,26 @@ def _polla_cancelada(db, id_polla: int, motivo: str) -> None:
         f"{u.usuario} canceló {polla.etiqueta}",
         f"{u.nombre_real} — {u.telefono or 'sin teléfono'}. {motivo or 'Sin motivo anotado.'}",
         f"/admin/pagos/{j.id}",
+    )
+
+
+def alguien_se_registro(db, persona) -> None:
+    """Al administrador: se hizo una cuenta nueva.
+
+    Ahora cualquiera se crea la suya, asi que el administrador deja de
+    enterarse por fuerza -antes la creaba el- y conviene decirselo: es
+    quien va a tener que confirmarle el pago, y quien nota si aparece una
+    cuenta que no espera.
+    """
+    avisar_admin(
+        db,
+        f"<b>Cuenta nueva: {_limpio(persona.usuario)}</b>"
+        + chr(10)
+        + f"{_limpio(persona.nombre_real)} · {_limpio(persona.telefono)}"
+        + chr(10) * 2
+        + "<i>Se la creo la persona. No entra en ninguna tabla hasta que "
+        "le confirmes el pago.</i>",
+        clase=f"cuenta_nueva_{persona.id}",
     )
 
 

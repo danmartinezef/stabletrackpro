@@ -434,6 +434,16 @@ def borrar_polla(
     exigir_clave(admin, datos.clave)
 
     etiqueta = polla.etiqueta
+    # Que el jugador sepa que se la borraron y que la puede volver a hacer:
+    # casi siempre se borra porque el se equivoco y lo pidio.
+    notificaciones.para(
+        db,
+        polla.id_usuario,
+        "polla_borrada",
+        f"Se borró tu polla {etiqueta}",
+        "Puedes volver a hacerla mientras la polla esté abierta.",
+        f"/jornada/{polla.jornada.id}",
+    )
     db.add(
         MovimientoPago(
             id_polla=None,
@@ -531,6 +541,37 @@ def usuarios(
 # ven iguales y no lo son.
 FORMA_DEL_USUARIO = re.compile(r"^[A-Za-z0-9._-]{3,40}$")
 
+# EL TELEFONO, CON SU CODIGO DE PAIS Y PEGADO: +573001234567. Sin el codigo
+# no se sabe a que pais llamar, y con espacios cada uno lo escribia distinto.
+FORMA_DEL_TELEFONO = re.compile(r"^\+\d{8,15}$")
+
+
+def telefono_valido(crudo: str, obligatorio: bool = True) -> str:
+    """El telefono tal cual se guarda, o un error que dice como escribirlo."""
+    tel = (crudo or "").strip()
+    if not tel and not obligatorio:
+        return ""
+    if any(c.isspace() for c in tel):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Escribe el teléfono sin espacios. Ejemplo: +573001234567",
+        )
+    if not FORMA_DEL_TELEFONO.match(tel):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Escribe el teléfono con el código del país delante. "
+            "Ejemplo para Colombia: +573001234567",
+        )
+    return tel
+
+
+def nombre_bien_escrito(crudo: str) -> str:
+    """«CARLOS ramírez» -> «Carlos Ramírez». Como se escriba, se guarda igual."""
+    return " ".join(
+        "-".join(trozo.capitalize() for trozo in palabra.split("-"))
+        for palabra in (crudo or "").split()
+    )
+
 
 def _nombre_de_usuario_valido(crudo: str, db: Session, menos: int | None = None) -> str:
     """Comprueba el nombre y devuelve el que se va a guardar.
@@ -578,30 +619,32 @@ def crear_usuario(
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
-    """Crea la cuenta de un jugador y devuelve su CODIGO DE ACTIVACION.
+    """Crea la cuenta de un jugador y devuelve una CLAVE PROVISIONAL.
 
-    La clave no se pone aqui: se la pone su dueño la primera vez que entra.
-    Asi el codigo es lo unico que viaja por WhatsApp, y un codigo que ya se
-    uso no sirve para nada.
+    Ahora cada uno se hace su cuenta solo, asi que esto es para el que no
+    puede o no quiere: el administrador se la crea y le pasa una clave
+    provisional, que el cambia desde «Mi cuenta» cuando entre.
+
+    Antes aqui salia un codigo de activacion. Se quitaron: eran un paso de
+    mas y un cuello de botella -nadie jugaba hasta que el administrador
+    estuviera disponible, y las pollas cierran a una hora fija.
     """
-    from app.seguridad import codigo_nuevo
+    from app.seguridad import cifrar_clave, codigo_nuevo
 
     nombre = _nombre_de_usuario_valido(datos.usuario, db)
 
-    # Un codigo que no choque con otro. Con 30 letras claras y 8 posiciones
-    # hay de sobra, pero comprobarlo cuesta nada.
-    codigo = codigo_nuevo()
-    while db.query(Usuario).filter(Usuario.codigo_activacion == codigo).first():
-        codigo = codigo_nuevo()
+    # Una clave provisional que se pueda dictar por telefono: las mismas
+    # letras claras de siempre, sin las que se confunden.
+    provisional = codigo_nuevo()
 
     nuevo = Usuario(
         usuario=nombre,
-        nombre_real=datos.nombre_real.strip(),
-        telefono=datos.telefono.strip(),
+        nombre_real=nombre_bien_escrito(datos.nombre_real),
+        telefono=telefono_valido(datos.telefono, obligatorio=False),
         pais=datos.pais.strip(),
         zona_horaria=zona_valida(datos.zona_horaria),
-        clave_hash="",
-        codigo_activacion=codigo,
+        clave_hash=cifrar_clave(provisional),
+        codigo_activacion="",
         es_admin=False,
         activo=True,
     )
@@ -611,10 +654,10 @@ def crear_usuario(
     return {
         "id": nuevo.id,
         "usuario": nuevo.usuario,
-        "codigo_activacion": codigo,
+        "codigo_activacion": provisional,
         "aviso": (
-            f"Pásale este código a {nuevo.nombre_real}. Con él entra la primera "
-            "vez y escribe su clave."
+            f"Pásale esta clave a {nuevo.nombre_real}. Con ella entra, y la "
+            "cambia desde «Mi cuenta» cuando quiera."
         ),
     }
 
@@ -625,27 +668,26 @@ def crear_administrador(
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
-    """Crea otro administrador. Entra igual que todos: con su codigo.
+    """Crea otro administrador, con una CLAVE PROVISIONAL que el cambia.
 
     Un administrador no juega, asi que esto no es un jugador con permisos: es
-    otra cuenta distinta. Y su clave tampoco la pone nadie por el.
+    otra cuenta distinta. Antes nacia sin clave y con un codigo de
+    activacion; los codigos se quitaron y la cuenta quedaba sin manera de
+    entrar. Ahora nace como las demas que crea el admin: con una provisional.
     """
-    from app.seguridad import codigo_nuevo
+    from app.seguridad import cifrar_clave, codigo_nuevo
 
     nombre = _nombre_de_usuario_valido(datos.usuario, db)
-
-    codigo = codigo_nuevo()
-    while db.query(Usuario).filter(Usuario.codigo_activacion == codigo).first():
-        codigo = codigo_nuevo()
+    provisional = codigo_nuevo()
 
     nuevo = Usuario(
         usuario=nombre,
-        nombre_real=datos.nombre_real.strip(),
-        telefono=datos.telefono.strip(),
+        nombre_real=nombre_bien_escrito(datos.nombre_real),
+        telefono=telefono_valido(datos.telefono, obligatorio=False),
         pais=datos.pais.strip(),
         zona_horaria=zona_valida(datos.zona_horaria),
-        clave_hash="",
-        codigo_activacion=codigo,
+        clave_hash=cifrar_clave(provisional),
+        codigo_activacion="",
         es_admin=True,
         activo=True,
     )
@@ -654,8 +696,11 @@ def crear_administrador(
     return {
         "id": nuevo.id,
         "usuario": nuevo.usuario,
-        "codigo_activacion": codigo,
-        "aviso": f"Pásale el código a {nuevo.nombre_real}: con él entra y pone su clave.",
+        "codigo_activacion": provisional,
+        "aviso": (
+            f"Pásale esta clave a {nuevo.nombre_real}. Con ella entra, y la "
+            "cambia desde «Mi cuenta»."
+        ),
     }
 
 
@@ -680,15 +725,18 @@ def reiniciar_clave(
             "La clave del administrador se cambia con herramientas/crear_admin.py",
         )
 
-    from app.seguridad import codigo_nuevo
+    from app.seguridad import cifrar_clave, codigo_nuevo
 
-    # UN CODIGO NUEVO CADA VEZ. El anterior ya se uso -y anda dando vueltas
-    # por WhatsApp o en la libreta de alguien-, asi que reusarlo seria dejar
-    # una segunda llave de esa cuenta suelta por ahi para siempre. El codigo
-    # es de un solo uso, y esto es lo que lo hace cierto.
-    u.codigo_activacion = codigo_nuevo()
-
-    u.clave_hash = ""
+    # UNA CLAVE PROVISIONAL NUEVA CADA VEZ. La anterior ya anda dando
+    # vueltas por WhatsApp o en la libreta de alguien, asi que reusarla
+    # seria dejar una segunda llave de esa cuenta suelta para siempre.
+    #
+    # La cuenta NO se queda sin clave, como antes: se queda con esta, que
+    # su dueño cambia desde «Mi cuenta». Dejarla vacia era lo que hacia
+    # falta cuando existian los codigos de activacion, y ya no existen.
+    provisional = codigo_nuevo()
+    u.codigo_activacion = ""
+    u.clave_hash = cifrar_clave(provisional)
     db.query(SesionWeb).filter(SesionWeb.id_usuario == u.id).delete()
     for s in (
         db.query(SolicitudClave)
@@ -700,8 +748,11 @@ def reiniciar_clave(
     db.commit()
     return {
         "usuario": u.usuario,
-        "codigo_activacion": u.codigo_activacion,
-        "aviso": f"Dile a {u.nombre_real} que entre con ese código y escriba una clave nueva.",
+        "codigo_activacion": provisional,
+        "aviso": (
+            f"Pásale esta clave provisional a {u.nombre_real}. Con ella entra, y "
+            "la cambia desde «Mi cuenta»."
+        ),
     }
 
 
@@ -745,8 +796,8 @@ def editar_usuario(
             status.HTTP_403_FORBIDDEN, "No se edita a otro administrador desde aqui"
         )
 
-    u.nombre_real = datos.nombre_real.strip()
-    u.telefono = datos.telefono.strip()
+    u.nombre_real = nombre_bien_escrito(datos.nombre_real)
+    u.telefono = telefono_valido(datos.telefono, obligatorio=False)
     u.pais = datos.pais.strip()
     u.zona_horaria = zona_valida(datos.zona_horaria)
     u.activo = datos.activo

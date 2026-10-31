@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}
-{{ 'Llenar pollas de ' ~ para.usuario if para else 'Llenar mi polla' }} — {{ jornada.hipodromo }}
+{% if editando %}Editar {{ editando.etiqueta }}{% else %}{{ 'Llenar pollas de ' ~ para.usuario if para else 'Llenar mi polla' }}{% endif %} — {{ jornada.hipodromo }}
 {% endblock %}
 
 {% block estilos %}
@@ -22,15 +22,24 @@
 
 {% block cuerpo %}
 <h1 class="pagina">
-  {% if para %}Llenarle pollas a {{ para.usuario }}{% else %}Llenar mi polla{% endif %}
+  {% if editando %}Editar {{ editando.etiqueta }}{% elif para %}Llenarle pollas a {{ para.usuario }}{% else %}Llenar mi polla{% endif %}
 </h1>
+{% if editando %}
+<p class="ayuda">
+  {{ jornada.hipodromo }} · {{ jornada.fecha_larga }}. Están marcados los
+  caballos escogidos: cambia los que haga falta y guarda. La polla sigue
+  siendo la misma, con su pago.{% if para %} A {{ para.usuario }} le llega un
+  aviso con el cambio.{% endif %} Se puede cambiar hasta que cierre la polla.
+</p>
+{% else %}
 <p class="ayuda">
   {{ jornada.hipodromo }} · {{ jornada.fecha_larga }} · un caballo en cada una de
-  las 6 carreras. <b>Una vez guardada no se puede cambiar</b>: si te equivocas,
-  se cancela y se juega otra.
+  las 6 carreras. Si te equivocas, la puedes <b>editar</b> hasta que cierre la
+  polla. Para cancelarla, escríbele al administrador.
 </p>
+{% endif %}
 
-{% if para %}
+{% if para and not editando %}
 <div class="aviso bien">
   Estas pollas van a nombre de <b>{{ para.usuario }}</b> ({{ para.nombre_real }}).
   Él paga, él cobra y él sale en la tabla; queda anotado que las llenaste tú.
@@ -55,13 +64,15 @@
 
   <div class="tarjeta" style="position:sticky; bottom:8px">
     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
+      {% if not editando %}
       <button type="button" class="boton azul" onclick="agregarPolla()">+ Agregar otra polla</button>
+      {% endif %}
       <div>
         <b id="resumen">1 polla</b>
         <div class="ayuda" style="margin:0; font-size:9pt" id="pendiente"></div>
       </div>
       <button class="boton" id="boton-guardar" style="margin-left:auto" disabled>
-        Guardar y sellar
+        {{ 'Guardar los cambios' if editando else 'Guardar y sellar' }}
       </button>
     </div>
   </div>
@@ -99,6 +110,7 @@ arrancarReloj({{ jornada.segundos_para_cerrar }});
 
 const PARA = {{ (para.usuario if para else None) | tojson }};
 const JORNADA = {{ jornada.id }};
+const EDITANDO = {{ (editando if editando else None) | tojson }};
 
 /* Las combinaciones ya jugadas, para avisar ANTES de llenar las 6 y no
    después de guardar. Ojo: esto es ayuda, no control. Quien de verdad impide
@@ -201,10 +213,21 @@ function revisar() {
     !(cajas.length > 0 && completas === cajas.length);
 }
 
+async function guardarCambios() {
+  const caja = document.querySelector(".polla-caja");
+  try {
+    const r = await pedir("/api/pollas/" + EDITANDO.id + "/caballos",
+                          {method: "PUT", body: JSON.stringify({elecciones: eleccionesDe(caja)})});
+    avisar(r.etiqueta + ": cambiada. Antes " + r.antes + ", ahora " + r.ahora + ".", "bien");
+    setTimeout(() => location.href = EDITANDO.volver, 2000);
+  } catch (err) { avisar(err.message); revisar(); }
+}
+
 async function guardar(e) {
   e.preventDefault();
   document.getElementById("boton-guardar").disabled = true;
   document.getElementById("aviso").style.display = "block";
+  if (EDITANDO) { await guardarCambios(); return; }
 
   const cajas = Array.from(document.querySelectorAll(".polla-caja"));
   const hechas = [];
@@ -233,4 +256,13 @@ async function guardar(e) {
 
 document.getElementById("formulario").addEventListener("submit", guardar);
 agregarPolla();
+if (EDITANDO) {
+  /* Los caballos que ya tenia, marcados: se cambia lo que haga falta. */
+  const caja = document.querySelector(".polla-caja");
+  caja.querySelector(".nombre").textContent = EDITANDO.etiqueta;
+  for (const [orden, numero] of Object.entries(EDITANDO.elecciones)) {
+    const radio = caja.querySelector('input[name="p1_c' + orden + '"][value="' + numero + '"]');
+    if (radio && !radio.disabled) { radio.checked = true; marcar(radio); }
+  }
+}
 {% endblock %}
