@@ -51,6 +51,54 @@ MESES = (
 )
 
 
+# LA DISTANCIA Y EL PISO, COMO SE DICEN AQUI. El programa viene de EE. UU.:
+# furlongs y millas («6F», «1 1/16M», «1M 70Y») y el piso en ingles.
+_METROS = {"F": 201.168, "M": 1609.344, "Y": 0.9144}
+_PISOS = {
+    "DIRT": "Arena",
+    "TURF": "Turf",
+    "INNER TURF": "Turf",
+    "OUTER TURF": "Turf",
+    "ALL WEATHER TRACK": "Sintética",
+    "ALL WEATHER": "Sintética",
+    "SYNTHETIC": "Sintética",
+    "POLYTRACK": "Sintética",
+    "TAPETA": "Sintética",
+}
+
+
+def en_metros(distancia: str | None) -> str:
+    """«1 1/16M» -> «1.710 m». Redondeado a la decena. Si no se entiende, tal cual."""
+    crudo = (distancia or "").strip().upper()
+    if not crudo:
+        return ""
+    import re  # noqa: PLC0415
+
+    total, cuenta = 0.0, 0
+    # Cada trozo: un numero (entero, fraccion o los dos) y su unidad.
+    for entero, fraccion, unidad in re.findall(
+        r"(\d+)?\s*(?:(\d+/\d+))?\s*([FMY])\b", crudo.replace("MILES", "M").replace("MILE", "M")
+    ):
+        valor = float(entero) if entero else 0.0
+        if fraccion:
+            arriba, abajo = fraccion.split("/")
+            valor += int(arriba) / int(abajo)
+        if valor <= 0:
+            continue
+        total += valor * _METROS[unidad]
+        cuenta += 1
+    if not cuenta:
+        return distancia or ""
+    metros = int(round(total / 10.0) * 10)
+    return f"{metros:,}".replace(",", ".") + " m"
+
+
+def piso_en_espanol(superficie: str | None) -> str:
+    """«Dirt» -> «Arena». Turf se queda Turf. Lo desconocido, tal cual."""
+    crudo = (superficie or "").strip()
+    return _PISOS.get(crudo.upper(), crudo)
+
+
 def _hora(instante, zona: str) -> str:
     if instante is None:
         return "—"
@@ -104,8 +152,8 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
                 "hora_local": _hora(c.hora_utc, zona),
                 "hora_hipodromo": _hora(c.hora_utc, zona_pista),
                 "hora_oficial": _hora(c.hora_utc, ZONA_OFICIAL),
-                "distancia": c.distancia,
-                "superficie": c.superficie,
+                "distancia": en_metros(c.distancia),
+                "superficie": piso_en_espanol(c.superficie),
                 "caballos": caballos_validos(c),
                 "puestos": puestos_de(c),
                 "empates": empates_explicitos(c),

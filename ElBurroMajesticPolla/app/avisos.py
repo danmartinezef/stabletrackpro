@@ -410,6 +410,40 @@ def _resultados(db, id_jornada: int) -> None:
             )
 
 
+def arranco_carrera(id_jornada: int, orden: int) -> None:
+    """Al grupo: arranco una de las 6. Con sus retirados, que es lo que cambia.
+
+    Sale cuando la casa de apuestas da la carrera por arrancada, una sola vez
+    por carrera (ver `vigilante_jornada.py`).
+    """
+    _con_sesion(lambda db: _arranco_carrera(db, id_jornada, orden))
+
+
+def _arranco_carrera(db, id_jornada: int, orden: int) -> None:
+    jornada: Jornada = db.get(Jornada, id_jornada)
+    if jornada is None:
+        return
+    carrera = next((c for c in jornada.carreras if c.orden == orden), None)
+    if carrera is None:
+        return
+    fuera = sorted(
+        (c for c in carrera.caballos if c.retirado),
+        key=lambda c: (len(c.numero), c.numero),
+    )
+    retirados = (
+        "Retirados: " + ", ".join(f"#{_limpio(c.numero)}" for c in fuera)
+        if fuera
+        else "Sin retirados."
+    )
+    anunciar_grupo(
+        db,
+        f"<b>Arrancó la {orden}ª carrera</b> — "
+        f"{_limpio(jornada.hipodromo_nombre)} {_limpio(jornada.fecha)}\n"
+        f"Carrera {carrera.numero} del programa.\n{retirados}",
+        clase=f"arranco_{id_jornada}_{orden}",
+    )
+
+
 def tras_carrera(id_jornada: int, orden: int) -> None:
     """Termino una de las 6: al grupo va la tabla al dia, con su PDF.
 

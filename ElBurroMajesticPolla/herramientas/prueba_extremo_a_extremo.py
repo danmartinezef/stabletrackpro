@@ -276,6 +276,57 @@ def main() -> int:
         r.text[:120],
     )
 
+    # UN JUGADOR QUE CREA EL ADMIN nace sin clave: entra con su usuario y
+    # 1234, y ahi mismo pone la suya, sin que le pidan la vieja.
+    r = admin.post(
+        "/api/admin/usuarios",
+        json={"usuario": "PrimeraVez", "nombre_real": "primera VEZ"},
+    )
+    revisar(
+        "el admin crea un jugador sin telefono ni clave",
+        r.status_code == 201 and "1234" in r.json()["aviso"] and "codigo_activacion" not in r.json(),
+        r.text[:120],
+    )
+    _pv = TestClient(aplicacion)
+    r = _pv.post("/api/entrar", json={"usuario": "primeravez", "clave": "1234"})
+    revisar(
+        "entra con su usuario y 1234, y le pide poner su clave",
+        r.status_code == 409 and r.json()["detail"]["hay_que_poner_clave"] is True,
+        r.text[:120],
+    )
+    revisar("todavia sin sesion abierta", _pv.get("/api/yo").status_code == 401)
+    r = _pv.post(
+        "/api/primera-clave",
+        json={"usuario": "PrimeraVez", "generica": "1234", "clave": "1234", "clave_otra_vez": "1234"},
+    )
+    revisar("la nueva no puede ser 1234", r.status_code in (400, 422), str(r.status_code))
+    r = _pv.post(
+        "/api/primera-clave",
+        json={"usuario": "PrimeraVez", "generica": "1234", "clave": "suya-123", "clave_otra_vez": "suya-123"},
+    )
+    revisar("pone su clave y queda dentro", r.status_code == 200 and _pv.get("/api/yo").status_code == 200, r.text[:120])
+    revisar(
+        "desde ahi entra con la suya",
+        TestClient(aplicacion).post("/api/entrar", json={"usuario": "PrimeraVez", "clave": "suya-123"}).status_code == 200,
+    )
+    revisar(
+        "y 1234 ya no abre nada",
+        TestClient(aplicacion).post("/api/entrar", json={"usuario": "PrimeraVez", "clave": "1234"}).status_code == 401,
+    )
+    r = TestClient(aplicacion).post(
+        "/api/primera-clave",
+        json={"usuario": "PrimeraVez", "generica": "1234", "clave": "otra-123", "clave_otra_vez": "otra-123"},
+    )
+    revisar("ni sirve para cambiarle la clave a quien ya la tiene", r.status_code == 401, str(r.status_code))
+    revisar(
+        "1234 no abre una cuenta que ya tiene clave",
+        TestClient(aplicacion).post("/api/entrar", json={"usuario": "SeApunta", "clave": "1234"}).status_code == 401,
+    )
+    revisar(
+        "la pantalla de entrar sabe pedir la clave de la primera vez",
+        "Pon tu clave" in TestClient(aplicacion).get("/entrar").text,
+    )
+
     # LA PUERTA DE LOS CODIGOS SE CERRO. No es que ya no se usen: es que no
     # existe. Una ruta muerta que todavia responde es una llave olvidada.
     revisar(
@@ -384,6 +435,18 @@ def main() -> int:
     jornada = r.json()["id"]
     vista = r.json()["vista"]
     revisar("la jornada tiene 6 carreras", len(vista["carreras"]) == 6)
+    # Como se dice aqui: metros, y el piso en español.
+    revisar(
+        "la distancia sale en metros y el piso en español",
+        vista["carreras"][0]["distancia"] == "1.210 m"
+        and vista["carreras"][0]["superficie"] == "Arena",
+        f'{vista["carreras"][0]["distancia"]} / {vista["carreras"][0]["superficie"]}',
+    )
+    revisar(
+        "y la hora de cada carrera dice «Aproximadamente», sin «Larga a las»",
+        "Aproximadamente " in admin.get(f"/jornada/{r.json()['id']}").text
+        and "Larga a las" not in admin.get(f"/jornada/{r.json()['id']}").text,
+    )
     # LA CUOTA ES FIJA. Se mando 5 a proposito: no se hace caso.
     revisar(
         "la cuota es 20.000 fijo, mande lo que mande el admin",
@@ -2091,9 +2154,10 @@ def main() -> int:
         finally:
             retirados_tvg.httpx.post = guardado
 
-    def _carrera(numero, pista, numeros_retirados):
+    def _carrera(numero, pista, numeros_retirados, dia=None):
         return {
             "number": numero,
+            "raceDate": dia or hoy_es,
             "track": {"code": pista},
             "bettingInterests": [
                 {"biNumber": n, "runners": [{"scratched": n in numeros_retirados}]}
@@ -2125,6 +2189,28 @@ def main() -> int:
     revisar(
         "los de otra pista no se cuelan",
         all(n in (3,) for n in leido),
+        str(leido),
+    )
+    # LA TARJETA DE AYER SIGUE PUBLICADA mientras corren sus ultimas
+    # carreras, con los mismos numeros de carrera. Paso de verdad: los
+    # retiros del viernes de Gulfstream se pegaron a las del sabado.
+    from datetime import timedelta as _dias  # noqa: PLC0415
+
+    ayer_fue = (_fecha.today() - _dias(days=1)).isoformat()
+    leido = _con(
+        {
+            "data": {
+                "races": [
+                    _carrera(6, "LS", {1, 3}, dia=ayer_fue),
+                    _carrera(6, "LS", {3}),
+                    _carrera(8, "LS", {2}, dia=ayer_fue),
+                ]
+            }
+        }
+    )
+    revisar(
+        "los retiros de la tarjeta de ayer no se pegan a la de hoy",
+        leido == {6: {"3"}},
         str(leido),
     )
 
@@ -2167,7 +2253,7 @@ def main() -> int:
     ayer_fue = (_fecha.today() - timedelta(days=1)).isoformat()
     guardado = retirados_tvg.httpx.post
     retirados_tvg.httpx.post = lambda *a, **k: _Respuesta(
-        {"data": {"races": [_carrera(3, "LS", {2})]}}
+        {"data": {"races": [_carrera(3, "LS", {2}, dia=ayer_fue)]}}
     )
     try:
         de_ayer = retirados_tvg.retirados_de("LS", ayer_fue)
@@ -2465,6 +2551,33 @@ def main() -> int:
                 _A.selecciones[4].numero_caballo == _suyo,
                 _A.selecciones[4].numero_caballo)
 
+        # 4c) EL ARRANQUE DE VERDAD MANDA SOBRE EL PROGRAMA. La hora ya paso,
+        #     pero la casa de apuestas dice que la carrera sigue sin salir
+        #     (salen casi siempre tarde): el retiro SI se traspasa.
+        _pasar(_s, _j, {_c5.numero: "SK"}); _s.flush()
+        revisar("si TVG dice que ya arranco, tampoco se traspasa",
+                _A.selecciones[4].numero_caballo == _suyo,
+                _A.selecciones[4].numero_caballo)
+        _pasar(_s, _j, {_c5.numero: "IC"}); _s.flush()
+        revisar("pasada la hora, pero sin arrancar de verdad: SI se traspasa",
+                _A.selecciones[4].numero_caballo != _suyo
+                and _A.selecciones[4].numero_original == _suyo,
+                _A.selecciones[4].numero_caballo)
+
+        # 4d) Y al reves: la hora todavia no llega, pero ya arranco.
+        _c6 = _carreras[5]
+        _c6.hora_utc = _ahora_utc() + _timedelta(minutes=5)
+        _suyo6 = _A.selecciones[5].numero_caballo
+        {_c.numero: _c for _c in _c6.caballos}[_suyo6].retirado = True
+        _s.flush()
+        _pasar(_s, _j, {_c6.numero: "SK"}); _s.flush()
+        revisar("si TVG dice que arranco antes de su hora, no se traspasa",
+                _A.selecciones[5].numero_caballo == _suyo6,
+                _A.selecciones[5].numero_caballo)
+        _recalc(_A)
+        revisar("y el retirado tras arrancar vale cero",
+                _A.selecciones[5].puntos == 0)
+
         # 5) Si NO corre ni uno, no se inventa un caballo.
         _j2 = _Jor(
             hipodromo_codigo="ZY", hipodromo_nombre="Pista Estrecha",
@@ -2667,6 +2780,205 @@ def main() -> int:
     revisar("la pantalla ya no calcula firmas",
             "firmaDe" not in _jugar and "TOMADAS" not in _jugar)
     revisar("ni avisa de repetidas", "repetida" not in _jugar)
+
+    # -- 30) LAS LLEGADAS, DE QUIEN LAS PUBLIQUE PRIMERO -------------------
+    # El 31 de octubre TVG tenia la 6ª de Gulfstream a los cinco minutos y
+    # la pagina del programa seguia vacia. Se lee de las dos: primero TVG,
+    # y si no la tiene, la pagina.
+    print("\n30) Las llegadas, de TVG o de la pagina, la primera")
+
+    import json as _json  # noqa: PLC0415
+
+    from app import avisos as _av30  # noqa: PLC0415
+    from app import calendario as _cal30  # noqa: PLC0415
+    from app import retirados_tvg as _tvg30  # noqa: PLC0415
+    from app import traer_programa as _tp30  # noqa: PLC0415
+    from app import vigilante_jornada as _vig30  # noqa: PLC0415
+    from app.modelos import Resultado as _Res30  # noqa: PLC0415
+
+    hoy30 = datetime.now().date().isoformat()
+    with Sesion() as _s:
+        _u30 = _s.query(_U).filter(_U.es_admin.is_(False)).first()
+        _j30 = _JJ(
+            hipodromo_codigo="TVGT", hipodromo_nombre="Pista TVG", fecha=hoy30,
+            pozo=10, moneda="COP", estado="cerrada",
+        )
+        _s.add(_j30); _s.flush()
+        _cs30 = {}
+        for _o in range(1, 7):
+            # La 4ª todavia no corre: su hora es dentro de una hora.
+            _hora = ahora_utc() + (timedelta(hours=1) if _o == 4 else -timedelta(minutes=30))
+            _c = _Car(id_jornada=_j30.id, numero=_o + 4, orden=_o, estado="programada", hora_utc=_hora)
+            _s.add(_c); _s.flush()
+            for _n in ("1", "2", "3"):
+                _s.add(_Cab(id_carrera=_c.id, numero=_n, nombre="Caballo " + _n))
+            _cs30[_o] = _c
+        _s.flush()
+        _p30 = _PP(id_jornada=_j30.id, id_usuario=_u30.id, indice=1, estado="activa", pago_estado="PAGADO")
+        _elige = {1: "1", 2: "1", 3: "2", 4: "1", 5: "1", 6: "1"}
+        _p30.selecciones = [
+            _Sel(orden=_o, numero_caballo=_elige[_o], id_carrera=_cs30[_o].id) for _o in range(1, 7)
+        ]
+        _s.add(_p30)
+        _s.commit()
+        _id_j30, _id_p30 = _j30.id, _p30.id
+
+    # Las fuentes, de mentira. Carrera 5 (1ª): las dos la tienen, distinta.
+    # 6 (2ª): solo la pagina. 7 (3ª): TVG con empate en el primero.
+    # 8 (4ª): TVG dice oficial, pero por su hora todavia no corrio.
+    tvg = {
+        5: {"1": 1, "2": 2, "3": 3},
+        7: {"1": 1, "2": 1, "3": 3},
+        8: {"1": 1, "2": 2, "3": 3},
+    }
+    pagina = {
+        5: {"2": 1, "1": 2, "3": 3},
+        6: {"2": 1, "1": 2, "3": 3},
+    }
+    _guardado30 = (
+        _tvg30.resultados_de, _tvg30.retirados_de, _tp30.resultados_de, _tp30.carreras_de,
+        _cal30.pista, _av30.tras_carrera, _av30.jornada_cerrada, _av30.resumen_de_cobro,
+        _av30.resultados, _tvg30.estados_de,
+    )
+    _avisados30 = []
+    # La 4ª (carrera 8) ya arranco segun TVG: tiene que salir su aviso, una vez.
+    _tvg30.estados_de = lambda cod, f: {8: "SK"} if cod == "TVGT" else {}
+    _tvg30.resultados_de = lambda cod, f: dict(tvg) if cod == "TVGT" else {}
+    _tvg30.retirados_de = lambda cod, f: {}
+    _tp30.resultados_de = lambda slug, f: dict(pagina) if slug == "pista-tvgt" else {}
+    _tp30.carreras_de = lambda *a, **k: []
+    _cal30.pista = lambda f, cod: {"slug": "pista-tvgt"} if cod == "TVGT" else None
+    _av30.tras_carrera = lambda j, o: _avisados30.append((j, o))
+    _av30.jornada_cerrada = _av30.resumen_de_cobro = _av30.resultados = lambda *a: None
+    try:
+        _vig30._una_vuelta()
+        # Segunda vuelta con TVG cambiando la 1ª: lo ya cargado no se pisa.
+        tvg[5] = {"3": 1, "2": 2, "1": 3}
+        _vig30._una_vuelta()
+    finally:
+        (
+            _tvg30.resultados_de, _tvg30.retirados_de, _tp30.resultados_de, _tp30.carreras_de,
+            _cal30.pista, _av30.tras_carrera, _av30.jornada_cerrada, _av30.resumen_de_cobro,
+            _av30.resultados, _tvg30.estados_de,
+        ) = _guardado30
+
+    with Sesion() as _s:
+        _res = {
+            _c.orden: _c.resultado for _c in _s.get(_JJ, _id_j30).carreras
+        }
+        _carga = {
+            o: (r.fuente, _json.loads(r.puestos_json)) for o, r in _res.items() if r is not None
+        }
+        _pts30 = _s.get(_PP, _id_p30).puntos
+    revisar(
+        "si TVG la tiene, se carga la de TVG",
+        _carga.get(1) == ("TVG", {"1": 1, "2": 2, "3": 3}),
+        str(_carga.get(1)),
+    )
+    revisar(
+        "si TVG no la tiene, se carga la de la pagina",
+        _carga.get(2) == ("scraping", {"2": 1, "1": 2, "3": 3}),
+        str(_carga.get(2)),
+    )
+    revisar(
+        "el empate de TVG entra tal cual: dos primeros y un tercero",
+        _carga.get(3) == ("TVG", {"1": 1, "2": 1, "3": 3}),
+        str(_carga.get(3)),
+    )
+    revisar(
+        "una llegada de una carrera que todavia no corre no se carga",
+        4 not in _carga,
+        str(_carga.get(4)),
+    )
+    revisar(
+        "y lo ya cargado no se pisa en la vuelta siguiente",
+        _carga.get(1, ("", {}))[1] == {"1": 1, "2": 2, "3": 3},
+        str(_carga.get(1)),
+    )
+    # 1ª: el 1 llego primero (5). 2ª: el 1 llego segundo (3). 3ª: el 2 empato
+    # en el primero (5). 4ª: sin resultado (0).
+    revisar("los puntos se suman con lo cargado: 5 + 3 + 5", _pts30 == 13, f"suma {_pts30}")
+    revisar(
+        "y se avisa al grupo tras cargar",
+        any(j == _id_j30 for j, _ in _avisados30),
+        str(_avisados30),
+    )
+    from app.modelos import Aviso as _Av30  # noqa: PLC0415
+
+    with Sesion() as _s:
+        _arr = _s.query(_Av30).filter(_Av30.clase == f"arranco_{_id_j30}_4").all()
+        _otros = _s.query(_Av30).filter(_Av30.clase.like(f"arranco_{_id_j30}_%")).count()
+        _texto_arr = _arr[0].texto if _arr else ""
+        _destino_arr = _arr[0].destino if _arr else ""
+    revisar(
+        "al arrancar una carrera sale el aviso al grupo, una sola vez en dos vueltas",
+        len(_arr) == 1 and _destino_arr == "grupo" and "Arrancó la 4ª carrera" in _texto_arr,
+        _texto_arr[:120],
+    )
+    revisar("y solo de la que arranco", _otros == 1, str(_otros))
+    with Sesion() as _s:
+        _ids = [_c.id for _c in _s.get(_JJ, _id_j30).carreras]
+        _s.expunge_all()
+        from sqlalchemy import delete as _del30  # noqa: PLC0415
+        _s.execute(_del30(_Sel).where(_Sel.id_carrera.in_(_ids)))
+        _s.execute(_del30(_PP).where(_PP.id_jornada == _id_j30))
+        _s.execute(_del30(_Res30).where(_Res30.id_carrera.in_(_ids)))
+        _s.execute(_del30(_Cab).where(_Cab.id_carrera.in_(_ids)))
+        _s.execute(_del30(_Car).where(_Car.id.in_(_ids)))
+        _s.execute(_del30(_JJ).where(_JJ.id == _id_j30))
+        _s.commit()
+
+    # -- 31) EL GRUPO DE TELEGRAM CAMBIA DE NUMERO -------------------------
+    # Paso el 31 de octubre: el grupo paso a supergrupo y dejo de recibir.
+    print("\n31) Si el grupo de Telegram cambia de numero, se sigue solo")
+
+    from app import telegram as _tg31  # noqa: PLC0415
+
+    class _R31:
+        def __init__(self, codigo, datos):
+            self.status_code, self._d, self.text = codigo, datos, str(datos)
+
+        def json(self):
+            return self._d
+
+    _pedidos31 = []
+
+    class _Cliente31:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def post(self, url, data=None, **k):
+            _pedidos31.append(data["chat_id"])
+            if data["chat_id"] == "-111":
+                return _R31(400, {"ok": False, "description": "group chat was upgraded to a supergroup chat",
+                                  "parameters": {"migrate_to_chat_id": -100222}})
+            return _R31(200, {"ok": True})
+
+    _guardado31 = (_tg31.httpx.Client, dict(_tg31._chats), _tg31.CHATS_NUEVOS)
+    _tg31.CHATS_NUEVOS = BASE_DE_PRUEBA.parent / "telegram_chats_prueba.json"
+    _tg31._chats[_tg31.GRUPO] = "-111"
+    _tg31.httpx.Client = _Cliente31
+    try:
+        _fallo31 = _tg31._mandar(_tg31.GRUPO, "hola", None)
+        _segundo31 = _tg31._mandar(_tg31.GRUPO, "otra", None)
+        _apuntado31 = _tg31.CHATS_NUEVOS.read_text(encoding="utf-8") if _tg31.CHATS_NUEVOS.exists() else ""
+    finally:
+        _tg31.httpx.Client = _guardado31[0]
+        _tg31._chats.clear()
+        _tg31._chats.update(_guardado31[1])
+        _tg31.CHATS_NUEVOS.unlink(missing_ok=True)
+        _tg31.CHATS_NUEVOS = _guardado31[2]
+    revisar("el mensaje sale igual, al numero nuevo",
+            _fallo31 == "" and _pedidos31[:2] == ["-111", "-100222"], str(_pedidos31))
+    revisar("y los siguientes van directo al nuevo",
+            _segundo31 == "" and _pedidos31[2:] == ["-100222"], str(_pedidos31))
+    revisar("y queda apuntado para despues de reiniciar", "-100222" in _apuntado31, _apuntado31)
 
     print("\n" + "=" * 62)
     if fallos:

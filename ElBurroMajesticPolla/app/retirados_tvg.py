@@ -59,6 +59,7 @@ CONSULTA = """
 {
   races(profile: "PORT-Generic", filter: {allRaceClasses: true}) {
     number
+    raceDate
     track { code }
     bettingInterests { biNumber runners { scratched } }
   }
@@ -127,6 +128,12 @@ def retirados_de(codigo_pista: str, fecha: str) -> dict[int, set[str]]:
         pista = ((carrera.get("track") or {}).get("code") or "").strip()
         if not pista or _nuestro_codigo(pista) != nuestro:
             continue
+        # LA TARJETA DE ESE DIA, Y NINGUNA OTRA. La de ayer sigue publicada
+        # mientras corren sus ultimas carreras, y sus numeros de carrera son
+        # los mismos que los de hoy: sin esto, los retiros del viernes se
+        # pegaron a las carreras del sabado. Sin fecha, tampoco vale.
+        if (carrera.get("raceDate") or "").strip() != fecha:
+            continue
         try:
             numero = int(carrera.get("number"))
         except (TypeError, ValueError):
@@ -144,3 +151,140 @@ def retirados_de(codigo_pista: str, fecha: str) -> dict[int, set[str]]:
         if retirados:
             fuera[numero] = retirados
     return fuera
+
+
+# ── Los resultados ──────────────────────────────────────────────────────────
+#
+# La casa de apuestas publica la llegada en cuanto la carrera es OFICIAL,
+# porque es cuando paga. El 31 de octubre, en la 6ª de Gulfstream, TVG la
+# tenia a los cinco minutos de la salida y la pagina del programa seguia
+# vacia varios minutos despues. Por eso se lee de las dos y vale la primera
+# que la tenga (ver `vigilante_jornada.py`).
+
+CONSULTA_RESULTADOS = """
+{
+  races(profile: "PORT-Generic", filter: {allRaceClasses: true}) {
+    number
+    raceDate
+    track { code }
+    status { code }
+    results { runners { biNumber finishPosition } }
+  }
+}
+"""
+
+# Solo con la carrera OFICIAL. Antes de eso la llegada todavia se puede
+# cambiar (una reclamacion, una descalificacion) y aqui no se corrige sola.
+OFICIAL = "RO"
+
+
+def resultados_de(codigo_pista: str, fecha: str) -> dict[int, dict[str, int]]:
+    """{numero de carrera: {caballo: puesto}} de las carreras ya oficiales.
+
+    Del 1º al 3º, que es lo que puntua. EL EMPATE SALE SOLO: TVG repite el
+    puesto y se salta el siguiente -dos primeros y despues un tercero-, que
+    es justo como lo cuenta `puntos.py`. Lo mismo que para los retiros: solo
+    la tarjeta de esa fecha, y si no contesta, vacio.
+    """
+    nuestro = codigo_pista.strip().upper()
+    try:
+        respuesta = httpx.post(
+            DONDE,
+            headers=CABECERAS,
+            json={"query": CONSULTA_RESULTADOS},
+            timeout=ESPERA_SEGUNDOS,
+        )
+        respuesta.raise_for_status()
+        carreras = (respuesta.json().get("data") or {}).get("races") or []
+    except Exception:
+        return {}
+
+    salida: dict[int, dict[str, int]] = {}
+    for carrera in carreras:
+        pista = ((carrera.get("track") or {}).get("code") or "").strip()
+        if not pista or _nuestro_codigo(pista) != nuestro:
+            continue
+        if (carrera.get("raceDate") or "").strip() != fecha:
+            continue
+        if ((carrera.get("status") or {}).get("code") or "") != OFICIAL:
+            continue
+        try:
+            numero = int(carrera.get("number"))
+        except (TypeError, ValueError):
+            continue
+
+        puestos: dict[str, int] = {}
+        for corredor in (carrera.get("results") or {}).get("runners") or []:
+            try:
+                puesto = int(corredor.get("finishPosition"))
+            except (TypeError, ValueError):
+                continue
+            suyo = corredor.get("biNumber")
+            if suyo is None or not 1 <= puesto <= 3:
+                continue
+            puestos[str(suyo).strip().upper()] = puesto
+        # Sin ganador no es una llegada: se espera a que este completa.
+        if 1 in puestos.values():
+            salida[numero] = puestos
+    return salida
+
+
+# ── Si cada carrera ya arranco ──────────────────────────────────────────────
+#
+# El corte del traspaso es el ARRANQUE DE VERDAD, no la hora del programa:
+# las carreras salen casi siempre unos minutos tarde, y un caballo retirado
+# en ese rato, con la carrera todavia sin salir, tiene que pasar al
+# siguiente. TVG dice en que estado esta cada una:
+#
+#     O    abierta a las apuestas
+#     IC   la proxima en salir
+#     SK   arranco («Race Off»)
+#     RO   oficial
+ESPERANDO = {"O", "IC"}
+ARRANCADA = {"SK", "RO"}
+
+CONSULTA_ESTADOS = """
+{
+  races(profile: "PORT-Generic", filter: {allRaceClasses: true}) {
+    number
+    raceDate
+    track { code }
+    status { code }
+  }
+}
+"""
+
+
+def estados_de(codigo_pista: str, fecha: str) -> dict[int, str]:
+    """{numero de carrera: estado en TVG} de esa pista y esa fecha.
+
+    Si no contesta, vacio: entonces vale la hora del programa, como antes.
+    """
+    nuestro = codigo_pista.strip().upper()
+    try:
+        respuesta = httpx.post(
+            DONDE,
+            headers=CABECERAS,
+            json={"query": CONSULTA_ESTADOS},
+            timeout=ESPERA_SEGUNDOS,
+        )
+        respuesta.raise_for_status()
+        carreras = (respuesta.json().get("data") or {}).get("races") or []
+    except Exception:
+        return {}
+
+    salida: dict[int, str] = {}
+    for carrera in carreras:
+        pista = ((carrera.get("track") or {}).get("code") or "").strip()
+        if not pista or _nuestro_codigo(pista) != nuestro:
+            continue
+        if (carrera.get("raceDate") or "").strip() != fecha:
+            continue
+        codigo = ((carrera.get("status") or {}).get("code") or "").strip().upper()
+        try:
+            numero = int(carrera.get("number"))
+        except (TypeError, ValueError):
+            continue
+        if codigo:
+            salida[numero] = codigo
+    return salida

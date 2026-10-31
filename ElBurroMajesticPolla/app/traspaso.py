@@ -27,8 +27,10 @@ DOS COSAS QUE NO SON ESTO
   vale CERO PARA TODOS, no solo para uno. Nadie sale perjudicado respecto
   a los demas, que es lo que importa.
 - Si la carrera YA ARRANCO, no hay traspaso: un retiro cantado con el
-  caballo en el aparato, o despues, vale cero y ya. El corte es la HORA
-  DE SALIDA, no la de los resultados.
+  caballo en el aparato, o despues, vale cero y ya. El corte es el
+  ARRANQUE DE VERDAD, que lo dice la casa de apuestas (TVG), no la hora
+  del programa: las carreras salen casi siempre unos minutos tarde. Si
+  TVG no contesta, vale la hora del programa.
 
 CUANDO SE HACE
 --------------
@@ -41,6 +43,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.horas import ahora_utc
+from app.retirados_tvg import ARRANCADA, ESPERANDO
 from app.modelos import (
     CARRERA_CANCELADA,
     POLLA_ACTIVA,
@@ -65,8 +68,15 @@ def _orden_de_lista(numero: str) -> tuple[int, str]:
     return (int(cifras) if cifras else 9999, limpio)
 
 
-def _se_puede_tocar(carrera: Carrera) -> bool:
+def _se_puede_tocar(carrera: Carrera, estado_real: str = "") -> bool:
     """Solo ANTES de que esa carrera arranque.
+
+    EL ARRANQUE DE VERDAD, si se sabe. `estado_real` es lo que dice la casa
+    de apuestas de esa carrera (ver `retirados_tvg.estados_de`): si todavia
+    no salio, se traspasa aunque ya haya pasado la hora del programa -casi
+    siempre salen unos minutos tarde, y un retiro en ese rato no puede dejar
+    al jugador sin caballo-; si ya salio, no. Sin ese dato, vale la hora del
+    programa, como antes.
 
     EL CORTE ES LA HORA DE SALIDA, no la de los resultados. Parece lo
     mismo y no lo es: entre que larga una carrera y que se cargan sus
@@ -80,6 +90,10 @@ def _se_puede_tocar(carrera: Carrera) -> bool:
         return False  # suspendida: cero para todos, no hay a donde pasar
     if carrera.resultado is not None or carrera.estado == "corrida":
         return False  # ya llego: lo que paso, paso
+    if estado_real in ARRANCADA:
+        return False  # la casa de apuestas dice que ya salio
+    if estado_real in ESPERANDO:
+        return True  # todavia no sale, aunque el programa diga que si
     if carrera.hora_utc is not None and carrera.hora_utc <= ahora_utc():
         return False  # ya arranco, aunque todavia no se sepa como quedo
     return True
@@ -89,8 +103,15 @@ def _retirados_de(carrera: Carrera) -> set[str]:
     return {c.numero.strip().upper() for c in carrera.caballos if c.retirado}
 
 
-def pasar_los_retirados(db: Session, jornada: Jornada) -> list[dict]:
-    """Mueve cada apuesta que se quedo sin caballo. Devuelve lo que movio."""
+def pasar_los_retirados(
+    db: Session, jornada: Jornada, estados: dict[int, str] | None = None
+) -> list[dict]:
+    """Mueve cada apuesta que se quedo sin caballo. Devuelve lo que movio.
+
+    `estados`: {numero de carrera: estado en la casa de apuestas}, para
+    cortar en el arranque de verdad. Sin el, la hora del programa.
+    """
+    estados = estados or {}
     movidas: list[dict] = []
 
     activas = sorted(
@@ -102,7 +123,9 @@ def pasar_los_retirados(db: Session, jornada: Jornada) -> list[dict]:
         cambio = False
         for sel in polla.selecciones:
             carrera = sel.carrera
-            if carrera is None or not _se_puede_tocar(carrera):
+            if carrera is None or not _se_puede_tocar(
+                carrera, estados.get(carrera.numero, "")
+            ):
                 continue
 
             fuera = _retirados_de(carrera)

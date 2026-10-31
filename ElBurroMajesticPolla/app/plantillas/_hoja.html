@@ -211,7 +211,7 @@
              encabezado arriba que diga de que carrera es cada numero. #}
           <td class="cab corte{{ ' se-retiro' if sel.retirado }}" data-carrera="{{ sel.orden }}"
               {%- if sel.retirado %} title="Este caballo se retiró: esta carrera vale 0"{% endif %}>{{ sel.numero }}</td>
-          <td class="pts {{ 'acierto' if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
+          <td class="pts {{ ('acierto p' ~ sel.puntos) if sel.puntos }}">{{ sel.puntos if sel.puntos else '0' }}</td>
           {% endfor %}
           <td class="total">{{ fila.puntos }}</td>
         </tr>

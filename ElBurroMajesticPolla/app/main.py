@@ -100,7 +100,7 @@ async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
 
     # DOS VIGILANTES, A DOS VELOCIDADES.
     # El del programa mira cada tres horas lo que va a correr en unos dias.
-    # El de la jornada mira cada dos minutos y medio lo que esta corriendo
+    # El de la jornada mira cada minuto lo que esta corriendo
     # HOY: retiros de ultima hora y llegadas. Ninguno de los dos es un boton.
     mirando = [
         asyncio.create_task(vigilante.mirar_el_programa()),

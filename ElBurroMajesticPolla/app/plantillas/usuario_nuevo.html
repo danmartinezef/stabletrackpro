@@ -12,8 +12,8 @@
 {% block cuerpo %}
 <h1 class="pagina">Crear un usuario</h1>
 <p class="ayuda">
-  Para quien no pueda creársela solo. Tú pones sus datos y aquí te sale una
-  clave provisional para pasársela; con ella entra y la cambia desde «Mi cuenta».
+  Para quien no pueda creársela solo. Tú pones sus datos; esa persona entra
+  la primera vez con su usuario y la clave <b>1234</b>, y ahí pone la suya.
 </p>
 
 <div id="aviso" style="display:none"></div>
@@ -42,17 +42,18 @@
         {% for z in zonas %}<option value="{{ z }}" {{ 'selected' if z == 'America/Caracas' }}>{{ z }}</option>{% endfor %}
       </select>
     </label>
-    <button class="boton">Crear y darme la clave</button>
+    <button class="boton">Crear la cuenta</button>
     <a class="boton gris chico" style="margin-left:6px" href="/admin/usuarios">Volver</a>
   </form>
 </div>
 
 <div class="tarjeta" id="listo" style="display:none; max-width:620px">
   <h2>Listo: <span id="quien"></span></h2>
-  <p class="ayuda" style="margin:0">Pásale esta clave. Con ella entra, y la cambia desde «Mi cuenta» cuando quiera.</p>
-  <div class="codigo" id="codigo">—</div>
+  <p class="ayuda" style="margin:0 0 12px">
+    Dile que entre con su usuario y la clave <b>1234</b>: ahí mismo le pide
+    poner la suya. Nadie más la conoce, ni tú.
+  </p>
   <div style="display:flex; gap:8px; flex-wrap:wrap">
-    <button class="boton azul" onclick="copiar()">Copiar la clave</button>
     <a class="boton" href="/admin/usuarios/nuevo">Crear otro</a>
     <a class="boton gris" href="/admin/usuarios">Ver usuarios</a>
   </div>
@@ -70,13 +71,8 @@ async function crear(e) {
     document.getElementById("formulario").style.display = "none";
     document.getElementById("listo").style.display = "block";
     document.getElementById("quien").textContent = r.usuario;
-    document.getElementById("codigo").textContent = r.codigo_activacion;
     avisar(r.aviso, "bien");
   } catch (err) { avisar(err.message); }
 }
 
-function copiar() {
-  navigator.clipboard.writeText(document.getElementById("codigo").textContent)
-    .then(() => avisar("Clave copiada.", "bien"));
-}
 {% endblock %}

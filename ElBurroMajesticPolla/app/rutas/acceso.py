@@ -40,11 +40,12 @@ from app.acceso import (
     usuario_actual,
 )
 from app import intentos
-from app.config import COOKIE_SEGURA
+from app.config import CLAVE_GENERICA, COOKIE_SEGURA
 from app.db import dame_db
 from app import avisos
 from app.horas import zona_valida
 from app.esquemas import (
+    PrimeraClave,
     Registro,
     CambiarClave,
     Entrada,
@@ -115,14 +116,77 @@ def entrar(
         _poner_cookie(respuesta, abrir_sesion(db, usuario))
         return usuario
 
-    # AQUI SE MIRABA SI ERA LA PRIMERA VEZ, comparando lo escrito con un
-    # codigo de activacion. Ya no hay codigos: la cuenta se la crea cada uno
-    # con su clave desde el primer momento, asi que una clave que no entra
-    # es sencillamente una clave que no entra.
+    # LA PRIMERA VEZ DE UNA CUENTA QUE CREO EL ADMINISTRADOR: nace sin
+    # clave, y se entra con el usuario y la clave generica. No abre la
+    # sesion: contesta que hay que poner la clave, y la pantalla la pide.
+    nueva = _sin_clave(db, datos.usuario)
+    if nueva is not None and datos.clave.strip() == CLAVE_GENERICA:
+        intentos.acerto(datos.usuario, de_donde)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "hay_que_poner_clave": True,
+                "usuario": nueva.usuario,
+                "nombre_real": nueva.nombre_real,
+            },
+        )
+
     intentos.fallo(datos.usuario, de_donde)
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario o clave incorrectos")
 
 
+
+
+def _sin_clave(db: Session, escrito: str) -> Usuario | None:
+    """La cuenta de JUGADOR activa y SIN CLAVE con ese usuario, sin mirar
+    mayusculas. Nunca la de un administrador: esas no se abren con 1234."""
+    buscado = (escrito or "").strip().casefold()
+    return next(
+        (
+            u
+            for u in db.query(Usuario)
+            .filter(
+                Usuario.clave_hash == "",
+                Usuario.activo.is_(True),
+                Usuario.es_admin.is_(False),
+            )
+            .all()
+            if u.usuario.casefold() == buscado
+        ),
+        None,
+    )
+
+
+@ruta.post("/primera-clave", response_model=SalidaUsuario)
+def primera_clave(datos: PrimeraClave, respuesta: Response, db: Session = Depends(dame_db)):
+    """Pone la clave de una cuenta que creo el administrador, y entra.
+
+    Sin pedir la vieja: no hay vieja, solo la generica con la que entro.
+    Solo sirve mientras la cuenta no tenga clave; despues, esta puerta ya
+    no abre nada.
+    """
+    if datos.clave != datos.clave_otra_vez:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Las dos claves no son iguales. Escríbelas de nuevo.",
+        )
+    if datos.clave.strip() != datos.clave:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "La clave no puede empezar ni terminar con un espacio: se pierde al copiarla.",
+        )
+    if datos.clave.strip() == CLAVE_GENERICA:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Pon una clave tuya, no la de la primera vez."
+        )
+    persona = _sin_clave(db, datos.usuario)
+    if persona is None or datos.generica.strip() != CLAVE_GENERICA:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario o clave incorrectos")
+
+    persona.clave_hash = cifrar_clave(datos.clave)
+    db.commit()
+    _poner_cookie(respuesta, abrir_sesion(db, persona))
+    return persona
 
 
 @ruta.post("/registro", response_model=SalidaUsuario, status_code=status.HTTP_201_CREATED)

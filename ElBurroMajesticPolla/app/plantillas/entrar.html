@@ -120,6 +120,32 @@
       </p>
     </div>
   </div>
+
+  {# LA PRIMERA VEZ DE UNA CUENTA QUE CREO EL ADMINISTRADOR: entro con su
+     usuario y 1234, y aqui pone su clave. No se le pide la vieja. #}
+  <div class="paso" id="paso-clave">
+    <div class="tarjeta">
+      <h2>Pon tu clave</h2>
+      <p class="ayuda" style="margin:0 0 12px">
+        Hola, <b id="quien-pone"></b>. Es tu primera vez: elige tu clave y
+        con ella entras desde ahora.
+      </p>
+      <form onsubmit="ponerClave(event)">
+        <label class="campo">Tu clave
+          <input name="clave" type="password" required minlength="6"
+                 autocomplete="new-password">
+        </label>
+        <label class="campo">Escríbela otra vez
+          <input name="clave_otra_vez" type="password" required minlength="6"
+                 autocomplete="new-password">
+        </label>
+        <p class="ayuda" style="margin:0 0 10px">
+          Seis letras o más. Nadie puede vértela, ni el administrador.
+        </p>
+        <button class="boton" style="width:100%">Guardar mi clave y entrar</button>
+      </form>
+    </div>
+  </div>
 </div>
 {% endblock %}
 
@@ -157,11 +183,42 @@ function fila(etq, val) {
          '<span class="val">' + sinEtiquetas(val) + '</span></div>';
 }
 
+/* El usuario y la clave genérica de la primera vez, para el segundo paso.
+   Solo en memoria. */
+let primeraVez = null;
+
 async function entrar(e) {
   e.preventDefault();
   document.getElementById("aviso").style.display = "block";
+  const datos = datosDe(e.target);
   try {
-    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datosDe(e.target))});
+    await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datos)});
+    location.href = "/";
+  } catch (err) {
+    /* Cuenta creada por el administrador que entra por primera vez: no es
+       un error, es el paso de poner su clave. */
+    if (err.datos && err.datos.hay_que_poner_clave) {
+      primeraVez = {usuario: err.datos.usuario, generica: datos.clave};
+      document.getElementById("quien-pone").textContent = err.datos.nombre_real || err.datos.usuario;
+      verPaso("clave");
+      return;
+    }
+    avisar(err.message);
+  }
+}
+
+async function ponerClave(e) {
+  e.preventDefault();
+  document.getElementById("aviso").style.display = "block";
+  const datos = datosDe(e.target);
+  if (datos.clave !== datos.clave_otra_vez) {
+    avisar("Las dos claves no son iguales. Escríbelas de nuevo.");
+    return;
+  }
+  try {
+    await pedir("/api/primera-clave", {method: "POST", body: JSON.stringify(
+      Object.assign({}, primeraVez, datos))});
+    primeraVez = null;
     location.href = "/";
   } catch (err) { avisar(err.message); }
 }

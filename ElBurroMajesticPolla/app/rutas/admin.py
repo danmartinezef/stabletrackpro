@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app import notificaciones
 from app.acceso import exigir_clave
 from app.acceso import admin_actual
-from app.config import VENTANA_PAGOS_MIN
+from app.config import CLAVE_GENERICA, VENTANA_PAGOS_MIN
 from app.db import dame_db
 from app.esquemas import AltaUsuario, BorrarPolla, ConfirmarPago, EditarUsuario
 from app.jugadas import limite_utc
@@ -619,23 +619,14 @@ def crear_usuario(
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
-    """Crea la cuenta de un jugador y devuelve una CLAVE PROVISIONAL.
+    """Crea la cuenta de un jugador SIN CLAVE: la pone el la primera vez.
 
     Ahora cada uno se hace su cuenta solo, asi que esto es para el que no
-    puede o no quiere: el administrador se la crea y le pasa una clave
-    provisional, que el cambia desde «Mi cuenta» cuando entre.
-
-    Antes aqui salia un codigo de activacion. Se quitaron: eran un paso de
-    mas y un cuello de botella -nadie jugaba hasta que el administrador
-    estuviera disponible, y las pollas cierran a una hora fija.
+    puede o no quiere. La persona entra con su usuario y la clave generica
+    (config.CLAVE_GENERICA), y ahi mismo pone la suya. La clave de verdad no
+    la pone ni la ve el administrador.
     """
-    from app.seguridad import cifrar_clave, codigo_nuevo
-
     nombre = _nombre_de_usuario_valido(datos.usuario, db)
-
-    # Una clave provisional que se pueda dictar por telefono: las mismas
-    # letras claras de siempre, sin las que se confunden.
-    provisional = codigo_nuevo()
 
     nuevo = Usuario(
         usuario=nombre,
@@ -643,7 +634,7 @@ def crear_usuario(
         telefono=telefono_valido(datos.telefono, obligatorio=False),
         pais=datos.pais.strip(),
         zona_horaria=zona_valida(datos.zona_horaria),
-        clave_hash=cifrar_clave(provisional),
+        clave_hash="",
         codigo_activacion="",
         es_admin=False,
         activo=True,
@@ -654,10 +645,9 @@ def crear_usuario(
     return {
         "id": nuevo.id,
         "usuario": nuevo.usuario,
-        "codigo_activacion": provisional,
         "aviso": (
-            f"Pásale esta clave a {nuevo.nombre_real}. Con ella entra, y la "
-            "cambia desde «Mi cuenta» cuando quiera."
+            f"Dile a {nuevo.nombre_real} que entre con el usuario "
+            f"{nuevo.usuario} y la clave {CLAVE_GENERICA}: ahí mismo pone la suya."
         ),
     }
 

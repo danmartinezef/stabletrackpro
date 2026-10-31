@@ -867,3 +867,15 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
      y el PDF salia en dos, con una pagina de puros horarios. */
   .equiv { break-inside: auto; }
 }
+
+/* LOS PUNTOS, CADA UNO CON SU VERDE. El 5 lleno, el 3 mas claro, el 1 mas
+   claro todavia y el 0 en gris: de un vistazo se ve como le fue a cada polla
+   en cada carrera, sin leer los numeros. Va al final y con la tabla delante
+   para mandar sobre el rayado de las filas y sobre el verde unico de antes. */
+/* EL NUMERO ES DEL MISMO COLOR EN TODAS: solo cambia el fondo. Un numero que
+   cambia de color confunde mas de lo que ayuda. */
+.tabla-polla td.pts { color: #fff !important; font-weight: 800; }
+.tabla-polla td.pts.acierto.p5 { background: #1F7A3D !important; }
+.tabla-polla td.pts.acierto.p3 { background: #3E9B5E !important; }
+.tabla-polla td.pts.acierto.p1 { background: #6DB585 !important; }
+.tabla-polla td.pts:not(.acierto) { background: #A3ADBA !important; }

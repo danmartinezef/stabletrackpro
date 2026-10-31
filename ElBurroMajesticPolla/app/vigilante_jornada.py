@@ -3,7 +3,7 @@
 
 El otro vigilante —el del programa— mira cada tres horas y trae lo que va a
 correr dentro de unos días. Este mira lo que está corriendo HOY, y por eso va
-mucho más rápido: cada dos minutos y medio.
+mucho más rápido: cada minuto.
 
 QUÉ PROBLEMA RESUELVE
 ---------------------
@@ -22,7 +22,8 @@ hoy, esto la mira solo y hace tres cosas:
                  quedó fuera, se queda fuera. Devolverlo a la carrera por un
                  dato que llegó a medias sería darle puntos a quien no los
                  tiene.
-    LLEGADAS     carga el 1º, 2º y 3º en cuanto aparecen, vuelve a calcular
+    LLEGADAS     carga el 1º, 2º y 3º en cuanto aparecen -de TVG o de la
+                 pagina del programa, la primera que los tenga-, vuelve a calcular
                  los puntos de todas las pollas y manda la tabla al grupo con
                  su PDF.
     HORAS        si el hipódromo mueve una carrera, se mueve también aquí.
@@ -55,7 +56,9 @@ import asyncio
 import json
 from datetime import date, datetime, timedelta
 
-CADA_SEGUNDOS = 150
+# Cada minuto: es lo que tarda en verse un resultado una vez publicado.
+# Son cuatro peticiones por vuelta, y solo con una jornada en curso.
+CADA_SEGUNDOS = 60
 
 ultima_vuelta: dict = {
     "cuando": None,
@@ -77,11 +80,14 @@ def _una_vuelta() -> None:
         CARRERA_CORRIDA,
         JORNADA_ABIERTA,
         JORNADA_CERRADA,
+        Aviso,
         Caballo,
         Jornada,
         Resultado,
     )
     from app.puntos import hay_empate, recalcular_polla
+    from app.retirados_tvg import estados_de as estados_tvg
+    from app.retirados_tvg import resultados_de as resultados_tvg
     from app.retirados_tvg import retirados_de
     from app.traspaso import pasar_los_retirados
     from app.traer_programa import carreras_de, resultados_de
@@ -175,39 +181,65 @@ def _una_vuelta() -> None:
             # apuesta y despues se cargan las llegadas, para que el caballo
             # nuevo puntue en esa misma carrera. Al reves, la apuesta se
             # movia a toro pasado y el punto ya no lo cogia nadie.
-            movidas = pasar_los_retirados(db, jornada)
+            # Con el arranque DE VERDAD de cada carrera, no el del programa.
+            estados = estados_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            movidas = pasar_los_retirados(db, jornada, estados)
+            # Las que acaban de arrancar, para avisar al grupo (mas abajo,
+            # despues de guardar). Solo con «SK»: si ya es oficial, el aviso
+            # que toca es el de la llegada, no el de la salida.
+            arrancaron = [
+                c.orden
+                for c in jornada.carreras
+                if estados.get(c.numero) == "SK" and c.resultado is None
+            ]
             if movidas:
                 db.flush()
                 print(f"[vigilante] {len(movidas)} apuesta(s) pasadas al siguiente")
 
             # ── Llegadas ────────────────────────────────────────────────────
-            if not slug:
-                continue
-            puestos_por_carrera = resultados_de(slug, jornada.fecha)
+            #
+            # DE QUIEN LA PUBLIQUE PRIMERO: la casa de apuestas (TVG) o la
+            # pagina del programa. TVG la da en cuanto la carrera es oficial;
+            # la pagina tardaba varios minutos mas. Se mira primero TVG y, si
+            # todavia no la tiene, la pagina.
+            de_tvg = resultados_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            de_la_pagina = resultados_de(slug, jornada.fecha) if slug else {}
             nuevas = []
             for carrera in jornada.carreras:
                 if carrera.resultado is not None:
                     continue  # ya la tiene: no se pisa lo que ya se cargó
-                crudos = puestos_por_carrera.get(carrera.numero)
-                if not crudos:
+                # Una llegada «oficial» de una carrera que por su hora todavia
+                # no corrio es un error de la fuente, no un resultado.
+                if carrera.hora_utc and carrera.hora_utc > ahora_utc() + timedelta(minutes=2):
                     continue
 
                 conocidos = {c.numero.strip().upper() for c in carrera.caballos}
-                puestos = {
-                    n.strip().upper(): p
-                    for n, p in crudos.items()
-                    if n.strip().upper() in conocidos
-                }
+                # LAS ACOPLADAS («1» y «1A») son una sola apuesta para TVG, que
+                # les da el mismo numero: no dice cual de las dos llego. En esa
+                # carrera se espera a la pagina, que si las distingue.
+                acopladas = any(not n.isdigit() for n in conocidos)
+                puestos, fuente = {}, ""
+                for fuente, crudos in (
+                    ("TVG", None if acopladas else de_tvg.get(carrera.numero)),
+                    ("scraping", de_la_pagina.get(carrera.numero)),
+                ):
+                    puestos = {
+                        n.strip().upper(): p
+                        for n, p in (crudos or {}).items()
+                        if n.strip().upper() in conocidos
+                    }
+                    if puestos:
+                        break
                 if not puestos:
-                    # Los números no casan con los de esta carrera: antes que
-                    # cargar una llegada inventada, se deja para el admin.
+                    # Ninguna la tiene, o los números no casan con los de esta
+                    # carrera: antes que cargar una llegada inventada, se espera.
                     continue
 
                 carrera.estado = CARRERA_CORRIDA
                 carrera.resultado = Resultado(id_carrera=carrera.id)
                 carrera.resultado.puestos_json = json.dumps(puestos)
                 carrera.resultado.hubo_empate = hay_empate(puestos)
-                carrera.resultado.fuente = "scraping"
+                carrera.resultado.fuente = fuente
                 carrera.resultado.cargado_utc = ahora_utc()
                 nuevas.append(carrera.orden)
                 llegadas += 1
@@ -221,6 +253,12 @@ def _una_vuelta() -> None:
 
             # El aviso al grupo va DESPUÉS de guardar: si algo falla al
             # guardar, no se manda una tabla que no existe.
+            # Arranco una: se avisa UNA vez. El aviso queda guardado con su
+            # clase, y eso es lo que dice si ya salio.
+            for orden in arrancaron:
+                clase = f"arranco_{jornada.id}_{orden}"
+                if db.query(Aviso).filter(Aviso.clase == clase).first() is None:
+                    avisos.arranco_carrera(jornada.id, orden)
             if nuevas:
                 avisos.tras_carrera(jornada.id, max(nuevas))
 
@@ -347,6 +385,6 @@ async def mirar_la_jornada() -> None:
             raise
         except Exception as e:
             # Una vuelta que se cae no tumba al vigilante ni al servidor: se
-            # anota y se vuelve a intentar en dos minutos y medio.
+            # anota y se vuelve a intentar en un minuto.
             ultima_vuelta["error"] = f"{type(e).__name__}: {e}"
         await asyncio.sleep(CADA_SEGUNDOS)

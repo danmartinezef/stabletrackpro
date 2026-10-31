@@ -318,9 +318,11 @@ function verCarrera(orden) {
   document.getElementById("vc-titulo").textContent = c.titulo;
 
   const datos = [];
-  if (c.hora_local) datos.push("Larga a las " + c.hora_local + ", tu hora");
+  /* La hora del programa, en la del que mira. «Aproximadamente» porque las
+     carreras casi siempre salen unos minutos tarde. */
+  if (c.hora_local) datos.push("Aproximadamente " + c.hora_local);
   if (c.hora_hipodromo && c.hora_hipodromo !== c.hora_local) {
-    datos.push(c.hora_hipodromo + " en la pista");
+    datos.push(c.hora_hipodromo + " en el hipódromo");
   }
   if (c.distancia) datos.push(c.distancia);
   if (c.superficie) datos.push(c.superficie);

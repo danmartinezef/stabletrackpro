@@ -55,6 +55,19 @@ class Activar(BaseModel):
     clave_otra_vez: str = Field(min_length=6, max_length=120)
 
 
+class PrimeraClave(BaseModel):
+    """La primera vez de una cuenta que creo el administrador: su clave.
+
+    Lleva la generica (config.CLAVE_GENERICA) para que esta puerta solo se
+    abra a quien entro con ella, y la clave nueva dos veces.
+    """
+
+    usuario: str = Field(min_length=1, max_length=40)
+    generica: str = Field(min_length=1, max_length=20)
+    clave: str = Field(min_length=6, max_length=120)
+    clave_otra_vez: str = Field(min_length=6, max_length=120)
+
+
 class CambiarClave(BaseModel):
     actual: str
     nueva: str = Field(min_length=4, max_length=120)

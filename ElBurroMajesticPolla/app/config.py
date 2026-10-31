@@ -69,6 +69,11 @@ COOKIE_SEGURA: bool = os.getenv(
     "BURRO_COOKIE_SEGURA", "0" if os.name == "nt" else "1"
 ) == "1"
 
+# LA CLAVE DE LA PRIMERA VEZ, la misma para todos. Las cuentas que crea el
+# administrador nacen sin clave; la persona entra con su usuario y esta, y
+# en ese momento pone la suya. Solo sirve mientras la cuenta no tenga clave.
+CLAVE_GENERICA: str = "1234"
+
 # LO QUE CUESTA CADA POLLA, FIJO. Antes lo escribia el admin al crear la
 # jornada, y un dia se le olvido: la jornada quedo en 0 y no habia con que
 # cobrar. Ahora no se escribe: vale esto siempre.

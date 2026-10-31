@@ -29,6 +29,7 @@ TRES REGLAS QUE NO SE TOCAN
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -36,6 +37,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.config import (
+    BURRO_DB,
     TELEGRAM_ADMIN,
     TELEGRAM_GRUPO,
     TELEGRAM_SEGUNDOS,
@@ -53,23 +55,52 @@ from app.modelos import (
 ADMIN = "admin"
 GRUPO = "grupo"
 
+# CUANDO UN GRUPO PASA A SUPERGRUPO, TELEGRAM LE CAMBIA EL NUMERO. Paso el
+# 31 de octubre: el canal dejo de recibir y nadie se entero hasta que falto
+# la hoja sellada. Telegram dice cual es el numero nuevo en el mismo error,
+# asi que se toma de ahi, se reintenta y se apunta en este archivo, que
+# manda sobre el .env. El .env no se toca desde aqui: es de quien administra.
+CHATS_NUEVOS = BURRO_DB.parent / "telegram_chats_nuevos.json"
+
+
+def _chats_nuevos() -> dict:
+    try:
+        return json.loads(CHATS_NUEVOS.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+_chats = {ADMIN: TELEGRAM_ADMIN, GRUPO: TELEGRAM_GRUPO}
+_chats.update({k: str(v) for k, v in _chats_nuevos().items() if k in _chats and v})
+
+
+def _apuntar_chat_nuevo(destino: str, nuevo: str) -> None:
+    _chats[destino] = nuevo
+    try:
+        guardados = _chats_nuevos()
+        guardados[destino] = nuevo
+        CHATS_NUEVOS.write_text(json.dumps(guardados), encoding="utf-8")
+    except Exception:
+        pass  # se queda en memoria; al reiniciar se volvera a descubrir
+    print(f"[telegram] el chat de «{destino}» cambio de numero: ahora {nuevo}", flush=True)
+
 
 def configurado() -> bool:
-    return bool(TELEGRAM_TOKEN and (TELEGRAM_ADMIN or TELEGRAM_GRUPO))
+    return bool(TELEGRAM_TOKEN and (_chats[ADMIN] or _chats[GRUPO]))
 
 
 def como_esta() -> dict:
     """Para /api/salud. Dice si esta listo SIN decir el token."""
     return {
         "token": "puesto" if TELEGRAM_TOKEN else "falta",
-        "chat_admin": TELEGRAM_ADMIN or "falta",
-        "chat_grupo": TELEGRAM_GRUPO or "falta",
+        "chat_admin": _chats[ADMIN] or "falta",
+        "chat_grupo": _chats[GRUPO] or "falta",
         "listo": configurado(),
     }
 
 
 def _chat_de(destino: str) -> str:
-    return TELEGRAM_ADMIN if destino == ADMIN else TELEGRAM_GRUPO
+    return _chats[ADMIN] if destino == ADMIN else _chats[GRUPO]
 
 
 def _sin_token(texto: str) -> str:
@@ -84,7 +115,7 @@ def _sin_token(texto: str) -> str:
     return texto[:500]
 
 
-def _mandar(destino: str, texto: str, archivo: Path | None) -> str:
+def _mandar(destino: str, texto: str, archivo: Path | None, otra_vez: bool = True) -> str:
     """Lo manda de verdad. Devuelve "" si salio bien, o el motivo del fallo."""
     chat = _chat_de(destino)
     if not chat:
@@ -119,6 +150,16 @@ def _mandar(destino: str, texto: str, archivo: Path | None) -> str:
 
     if r.status_code == 200 and r.json().get("ok"):
         return ""
+
+    # El grupo paso a supergrupo: Telegram da el numero nuevo. Se apunta y se
+    # reintenta UNA vez con el.
+    try:
+        nuevo = (r.json().get("parameters") or {}).get("migrate_to_chat_id")
+    except Exception:
+        nuevo = None
+    if nuevo and otra_vez:
+        _apuntar_chat_nuevo(GRUPO if destino != ADMIN else ADMIN, str(nuevo))
+        return _mandar(destino, texto, archivo, otra_vez=False)
 
     # El motivo que da Telegram, tal cual, que suele ser claro:
     # "chat not found", "bot was blocked by the user", "Unauthorized".
