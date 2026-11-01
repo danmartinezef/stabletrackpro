@@ -27,7 +27,7 @@
   {% endif %}
 </p>
 
-{% if usuario.es_admin %}
+{# EL PERIODO, PARA TODOS: Hoy, Ayer y los demas. Hoy es el que sale al entrar. #}
 <div class="tarjeta no-imprimir">
   <form method="get" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap">
     <label class="campo" style="margin:0">Desde
@@ -53,7 +53,6 @@
   </p>
   {% endif %}
 </div>
-{% endif %}
 
 <div class="tarjeta">
   <div class="resumen-grande">

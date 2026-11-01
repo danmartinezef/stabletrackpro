@@ -514,6 +514,25 @@ def main() -> int:
         "la cuota es 20.000 fijo, mande lo que mande el admin",
         admin.get(f"/admin/pagos/{jornada}").text.count("20.000") >= 1,
     )
+    # EL MONTO SE PUEDE CORREGIR: paso de verdad, pusieron 400 por 400.000.
+    _edicion = {"fecha": str(manana), "hipodromo_codigo": "GP", "moneda": "USD"}
+    r = admin.put(f"/api/jornadas/{jornada}", json={**_edicion, "pozo": 400000, "clave": "mala"})
+    revisar("editar una jornada pide la clave", r.status_code == 403, str(r.status_code))
+    r = admin.put(f"/api/jornadas/{jornada}", json={**_edicion, "pozo": 400000, "clave": CLAVE_ADMIN})
+    revisar(
+        "con la clave, el admin corrige la jornada",
+        r.status_code == 200 and r.json()["vista"]["jornada"]["pozo"] == 400000,
+        r.text[:90],
+    )
+    r = admin.put(f"/api/jornadas/{jornada}", json={**_edicion, "pozo": 0, "clave": CLAVE_ADMIN})
+    revisar("y no deja el monto en 0", r.status_code == 400, str(r.status_code))
+    r = admin.put(f"/api/jornadas/{jornada}", json={**_edicion, "pozo": 100.0, "clave": CLAVE_ADMIN})
+    revisar("y lo vuelve a poner como estaba", r.status_code == 200, str(r.status_code))
+    revisar(
+        "y en la lista de jornadas sale el boton de editar",
+        "abrirEdicion(" in admin.get("/").text,
+    )
+
     # A MEDIO LLENAR NO SE SUBE. Sin pozo, la polla anunciaria un premio de 0.
     r = admin.post(
         "/api/jornadas",
@@ -626,6 +645,15 @@ def main() -> int:
     )
     r = juan.put(f"/api/pollas/{id_m1}/caballos", json={"elecciones": {**original, "2": "7"}})
     revisar("pero no la de otro jugador", r.status_code == 404, str(r.status_code))
+    r = admin.put(
+        f"/api/jornadas/{jornada}",
+        json={"fecha": str(manana), "hipodromo_codigo": "SA", "pozo": 100, "clave": CLAVE_ADMIN},
+    )
+    revisar(
+        "con pollas selladas, la pista ya no se cambia",
+        r.status_code == 409 and "pollas" in r.text,
+        r.text[:90],
+    )
     revisar(
         "ni puede abrir su pantalla de editar",
         "Editar MariaG 1" not in juan.get(f"/pollas/{id_m1}/editar").text,
@@ -870,6 +898,11 @@ def main() -> int:
 
     r = juan.post(f"/api/admin/pollas/{polla_pedro}/pagada", json={"nota": "no deberia"})
     revisar("un jugador no puede confirmar pagos", r.status_code == 403)
+    r = juan.put(
+        f"/api/jornadas/{jornada}",
+        json={"fecha": str(manana), "hipodromo_codigo": "GP", "pozo": 1, "clave": "clave-juan-1"},
+    )
+    revisar("un jugador no puede editar una jornada", r.status_code == 403, str(r.status_code))
 
     r = admin.request(
         "DELETE", f"/api/admin/pollas/{polla_pedro}", json={"clave": "mala", "motivo": "x"}
@@ -1070,6 +1103,11 @@ def main() -> int:
 
     r = juan.get("/mis-pollas")
     revisar("el historial del jugador sale", r.status_code == 200 and "JuanPerez 1" in r.text)
+    revisar(
+        "el historial sale en «Hoy» al entrar, y tiene Hoy, Ayer y Todo",
+        all(x in juan.get("/historial").text for x in (">Hoy<", ">Ayer<", ">Todo<"))
+        and 'class="boton chico "' in juan.get("/historial").text,
+    )
 
     revisar(
         "«Administrar» ya no existe: lleva a Mi cuenta",
@@ -1100,13 +1138,13 @@ def main() -> int:
     )
     revisar(
         "el historial sale en los dos perfiles",
-        admin.get("/historial").status_code == 200
-        and juan.get("/historial").status_code == 200,
+        admin.get("/historial?desde=&hasta=").status_code == 200
+        and juan.get("/historial?desde=&hasta=").status_code == 200,
     )
     revisar(
         "el admin ve el expediente de quien jugo; el jugador no",
-        "Quiénes jugaron" in admin.get("/historial").text
-        and "Quiénes jugaron" not in juan.get("/historial").text,
+        "Quiénes jugaron" in admin.get("/historial?desde=&hasta=").text
+        and "Quiénes jugaron" not in juan.get("/historial?desde=&hasta=").text,
     )
     revisar(
         "y puede pedir un periodo concreto",
@@ -1713,6 +1751,9 @@ def main() -> int:
 
     r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
     revisar("borrar la que ya no esta avisa, no se cae", r.status_code == 404, f"dio {r.status_code}")
+    # UNA JORNADA YA CERRADA NO SE BORRA: paso el 1-nov con la del sabado.
+    r = admin.delete(f"/api/jornadas/{jornada}", params={"clave": CLAVE_ADMIN})
+    revisar("una jornada que ya cerro no se puede borrar", r.status_code == 409, f"dio {r.status_code}")
 
     # ── 14) LA PUERTA NO SE DEJA EMPUJAR MIL VECES ───────────────────────
     print("\n14) Seguridad de la entrada")
@@ -1919,7 +1960,7 @@ def main() -> int:
     revisar(
         "ni le sale el boton de bajarlo",
         "informe.pdf" not in desde_bogota.get(f"/jornada/{jornada}").text
-        and "informe.pdf" not in desde_bogota.get("/historial").text,
+        and "informe.pdf" not in desde_bogota.get("/historial?desde=&hasta=").text,
     )
     admin.cookies.set("burro_zona", "America/Bogota")
     papel = admin.get(f"/api/jornadas/{jornada}/informe.html")
@@ -3136,8 +3177,8 @@ def main() -> int:
     _pdf_viejo = _SAL / f"Tabla Pista VJA {_f_vieja} - despues de la 6a carrera.pdf"
     _pdf_viejo.write_bytes(b"%PDF prueba")
 
-    _antes_admin = admin.get("/historial").text
-    _antes_juan = juan.get("/historial").text
+    _antes_admin = admin.get("/historial?desde=&hasta=").text
+    _antes_juan = juan.get("/historial?desde=&hasta=").text
 
     with Sesion() as _s:
         _hechas = _limp.limpiar_lo_viejo(_s)
@@ -3157,8 +3198,8 @@ def main() -> int:
     revisar("la de hace 10 dias se queda entera", _quedan_n == (2, 1, True), str(_quedan_n))
     revisar("y su PDF se borra del servidor", not _pdf_viejo.exists())
 
-    _despues_admin = admin.get("/historial").text
-    _despues_juan = juan.get("/historial").text
+    _despues_admin = admin.get("/historial?desde=&hasta=").text
+    _despues_juan = juan.get("/historial?desde=&hasta=").text
     import re as _re32  # noqa: PLC0415
 
     def _cifras(html):

@@ -50,10 +50,9 @@ STABLETRACK_DB: Path = _ruta(
 SALIDAS: Path = RAIZ / "salidas"
 PLANTILLAS: Path = RAIZ / "app" / "plantillas"
 
-# CUANTO ANTES DEL ARRANQUE SE CIERRA. La polla se sella diez minutos antes
-# de que largue la primera de las seis, no al largar: asi nadie juega con el
-# caballo ya en el aparato y al administrador le queda un rato para cobrar.
-CIERRE_ANTES_MIN: int = int(os.getenv("BURRO_CIERRE_ANTES_MIN", "10"))
+# CUANTO ANTES DEL ARRANQUE SE CIERRA: un minuto antes de que largue la
+# primera de las seis (eran diez; Danny lo bajo a uno el 1-nov).
+CIERRE_ANTES_MIN: int = int(os.getenv("BURRO_CIERRE_ANTES_MIN", "1"))
 
 # Los minutos de gracia DESPUES del cierre. En cero: el cierre es el cierre.
 # Existian para no cortar a quien estaba mandando la jugada justo entonces,

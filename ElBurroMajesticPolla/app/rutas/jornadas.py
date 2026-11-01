@@ -22,7 +22,7 @@ from app.acceso import admin_actual, exigir_clave, usuario_actual
 from app.config import CARRERAS_POR_JORNADA, CIERRE_ANTES_MIN, CUOTA_POLLA, GRACIA_MIN
 from app.cuenta_final import cerrar_la_cuenta
 from app.db import dame_db
-from app.esquemas import CargarResultado, NuevaJornada
+from app.esquemas import CargarResultado, EditarJornada, NuevaJornada
 from app.horas import a_utc, ahora_utc, zona_de_pista
 from app.modelos import (
     CARRERA_CANCELADA,
@@ -153,6 +153,56 @@ def hipodromos(fecha: str, _: Usuario = Depends(admin_actual)):
     }
 
 
+def _leer_carreras(fecha: str, codigo: str, manuales) -> tuple[str, str, list | None]:
+    """El nombre de la pista, su pais y las ULTIMAS 6 carreras de ese dia.
+
+    Lo usan crear y editar una jornada. `crudas` es None cuando las carreras
+    vienen a mano (las herramientas de prueba).
+    """
+    if manuales:
+        if len(manuales) != CARRERAS_POR_JORNADA:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Tienen que ser {CARRERAS_POR_JORNADA} carreras, me mandaste {len(manuales)}",
+            )
+        nombre_pista, pais = codigo, "USA"
+        crudas = None
+    else:
+        # UNA SOLA PUERTA, Y EN ESTE ORDEN. Las dos entregan lo mismo —las 6
+        # carreras con su hora en UTC y sus caballos—, asi que a partir de
+        # aqui da igual de donde vino: la jornada nace lista para abrir y no
+        # hay ningun paso manual despues.
+        ficha = calendario.pista(fecha, codigo)
+        if ficha is not None:
+            nombre_pista = ficha["nombre"]
+            pais = "USA"
+            crudas = calendario.ultimas_seis(fecha, codigo)
+        elif programa.disponible() and codigo in {
+            h["codigo"] for h in programa.hipodromos_con_programa(fecha)
+        }:
+            del_dia = {
+                h["codigo"]: h for h in programa.hipodromos_con_programa(fecha)
+            }[codigo]
+            nombre_pista = del_dia["nombre"]
+            pais = del_dia["pais"]
+            crudas = programa.ultimas_seis(fecha, codigo)
+        else:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                f"De {codigo} el {fecha} no tengo nada leido. Escoge una "
+                f"pista de la lista: ahi solo salen las que ya estan completas.",
+            )
+
+        if len(crudas) < CARRERAS_POR_JORNADA:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Solo tengo {len(crudas)} carreras de {codigo} el {fecha}, "
+                f"y la polla son {CARRERAS_POR_JORNADA}",
+            )
+
+    return nombre_pista, pais, crudas
+
+
 @ruta.post("/jornadas", status_code=status.HTTP_201_CREATED)
 def crear_jornada(
     datos: NuevaJornada,
@@ -178,46 +228,7 @@ def crear_jornada(
             "Falta el monto del pozo. Llénalo antes de crear la jornada.",
         )
 
-    if datos.carreras_manuales:
-        if len(datos.carreras_manuales) != CARRERAS_POR_JORNADA:
-            raise HTTPException(
-                status.HTTP_400_BAD_REQUEST,
-                f"Tienen que ser {CARRERAS_POR_JORNADA} carreras, me mandaste {len(datos.carreras_manuales)}",
-            )
-        nombre_pista, pais = codigo, "USA"
-        crudas = None
-    else:
-        # UNA SOLA PUERTA, Y EN ESTE ORDEN. Las dos entregan lo mismo —las 6
-        # carreras con su hora en UTC y sus caballos—, asi que a partir de
-        # aqui da igual de donde vino: la jornada nace lista para abrir y no
-        # hay ningun paso manual despues.
-        ficha = calendario.pista(datos.fecha, codigo)
-        if ficha is not None:
-            nombre_pista = ficha["nombre"]
-            pais = "USA"
-            crudas = calendario.ultimas_seis(datos.fecha, codigo)
-        elif programa.disponible() and codigo in {
-            h["codigo"] for h in programa.hipodromos_con_programa(datos.fecha)
-        }:
-            del_dia = {
-                h["codigo"]: h for h in programa.hipodromos_con_programa(datos.fecha)
-            }[codigo]
-            nombre_pista = del_dia["nombre"]
-            pais = del_dia["pais"]
-            crudas = programa.ultimas_seis(datos.fecha, codigo)
-        else:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND,
-                f"De {codigo} el {datos.fecha} no tengo nada leido. Escoge una "
-                f"pista de la lista: ahi solo salen las que ya estan completas.",
-            )
-
-        if len(crudas) < CARRERAS_POR_JORNADA:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                f"Solo tengo {len(crudas)} carreras de {codigo} el {datos.fecha}, "
-                f"y la polla son {CARRERAS_POR_JORNADA}",
-            )
+    nombre_pista, pais, crudas = _leer_carreras(datos.fecha, codigo, datos.carreras_manuales)
 
     zona, origen = zona_de_pista(codigo, pais)
 
@@ -245,6 +256,17 @@ def crear_jornada(
             status.HTTP_409_CONFLICT, f"Ya hay una jornada de {codigo} el {datos.fecha}"
         )
 
+    _poner_carreras(db, jornada, crudas, datos.carreras_manuales, zona)
+
+    db.flush()
+    _fijar_cierre(db, jornada)
+    db.commit()
+    db.refresh(jornada)
+    return {"id": jornada.id, "aviso": aviso, "vista": armar(jornada, admin.zona_horaria)}
+
+
+def _poner_carreras(db: Session, jornada: Jornada, crudas, manuales, zona: str) -> None:
+    """Crea las 6 carreras de la jornada, con sus caballos."""
     if crudas is not None:
         for c in crudas:
             carrera = Carrera(
@@ -273,7 +295,7 @@ def crear_jornada(
                     )
                 )
     else:
-        for orden, c in enumerate(sorted(datos.carreras_manuales, key=lambda x: x.numero), start=1):
+        for orden, c in enumerate(sorted(manuales, key=lambda x: x.numero), start=1):
             try:
                 pared = datetime.strptime(c.hora_pista.strip()[:16], "%Y-%m-%d %H:%M")
             except ValueError:
@@ -303,11 +325,6 @@ def crear_jornada(
                     )
                 )
 
-    db.flush()
-    _fijar_cierre(db, jornada)
-    db.commit()
-    db.refresh(jornada)
-    return {"id": jornada.id, "aviso": aviso, "vista": armar(jornada, admin.zona_horaria)}
 
 
 def _fijar_cierre(db: Session, jornada: Jornada) -> None:
@@ -325,6 +342,73 @@ def _fijar_cierre(db: Session, jornada: Jornada) -> None:
         if primera and primera.hora_utc
         else None
     )
+
+
+@ruta.put("/jornadas/{id_jornada}")
+def editar_jornada(
+    id_jornada: int,
+    datos: EditarJornada,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Corrige una jornada que todavia no termino. Pide la clave.
+
+    El monto y la moneda se cambian siempre. La fecha y la pista, solo si
+    nadie ha sellado todavia: las pollas ya jugadas son de esas carreras, y
+    cambiarlas por las de otro dia dejaria a la gente con caballos que no
+    corren.
+    """
+    exigir_clave(admin, datos.clave)
+    jornada = _dame_jornada(db, id_jornada)
+    if jornada.estado in ("calculada", "cancelada"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Esta jornada ya terminó: ya no se edita."
+        )
+    if not datos.pozo or datos.pozo <= 0:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Falta el monto del pozo.")
+
+    codigo = datos.hipodromo_codigo.strip().upper()
+    if (datos.fecha, codigo) != (jornada.fecha, jornada.hipodromo_codigo):
+        if any(p.estado == POLLA_ACTIVA for p in jornada.pollas):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Ya hay pollas selladas en esta jornada: la fecha y la pista no se "
+                "pueden cambiar.",
+            )
+        otra = (
+            db.query(Jornada)
+            .filter(
+                Jornada.fecha == datos.fecha,
+                Jornada.hipodromo_codigo == codigo,
+                Jornada.id != jornada.id,
+            )
+            .first()
+        )
+        if otra is not None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"Ya hay una jornada de {codigo} el {datos.fecha}"
+            )
+        nombre_pista, pais, crudas = _leer_carreras(datos.fecha, codigo, datos.carreras_manuales)
+        for carrera in list(jornada.carreras):
+            db.delete(carrera)
+        db.flush()
+        zona, origen = zona_de_pista(codigo, pais)
+        jornada.fecha = datos.fecha
+        jornada.hipodromo_codigo = codigo
+        jornada.hipodromo_nombre = nombre_pista
+        jornada.pais = pais
+        jornada.zona_horaria = zona
+        jornada.zona_origen = origen
+        _poner_carreras(db, jornada, crudas, datos.carreras_manuales, zona)
+        db.flush()
+        db.refresh(jornada)
+        _fijar_cierre(db, jornada)
+
+    jornada.pozo = datos.pozo
+    jornada.moneda = dinero.moneda_valida(datos.moneda)
+    db.commit()
+    db.refresh(jornada)
+    return {"id": jornada.id, "vista": armar(jornada, admin.zona_horaria)}
 
 
 @ruta.post("/jornadas/{id_jornada}/abrir")
@@ -419,6 +503,16 @@ def borrar_jornada(
     """
     jornada = _dame_jornada(db, id_jornada)
     exigir_clave(admin, clave)
+    # UNA JORNADA QUE YA CERRO NO SE BORRA NUNCA: tiene plata cobrada y
+    # resultados. Se va sola de la lista de Jornadas el martes y queda para
+    # siempre en el historial. Paso el 1-nov: se borro la del sabado, con sus
+    # 15 pollas pagadas, y desaparecio del historial.
+    if jornada.estado not in ("borrador", "abierta"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Esta jornada ya cerró: no se puede borrar. Se quita sola de Jornadas "
+            "el martes y se queda en el historial.",
+        )
 
     cuantas = sum(1 for p in jornada.pollas if p.estado == POLLA_ACTIVA)
     quienes = sorted({p.usuario.usuario for p in jornada.pollas if p.estado == POLLA_ACTIVA})

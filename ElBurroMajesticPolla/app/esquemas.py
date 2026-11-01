@@ -114,6 +114,17 @@ class NuevaJornada(BaseModel):
     carreras_manuales: list["CarreraManual"] | None = None
 
 
+class EditarJornada(BaseModel):
+    """Lo que se puede cambiar de una jornada, con la clave del admin."""
+
+    fecha: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    hipodromo_codigo: str = Field(min_length=1, max_length=12)
+    pozo: float = Field(default=0, ge=0)
+    moneda: str = Field(default="USD", max_length=8)
+    clave: str = ""
+    carreras_manuales: list["CarreraManual"] | None = None
+
+
 class CaballoManual(BaseModel):
     numero: str = Field(min_length=1, max_length=8)
     nombre: str = ""
@@ -214,3 +225,4 @@ class SalidaCarrera(BaseModel):
 
 
 NuevaJornada.model_rebuild()
+EditarJornada.model_rebuild()

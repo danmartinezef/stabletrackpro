@@ -277,8 +277,8 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         # LA HORA, Y LO QUE ESA HORA ES. Ya no es «cuando larga»: la polla
         # se sella DIEZ MINUTOS ANTES de que largue la primera, para que
         # nadie juegue con los caballos ya en el aparato.
-        f"<b>Cierra a las {datos['jornada']['cierre_oficial']}</b>, diez "
-        f"minutos antes de que largue la 1ª carrera.",
+        f"<b>Cierra a las {datos['jornada']['cierre_oficial']}</b>, 1 "
+        f"minuto antes de que largue la 1ª carrera.",
         clase="jornada_abierta",
     )
     notificaciones.para_todos_los_jugadores(

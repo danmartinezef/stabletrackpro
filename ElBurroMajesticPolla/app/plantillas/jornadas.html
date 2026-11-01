@@ -64,7 +64,11 @@
 {% endif %}
 
 {% for j in jornadas %}
-<div class="tarjeta" style="display:flex; align-items:center; gap:16px; flex-wrap:wrap">
+{# ABIERTA, con el borde verde; TERMINADA (con resultados o cancelada), en
+   gris de punta a punta: que se vea de lejos cual se esta jugando. #}
+{% set terminada = j.estado in ('calculada', 'cancelada') %}
+<div class="tarjeta{{ ' jornada-abierta' if j.estado == 'abierta' }}{{ ' jornada-terminada' if terminada }}"
+     style="display:flex; align-items:center; gap:16px; flex-wrap:wrap">
   <div style="flex:1; min-width:230px">
     <div style="font-size:13pt; font-weight:800; color:var(--azul)">{{ j.hipodromo }}</div>
     <div class="ayuda" style="margin:2px 0 0">{{ j.fecha_larga }}</div>
@@ -88,7 +92,7 @@
     {% elif j.estado == 'cerrada' %}
       <span class="sello gris">CERRADA</span>
     {% elif j.estado == 'calculada' %}
-      <span class="sello si">RESULTADOS LISTOS</span>
+      <span class="sello gris">TERMINADA</span>
     {% elif j.estado == 'cancelada' %}
       <span class="sello no">CANCELADA</span>
     {% else %}
@@ -98,8 +102,8 @@
   {% if j.mis_pollas %}<span class="sello gris">{{ j.mis_pollas }} polla{{ '' if j.mis_pollas == 1 else 's' }} mía{{ '' if j.mis_pollas == 1 else 's' }}</span>{% endif %}
   </div>
 
-  <div style="display:flex; gap:8px">
-    <a class="boton azul chico" href="/jornada/{{ j.id }}">Ver la tabla</a>
+  <div style="display:flex; gap:8px; flex-wrap:wrap">
+    <a class="boton azul chico" href="/jornada/{{ j.id }}">{{ 'Ver resultados' if terminada else 'Ver la tabla' }}</a>
     {% if j.estado == 'abierta' %}
     <a class="boton chico" href="/jornada/{{ j.id }}/jugar">{{ 'Llenar por alguien' if usuario.es_admin else 'Jugar' }}</a>
     {% endif %}
@@ -112,24 +116,57 @@
     {% else %}
     <a class="boton chico gris" href="/admin/pagos/{{ j.id }}">Pagos</a>
     {% endif %}
-    {# NI RETIRADOS NI RESULTADOS SE PIDEN A MANO. El servidor mira la
-       jornada del dia cada minuto: marca al que se retira y
-       carga la llegada en cuanto sale, y manda la tabla al grupo. Un boton
-       aqui solo serviria para que el dia que nadie lo pulse, la pizarra se
-       quede vieja con la gente esperando. #}
+    {# NI RETIRADOS NI RESULTADOS SE PIDEN A MANO: los mira el servidor cada
+       minuto. Tampoco hay «Calcular»: la cuenta final la hace solo. #}
+    {% if not terminada %}
+    <button class="boton chico gris" onclick="abrirEdicion({{ j.id }})">Editar</button>
+    {% endif %}
     {% if j.estado == 'borrador' %}
     <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>
     {% elif j.estado == 'abierta' %}
     <button class="boton chico gris" onclick="accion({{ j.id }}, 'cerrar')">Cerrar</button>
     {% endif %}
-    {# Borrar no se deshace: va al final, separado de lo demas y en rojo. #}
+    {# BORRAR SOLO ANTES DE QUE CIERRE. Una jornada cerrada o terminada ya
+       tiene plata y resultados: no se borra nunca, se va de esta lista sola
+       el martes y queda en el historial. #}
+    {% if j.estado in ('borrador', 'abierta') %}
     <button class="boton chico rojo" onclick="borrar({{ j.id }}, '{{ j.hipodromo }}', '{{ j.fecha }}')">Borrar</button>
-    {# AQUI HABIA UN BOTON «CALCULAR». Sobraba: la cuenta final la hace el
-       vigilante solo en cuanto estan las seis y se cierran los cobros, y
-       pulsarlo despues volvia a mandar los resultados al grupo (paso el
-       31-oct: salieron dos veces). #}
+    {% endif %}
     {% endif %}
   </div>
+
+  {% if usuario.es_admin and not terminada %}
+  <form class="editar-jornada" id="editar-{{ j.id }}" style="display:none; flex-basis:100%"
+        onsubmit="guardarEdicion(event, {{ j.id }})">
+    <div class="fila-campos">
+      <label class="campo">Fecha
+        <input type="date" name="fecha" value="{{ j.fecha }}" onchange="pistasPara({{ j.id }})">
+      </label>
+      <label class="campo">Hipódromo
+        <select name="hipodromo_codigo" data-actual="{{ j.codigo }}">
+          <option value="{{ j.codigo }}">{{ j.hipodromo }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="fila-campos">
+      <label class="campo">Monto total del pozo
+        <input type="text" name="pozo" inputmode="decimal" class="plata" value="{{ j.pozo | cifra(0) }}">
+      </label>
+      <label class="campo">Moneda
+        <select name="moneda">
+          {% for m in monedas %}
+          <option value="{{ m.codigo }}"{{ ' selected' if m.codigo == j.moneda }}>{{ m.etiqueta }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="campo">Tu clave
+      <input type="password" name="clave" required autocomplete="current-password">
+    </label>
+    <button class="boton">Guardar los cambios</button>
+    <button type="button" class="boton gris" onclick="abrirEdicion({{ j.id }})">Cancelar</button>
+  </form>
+  {% endif %}
 </div>
 {% endfor %}
 {% endblock %}
@@ -223,6 +260,46 @@ async function cerrar(id) {
     await pedir("/api/jornadas/" + id + "/cerrar?clave=" + encodeURIComponent(clave), {method: "POST"});
     avisar("Jornada cerrada.", "bien");
     setTimeout(() => location.reload(), 1500);
+  } catch (err) { avisar(err.message); }
+}
+
+function abrirEdicion(id) {
+  const f = document.getElementById("editar-" + id);
+  f.style.display = f.style.display === "none" ? "block" : "none";
+  if (f.style.display === "block" && !f.dataset.pistas) { f.dataset.pistas = "1"; pistasPara(id); }
+}
+
+async function pistasPara(id) {
+  /* Las pistas de esa fecha, dejando elegida la que ya tiene la jornada. */
+  const f = document.getElementById("editar-" + id);
+  const lista = f.querySelector("select[name=hipodromo_codigo]");
+  const actual = lista.value || lista.dataset.actual;
+  const suya = lista.querySelector("option[value='" + actual + "']");
+  try {
+    const datos = await pedir("/api/hipodromos?fecha=" + f.fecha.value);
+    const opciones = datos.hipodromos.map(h =>
+      "<option value='" + h.codigo + "'>" + h.nombre + " (" + h.carreras + " carreras)</option>");
+    if (suya && !datos.hipodromos.some(h => h.codigo === actual)) opciones.unshift(suya.outerHTML);
+    lista.innerHTML = opciones.join("");
+    if ([...lista.options].some(o => o.value === actual)) lista.value = actual;
+  } catch (err) { avisar(err.message); }
+}
+
+async function guardarEdicion(e, id) {
+  e.preventDefault();
+  const f = e.target;
+  document.getElementById("aviso").style.display = "block";
+  const cuerpo = {
+    fecha: f.fecha.value,
+    hipodromo_codigo: f.hipodromo_codigo.value,
+    pozo: aNumero(f.pozo.value),
+    moneda: f.moneda.value,
+    clave: f.clave.value,
+  };
+  if (!(cuerpo.pozo > 0)) { avisar("Falta el monto del pozo."); return; }
+  try {
+    await pedir("/api/jornadas/" + id, {method: "PUT", body: JSON.stringify(cuerpo)});
+    location.reload();
   } catch (err) { avisar(err.message); }
 }
 

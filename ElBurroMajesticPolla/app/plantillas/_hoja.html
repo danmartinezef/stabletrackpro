@@ -173,20 +173,6 @@
         {% endif %}
       </div>
     </div>
-    {# EL TOP 3, por puntos: las que empatan comparten el lugar. #}
-    {% if podio and podio|length > 1 %}
-    <div class="panel lideres">
-      <h2>Top 3</h2>
-      <div class="dentro">
-        {% for l in podio %}
-        <div class="lider-fila">
-          <span class="quien"><b>{{ l.lugar }}º</b> {{ l.quienes | join(' · ') }}</span>
-          <span class="cuanto">{{ l.puntos }} pts</span>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
     {% endif %}
 
   </div>
@@ -271,7 +257,7 @@
 </div>
 {% elif horarios.cierre_tuyo %}
 <div class="aviso-horas">
-  Cierra a las <b>{{ horarios.cierre_tuyo }}</b>, tu hora: diez minutos antes
+  Cierra a las <b>{{ horarios.cierre_tuyo }}</b>, tu hora: 1 minuto antes
   de que largue la <b>1ª carrera</b>. Después no entran más jugadas.
 </div>
 {% endif %}

@@ -183,6 +183,7 @@ def pantalla_jornadas(
             "fecha": j.fecha,
             "fecha_larga": fecha_larga(j.fecha),
             "hipodromo": j.hipodromo_nombre,
+            "codigo": j.hipodromo_codigo,
             "estado": j.estado,
             "pozo": float(j.pozo or 0),
             "moneda": j.moneda,
@@ -755,8 +756,8 @@ def pantalla_admin_vieja():
 @ruta.get("/historial", response_class=HTMLResponse)
 def pantalla_historial(
     peticion: Request,
-    desde: str = "",
-    hasta: str = "",
+    desde: str | None = None,
+    hasta: str | None = None,
     db: Session = Depends(dame_db),
     usuario: Usuario | None = Depends(usuario_opcional),
 ):
@@ -784,6 +785,11 @@ def pantalla_historial(
         # con la caja llena.
         Jornada.estado.in_(["abierta", "cerrada", "calculada", "cancelada"])
     )
+    # HOY, SI NO SE PIDE OTRA COSA: es lo que se quiere ver al entrar. «Todo»
+    # manda las dos fechas vacias, que no es lo mismo que no mandarlas.
+    hoy_oficial = limpieza.hoy_oficial()
+    if desde is None and hasta is None:
+        desde = hasta = hoy_oficial.isoformat()
     desde = (desde or "").strip()
     hasta = (hasta or "").strip()
     if desde:
@@ -879,8 +885,11 @@ def pantalla_historial(
             {"cifra": puntos_total, "etq": "PUNTOS EN TOTAL"},
         ]
 
-    hoy = date.today()
+    hoy = hoy_oficial
+    ayer = hoy - timedelta(days=1)
     atajos = [
+        {"etq": "Hoy", "desde": hoy.isoformat(), "hasta": hoy.isoformat()},
+        {"etq": "Ayer", "desde": ayer.isoformat(), "hasta": ayer.isoformat()},
         {"etq": "Todo", "desde": "", "hasta": ""},
         {
             "etq": "Este mes",

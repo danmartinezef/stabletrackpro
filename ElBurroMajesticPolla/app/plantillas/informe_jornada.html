@@ -16,24 +16,6 @@
      Dicho de las dos maneras: WeasyPrint entiende la palabra "portrait" y el
      navegador se fia mas de las medidas. */
   @page { size: Letter portrait; size: 8.5in 11in; margin: 8mm; }
-
-  {# LA TABLA SE ESTIRA PARA LLENAR LA HOJA. Al tamaño de siempre caben 37
-     filas en una hoja (medido el 1-nov con WeasyPrint: con 38 sale una
-     segunda). Con menos participantes quedaba media hoja en blanco, asi que
-     cada fila crece en proporcion hasta ocupar lo mismo que ocuparian 37.
-     Nunca mas chica que hoy, y como mucho 3 veces mas alta. Las 37 filas
-     ocupan 741 px de alto (medido), asi que cada una mide eso entre las que
-     haya, con un tope de 60 px. #}
-  {% set filas = tabla | length %}
-  {% if 0 < filas < 37 %}
-  {% set alto = [741 / filas, 60] | min %}
-  {% set crece = alto / 20 %}
-  {% set letra = [1 + (crece - 1) * 0.45, 1.7] | min %}
-  .tabla-polla tbody td { height: {{ (alto - 1) | round(1) }}px !important; }
-  .tabla-polla td.cab, .tabla-polla td.total { font-size: {{ (9.5 * letra) | round(1) }}pt !important; }
-  .tabla-polla td.nombre, .tabla-polla td.pos { font-size: {{ (8.5 * letra) | round(1) }}pt !important; }
-  .tabla-polla td.pts { font-size: {{ (8 * letra) | round(1) }}pt !important; }
-  {% endif %}
 </style>
 </head>
 <body>
