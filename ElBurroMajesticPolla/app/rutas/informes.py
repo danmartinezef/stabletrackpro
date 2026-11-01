@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy.orm import Session
 
-from app.acceso import usuario_actual
+# EL PDF ES DEL ADMINISTRADOR. Los jugadores no lo bajan: lo ven si el se
+# lo manda (por el canal o por WhatsApp).
+from app.acceso import admin_actual
 from app.db import dame_db
 from app.informe_pdf import NoSePudoImprimir, html_de, pdf_de
 from app.modelos import Jornada, Usuario
@@ -25,7 +27,7 @@ def _dame(db: Session, id_jornada: int) -> Jornada:
 def informe_html(
     id_jornada: int,
     db: Session = Depends(dame_db),
-    _: Usuario = Depends(usuario_actual),
+    _: Usuario = Depends(admin_actual),
 ):
     """El mismo informe del PDF, en el navegador. Tambien en la hora oficial.
 
@@ -39,7 +41,7 @@ def informe_html(
 def informe_pdf(
     id_jornada: int,
     db: Session = Depends(dame_db),
-    _: Usuario = Depends(usuario_actual),
+    _: Usuario = Depends(admin_actual),
 ):
     jornada = _dame(db, id_jornada)
     try:

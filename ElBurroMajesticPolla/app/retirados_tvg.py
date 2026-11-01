@@ -288,3 +288,70 @@ def estados_de(codigo_pista: str, fecha: str) -> dict[int, str]:
         if codigo:
             salida[numero] = codigo
     return salida
+
+
+# ── Las cuotas (odds) ───────────────────────────────────────────────────────
+#
+# Para que en la informacion de cada carrera se vea como paga cada caballo.
+# La de ahora si ya la hay; si no, la de la mañana. Como se dice en las
+# casas de apuestas: «5-2», «4-1».
+CONSULTA_CUOTAS = """
+{
+  races(profile: "PORT-Generic", filter: {allRaceClasses: true}) {
+    number
+    raceDate
+    track { code }
+    bettingInterests {
+      biNumber
+      currentOdds { numerator denominator }
+      morningLineOdds { numerator denominator }
+    }
+  }
+}
+"""
+
+
+def _cuota(odds: dict | None) -> str:
+    """{"numerator": 5, "denominator": 2} -> «5-2». Sin denominador, «-1»."""
+    if not odds or odds.get("numerator") in (None, ""):
+        return ""
+    try:
+        arriba = int(odds["numerator"])
+        abajo = int(odds.get("denominator") or 1)
+    except (TypeError, ValueError):
+        return ""
+    return f"{arriba}-{abajo}"
+
+
+def cuotas_de(codigo_pista: str, fecha: str) -> dict[int, dict[str, str]]:
+    """{numero de carrera: {numero de apuesta: «5-2»}}. Si no contesta, vacio."""
+    nuestro = codigo_pista.strip().upper()
+    try:
+        respuesta = httpx.post(
+            DONDE, headers=CABECERAS, json={"query": CONSULTA_CUOTAS}, timeout=ESPERA_SEGUNDOS
+        )
+        respuesta.raise_for_status()
+        carreras = (respuesta.json().get("data") or {}).get("races") or []
+    except Exception:
+        return {}
+
+    salida: dict[int, dict[str, str]] = {}
+    for carrera in carreras:
+        pista = ((carrera.get("track") or {}).get("code") or "").strip()
+        if not pista or _nuestro_codigo(pista) != nuestro:
+            continue
+        if (carrera.get("raceDate") or "").strip() != fecha:
+            continue
+        try:
+            numero = int(carrera.get("number"))
+        except (TypeError, ValueError):
+            continue
+        de_esta: dict[str, str] = {}
+        for apuesta in carrera.get("bettingInterests") or []:
+            suyo = apuesta.get("biNumber")
+            cuota = _cuota(apuesta.get("currentOdds")) or _cuota(apuesta.get("morningLineOdds"))
+            if suyo is not None and cuota:
+                de_esta[str(suyo).strip().upper()] = cuota
+        if de_esta:
+            salida[numero] = de_esta
+    return salida

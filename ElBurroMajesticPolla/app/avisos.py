@@ -151,6 +151,12 @@ def _polla_cancelada(db, id_polla: int, motivo: str) -> None:
     )
 
 
+def cuenta_nueva(id_usuario: int) -> None:
+    """Lo mismo que `alguien_se_registro`, con su propia sesion: para
+    mandarlo despues de contestar al que se esta registrando."""
+    _con_sesion(lambda db: alguien_se_registro(db, db.get(Usuario, id_usuario)))
+
+
 def alguien_se_registro(db, persona) -> None:
     """Al administrador: se hizo una cuenta nueva.
 
@@ -372,6 +378,12 @@ def _resultados(db, id_jornada: int) -> None:
         )
 
     extras = ""
+    # EL TOP 3, por si el dueño decide premiar tambien al 2º y al 3º.
+    if len(datos.get("podio") or []) > 1:
+        extras += "\n\n<b>Top 3:</b>\n" + "\n".join(
+            f"{l['lugar']}º  {_limpio(' · '.join(l['quienes']))} — {l['puntos']} pts"
+            for l in datos["podio"]
+        )
     if empates:
         extras += "\n\n<b>Empates en la meta:</b>\n" + "\n".join("• " + e for e in empates)
     if canceladas:
@@ -411,7 +423,10 @@ def _resultados(db, id_jornada: int) -> None:
 
 
 def arranco_carrera(id_jornada: int, orden: int) -> None:
-    """Al grupo: arranco una de las 6. Con sus retirados, que es lo que cambia.
+    """Al administrador: arranco una de las 6. Con sus retirados.
+
+    Va a SU chat con el bot, no al canal de difusion: es para el que lleva
+    la polla, no para el grupo.
 
     Sale cuando la casa de apuestas da la carrera por arrancada, una sola vez
     por carrera (ver `vigilante_jornada.py`).
@@ -435,7 +450,7 @@ def _arranco_carrera(db, id_jornada: int, orden: int) -> None:
         if fuera
         else "Sin retirados."
     )
-    anunciar_grupo(
+    avisar_admin(
         db,
         f"<b>Arrancó la {orden}ª carrera</b> — "
         f"{_limpio(jornada.hipodromo_nombre)} {_limpio(jornada.fecha)}\n"
@@ -514,7 +529,15 @@ def _tras_carrera(db, id_jornada: int, orden: int) -> None:
     # administrador es donde el mira sin tener que abrir el grupo. Antes solo
     # iba al grupo y el acababa enterandose por el mismo canal que todos.
     anunciar_grupo(db, texto, archivo=pdf, clase=f"tras_carrera_{orden}")
-    avisar_admin(db, texto, archivo=pdf, clase=f"tras_carrera_admin_{orden}")
+    # Al privado del administrador, solo el aviso: sin PDF ni tabla, que eso
+    # es del canal de difusion.
+    avisar_admin(
+        db,
+        f"<b>Terminó la {orden}ª carrera</b> — "
+        f"{_limpio(jornada.hipodromo_nombre)} {_limpio(jornada.fecha)}\n"
+        "Ya tiene resultados oficiales.",
+        clase=f"tras_carrera_admin_{orden}",
+    )
 
 
 def jornada_cancelada(id_jornada: int, motivo: str) -> None:

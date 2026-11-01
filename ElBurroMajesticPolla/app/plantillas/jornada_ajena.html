@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}{{ jornada.hipodromo }} — El Burro Majestic{% endblock %}
+
+{# LA JORNADA DE QUIEN NO JUEGA EN ELLA. Solo que existe: ni la tabla, ni las
+   carreras, ni quien va ganando. Eso es de los que pusieron su plata. Si
+   esta abierta, lo unico que hay es el boton para jugar; si no, que cerro. #}
+{% block cuerpo %}
+<div id="aviso" style="display:none"></div>
+
+<div class="tarjeta" style="max-width:620px">
+  <div style="font-size:14pt; font-weight:800; color:var(--azul)">{{ jornada.hipodromo }}</div>
+  <div class="ayuda" style="margin:2px 0 12px">{{ jornada.fecha_larga }}</div>
+
+  {% if abierta %}
+  <div class="reloj" style="margin-bottom:12px">
+    <div>
+      <div class="dice">Cierra en</div>
+      <div class="cuenta" id="cuenta">—</div>
+    </div>
+    <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">Llenar mi polla</a>
+  </div>
+  {% else %}
+  <div class="reloj cerrada">
+    <div class="cuenta" style="font-size:15pt">{{ 'JORNADA CANCELADA' if jornada.estado == 'cancelada' else 'POLLA CERRADA' }}</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block guion %}
+{% if abierta %}
+arrancarReloj({{ jornada.segundos_para_cerrar }});
+{% endif %}
+{% endblock %}

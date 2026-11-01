@@ -311,6 +311,9 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "gracia_min": jornada.gracia_min,
         "limite_local": texto(tope, zona),
         "segundos_para_cerrar": segundos_para_cerrar(jornada),
+        # LA SIGUIENTE QUE CORRE, para el contador: la primera de las seis sin
+        # llegada ni cancelada, a su hora del programa.
+        "siguiente": _siguiente(jornada, zona),
         # PARTICIPANTES son PERSONAS, no jugadas: si JuanPerez metio tres
         # pollas, sigue siendo un participante. Contar pollas y llamarlas
         # participantes seria inflar la cifra justo en el numero que la gente
@@ -384,6 +387,9 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
             for p in punteros
         ],
         "empate_en_punta": len(punteros) > 1,
+        # EL TOP 3, por si el dueño decide premiar tambien al 2º y al 3º.
+        # Por PUNTOS: las que empatan comparten el lugar, como en la tabla.
+        "podio": _podio(ordenadas, cuantas_por_jugador),
         "reparto": [
             {
                 "etiqueta": r["polla"].etiqueta,
@@ -397,6 +403,36 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "generado_utc": ahora_utc(),
         "generado_oficial": texto(ahora_utc(), ZONA_OFICIAL),
     }
+
+
+def _podio(ordenadas: list, cuantas_por_jugador: dict) -> list[dict]:
+    """1º, 2º y 3º lugar por puntos, con quienes estan en cada uno."""
+    podio: list[dict] = []
+    for p in ordenadas:
+        if p.puntos <= 0:
+            break
+        if not podio or podio[-1]["puntos"] != p.puntos:
+            if len(podio) == 3:
+                break
+            podio.append({"lugar": len(podio) + 1, "puntos": p.puntos, "quienes": []})
+        podio[-1]["quienes"].append(
+            p.etiqueta if cuantas_por_jugador.get(p.id_usuario, 1) > 1 else p.usuario.usuario
+        )
+    return podio
+
+
+def _siguiente(jornada: Jornada, zona: str) -> dict | None:
+    """La proxima carrera por correr y cuantos segundos faltan para su hora."""
+    for c in sorted(jornada.carreras, key=lambda c: c.orden):
+        if c.resultado is not None or c.estado == CARRERA_CANCELADA or c.hora_utc is None:
+            continue
+        return {
+            "orden": c.orden,
+            "numero": c.numero,
+            "hora_local": _hora(c.hora_utc, zona),
+            "segundos": max(0, int((c.hora_utc - ahora_utc()).total_seconds())),
+        }
+    return None
 
 
 def _corte(carreras: list[dict], jornada: Jornada) -> dict:

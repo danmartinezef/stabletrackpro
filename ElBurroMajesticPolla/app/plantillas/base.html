@@ -339,7 +339,8 @@ function verCarrera(orden) {
         (h.jinete ? h.jinete : "") +
         (h.entrenador ? '<small>' + h.entrenador + '</small>' : "") +
       '</span>' +
-      (h.retirado ? '<span class="sello no">RETIRADO</span>' : '') +
+      (h.retirado ? '<span class="sello no">RETIRADO</span>'
+                  : (h.cuota ? '<span class="cuota">' + h.cuota + '</span>' : '')) +
     '</div>').join("");
 
   document.getElementById("vc-caballos").innerHTML =
@@ -393,6 +394,121 @@ function ponerOjitos() {
   });
 }
 ponerOjitos();
+
+/* EL CONTADOR DE LA SIGUIENTE CARRERA. Lee los segundos que dejo el servidor
+   y cuenta hacia atras. Se busca en cada tic, y no una vez al cargar, porque
+   la pantalla se pone al dia sola y cambia la casilla por una nueva. */
+setInterval(() => {
+  const caja = document.getElementById("cuenta-siguiente");
+  if (!caja) return;
+  if (!caja.dataset.desde) caja.dataset.desde = String(Date.now());
+  const quedan = Number(caja.dataset.segundos) - Math.floor((Date.now() - Number(caja.dataset.desde)) / 1000);
+  if (!(quedan > 0)) { caja.textContent = "Por arrancar"; return; }
+  const h = Math.floor(quedan / 3600), m = Math.floor(quedan % 3600 / 60), s = quedan % 60;
+  caja.textContent = (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(s).padStart(2, "0");
+}, 1000);
+
+/* ── EL TELEFONO: PAIS DE UNA LISTA Y EL NUMERO APARTE ─────────────────────
+   Escribir «+57» a mano confundia. Cada campo de telefono se vuelve tres
+   cosas: un buscador (sirve «colombia» o «57»), la lista de paises y el
+   numero, solo cifras. Al guardar se juntan en el campo de siempre como
+   «+573001234567», que es lo que el servidor espera. */
+const PAISES = [
+  ["Colombia", "57"], ["Venezuela", "58"], ["Estados Unidos", "1"], ["Canadá", "1"],
+  ["México", "52"], ["Ecuador", "593"], ["Perú", "51"], ["Panamá", "507"],
+  ["Chile", "56"], ["Argentina", "54"], ["Brasil", "55"], ["Bolivia", "591"],
+  ["Paraguay", "595"], ["Uruguay", "598"], ["Costa Rica", "506"],
+  ["República Dominicana", "1"], ["Puerto Rico", "1"], ["Cuba", "53"],
+  ["Guatemala", "502"], ["Honduras", "504"], ["El Salvador", "503"],
+  ["Nicaragua", "505"], ["Aruba", "297"], ["Curazao", "599"],
+  ["Trinidad y Tobago", "1"], ["España", "34"], ["Portugal", "351"],
+  ["Italia", "39"], ["Francia", "33"], ["Alemania", "49"], ["Reino Unido", "44"],
+];
+const sinAcentos = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function partirTelefono(valor) {
+  /* «+573001234567» -> ["57", "3001234567"]. Gana el codigo mas largo. */
+  const cifras = String(valor || "").replace(/\D/g, "");
+  if (!cifras) return ["57", ""];
+  const codigos = [...new Set(PAISES.map(p => p[1]))].sort((a, b) => b.length - a.length);
+  const suyo = codigos.find(c => cifras.startsWith(c));
+  return suyo ? [suyo, cifras.slice(suyo.length)] : ["57", cifras];
+}
+
+function ponerPaises() {
+  document.querySelectorAll('input[name="telefono"]').forEach(campo => {
+    if (campo.dataset.conPais || campo.disabled) return;
+    campo.dataset.conPais = "1";
+    const [codigo, numero] = partirTelefono(campo.value);
+
+    const caja = document.createElement("div");
+    caja.className = "con-pais";
+    const busca = document.createElement("input");
+    busca.type = "search";
+    busca.className = "busca-pais";
+    busca.setAttribute("aria-label", "Buscar país por nombre o código");
+    busca.autocomplete = "off";
+    const lista = document.createElement("select");
+    lista.className = "lista-pais";
+    lista.setAttribute("aria-label", "País");
+    const num = document.createElement("input");
+    num.inputMode = "numeric";
+    num.autocomplete = "tel-national";
+    num.className = "numero-tel";
+    num.setAttribute("aria-label", "Número, sin el código del país");
+    num.value = numero;
+    if (campo.required) num.required = true;
+
+    function llenar(filtro) {
+      const f = sinAcentos(filtro.replace("+", "").trim());
+      const antes = lista.value || ("Colombia|57");
+      lista.innerHTML = "";
+      PAISES.filter(([n, c]) => !f || sinAcentos(n).includes(f) || c.startsWith(f))
+        .forEach(([n, c]) => {
+          const o = document.createElement("option");
+          o.value = n + "|" + c;
+          o.textContent = n + " (+" + c + ")";
+          lista.appendChild(o);
+        });
+      if ([...lista.options].some(o => o.value === antes)) lista.value = antes;
+      juntar();
+    }
+    function juntar() {
+      if (!lista.value) return;  /* la busqueda no encontro nada: se queda como estaba */
+      const c = lista.value.split("|")[1];
+      const cifras = num.value.replace(/\D/g, "");
+      campo.value = cifras ? "+" + c + cifras : "";
+    }
+    busca.addEventListener("input", () => llenar(busca.value));
+    lista.addEventListener("change", juntar);
+    num.addEventListener("input", () => {
+      const limpio = num.value.replace(/\D/g, "");
+      if (limpio !== num.value) num.value = limpio;
+      juntar();
+    });
+
+    llenar("");
+    const elegido = PAISES.find(p => p[1] === codigo);
+    if (elegido) lista.value = elegido[0] + "|" + elegido[1];
+    juntar();
+
+    campo.type = "hidden";
+    campo.required = false;
+    campo.parentNode.insertBefore(caja, campo);
+    caja.append(busca, lista, num);
+  });
+}
+ponerPaises();
+
+/* EL USUARIO NO LLEVA ESPACIOS: no se dejan ni escribir. Asi nadie se
+   encuentra el error despues de llenar todo el formulario. */
+document.addEventListener("input", e => {
+  const campo = e.target;
+  if (campo.name !== "usuario" || !/\s/.test(campo.value)) return;
+  const puesto = campo.selectionStart - (campo.value.slice(0, campo.selectionStart).match(/\s/g) || []).length;
+  campo.value = campo.value.replace(/\s+/g, "");
+  campo.setSelectionRange(puesto, puesto);
+});
 
 {% block guion %}{% endblock %}
 </script>

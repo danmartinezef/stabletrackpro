@@ -80,17 +80,17 @@
       <form onsubmit="crearCuenta(event)">
         <label class="campo">Nombre y apellido
           <input name="nombre_real" required minlength="3" maxlength="120"
-                 autocomplete="name" placeholder="Carlos Ramírez">
+                 autocomplete="name">
         </label>
         <label class="campo">Teléfono
           <input name="telefono" required minlength="5" maxlength="40"
-                 inputmode="tel" autocomplete="tel" placeholder="+573001234567">
-          <span class="ayuda">Con el código del país delante y sin espacios. Colombia: +57.</span>
+                 inputmode="tel" autocomplete="tel">
+          <span class="ayuda">Busca tu país por nombre o por su código (57 es Colombia) y escribe tu número.</span>
         </label>
         <label class="campo">Usuario
           <input name="usuario" required minlength="3" maxlength="40"
                  autocomplete="username" autocapitalize="none"
-                 spellcheck="false" placeholder="CarlosR">
+                 spellcheck="false">
           <span class="ayuda">Con el que vas a entrar. Letras y números, sin espacios ni acentos; se permiten punto, guion y guion bajo.</span>
         </label>
         <label class="campo">Tu clave
@@ -187,14 +187,33 @@ function fila(etq, val) {
    Solo en memoria. */
 let primeraVez = null;
 
+/* UN SOLO ENVIO A LA VEZ. Si el boton tardaba, la gente lo tocaba otra vez
+   y llegaban dos o tres iguales: la cuenta se creaba con el primero y los
+   otros salian como error. Mientras se envia, el boton se apaga y lo dice;
+   devuelve false si ya habia uno en camino. */
+function enviando(formulario, si) {
+  const boton = formulario.querySelector("button:not([type=button])");
+  if (si && formulario.dataset.enviando) return false;
+  if (si) {
+    formulario.dataset.enviando = "1";
+    if (boton) { boton.dataset.texto = boton.textContent; boton.disabled = true; boton.textContent = "Un momento…"; }
+  } else {
+    delete formulario.dataset.enviando;
+    if (boton) { boton.disabled = false; boton.textContent = boton.dataset.texto || boton.textContent; }
+  }
+  return true;
+}
+
 async function entrar(e) {
   e.preventDefault();
+  if (!enviando(e.target, true)) return;
   document.getElementById("aviso").style.display = "block";
   const datos = datosDe(e.target);
   try {
     await pedir("/api/entrar", {method: "POST", body: JSON.stringify(datos)});
     location.href = "/";
   } catch (err) {
+    enviando(e.target, false);
     /* Cuenta creada por el administrador que entra por primera vez: no es
        un error, es el paso de poner su clave. */
     if (err.datos && err.datos.hay_que_poner_clave) {
@@ -215,12 +234,13 @@ async function ponerClave(e) {
     avisar("Las dos claves no son iguales. Escríbelas de nuevo.");
     return;
   }
+  if (!enviando(e.target, true)) return;
   try {
     await pedir("/api/primera-clave", {method: "POST", body: JSON.stringify(
       Object.assign({}, primeraVez, datos))});
     primeraVez = null;
     location.href = "/";
-  } catch (err) { avisar(err.message); }
+  } catch (err) { enviando(e.target, false); avisar(err.message); }
 }
 
 async function crearCuenta(e) {
@@ -234,10 +254,11 @@ async function crearCuenta(e) {
     return;
   }
   datos.zona_horaria = miZona();
+  if (!enviando(e.target, true)) return;
   try {
     await pedir("/api/registro", {method: "POST", body: JSON.stringify(datos)});
     location.href = "/";
-  } catch (err) { avisar(err.message); }
+  } catch (err) { enviando(e.target, false); avisar(err.message); }
 }
 
 async function pedirReinicio() {

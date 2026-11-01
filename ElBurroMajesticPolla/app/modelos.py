@@ -145,6 +145,9 @@ class Jornada(Base):
     creada_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
     cerrada_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     calculada_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Cuando se le borro el detalle del servidor (a los 30 dias, ver
+    # `limpieza.py`). Desde ahi el historial sale de `resumenes_jornada`.
+    limpiada_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     carreras: Mapped[list["Carrera"]] = relationship(
         back_populates="jornada", cascade="all, delete-orphan", order_by="Carrera.orden"
@@ -211,6 +214,9 @@ class Caballo(Base):
     # En vivo: lo que diga TVG. Un retirado vale 0 puntos, pero la jugada queda.
     retirado: Mapped[bool] = mapped_column(Boolean, default=False)
     retirado_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # LA CUOTA (odds) de la casa de apuestas, como se dice alla: «5-2», «4-1».
+    # La pone el vigilante en cada vuelta; vacia hasta que TVG la publica.
+    cuota: Mapped[str] = mapped_column(String(12), default="")
 
     carrera: Mapped[Carrera] = relationship(back_populates="caballos")
 
@@ -433,6 +439,23 @@ class Aviso(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     creado_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
     enviado_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ResumenJornada(Base):
+    """Los NUMEROS de una jornada, guardados antes de borrarle el detalle.
+
+    Lo que muestra el historial: cuantos jugaron, cuanto se cobro, quien gano
+    y lo de cada jugador. Ver `limpieza.py`.
+    """
+
+    __tablename__ = "resumenes_jornada"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_jornada: Mapped[int] = mapped_column(
+        ForeignKey("jornadas.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    datos_json: Mapped[str] = mapped_column(Text, default="{}")
+    creado_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
 
 
 class Ganador(Base):

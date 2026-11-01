@@ -86,6 +86,7 @@ def _una_vuelta() -> None:
         Resultado,
     )
     from app.puntos import hay_empate, recalcular_polla
+    from app.retirados_tvg import cuotas_de as cuotas_tvg
     from app.retirados_tvg import estados_de as estados_tvg
     from app.retirados_tvg import resultados_de as resultados_tvg
     from app.retirados_tvg import retirados_de
@@ -181,10 +182,21 @@ def _una_vuelta() -> None:
             # apuesta y despues se cargan las llegadas, para que el caballo
             # nuevo puntue en esa misma carrera. Al reves, la apuesta se
             # movia a toro pasado y el punto ya no lo cogia nadie.
+            # LAS CUOTAS de cada caballo, para la informacion de la carrera.
+            # Las acopladas («1» y «1A») son una sola apuesta: llevan la misma.
+            cuotas = cuotas_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            for carrera in jornada.carreras:
+                de_esta = cuotas.get(carrera.numero) or {}
+                for caballo in carrera.caballos:
+                    cifras = "".join(ch for ch in caballo.numero if ch.isdigit()).lstrip("0")
+                    nueva = de_esta.get(cifras)
+                    if nueva and caballo.cuota != nueva:
+                        caballo.cuota = nueva
+
             # Con el arranque DE VERDAD de cada carrera, no el del programa.
             estados = estados_tvg(jornada.hipodromo_codigo, jornada.fecha)
             movidas = pasar_los_retirados(db, jornada, estados)
-            # Las que acaban de arrancar, para avisar al grupo (mas abajo,
+            # Las que acaban de arrancar, para avisar al admin (mas abajo,
             # despues de guardar). Solo con «SK»: si ya es oficial, el aviso
             # que toca es el de la llegada, no el de la salida.
             arrancaron = [
@@ -264,6 +276,18 @@ def _una_vuelta() -> None:
 
     cerradas = _cerrar_las_que_ya_largaron()
     cuentas = _hacer_las_cuentas_que_tocan()
+
+    # A LOS 30 DIAS, el detalle fuera del servidor y quedan los numeros (ver
+    # `app/limpieza.py`). Casi siempre no hay nada que hacer: es una consulta.
+    try:
+        from app import limpieza
+
+        with Sesion() as db:
+            limpias = limpieza.limpiar_lo_viejo(db)
+        if limpias:
+            print(f"[vigilante] limpiadas {len(limpias)} jornada(s) de hace mas de 30 dias")
+    except Exception as e:
+        print(f"[vigilante] la limpieza fallo: {type(e).__name__}: {e}")
 
     ultima_vuelta.update(
         cuando=datetime.now().isoformat(timespec="seconds"),

@@ -879,3 +879,17 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 .tabla-polla td.pts.acierto.p3 { background: #3E9B5E !important; }
 .tabla-polla td.pts.acierto.p1 { background: #6DB585 !important; }
 .tabla-polla td.pts:not(.acierto) { background: #A3ADBA !important; }
+
+/* EL TELEFONO EN TRES PIEZAS: buscar el pais, elegirlo y el numero. */
+.con-pais { display: flex; gap: 6px; flex-wrap: wrap; }
+.con-pais > * { width: auto !important; margin: 0 !important; }
+.con-pais .busca-pais { flex: 1 1 110px; min-width: 90px; }
+.con-pais .lista-pais { flex: 2 1 170px; }
+.con-pais .numero-tel { flex: 3 1 160px; }
+
+/* LOS ODDS de cada caballo en la informacion de la carrera. */
+.corredor .cuota {
+  flex: none; margin-left: 6px; padding: 2px 7px; border-radius: 6px;
+  background: #E8EEF6; color: var(--azul); font-weight: 800; font-size: 9pt;
+  font-variant-numeric: tabular-nums;
+}

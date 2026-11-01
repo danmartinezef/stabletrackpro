@@ -85,6 +85,7 @@ def caballos_validos(carrera: Carrera) -> list[dict]:
             # la corre y quien la prepara, no solo el numero.
             "entrenador": c.entrenador,
             "retirado": c.retirado,
+            "cuota": c.cuota or "",
             "valido": (not c.retirado) and (not cancelada),
         }
         for c in sorted(carrera.caballos, key=lambda c: (len(c.numero), c.numero))

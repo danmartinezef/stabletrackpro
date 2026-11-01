@@ -135,13 +135,21 @@
     </details>
     {% endif %}
 
+    {# A los 30 dias el detalle se borra del servidor: de esa jornada quedan
+       solo los numeros de arriba, sin tabla ni PDF que abrir. #}
+    {% if j.limpiada %}
+    <div class="ayuda" style="margin:8px 0 0">De esta jornada se guardan solo los números: el detalle se borró a los 30 días.</div>
+    {% else %}
     <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap">
       <a class="boton azul chico" href="/jornada/{{ j.id }}">Ver la tabla</a>
+      {% if usuario.es_admin %}
       <a class="boton gris chico" href="/api/jornadas/{{ j.id }}/informe.pdf">Bajar el PDF</a>
+      {% endif %}
       {% if usuario.es_admin %}
       <a class="boton gris chico" href="/admin/pagos/{{ j.id }}">Pagos</a>
       {% endif %}
     </div>
+    {% endif %}
   </div>
 </div>
 {% endfor %}

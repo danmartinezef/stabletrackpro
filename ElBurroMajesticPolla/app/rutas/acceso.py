@@ -28,7 +28,17 @@ Nadie, ni el administrador, conoce la clave de nadie: solo se guarda el hash.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.acceso import (
@@ -190,7 +200,12 @@ def primera_clave(datos: PrimeraClave, respuesta: Response, db: Session = Depend
 
 
 @ruta.post("/registro", response_model=SalidaUsuario, status_code=status.HTTP_201_CREATED)
-def registro(datos: Registro, respuesta: Response, db: Session = Depends(dame_db)):
+def registro(
+    datos: Registro,
+    respuesta: Response,
+    luego: BackgroundTasks,
+    db: Session = Depends(dame_db),
+):
     """CADA UNO SE CREA SU CUENTA. Nombre, telefono, usuario y clave.
 
     Antes la creaba el administrador y mandaba un codigo por WhatsApp. Eso
@@ -233,11 +248,24 @@ def registro(datos: Registro, respuesta: Response, db: Session = Depends(dame_db
         activo=True,
     )
     db.add(persona)
-    db.commit()
+    # DOS ENVIOS A LA VEZ. Paso de verdad: tocaron «Crear mi cuenta» tres
+    # veces seguidas, las tres pasaron la comprobacion de arriba antes de que
+    # la primera se guardara, y las otras dos chocaron con la base y salieron
+    # como error 500. Ahora el choque se contesta como lo que es.
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Ya hay alguien con el usuario «{nombre}». Si es tuya, entra con tu clave.",
+        )
     db.refresh(persona)
 
-    avisos.alguien_se_registro(db, persona)
     _poner_cookie(respuesta, abrir_sesion(db, persona))
+    # El aviso al administrador va DESPUES de contestar: esperar a Telegram
+    # era lo que hacia tardar el boton, y por eso lo tocaban otra vez.
+    luego.add_task(avisos.cuenta_nueva, persona.id)
     return persona
 
 

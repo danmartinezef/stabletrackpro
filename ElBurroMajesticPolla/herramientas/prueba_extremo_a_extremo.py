@@ -237,6 +237,37 @@ def main() -> int:
     r = _registro_con("+57 300 111 2233")
     revisar("con espacios tampoco", r.status_code == 400 and "espacios" in r.text, r.text[:90])
 
+    # DOS ENVIOS IGUALES A LA VEZ. Paso de verdad el 31-oct: tres toques al
+    # boton, los tres pasaron la comprobacion antes de que el primero se
+    # guardara, y dos salieron como error 500. Se simula saltandose la
+    # comprobacion, que es lo que pasa cuando llegan juntos.
+    from app.rutas import admin as _adm_mod  # noqa: PLC0415
+
+    _guardado_nombre = _adm_mod._nombre_de_usuario_valido
+    _adm_mod._nombre_de_usuario_valido = lambda crudo, db, menos=None: crudo.strip()
+    try:
+        r = TestClient(aplicacion, raise_server_exceptions=False).post(
+            "/api/registro",
+            json={
+                "usuario": "SeApunta",
+                "nombre_real": "Otro Igual",
+                "telefono": "+573001112299",
+                "clave": "clave-otra-9",
+                "clave_otra_vez": "clave-otra-9",
+            },
+        )
+    finally:
+        _adm_mod._nombre_de_usuario_valido = _guardado_nombre
+    revisar(
+        "si llegan dos registros iguales a la vez, el segundo no es un error 500",
+        r.status_code == 409 and "SeApunta" in r.text,
+        f"dio {r.status_code}: {r.text[:100]}",
+    )
+    revisar(
+        "y el boton de crear la cuenta se apaga mientras se envia",
+        "function enviando(" in TestClient(aplicacion).get("/entrar").text,
+    )
+
     # UNA SOLA REGLA PARA EL USUARIO, se cree solo o se la cree el admin.
     r = TestClient(aplicacion).post(
         "/api/registro",
@@ -441,6 +472,12 @@ def main() -> int:
         vista["carreras"][0]["distancia"] == "1.210 m"
         and vista["carreras"][0]["superficie"] == "Arena",
         f'{vista["carreras"][0]["distancia"]} / {vista["carreras"][0]["superficie"]}',
+    )
+    revisar(
+        "la siguiente carrera por correr es la 1ª, con su cuenta atras",
+        vista["jornada"]["siguiente"]["orden"] == 1
+        and vista["jornada"]["siguiente"]["segundos"] > 0,
+        str(vista["jornada"].get("siguiente")),
     )
     revisar(
         "y la hora de cada carrera dice «Aproximadamente», sin «Larga a las»",
@@ -1421,14 +1458,39 @@ def main() -> int:
         tras[:260],
     )
     revisar(
-        "ese aviso le llega tambien al administrador, no solo al grupo",
-        bool(texto_de("tras_carrera_admin_1")),
+        "al administrador le llega solo el aviso de que ya hay resultados",
+        "Ya tiene resultados oficiales" in texto_de("tras_carrera_admin_1")
+        and "pts" not in texto_de("tras_carrera_admin_1"),
+        texto_de("tras_carrera_admin_1")[:160],
+    )
+    _adm_tras = next((a for a in reversed(avisos) if a.clase == "tras_carrera_admin_1"), None)
+    revisar(
+        "y sin PDF: el PDF es del canal",
+        _adm_tras is not None and not (_adm_tras.archivo or "").strip(),
+        str(_adm_tras.archivo if _adm_tras else None),
     )
 
     revisar(
         "los resultados al grupo dicen quien gano y cuanto",
         "Resultados" in resultados and "JuanPerez" in resultados,
         como_quedo_la_jornada(),
+    )
+    # EL TOP 3 POR PUNTOS: los que empatan comparten el lugar, y del 4º para
+    # abajo no sale.
+    from types import SimpleNamespace as _SN  # noqa: PLC0415
+
+    from app.vista import _podio  # noqa: PLC0415
+
+    _pollas = [
+        _SN(puntos=p, id_usuario=i, etiqueta=f"J{i} 1", usuario=_SN(usuario=f"J{i}"))
+        for i, p in enumerate([14, 11, 11, 9, 5, 0], start=1)
+    ]
+    _top = _podio(_pollas, {})
+    revisar(
+        "el top 3 va por puntos y los empatados comparten el lugar",
+        [(l["lugar"], l["puntos"], l["quienes"]) for l in _top]
+        == [(1, 14, ["J1"]), (2, 11, ["J2", "J3"]), (3, 9, ["J4"])],
+        str(_top),
     )
     revisar(
         "y dicen el empate en la meta y la carrera cancelada",
@@ -1823,7 +1885,19 @@ def main() -> int:
     desde_bogota.cookies.set("burro_zona", "America/Bogota")
 
     # El PAPEL no sigue al aparato: va siempre en la hora oficial.
-    papel = desde_bogota.get(f"/api/jornadas/{jornada}/informe.html")
+    # El papel es del administrador: el jugador no lo baja.
+    revisar(
+        "un jugador no puede bajar el PDF ni verlo",
+        desde_bogota.get(f"/api/jornadas/{jornada}/informe.pdf").status_code == 403
+        and desde_bogota.get(f"/api/jornadas/{jornada}/informe.html").status_code == 403,
+    )
+    revisar(
+        "ni le sale el boton de bajarlo",
+        "informe.pdf" not in desde_bogota.get(f"/jornada/{jornada}").text
+        and "informe.pdf" not in desde_bogota.get("/historial").text,
+    )
+    admin.cookies.set("burro_zona", "America/Bogota")
+    papel = admin.get(f"/api/jornadas/{jornada}/informe.html")
     revisar(
         "el papel no cambia con el aparato de quien lo pide",
         papel.status_code == 200 and "las de este aparato" not in papel.text,
@@ -1907,22 +1981,29 @@ def main() -> int:
     de_mentira_abierta = r.json()["id"]
     admin.post(f"/api/jornadas/{de_mentira_abierta}/abrir")
 
-    # A una jornada AJENA Y YA CERRADA no se entra: no hay nada que hacer
-    # dentro, y lo unico que se consigue es mirar las jugadas de otros.
-    cerrada = mirón.get(f"/jornada/{jornada}", follow_redirects=False)
+    # QUIEN NO JUEGA EN UNA JORNADA SOLO VE QUE EXISTE. Cerrada: que cerro.
+    cerrada = mirón.get(f"/jornada/{jornada}")
     revisar(
-        "a una jornada ajena ya cerrada no se entra",
-        cerrada.status_code == 303 and cerrada.headers.get("location") == "/",
+        "a una jornada ajena ya cerrada se entra, pero solo dice que cerro",
+        cerrada.status_code == 200
+        and "POLLA CERRADA" in cerrada.text
+        and '<table class="tabla-polla">' not in cerrada.text
+        and "Pizarra" not in cerrada.text
+        and "Retirados" not in cerrada.text,
         f"dio {cerrada.status_code}",
     )
     suya = mirón.get("/").text
     revisar(
-        "y tampoco sale en su lista de jornadas",
+        "y no sale en su lista de jornadas",
         f'href="/jornada/{jornada}"' not in suya,
         suya[:0],
     )
+    revisar(
+        "ni la API le da la tabla",
+        mirón.get(f"/api/jornadas/{jornada}").status_code == 403,
+    )
 
-    # La ABIERTA si la ve, porque todavia puede apuntarse.
+    # Abierta: solo el boton de jugar. Ni tabla, ni carreras, ni lider.
     sin_jugar = mirón.get(f"/jornada/{de_mentira_abierta}")
     revisar(
         "a una jornada abierta si entra aunque no juegue",
@@ -1930,31 +2011,26 @@ def main() -> int:
         f"dio {sin_jugar.status_code}",
     )
     revisar(
-        "pero NO ve la tabla de participantes",
-        "Esta tabla es de quienes están jugando" in sin_jugar.text
-        and '<table class="tabla-polla">' not in sin_jugar.text,
+        "y solo ve el boton de jugar: ni tabla, ni pizarra, ni retirados",
+        "Llenar mi polla" in sin_jugar.text
+        and '<table class="tabla-polla">' not in sin_jugar.text
+        and "Pizarra" not in sin_jugar.text
+        and "Retirados" not in sin_jugar.text,
         sin_jugar.text[-300:],
+    )
+    revisar(
+        "ni quien va ganando",
+        "Líder actual" not in sin_jugar.text and "Líderes" not in sin_jugar.text,
     )
     jugando = juan.get(f"/jornada/{jornada}")
     revisar(
         "quien si juega la ve entera",
-        "Esta tabla es de quienes están jugando" not in jugando.text
-        and "JuanPerez" in jugando.text,
-    )
-    # Tapar la tabla y dejar al lado el nombre del que va ganando seria tapar
-    # a medias: es el mismo dato dicho en una linea.
-    revisar(
-        "y a quien no juega tampoco se le dice quien va ganando",
-        "Líder actual" not in sin_jugar.text and "Líderes" not in sin_jugar.text,
-    )
-    revisar(
-        "pero los retirados y la pizarra si se ven: son de la carrera",
-        "Retirados" in sin_jugar.text and "Pizarra" in sin_jugar.text,
+        '<table class="tabla-polla">' in jugando.text and "JuanPerez" in jugando.text,
     )
     del_admin = admin.get(f"/jornada/{jornada}")
     revisar(
         "y el administrador la ve siempre, aunque no juegue",
-        "Esta tabla es de quienes están jugando" not in del_admin.text,
+        '<table class="tabla-polla">' in del_admin.text,
     )
     # El papel no lleva esa puerta: ahi la tabla ES el documento.
     revisar(
@@ -2838,9 +2914,10 @@ def main() -> int:
     _guardado30 = (
         _tvg30.resultados_de, _tvg30.retirados_de, _tp30.resultados_de, _tp30.carreras_de,
         _cal30.pista, _av30.tras_carrera, _av30.jornada_cerrada, _av30.resumen_de_cobro,
-        _av30.resultados, _tvg30.estados_de,
+        _av30.resultados, _tvg30.estados_de, _tvg30.cuotas_de,
     )
     _avisados30 = []
+    _tvg30.cuotas_de = lambda cod, f: {5: {"1": "5-2", "2": "4-1"}} if cod == "TVGT" else {}
     # La 4ª (carrera 8) ya arranco segun TVG: tiene que salir su aviso, una vez.
     _tvg30.estados_de = lambda cod, f: {8: "SK"} if cod == "TVGT" else {}
     _tvg30.resultados_de = lambda cod, f: dict(tvg) if cod == "TVGT" else {}
@@ -2859,7 +2936,7 @@ def main() -> int:
         (
             _tvg30.resultados_de, _tvg30.retirados_de, _tp30.resultados_de, _tp30.carreras_de,
             _cal30.pista, _av30.tras_carrera, _av30.jornada_cerrada, _av30.resumen_de_cobro,
-            _av30.resultados, _tvg30.estados_de,
+            _av30.resultados, _tvg30.estados_de, _tvg30.cuotas_de,
         ) = _guardado30
 
     with Sesion() as _s:
@@ -2870,6 +2947,9 @@ def main() -> int:
             o: (r.fuente, _json.loads(r.puestos_json)) for o, r in _res.items() if r is not None
         }
         _pts30 = _s.get(_PP, _id_p30).puntos
+        _cuotas30 = {
+            cb.numero: cb.cuota for cb in _s.get(_JJ, _id_j30).carreras[0].caballos
+        }
     revisar(
         "si TVG la tiene, se carga la de TVG",
         _carga.get(1) == ("TVG", {"1": 1, "2": 2, "3": 3}),
@@ -2899,6 +2979,11 @@ def main() -> int:
     # en el primero (5). 4ª: sin resultado (0).
     revisar("los puntos se suman con lo cargado: 5 + 3 + 5", _pts30 == 13, f"suma {_pts30}")
     revisar(
+        "y se guarda la cuota de cada caballo que da TVG",
+        _cuotas30.get("1") == "5-2" and _cuotas30.get("2") == "4-1" and _cuotas30.get("3") == "",
+        str(_cuotas30),
+    )
+    revisar(
         "y se avisa al grupo tras cargar",
         any(j == _id_j30 for j, _ in _avisados30),
         str(_avisados30),
@@ -2911,8 +2996,8 @@ def main() -> int:
         _texto_arr = _arr[0].texto if _arr else ""
         _destino_arr = _arr[0].destino if _arr else ""
     revisar(
-        "al arrancar una carrera sale el aviso al grupo, una sola vez en dos vueltas",
-        len(_arr) == 1 and _destino_arr == "grupo" and "Arrancó la 4ª carrera" in _texto_arr,
+        "al arrancar una carrera sale el aviso al admin (no al canal), una sola vez",
+        len(_arr) == 1 and _destino_arr == "admin" and "Arrancó la 4ª carrera" in _texto_arr,
         _texto_arr[:120],
     )
     revisar("y solo de la que arranco", _otros == 1, str(_otros))
@@ -2979,6 +3064,103 @@ def main() -> int:
     revisar("y los siguientes van directo al nuevo",
             _segundo31 == "" and _pedidos31[2:] == ["-100222"], str(_pedidos31))
     revisar("y queda apuntado para despues de reiniciar", "-100222" in _apuntado31, _apuntado31)
+
+    # -- 32) LA LIMPIEZA: LOS MARTES Y A LOS 30 DIAS ------------------------
+    print("\n32) La limpieza: los martes fuera de Jornadas, a los 30 dias fuera del servidor")
+
+    from datetime import date as _d32  # noqa: PLC0415
+
+    from app import limpieza as _limp  # noqa: PLC0415
+    from app.config import SALIDAS as _SAL  # noqa: PLC0415
+    from app.modelos import Ganador as _Gan  # noqa: PLC0415
+    from app.modelos import ResumenJornada as _Res32  # noqa: PLC0415
+
+    revisar(
+        "una jornada del sabado se va de Jornadas el martes siguiente",
+        _limp.proximo_martes(_d32(2026, 10, 31)) == _d32(2026, 11, 3)
+        and _limp.proximo_martes(_d32(2026, 11, 3)) == _d32(2026, 11, 10),
+    )
+
+    def _jornada_terminada(codigo, dias_atras):
+        """Una jornada calculada de hace N dias, con 2 pollas pagadas y un ganador."""
+        with Sesion() as _s:
+            _ju = _s.query(_U).filter(_U.usuario == "JuanPerez").one()
+            _ma = _s.query(_U).filter(_U.usuario == "MariaG").one()
+            _f = (_limp.hoy_oficial() - timedelta(days=dias_atras)).isoformat()
+            _j = _JJ(hipodromo_codigo=codigo, hipodromo_nombre=f"Pista {codigo}", fecha=_f,
+                     pozo=100, cuota=20000, moneda="COP", estado="calculada")
+            _s.add(_j); _s.flush()
+            _c = _Car(id_jornada=_j.id, numero=1, orden=1, estado="corrida")
+            _s.add(_c); _s.flush()
+            _s.add(_Cab(id_carrera=_c.id, numero="1", nombre="Uno"))
+            _pp = []
+            for _u, _pts in ((_ju, 5), (_ma, 1)):
+                _p = _PP(id_jornada=_j.id, id_usuario=_u.id, indice=1, estado="activa",
+                         pago_estado="PAGADO", puntos=_pts)
+                _p.selecciones = [_Sel(orden=1, numero_caballo="1", id_carrera=_c.id)]
+                _s.add(_p); _pp.append(_p)
+            _s.flush()
+            _s.add(_Gan(id_jornada=_j.id, id_polla=_pp[0].id, id_usuario=_ju.id,
+                        puntos=5, premio=100, compartido_entre=1))
+            _s.commit()
+            return _j.id, _f
+
+    _vieja, _f_vieja = _jornada_terminada("VJA", 40)
+    _nueva, _ = _jornada_terminada("NVA", 10)
+    _SAL.mkdir(parents=True, exist_ok=True)
+    _pdf_viejo = _SAL / f"Tabla Pista VJA {_f_vieja} - despues de la 6a carrera.pdf"
+    _pdf_viejo.write_bytes(b"%PDF prueba")
+
+    _antes_admin = admin.get("/historial").text
+    _antes_juan = juan.get("/historial").text
+
+    with Sesion() as _s:
+        _hechas = _limp.limpiar_lo_viejo(_s)
+    with Sesion() as _s:
+        _jv = _s.get(_JJ, _vieja)
+        _jn = _s.get(_JJ, _nueva)
+        _quedan_v = (len(_jv.pollas), len(_jv.carreras), _jv.limpiada_utc is not None)
+        _quedan_n = (len(_jn.pollas), len(_jn.carreras), _jn.limpiada_utc is None)
+        _res = _s.query(_Res32).filter(_Res32.id_jornada == _vieja).count()
+        _gan = _s.query(_Gan).filter(_Gan.id_jornada == _vieja).count()
+    revisar("a los 30 dias se limpia la vieja, y solo esa", _hechas == [_vieja], str(_hechas))
+    revisar(
+        "se le borran pollas, carreras y ganadores, y quedan sus numeros",
+        _quedan_v == (0, 0, True) and _res == 1 and _gan == 0,
+        f"{_quedan_v} resumen={_res} ganadores={_gan}",
+    )
+    revisar("la de hace 10 dias se queda entera", _quedan_n == (2, 1, True), str(_quedan_n))
+    revisar("y su PDF se borra del servidor", not _pdf_viejo.exists())
+
+    _despues_admin = admin.get("/historial").text
+    _despues_juan = juan.get("/historial").text
+    import re as _re32  # noqa: PLC0415
+
+    def _cifras(html):
+        return _re32.findall(r'<div class="cifra">(.*?)</div>', html)
+
+    revisar(
+        "el historial del admin da los mismos numeros antes y despues de limpiar",
+        _cifras(_antes_admin) == _cifras(_despues_admin),
+        f"{_cifras(_antes_admin)} vs {_cifras(_despues_admin)}",
+    )
+    revisar(
+        "y el del jugador tambien",
+        _cifras(_antes_juan) == _cifras(_despues_juan),
+        f"{_cifras(_antes_juan)} vs {_cifras(_despues_juan)}",
+    )
+    revisar(
+        "la jornada limpiada sigue en el historial, sin tabla ni PDF que abrir",
+        "Pista VJA" in _despues_admin
+        and f'href="/jornada/{_vieja}"' not in _despues_admin
+        and "se borró a los 30 días" in _despues_admin,
+    )
+    with Sesion() as _s:
+        revisar("limpiar otra vez no hace nada", _limp.limpiar_lo_viejo(_s) == [])
+    revisar(
+        "y las dos ya terminadas no salen en Jornadas (ya paso su martes)",
+        "Pista VJA" not in admin.get("/").text and "Pista NVA" not in admin.get("/").text,
+    )
 
     print("\n" + "=" * 62)
     if fallos:

@@ -32,13 +32,28 @@
     <div class="cuenta" style="font-size:15pt">POLLA CERRADA</div>
     <div class="dice">Cerró {{ jornada.cierre_local }} (tu hora). Ya no entran más jugadas.</div>
   </div>
+  {% if usuario.es_admin %}
   <a class="boton gris no-imprimir" style="margin-left:auto"
      href="/api/jornadas/{{ jornada.id }}/informe.pdf">Bajar el PDF</a>
+  {% endif %}
 </div>
 {% elif jornada.estado == 'cancelada' %}
 <div class="aviso mal">Esta jornada fue cancelada. {{ jornada.nota }}</div>
 {% else %}
 <div class="aviso ojo">Esta jornada todavía no está abierta.</div>
+{% endif %}
+{# CUANTO FALTA PARA LA SIGUIENTE, a su hora del programa. Va dentro de
+   este trozo para que se ponga al dia solo cuando cambia de carrera. #}
+{% if jornada.siguiente and jornada.estado in ('abierta', 'cerrada') %}
+<div class="tarjeta no-imprimir siguiente-carrera" style="margin-bottom:10px; display:flex; align-items:center; gap:12px; flex-wrap:wrap">
+  <div style="flex:1; min-width:180px">
+    <div class="ayuda" style="margin:0; font-size:8.5pt">SIGUIENTE CARRERA</div>
+    <b style="color:var(--azul)">{{ jornada.siguiente.orden }}ª carrera</b>
+    <span class="ayuda" style="margin:0">· Carrera {{ jornada.siguiente.numero }} del programa · aproximadamente {{ jornada.siguiente.hora_local }}</span>
+  </div>
+  <div id="cuenta-siguiente" data-segundos="{{ jornada.siguiente.segundos }}"
+       style="font-size:17pt; font-weight:800; color:var(--azul); font-variant-numeric:tabular-nums">—</div>
+</div>
 {% endif %}
 </div>
 

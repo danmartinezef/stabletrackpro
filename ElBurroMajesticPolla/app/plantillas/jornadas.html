@@ -124,9 +124,10 @@
     {% endif %}
     {# Borrar no se deshace: va al final, separado de lo demas y en rojo. #}
     <button class="boton chico rojo" onclick="borrar({{ j.id }}, '{{ j.hipodromo }}', '{{ j.fecha }}')">Borrar</button>
-    {% if j.estado in ('cerrada', 'calculada') %}
-    <button class="boton chico" onclick="accion({{ j.id }}, 'calcular')">Calcular</button>
-    {% endif %}
+    {# AQUI HABIA UN BOTON «CALCULAR». Sobraba: la cuenta final la hace el
+       vigilante solo en cuanto estan las seis y se cierran los cobros, y
+       pulsarlo despues volvia a mandar los resultados al grupo (paso el
+       31-oct: salieron dos veces). #}
     {% endif %}
   </div>
 </div>

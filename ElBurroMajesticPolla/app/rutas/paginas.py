@@ -26,7 +26,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import CUOTA_POLLA, PLANTILLAS
-from app import dinero
+from app import dinero, limpieza
 from app.acceso import usuario_opcional
 from app.db import dame_db
 from app.horas import ahora_utc, texto, zona_de_quien_mira
@@ -173,6 +173,10 @@ def pantalla_jornadas(
             )
         ]
 
+    # LOS MARTES A LAS 12 AM se van de aqui las que ya terminaron: quedan en
+    # el historial. Para todos, administrador incluido (ver `limpieza.py`).
+    jornadas = [j for j in jornadas if not limpieza.se_quita_de_jornadas(j)]
+
     lista = [
         {
             "id": j.id,
@@ -255,11 +259,19 @@ def pantalla_jornada(
     juega_aqui = any(
         p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in jornada.pollas
     )
-    # A una jornada ajena que ya cerro no se entra: no hay nada que hacer
-    # dentro y lo unico que se consigue es mirar las jugadas de otros. La
-    # abierta si, porque todavia se puede entrar a jugarla.
-    if not usuario.es_admin and not juega_aqui and not esta_abierta(jornada):
-        return RedirectResponse("/", status_code=303)
+    # QUIEN NO JUEGA EN ELLA SOLO VE QUE EXISTE: abierta, el boton de jugar;
+    # cerrada, que cerro. Ni tabla, ni carreras, ni lider: eso es de los que
+    # pusieron su plata.
+    if not usuario.es_admin and not juega_aqui:
+        datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=True)
+        return _pintar(
+            peticion,
+            "jornada_ajena.html",
+            usuario,
+            jornada=datos["jornada"],
+            abierta=esta_abierta(jornada),
+            pagina="jornadas",
+        )
 
     datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=not usuario.es_admin)
 
@@ -761,7 +773,6 @@ def pantalla_historial(
     if usuario is None:
         return _a_entrar()
 
-    from app.modelos import Ganador
 
     # EL PERIODO. Las fechas son textos "YYYY-MM-DD", así que compararlas como
     # texto ordena igual que compararlas como fechas: no hace falta convertir
@@ -785,26 +796,23 @@ def pantalla_historial(
     lista, gane_cuantas, premio_total, jugadas_total, puntos_total = [], 0, 0.0, 0, 0
     pagado_total = 0.0
     for j in jornadas:
-        activas = [p for p in j.pollas if p.estado == POLLA_ACTIVA]
-        pagadas = [p for p in activas if p.pago_estado == PAGO_PAGADO]
-        canceladas = [p for p in j.pollas if p.estado != POLLA_ACTIVA]
-        mias = [p for p in activas if p.id_usuario == usuario.id]
+        # LOS NUMEROS, de la jornada viva o de lo que se guardo al limpiarla:
+        # a los 30 dias el detalle se borra y quedan solo estos.
+        limpiada = j.limpiada_utc is not None
+        n = (limpieza.resumen_guardado(db, j) if limpiada else None) or limpieza.numeros_de(db, j)
+        mio = n["jugadores"].get(str(usuario.id))
 
-        if not usuario.es_admin and not mias:
+        if not usuario.es_admin and not (mio and mio["pollas"]):
             continue
 
-        ganadores = db.query(Ganador).filter(Ganador.id_jornada == j.id).all()
-        gane = any(g.id_usuario == usuario.id for g in ganadores)
+        mio = mio or {"pollas": 0, "mejor": None, "puntos": 0, "pagado": 0.0, "premio": 0.0, "gano": False}
+        gane = bool(mio["gano"])
         if gane:
             gane_cuantas += 1
-            premio_total += sum(
-                float(g.premio or 0) for g in ganadores if g.id_usuario == usuario.id
-            )
-        jugadas_total += len(mias)
-        puntos_total += sum(p.puntos for p in mias)
-        pagado_total += sum(
-            float(j.cuota or 0) for p in mias if p.pago_estado == PAGO_PAGADO
-        )
+            premio_total += float(mio["premio"])
+        jugadas_total += mio["pollas"]
+        puntos_total += mio["puntos"]
+        pagado_total += float(mio["pagado"])
 
         fila = {
             "id": j.id,
@@ -814,25 +822,19 @@ def pantalla_historial(
             "estado": j.estado,
             "pozo": float(j.pozo or 0),
             "moneda": j.moneda,
-            "participantes": len({p.id_usuario for p in pagadas}),
-            "pollas": len(pagadas),
-            "sin_confirmar": len(activas) - len(pagadas),
-            "canceladas": len(canceladas),
-            "cobrado": len(pagadas) * float(j.cuota or 0),
-            "mis_pollas": len(mias),
-            "mi_mejor": max((p.puntos for p in mias), default=None),
+            "participantes": n["participantes"],
+            "pollas": n["pollas"],
+            "sin_confirmar": n["sin_confirmar"],
+            "canceladas": n["canceladas"],
+            "cobrado": n["cobrado"],
+            "mis_pollas": mio["pollas"],
+            "mi_mejor": mio["mejor"],
             "gane": gane,
-            "ganadores": [
-                {
-                    "etiqueta": g.polla.etiqueta,
-                    "puntos": g.puntos,
-                    "premio": float(g.premio or 0),
-                }
-                for g in ganadores
-            ],
+            "ganadores": n["ganadores"],
+            "limpiada": limpiada,
         }
 
-        if usuario.es_admin:
+        if usuario.es_admin and not limpiada:
             # El expediente: todo el que jugo esa jornada, con su jugada.
             fila["quienes"] = [
                 {
