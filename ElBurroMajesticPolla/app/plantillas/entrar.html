@@ -78,9 +78,11 @@
       <h2>Crear mi cuenta</h2>
 
       <form onsubmit="crearCuenta(event)">
-        <label class="campo">Nombre y apellido
-          <input name="nombre_real" required minlength="3" maxlength="120"
-                 autocomplete="name">
+        <label class="campo">Nombre
+          <input name="nombre" required maxlength="60" autocomplete="given-name">
+        </label>
+        <label class="campo">Apellido
+          <input name="apellido" required maxlength="60" autocomplete="family-name">
         </label>
         <label class="campo">Teléfono
           <input name="telefono" required minlength="5" maxlength="40"

@@ -34,7 +34,12 @@ class Registro(BaseModel):
     """
 
     usuario: str = Field(min_length=3, max_length=40)
-    nombre_real: str = Field(min_length=3, max_length=120)
+    # NOMBRE Y APELLIDO, CADA UNO EN SU CASILLA. Se guardan juntos en
+    # `nombre_real`. Quien llame sin ellos (las herramientas) manda el
+    # nombre entero en `nombre_real`.
+    nombre: str = Field(default="", max_length=60)
+    apellido: str = Field(default="", max_length=60)
+    nombre_real: str = Field(default="", max_length=120)
     telefono: str = Field(min_length=5, max_length=40)
     clave: str = Field(min_length=6, max_length=120)
     clave_otra_vez: str = Field(min_length=6, max_length=120)

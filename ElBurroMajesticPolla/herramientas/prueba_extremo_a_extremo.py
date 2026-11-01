@@ -268,6 +268,31 @@ def main() -> int:
         "function enviando(" in TestClient(aplicacion).get("/entrar").text,
     )
 
+    # NOMBRE Y APELLIDO, CADA UNO EN SU CASILLA, Y LOS DOS OBLIGATORIOS.
+    def _con_nombre(**nombre):
+        return TestClient(aplicacion).post(
+            "/api/registro",
+            json={
+                "usuario": "ConApellido", "telefono": "+573001112277",
+                "clave": "clave-ape-1", "clave_otra_vez": "clave-ape-1", **nombre,
+            },
+        )
+    r = _con_nombre(nombre="Carlos", apellido="")
+    revisar("sin apellido no se crea la cuenta", r.status_code == 400 and "apellido" in r.text, r.text[:90])
+    r = _con_nombre(nombre="  ", apellido="Ramírez")
+    revisar("sin nombre tampoco", r.status_code == 400, r.text[:90])
+    r = _con_nombre(nombre="carlos", apellido="RAMÍREZ")
+    revisar(
+        "con los dos se crea, y se guardan juntos y bien escritos",
+        r.status_code == 201 and r.json()["nombre_real"] == "Carlos Ramírez",
+        r.text[:120],
+    )
+    _form = TestClient(aplicacion).get("/entrar").text
+    revisar(
+        "el formulario pide el nombre y el apellido por separado",
+        'name="nombre"' in _form and 'name="apellido"' in _form and 'name="nombre_real"' not in _form,
+    )
+
     # UNA SOLA REGLA PARA EL USUARIO, se cree solo o se la cree el admin.
     r = TestClient(aplicacion).post(
         "/api/registro",
@@ -1021,7 +1046,7 @@ def main() -> int:
         r.status_code == 200
         and "Crear mi cuenta" in r.text
         # Y lo dice donde se ve: es la mitad de lo que se puede hacer ahi.
-        and "Nombre y apellido" in r.text
+        and "Apellido" in r.text
         and "Teléfono" in r.text,
     )
     revisar(

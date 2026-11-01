@@ -232,13 +232,26 @@ def registro(
             "La clave no puede empezar ni terminar con un espacio: se pierde al copiarla.",
         )
 
+    # NOMBRE Y APELLIDO, LOS DOS: sin apellido, en la tabla de cobros dos
+    # «Carlos» no se distinguen. Vale lo mismo si vienen en sus dos casillas
+    # o juntos en `nombre_real`.
+    completo = (
+        f"{datos.nombre.strip()} {datos.apellido.strip()}"
+        if datos.nombre.strip() or datos.apellido.strip()
+        else datos.nombre_real
+    )
+    if len(completo.split()) < 2 or len(completo.strip()) < 3:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Escribe tu nombre y tu apellido."
+        )
+
     # LA MISMA REGLA QUE CUANDO LA CREA EL ADMINISTRADOR: una sola, en un
     # solo sitio. Antes cada puerta tenia la suya y no coincidian.
     nombre = _nombre_de_usuario_valido(datos.usuario, db)
 
     persona = Usuario(
         usuario=nombre,
-        nombre_real=nombre_bien_escrito(datos.nombre_real),
+        nombre_real=nombre_bien_escrito(completo),
         telefono=telefono_valido(datos.telefono),
         pais="",
         zona_horaria=zona_valida(datos.zona_horaria),
