@@ -37,7 +37,7 @@
     <div class="tarjeta">
       <h2>Entrar</h2>
       <form onsubmit="entrar(event)">
-        <label class="campo">Usuario
+        <label class="campo">Nombre de usuario
           <input name="usuario" autocomplete="username" autocapitalize="none"
                  spellcheck="false" required>
         </label>
@@ -85,13 +85,11 @@
         <label class="campo">Teléfono
           <input name="telefono" required minlength="5" maxlength="40"
                  inputmode="tel" autocomplete="tel">
-          <span class="ayuda">Busca tu país por nombre o por su código (57 es Colombia) y escribe tu número.</span>
         </label>
-        <label class="campo">Usuario
+        <label class="campo">Nombre de usuario
           <input name="usuario" required minlength="3" maxlength="40"
                  autocomplete="username" autocapitalize="none"
                  spellcheck="false">
-          <span class="ayuda">Con el que vas a entrar. Letras y números, sin espacios ni acentos; se permiten punto, guion y guion bajo.</span>
         </label>
         <label class="campo">Tu clave
           <input name="clave" type="password" required minlength="6"

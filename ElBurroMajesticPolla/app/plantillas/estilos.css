@@ -880,12 +880,34 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
 .tabla-polla td.pts.acierto.p1 { background: #6DB585 !important; }
 .tabla-polla td.pts:not(.acierto) { background: #A3ADBA !important; }
 
-/* EL TELEFONO EN TRES PIEZAS: buscar el pais, elegirlo y el numero. */
-.con-pais { display: flex; gap: 6px; flex-wrap: wrap; }
-.con-pais > * { width: auto !important; margin: 0 !important; }
-.con-pais .busca-pais { flex: 1 1 110px; min-width: 90px; }
-.con-pais .lista-pais { flex: 2 1 170px; }
-.con-pais .numero-tel { flex: 3 1 160px; }
+/* EL TELEFONO EN UN SOLO RECUADRO: el codigo del pais delante, el numero
+   detras, y la lista de paises que se abre debajo al tocar el codigo. */
+.tel-uno {
+  position: relative; display: flex; align-items: stretch;
+  border: 1px solid #C9D4E3; border-radius: 10px; background: #fff; margin-top: 4px;
+}
+.tel-uno:focus-within { outline: 2px solid var(--verde-claro); }
+.tel-uno .tel-pais {
+  flex: none; border: 0; border-right: 1px solid #DCE4EF; background: #F3F6FA;
+  color: var(--azul); font: inherit; font-weight: 800; padding: 0 12px;
+  border-radius: 10px 0 0 10px; cursor: pointer;
+}
+.tel-uno .tel-numero {
+  flex: 1; min-width: 0; border: 0 !important; outline: none !important;
+  margin: 0 !important; width: auto !important; background: transparent;
+}
+.tel-uno .tel-lista {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px);
+  background: #fff; border: 1px solid #C9D4E3; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(19, 41, 75, .15); padding: 8px;
+}
+.tel-uno .tel-busca { width: 100% !important; margin: 0 0 6px !important; }
+.tel-uno .tel-opciones { max-height: 230px; overflow-y: auto; }
+.tel-uno .tel-opcion {
+  display: block; width: 100%; text-align: left; border: 0; background: none;
+  font: inherit; padding: 8px 6px; border-radius: 6px; cursor: pointer; color: #13294B;
+}
+.tel-uno .tel-opcion:hover { background: #EEF3F9; }
 
 /* LOS ODDS de cada caballo en la informacion de la carrera. */
 .corredor .cuota {

@@ -26,7 +26,7 @@
   <h2>Mis datos</h2>
   <form onsubmit="guardarMisDatos(event)">
     <div class="fila-campos">
-      <label class="campo">Usuario
+      <label class="campo">Nombre de usuario
         {# El administrador SI se lo puede cambiar: el suyo no identifica
            ninguna polla vieja, porque el no juega. #}
         <input name="usuario" value="{{ usuario.usuario }}"
@@ -97,7 +97,7 @@
     <summary style="cursor:pointer; font-weight:700; color:var(--azul)">Crear otro administrador</summary>
     <form onsubmit="crearAdmin(event)" style="margin-top:10px">
       <div class="fila-campos">
-        <label class="campo">Usuario
+        <label class="campo">Nombre de usuario
           <input name="usuario" required minlength="3">
         </label>
         <label class="campo">Nombre y apellido
