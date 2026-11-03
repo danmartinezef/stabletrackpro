@@ -1053,6 +1053,21 @@ _CIERRES_LOG      = os.path.join(_APP_DATA, "cierres.log")
 _cierres_logueados = set()   # dedup por key dentro del proceso
 
 
+# CUANTAS VECES MAS GRANDE ES ESTA PANTALLA QUE LA DE REFERENCIA (1600x900, la
+# laptop donde se diseño). Nunca menos de 1: las que ya se ven bien no cambian.
+# Danny (3 nov 2026), en un monitor de 27": "solo hiciste el cuadro de la
+# derecha super angosto y el cuadro de los caballos ahora es aun mas grande...
+# se debe ver IGUAL sin importar el tamaño de la pantalla". La letra crecia y
+# los paneles no -van en pixeles-, asi que todo lo que sobraba se lo llevaba el
+# centro. Con esta escala crecen juntos: letra, paneles, filas y barras.
+_ESCALA_PANTALLA = [1.0]
+
+
+def px(n) -> int:
+    """Una medida en pixeles del diseño, llevada a esta pantalla."""
+    return int(round(n * _ESCALA_PANTALLA[0]))
+
+
 def paneles_laterales(ancho_pantalla: int) -> tuple:
     """Ancho de los dos paneles laterales del Cajero. Devuelve (izquierdo, derecho).
 
@@ -1078,7 +1093,7 @@ def paneles_laterales(ancho_pantalla: int) -> tuple:
     # EL DERECHO, MAS ANGOSTO. Danny (3 nov 2026): "la tabla que sale en las
     # superfecta se corta a la derecha... la solucion es hacer mas angosto todo
     # el cuadro de la derecha donde se pone el monto". El centro gana ese sitio.
-    return 235, 360
+    return px(235), px(360)
 
 
 def aplicar_escala_pantalla(root) -> float:
@@ -1125,6 +1140,12 @@ def aplicar_escala_pantalla(root) -> float:
         # salian diminutos. Ahora es el de la laptop donde se diseño, siempre;
         # solo baja si no cabe (abajo), y el zoom de cada equipo sigue mandando.
         por_ppi = 1.20
+        try:
+            _e = min(root.winfo_screenwidth() / 1600.0, root.winfo_screenheight() / 900.0)
+        except Exception:
+            _e = 1.0
+        _ESCALA_PANTALLA[0] = max(1.0, _e)
+        por_ppi = 1.20 * _ESCALA_PANTALLA[0]
 
         # 2) LO QUE CABE.
         #
@@ -1136,7 +1157,7 @@ def aplicar_escala_pantalla(root) -> float:
 
         # Manda el menor de los dos, y nunca por debajo de 1: el diseno original
         # es el piso, no el techo.
-        factor = max(1.00, min(por_ppi, cabe, 1.45))
+        factor = max(1.00, min(por_ppi, cabe, 1.20 * max(1.0, _ESCALA_PANTALLA[0])))
 
         # 3) EL ZOOM QUE HAYA PUESTO EL USUARIO.
         #
@@ -9196,7 +9217,12 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
     # UN AVISO POR TURNO, Y LO DECIDE EL SERVIDOR (ver _turno_nuevo en
     # mobile/server.py). Danny (3 nov 2026): "el turno solo se puede abrir una
     # vez y dura hasta que se saque el cierre de caja".
-    _via_servidor = (not _equipo_tg_cfg()[0]) and _soy_caja_activada()
+    # SIEMPRE que la caja este activada, aunque este PC tenga el bot del equipo
+    # (el del Superadmin): con el bot, se usaba la marca diaria de la base de
+    # este PC, que la copia del servidor borra cada 30 s, y volvia a avisar en
+    # cada entrada (Danny, 3 nov 2026: "sigue mandando el mensaje de abrio su
+    # turno cada vez que se cierra y abre manual el usuario").
+    _via_servidor = _soy_caja_activada()
     hoy = ahora_colombia().strftime("%Y-%m-%d")
     clave = (str(caja_id), hoy)
     if _via_servidor:
@@ -21133,7 +21159,7 @@ class UIManagerMixin:
             _largo = max((_f_hip.measure(h.get("nombre", "")) for h in HIPODROMOS),
                          default=0)
             # + margen del RoundedFrame, el padding del boton y la barra de scroll
-            _w_izq = max(_w_izq, min(360, _largo + 46))
+            _w_izq = max(_w_izq, min(px(360), _largo + px(46)))
         except Exception:
             _w_izq, _w_der = 235, 430
         # Se guarda porque la lista de hipódromos se arma en otro método, y ahí se
@@ -21828,7 +21854,7 @@ class UIManagerMixin:
         tk.Label(fila, text=" Carreras:", bg=T["suave"], fg=T["texto_sec"],
                  font=self.f_mini).pack(side="left", padx=(6, 2))
 
-        canvas = tk.Canvas(fila, bg=T["suave"], height=30, bd=0,
+        canvas = tk.Canvas(fila, bg=T["suave"], height=px(30), bd=0,
                            highlightthickness=0)
         hsb = tk.Scrollbar(self.frame_carreras_rapidas, orient="horizontal",
                            command=canvas.xview)
@@ -23512,6 +23538,19 @@ class UIManagerMixin:
         self._entries_monto = [e for e in lista
                                if e is not ent and _widget_vivo(e)] + [ent]
 
+    # --- _poner_total_derecha ---
+    def _poner_total_derecha(self):
+        """El total (monto de una jugada x jugadas) en el cuadro grande, en
+        combinadas y picks (ver _rotular_monto)."""
+        v = getattr(self, "_var_total_derecha", None)
+        if v is None:
+            return
+        try:
+            total = self.monto * self._calcular_jugadas()
+        except Exception:
+            total = 0
+        v.set(f"{int(total):,}".replace(",", ".") if total else "")
+
     # --- _rotular_monto ---
     def _rotular_monto(self, tipo):
         """Ajusta el rotulo del cuadro grande a lo que ESE tipo cobra por ahi.
@@ -23526,13 +23565,31 @@ class UIManagerMixin:
         _min = formato_monto(MONTO_MINIMO)
         _comb = (tipo in TIPOS_COMBINADOS or tipo in TIPOS_PICK)
         if _comb:
-            _txt = "MONTO POR JUGADA  (mín. %s)" % _min
+            _txt = "TOTAL DE LA APUESTA"
         else:
             _txt = "MONTO DE LA APUESTA  (mín. %s)" % _min
         try:
             lbl.configure(text=_txt)
         except tk.TclError:
             pass
+        # EN COMBINADAS Y PICKS, EL CUADRO GRANDE DICE EL TOTAL. Danny (3 nov
+        # 2026): en una superfecta box a $1.000 decia 1.000 y no los 24.000 que
+        # se cobran, y eso solo salia en "Ticket en curso". Lo de UNA jugada se
+        # escribe en "Monto" de la barra de abajo; aqui se ve lo que se cobra, y
+        # no se escribe. En las simples, el cuadro es el de siempre.
+        ent = getattr(self, "entry_monto", None)
+        if _widget_vivo(ent):
+            if getattr(self, "_var_total_derecha", None) is None:
+                self._var_total_derecha = tk.StringVar(value="")
+            try:
+                if _comb:
+                    ent.configure(textvariable=self._var_total_derecha, state="readonly",
+                                  readonlybackground=self.T["suave"])
+                else:
+                    ent.configure(textvariable=self.var_monto, state="normal")
+            except tk.TclError:
+                pass
+            self._poner_total_derecha()
         # EL ROTULO DEL PREMIO SE QUEDA COMO ESTABA, A PROPOSITO.
         #
         # Iba a poner "PREMIO ESTIMADO (sobre el total)", que describe bien la
@@ -23671,6 +23728,10 @@ class UIManagerMixin:
             self.lbl_premio.configure(text=formato_monto(self._calcular_premio()))
         except Exception:
             jugadas = 0
+        try:
+            self._poner_total_derecha()
+        except Exception:
+            pass
 
         if tipo in TIPOS_PICK:
             lineas = [f"Tipo: {tipo}", f"  Monto base: {formato_monto(self.monto)}",
@@ -27115,7 +27176,7 @@ class DataManagerMixin:
                                    "caballos": 70, "monto": 78, "pago": 78,
                                    "estado": 138},
                           estilo=_hst)
-        _hst.configure("Hist.Treeview", rowheight=28, font=self.f_normal,
+        _hst.configure("Hist.Treeview", rowheight=px(28), font=self.f_normal,
                        borderwidth=0, relief="flat")
         _hst.configure("Hist.Treeview.Heading", font=self.f_normal_bold)
         self._tree_hist.configure(style="Hist.Treeview")
@@ -30117,7 +30178,7 @@ class DueñoApp:
             tree_c.heading(cid, text=txt, anchor=("center" if anc == "center" else anc))
             tree_c.column(cid, width=w, anchor=anc, stretch=True)
         _cst = ttk.Style()
-        _cst.configure("Cierres.Treeview", rowheight=26, font=self.f_pequena, borderwidth=0)
+        _cst.configure("Cierres.Treeview", rowheight=px(26), font=self.f_pequena, borderwidth=0)
         _cst.configure("Cierres.Treeview.Heading", font=self.f_normal_bold)
         tree_c.configure(style="Cierres.Treeview")
         tree_c.tag_configure("par",   background="#FFF2E0", foreground="#3A2410")
@@ -34402,7 +34463,7 @@ class DueñoApp:
         _hist_style = ttk.Style()
         _hist_style.configure("Hist.Treeview", background=self.T["panel"],
                               fieldbackground=self.T["panel"], foreground=self.T["texto"],
-                              rowheight=26, font=self.f_normal)
+                              rowheight=px(26), font=self.f_normal)
         _hist_style.configure("Hist.Treeview.Heading", font=self.f_normal_bold)
         tree.configure(style="Hist.Treeview")
         repartir_columnas(tree, pesos=_anchos_due,
@@ -37130,7 +37191,7 @@ class SuperAdminApp:
         try:
             style.theme_use("clam")
             style.configure("SA.Treeview", background="#111827", fieldbackground="#111827",
-                            foreground="#E5E7EB", rowheight=26, font=("Segoe UI", 10))
+                            foreground="#E5E7EB", rowheight=px(26), font=("Segoe UI", 10))
             style.configure("SA.Treeview.Heading", background="#1E293B", foreground="#93C5FD",
                             font=("Segoe UI", 9, "bold"))
         except Exception:
