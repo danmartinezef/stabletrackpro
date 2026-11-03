@@ -645,8 +645,8 @@ def listar_impresoras_windows():
     si no está pywin32 (ahí se imprime por USB directo o PDF)."""
     try:
         import win32print  # type: ignore
-        return [p[2] for p in win32print.EnumPrinters(
-            win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS)]
+        return list(dict.fromkeys(p[2] for p in win32print.EnumPrinters(
+            win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS)))
     except Exception:
         return []
 
@@ -742,6 +742,12 @@ def impresora_disponible():
             return False, "No hay ninguna impresora instalada en este equipo."
         return False, ("Ninguna impresora instalada sirve para tickets. "
                        "Elegí la correcta con el botón 🖨 de arriba.")
+    problema = _problema_de_impresora(nombre)
+    return (False, problema) if problema else (True, "")
+
+
+def _problema_de_impresora(nombre) -> str:
+    """Por que esa impresora no va a sacar el ticket ahora, o "" si puede."""
     try:
         import win32print  # type: ignore
         h = win32print.OpenPrinter(nombre)
@@ -761,8 +767,8 @@ def impresora_disponible():
         # apostador. Justo lo que la regla de Danny prohibe.
         _off = getattr(win32print, "PRINTER_ATTRIBUTE_WORK_OFFLINE", 0x00000400)
         if _off and (info.get("Attributes", 0) & _off):
-            return False, ("La impresora «%s» está puesta en «trabajar sin "
-                           "conexión» (apagada o desenchufada)." % nombre)
+            return ("La impresora «%s» está puesta en «trabajar sin "
+                    "conexión» (apagada o desenchufada)." % nombre)
         # Los estados que significan "no va a salir el ticket ahora".
         problemas = {
             getattr(win32print, "PRINTER_STATUS_OFFLINE", 0x00000080): "está desconectada",
@@ -774,12 +780,12 @@ def impresora_disponible():
         }
         for bit, texto in problemas.items():
             if bit and (estado & bit):
-                return False, f"La impresora «{nombre}» {texto}."
+                return f"La impresora «{nombre}» {texto}."
     except ImportError:
         pass          # sin pywin32 no se puede consultar; se confía en el nombre
     except Exception:
         pass          # si el spooler no contesta, no se bloquea por las dudas
-    return True, ""
+    return ""
 
 
 def resolver_impresora():
@@ -800,30 +806,36 @@ def resolver_impresora():
                              ("print to pdf", "xps", "onenote", "fax", "pdf"))]
     if not instaladas:
         return None
+    # LA QUE ESTA CONECTADA, NO LA PRIMERA. Danny (3 nov 2026), con valochoa en
+    # otro computador: "habian unas que aparecian varias veces y todas salian como
+    # desconectadas, lo de encontrar automaticamente no hacia nada". Cada vez que
+    # la termica se enchufa en otro USB, Windows crea otra copia («POS-80C (Copia
+    # 1)»...) y las viejas quedan desconectadas; se tomaba la primera que
+    # coincidia, que podia ser una muerta. Ahora se arma la lista de candidatas en
+    # el mismo orden de siempre y se usa la primera que este lista.
+    candidatas = []
     elegida = (_cargar_config().get("impresora_nombre") or "").strip()
     if elegida:
-        for nombre in instaladas:
-            if elegida.lower() in nombre.lower():
-                return nombre
-        # La eligió pero ya no está (la desenchufaron o cambió de nombre): se sigue
-        # al auto-descubrimiento en vez de no imprimir nada.
-    for nombre in instaladas:
-        bajo = nombre.lower()
-        if any(p in bajo for p in _PISTAS_TERMICA):
-            return nombre
-    # EL NOMBRE NO LA DELATA. Danny (3 nov 2026): con valochoa en otro
-    # computador no reconocia la impresora. Muchas termicas se instalan con un
-    # nombre generico que no trae ninguna de las pistas. Si solo hay una
-    # impresora real, es esa; si hay varias, la predeterminada de Windows.
+        candidatas += [n for n in instaladas if elegida.lower() in n.lower()]
+    candidatas += [n for n in instaladas if any(p in n.lower() for p in _PISTAS_TERMICA)]
+    # EL NOMBRE NO LA DELATA: muchas termicas se instalan con un nombre
+    # generico. Si solo hay una impresora real, es esa; si hay varias, la
+    # predeterminada de Windows.
     if len(instaladas) == 1:
-        return instaladas[0]
+        candidatas.append(instaladas[0])
     try:
         import win32print  # type: ignore
         por_defecto = win32print.GetDefaultPrinter()
         if por_defecto in instaladas:
-            return por_defecto
+            candidatas.append(por_defecto)
     except Exception:
         pass
+    candidatas = list(dict.fromkeys(candidatas))
+    for nombre in candidatas:
+        if not _problema_de_impresora(nombre):
+            return nombre
+    if candidatas:
+        return candidatas[0]      # ninguna lista: se dice cual y por que
     return None
 
 
