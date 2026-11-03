@@ -3277,14 +3277,13 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
     hoy_t = [t for t in tickets if t.get("fecha", "").startswith(hoy)]
-    activos = [t for t in hoy_t if not t.get("anulado")]
-    apostado = sum(t.get("monto", 0) for t in activos)
-    pagado = sum(t.get("premio", 0) for t in activos if t.get("cobrado"))
+    # La MISMA cuenta del historial y del cierre (ver core.cuentas_de_tickets).
+    apostado, pagado, _utilidad_hoy = core.cuentas_de_tickets(hoy_t)
     deuda = core.calcular_deuda_cliente(cid)
     _vencido = core.vencido_cliente(cid)
     vencidos_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "vencido")
     reembolso_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "reembolso")
-    monto_reembolso_hoy = sum(t.get("monto", 0) for t in hoy_t
+    monto_reembolso_hoy = sum(t.get("total_apuesta") or t.get("monto", 0) for t in hoy_t
                               if not t.get("anulado") and t.get("resultado") == "reembolso")
     return {
         "emitidos_hoy": len(hoy_t),
@@ -3293,7 +3292,7 @@ def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno))
         "reembolso_hoy": reembolso_hoy, "reembolso_hoy_fmt": _fmt(monto_reembolso_hoy),
         "apostado_hoy": apostado, "apostado_hoy_fmt": _fmt(apostado),
         "pagado_hoy": pagado, "pagado_hoy_fmt": _fmt(pagado),
-        "utilidad_hoy": apostado - pagado, "utilidad_hoy_fmt": _fmt(apostado - pagado),
+        "utilidad_hoy": _utilidad_hoy, "utilidad_hoy_fmt": _fmt(_utilidad_hoy),
         "deuda": deuda, "deuda_fmt": _fmt(deuda),
         # La parte de la deuda que ya debia cobrarse en el ultimo dia de cobro.
         "vencido": _vencido, "vencido_fmt": _fmt(_vencido),
@@ -4238,10 +4237,10 @@ def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
             "estados": {e: 0 for e in _ESTADOS}})
         d["tickets"] += 1
         d["estados"][_estado_ticket(t)] += 1
-        if not t.get("anulado"):
-            d["apostado"] += t.get("monto", 0)
-            if t.get("cobrado"):
-                d["pagado"] += t.get("premio", 0)
+        _ap, _pg, _res = core.cuentas_de_tickets([t])
+        d["apostado"] += _ap
+        d["pagado"] += _pg
+        d["resultado"] = d.get("resultado", 0) + _res
     # LO QUE EL CAJERO CONTO DE VERDAD, no solo la cuenta del sistema. Danny (13
     # ago 2026): "el cierre consolidado del Dueño usa los montos confirmados por
     # los cajeros, no los teoricos". Ya estaba en la computadora; faltaba aca.
@@ -4254,7 +4253,7 @@ def dueno_cierres(local_id: Optional[int] = None, dias: int = 1,
 
     filas = list(out.values())
     for f in filas:
-        f["utilidad"] = f["apostado"] - f["pagado"]
+        f["utilidad"] = f.get("resultado", 0)
         f["apostado_fmt"] = _fmt(f["apostado"]); f["pagado_fmt"] = _fmt(f["pagado"])
         f["utilidad_fmt"] = _fmt(f["utilidad"])
         # Se busca el cuadre mas reciente de esa caja dentro del periodo pedido.
@@ -4348,10 +4347,10 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
                       if isinstance(cajeros_map[login], dict) else login),
             "tickets": 0, "apostado": 0, "pagado": 0})
         d["tickets"] += 1
-        if not t.get("anulado"):
-            d["apostado"] += t.get("monto", 0)
-            if t.get("cobrado"):
-                d["pagado"] += t.get("premio", 0)
+        _ap, _pg, _res = core.cuentas_de_tickets([t])
+        d["apostado"] += _ap
+        d["pagado"] += _pg
+        d["resultado"] = d.get("resultado", 0) + _res
     filas_caja = sorted(por_caja.values(), key=lambda x: x["apostado"], reverse=True)
 
     emitidos = len(tickets)
@@ -4359,9 +4358,7 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
     for t in tickets:
         e = _estado_ticket(t)
         conteo_estado[e] = conteo_estado.get(e, 0) + 1
-    apostado_tot = sum(t.get("monto", 0) for t in tickets if not t.get("anulado"))
-    pagado_tot = sum(t.get("premio", 0) for t in tickets if t.get("cobrado"))
-    utilidad_tot = apostado_tot - pagado_tot
+    apostado_tot, pagado_tot, utilidad_tot = core.cuentas_de_tickets(tickets)
 
     cli = next((c for c in core.listar_clientes() if c["id"] == cid), {})
     negocio = cli.get("nombre_negocio") or cli.get("usuario") or "StableTrack"
@@ -4432,7 +4429,7 @@ def dueno_cierres_pdf(local_id: Optional[int] = None, dias: int = 1,
         p.check(14)
         if i % 2 == 0:
             p.rect(MG, p.y - 12, W, 13, fill_rgb=(245, 247, 252))
-        util_f = f["apostado"] - f["pagado"]
+        util_f = f.get("resultado", 0)
         p.cols(list(zip(C, [f["nombre"][:28], str(f["tickets"]), core.formato_monto(f["apostado"]),
                             core.formato_monto(util_f)])), size=8,
                fg_rgb=VRD if util_f >= 0 else RJO)
@@ -4618,12 +4615,11 @@ def dueno_local(lid: int, u: dict = Depends(solo_dueno)):
 
     def _numeros(lista):
         activos = [t for t in lista if not t.get("anulado")]
-        apostado = sum(t.get("monto", 0) or 0 for t in activos)
-        pagado = sum(t.get("premio", 0) or 0 for t in activos if t.get("cobrado"))
+        apostado, pagado, utilidad = core.cuentas_de_tickets(lista)
         return {"tickets": len(lista), "anulados": len(lista) - len(activos),
                 "apostado": apostado, "apostado_fmt": _fmt(apostado),
                 "pagado": pagado, "pagado_fmt": _fmt(pagado),
-                "utilidad": apostado - pagado, "utilidad_fmt": _fmt(apostado - pagado)}
+                "utilidad": utilidad, "utilidad_fmt": _fmt(utilidad)}
 
     cajeros = [d for d in core.listar_cajeros(cid).values()
                if isinstance(d, dict) and d.get("local_id") == lid]
@@ -5525,8 +5521,13 @@ def _ficha_ticket(t: dict) -> dict:
         # Los números, como texto. En crudo esto es una lista de objetos y en la
         # pantalla del teléfono salía ilegible.
         "caballos":    core._caballos_nums(t) or "",
-        "monto_fmt":   _fmt(t.get("monto", 0)),
-        "premio_fmt":  _fmt(t.get("premio", 0)),
+        # El TOTAL apostado: en una exacta, un box o un pick `monto` es lo de
+        # UNA jugada (igual que en el escritorio, ver cuentas_de_tickets).
+        "monto_fmt":   _fmt(t.get("total_apuesta") or t.get("monto", 0)),
+        # El premio solo mientras falta pagarlo o es un estimado: ya pagado va en
+        # "movimiento" (Pago), y uno perdedor o anulado no tiene premio.
+        "premio_fmt":  (_fmt(t.get("premio", 0))
+                        if estado in ("PENDIENTE", "ABIERTO") and t.get("premio") else ""),
         # Lo que se le entrego al apostador, igual que en el escritorio (ver
         # pagado_al_apostador).
         "movimiento":  (core.formato_monto(core.pagado_al_apostador(estado, t.get("premio", 0)))
@@ -6446,8 +6447,7 @@ def _pdf_cierre_de_cliente(cliente_id: int, dia: str = "", local_id: Optional[in
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
     if not tickets:
         raise HTTPException(404, f"No hay tickets del {dia} para ese cliente.")
-    apostado = sum(t.get("monto", 0) for t in tickets)
-    pagado = sum(t.get("premio", 0) for t in tickets if t.get("cobrado"))
+    apostado, pagado, _utilidad = core.cuentas_de_tickets(tickets)
     cli = next((c for c in core.listar_clientes() if c["id"] == cliente_id), {}) or {}
     negocio = cli.get("nombre_negocio") or cli.get("usuario") or f"Cliente {cliente_id}"
     resumen = {
@@ -6455,7 +6455,7 @@ def _pdf_cierre_de_cliente(cliente_id: int, dia: str = "", local_id: Optional[in
         "Tickets": str(len(tickets)),
         "Apostado": core.formato_monto(apostado),
         "Pagado": core.formato_monto(pagado),
-        "Utilidad": core.formato_monto(apostado - pagado),
+        "Utilidad": core.formato_monto(_utilidad),
     }
     datos = core.generar_pdf_cierre(tickets, dia, None,
                                     "CIERRE CONSOLIDADO — TODAS LAS CAJAS", resumen)

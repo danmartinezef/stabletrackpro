@@ -22209,7 +22209,7 @@ class UIManagerMixin:
                 f"#{c['num']} {c['nombre']} ({_fmt_odds(c)})"
                 for c in ticket["caballos"]), T["texto"]),
             ("Apuesta:",   monto_lbl,         T["texto"]),
-            ("Premio est.", formato_monto(ticket["premio"]), T["premio"]),
+            fila_premio_ficha(estado_txt, ticket.get("premio"), T),
             ("Estado:",    estado_txt,        estado_color),
         ]:
             row = tk.Frame(frame, bg=T["panel"])
@@ -27349,9 +27349,7 @@ class DataManagerMixin:
                         if not t["anulado"] and not t.get("cobrado")
                         and t.get("resultado") == "ganador")
         anulados   = sum(1 for t in filtrados if t["anulado"])
-        apostado   = sum(t["monto"] for t in filtrados if not t["anulado"])
-        pagado     = sum(t["premio"] for t in filtrados if t.get("cobrado"))
-        utilidad   = apostado - pagado
+        apostado, pagado, utilidad = cuentas_de_tickets(filtrados)
         u_color    = COLOR_VERDE if utilidad >= 0 else "#FCA5A5"
 
         self._lbl_hist_emitidos.configure(text=f"Emitidos\n{emitidos}")
@@ -29177,7 +29175,7 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self.proximo_id   = _max_ticket_id() + 1
         self.tickets      = load_tickets(self.cliente_id)
         threading.Thread(target=self._bajar_tickets_y_mostrar, daemon=True).start()
-        self.total_sesion = sum(t["monto"] for t in self.tickets
+        self.total_sesion = sum((t.get("total_apuesta") or t["monto"]) for t in self.tickets
                                 if t.get("caja_id") == self.caja_id
                                 and not t["anulado"] and not t["cobrado"])
         self._indice_listbox        = []
@@ -29873,7 +29871,7 @@ class DueñoApp:
             activo = dd.get("activo", True) if isinstance(dd, dict) else True
             cn = dd.get("caja_num", 0) if isinstance(dd, dict) else 0
             t_caja = [t for t in th if t.get("caja_id") == login and not t["anulado"]]
-            monto = sum(t["monto"] for t in t_caja)
+            monto = cuentas_de_tickets(t_caja)[0]
             fila = tk.Frame(card, bg=T["suave"], highlightbackground=T["borde"], highlightthickness=1)
             fila.pack(fill="x", pady=3)
             izq = tk.Frame(fila, bg=T["suave"]); izq.pack(side="left", fill="x", expand=True, padx=8, pady=8)
@@ -30136,10 +30134,8 @@ class DueñoApp:
             tc = [t for t in dia_tickets if t.get("caja_id") == login]
             if not tc:
                 return None
-            ta = [t for t in tc if not t["anulado"]]
-            ap = sum(t["monto"] for t in ta)
-            pg = sum(t["premio"] for t in ta if t.get("cobrado"))
-            return len(tc), ap, pg
+            ap, pg, res = cuentas_de_tickets(tc)
+            return len(tc), ap, pg, res
 
         # Lo que cada caja conto, indexado por (caja, dia). Se lee UNA vez: al
         # pedirlo por fila serian tantas consultas como cajas por dias.
@@ -30169,7 +30165,7 @@ class DueñoApp:
             return (formato_monto(float(_c.get("contado") or 0)),
                     ("cuadró" if abs(_d) < 0.005 else _sig + formato_monto(_d)))
 
-        tot = {"n": 0, "ap": 0.0, "pg": 0.0,
+        tot = {"n": 0, "ap": 0.0, "pg": 0.0, "res": 0.0,
                "contado": 0.0, "dif": 0.0, "cerradas": 0}
         idx = 0
         if multi_dia:
@@ -30185,28 +30181,28 @@ class DueñoApp:
                     r = _fila_caja(dias[d], login, _nombre_de(login))
                     if not r:
                         continue
-                    n, ap, pg = r
-                    tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg
+                    n, ap, pg, res = r
+                    tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["res"] += res
                     idx += 1
                     _cnt, _dif = _cols_cuadre(login, d.strftime("%Y-%m-%d"))
                     tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
                         d.strftime("%Y-%m-%d"), f"{_nombre_de(login)} [{login}]", n,
-                        formato_monto(ap), formato_monto(pg), formato_monto(ap - pg),
+                        formato_monto(ap), formato_monto(pg), formato_monto(res),
                         _cnt, _dif))
         else:
             for login, dd in cajeros_map.items():
                 r = _fila_caja(th, login, _nombre_de(login))
                 if not r:
                     continue
-                n, ap, pg = r
-                tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg
+                n, ap, pg, res = r
+                tot["n"] += n; tot["ap"] += ap; tot["pg"] += pg; tot["res"] += res
                 idx += 1
                 _hoy_txt = (ahora_colombia().strftime("%Y-%m-%d") if actual == "hoy"
                             else (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d"))
                 _cnt, _dif = _cols_cuadre(login, _hoy_txt)
                 tree_c.insert("", "end", tags=("par" if idx % 2 else "impar",), values=(
                     f"{_nombre_de(login)} [{login}]", n,
-                    formato_monto(ap), formato_monto(pg), formato_monto(ap - pg),
+                    formato_monto(ap), formato_monto(pg), formato_monto(res),
                     _cnt, _dif))
 
         def _total_contado():
@@ -30230,12 +30226,12 @@ class DueñoApp:
             if multi_dia:
                 fila_total = ("TOTAL", f"{tot['n']} ticket(s)", "",
                               formato_monto(tot["ap"]), formato_monto(tot["pg"]),
-                              formato_monto(tot["ap"] - tot["pg"]),
+                              formato_monto(tot["res"]),
                               _total_contado(), _total_dif())
             else:
                 fila_total = ("TOTAL", tot["n"],
                               formato_monto(tot["ap"]), formato_monto(tot["pg"]),
-                              formato_monto(tot["ap"] - tot["pg"]),
+                              formato_monto(tot["res"]),
                               _total_contado(), _total_dif())
             tree_c.insert("", "end", tags=("total",), values=fila_total)
         # Exportar a PDF (opcional)
@@ -32736,10 +32732,7 @@ class DueñoApp:
         if not self._kpi_labels:
             return
         th = self._tickets_periodo()
-        activos = [t for t in th if not t["anulado"]]
-        apostado = sum(t["monto"] for t in activos)
-        pagado = sum(t["premio"] for t in activos if t.get("cobrado"))
-        utilidad = apostado - pagado
+        apostado, pagado, utilidad = cuentas_de_tickets(th)
         self._kpi_labels["tickets"].configure(text=str(len(th)))
         self._kpi_labels["apostado"].configure(text=formato_monto(apostado))
         self._kpi_labels["pagado"].configure(text=formato_monto(pagado))
@@ -32835,9 +32828,7 @@ class DueñoApp:
             n = len(t_caja)
             anulados = sum(1 for t in t_caja if t.get("anulado"))
             cobrados = sum(1 for t in t_caja if t.get("cobrado"))
-            apostado = sum((t.get("monto", 0) or 0) for t in t_caja if not t.get("anulado"))
-            pagado = sum((t.get("premio", 0) or 0) for t in t_caja if t.get("cobrado"))
-            utilidad = apostado - pagado
+            apostado, pagado, utilidad = cuentas_de_tickets(t_caja)
             ranking.append((login, nombre, activo, cn, n, cobrados, anulados, apostado, utilidad))
         ranking.sort(key=lambda x: x[7], reverse=True)   # por lo apostado
         # La firma incluye TODO lo que se muestra: si un solo número cambia, se
@@ -32955,9 +32946,8 @@ class DueñoApp:
 
         t_caja = [t for t in self.tickets if t.get("caja_id") == login]
         t_act = [t for t in t_caja if not t["anulado"]]
-        monto_total = sum(t["monto"] for t in t_act)
+        monto_total, pagado, _ = cuentas_de_tickets(t_caja)
         n_total = len(t_caja)
-        pagado = sum(t["premio"] for t in t_act if t.get("cobrado"))
         n_disp = len(dispositivos_cajero(self.cliente_id, login))
         lim_disp = limite_dispositivos(self.cliente_id, login)
 
@@ -33065,10 +33055,9 @@ class DueñoApp:
         for t in t_act:
             dt = self._parse_fecha(t.get("fecha", ""))
             dia = dt.strftime("%Y-%m-%d") if dt != datetime.min else "?"
-            a = por_dia.setdefault(dia, {"n": 0, "ap": 0.0, "pg": 0.0})
-            a["n"] += 1; a["ap"] += t.get("monto", 0) or 0
-            if t.get("cobrado"):
-                a["pg"] += t.get("premio", 0) or 0
+            a = por_dia.setdefault(dia, {"n": 0, "ap": 0.0, "pg": 0.0, "res": 0.0})
+            _ap, _pg, _res = cuentas_de_tickets([t])
+            a["n"] += 1; a["ap"] += _ap; a["pg"] += _pg; a["res"] += _res
         hdr = tk.Frame(cd, bg=T["panel"]); hdr.pack(fill="x")
         for txt, w in [("Fecha", 12), ("Tickets", 8), ("Apostado", 13), ("Pagado", 13),
                        ("Utilidad", 13)]:
@@ -33079,7 +33068,7 @@ class DueñoApp:
             tk.Label(cd, text="Sin cierres todavía.", bg=T["panel"], fg=T["texto_sec"],
                      font=self.f_normal).pack(anchor="w", pady=6)
         for dia in sorted(por_dia, reverse=True):
-            a = por_dia[dia]; util = a["ap"] - a["pg"]
+            a = por_dia[dia]; util = a["res"]
             r = tk.Frame(cd, bg=T["panel"]); r.pack(fill="x", pady=1)
             for txt, w, col in [(dia, 12, T["texto"]), (str(a["n"]), 8, T["texto"]),
                                 (formato_monto(a["ap"]), 13, T["texto"]),
@@ -33142,7 +33131,7 @@ class DueñoApp:
         if local:
             tks = [t for t in tks if t.get("local_id") in (local, None)]
         # Por día: apostado, pagado (premios cobrados) y utilidad (apostado − pagado).
-        ap = {d: 0.0 for d in dias}; pa = {d: 0.0 for d in dias}
+        ap = {d: 0.0 for d in dias}; pa = {d: 0.0 for d in dias}; ut = {d: 0.0 for d in dias}
         for t in tks:
             if t.get("anulado"):
                 continue
@@ -33152,12 +33141,11 @@ class DueñoApp:
             d = dt.date()
             if d not in ap:
                 continue
-            ap[d] += t.get("monto", 0) or 0
-            if t.get("cobrado"):
-                pa[d] += t.get("premio", 0) or 0
+            _ap, _pg, _res = cuentas_de_tickets([t])
+            ap[d] += _ap; pa[d] += _pg; ut[d] += _res
         series = [("Apostado", COLOR_AZUL, [ap[d] for d in dias]),
                   ("Pagado", COLOR_ROJO, [pa[d] for d in dias]),
-                  ("Utilidad", COLOR_VERDE, [ap[d] - pa[d] for d in dias])]
+                  ("Utilidad", COLOR_VERDE, [ut[d] for d in dias])]
         allv = [v for _, _, vs in series for v in vs]
         hi = max(allv) if any(v != 0 for v in allv) else 1000.0
         lo = min(0.0, min(allv) if allv else 0.0)
@@ -33330,9 +33318,7 @@ class DueñoApp:
         ruta = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")], initialfile=nombre, title="Guardar Cierre Consolidado (PDF)", parent=self.root)
         if not ruta:
             return
-        apostado = sum(t["monto"] for t in filtrados)
-        pagado = sum(t["premio"] for t in filtrados if t.get("cobrado"))
-        utilidad = apostado - pagado
+        apostado, pagado, utilidad = cuentas_de_tickets(filtrados)
         resumen = {
             "Tickets": str(len(filtrados)),
             "Apostado": formato_monto(apostado),
@@ -33376,9 +33362,7 @@ class DueñoApp:
             nombre = f"cierre_{login}_{hoy_str}.pdf"
             ruta = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")], initialfile=nombre, title=f"Guardar Cierre - {login}", parent=self.root)
             if ruta:
-                apostado = sum(t["monto"] for t in filtrados)
-                pagado = sum(t["premio"] for t in filtrados if t.get("cobrado"))
-                utilidad = apostado - pagado
+                apostado, pagado, utilidad = cuentas_de_tickets(filtrados)
                 resumen = {
                     "Tickets": str(len(filtrados)),
                     "Apostado": formato_monto(apostado),
@@ -33551,7 +33535,7 @@ class DueñoApp:
                 f"#{c['num']} {c['nombre']} ({_fmt_odds(c)})"
                 for c in ticket["caballos"]), T["texto"]),
             ("Apuesta:",   monto_lbl,         T["texto"]),
-            ("Premio est.", formato_monto(ticket["premio"]), T["premio"]),
+            fila_premio_ficha(estado_txt, ticket.get("premio"), T),
             ("Estado:",    estado_txt,        estado_color),
         ]:
             row = tk.Frame(frame, bg=T["panel"])
@@ -40530,6 +40514,21 @@ def fmt_pagado(estado, premio):
     return formato_monto(v) if v else "-"
 
 
+def fila_premio_ficha(estado, premio, T):
+    """El renglon del premio en la ficha de un ticket: lo PAGADO si ya se le
+    entrego, lo que FALTA pagar si gano, el estimado si la carrera no ha corrido,
+    y nada si perdio o se anulo. Antes decia "Premio est." con el numero que
+    hubiera guardado, aunque el ticket ya se hubiera pagado o hubiera perdido."""
+    pg = pagado_al_apostador(estado, premio)
+    if pg:
+        return ("Pagado:", formato_monto(pg), T["premio"])
+    if estado == "PENDIENTE":
+        return ("Por pagar:", formato_monto(premio or 0), T["premio"])
+    if estado == "ABIERTO":
+        return ("Premio est.", formato_monto(premio or 0), T["premio"])
+    return ("Premio:", "-", T["texto"])
+
+
 def fmt_movimiento(valor):
     """El movimiento con su signo delante, para la columna PAGO."""
     if not valor:
@@ -40594,6 +40593,18 @@ def filas_resumen(tickets, estado_fn):
              t.get("total_apuesta", t.get("monto", 0)) or 0,
              t.get("premio", 0) or 0)
             for t in tickets]
+
+
+def cuentas_de_tickets(tickets):
+    """(apostado, pagado, en_caja) de una lista de tickets, con la MISMA cuenta
+    del historial y del cierre de caja (resumen_historial).
+
+    Danny (3 nov 2026): "debe coincidir de esa manera en todos los lugares que
+    salga historial, cierres y todo eso". Seis pantallas sumaban por su cuenta
+    `monto`, que en una exacta, un box o un pick es lo de UNA jugada: el
+    apostado y la utilidad salian por debajo de lo real."""
+    r = resumen_historial(filas_resumen(tickets, lambda t: (estado_ticket(t), None)))
+    return r["apostado"], r["pagado"], r["en_caja"]
 
 
 def resumen_historial(filas):
