@@ -1468,7 +1468,10 @@ def hipodromos_para_la_caja(authorization: str = Header(default="")):
     el escritorio cuales se activan en el año."""
     import sqlite3
     if not _token_central_ok(authorization):
-        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+        try:
+            _leer_token(authorization)          # o la sesion de una persona
+        except HTTPException:
+            raise HTTPException(status_code=401, detail="token del servidor central invalido")
     conn = sqlite3.connect(core.DB_PATH, timeout=15)
     try:
         filas = conn.execute("SELECT codigo, nombre, pais FROM hipodromos "

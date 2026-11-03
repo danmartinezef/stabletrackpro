@@ -519,10 +519,83 @@ def _cargar_config():
             if isinstance(_h, dict):
                 cfg["hipodromos_permitidos"] = _h.get("permitidos")
                 cfg["hipodromos_por_cajero"] = dict(_h.get("por_cajero") or {})
+                cfg["hipodromos_conocidos"] = _h.get("conocidos")
+    except Exception:
+        pass
+    # Y las pistas nuevas de USA y Canada (ver _con_las_nuevas).
+    try:
+        _conoc = cfg.get("hipodromos_conocidos")
+        # Solo la lista general: la de un cajero la limito el dueño a proposito.
+        cfg["hipodromos_permitidos"] = _con_las_nuevas(cfg.get("hipodromos_permitidos"), _conoc)
     except Exception:
         pass
     _aplicar_moneda(cfg)   # fija la moneda activa global
     return cfg
+
+
+# LAS PISTAS NUEVAS DE USA Y CANADA ENTRAN SOLAS. Danny (3 nov 2026): Zia Park
+# y Dover Downs no salian. Son de Estados Unidos, pero empezaron temporada el 31
+# oct y el 2 nov, despues de que el negocio guardo su lista de activados, y una
+# pista que no estaba en la lista quedaba apagada. Decision de Danny: la de USA
+# o Canada que el dueño NUNCA vio en su lista sale activada; la que apago alguna
+# vez sigue apagada, y las de otros paises siguen como estaban. La lista guarda
+# por eso tambien cuales vio el dueño al guardarla ("conocidos").
+_PAISES_QUE_IMPORTAN = {"USA", "US", "EEUU", "ESTADOS UNIDOS", "CAN", "CA", "CANADA", "CANADÁ"}
+_cat_paises = {"t": 0.0, "mapa": {}, "pidiendo": False}
+
+
+def _paises_del_catalogo() -> dict:
+    """{codigo: pais} del catalogo de hipodromos. En el servidor, de su base; en
+    un computador, de la suya y del servidor (se pide aparte, sin esperar)."""
+    import time as _t
+    if _t.time() - _cat_paises["t"] < 1800:
+        return _cat_paises["mapa"]
+    mapa = dict(_cat_paises["mapa"])
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=10)
+        try:
+            for c, p in conn.execute("SELECT codigo, pais FROM hipodromos "
+                                     "WHERE codigo IS NOT NULL AND codigo <> ''"):
+                if p and not mapa.get(c):
+                    mapa[c] = p
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    _cat_paises.update(mapa=mapa, t=_t.time())
+    if not globals().get("ES_EL_SERVIDOR_CENTRAL") and not _cat_paises["pidiendo"]:
+        _cat_paises["pidiendo"] = True
+
+        def _pedir():
+            try:
+                d = _hablar_con_central("/api/caja/hipodromos", timeout=20,
+                                        sesion=_SESION_CENTRAL.token or None) or {}
+                m = dict(_cat_paises["mapa"])
+                for h in d.get("hipodromos") or []:
+                    if h.get("codigo") and h.get("pais"):
+                        m[h["codigo"]] = h["pais"]
+                _cat_paises["mapa"] = m
+            except Exception:
+                _cat_paises["t"] = 0.0          # se vuelve a intentar
+            finally:
+                _cat_paises["pidiendo"] = False
+        threading.Thread(target=_pedir, daemon=True).start()
+    return _cat_paises["mapa"]
+
+
+def _con_las_nuevas(lista, conocidos=None):
+    """La lista de activados MAS las pistas de USA y Canada que el dueño nunca
+    vio en ella. None (sin restriccion) se queda en None."""
+    if lista is None:
+        return None
+    conoc = set(conocidos) if conocidos else set(lista)
+    try:
+        nuevas = [c for c, p in _paises_del_catalogo().items()
+                  if c not in conoc and str(p).strip().upper() in _PAISES_QUE_IMPORTAN]
+    except Exception:
+        nuevas = []
+    ya = set(lista)
+    return list(lista) + [c for c in nuevas if c not in ya]
 
 
 def _codigos_permitidos(cfg: dict, caja_id: str):
@@ -3754,7 +3827,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.45"
+VERSION_APP = "1.1.46"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -4960,15 +5033,17 @@ def hipodromos_del_negocio(cliente_id) -> dict:
     El que no lo tiene guardado sigue con lo de su archivo, como siempre.
     """
     d = neg_get(cliente_id, "hipodromos", None) if cliente_id else None
-    if isinstance(d, dict):
-        return {"permitidos": d.get("permitidos"),
-                "por_cajero": dict(d.get("por_cajero") or {})}
-    try:
-        cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
-    except Exception:
-        cfg = {}
-    return {"permitidos": cfg.get("hipodromos_permitidos"),
-            "por_cajero": dict(cfg.get("hipodromos_por_cajero") or {})}
+    if not isinstance(d, dict):
+        try:
+            cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
+        except Exception:
+            cfg = {}
+        d = {"permitidos": cfg.get("hipodromos_permitidos"),
+             "por_cajero": cfg.get("hipodromos_por_cajero"),
+             "conocidos": cfg.get("hipodromos_conocidos")}
+    conoc = d.get("conocidos")
+    return {"permitidos": _con_las_nuevas(d.get("permitidos"), conoc),
+            "por_cajero": dict(d.get("por_cajero") or {})}
 
 
 # AQUI VIVIAN `comision_default`, `comision_de_cajero` y `comision_monto`:
@@ -21428,29 +21503,49 @@ class UIManagerMixin:
 
     # --- _poner_titulo_carrera ---
     def _poner_titulo_carrera(self, texto=None):
-        """Pone el titulo de la carrera en UNA linea: si no cabe al lado del
-        contador, se achica la letra hasta que quepa (igual que los nombres de
-        los hipodromos, ver _fuente_hipodromo). Nunca se corta ni se parte."""
+        """Pone el titulo de la carrera en UNA linea. Si no cabe al lado del
+        contador, se achica SOLO el nombre del hipodromo, y como mucho cuatro
+        puntos; la carrera, la hora y la distancia van siempre a su tamaño.
+
+        Danny (3 nov 2026): "esta bien que sean mas pequeños pero SOLO EL
+        NOMBRE, no el resto de la informacion, y ademas es exagerado lo pequeño
+        que lo pusiste"."""
         lbl = getattr(self, "lbl_carrera_titulo", None)
-        if not _widget_vivo(lbl):
+        resto = getattr(self, "lbl_carrera_titulo_resto", None)
+        if not _widget_vivo(lbl) or not _widget_vivo(resto):
             return
         if texto is not None:
-            lbl.configure(text=texto)
-        texto = lbl.cget("text")
+            nombre, sep, cola = texto.partition("  ·  ")
+            lbl.configure(text=nombre)
+            resto.configure(text=(sep + cola) if sep else "")
+            # Se mide cuando la fila ya se acomodo: antes los anchos son viejos
+            # y el nombre se achicaba de mas.
+            try:
+                lbl.after_idle(self._poner_titulo_carrera)
+            except tk.TclError:
+                pass
+            return
         try:
             fila = lbl.master
             libre = fila.winfo_width()
             for w in fila.winfo_children():
                 if w is not lbl and w.winfo_ismapped():
-                    libre -= w.winfo_reqwidth() + 16
+                    libre -= w.winfo_reqwidth()
+            libre -= 22                     # los margenes entre ellos
             if libre <= 50:
                 return            # la fila aun no tiene tamaño
-            f = self._f_titulo_carrera
-            tam = abs(int(self.f_titulo.cget("size")))
-            while tam > 9 and tkfont.Font(font=self.f_titulo, size=-tam if int(
-                    self.f_titulo.cget("size")) < 0 else tam).measure(texto) > libre:
+            base = int(self.f_titulo.cget("size"))
+            signo = -1 if base < 0 else 1
+            tam = abs(base)
+            minimo = max(9, tam - 4)
+            prueba = tkfont.Font(font=self.f_titulo)
+            nombre = lbl.cget("text")
+            while tam > minimo:
+                prueba.configure(size=signo * tam)
+                if prueba.measure(nombre) <= libre:
+                    break
                 tam -= 1
-            f.configure(size=-tam if int(self.f_titulo.cget("size")) < 0 else tam)
+            self._f_titulo_carrera.configure(size=signo * tam)
         except tk.TclError:
             pass
 
@@ -21487,7 +21582,12 @@ class UIManagerMixin:
             f_titulo_row, text="Seleccione un hipódromo",
             bg=T["panel"], fg=T["titulo"], font=self._f_titulo_carrera,
             anchor="w", pady=0)
-        self.lbl_carrera_titulo.pack(side="left", fill="x", expand=True)
+        self.lbl_carrera_titulo.pack(side="left")
+        # Carrera, hora y distancia: a su tamaño de siempre (ver _poner_titulo_carrera).
+        self.lbl_carrera_titulo_resto = tk.Label(
+            f_titulo_row, text="", bg=T["panel"], fg=T["titulo"], font=self.f_titulo,
+            anchor="w", pady=0)
+        self.lbl_carrera_titulo_resto.pack(side="left")
         f_titulo_row.bind("<Configure>", lambda e: self._poner_titulo_carrera())
 
         # Botones de tipo — fila 1: apuestas simples/combinadas (F1-F6)
@@ -34940,11 +35040,15 @@ class DueñoApp:
             else:
                 cfg["hipodromos_permitidos"] = None
             cfg["hipodromos_por_cajero"] = por_cajero
+            # Los que el dueño VIO al guardar: una pista de USA o Canada que no
+            # este aqui es nueva y entra sola (ver _con_las_nuevas).
+            cfg["hipodromos_conocidos"] = sorted(self._hip_vars.keys())
             # EN EL NEGOCIO, que es lo que baja a sus cajas (ver
             # hipodromos_del_negocio). El archivo queda como antes.
             if neg_set(self.cliente_id, "hipodromos",
                        {"permitidos": cfg["hipodromos_permitidos"],
-                        "por_cajero": por_cajero}) is False:
+                        "por_cajero": por_cajero,
+                        "conocidos": cfg["hipodromos_conocidos"]}) is False:
                 from tkinter import messagebox as _mbh
                 _mbh.showerror("No se hizo", _SESION_CENTRAL.motivo or
                                "No se pudo guardar. Revisa la conexión a internet.", parent=win)
