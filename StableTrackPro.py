@@ -678,6 +678,26 @@ MODO_PRUEBA_SIN_IMPRESORA = False
 EXIGIR_IMPRESORA = bool(getattr(sys, "frozen", False)) and not MODO_PRUEBA_SIN_IMPRESORA
 
 
+def pdf_sin_impresora(cliente_id) -> bool:
+    """True SOLO para un negocio marcado como de pruebas: sus tickets van a PDF
+    en vez de a la impresora.
+
+    Danny (3 nov 2026): "Vuelve a activar lo de exigir una impresora pero solo
+    para los perfiles que no sean DEMO, el demo si debe poder sacar pdf todavia
+    porque esta computadora que es la de prueba no tiene impresora... Todos los
+    clientes que se creen nuevos deben funcionar igual exigiendo la impresora."
+
+    Es una marca del NEGOCIO (clave "pdf_sin_impresora" en su configuracion, en el
+    servidor), no del computador: la pone el Superadmin y baja a sus cajas. Sin
+    la marca -lo normal, y lo de todo cliente nuevo- se exige la impresora."""
+    if not cliente_id:
+        return False
+    try:
+        return bool(neg_get(cliente_id, "pdf_sin_impresora", False))
+    except Exception:
+        return False
+
+
 def guardar_ticket_de_prueba_pdf(texto: str) -> str:
     """Solo en MODO_PRUEBA_SIN_IMPRESORA: el ticket, tal cual saldria en papel,
     en un PDF en el escritorio. Devuelve la ruta. (Fuera de ese modo el ticket
@@ -3641,7 +3661,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.36"
+VERSION_APP = "1.1.37"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -25301,7 +25321,10 @@ class TicketManagerMixin:
         # es un problema seguro —no puede cobrarlo ni demostrar qué jugó— y encima
         # queda contando en la caja. Antes se emitía igual y la impresión fallaba
         # en silencio.
-        hay_impresora, porque = impresora_disponible()
+        # Un negocio de PRUEBAS (el demo) saca sus tickets en PDF: no se le exige
+        # impresora (ver pdf_sin_impresora). A todos los demas, si.
+        _a_pdf = pdf_sin_impresora(self.cliente_id)
+        hay_impresora, porque = (True, "") if _a_pdf else impresora_disponible()
         if EXIGIR_IMPRESORA and not hay_impresora:
             from tkinter import messagebox as _mb
             _mb.showerror(
@@ -25552,7 +25575,7 @@ class TicketManagerMixin:
 
         def _trabajo():
             try:
-                if MODO_PRUEBA_SIN_IMPRESORA:
+                if MODO_PRUEBA_SIN_IMPRESORA or pdf_sin_impresora(self.cliente_id):
                     # TEMPORAL (ver MODO_PRUEBA_SIN_IMPRESORA): en las pruebas el
                     # ticket va SIEMPRE a un PDF del escritorio, sin pasar por
                     # ninguna impresora, y se abre solo para ver el PIN. Antes se
