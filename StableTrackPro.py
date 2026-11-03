@@ -26235,6 +26235,22 @@ class DataManagerMixin:
 
     # --- _buscar_cobro ---
     def _buscar_cobro(self):
+        # DESPUES DE USAR EL PIN, EL FOCO VUELVE AL BUSCADOR DE HIPODROMOS.
+        # Danny (3 nov 2026): "despues de meter el pin de cobro o anular y ya
+        # confirmarlo, el focus debe ir de nuevo a donde se escribe el nombre del
+        # hipodromo". Las ventanas de aqui esperan a que se cierren, asi que al
+        # volver ya se confirmo. Si el PIN no se encontro, se queda en el PIN.
+        tenia_pin = bool(self.var_pin_cobrar.get().strip())
+        try:
+            self._buscar_cobro_pin()
+        finally:
+            if tenia_pin and not self.var_pin_cobrar.get().strip():
+                try:
+                    self.entry_busq_hip.focus_set()
+                except Exception:
+                    pass
+
+    def _buscar_cobro_pin(self):
         from tkinter import messagebox as _mb
         pin = self.var_pin_cobrar.get().strip()
         if not pin:
@@ -26444,6 +26460,22 @@ class DataManagerMixin:
 
     # --- _buscar_anulacion ---
     def _buscar_anulacion(self):
+        # DESPUES DE USAR EL PIN, EL FOCO VUELVE AL BUSCADOR DE HIPODROMOS.
+        # Danny (3 nov 2026): "despues de meter el pin de cobro o anular y ya
+        # confirmarlo, el focus debe ir de nuevo a donde se escribe el nombre del
+        # hipodromo". Las ventanas de aqui esperan a que se cierren, asi que al
+        # volver ya se confirmo. Si el PIN no se encontro, se queda en el PIN.
+        tenia_pin = bool(self.var_pin_anular.get().strip())
+        try:
+            self._buscar_anulacion_pin()
+        finally:
+            if tenia_pin and not self.var_pin_anular.get().strip():
+                try:
+                    self.entry_busq_hip.focus_set()
+                except Exception:
+                    pass
+
+    def _buscar_anulacion_pin(self):
         from tkinter import messagebox as _mb
         pin = self.var_pin_anular.get().strip()
         if not pin:
