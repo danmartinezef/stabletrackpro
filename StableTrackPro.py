@@ -1114,34 +1114,17 @@ def aplicar_escala_pantalla(root) -> float:
         base = float(root.tk.call("tk", "scaling"))
         alto_util = root.winfo_screenheight() - 40      # barra de tareas
 
-        # 1) LO QUE PIDE EL TAMANO FISICO.
+        # 1) EL MISMO TAMANO EN TODAS LAS PANTALLAS.
         #
-        # Lo que hace que un texto se vea grande o chico no son los pixeles, son
-        # los PUNTOS POR PULGADA. El equipo original era de 1920x1080 en 14,5" —
-        # unos 152 PPP, casi el doble de un monitor normal— y por eso llevaba
-        # Windows al 125%. Este es de 1600x900 en 14": 132 PPP.
-        #
-        # Escalar por el alto en pixeles (como se hacia antes) confunde las dos
-        # cosas: un monitor de 27" tiene MUCHOS pixeles y POCOS PPP, asi que
-        # pedia letra grande cuando lo que necesita es la normal. Con los PPP, el
-        # texto sale del mismo tamano FISICO en cualquier pantalla, que es lo que
-        # de verdad se lee.
-        #
-        # El divisor (110) esta calibrado para que esta pantalla de 132 PPP de
-        # 1.20, que es el tamano que quedo bien al ojo.
-        ppi = 0.0
-        try:
-            import ctypes
-            _u, _g = ctypes.windll.user32, ctypes.windll.gdi32
-            _hdc = _u.GetDC(0)
-            _px = _g.GetDeviceCaps(_hdc, 8)     # HORZRES
-            _mm = _g.GetDeviceCaps(_hdc, 4)     # HORZSIZE, en milimetros
-            _u.ReleaseDC(0, _hdc)
-            if _mm > 0:
-                ppi = _px / (_mm / 25.4)
-        except Exception:
-            ppi = 0.0
-        por_ppi = (ppi / 110.0) if ppi > 40 else 1.20   # sin dato: lo de siempre
+        # Antes se calculaba por los puntos por pulgada de cada pantalla: la
+        # laptop de 14" (132 PPP) daba 1.20 y un monitor grande, con menos PPP,
+        # daba 1.00 —letra mas chica en una ventana mas grande—. Danny (3 nov
+        # 2026): "en una pantalla mas grande las dimensiones del programa
+        # cambian y se ve raro... deberia mantener el tamaño estandar siempre o
+        # verse igual en todas las pantallas"; los botones de las carreras
+        # salian diminutos. Ahora es el de la laptop donde se diseño, siempre;
+        # solo baja si no cabe (abajo), y el zoom de cada equipo sigue mandando.
+        por_ppi = 1.20
 
         # 2) LO QUE CABE.
         #
