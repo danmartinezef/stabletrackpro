@@ -2632,6 +2632,9 @@ class TelegramIn(BaseModel):
     # grupo del local), calculados aca, que es donde estan.
     al_local: bool = False
     local_id: Optional[int] = None
+    # turno_de: es el aviso de "abrio su turno" de ESA caja (ver _turno_nuevo).
+    turno_de: str = ""
+    cuando: str = ""
 
 
 def _chats_del_negocio(cid) -> set:
@@ -2658,6 +2661,34 @@ def _chats_del_negocio(cid) -> set:
     return chats
 
 
+def _turno_nuevo(cid, caja_id, cuando) -> bool:
+    """¿Es un turno NUEVO de esa caja? El turno dura desde que se avisa que abrio
+    hasta su cierre de caja.
+
+    Danny (3 nov 2026): "cada vez que cierro la sesion y la abro vuelve a enviar
+    el aviso de que el cajero abrio su turno... el turno solo se puede abrir una
+    vez y dura hasta que se saque el cierre de caja". La caja lo decidia con una
+    marca de "una vez al dia" guardada en SU base, que se perdia al recibir la
+    copia del servidor o al entrar en otro computador. Lo decide el servidor: se
+    apunta cuando se aviso, y solo hay turno nuevo si DESPUES de eso esa caja
+    saco un cierre de caja."""
+    import sqlite3
+    clave = "turno_abierto_%s" % caja_id
+    desde = str(core.neg_get(cid, clave, "") or "")
+    if desde:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        try:
+            cerro = conn.execute("SELECT 1 FROM cuadres_caja WHERE cliente_id=? AND "
+                                 "COALESCE(caja_id,'')=? AND fecha > ? LIMIT 1",
+                                 (cid, str(caja_id), desde)).fetchone()
+        finally:
+            conn.close()
+        if not cerro:
+            return False
+    core.neg_set(cid, clave, cuando or core.ahora_colombia().strftime("%Y-%m-%d %H:%M:%S"))
+    return True
+
+
 @app.post("/api/caja/telegram")
 def telegram_de_la_caja(datos: TelegramIn, authorization: str = Header(default="")):
     if not _token_central_ok(authorization):
@@ -2667,6 +2698,8 @@ def telegram_de_la_caja(datos: TelegramIn, authorization: str = Header(default="
     if datos.equipo:
         core._equipo_tg_push(texto)
         return {"ok": True}
+    if datos.turno_de and not _turno_nuevo(datos.cliente_id, datos.turno_de, datos.cuando):
+        return {"ok": True, "enviados": 0, "turno_ya_abierto": True}
     if datos.al_local:
         enviados = 0
         for chat in core._destinos_del_local(datos.cliente_id, datos.local_id):

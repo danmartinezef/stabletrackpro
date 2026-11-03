@@ -9143,6 +9143,50 @@ def _aviso_en_bandeja(cliente_id, tipo, titulo, detalle, referencia):
         _log_error("aviso en bandeja (%s): %r" % (tipo, e))
 
 
+def _texto_apertura(cliente_id, local_id, cajero_nombre, caja_id):
+    """(texto, local, numero) del aviso de "abrio su turno"."""
+    _digitos = "".join(ch for ch in str(caja_id or "") if ch.isdigit())
+    _num = ("%03d" % int(_digitos)) if _digitos else str(caja_id or "?")
+    _loc = ""
+    try:
+        _locales = listar_locales(cliente_id)
+        _loc = next((l.get("nombre", "") for l in _locales
+                     if l.get("id") == local_id), "")
+        if not _loc and not local_id and len(_locales) == 1:
+            _loc = _locales[0].get("nombre", "")
+    except Exception:
+        pass
+    texto = ("🔔 🔓 Abrió su turno" + chr(10) +
+             ("Local: %s" % _loc + chr(10) if _loc else "") +
+             "Caja %s · %s" % (_num, cajero_nombre or "?") + chr(10) +
+             ahora_colombia().strftime("%d/%m/%Y a las %H:%M"))
+    return texto, _loc, _num
+
+
+def _avisar_apertura_por_el_servidor(cliente_id, local_id, cajero_nombre, caja_id):
+    """El servidor manda el aviso SOLO si es un turno nuevo; si lo es, tambien
+    va a la bandeja del dueño."""
+    texto, _loc, _num = _texto_apertura(cliente_id, local_id, cajero_nombre, caja_id)
+    try:
+        r = _hablar_con_central("/api/caja/telegram",
+                                {"cliente_id": cliente_id, "texto": texto,
+                                 "local_id": local_id, "al_local": True,
+                                 "turno_de": str(caja_id or ""),
+                                 "cuando": datetime.now().strftime("%Y-%m-%d %H:%M:%S")},
+                                timeout=20) or {}
+    except Exception as e:
+        _log_error("aviso de apertura por el servidor: %r" % (e,))
+        return
+    if r.get("turno_ya_abierto") or not r.get("ok"):
+        return
+    _aviso_en_bandeja(
+        cliente_id, "apertura_cajero", "🔓 Un cajero abrió su turno",
+        "%sCaja %s · %s" % (("Local: %s" % _loc + chr(10)) if _loc else "",
+                            _num, cajero_nombre or "?") + chr(10) +
+        ahora_colombia().strftime("%d/%m/%Y a las %H:%M"),
+        str(caja_id or ""))
+
+
 def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_id):
     """"Fulano abrió su turno". UNA sola vez al día por caja.
 
@@ -9155,8 +9199,15 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
     """
     if not _dueno_quiere(cliente_id, "apertura_cajero"):
         return
+    # UN AVISO POR TURNO, Y LO DECIDE EL SERVIDOR (ver _turno_nuevo en
+    # mobile/server.py). Danny (3 nov 2026): "el turno solo se puede abrir una
+    # vez y dura hasta que se saque el cierre de caja".
+    _via_servidor = (not _equipo_tg_cfg()[0]) and _soy_caja_activada()
     hoy = ahora_colombia().strftime("%Y-%m-%d")
     clave = (str(caja_id), hoy)
+    if _via_servidor:
+        _avisar_apertura_por_el_servidor(cliente_id, local_id, cajero_nombre, caja_id)
+        return
     if clave in _APERTURAS_AVISADAS:
         return
     _APERTURAS_AVISADAS.add(clave)
@@ -9267,6 +9318,12 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
     # contra el efectivo. Si no cuadran, queda el renglón [ERROR DINERO] antes de
     # que nadie firme nada.
     auditar_dinero(cliente_id, "cierre de caja", local_id=local_id, forzar=True)
+    # Y al servidor YA, no en el pulso de 30 s: con el cierre se termina el
+    # turno, y el siguiente ingreso tiene que saberlo (ver _turno_nuevo).
+    try:
+        threading.Thread(target=subir_cuadres, daemon=True).start()
+    except Exception:
+        pass
     # El aviso va DESPUÉS de guardar y en un hilo aparte: si Telegram no responde,
     # el cuadre ya quedó asentado y el cajero no se queda esperando.
     try:
