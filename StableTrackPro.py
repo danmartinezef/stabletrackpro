@@ -20576,13 +20576,20 @@ class UIManagerMixin:
         # Con 50 px fijos, al crecer la letra el contenido se recortaba por abajo.
         barra = tk.Frame(self.root, bg=COLOR_AZUL)
         barra.pack(fill="x")
-        tk.Label(barra, text="🏇 StableTrack Pro",
-                 bg=COLOR_AZUL, fg="white", font=self.f_titulo).pack(side="left", padx=(15, 4))
+        # QUIEN ENTRO VA DEBAJO DEL TITULO, no al lado. Danny (3 nov 2026): "la
+        # fecha no cabe completa, se recorta porque en esa barra superior hay
+        # mucha informacion". «CAJ001 · Valentina · Local Principal» al lado del
+        # titulo se comia el ancho, y la fecha -la ultima en acomodarse- era la
+        # que se cortaba. Apilados, cabe todo aunque el local tenga nombre largo.
+        _izq = tk.Frame(barra, bg=COLOR_AZUL)
+        _izq.pack(side="left", padx=(15, 4), pady=2)
+        tk.Label(_izq, text="🏇 StableTrack Pro",
+                 bg=COLOR_AZUL, fg="white", font=self.f_titulo).pack(anchor="w")
         self.lbl_sede_cajero = tk.Label(
-            barra,
-            text="  " + encabezado_de_quien_entro(self.usuario_actual),
+            _izq,
+            text=encabezado_de_quien_entro(self.usuario_actual),
             bg=COLOR_AZUL, fg="#BFDBFE", font=self.f_normal)
-        self.lbl_sede_cajero.pack(side="left", padx=4)
+        self.lbl_sede_cajero.pack(anchor="w")
         # Botón ⚙ Config solo visible para el dueño
         if self.usuario_actual.get("rol") == "dueño":
             RoundedButton(
@@ -23284,7 +23291,7 @@ class UIManagerMixin:
             _guardar_config(_mio)
             self.config_app = _cargar_config()
             self.lbl_sede_cajero.configure(
-                text="  " + encabezado_de_quien_entro(self.usuario_actual))
+                text=encabezado_de_quien_entro(self.usuario_actual))
             win.destroy()
             self._mostrar_toast("✓ Configuración guardada")
 
