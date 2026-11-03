@@ -2066,7 +2066,7 @@ def _enviar_ticket_central(ticket_id) -> bool:
     nada: el barrido lo recoge igual."""
     try:
         cfg   = _cargar_config()
-        url   = (cfg.get("servidor_central") or "").strip()
+        url   = _url_para_hablar()
         if not url:
             return False
         token = (cfg.get("servidor_central_token") or "").strip()
@@ -2120,7 +2120,7 @@ def _procesar_cola_sincronizacion():
     global _sync_sin_poder_desde, _sync_avisado
     try:
         cfg = _cargar_config()
-        url = (cfg.get("servidor_central") or "").strip()
+        url = _url_para_hablar()
         if not url:
             return                       # caja suelta: no hay a donde mandar
         token = (cfg.get("servidor_central_token") or "").strip()
@@ -2288,7 +2288,7 @@ def _vigilar_habilitacion():
     import urllib.request
     try:
         cfg = _cargar_config()
-        url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+        url = _url_para_hablar()
         if not url:
             return                      # caja suelta: no hay a quien preguntarle
         token = (cfg.get("servidor_central_token") or "").strip()
@@ -2380,7 +2380,7 @@ def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
     su propia sesion, para que el servidor sepa quien es y que le toca."""
     import urllib.request
     cfg = _cargar_config()
-    url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+    url = _url_para_hablar()
     if not url:
         return None
     token = sesion or (cfg.get("servidor_central_token") or "").strip()
@@ -3661,7 +3661,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.37"
+VERSION_APP = "1.1.38"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -13109,6 +13109,26 @@ def _url_servidor_central():
     return (puesta or SERVIDOR_CENTRAL_POR_DEFECTO or "").strip().rstrip("/")
 
 
+def _url_para_hablar():
+    """A donde se le habla al servidor: la direccion puesta o la de la compilacion.
+
+    UN PC NUEVO DECIA "SIN CONEXION". Danny (3 nov 2026) entro en otro
+    computador y le salio "Sin conexion a internet". Estas funciones leian la
+    direccion solo del archivo de configuracion, y un equipo recien instalado no
+    la tiene escrita: no se le preguntaba a nadie y todo salia "sin conexion"
+    -la entrada, y despues los tickets y los cierres-. Las claves siempre se
+    revisan en el servidor; lo que faltaba era saber a donde preguntar.
+
+    En el propio servidor sigue siendo solo la configurada (alli no se le habla
+    a si mismo)."""
+    if ES_EL_SERVIDOR_CENTRAL:
+        try:
+            return (_cargar_config().get("servidor_central") or "").strip().rstrip("/")
+        except Exception:
+            return ""
+    return _url_servidor_central()
+
+
 def buscar_actualizacion(timeout=8):
     """(hay, version, url) — si el servidor publica algo mas nuevo que esto.
 
@@ -14643,7 +14663,7 @@ def _cargar_cartelera():
     """
     try:
         cfg = _cargar_config()
-        url = (cfg.get("servidor_central") or "").strip().rstrip("/")
+        url = _url_para_hablar()
         if not url:
             return _cargar_desde_tvg()
         token = (cfg.get("servidor_central_token") or "").strip()
@@ -16773,7 +16793,7 @@ def _estado_fuentes_de_este_equipo():
     #   · configurado y NO contesta → esta caido, y eso es grave
     _vps_url = ""
     try:
-        _vps_url = (_cargar_config().get("servidor_central") or "").strip().rstrip("/")
+        _vps_url = _url_para_hablar()
     except Exception:
         _vps_url = ""
     if ES_EL_SERVIDOR_CENTRAL:
@@ -18507,7 +18527,7 @@ def _subir_cierres_pronto():
     pantalla del Cajero, y el Dueño puede estar cerrando desde un computador
     donde no hay ningun cajero abierto."""
     try:
-        if (_cargar_config().get("servidor_central") or "").strip():
+        if _url_para_hablar():
             threading.Thread(target=_sincronizar_cierres, daemon=True).start()
     except Exception:
         pass
@@ -40588,7 +40608,7 @@ def _pantalla_login(root: tk.Tk):
                 resultado["usuario"] = {**SUPER_ADMIN, "login": u, "nombre": "Super Administrador"}
                 win.destroy()
             else:
-                _err("Sin conexión a internet: no se pudo comprobar tu clave. Revisa la conexión e inténtalo de nuevo." if _sin_red else "Contraseña incorrecta")
+                _err("No hay conexión con el servidor" if _sin_red else "Contraseña incorrecta")
             return
 
         # 2) Cliente (dueño de local)
@@ -40638,7 +40658,7 @@ def _pantalla_login(root: tk.Tk):
             win.destroy()
             return
 
-        _err("Sin conexión a internet: no se pudo comprobar tu clave. Revisa la conexión e inténtalo de nuevo." if _sin_red else "Usuario o contraseña incorrectos")
+        _err("No hay conexión con el servidor" if _sin_red else "Usuario o contraseña incorrectos")
 
     # (Se eliminó el auto-registro "Crear cuenta": el alta de clientes la hace SOLO el
     #  superadmin, que genera el código de activación. El cliente entra por ese código.)
