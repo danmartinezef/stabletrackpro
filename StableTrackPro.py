@@ -1000,7 +1000,10 @@ def paneles_laterales(ancho_pantalla: int) -> tuple:
     Queda quieto hasta que eso esté resuelto: mover el reparto antes solo esconde
     el síntoma y encima aprieta el panel del ticket.
     """
-    return 235, 430
+    # EL DERECHO, MAS ANGOSTO. Danny (3 nov 2026): "la tabla que sale en las
+    # superfecta se corta a la derecha... la solucion es hacer mas angosto todo
+    # el cuadro de la derecha donde se pone el monto". El centro gana ese sitio.
+    return 235, 360
 
 
 def aplicar_escala_pantalla(root) -> float:
@@ -3751,7 +3754,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.44"
+VERSION_APP = "1.1.45"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -20802,6 +20805,14 @@ class UIManagerMixin:
                 # Abierta con tiempo: SOLO el contador en verde (sin círculo)
                 self.lbl_badge_estado.configure(text="")
                 self.lbl_countdown.configure(text=txt, fg=COLOR_VERDE)
+        # Si el contador cambio de ancho, el titulo se reajusta (una linea).
+        try:
+            _anchos = (self.lbl_countdown.winfo_reqwidth(), self.lbl_badge_estado.winfo_reqwidth())
+            if _anchos != getattr(self, "_anchos_contador", None):
+                self._anchos_contador = _anchos
+                self._poner_titulo_carrera()
+        except tk.TclError:
+            pass
 
 
     # --- _toggle_tema ---
@@ -20858,8 +20869,8 @@ class UIManagerMixin:
             # desapareceria y pareceria que el programa la perdio.
             _d2 = _distancia_a_metros(car.get("distancia") or "")
             _d2 = ("  ·  " + _d2) if _d2 and _d2 not in ("–", "-") else ""
-            self.lbl_carrera_titulo.configure(
-                text=f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}{_d2}")
+            self._poner_titulo_carrera(
+                f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}{_d2}")
             self._actualizar_vista_caballos(tipo)
             self._refrescar_carreras_rapidas()
         self._seleccionar_tipo(tipo)
@@ -21415,6 +21426,34 @@ class UIManagerMixin:
     # PANEL CENTRAL
     # ═════════════════════════════════════════════════════════════════════════
 
+    # --- _poner_titulo_carrera ---
+    def _poner_titulo_carrera(self, texto=None):
+        """Pone el titulo de la carrera en UNA linea: si no cabe al lado del
+        contador, se achica la letra hasta que quepa (igual que los nombres de
+        los hipodromos, ver _fuente_hipodromo). Nunca se corta ni se parte."""
+        lbl = getattr(self, "lbl_carrera_titulo", None)
+        if not _widget_vivo(lbl):
+            return
+        if texto is not None:
+            lbl.configure(text=texto)
+        texto = lbl.cget("text")
+        try:
+            fila = lbl.master
+            libre = fila.winfo_width()
+            for w in fila.winfo_children():
+                if w is not lbl and w.winfo_ismapped():
+                    libre -= w.winfo_reqwidth() + 16
+            if libre <= 50:
+                return            # la fila aun no tiene tamaño
+            f = self._f_titulo_carrera
+            tam = abs(int(self.f_titulo.cget("size")))
+            while tam > 9 and tkfont.Font(font=self.f_titulo, size=-tam if int(
+                    self.f_titulo.cget("size")) < 0 else tam).measure(texto) > libre:
+                tam -= 1
+            f.configure(size=-tam if int(self.f_titulo.cget("size")) < 0 else tam)
+        except tk.TclError:
+            pass
+
     # --- _panel_central ---
     def _panel_central(self):
         T = self.T
@@ -21440,14 +21479,16 @@ class UIManagerMixin:
             font=("Segoe UI", 26, "bold"), padx=4, pady=0)
         self.lbl_badge_estado.pack(side="right", padx=(8, 6), anchor="center")
 
-        # El titulo, con lo que queda; si no cabe, baja a la segunda linea.
+        # El titulo, con lo que queda, EN UNA SOLA LINEA. Si no cabe, la letra
+        # baja un poco (ver _poner_titulo_carrera). Danny (3 nov 2026) no quiere
+        # segunda linea: partia la hora, "5:00" arriba y "PM" abajo.
+        self._f_titulo_carrera = tkfont.Font(font=self.f_titulo)
         self.lbl_carrera_titulo = tk.Label(
             f_titulo_row, text="Seleccione un hipódromo",
-            bg=T["panel"], fg=T["titulo"], font=self.f_titulo,
-            anchor="w", justify="left", pady=0)
+            bg=T["panel"], fg=T["titulo"], font=self._f_titulo_carrera,
+            anchor="w", pady=0)
         self.lbl_carrera_titulo.pack(side="left", fill="x", expand=True)
-        self.lbl_carrera_titulo.bind(
-            "<Configure>", lambda e: e.widget.configure(wraplength=max(e.width - 4, 80)))
+        f_titulo_row.bind("<Configure>", lambda e: self._poner_titulo_carrera())
 
         # Botones de tipo — fila 1: apuestas simples/combinadas (F1-F6)
         frame_tipos1 = tk.Frame(self.panel_centro, bg=T["panel"])
@@ -21714,13 +21755,8 @@ class UIManagerMixin:
         self._lbl_titulo_monto = tk.Label(
             content, text=f"MONTO DE LA APUESTA  (mín. {formato_monto(MONTO_MINIMO)})",
             bg=T["panel"], fg=T["titulo"], font=self.f_subtitulo,
-            justify="left", anchor="w")
-        # NUNCA SE CORTA: si no cabe en una linea, baja a la siguiente. Danny (3
-        # nov 2026): "donde dice Monto por jugada no caben todas las letras...
-        # las letras o el contador o los numeros nunca se pueden cortar".
-        self._lbl_titulo_monto.pack(anchor="w", fill="x")
-        self._lbl_titulo_monto.bind(
-            "<Configure>", lambda e: e.widget.configure(wraplength=max(e.width - 4, 50)))
+            anchor="w")
+        self._lbl_titulo_monto.pack(anchor="w")
 
         fila_entry = tk.Frame(content, bg=T["borde"], padx=1, pady=1)
         fila_entry.pack(fill="x", pady=(4, 2))
@@ -23328,7 +23364,7 @@ class UIManagerMixin:
         _min = formato_monto(MONTO_MINIMO)
         _comb = (tipo in TIPOS_COMBINADOS or tipo in TIPOS_PICK)
         if _comb:
-            _txt = "MONTO POR JUGADA  (mín. %s)   ·   el total es esto × las jugadas" % _min
+            _txt = "MONTO POR JUGADA  (mín. %s)" % _min
         else:
             _txt = "MONTO DE LA APUESTA  (mín. %s)" % _min
         try:
@@ -25023,9 +25059,9 @@ class TicketManagerMixin:
         # asi que lo que crece aqui no puede empujarlo ni taparlo.
         _dist = _distancia_a_metros(carrera.get("distancia") or "")
         _dist = ("  ·  " + _dist) if _dist and _dist not in ("–", "-") else ""
-        self.lbl_carrera_titulo.configure(
-            text=(f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}"
-                  f"  ·  {carrera['hora']}{_dist}{_aviso}"))
+        self._poner_titulo_carrera(
+            f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}"
+            f"  ·  {carrera['hora']}{_dist}{_aviso}")
 
         # Si el tipo actual no está disponible en la nueva carrera, cambiar al primero disponible
         disponibles = set(carrera.get("tipos_disponibles", TIPOS_APUESTA))
