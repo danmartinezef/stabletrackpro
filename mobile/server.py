@@ -720,6 +720,36 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
     return {"ok": True, "guardados": guardados, "nuevos": nuevos, "choques": choques}
 
 
+# LOS TICKETS TAMBIEN BAJAN A LA CAJA.
+#
+# Danny (3 nov 2026): "en la caja tampoco aparece el historial completo de
+# tickets, las cajas no se estan conectando bien al servidor central en ningun
+# aspecto cuando estan en un computador nuevo". La caja solo SUBIA sus tickets:
+# en otro computador su base empezaba vacia y el historial tambien. Aqui se dan
+# los del local, y solo si cambiaron desde la ultima vez (firma).
+@app.get("/api/caja/tickets")
+def tickets_para_la_caja(local_id: int = 0, firma: str = "",
+                         authorization: str = Header(default="")):
+    import hashlib
+    import sqlite3
+    cid = _caja_de(authorization)
+    sql = "SELECT %s FROM tickets WHERE cliente_id=?" % ", ".join(_CAMPOS_TICKET)
+    args = [cid]
+    if local_id:
+        sql += " AND local_id=?"
+        args.append(int(local_id))
+    conn = sqlite3.connect(core.DB_PATH, timeout=30)
+    try:
+        filas = [list(f) for f in conn.execute(sql + " ORDER BY id", args)]
+    finally:
+        conn.close()
+    huella = hashlib.sha256(json.dumps(filas, ensure_ascii=False, default=str)
+                            .encode("utf-8")).hexdigest()[:32]
+    if firma and firma == huella:
+        return {"ok": True, "igual": True, "firma": huella}
+    return {"ok": True, "firma": huella, "campos": list(_CAMPOS_TICKET), "filas": filas}
+
+
 @app.get("/api/caja/ultimo_numero")
 def ultimo_numero_de_la_caja(caja_id: str, authorization: str = Header(default="")):
     """El ultimo numero de ticket que el SERVIDOR tiene de esa caja. La caja no

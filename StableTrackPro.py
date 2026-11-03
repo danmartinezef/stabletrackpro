@@ -2049,6 +2049,69 @@ def _enviar_lote_central(url, token, paquete) -> bool:
     return bool(respuesta.get("ok"))
 
 
+
+# LO QUE YA ESTA EN EL SERVIDOR BAJA A ESTA CAJA (ver /api/caja/tickets).
+_tickets_central = {"firma": ""}
+
+
+def bajar_tickets_del_central(cliente_id, local_id=None) -> int:
+    """Trae los tickets del local que esta caja no tiene, y pone al dia los que
+    tiene sin cambios por subir. Un ticket que esta caja cambio y todavia no
+    mando NO se toca: lo suyo es lo ultimo. Devuelve cuantos cambiaron."""
+    from urllib.parse import quote as _quote
+    if not cliente_id:
+        return 0
+    d = _hablar_con_central("/api/caja/tickets?local_id=%d&firma=%s"
+                            % (int(local_id or 0), _quote(_tickets_central["firma"], safe="")),
+                            timeout=30)
+    if not d or not d.get("ok") or d.get("igual"):
+        return 0
+    campos = d.get("campos") or []
+    init_db()
+    conn = sqlite3.connect(DB_PATH, timeout=20)
+    conn.row_factory = sqlite3.Row
+    cambiados = 0
+    try:
+        _init_sync_enviado(conn)
+        locales = {r[1] for r in conn.execute("PRAGMA table_info(tickets)")}
+        cols = [c for c in campos if c in locales]
+        enviado = {r[0]: r[1] for r in conn.execute(
+            "SELECT codigo, huella FROM sync_enviado WHERE cliente_id=?", (int(cliente_id),))}
+        for f in d.get("filas") or []:
+            t = dict(zip(campos, f))
+            if str(t.get("cliente_id")) != str(cliente_id) or not t.get("codigo"):
+                continue
+            ya = conn.execute("SELECT * FROM tickets WHERE cliente_id=? AND codigo=?",
+                              (int(cliente_id), t["codigo"])).fetchone()
+            if ya is not None:
+                # OTRO ticket con el mismo codigo, o uno con cambios sin subir.
+                if (str(ya["fecha"] or "") != str(t.get("fecha") or "")
+                        or str(ya["pin"] or "") != str(t.get("pin") or "")
+                        or enviado.get(t["codigo"]) != _huella_ticket(ya)):
+                    continue
+                if all(str(ya[c] if ya[c] is not None else "") ==
+                       str(t[c] if t[c] is not None else "") for c in cols):
+                    continue
+                conn.execute("UPDATE tickets SET %s WHERE id=?"
+                             % ", ".join("%s=?" % c for c in cols),
+                             [t[c] for c in cols] + [ya["id"]])
+            else:
+                conn.execute("INSERT INTO tickets (%s) VALUES (%s)"
+                             % (", ".join(cols), ", ".join("?" * len(cols))),
+                             [t[c] for c in cols])
+            nueva = conn.execute("SELECT * FROM tickets WHERE cliente_id=? AND codigo=?",
+                                 (int(cliente_id), t["codigo"])).fetchone()
+            # Lo que vino del servidor ya esta alla: no se vuelve a subir.
+            conn.execute("INSERT OR REPLACE INTO sync_enviado VALUES (?,?,?,?)",
+                         (int(cliente_id), t["codigo"], _huella_ticket(nueva),
+                          datetime.now().isoformat(timespec="seconds")))
+            cambiados += 1
+        conn.commit()
+    finally:
+        conn.close()
+    _tickets_central["firma"] = d.get("firma") or ""
+    return cambiados
+
 def _renumerar_choques(choques, paquete) -> None:
     """El servidor ya tiene OTRO ticket con ese codigo: este se renumera con el
     numero libre que el dijo, y se manda de nuevo en el siguiente barrido. El
@@ -14389,7 +14452,21 @@ def _tvg_poll_desde_central():
                 _tvg_procesar_races(list(tengo["carreras"].values()), hace=edad)
         except Exception:
             pass          # sin servidor: el LED ya lo dice
-        _time.sleep(10)
+        # SI LLEGA LA CARTELERA, SE USA YA LO QUE SE TIENE. Al abrir la caja, la
+        # primera lectura llegaba antes que la cartelera y no habia a que
+        # ponersela: los resultados salian diez segundos tarde (Danny, 3 nov
+        # 2026: "empezaron a aparecer los resultados pero despues de varios
+        # segundos").
+        _hips = HIPODROMOS
+        for _ in range(20):
+            _time.sleep(0.5)
+            if HIPODROMOS is not _hips and HIPODROMOS and tengo["carreras"]:
+                try:
+                    _tvg_procesar_races(list(tengo["carreras"].values()),
+                                        hace=edad + 0.5 * (_ + 1))
+                except Exception:
+                    pass
+                _hips = HIPODROMOS
 
 
 def _tvg_poll_loop():
@@ -14758,6 +14835,10 @@ def _cargar_cartelera():
         pedido = urllib.request.Request(f"{url}/api/cartelera")
         if token:
             pedido.add_header("Authorization", "Bearer " + token)
+        # COMPRIMIDA. Son ~400 KB y la caja la pide cada 90 s (ver
+        # _refrescar_pistas_nuevas): sin esto viajaban enteros, ~380 MB al dia
+        # por caja. Comprimida pesa unas diez veces menos (Danny, 3 nov 2026).
+        pedido.add_header("Accept-Encoding", "gzip")
         # 20 s, no 6. El servidor contesta en dos decimas con la jornada ya
         # hecha, pero si le toca bajarla de TVG tarda ~4,6 s — y con 6 s de
         # espera eso se pasaba con nada que el servidor estuviera ocupado. Al
@@ -14765,7 +14846,11 @@ def _cargar_cartelera():
         # que el servidor existe para evitar. Esperar unos segundos de mas una
         # vez al dia es mas barato que eso.
         with urllib.request.urlopen(pedido, timeout=20) as r:
-            datos = json.loads(r.read().decode("utf-8"))
+            crudo = r.read()
+            if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+                import gzip as _gz
+                crudo = _gz.decompress(crudo)
+            datos = json.loads(crudo.decode("utf-8"))
         hips = datos.get("hipodromos") or []
         if not hips:
             return _cargar_desde_tvg()
@@ -14798,9 +14883,12 @@ def _cargar_cartelera():
         # definida y el servidor central no la cambia — de aca solo salen los
         # hipodromos, las carreras y los caballos.
         return hips, "ok"
-    except Exception:
+    except Exception as e:
         # Cualquier problema —servidor caído, red, respuesta rara— y se sigue como
         # siempre. Que el servidor falle no puede dejar a la caja sin jornada.
+        # Pero queda anotado: callado, una caja de otro PC se quedaba en
+        # "Verificando" sin que se supiera por que (Danny, 3 nov 2026).
+        _log_error("cartelera del servidor: %r" % (e,))
         return _cargar_desde_tvg()
 
 
@@ -21030,7 +21118,10 @@ class UIManagerMixin:
             # Antes bastaba con que no quedara ninguna abierta, y una pista con su
             # última carrera corriendo ya salía gris —y fuera del buscador— justo
             # cuando el cajero la necesita para cobrar.
-            activo = not pista_terminada(h)
+            try:
+                activo = not pista_terminada(h)
+            except Exception:
+                activo = True     # una pista con un dato raro no apaga a las demas
             # Y SI SU DUEÑO LA SUSPENDIO O LA CERRO PARA ESTE LOCAL, TAMPOCO.
             # Danny (28 oct 2026): "desde burro suspendi todas las carreras de Le
             # Mans pero en su cajero Valentina sigue saliendo activo". Cada
@@ -24408,6 +24499,9 @@ class CarreraManagerMixin:
                 threading.Thread(target=_aplicar_ordenes_del_servidor, daemon=True).start()
                 # Sus locales y cajeros, al dia con el servidor.
                 threading.Thread(target=refrescar_mi_cliente, daemon=True).start()
+                # Y los tickets del local que estan en el servidor (ver
+                # bajar_tickets_del_central).
+                threading.Thread(target=self._bajar_tickets_y_mostrar, daemon=True).start()
                 # Y sus cierres de caja, para que el dueño los vea desde donde sea.
                 threading.Thread(target=subir_cuadres, daemon=True).start()
         except tk.TclError:
@@ -24419,6 +24513,30 @@ class CarreraManagerMixin:
         try:
             self._tick_pendiente = self.root.after(1000, self._tick)
         except tk.TclError:
+            pass
+
+
+    # --- _bajar_tickets_y_mostrar ---
+    def _bajar_tickets_y_mostrar(self):
+        """Trae del servidor los tickets del local (ver bajar_tickets_del_central)
+        y, si llego algo, recarga la lista y el historial."""
+        try:
+            n = bajar_tickets_del_central(self.cliente_id, getattr(self, "local_id", None))
+        except Exception as e:
+            _log_error("bajar tickets del servidor: %r" % (e,))
+            return
+        if not n:
+            return
+        def _mostrar():
+            try:
+                self.tickets = load_tickets(self.cliente_id)
+                self._actualizar_contadores()
+                self._refrescar_ventana_historial()
+            except Exception:
+                pass
+        try:
+            self.root.after(0, _mostrar)
+        except Exception:
             pass
 
 
@@ -28645,6 +28763,7 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         # (no del cliente): dos clientes no pueden repetir id.
         self.proximo_id   = _max_ticket_id() + 1
         self.tickets      = load_tickets(self.cliente_id)
+        threading.Thread(target=self._bajar_tickets_y_mostrar, daemon=True).start()
         self.total_sesion = sum(t["monto"] for t in self.tickets
                                 if t.get("caja_id") == self.caja_id
                                 and not t["anulado"] and not t["cobrado"])
