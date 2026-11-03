@@ -2054,15 +2054,16 @@ def _enviar_lote_central(url, token, paquete) -> bool:
 _tickets_central = {"firma": ""}
 
 
-def bajar_tickets_del_central(cliente_id, local_id=None) -> int:
-    """Trae los tickets del local que esta caja no tiene, y pone al dia los que
+def bajar_tickets_del_central(cliente_id, local_id=None, caja_id="") -> int:
+    """Trae los tickets de esta caja (de su local) que esta base no tiene, y pone al dia los que
     tiene sin cambios por subir. Un ticket que esta caja cambio y todavia no
     mando NO se toca: lo suyo es lo ultimo. Devuelve cuantos cambiaron."""
     from urllib.parse import quote as _quote
     if not cliente_id:
         return 0
-    d = _hablar_con_central("/api/caja/tickets?local_id=%d&firma=%s"
-                            % (int(local_id or 0), _quote(_tickets_central["firma"], safe="")),
+    d = _hablar_con_central("/api/caja/tickets?local_id=%d&caja_id=%s&firma=%s"
+                            % (int(local_id or 0), _quote(str(caja_id or ""), safe=""),
+                               _quote(_tickets_central["firma"], safe="")),
                             timeout=30)
     if not d or not d.get("ok") or d.get("igual"):
         return 0
@@ -2530,6 +2531,7 @@ def _fundir_en_archivo(ruta, entradas) -> int:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, ruta)
+    _olvidar_vistazo_cierres()
     return len(nuevas)
 
 
@@ -3749,7 +3751,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.41"
+VERSION_APP = "1.1.42"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -5519,7 +5521,45 @@ def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
     return tickets
 
 
+# ESCRITURAS EN LOTE. Danny (3 nov 2026): "todo el programa se esta quedando
+# pegado... tarda mucho en puyar los botones". El resolutor corre en la pantalla
+# cada 5 s y escribia cada ticket por separado -abrir la base, escribir,
+# guardar en disco, cerrar-, dos o tres veces por ticket. Con el historial del
+# local bajado del servidor eran cientos seguidas y la caja se congelaba
+# (medido: 13 s de 70 con 1.500 tickets). Dentro de `_en_lote()` las tres
+# funciones de abajo solo anotan, y todo se guarda junto al salir.
+_lote_tickets = threading.local()
+
+
+class _en_lote:
+    def __enter__(self):
+        _lote_tickets.cola = []
+        return self
+
+    def __exit__(self, *_a):
+        cola, _lote_tickets.cola = getattr(_lote_tickets, "cola", None) or [], None
+        if cola:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            try:
+                for sql, args in cola:
+                    conn.execute(sql, args)
+                conn.commit()
+            finally:
+                conn.close()
+        return False
+
+
+def _anotar_en_lote(sql, args) -> bool:
+    cola = getattr(_lote_tickets, "cola", None)
+    if cola is None:
+        return False
+    cola.append((sql, args))
+    return True
+
+
 def update_ticket_resultado(ticket_id, resultado: str):
+    if _anotar_en_lote("UPDATE tickets SET resultado = ? WHERE id = ?", (resultado, ticket_id)):
+        return
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.execute("UPDATE tickets SET resultado = ? WHERE id = ?", (resultado, ticket_id))
     conn.commit()
@@ -5535,6 +5575,8 @@ def update_ticket_resultado(ticket_id, resultado: str):
 
 
 def update_ticket_premio(ticket_id, premio: int):
+    if _anotar_en_lote("UPDATE tickets SET premio = ? WHERE id = ?", (premio, ticket_id)):
+        return
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.execute("UPDATE tickets SET premio = ? WHERE id = ?", (premio, ticket_id))
     conn.commit()
@@ -5545,6 +5587,10 @@ def update_ticket_prueba(ticket_id, prueba: str):
     """Deja escrita la prueba del resultado junto al ticket. Solo la primera vez:
     lo que se guarda es lo que se vio AL DECIDIR, y eso no se reescribe."""
     if not prueba:
+        return
+    if _anotar_en_lote("UPDATE tickets SET prueba_resultado = ? "
+                       "WHERE id = ? AND COALESCE(prueba_resultado,'') = ''",
+                       (prueba, ticket_id)):
         return
     conn = sqlite3.connect(DB_PATH, timeout=15)
     try:
@@ -6035,11 +6081,7 @@ def _carrera_viva(ticket):
     """
     dbid = ticket.get("db_carrera_id")
     if dbid:
-        for h in HIPODROMOS:
-            for c in h.get("carreras", []):
-                if c.get("db_carrera_id") == dbid:
-                    return c
-        return None
+        return _indice_carreras()[1].get(dbid)
     return buscar_carrera(ticket.get("carrera_id"))
 
 
@@ -6361,6 +6403,11 @@ def _resolver_tickets(tickets):
     TVG (W/P/S del feed en vivo; exóticas de pagos_carrera). Escribe a la DB.
     Devuelve True si hubo cambios. COMPARTIDO por cajero y dueño para que ambos
     perfiles resuelvan igual, apenas TVG publica el resultado."""
+    with _en_lote():
+        return _resolver_tickets_uno_a_uno(tickets)
+
+
+def _resolver_tickets_uno_a_uno(tickets):
     cambios = False
     _carreras_rellenadas = set()   # evita releer pagos_carrera por cada ticket
     for t in tickets:
@@ -14804,6 +14851,7 @@ def asegurar_carrera_db(carrera, hipodromo=None):
         conn.commit(); conn.close()
         if cid:
             carrera["db_carrera_id"] = cid      # queda en memoria para los siguientes
+            _idx_carreras_version[0] += 1     # ver _indice_carreras
         return cid
     except Exception as e:
         print("[ENLACE] no se pudo enlazar la carrera con la base: %r" % (e,), flush=True)
@@ -18241,6 +18289,19 @@ def _esta_corriendo(codigo_track: str, numero_carrera: int) -> bool:
 
 _CIERRES_MANUALES_PATH = os.path.join(_DIR, "cierres_manuales.json")
 _cierres_manuales_cache = {"mtime": None, "claves": set()}
+# PREGUNTAR AL DISCO UNA VEZ POR SEGUNDO, NO POR TICKET. Danny (3 nov 2026):
+# "todo el programa se esta quedando pegado". Estas cachés ya existian, pero
+# miraban la fecha del archivo en CADA llamada, y se llaman por cada ticket y
+# por cada carrera en cada vuelta del tick: miles de consultas al disco por
+# segundo con el historial del local. Un cierre o una suspension se nota, como
+# mucho, un segundo despues.
+_VISTO_HACE = 1.0
+
+def _olvidar_vistazo_cierres():
+    """Lo recien escrito se ve ya, sin esperar el segundo de _VISTO_HACE."""
+    for _c in (_cierres_manuales_cache, _cierres_locales_cache, _susp_locales_cache):
+        _c["visto"] = -9.0
+
 
 # ── REABRIR una carrera cerrada ──────────────────────────────────────────────
 #
@@ -18355,6 +18416,10 @@ def _cargar_cierres_manuales() -> set:
     para que CUALQUIER instancia (dueño o cajero) respete el cierre, no solo la que
     lo hizo. Cache por mtime: estado_carrera se llama muchísimo y no debe leer disco
     en cada llamada."""
+    # Al disco, como mucho una vez por segundo (ver _VISTO_HACE).
+    if _time_mod.monotonic() - _cierres_manuales_cache.get("visto", -9.0) < _VISTO_HACE:
+        return _cierres_manuales_cache["claves"]
+    _cierres_manuales_cache["visto"] = _time_mod.monotonic()
     try:
         m = (os.path.getmtime(_CIERRES_MANUALES_PATH), _mtime_reaperturas())
     except OSError:
@@ -18389,6 +18454,7 @@ def _cerrar_carrera_manual(carrera):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, _CIERRES_MANUALES_PATH)
+    _olvidar_vistazo_cierres()
     _cierres_manuales_cache["mtime"] = None            # forzar recarga
     # Reflejarlo de inmediato en ESTE proceso, sin esperar la recarga por mtime.
     _cierre_log[clave] = {"fuente": "manual", "tiempo": datetime.now(),
@@ -18409,6 +18475,10 @@ _cierres_locales_cache = {"mtime": None, "claves": set()}
 def _cargar_cierres_locales() -> set:
     """Set de claves 'clave_carrera|local_id' cerradas manualmente SOLO en un local.
     Cache por mtime (se lee muy seguido, no debe pegar disco en cada llamada)."""
+    # Al disco, como mucho una vez por segundo (ver _VISTO_HACE).
+    if _time_mod.monotonic() - _cierres_locales_cache.get("visto", -9.0) < _VISTO_HACE:
+        return _cierres_locales_cache["claves"]
+    _cierres_locales_cache["visto"] = _time_mod.monotonic()
     try:
         m = (os.path.getmtime(_CIERRES_LOCALES_PATH), _mtime_reaperturas())
     except OSError:
@@ -18671,6 +18741,7 @@ def _anotar_en_archivo(ruta, clave, valor, cache):
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, ruta)
     cache["mtime"] = None            # forzar recarga
+    _olvidar_vistazo_cierres()
 
 
 def _avisar_si_no_se_hizo(exc, val, tb):
@@ -18740,6 +18811,7 @@ def _cerrar_carrera_manual_local(carrera, local_id, cliente_id=None):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, _CIERRES_LOCALES_PATH)
+    _olvidar_vistazo_cierres()
     _cierres_locales_cache["mtime"] = None            # forzar recarga
     _subir_cierres_pronto()
 
@@ -18837,6 +18909,10 @@ def _cargar_suspendidas_locales() -> set:
     """Set de claves 'clave_carrera|local_id' suspendidas (reembolso total) SOLO en
     un local — el dueño la suspendió con alcance específico, no 'Todos los locales'.
     Cache por mtime, mismo patrón que _cargar_cierres_locales."""
+    # Al disco, como mucho una vez por segundo (ver _VISTO_HACE).
+    if _time_mod.monotonic() - _susp_locales_cache.get("visto", -9.0) < _VISTO_HACE:
+        return _susp_locales_cache["claves"]
+    _susp_locales_cache["visto"] = _time_mod.monotonic()
     try:
         m = os.path.getmtime(_SUSPENDIDAS_LOCALES_PATH)
     except OSError:
@@ -18909,6 +18985,7 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, _SUSPENDIDAS_LOCALES_PATH)
+    _olvidar_vistazo_cierres()
     _susp_locales_cache["mtime"] = None            # forzar recarga
     _subir_cierres_pronto()
 
@@ -20467,11 +20544,32 @@ def _estado_carrera_calculo(carrera):
 
 
 def buscar_carrera(carrera_id):
-    for h in HIPODROMOS:
-        for c in h["carreras"]:
-            if c["id"] == carrera_id:
-                return c
-    return None
+    return _indice_carreras()[0].get(carrera_id)
+
+
+# UN INDICE, NO UNA BUSQUEDA POR TICKET. Danny (3 nov 2026): "todo el programa
+# se esta quedando pegado". buscar_carrera y _carrera_viva recorrian TODAS las
+# carreras del dia (367 hoy) por cada ticket, varias veces por segundo: con el
+# historial del local eran cientos de miles de comparaciones en cada vuelta de
+# la pantalla. Se rehace solo cuando cambia la cartelera (otra lista, otra
+# carrera) o se le pone el numero de la base a una carrera.
+_idx_carreras = {"firma": None, "por_id": {}, "por_db": {}}
+_idx_carreras_version = [0]
+
+
+def _indice_carreras():
+    hips = HIPODROMOS
+    firma = (id(hips), _idx_carreras_version[0],
+             tuple((id(h.get("carreras")), len(h.get("carreras") or [])) for h in hips))
+    if firma != _idx_carreras["firma"]:
+        por_id, por_db = {}, {}
+        for h in hips:
+            for c in h.get("carreras") or []:
+                por_id.setdefault(c.get("id"), c)
+                if c.get("db_carrera_id"):
+                    por_db.setdefault(c["db_carrera_id"], c)
+        _idx_carreras.update(firma=firma, por_id=por_id, por_db=por_db)
+    return _idx_carreras["por_id"], _idx_carreras["por_db"]
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -24466,8 +24564,13 @@ class CarreraManagerMixin:
                 self._auto_marcar_suspendidas()
                 try: _chequear_min_caballos(self.cliente_id)
                 except Exception: pass
-                try: _chequear_tickets_vencidos(self.cliente_id)
-                except Exception: pass
+                # UNA VEZ POR MINUTO, no cada 4 s: el plazo de cobro se cuenta
+                # en horas, y cada pasada escribe en la base desde la pantalla.
+                self._venc_tick = getattr(self, "_venc_tick", 0) + 1
+                if self._venc_tick >= 15:
+                    self._venc_tick = 0
+                    try: _chequear_tickets_vencidos(self.cliente_id)
+                    except Exception: pass
             # Resolución de tickets a ganador/perdedor con resultado oficial. Cada 5s.
             self._resol_tick = getattr(self, "_resol_tick", 0) + 1
             if self._resol_tick >= 5:
@@ -24521,7 +24624,8 @@ class CarreraManagerMixin:
         """Trae del servidor los tickets del local (ver bajar_tickets_del_central)
         y, si llego algo, recarga la lista y el historial."""
         try:
-            n = bajar_tickets_del_central(self.cliente_id, getattr(self, "local_id", None))
+            n = bajar_tickets_del_central(self.cliente_id, getattr(self, "local_id", None),
+                                          getattr(self, "caja_id", ""))
         except Exception as e:
             _log_error("bajar tickets del servidor: %r" % (e,))
             return
@@ -24610,6 +24714,22 @@ class CarreraManagerMixin:
     # ── PIN ───────────────────────────────────────────────────────────────────
 
     # --- _auto_marcar_reembolsos ---
+    def _mis_tickets(self):
+        """Los tickets que ESTA caja vende, cobra y resuelve: los de su caja y su
+        local. Las revisiones automaticas solo tocan estos.
+
+        Danny (3 nov 2026): "eso de recorrer todas las carreras con cada ticket
+        no creo que sea la arquitectura correcta". No lo es: la caja revisaba
+        cada 4-5 s TODOS los tickets que tuviera en su base, tambien los de otras
+        cajas, que ya resuelve la que los vendio. El historial y el cobro ya
+        miraban solo los de la caja (ver _tickets_filtrados y _buscar_cobro)."""
+        caja = getattr(self, "caja_id", None)
+        if not caja:
+            return self.tickets
+        local = getattr(self, "local_id", None) or None
+        return [t for t in self.tickets
+                if t.get("caja_id") == caja and (t.get("local_id") or None) == local]
+
     def _auto_marcar_suspendidas(self):
         """CARRERAS SUSPENDIDAS ('Abandoned' de Stake, suspensión GLOBAL del dueño, o
         suspensión de SOLO su local). Sus tickets pendientes pasan a REEMBOLSO TOTAL
@@ -24618,7 +24738,7 @@ class CarreraManagerMixin:
         ESE local; el resto de locales del cliente sigue igual. Los picks se dejan
         para manejo manual."""
         cambios = False
-        for t in self.tickets:
+        for t in self._mis_tickets():
             if t.get("anulado") or t.get("cobrado"):
                 continue
             if (t.get("tipo") or "") in TIPOS_PICK or t.get("pick_legs"):
@@ -24662,7 +24782,7 @@ class CarreraManagerMixin:
             if confirm is None:
                 confirm = self._scratch_confirm = {}
             afectados = {}   # tid -> (monto_reembolso, es_total)
-            for t in self.tickets:
+            for t in self._mis_tickets():
                 if t.get("anulado") or t.get("cobrado"):
                     continue
                 if (t.get("tipo") or "") in TIPOS_PICK or t.get("pick_legs"):
@@ -24741,7 +24861,7 @@ class CarreraManagerMixin:
         """Resuelve tickets pendientes con el resultado oficial (función compartida
         _resolver_tickets). Corre en el tick Y al abrir el programa."""
         try:
-            if _resolver_tickets(self.tickets):
+            if _resolver_tickets(self._mis_tickets()):
                 try: self._actualizar_contadores()
                 except Exception: pass
                 try: self._refrescar_ventana_historial()

@@ -726,9 +726,9 @@ def recibir_tickets(lote: dict, authorization: str = Header(default="")):
 # tickets, las cajas no se estan conectando bien al servidor central en ningun
 # aspecto cuando estan en un computador nuevo". La caja solo SUBIA sus tickets:
 # en otro computador su base empezaba vacia y el historial tambien. Aqui se dan
-# los del local, y solo si cambiaron desde la ultima vez (firma).
+# los de la caja (de su local), y solo si cambiaron desde la ultima vez (firma).
 @app.get("/api/caja/tickets")
-def tickets_para_la_caja(local_id: int = 0, firma: str = "",
+def tickets_para_la_caja(local_id: int = 0, caja_id: str = "", firma: str = "",
                          authorization: str = Header(default="")):
     import hashlib
     import sqlite3
@@ -738,6 +738,10 @@ def tickets_para_la_caja(local_id: int = 0, firma: str = "",
     if local_id:
         sql += " AND local_id=?"
         args.append(int(local_id))
+    # Los de ESA caja: su historial y su cobro solo miran los suyos.
+    if caja_id:
+        sql += " AND caja_id=?"
+        args.append(str(caja_id))
     conn = sqlite3.connect(core.DB_PATH, timeout=30)
     try:
         filas = [list(f) for f in conn.execute(sql + " ORDER BY id", args)]
