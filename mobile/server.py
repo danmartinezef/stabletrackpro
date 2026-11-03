@@ -905,6 +905,58 @@ def senales_para_la_caja(authorization: str = Header(default="")):
         return respuesta
 
 
+# EL ESTADO DE LAS CARRERAS EN VIVO BAJA A LA CAJA.
+#
+# Danny (3 nov 2026): en otro computador la caja abria con "Datos sin
+# actualizar". La caja leia ese estado directo de la fuente, que solo contesta
+# desde Estados Unidos. Este servidor ya lo lee cada 12 s (ver el arranque):
+# aqui se da su ultima lectura, y la caja la procesa igual que antes.
+# Pesa: el dia entero son ~840 KB (38 KB comprimidos), y cada 10 s por caja
+# serian ~160 MB al dia por caja. Asi que solo viajan las carreras que
+# CAMBIARON desde lo que la caja ya tiene (una terminada no cambia mas), mas la
+# lista de cuales existen, para que la caja quite las que ya no estan.
+_vivo = {"t": None, "ver": 0, "carreras": {}, "epoca": "%d" % __import__("time").time()}
+_vivo_lock = threading.Lock()
+
+
+def _vivo_al_dia():
+    lect = core._tvg_ultima_lectura
+    if lect.get("t") == _vivo["t"]:
+        return
+    _vivo["ver"] += 1
+    v = _vivo["ver"]
+    nuevas = {}
+    for rc in lect.get("races") or []:
+        k = "%s|%s" % ((rc.get("track") or {}).get("code", ""), rc.get("number"))
+        txt = json.dumps(rc, sort_keys=True, ensure_ascii=False)
+        antes = _vivo["carreras"].get(k)
+        nuevas[k] = (antes[0], txt, rc) if antes and antes[1] == txt else (v, txt, rc)
+    _vivo["carreras"] = nuevas
+    _vivo["t"] = lect.get("t")
+
+
+@app.get("/api/caja/carreras_en_vivo")
+def carreras_en_vivo_para_la_caja(desde: int = 0, epoca: str = "",
+                                  authorization: str = Header(default="")):
+    import time as _t
+    if not _token_central_ok(authorization):
+        try:
+            _leer_token(authorization)          # o la sesion de una persona
+        except HTTPException:
+            raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    with _vivo_lock:
+        if not core._tvg_ultima_lectura.get("races"):
+            return {"ok": False}
+        _vivo_al_dia()
+        if epoca != _vivo["epoca"]:
+            desde = 0
+        return {"ok": True, "edad": max(0.0, _t.time() - float(_vivo["t"] or 0)),
+                "epoca": _vivo["epoca"], "ver": _vivo["ver"],
+                "claves": list(_vivo["carreras"]),
+                "cambios": {k: rc for k, (v, _txt, rc) in _vivo["carreras"].items()
+                            if v > desde}}
+
+
 # LA CAJA DEJA DE PREGUNTAR CADA DOS SEGUNDOS: EL SERVIDOR LE AVISA.
 #
 # Danny (29 oct 2026): "la idea es que no exista ese bombardeo por parte del

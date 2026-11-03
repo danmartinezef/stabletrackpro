@@ -3661,7 +3661,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.38"
+VERSION_APP = "1.1.39"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -14238,6 +14238,135 @@ def _tvg_respuesta_ok(r):
         return False
 
 
+# LO ULTIMO QUE SE LEYO, para dárselo a las cajas (ver /api/caja/carreras_en_vivo).
+_tvg_ultima_lectura = {"races": None, "t": 0.0}
+
+
+def _tvg_procesar_races(races, hace=0.0):
+    """Lo que se hace con una lectura buena del estado de las carreras. `hace`:
+    cuantos segundos tiene la lectura (0 si se acaba de leer aqui)."""
+    import time as _time
+
+    cerradas: dict[str, set] = {}
+    corriendo: dict[str, set] = {}
+    for rc in races:
+        st    = (rc.get("status") or {}).get("code", "")
+        mtp   = rc.get("mtp")
+        track = (rc.get("track") or {}).get("code", "")
+        track = _TVG_A_NUESTRO.get(track, track)
+        num   = rc.get("number")
+        if not track or num is None:
+            continue
+        # Cerrar SOLO por estado real de TVG:
+        #   SK = la carrera arrancó (gate abierto)
+        #   RO = resultados oficiales
+        # mtp=0 NO cierra: una carrera "O/abierta" o "IC/próxima"
+        # puede tener mtp=0 (falta <1 min) y seguir aceptando apuestas
+        # hasta que arranque (SK). Cerrar por mtp cerraba de más.
+        # ANULADA en TVG ("NO CONTEST"/"NC"): vale lo mismo que el
+        # "Abandoned" de Stake. Antes solo se miraba el de Stake, asi
+        # que una carrera que TVG daba por nula seguia viva.
+        if es_estado_void(st) or es_estado_void(
+                (rc.get("status") or {}).get("name", "")):
+            try:
+                print("[VOID] TVG dice %r en %s c%s -> se suspende"
+                      % (st, track, num), flush=True)
+                _stake_suspender(track, num)
+            except Exception:
+                pass
+            continue
+        if st in ("RO", "SK"):
+            cerradas.setdefault(track, set()).add(int(num))
+        if st == "SK":
+            corriendo.setdefault(track, set()).add(int(num))
+        if st in ("O", "IC") and mtp is not None and mtp > 0:
+            with _tvg_lock:
+                _tvg_mtp[(track, int(num))] = (int(mtp) * 60, _time.monotonic() - hace)
+
+    # RECONSTRUIR el estado desde el feed ACTUAL (no acumular). El feed
+    # trae todas las carreras del día, incluidas las terminadas (RO),
+    # así que reemplazar es seguro y evita que queden marcadas como
+    # cerradas carreras de un día anterior (mismo código+número).
+    # Antes de reemplazar el estado, se anota quien es NUEVA. Va
+    # aca y no dentro del lock porque escribe a disco.
+    try:
+        _tvg_anotar_cierres(cerradas)
+    except Exception:
+        pass
+    with _tvg_lock:
+        _tvg_cerradas.clear()
+        _tvg_cerradas.update(cerradas)
+        _tvg_corriendo.clear()
+        _tvg_corriendo.update(corriendo)
+        for track, nums in cerradas.items():
+            for n in nums:
+                _tvg_mtp.pop((track, n), None)
+
+    try:
+        _actualizar_odds_tvg(races)
+    except Exception:
+        pass
+    try:
+        _aplicar_posttime_tvg(races)
+    except Exception:
+        pass
+    try:
+        _aplicar_wagertypes_tvg(races)
+    except Exception:
+        pass
+    try:
+        _aplicar_resultados_tvg(races)
+    except Exception:
+        pass
+
+
+def _tvg_por_el_servidor() -> bool:
+    """Si este equipo recibe el estado de las carreras del servidor en vez de
+    leerlo el mismo.
+
+    Danny (3 nov 2026): en otro computador la caja abria con "Datos sin
+    actualizar". La caja lo leia directo de la fuente, que solo contesta desde
+    Estados Unidos: en el PC de Danny funcionaba por el VPN, en un local no. El
+    servidor ya lo lee cada 12 s; la caja se lo pide a el."""
+    return (not ES_EL_SERVIDOR_CENTRAL) and _central_configurado()
+
+
+def _tvg_poll_desde_central():
+    """El sondeo de una caja: pide al servidor su ultima lectura y la procesa
+    igual que si la hubiera leido ella. Sin lectura fresca no toca nada, y el
+    LED dice que los datos no estan al dia, como antes."""
+    import time as _time
+    from urllib.parse import quote as _quote
+    global _tvg_ultimo_ok
+    # Solo bajan las carreras que cambiaron: aqui se guarda el dia completo.
+    tengo = {"epoca": "", "ver": 0, "carreras": {}}
+    while True:
+        try:
+            d = _hablar_con_central("/api/caja/carreras_en_vivo?desde=%d&epoca=%s"
+                                    % (tengo["ver"], _quote(tengo["epoca"], safe="")),
+                                    timeout=20, sesion=_SESION_CENTRAL.token or None)
+            edad = float((d or {}).get("edad") or 0)
+            if d and d.get("ok"):
+                if d.get("epoca") != tengo["epoca"]:
+                    tengo = {"epoca": d.get("epoca") or "", "ver": 0, "carreras": {}}
+                tengo["carreras"].update(d.get("cambios") or {})
+                claves = set(d.get("claves") or [])
+                tengo["carreras"] = {k: v for k, v in tengo["carreras"].items() if k in claves}
+                tengo["ver"] = int(d.get("ver") or 0)
+            if d and d.get("ok") and edad <= _TVG_CAIDO_TRAS_SEG:
+                _tvg_ultimo_ok = _time.monotonic() - edad
+                try:
+                    with open(TVG_HB_PATH, "w", encoding="utf-8") as _fhb:
+                        _fhb.write(str(_time.time() - edad))
+                    os.utime(TVG_HB_PATH, (_time.time() - edad, _time.time() - edad))
+                except Exception:
+                    pass
+                _tvg_procesar_races(list(tengo["carreras"].values()), hace=edad)
+        except Exception:
+            pass          # sin servidor: el LED ya lo dice
+        _time.sleep(10)
+
+
 def _tvg_poll_loop():
     """Hilo daemon: consulta TVG y actualiza estado/odds/horas en vivo.
     Detecta bloqueos del WAF (respuesta no-JSON) y reintenta con backoff en vez
@@ -14266,6 +14395,9 @@ def _tvg_poll_loop():
     # es imposible que este funcionando".
     global _tvg_inicio
     _tvg_inicio = _time.monotonic()
+    if _tvg_por_el_servidor():
+        _tvg_poll_desde_central()
+        return
 
     session, es_curl = None, False
     _espera = 15
@@ -14297,78 +14429,8 @@ def _tvg_poll_loop():
                 except Exception:
                     pass
                 races = (r.json().get("data") or {}).get("races") or []
-
-                cerradas: dict[str, set] = {}
-                corriendo: dict[str, set] = {}
-                for rc in races:
-                    st    = (rc.get("status") or {}).get("code", "")
-                    mtp   = rc.get("mtp")
-                    track = (rc.get("track") or {}).get("code", "")
-                    track = _TVG_A_NUESTRO.get(track, track)
-                    num   = rc.get("number")
-                    if not track or num is None:
-                        continue
-                    # Cerrar SOLO por estado real de TVG:
-                    #   SK = la carrera arrancó (gate abierto)
-                    #   RO = resultados oficiales
-                    # mtp=0 NO cierra: una carrera "O/abierta" o "IC/próxima"
-                    # puede tener mtp=0 (falta <1 min) y seguir aceptando apuestas
-                    # hasta que arranque (SK). Cerrar por mtp cerraba de más.
-                    # ANULADA en TVG ("NO CONTEST"/"NC"): vale lo mismo que el
-                    # "Abandoned" de Stake. Antes solo se miraba el de Stake, asi
-                    # que una carrera que TVG daba por nula seguia viva.
-                    if es_estado_void(st) or es_estado_void(
-                            (rc.get("status") or {}).get("name", "")):
-                        try:
-                            print("[VOID] TVG dice %r en %s c%s -> se suspende"
-                                  % (st, track, num), flush=True)
-                            _stake_suspender(track, num)
-                        except Exception:
-                            pass
-                        continue
-                    if st in ("RO", "SK"):
-                        cerradas.setdefault(track, set()).add(int(num))
-                    if st == "SK":
-                        corriendo.setdefault(track, set()).add(int(num))
-                    if st in ("O", "IC") and mtp is not None and mtp > 0:
-                        with _tvg_lock:
-                            _tvg_mtp[(track, int(num))] = (int(mtp) * 60, _time.monotonic())
-
-                # RECONSTRUIR el estado desde el feed ACTUAL (no acumular). El feed
-                # trae todas las carreras del día, incluidas las terminadas (RO),
-                # así que reemplazar es seguro y evita que queden marcadas como
-                # cerradas carreras de un día anterior (mismo código+número).
-                # Antes de reemplazar el estado, se anota quien es NUEVA. Va
-                # aca y no dentro del lock porque escribe a disco.
-                try:
-                    _tvg_anotar_cierres(cerradas)
-                except Exception:
-                    pass
-                with _tvg_lock:
-                    _tvg_cerradas.clear()
-                    _tvg_cerradas.update(cerradas)
-                    _tvg_corriendo.clear()
-                    _tvg_corriendo.update(corriendo)
-                    for track, nums in cerradas.items():
-                        for n in nums:
-                            _tvg_mtp.pop((track, n), None)
-
-                try:
-                    _actualizar_odds_tvg(races)
-                except Exception:
-                    pass
-                try:
-                    _aplicar_posttime_tvg(races)
-                except Exception:
-                    pass
-                try:
-                    _aplicar_wagertypes_tvg(races)
-                except Exception:
-                    pass
-                try:
-                    _aplicar_resultados_tvg(races)
-                except Exception:
-                    pass
+                _tvg_ultima_lectura.update(races=races, t=_time.time())
+                _tvg_procesar_races(races)
             else:
                 # Respuesta no-JSON → el WAF nos bloqueó. NO tocar los datos
                 # (se quedan como estaban) pero contar el fallo para backoff.
