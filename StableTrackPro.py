@@ -27300,8 +27300,7 @@ class DataManagerMixin:
             # PAGO = cuánto movió la caja ese ticket, con signo. Antes ponía el
             # premio de TODOS los tickets, incluso de los perdedores, como si todos
             # hubieran ganado.
-            pago_str = fmt_movimiento(movimiento_caja(
-                estado_txt, t.get("total_apuesta", t["monto"]), t.get("premio")))
+            pago_str = fmt_pagado(estado_txt, t.get("premio"))
             dt_t      = self._parse_fecha_ticket(t["fecha"])
             # `dt_t` puede ser None si la fecha no se pudo leer (ver
             # _parse_fecha_ticket). Antes eso era datetime.min; ahora es None, y
@@ -27837,12 +27836,11 @@ class DataManagerMixin:
         _filas_tk = []
         for t in filtrados:
             _estado_txt, _ = self._estado_ticket_display(t)
-            _pago = t.get("premio") or 0
             _filas_tk.append([
                 t["codigo"], (t.get("fecha") or "")[:10], (t.get("fecha") or "")[11:16],
                 t.get("hipodromo", ""), t["tipo"], texto_carrera_ticket(t) or "-",
                 formato_monto(t.get("total_apuesta", t["monto"])),
-                formato_monto(_pago) if _pago else "-", _estado_txt])
+                fmt_pagado(_estado_txt, t.get("premio")), _estado_txt])
         p.tabla(_COLS, _filas_tk, size=7.5, alto=13)
 
         # Los caballos de cada ticket, debajo de la tabla y en una sola lista:
@@ -28896,12 +28894,11 @@ class DataManagerMixin:
             _filas_c = []
             for t in sorted(ts, key=lambda x: x.get("fecha", "")):
                 estado_txt, _ = self._estado_ticket_display(t)
-                _pg = t.get("premio") or 0
                 _filas_c.append([
                     t["codigo"], (t.get("fecha") or "")[:10], (t.get("fecha") or "")[11:16],
                     t.get("hipodromo", ""), t["tipo"], texto_carrera_ticket(t) or "-",
                     formato_monto(t.get("total_apuesta", t["monto"])),
-                    formato_monto(_pg) if _pg else "-", estado_txt])
+                    fmt_pagado(estado_txt, t.get("premio")), estado_txt])
             p.tabla(_COLS, _filas_c, size=7.5, alto=13)
 
             p.gap(8)
@@ -34555,9 +34552,7 @@ class DueñoApp:
                     texto_carrera_ticket(t) or "—",
                     _caballos_nums(t) or "—",
                     formato_monto(t.get("monto", 0)),
-                    fmt_movimiento(movimiento_caja(
-                        estado, t.get("total_apuesta", t.get("monto", 0)),
-                        t.get("premio"))),
+                    fmt_pagado(estado, t.get("premio")),
                     estado,
                 ))
 
@@ -37288,8 +37283,7 @@ class SuperAdminApp:
                          f"{(r['caja_num'] or 0):04d}", caj, r["fecha"],
                          hip, tipo, num_c, cab_nums or "—",
                          formato_monto(r["monto"] or 0),
-                         fmt_movimiento(movimiento_caja(est, r["monto"] or 0,
-                                                        r["premio"] or 0)),
+                         fmt_pagado(est, r["premio"] or 0),
                          est]
                 tree.insert("", "end", tags=("par" if idx % 2 else "impar", tag), values=_vals)
             pintar_resumen(marco_tot, _resumen, self._T_resumen_sa)
@@ -40514,6 +40508,26 @@ def movimiento_caja(estado, monto, premio):
     if estado == "REEMBOLSADO":
         return 0
     return monto
+
+
+def pagado_al_apostador(estado, premio):
+    """Lo que se le ENTREGO en la mano al apostador por ese ticket: el premio
+    cobrado (que ya trae lo apostado dentro) o lo reembolsado. Cero si todavia no
+    se le ha entregado nada.
+
+    Danny (3 nov 2026): una cajera leia "-$18.000" en la columna PAGO de un
+    ticket que le habia pagado $48.000 (apostado $30.000 + ganancia $18.000). Lo
+    que movio la caja es otra cuenta, y esa sigue en el resumen ("EN CAJA"): la
+    fila dice lo que se pago, igual en el historial de la caja, del dueño, del
+    superadmin, en los PDF y en el telefono."""
+    if estado in ("COBRADO", "REEMBOLSADO"):
+        return premio or 0
+    return 0
+
+
+def fmt_pagado(estado, premio):
+    v = pagado_al_apostador(estado, premio)
+    return formato_monto(v) if v else "-"
 
 
 def fmt_movimiento(valor):

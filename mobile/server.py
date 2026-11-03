@@ -5527,8 +5527,10 @@ def _ficha_ticket(t: dict) -> dict:
         "caballos":    core._caballos_nums(t) or "",
         "monto_fmt":   _fmt(t.get("monto", 0)),
         "premio_fmt":  _fmt(t.get("premio", 0)),
-        "movimiento":  core.fmt_movimiento(
-                           core.movimiento_caja(estado, t.get("monto", 0), t.get("premio", 0))),
+        # Lo que se le entrego al apostador, igual que en el escritorio (ver
+        # pagado_al_apostador).
+        "movimiento":  (core.formato_monto(core.pagado_al_apostador(estado, t.get("premio", 0)))
+                        if core.pagado_al_apostador(estado, t.get("premio", 0)) else ""),
         "cajero":      t.get("cajero_nombre", ""),
         "id_caja":     t.get("caja_num", "") or t.get("num_caja", ""),
         "local":       _nombre_local(t.get("cliente_id"), t.get("local_id")),
