@@ -958,7 +958,9 @@ def imprimir_win32(texto: str) -> bool:
         finally:
             win32print.ClosePrinter(hP)
         return True
-    except Exception:
+    except Exception as e:
+        _log_error("imprimir: Windows no tomo el trabajo en %r: %r"
+                   % (resolver_impresora(), e))
         return False
 
 
@@ -3758,6 +3760,14 @@ def _olvidar_cajeros_de_esta_caja():
         pass
 
 
+# LA LLAVE DE ESTA CAJA SE DIO DE BAJA mientras estaba abierta: el cajero entro
+# en otro computador (cada cajero trabaja en un equipo a la vez, ver
+# emitir_llave_caja). Danny (3 nov 2026): "abri la misma caja en otro computador
+# y no se salio la sesion del primero, solo se desconecto del servidor... tiene
+# es que cerrarse la sesion". La pantalla de la caja la mira y sale.
+_llave_anulada = {"si": False}
+
+
 def refrescar_mi_cliente() -> bool:
     """LA CAJA trae del servidor su cliente, sus locales, sus cajeros y sus
     codigos. Antes solo se copiaban al activarla: un cajero creado despues
@@ -3790,6 +3800,7 @@ def refrescar_mi_cliente() -> bool:
             except Exception:
                 pass
             _olvidar_cajeros_de_esta_caja()
+            _llave_anulada["si"] = True        # la caja abierta cierra su sesion
         return False
     except Exception:
         return False
@@ -21180,6 +21191,17 @@ class UIManagerMixin:
         from tkinter import messagebox
         if not messagebox.askyesno("Confirmar", "¿Cerrar sesión?", parent=self.root):
             return
+        self._salir_a_la_entrada()
+
+    # --- _salir_a_la_entrada ---
+    def _salir_a_la_entrada(self, motivo=""):
+        """Cierra la sesion y vuelve a la pantalla de entrada."""
+        from tkinter import messagebox
+        if motivo:
+            try:
+                messagebox.showinfo("Sesión cerrada", motivo, parent=self.root)
+            except Exception:
+                pass
         for widget in self.root.winfo_children():
             widget.destroy()
         self.root.withdraw()
@@ -24837,6 +24859,10 @@ class CarreraManagerMixin:
             # En el mismo pulso se le pregunta al servidor si esta cuenta sigue
             # habilitada: es una peticion de cien bytes y es lo que hace que el
             # botón "deshabilitar" del Superadmin apague de verdad esta caja.
+            if _llave_anulada["si"]:
+                _llave_anulada["si"] = False
+                self._salir_a_la_entrada("La sesión se abrió en otro computador.")
+                return
             self._sync_tick = getattr(self, "_sync_tick", 0) + 1
             if self._sync_tick >= 30:
                 self._sync_tick = 0
@@ -26180,6 +26206,8 @@ class TicketManagerMixin:
                     # intentaba imprimir primero y Windows lo mandaba a su impresora
                     # virtual («Microsoft Print to PDF»), que daba error de permiso
                     # y nunca llegaba al PDF (Danny, 27 oct 2026).
+                    _log_error("imprimir: el negocio %s saca los tickets en PDF"
+                               % (self.cliente_id,))
                     ruta = guardar_ticket_de_prueba_pdf(texto)
                     try:
                         os.startfile(ruta)
@@ -26188,9 +26216,14 @@ class TicketManagerMixin:
                     _avisar("🧪 MODO DE PRUEBA: el ticket se guardó en PDF en el "
                             "escritorio («StableTrack - tickets de prueba»).")
                     return
+                # QUEDA ESCRITO QUE PASO CON CADA TICKET (errores.log). Danny (3
+                # nov 2026): en un computador nuevo el boton Probar imprimia y los
+                # tickets no, y no habia nada que mirar.
                 if self._imprimir_win32(texto):
+                    _log_error("imprimir: ticket enviado a %r" % (resolver_impresora(),))
                     return
                 if self._imprimir_escpos(texto):
+                    _log_error("imprimir: ticket enviado por USB directo")
                     return
                 # NO HAY PDF DE RESPALDO PARA EL TICKET.
                 #
@@ -26202,10 +26235,12 @@ class TicketManagerMixin:
                 #
                 # El cierre de caja sí archiva su PDF, y está bien: ahí no hay PIN.
                 hay, porque = impresora_disponible()
+                _log_error("imprimir: NO se imprimio: %s" % (porque or "la impresora no responde"))
                 _avisar("⚠ NO SE IMPRIMIÓ: " + (porque or "la impresora no responde"))
             except Exception as e:
                 # Que la impresora falle no puede tumbar la caja, pero tampoco
                 # puede quedar mudo.
+                _log_error("imprimir: NO se imprimio: %r" % (e,))
                 _avisar(f"⚠ NO SE IMPRIMIÓ: {e}")
 
         threading.Thread(target=_trabajo, daemon=True).start()
