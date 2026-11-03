@@ -811,6 +811,19 @@ def resolver_impresora():
         bajo = nombre.lower()
         if any(p in bajo for p in _PISTAS_TERMICA):
             return nombre
+    # EL NOMBRE NO LA DELATA. Danny (3 nov 2026): con valochoa en otro
+    # computador no reconocia la impresora. Muchas termicas se instalan con un
+    # nombre generico que no trae ninguna de las pistas. Si solo hay una
+    # impresora real, es esa; si hay varias, la predeterminada de Windows.
+    if len(instaladas) == 1:
+        return instaladas[0]
+    try:
+        import win32print  # type: ignore
+        por_defecto = win32print.GetDefaultPrinter()
+        if por_defecto in instaladas:
+            return por_defecto
+    except Exception:
+        pass
     return None
 
 
@@ -3661,7 +3674,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.39"
+VERSION_APP = "1.1.40"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
