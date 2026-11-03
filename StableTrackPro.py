@@ -3686,7 +3686,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.40"
+VERSION_APP = "1.1.41"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -27510,8 +27510,17 @@ class DataManagerMixin:
             self._mostrar_aviso("Impresora: %s" % (c["impresora_nombre"] or "automática"))
 
         def _probar():
+            # PROBAR SACA PAPEL. Danny (3 nov 2026): "lo que no imprime es el
+            # boton que dice prueba". Solo le preguntaba a Windows si estaba
+            # lista: decia que si y no salia nada.
             hay, porque = impresora_disponible()
-            _mb.showinfo("Impresora", ("✓ Lista para imprimir." if hay
+            if hay:
+                hay = imprimir_win32("[C]PRUEBA DE IMPRESION\n%s\n%s\n"
+                                     % (resolver_impresora() or "",
+                                        datetime.now().strftime("%d/%m/%Y %I:%M %p")))
+                if not hay:
+                    porque = "Windows no aceptó el trabajo de impresión."
+            _mb.showinfo("Impresora", ("✓ Se mandó la prueba." if hay
                                        else "✗ No se puede imprimir: %s" % porque),
                          parent=dlg)
 
