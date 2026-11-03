@@ -3751,7 +3751,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.42"
+VERSION_APP = "1.1.43"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21692,8 +21692,14 @@ class UIManagerMixin:
         # asi que lo unico que hacia falta era que el rotulo no enganara.
         self._lbl_titulo_monto = tk.Label(
             content, text=f"MONTO DE LA APUESTA  (mín. {formato_monto(MONTO_MINIMO)})",
-            bg=T["panel"], fg=T["titulo"], font=self.f_subtitulo)
-        self._lbl_titulo_monto.pack(anchor="w")
+            bg=T["panel"], fg=T["titulo"], font=self.f_subtitulo,
+            justify="left", anchor="w")
+        # NUNCA SE CORTA: si no cabe en una linea, baja a la siguiente. Danny (3
+        # nov 2026): "donde dice Monto por jugada no caben todas las letras...
+        # las letras o el contador o los numeros nunca se pueden cortar".
+        self._lbl_titulo_monto.pack(anchor="w", fill="x")
+        self._lbl_titulo_monto.bind(
+            "<Configure>", lambda e: e.widget.configure(wraplength=max(e.width - 4, 50)))
 
         fila_entry = tk.Frame(content, bg=T["borde"], padx=1, pady=1)
         fila_entry.pack(fill="x", pady=(4, 2))
@@ -22915,7 +22921,7 @@ class UIManagerMixin:
         tk.Label(pie, text="Monto:", bg=T["panel"], fg=T["titulo"],
                  font=self.f_normal_bold).pack(side="left", padx=(16, 4))
         ent = tk.Entry(pie, textvariable=self.var_monto, font=self.f_normal_bold,
-                       width=10, justify="center", relief="flat",
+                       width=13, justify="center", relief="flat",
                        bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
                        highlightbackground=T["borde"], highlightthickness=1)
         ent.pack(side="left", ipady=3, padx=(0, 8))
@@ -23208,7 +23214,7 @@ class UIManagerMixin:
         tk.Label(cont, text="Monto:", bg=T["suave"], fg=T["titulo"],
                  font=self.f_normal_bold).pack(side="left", padx=(16, 4))
         _ent_comb = tk.Entry(cont, textvariable=self.var_monto, font=self.f_normal_bold,
-                             width=10, justify="center", relief="flat",
+                             width=13, justify="center", relief="flat",
                              bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
                              highlightbackground=T["borde"], highlightthickness=1)
         _ent_comb.pack(side="left", ipady=3, padx=(0, 8))
@@ -23392,6 +23398,15 @@ class UIManagerMixin:
                 except tk.TclError:
                     pass
             self.var_monto.set(formateado)
+            # LOS OTROS CUADROS TAMBIEN. Danny (3 nov 2026): en una exacta, al
+            # escribir en "Monto" de la barra, el cuadro grande decia 123.4567 y
+            # la barra 1.234.567. Un cambio hecho DENTRO de este aviso solo lo ve
+            # el cuadro donde se escribe (Tk no avisa a los demas mientras corre
+            # el aviso); se vuelve a poner al salir y lo ven todos.
+            try:
+                self.root.after_idle(lambda: self.var_monto.set(self.var_monto.get()))
+            except Exception:
+                pass
             if entry is not None:
                 entry.after_idle(self._cursor_tras_digitos, entry, n_dig)
         self._actualizar_barra_combinada()
