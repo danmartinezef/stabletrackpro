@@ -3751,7 +3751,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.43"
+VERSION_APP = "1.1.44"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21410,13 +21410,13 @@ class UIManagerMixin:
         f_titulo_row = tk.Frame(self.panel_centro, bg=T["panel"])
         f_titulo_row.pack(fill="x", padx=10, pady=(1, 0))
 
-        self.lbl_carrera_titulo = tk.Label(
-            f_titulo_row, text="Seleccione un hipódromo",
-            bg=T["panel"], fg=T["titulo"], font=self.f_titulo,
-            anchor="w", pady=0)
-        self.lbl_carrera_titulo.pack(side="left")
-
-        # Countdown a la derecha PRIMERO (reserva su espacio y no se corta)
+        # Countdown a la derecha PRIMERO (reserva su espacio y no se corta).
+        #
+        # El comentario ya lo decia, pero el titulo se empaquetaba ANTES y en Tk
+        # el primero se queda con el sitio: con un nombre largo el contador se
+        # salia. Danny (3 nov 2026): "en Horseshoe Indianapolis no sale el
+        # contador... las letras o el contador o los numeros nunca se pueden
+        # cortar".
         self.lbl_countdown = tk.Label(
             f_titulo_row, text="", bg=T["panel"],
             font=("Segoe UI", 12, "bold"), anchor="e")
@@ -21427,6 +21427,15 @@ class UIManagerMixin:
             f_titulo_row, text="", bg=T["panel"],
             font=("Segoe UI", 26, "bold"), padx=4, pady=0)
         self.lbl_badge_estado.pack(side="right", padx=(8, 6), anchor="center")
+
+        # El titulo, con lo que queda; si no cabe, baja a la segunda linea.
+        self.lbl_carrera_titulo = tk.Label(
+            f_titulo_row, text="Seleccione un hipódromo",
+            bg=T["panel"], fg=T["titulo"], font=self.f_titulo,
+            anchor="w", justify="left", pady=0)
+        self.lbl_carrera_titulo.pack(side="left", fill="x", expand=True)
+        self.lbl_carrera_titulo.bind(
+            "<Configure>", lambda e: e.widget.configure(wraplength=max(e.width - 4, 80)))
 
         # Botones de tipo — fila 1: apuestas simples/combinadas (F1-F6)
         frame_tipos1 = tk.Frame(self.panel_centro, bg=T["panel"])
