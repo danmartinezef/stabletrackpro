@@ -20737,6 +20737,18 @@ class UIManagerMixin:
         #   contador verde = abierta con tiempo · ● amarillo = por empezar
         #   ● rojo = corriendo (cerrada) · ● azul = resultados
         est = est  # noqa
+        # LA MISMA PREGUNTA QUE AL EMITIR. Danny (3 nov 2026): "no deja emitir el
+        # ticket porque se cerraron las apuestas pero el color rojo salio mucho
+        # despues". Emitir mira tambien el cierre o la suspension de ESTE local
+        # (carrera_cerrada_para_local) y el color solo miraba estado_carrera: la
+        # carrera cerrada para el local seguia en verde.
+        if est != "finished":
+            try:
+                if carrera_cerrada_para_local(car, getattr(self, "local_id", None),
+                                              self.cliente_id):
+                    est = "finished"
+            except Exception:
+                pass
         if est == "finished":
             # AZUL solo cuando YA hay resultados reales (orden de llegada). Si la carrera
             # apenas cerró (p.ej. Stake, más rápido que TVG/TwinSpires) y aún no hay
@@ -24502,11 +24514,28 @@ class CarreraManagerMixin:
                     _k = (c.get("track_codigo", ""), c.get("numero", 0))
                     _v = (estado_carrera(c),
                           _esta_corriendo(_k[0], _k[1]),
-                          bool(c.get("_resultado")))
+                          bool(c.get("_resultado")),
+                          # y si cerro para ESTE local (ver _actualizar_countdown)
+                          carrera_cerrada_para_local(
+                              c, getattr(self, "local_id", None), self.cliente_id))
                     if _prev.get(_k) != _v:
                         _hubo_cambio = True
                         _prev[_k] = _v
                 self._estados_prev_map = _prev
+                # La que se esta viendo, si acaba de cerrar: se pinta ya el cartel
+                # de cerrada en vez de dejar los caballos a la vista.
+                _ca = self.carrera_actual
+                if _ca is not None:
+                    _kc = (_ca.get("track_codigo", ""), _ca.get("numero", 0))
+                    _va = _prev.get(_kc)
+                    _cerr = bool(_va and (_va[0] == "finished" or _va[3]))
+                    _antes = getattr(self, "_actual_cerrada", None)
+                    if _cerr and _antes == (_kc, False):
+                        try:
+                            self._actualizar_vista_caballos(self.tipo_apuesta.get())
+                        except Exception:
+                            pass
+                    self._actual_cerrada = (_kc, _cerr)
                 if _hubo_cambio:
                     self._refrescar_carreras_rapidas()
                     # Si la carrera que se ESTÁ VIENDO acaba de recibir resultados,
