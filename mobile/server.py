@@ -1870,6 +1870,27 @@ def esc_crear_vendedor(d: EscritorioIn, u: dict = Depends(solo_superadmin)):
     return {"ok": True, "resultado": vid, "copia": copia}
 
 
+@app.get("/api/escritorio/equipo_cajero")
+def esc_equipo_cajero(cliente_id: int, login: str, u: dict = Depends(usuario_actual)):
+    """En que equipo esta abierta AHORA la caja de ese cajero: sus llaves
+    vigentes (ver emitir_llave_caja: un cajero, un equipo). La ficha del cajero
+    decia "En N equipo(s)" con un registro viejo de todos los equipos donde
+    alguna vez entro (Danny, 3 nov 2026)."""
+    import sqlite3
+    _puede_tocar_cliente(u, cliente_id)
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        core._init_llaves_caja(conn)
+        filas = conn.execute(
+            "SELECT equipo, creada, ultimo_uso FROM llaves_caja WHERE cliente_id=? "
+            "AND cajero=? AND COALESCE(anulada,'')='' ORDER BY creada DESC",
+            (int(cliente_id), str(login))).fetchall()
+    finally:
+        conn.close()
+    return {"ok": True, "equipos": [{"equipo": e or "", "desde": c or "", "ultimo_uso": x or ""}
+                                    for e, c, x in filas]}
+
+
 @app.get("/api/escritorio/copia")
 def esc_copia(cliente_id: int, u: dict = Depends(usuario_actual)):
     _puede_tocar_cliente(u, cliente_id)

@@ -3821,7 +3821,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.46"
+VERSION_APP = "1.1.47"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -32948,30 +32948,54 @@ class DueñoApp:
         t_act = [t for t in t_caja if not t["anulado"]]
         monto_total, pagado, _ = cuentas_de_tickets(t_caja)
         n_total = len(t_caja)
-        n_disp = len(dispositivos_cajero(self.cliente_id, login))
-        lim_disp = limite_dispositivos(self.cliente_id, login)
 
         # ── Datos del cajero (editables) ──
         ed = self._card(pad, "Datos del cajero", fill="x")
         tk.Label(ed, text=f"Caja: {login}    ·    ID de caja: {cn:04d}   (van en los tickets, no editables)",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena).pack(anchor="w", pady=(0, 2))
-        # LOS DISPOSITIVOS, QUE YA SE CALCULABAN Y NO SE MOSTRABAN.
-        #
-        # n_disp y lim_disp estaban ahi arriba, calculados, y no los usaba NADIE:
-        # la ficha averiguaba en cuantos equipos esta abierto este cajero y luego
-        # no lo decia. Es un dato que el dueño quiere ver —dos equipos con la misma
-        # caja es justo lo que hay que notar—, asi que se muestra.
-        #
-        # Se explica que pasa al llegar al tope, porque no es obvio y asusta: NO se
-        # bloquea a nadie, entra el equipo nuevo y se cae el que lleva mas tiempo
-        # sin usarse (ver puede_usar_dispositivo).
-        _txt_disp = ("En %d equipo(s), tope %s" % (n_disp, ("sin tope" if lim_disp <= 0
-                                                            else str(lim_disp)))
-                     + ("" if lim_disp <= 0 else
-                        ". Si entra en uno nuevo, se cierra el mas viejo."))
-        tk.Label(ed, text=_txt_disp, bg=T["panel"],
-                 fg=("#FBBF24" if 0 < lim_disp <= n_disp else T["texto_sec"]),
-                 font=self.f_pequena).pack(anchor="w", pady=(0, 6))
+        # EN QUE EQUIPO ESTA ABIERTA SU CAJA, segun el servidor. Danny (3 nov
+        # 2026): decia "En N equipo(s), tope 1" con un registro viejo de todos los
+        # equipos donde alguna vez entro. Un cajero trabaja en UN equipo a la vez
+        # (ver emitir_llave_caja); aqui se dice cual. Se pregunta aparte para no
+        # trabar la ficha.
+        _lbl_eq = tk.Label(ed, text="", bg=T["panel"], fg=T["texto_sec"],
+                           font=self.f_pequena)
+        _lbl_eq.pack(anchor="w", pady=(0, 6))
+        _res_eq = {}
+
+        def _pedir_equipo():
+            from urllib.parse import quote as _quote
+            try:
+                _res_eq["d"] = _hablar_con_central(
+                    "/api/escritorio/equipo_cajero?cliente_id=%d&login=%s"
+                    % (int(self.cliente_id), _quote(str(login))),
+                    timeout=10, sesion=_SESION_CENTRAL.token or None) or {}
+            except Exception:
+                _res_eq["d"] = None
+
+        def _mostrar_equipo(intentos=50):
+            if not _widget_vivo(_lbl_eq):
+                return
+            if "d" not in _res_eq:
+                if intentos > 0:
+                    _lbl_eq.after(200, lambda: _mostrar_equipo(intentos - 1))
+                return
+            d = _res_eq["d"]
+            if not d or not d.get("ok"):
+                return
+            eqs = d.get("equipos") or []
+            if not eqs:
+                _lbl_eq.configure(text="Su caja no está abierta en ningún equipo.")
+                return
+            e = eqs[0]
+            _desde = str(e.get("desde") or "")
+            _lbl_eq.configure(text="Caja abierta en: %s%s" % (
+                e.get("equipo") or "un equipo",
+                ("  ·  desde %s/%s %s" % (_desde[8:10], _desde[5:7], _desde[11:16]))
+                if len(_desde) >= 16 else ""))
+        if _SESION_CENTRAL.token:
+            threading.Thread(target=_pedir_equipo, daemon=True).start()
+            _mostrar_equipo()
         activo0 = caj.get("activo", True) if isinstance(caj, dict) else True
         self._ec_nombre = tk.StringVar(value=nombre)
         self._ec_user = tk.StringVar(value=(caj.get("usuario_login") if isinstance(caj, dict) else "") or login)
