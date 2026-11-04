@@ -912,7 +912,51 @@ def resolver_impresora():
     return None
 
 
-def imprimir_win32(texto: str) -> bool:
+# Por que no salio el ultimo ticket que se mando a confirmar (ver imprimir_win32).
+_motivo_impresion = {"txt": ""}
+
+
+def _esperar_que_salga(win32print, hP, job, nombre, segundos=12.0) -> bool:
+    """Espera a que la impresora SE LLEVE el trabajo de la cola de Windows.
+
+    Danny (3 nov 2026): "hoy cree tickets que no se imprimieron porque salia una
+    impresora que realmente no conectaba y esos tickets se perdieron porque no
+    se puede ver el pin". Windows decia que la impresora estaba lista y el
+    trabajo se quedaba en la cola para siempre. Si el trabajo sale de la cola,
+    se imprimio; si se traba (error, sin conexion, sin papel) o no sale a
+    tiempo, se cancela y NO se imprimio."""
+    import time as _t
+    _MAL = {0x00000002: "está en error", 0x00000020: "no está conectada",
+            0x00000040: "se quedó sin papel", 0x00000200: "no está respondiendo",
+            0x00000400: "necesita que alguien la revise"}
+    hasta = _t.monotonic() + segundos
+    while _t.monotonic() < hasta:
+        try:
+            j = win32print.GetJob(hP, job, 1)
+        except Exception:
+            return True                          # ya no esta en la cola: salio
+        st = int(j.get("Status", 0) or 0)
+        if st & (0x00000080 | 0x00001000):       # PRINTED / COMPLETE
+            return True
+        for bit, txt in _MAL.items():
+            if st & bit:
+                _motivo_impresion["txt"] = "La impresora «%s» %s." % (nombre, txt)
+                break
+        else:
+            _t.sleep(0.25)
+            continue
+        break
+    else:
+        _motivo_impresion["txt"] = ("La impresora «%s» no tomó el ticket (no está "
+                                    "conectada o está apagada)." % nombre)
+    try:
+        win32print.SetJob(hP, job, 0, None, getattr(win32print, "JOB_CONTROL_DELETE", 5))
+    except Exception:
+        pass
+    return False
+
+
+def imprimir_win32(texto: str, confirmar: bool = False) -> bool:
     """Manda el ticket por el driver de Windows a la impresora de ESTE equipo.
 
     Está a nivel de módulo (y no dentro del mixin del cajero) para que también la
@@ -950,11 +994,15 @@ def imprimir_win32(texto: str) -> bool:
 
         hP = win32print.OpenPrinter(nombre)
         try:
-            win32print.StartDocPrinter(hP, 1, ("Ticket StableTrack", None, "RAW"))
+            job = win32print.StartDocPrinter(hP, 1, ("Ticket StableTrack", None, "RAW"))
             win32print.StartPagePrinter(hP)
             win32print.WritePrinter(hP, data)
             win32print.EndPagePrinter(hP)
             win32print.EndDocPrinter(hP)
+            # Con `confirmar`, solo es True si la impresora se lo llevo.
+            if confirmar and not _esperar_que_salga(win32print, hP, job, nombre):
+                _log_error("imprimir: NO salio: %s" % _motivo_impresion["txt"])
+                return False
         finally:
             win32print.ClosePrinter(hP)
         return True
@@ -24442,7 +24490,8 @@ class UIManagerMixin:
     # ═════════════════════════════════════════════════════════════════════════
 
     # --- _mostrar_ticket_impreso ---
-    def _mostrar_ticket_impreso(self, ticket, copia: bool = False):
+    def _mostrar_ticket_impreso(self, ticket, copia: bool = False,
+                                solo_texto: bool = False, ya_impreso: bool = False):
         """Imprime el ticket a la impresora y muestra toast. El PIN nunca aparece en pantalla.
 
         `copia=True` sale desde Reimprimir: NO es un ticket nuevo —no se crea nada,
@@ -24597,8 +24646,13 @@ class UIManagerMixin:
         ]
         texto_ticket = "\n".join(lineas)
 
+        # `solo_texto`: lo arma y lo devuelve sin imprimir (al emitir se imprime
+        # ANTES de guardar, ver _imprimir_y_confirmar). `ya_impreso`: ya salio.
+        if solo_texto:
+            return texto_ticket
         self._guardar_ticket_txt(ticket["codigo"], texto_ticket)
-        self._enviar_a_impresora(texto_ticket)
+        if not ya_impreso:
+            self._enviar_a_impresora(texto_ticket)
         self._mostrar_toast(f"✓ Ticket {ticket['codigo']} emitido")
 
 
@@ -26141,6 +26195,11 @@ class TicketManagerMixin:
         tipo    = self.tipo_apuesta.get()
         jugadas = self._calcular_jugadas()
         pin     = self._generar_pin()
+        # EL NUMERO INTERNO, AHORA. Se calculaba al abrir la caja, y despues la
+        # caja baja del servidor su historial (bajar_tickets_del_central), que
+        # ocupa esos mismos numeros: la venta siguiente chocaba con un ticket
+        # bajado y no se podia guardar ("UNIQUE constraint failed: tickets.id").
+        self.proximo_id = max(self.proximo_id, _max_ticket_id() + 1)
 
         if tipo in TIPOS_PICK:
             n_slots = PICK_CARRERAS[tipo]
@@ -26262,6 +26321,26 @@ class TicketManagerMixin:
                 "local_id":     getattr(self, "local_id", None),
             }
 
+        # PRIMERO EL PAPEL, DESPUES EL TICKET. Danny (3 nov 2026): "hoy cree
+        # tickets que no se imprimieron porque salia una impresora que realmente
+        # no conectaba y esos tickets se perdieron porque no se puede ver el
+        # pin... si no tiene impresora simplemente el ticket no se puede crear".
+        # Antes se guardaba y se mandaba al servidor, y DESPUES se imprimia por
+        # detras sin saber si salio. Ahora se imprime y se espera a que la
+        # impresora se lleve el trabajo; si no, el ticket no existe.
+        _ya_impreso = False
+        if not (MODO_PRUEBA_SIN_IMPRESORA or _a_pdf):
+            if not self._imprimir_y_confirmar(self._mostrar_ticket_impreso(ticket, solo_texto=True)):
+                from tkinter import messagebox as _mb
+                _mb.showerror(
+                    "No se imprimió: el ticket NO se creó",
+                    "%s\n\nEl ticket no se emitió y no quedó registrado. Revisá la "
+                    "impresora y volvé a intentar."
+                    % (_motivo_impresion["txt"] or "La impresora no respondió."),
+                    parent=self.root)
+                return
+            _ya_impreso = True
+
         self.tickets.append(ticket)
         self.total_sesion += ticket["total_apuesta"]
         self.proximo_id   += 1
@@ -26285,9 +26364,40 @@ class TicketManagerMixin:
 
         self._actualizar_vista_caballos(tipo)
         self._actualizar_panel_derecho()
-        self._mostrar_ticket_impreso(ticket)
+        self._mostrar_ticket_impreso(ticket, ya_impreso=_ya_impreso)
         self.root.after(50, self._focus_busq_hip_entry)
 
+
+    # --- _imprimir_y_confirmar ---
+    def _imprimir_y_confirmar(self, texto) -> bool:
+        """Imprime el ticket y espera a que SALGA (ver _esperar_que_salga). Se
+        espera aqui, con el cursor de espera: son uno o dos segundos con la
+        impresora bien, y el ticket no puede existir antes de saberlo."""
+        _motivo_impresion["txt"] = ""
+        try:
+            self.root.configure(cursor="watch"); self.root.update_idletasks()
+        except Exception:
+            pass
+        try:
+            if resolver_impresora() is not None:
+                ok = imprimir_win32(texto, confirmar=True)
+            else:
+                # Sin impresora en Windows queda el USB directo: si el envio por
+                # USB funciona, la impresora recibio el ticket.
+                ok = self._imprimir_escpos(texto)
+                if not ok:
+                    _motivo_impresion["txt"] = "No hay ninguna impresora conectada."
+            _log_error("imprimir: %s" % ("ticket impreso en %r" % (resolver_impresora(),)
+                                         if ok else "NO se imprimio: " + _motivo_impresion["txt"]))
+            return ok
+        except Exception as e:
+            _motivo_impresion["txt"] = "La impresora falló: %s" % (e,)
+            return False
+        finally:
+            try:
+                self.root.configure(cursor="")
+            except Exception:
+                pass
 
     # --- _reimprimir_ultimo ---
     def _reimprimir_ultimo(self):

@@ -375,7 +375,13 @@ def _crear_driver(visible: bool):
     # CRÍTICO para ventana oculta: sin esto Chrome throttlea el JS al creerse en 2º plano.
     opts.add_argument("--disable-renderer-backgrounding")
     opts.add_argument("--disable-backgrounding-occluded-windows")
-    opts.add_argument("--disable-features=Translate,CalculateNativeWinOcclusion")
+    # Sin los modelos que Chrome se baja solo (segmentation_platform y los de
+    # "optimization guide"): en el servidor llegaron a 470 MB y este Chrome
+    # abre siempre la misma pagina (Danny, 3 nov 2026: el disco bajo 2,5 GB).
+    opts.add_argument("--disable-features=Translate,CalculateNativeWinOcclusion,"
+                      "SegmentationPlatform,OptimizationGuideModelDownloading,"
+                      "OptimizationHints,OptimizationHintsFetching,"
+                      "OptimizationTargetPrediction")
     opts.add_argument("--disable-background-networking")
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-background-timer-throttling")
