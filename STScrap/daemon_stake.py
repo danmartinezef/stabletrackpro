@@ -334,6 +334,24 @@ def _chrome_major():
                     return int(m.group(1))
             except Exception:
                 pass
+    # EN EL SERVIDOR (Linux) TAMBIEN. Solo se buscaba en las rutas de Windows:
+    # en el VPS no se encontraba, uc no sabia que version pedir y se bajaba el
+    # controlador mas nuevo. El 3 nov 2026 ese fue el 157 con Chrome 156
+    # instalado: "This version of ChromeDriver only supports Chrome version 157",
+    # Chrome no abria y Stake se cayo (la pantalla del servidor quedo en negro).
+    import shutil
+    for exe in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        ruta = shutil.which(exe)
+        if not ruta:
+            continue
+        try:
+            out = subprocess.check_output([ruta, "--version"], stderr=subprocess.DEVNULL,
+                                          timeout=10, encoding="utf-8", errors="ignore")
+            m = re.search(r"(\d+)\.\d+", out or "")
+            if m:
+                return int(m.group(1))
+        except Exception:
+            pass
     return None
 
 

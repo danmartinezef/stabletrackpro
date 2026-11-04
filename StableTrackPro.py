@@ -3845,7 +3845,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.48"
+VERSION_APP = "1.1.49"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -13054,15 +13054,19 @@ COLOR_MORADO         = "#7C3AED"
 # independiente del tema claro/oscuro). Pedido de Danny: identificar de un vistazo
 # qué conviene al negocio — verde = plata a favor (el cliente perdió), rojo = plata
 # que debemos (ganó y falta pagarle), negro = todavía no se sabe (carrera sin correr).
+# Danny (3 nov 2026): "en el historial se vean los pagados en ROJO, en azul se
+# deben ver los anulados y los pendientes se quedan como estan en naranja". El
+# mismo color en el escritorio, en el resumen y en el telefono (chipEstado).
+COLOR_PAGADO = "#DC2626"
 COLORES_ESTADO_HISTORIAL = {
     "ABIERTO":    "#111827",
-    "PENDIENTE":  "#B91C1C",
+    "PENDIENTE":  COLOR_NARANJA,
     "PERDEDOR":   "#047857",
-    "COBRADO":    COLOR_AZUL,
+    "COBRADO":    COLOR_PAGADO,
     "REEMBOLSO":  COLOR_NARANJA,
     "SUSPENDIDA": COLOR_AMBAR,
     "VENCIDO":    "#57534E",
-    "ANULADO":    "#9A3412",
+    "ANULADO":    COLOR_AZUL,
 }
 
 
@@ -25352,19 +25356,19 @@ class TicketManagerMixin:
     # --- _estado_ticket_display ---
     def _estado_ticket_display(self, ticket):
         r = ticket.get("resultado", "pendiente")
-        if ticket["anulado"]:     return "ANULADO",   self.T["texto_sec"]
+        if ticket["anulado"]:     return "ANULADO",   COLOR_AZUL
         # Un reembolso ya atendido NO es un COBRO: el cajero no pago un premio, le
         # devolvio la apuesta. Llamarlos igual borraba la diferencia justo donde hace
         # falta verla, al cuadrar la caja.
         if ticket.get("cobrado"):
             if r in ("reembolso", "suspendida"):
                 return "REEMBOLSADO", COLOR_AZUL
-            return "COBRADO",   COLOR_AZUL
+            return "COBRADO",   COLOR_PAGADO
         # Sin cobrar: la plata TODAVIA esta en la caja y hay que devolverla. Antes
         # decia "REEMBOLSO" a secas y se leia como que ya se habia hecho.
         if r == "reembolso":      return "POR REEMBOLSAR", COLOR_NARANJA
         if r == "suspendida":     return "POR REEMBOLSAR", COLOR_NARANJA
-        if r == "ganador":        return "PENDIENTE", COLOR_AMBAR
+        if r == "ganador":        return "PENDIENTE", COLOR_NARANJA
         if r == "perdedor":       return "PERDEDOR",  COLOR_ROJO
         if r == "vencido":        return "NO RECLAMADO", self.T["texto_sec"]
         return "ABIERTO", self.T["texto_sec"]
@@ -33692,19 +33696,19 @@ class DueñoApp:
 
     def _estado_ticket_display(self, ticket):
         r = ticket.get("resultado", "pendiente")
-        if ticket["anulado"]:     return "ANULADO",   self.T["texto_sec"]
+        if ticket["anulado"]:     return "ANULADO",   COLOR_AZUL
         # Un reembolso ya atendido NO es un COBRO: el cajero no pago un premio, le
         # devolvio la apuesta. Llamarlos igual borraba la diferencia justo donde hace
         # falta verla, al cuadrar la caja.
         if ticket.get("cobrado"):
             if r in ("reembolso", "suspendida"):
                 return "REEMBOLSADO", COLOR_AZUL
-            return "COBRADO",   COLOR_AZUL
+            return "COBRADO",   COLOR_PAGADO
         # Sin cobrar: la plata TODAVIA esta en la caja y hay que devolverla. Antes
         # decia "REEMBOLSO" a secas y se leia como que ya se habia hecho.
         if r == "reembolso":      return "POR REEMBOLSAR", COLOR_NARANJA
         if r == "suspendida":     return "POR REEMBOLSAR", COLOR_NARANJA
-        if r == "ganador":        return "PENDIENTE", COLOR_AMBAR
+        if r == "ganador":        return "PENDIENTE", COLOR_NARANJA
         if r == "perdedor":       return "PERDEDOR",  COLOR_ROJO
         if r == "vencido":        return "NO RECLAMADO", self.T["texto_sec"]
         return "ABIERTO", self.T["texto_sec"]
@@ -40858,7 +40862,7 @@ COLOR_ESTADO_RESUMEN = {
     "NO RECLAMADO":   "#10B981",   # el pasivo se volvió ingreso
     "PERDEDOR":       "#10B981",   # entró plata
     "ABIERTO":        "#60A5FA",   # todavía no se sabe
-    "ANULADO":        "#64748B",
+    "ANULADO":        "#2563EB",   # azul, como en el historial
 }
 
 
