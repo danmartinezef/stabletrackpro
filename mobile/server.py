@@ -1970,6 +1970,8 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
             pass
     conn = sqlite3.connect(core.DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
+    core._init_pct_historial(conn)
+    conn.commit()
 
     def filas(sql, args=()):
         return [dict(r) for r in conn.execute(sql, args)]
@@ -1989,7 +1991,10 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
         conn.execute("BEGIN")
         tablas = {t: del_cliente(t) for t in
                   ("locales", "cajeros", "codigos_activacion", "pagos", "solicitudes",
-                   "alertas", "mensajes_soporte", "cuadres_caja")}
+                   "alertas", "mensajes_soporte", "cuadres_caja",
+                   # desde cuando rige cada porcentaje (ver _anotar_cambio_pct):
+                   # sin esto el escritorio cobraria todo con el de hoy
+                   "porcentajes_historial")}
         tablas["clientes"] = del_cliente("clientes", "id")
         tablas["negocio_config"] = [f for f in del_cliente("negocio_config")
                                     if not _clave_secreta(f["clave"])]

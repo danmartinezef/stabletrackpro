@@ -3242,7 +3242,8 @@ _espejo_hilo = {"arrancado": False, "ultima": 0.0, "error": "",
 
 _TABLAS_DEL_ESPEJO = ("clientes", "locales", "cajeros", "codigos_activacion", "pagos",
                       "solicitudes", "alertas", "mensajes_soporte", "vendedores",
-                      "entregas_vendedor", "negocio_config", "cuadres_caja")
+                      "entregas_vendedor", "negocio_config", "cuadres_caja",
+                      "porcentajes_historial")
 
 
 def _cursor_espejo(conn, nuevo=None):
@@ -3264,6 +3265,8 @@ def _aplicar_espejo(datos) -> int:
             pass
     conn = sqlite3.connect(DB_PATH, timeout=20)
     try:
+        _init_pct_historial(conn)
+        conn.commit()
         conn.execute("BEGIN")
         for tabla, filas in (datos.get("tablas") or {}).items():
             if tabla not in _TABLAS_DEL_ESPEJO:
@@ -3842,7 +3845,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.47"
+VERSION_APP = "1.1.48"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -4871,6 +4874,10 @@ def _actualizar_cliente_local(cliente_id, **campos):
     vals = list(sets.values()) + [cliente_id]
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
+        if "porcentaje" in sets:
+            _v = conn.execute("SELECT porcentaje FROM clientes WHERE id=?",
+                              (cliente_id,)).fetchone()
+            _anotar_cambio_pct(conn, cliente_id, 0, _v[0] if _v else None, sets["porcentaje"])
         conn.execute(f"UPDATE clientes SET {cols} WHERE id=?", vals)
         conn.commit(); conn.close()
         return True, ""
@@ -8966,6 +8973,11 @@ def actualizar_local(local_id, **campos):
     vals = list(sets.values()) + [local_id]
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
+        if "porcentaje" in sets:
+            _v = conn.execute("SELECT cliente_id, porcentaje FROM locales WHERE id=?",
+                              (local_id,)).fetchone()
+            if _v:
+                _anotar_cambio_pct(conn, _v[0], local_id, _v[1], sets["porcentaje"])
         conn.execute(f"UPDATE locales SET {cols} WHERE id=?", vals)
         conn.commit(); conn.close()
     except Exception:
@@ -10324,6 +10336,78 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
         return False
 
 
+# EL PORCENTAJE RIGE DESDE QUE SE CAMBIA. Danny (3 nov 2026): "si se cambian,
+# el servidor lo actualiza tambien para empezar a cobrar lo que es SOLO DESDE EL
+# MOMENTO EN QUE SE CAMBIO, no es que vas a convertir todo al nuevo
+# porcentaje". La comision se calculaba con el porcentaje de AHORA para todos
+# los tickets, viejos y nuevos. Ahora cada cambio queda apuntado con su hora
+# (de Colombia, como `tickets.fecha`), y la primera vez tambien el que habia,
+# para todo lo anterior. local_id 0 = el porcentaje del cliente; en un local,
+# porcentaje NULL = hereda el del cliente.
+_PCT_DESDE_SIEMPRE = "0000-00-00 00:00:00"
+
+
+def _init_pct_historial(conn):
+    conn.execute("CREATE TABLE IF NOT EXISTS porcentajes_historial ("
+                 "cliente_id INTEGER NOT NULL, local_id INTEGER NOT NULL DEFAULT 0, "
+                 "porcentaje REAL, desde TEXT NOT NULL)")
+
+
+def _anotar_cambio_pct(conn, cliente_id, local_id, viejo, nuevo):
+    """Apunta que desde AHORA rige `nuevo` (y, si es el primer cambio, que
+    hasta ahora regia `viejo`). No hace nada si no cambio."""
+    def _n(v):
+        return None if v is None or v == "" else round(float(v), 6)
+    if _n(viejo) == _n(nuevo):
+        return
+    _init_pct_historial(conn)
+    lid = int(local_id or 0)
+    ya = conn.execute("SELECT 1 FROM porcentajes_historial WHERE cliente_id=? AND local_id=? "
+                      "LIMIT 1", (int(cliente_id), lid)).fetchone()
+    if not ya:
+        conn.execute("INSERT INTO porcentajes_historial VALUES (?,?,?,?)",
+                     (int(cliente_id), lid, _n(viejo), _PCT_DESDE_SIEMPRE))
+    conn.execute("INSERT INTO porcentajes_historial VALUES (?,?,?,?)",
+                 (int(cliente_id), lid, _n(nuevo),
+                  ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")))
+
+
+def _lineas_pct(conn, cliente_id):
+    """{local_id: [(desde, porcentaje), ...]} ordenado, o {} si nunca cambio."""
+    try:
+        _init_pct_historial(conn)
+        out = {}
+        for lid, pct, desde in conn.execute(
+                "SELECT local_id, porcentaje, desde FROM porcentajes_historial "
+                "WHERE cliente_id=? ORDER BY desde, rowid", (int(cliente_id),)):
+            out.setdefault(int(lid or 0), []).append((desde, pct))
+        return out
+    except Exception:
+        return {}
+
+
+def _pct_en(linea, fecha, actual):
+    """El porcentaje de una linea de tiempo en `fecha`; sin linea, el actual."""
+    if not linea:
+        return actual
+    v = linea[0][1]
+    for desde, pct in linea:
+        if str(fecha or "") >= desde:
+            v = pct
+        else:
+            break
+    return v
+
+
+def pct_del_ticket(cliente_id, local_id, fecha, lineas, pct_local_actual, pct_cliente_actual):
+    """El porcentaje que regia para un ticket de ese local en esa fecha."""
+    loc = _pct_en(lineas.get(int(local_id or 0)) if local_id else None, fecha,
+                  pct_local_actual)
+    if loc is not None:
+        return float(loc)
+    return float(_pct_en(lineas.get(0), fecha, pct_cliente_actual) or 0)
+
+
 def comision_de_tickets(cliente_id, tickets, pct_cliente=None) -> float:
     """La comisión que generan ESOS tickets, con el porcentaje de cada local.
 
@@ -10343,16 +10427,49 @@ def comision_de_tickets(cliente_id, tickets, pct_cliente=None) -> float:
     # datos del 20 ago 2026 esta funcion daba 61707.47 y comision_generada
     # 61707.46. Un centimo, pero son la misma deuda vista desde el telefono y
     # desde la computadora, y tienen que dar el MISMO numero.
+    # Y SE SUMA POR (local, porcentaje): cada ticket con el que regia cuando se
+    # vendio (ver pct_del_ticket), y por lo apostado EN TOTAL -en una exacta, un
+    # box o un pick `monto` es lo de una jugada-.
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            lineas = _lineas_pct(conn, cliente_id)
+        finally:
+            conn.close()
+    except Exception:
+        lineas = {}
+    _actual = {}
     montos = {}
     for t in (tickets or []):
         if not isinstance(t, dict):
             continue
         lid = t.get("local_id")
-        montos[lid] = montos.get(lid, 0.0) + float(t.get("monto") or 0)
+        if lid not in _actual:
+            _actual[lid] = _pct_local_propio(cliente_id, lid)
+        pct = pct_del_ticket(cliente_id, lid, t.get("fecha"), lineas, _actual[lid], pct_cliente)
+        clave = (lid, pct)
+        montos[clave] = montos.get(clave, 0.0) + float(
+            t.get("total_apuesta") or t.get("monto") or 0)
     total = 0.0
-    for lid, monto in montos.items():
-        total += monto * pct_de_local(cliente_id, lid, pct_cliente) / 100.0
+    for (lid, pct), monto in montos.items():
+        total += monto * pct / 100.0
     return round(total, 2)
+
+
+def _pct_local_propio(cliente_id, local_id):
+    """El porcentaje propio del local HOY, o None si hereda el del cliente."""
+    if not local_id:
+        return None
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            r = conn.execute("SELECT porcentaje FROM locales WHERE id=? AND cliente_id=?",
+                             (local_id, cliente_id)).fetchone()
+        finally:
+            conn.close()
+        return None if not r or r[0] is None else float(r[0])
+    except Exception:
+        return None
 
 
 def pct_de_local(cliente_id, local_id, pct_cliente=None) -> float:
@@ -10535,7 +10652,10 @@ def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None,
         except Exception:
             por_local = {}
         total = 0.0
-        _sql = ("SELECT local_id, COALESCE(SUM(monto),0) AS m FROM tickets "
+        lineas = _lineas_pct(conn, cliente_id)
+        # Lo apostado EN TOTAL (ver comision_de_tickets).
+        _sql = ("SELECT local_id, substr(fecha,1,19) AS f, "
+                "COALESCE(SUM(COALESCE(NULLIF(total_apuesta,0), monto)),0) AS m FROM tickets "
                 "WHERE cliente_id=?")            # anulados SÍ pagan comisión
         _args = [cliente_id]
         if desde:
@@ -10548,9 +10668,18 @@ def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None,
         _fp, _ap = _filtro_prueba(cliente_id, incluir_prueba)
         _sql += _fp
         _args += _ap
-        _sql += " GROUP BY local_id"
-        for r in conn.execute(_sql, tuple(_args)):
-            total += float(r["m"] or 0) * por_local.get(r["local_id"], pct_cliente) / 100.0
+        if not lineas:
+            # Nunca se cambio un porcentaje: como siempre, un total por local.
+            _sql = _sql.replace("substr(fecha,1,19) AS f, ", "") + " GROUP BY local_id"
+            for r in conn.execute(_sql, tuple(_args)):
+                total += float(r["m"] or 0) * por_local.get(r["local_id"], pct_cliente) / 100.0
+        else:
+            # Por ticket: cada uno con el porcentaje que regia cuando se vendio.
+            _sql += " GROUP BY local_id, f"
+            for r in conn.execute(_sql, tuple(_args)):
+                pct = pct_del_ticket(cliente_id, r["local_id"], r["f"], lineas,
+                                     por_local.get(r["local_id"]), pct_cliente)
+                total += float(r["m"] or 0) * pct / 100.0
         conn.close()
         return round(total, 2)
     except Exception:
