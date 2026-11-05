@@ -15645,6 +15645,34 @@ def _cargar_desde_tvg():
     if not grupos:
         return None, "red"
 
+    # EL PAIS QUE DICE LA FUENTE CORRIGE EL CATALOGO. Danny (5 nov 2026):
+    # Chelmsford City, Kempsey y Lignieres estaban guardadas como "USA" (y por
+    # eso se activaban solas como pistas de Estados Unidos). La pantalla ya
+    # tomaba el pais del prefijo de la fuente ("UK - ..."), pero el catalogo se
+    # quedaba con el "USA" que ponen por defecto otras fuentes, y solo lo
+    # arreglaba una lista fija que no conoce las pistas nuevas. Misma regla
+    # estrecha que el orquestador: solo se cambia "USA", vacio o "Sin pais"; un
+    # pais concreto nunca se pisa.
+    if globals().get("ES_EL_SERVIDOR_CENTRAL"):
+        _corregir = [(g["pais"], cod) for cod, g in grupos.items()
+                     if (g.get("pais") or "").strip().upper() not in ("", "USA")
+                     and (pais_por_codigo.get(cod) or "").strip().upper()
+                     in ("", "USA", "SIN PAÍS", "SIN PAIS")]
+        if _corregir:
+            try:
+                _cn = sqlite3.connect(DB_PATH, timeout=15)
+                try:
+                    _cn.executemany("UPDATE hipodromos SET pais=? WHERE codigo=? AND "
+                                    "UPPER(COALESCE(pais,'')) IN ('', 'USA', 'SIN PAÍS', 'SIN PAIS')",
+                                    _corregir)
+                    _cn.commit()
+                finally:
+                    _cn.close()
+                print("[PAIS] el catalogo toma el pais de la fuente: %s"
+                      % ", ".join("%s=%s" % (c, p) for p, c in _corregir), flush=True)
+            except Exception:
+                pass
+
     # Ordenar hipódromos por HORARIO (datetime completo de su primera carrera, en
     # hora local del sistema) y, a igual horario, alfabéticamente. Usar el
     # datetime completo —no solo la hora— hace que una pista que arrancó ayer y
