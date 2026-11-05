@@ -761,7 +761,13 @@ def _hay_carreras(drv):
 
 def _merge_escribir(path, nuevos, ttl):
     """Lee el archivo, poda por TTL, agrega/actualiza los nuevos con epoch=now,
-    y reescribe atómico. Formato {"slug|num": epoch}."""
+    y reescribe atómico. Formato {"slug|num": epoch}. Con candado: lo escriben la
+    lectura de la pagina y la escucha en vivo (ver _escuchar_en_vivo)."""
+    with _lock_archivos:
+        _merge_escribir_sin_candado(path, nuevos, ttl)
+
+
+def _merge_escribir_sin_candado(path, nuevos, ttl):
     ahora = time.time()
     d = {}
     try:
@@ -872,6 +878,151 @@ def _escribir_pistas(estados):
         pass
 
 
+# ── LO QUE STAKE MANDA EN VIVO ────────────────────────────────────────────────
+#
+# Danny (5 nov 2026): "Stake no necesita que lo tengas a la vista... la
+# informacion alli sale por algo tipo websocket, no de leer la pagina". Asi es:
+# la pagina recibe por su conexion en vivo un mensaje "racingEvents" con el
+# estado de cada carrera -tambien de las que no caben en la ventana-, y solo
+# dibuja las que se ven. Leer la pagina dejaba las de abajo (Mahoning) para el
+# barrido de 20 s.
+#
+# Esto ESCUCHA esa conexion por el puerto de control del mismo Chrome y marca el
+# cierre en el MISMO archivo, con la MISMA clave, en cuanto la carrera deja de
+# estar "open". No reemplaza nada: la lectura de la pagina y el barrido siguen
+# igual, y si esto falla, todo funciona como antes.
+import threading as _threading
+_lock_archivos = _threading.Lock()
+_escucha = {"direccion": "", "hilo": None, "vistos": set()}
+_SLUG_EVENTO = re.compile(r"^\d+-([a-z0-9-]+?)-r(\d+)-", re.I)
+
+
+# Lo que Stake manda (visto el 5 nov 2026): "open" mientras corre el contador,
+# "closed" cuando la carrera ARRANCA, despues "interim" y "final" con la
+# llegada. Danny: "Closed es el que indica que una carrera arranco". Al recargar
+# la pagina llegan tambien carreras de OTROS dias (las de anoche, en "final"):
+# sin mirar la hora se habrian cerrado 258, entre ellas las de esta noche.
+_ESTADOS_CERRADA = {"closed", "interim", "final"}
+_ESTADOS_SUSPENDIDA = {"abandoned", "cancelled", "canceled", "postponed", "void"}
+
+
+def _hora_del_evento(ev):
+    from email.utils import parsedate_to_datetime
+    try:
+        return parsedate_to_datetime(str(ev.get("startTime") or "")).timestamp()
+    except Exception:
+        return None
+
+
+def _marcar_en_vivo(eventos):
+    """Lo que llega en un mensaje racingEvents -> cierres y suspensiones. Solo
+    carreras de HOY alrededor de su hora (ver arriba)."""
+    offs, susps = [], []
+    ahora = time.time()
+    for ev in eventos or []:
+        if not isinstance(ev, dict):
+            continue
+        m = _SLUG_EVENTO.match(str(ev.get("slug") or ""))
+        st = str(ev.get("status") or "").strip().lower()
+        hora = _hora_del_evento(ev)
+        if not m or hora is None:
+            continue
+        clave = (m.group(1), int(m.group(2)))
+        if st in _ESTADOS_CERRADA and ahora - 4 * 3600 <= hora <= ahora + 30 * 60:
+            offs.append(clave)
+        elif st in _ESTADOS_SUSPENDIDA and abs(hora - ahora) <= 12 * 3600:
+            susps.append(clave)
+        else:
+            continue
+        if (clave, st) not in _escucha["vistos"]:
+            _escucha["vistos"].add((clave, st))
+            print("[EN VIVO] %s c%s -> %s" % (clave[0], clave[1], st), flush=True)
+    if offs:
+        _merge_escribir(OFF_PATH, offs, TTL_SUSP)
+    if susps:
+        _merge_escribir(SUSP_PATH, susps, TTL_SUSP)
+
+
+def _escuchar_en_vivo():
+    """Hilo: se engancha a cada pestaña de Stake y escucha. Se reengancha solo
+    si Chrome se reinicia o una pestaña se cae."""
+    import urllib.request
+    try:
+        import websocket   # websocket-client, ya instalado con selenium
+    except Exception:
+        print("[EN VIVO] falta websocket-client: solo se lee la pagina", flush=True)
+        return
+    conexiones = {}
+    while True:
+        try:
+            dire = _escucha["direccion"]
+            if not dire:
+                time.sleep(2); continue
+            # Las pestañas de Stake de ESTE Chrome; las nuevas se enganchan.
+            try:
+                pags = json.load(urllib.request.urlopen("http://%s/json" % dire, timeout=5))
+            except Exception:
+                pags = []
+            vivas = {p["id"]: p for p in pags if p.get("type") == "page"
+                     and "stake.com" in (p.get("url") or "")}
+            for pid in list(conexiones):
+                if pid not in vivas:
+                    try: conexiones.pop(pid).close()
+                    except Exception: pass
+            for pid, p in vivas.items():
+                if pid in conexiones or not p.get("webSocketDebuggerUrl"):
+                    continue
+                try:
+                    ws = websocket.create_connection(p["webSocketDebuggerUrl"], timeout=1,
+                                                     suppress_origin=True)
+                    ws.send(json.dumps({"id": 1, "method": "Network.enable"}))
+                    conexiones[pid] = ws
+                except Exception:
+                    pass
+            # Escuchar unos segundos y volver a mirar las pestañas.
+            hasta = time.time() + 5
+            while time.time() < hasta and conexiones:
+                for pid, ws in list(conexiones.items()):
+                    try:
+                        m = json.loads(ws.recv())
+                    except websocket.WebSocketTimeoutException:
+                        continue
+                    except Exception:
+                        try: ws.close()
+                        except Exception: pass
+                        conexiones.pop(pid, None)
+                        continue
+                    if m.get("method") != "Network.webSocketFrameReceived":
+                        continue
+                    dato = (m.get("params") or {}).get("response", {}).get("payloadData") or ""
+                    if '"racingEvents"' not in dato:
+                        continue
+                    try:
+                        ev = ((json.loads(dato).get("payload") or {}).get("data") or {}).get("racingEvents")
+                    except Exception:
+                        continue
+                    _marcar_en_vivo(ev if isinstance(ev, list) else [ev])
+            if not conexiones:
+                time.sleep(2)
+        except Exception as e:
+            print("[EN VIVO] %r" % (e,), flush=True)
+            time.sleep(5)
+
+
+def _empezar_a_escuchar(drv):
+    """Apunta a que Chrome escuchar (cambia si Chrome se reinicia) y arranca el
+    hilo una sola vez."""
+    try:
+        dire = (drv.capabilities.get("goog:chromeOptions") or {}).get("debuggerAddress") or ""
+    except Exception:
+        dire = ""
+    if dire:
+        _escucha["direccion"] = dire
+    if _escucha["hilo"] is None:
+        _escucha["hilo"] = _threading.Thread(target=_escuchar_en_vivo, daemon=True)
+        _escucha["hilo"].start()
+
+
 def _escribir(estados):
     offs  = [(e["track"], e["num"]) for e in estados if e.get("status") == "off"]
     susps = [(e["track"], e["num"]) for e in estados if e.get("status") == "suspendida"]
@@ -937,6 +1088,7 @@ def main():
                     except Exception:
                         pass
                 time.sleep(10)   # dejar que Cloudflare valide
+                _empezar_a_escuchar(drv)   # y lo que Stake manda en vivo
                 nacido = time.time()
                 listo = _hay_carreras(drv)
                 if listo:
