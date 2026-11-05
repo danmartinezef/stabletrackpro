@@ -2634,9 +2634,15 @@ def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
         # y la caja sale a la entrada.
         if e.code == 401 and not sesion and token.startswith("caja-"):
             try:
-                detalle = e.read().decode("utf-8", "replace")
+                _cuerpo = e.read()
             except Exception:
-                detalle = ""
+                _cuerpo = b""
+            # EL MOTIVO SE DEJA PARA QUIEN LLAMO. La respuesta solo se puede leer
+            # una vez: al leerla aqui, la entrada del cajero se quedaba sin el
+            # motivo, no veia que era la LLAVE la que no valia y decia "contraseña
+            # incorrecta" (Danny, 5 nov 2026, al entrar en otro computador).
+            e.read = lambda *a, _c=_cuerpo: _c
+            detalle = _cuerpo.decode("utf-8", "replace")
             if "token del servidor central invalido" in detalle:
                 _llave_anulada["si"] = True
                 _llave_anulada["token"] = token
