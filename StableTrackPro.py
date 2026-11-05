@@ -24902,8 +24902,33 @@ class UIManagerMixin:
         # F1-F11: selección de tipo
         for i, tipo in enumerate(TIPOS_APUESTA, 1):
             r.bind(f"<F{i}>", lambda e, t=tipo: self._seleccionar_tipo(t, focus_entry=True))
+        # Y CON CTRL + NUMERO, que sirve en cualquier teclado. Danny (5 nov 2026):
+        # en el computador 3 las F son de volumen y brillo, y solo llegaban con
+        # Fn + Alt. Ctrl+1..9 = F1..F9; Ctrl+Shift+1 y Ctrl+Shift+2 = F10 y F11
+        # (Ctrl+0 ya es el zoom). Se lee la TECLA, no la letra que escribe, para
+        # que valga en teclado español o ingles y en el numerico.
+        r.bind("<Control-Key>", self._atajo_ctrl_numero)
         # Teclas de carácter: letras → buscador, dígitos → campo caballo
         r.bind("<Key>", self._on_root_key)
+
+
+    # --- _atajo_ctrl_numero ---
+    def _atajo_ctrl_numero(self, event):
+        kc = getattr(event, "keycode", 0) or 0
+        if 48 <= kc <= 57:
+            n = kc - 48                       # fila de numeros
+        elif 96 <= kc <= 105:
+            n = kc - 96                       # teclado numerico
+        elif str(getattr(event, "keysym", "")).startswith("KP_") and event.keysym[-1:].isdigit():
+            n = int(event.keysym[-1])         # teclado numerico, por su nombre
+        else:
+            return None
+        if event.state & 0x0001:              # con Shift: 1 -> F10, 2 -> F11
+            n = {1: 10, 2: 11}.get(n, 0)
+        if not 1 <= n <= len(TIPOS_APUESTA):
+            return None
+        self._seleccionar_tipo(TIPOS_APUESTA[n - 1], focus_entry=True)
+        return "break"
 
 
     # --- _foco_es_entry ---
