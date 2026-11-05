@@ -6994,8 +6994,13 @@ def _revisar_veredictos_decididos(intervalo=600, dias=30):
         if t.get("pick_legs") or (t.get("tipo") or "") in TIPOS_PICK:
             continue
         try:
-            premio = _leer_premio_real(t) or 0
+            premio = _leer_premio_real(t)
         except Exception:
+            continue
+        # None = la base no tiene el pago de ESA apuesta (Danny, 5 nov 2026:
+        # CAJ001-0017, trifecta de Parx 6 que gano, avisada como perdedora
+        # porque faltaba el pago de la trifecta). Sin prueba no se acusa.
+        if premio is None:
             continue
         debia = "ganador" if premio > 0 else "perdedor"
         if debia == (r["resultado"] or ""):
@@ -7026,6 +7031,11 @@ def _revisar_veredictos_decididos(intervalo=600, dias=30):
         except Exception:
             pass
 
+    # Cada aviso UNA vez: esto corre cada 10 minutos y repetia el mismo
+    # mensaje en cada vuelta.
+    avisos = [a for a in avisos if a not in _avisado_veredicto]
+    for a in avisos:
+        _avisado_veredicto.add(a)
     if avisos:
         texto = ("Revision de veredictos: %d ticket(s) mal marcados.\n%s"
                  % (len(avisos), "\n".join(avisos[:10])))
@@ -20327,6 +20337,7 @@ class _AvisadosEnDisco:
 
 _avisado_suspendida = _AvisadosEnDisco("carreras")
 _avisado_hipodromo = _AvisadosEnDisco("hipodromos")
+_avisado_veredicto = _AvisadosEnDisco("veredictos")
 MIN_ATRASO_AVISO = 15
 # A partir de cuantos minutos de atraso se le pone la palabra "retrasada" DEBAJO
 # del circulo amarillo en el cajero. Antes de eso solo va el contador: que una
