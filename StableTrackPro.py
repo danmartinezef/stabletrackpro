@@ -18713,6 +18713,29 @@ def _momento_de(valor):
         return None
 
 
+def _sin_las_de_otro_dia(data):
+    """Quita los cierres guardados con el numero de la carrera EN LA CARTELERA
+    ("id:..."), salvo los de hoy.
+
+    Danny (5 nov 2026): "en Belmont aparecen todas las carreras cerradas menos la
+    1... siendo mentira, sin haber corrido". Ese numero no es de la carrera: se
+    reparte de nuevo en cada carga de la cartelera, y al dia siguiente le toca a
+    otra carrera de otro hipodromo, que quedaba "cerrada". Los archivos de cierres
+    nunca borran nada, asi que se iban juntando. Los "db:..." (el numero de la
+    base) si son siempre la misma carrera y no se tocan."""
+    if not isinstance(data, dict):
+        return data
+    hoy = datetime.now().date()
+    out = {}
+    for k, v in data.items():
+        if str(k).startswith("id:"):
+            cuando = _momento_de(v)
+            if cuando is None or cuando.date() != hoy:
+                continue
+        out[k] = v
+    return out
+
+
 def _sin_las_reabiertas(data) -> set:
     """Las claves cerradas, quitando las que tienen una reapertura más nueva.
 
@@ -18765,7 +18788,7 @@ def _cargar_cierres_manuales() -> set:
     if m != _cierres_manuales_cache["mtime"]:
         try:
             data = json.load(open(_CIERRES_MANUALES_PATH, encoding="utf-8"))
-            _cierres_manuales_cache["claves"] = _sin_las_reabiertas(data)
+            _cierres_manuales_cache["claves"] = _sin_las_reabiertas(_sin_las_de_otro_dia(data))
         except Exception:
             _cierres_manuales_cache["claves"] = set()
         _cierres_manuales_cache["mtime"] = m
@@ -18824,7 +18847,7 @@ def _cargar_cierres_locales() -> set:
     if m != _cierres_locales_cache["mtime"]:
         try:
             data = json.load(open(_CIERRES_LOCALES_PATH, encoding="utf-8"))
-            _cierres_locales_cache["claves"] = _sin_las_reabiertas(data)
+            _cierres_locales_cache["claves"] = _sin_las_reabiertas(_sin_las_de_otro_dia(data))
         except Exception:
             _cierres_locales_cache["claves"] = set()
         _cierres_locales_cache["mtime"] = m
@@ -19257,7 +19280,7 @@ def _cargar_suspendidas_locales() -> set:
         return _susp_locales_cache["claves"]
     if m != _susp_locales_cache["mtime"]:
         try:
-            data = json.load(open(_SUSPENDIDAS_LOCALES_PATH, encoding="utf-8"))
+            data = _sin_las_de_otro_dia(json.load(open(_SUSPENDIDAS_LOCALES_PATH, encoding="utf-8")))
             _susp_locales_cache["claves"] = set(
                 data.keys() if isinstance(data, dict) else data)
         except Exception:
