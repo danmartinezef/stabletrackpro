@@ -415,6 +415,25 @@ VENDER
   monto y emita. El ticket sale impreso con su código y su PIN.
   Una carrera cerrada no deja vender: aparece en gris.
 
+CAMBIAR EL TIPO DE APUESTA CON EL TECLADO
+  Cada tipo tiene su tecla F (la que dice su botón) y también Ctrl + número:
+
+     F1   o  Ctrl + 1            Ganador
+     F2   o  Ctrl + 2            Place
+     F3   o  Ctrl + 3            Show
+     F4   o  Ctrl + 4            Exacta
+     F5   o  Ctrl + 5            Trifecta
+     F6   o  Ctrl + 6            Superfecta
+     F7   o  Ctrl + 7            Daily Double
+     F8   o  Ctrl + 8            Pick 3
+     F9   o  Ctrl + 9            Pick 4
+     F10  o  Ctrl + Shift + 1    Pick 5
+     F11  o  Ctrl + Shift + 2    Pick 6
+
+  En muchos portátiles las teclas F suben el volumen o el brillo y para que
+  funcionen hay que apretar también Fn. Ctrl + número funciona en cualquier
+  teclado sin nada más.
+
 COBRAR UN TICKET — «COBRAR TICKET»
   Escriba el código o el PIN. El programa dice si ganó, cuánto pagar, o si hay
   que devolver el dinero (carrera suspendida o caballo retirado).
