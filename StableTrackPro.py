@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.55"
+VERSION_APP = "1.1.56"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -14237,6 +14237,9 @@ _TVG_A_NUESTRO: dict[str, str] = {
 _tvg_cerradas: dict[str, set] = {}
 # track_code -> set de números de carrera que TVG marcó SK (gate abierto, carrera corriendo)
 _tvg_corriendo: dict[str, set] = {}
+# track_code -> set de números de carrera que TVG da ABIERTAS (O / IC) en la
+# ultima lectura buena. Ver la reapertura en _estado_carrera_calculo.
+_tvg_abiertas: dict[str, set] = {}
 # (track_code, numero) -> (mtp_segundos, timestamp_recepcion) según TVG
 _tvg_mtp: dict[tuple, tuple] = {}
 _tvg_lock = threading.Lock()
@@ -14772,6 +14775,7 @@ def _tvg_procesar_races(races, hace=0.0):
 
     cerradas: dict[str, set] = {}
     corriendo: dict[str, set] = {}
+    abiertas: dict[str, set] = {}
     for rc in races:
         st    = (rc.get("status") or {}).get("code", "")
         mtp   = rc.get("mtp")
@@ -14802,6 +14806,8 @@ def _tvg_procesar_races(races, hace=0.0):
             cerradas.setdefault(track, set()).add(int(num))
         if st == "SK":
             corriendo.setdefault(track, set()).add(int(num))
+        if st in ("O", "IC"):
+            abiertas.setdefault(track, set()).add(int(num))
         if st in ("O", "IC") and mtp is not None and mtp > 0:
             with _tvg_lock:
                 _tvg_mtp[(track, int(num))] = (int(mtp) * 60, _time.monotonic() - hace)
@@ -14821,6 +14827,8 @@ def _tvg_procesar_races(races, hace=0.0):
         _tvg_cerradas.update(cerradas)
         _tvg_corriendo.clear()
         _tvg_corriendo.update(corriendo)
+        _tvg_abiertas.clear()
+        _tvg_abiertas.update(abiertas)
         for track, nums in cerradas.items():
             for n in nums:
                 _tvg_mtp.pop((track, n), None)
@@ -20880,8 +20888,20 @@ def _estado_carrera_calculo(carrera):
             codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
         pautada = carrera["cierre"]
         if ahora >= pautada + timedelta(minutes=TOPE_SIN_STAKE_MIN):
+            # "La fuente la sigue viendo abierta": TwinSpires O LA FUENTE DE
+            # HORARIOS, si su lectura esta al dia. Danny (5 nov 2026): "hay que
+            # asegurarse de que no pase mas nunca en ninguna". Solo se miraba
+            # TwinSpires: en una pista que el no cubre, una carrera demorada sin
+            # cambio de hora se quedaba cerrada aunque la otra fuente la diera
+            # abierta.
+            try:
+                with _tvg_lock:
+                    _tvg_la_da_abierta = int(numero) in _tvg_abiertas.get(codigo, set())
+                _tvg_la_da_abierta = _tvg_la_da_abierta and not _tvg_esta_caido()
+            except Exception:
+                _tvg_la_da_abierta = False
             demorada = (ahora >= pautada + timedelta(minutes=REABRIR_SIN_STAKE_MIN)
-                        and _ts_estado(codigo, numero) == "Open")
+                        and (_ts_estado(codigo, numero) == "Open" or _tvg_la_da_abierta))
             if demorada:
                 carrera["_demorada"] = True     # para poder avisarlo en pantalla
                 # El AVISO ya no se manda desde aca. Vivia enterrado en esta rama,
