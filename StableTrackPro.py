@@ -2615,7 +2615,24 @@ def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
     # (~30 KB cada 2 s por caja abierta), texto muy repetido: con gzip pesan unas
     # diez veces menos. El servidor solo comprime si se le pide.
     pedido.add_header("Accept-Encoding", "gzip")
-    with urllib.request.urlopen(pedido, timeout=timeout) as r:
+    import urllib.error
+    try:
+        r = urllib.request.urlopen(pedido, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        # LA LLAVE DE ESTA CAJA YA NO VALE (el cajero abrio en otro equipo).
+        # Danny (5 nov 2026): The Meadows salia "cerrada" sin resultados en una
+        # caja a la que el servidor le contestaba 401 en todo; solo lo notaba
+        # /api/caja/copia, que se pide al abrir. Ahora cualquier pedido lo nota
+        # y la caja sale a la entrada.
+        if e.code == 401 and not sesion and token.startswith("caja-"):
+            try:
+                detalle = e.read().decode("utf-8", "replace")
+            except Exception:
+                detalle = ""
+            if "token del servidor central invalido" in detalle:
+                _llave_anulada["si"] = True
+        raise
+    with r:
         crudo = r.read()
         if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
             import gzip as _gz
@@ -3893,7 +3910,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.50"
+VERSION_APP = "1.1.51"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
