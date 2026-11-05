@@ -3910,7 +3910,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.51"
+VERSION_APP = "1.1.52"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -17804,9 +17804,9 @@ def _ts_partes(clave):
     return _ident.partes_clave_fuente(clave)
 
 
-def _ts_encaja(nombre_norm, clave):
+def _ts_encaja(nombre_norm, clave, pais=None):
     """¿Esa clave de TwinSpires es esta pista nuestra? Vive en identidad.py."""
-    return _ident.encaja_pista(nombre_norm, clave)
+    return _ident.encaja_pista(nombre_norm, clave, pais)
 
 
 # Mapeo de nombres de pista normalizados de fuentes multi (Racing Post / Oddschecker)
@@ -18095,7 +18095,7 @@ def _ts_cargar():
         # claves de galgos. Entre varias, gana la de nombre mas parecido en
         # longitud —no la mas larga—: con la regla vieja `ukghyarmouth` (galgos)
         # le ganaba a `ukyarmouth` (caballos) por ser dos letras mayor.
-        candidatas = [k for k in ts_keys if _ts_encaja(nn, k)]
+        candidatas = [k for k in ts_keys if _ts_encaja(nn, k, h.get("pais"))]
         if candidatas:
             nuevo[h.get("codigo", "")] = min(
                 candidatas, key=lambda k: abs(len(_ts_partes(k)[0]) - len(nn)))

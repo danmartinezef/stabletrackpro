@@ -106,7 +106,22 @@ def partes_clave_fuente(clave):
     return k, galgos
 
 
-def encaja_pista(nombre_norm, clave) -> bool:
+# El pais de cada prefijo de las fuentes, con el codigo que lleva la pista en la
+# base (`pais`).
+_PAIS_DEL_PREFIJO = {"aus": "AU", "fra": "FR", "ire": "IE", "swe": "SE",
+                     "saf": "ZA", "jpn": "JP", "uk": "GB", "hk": "HK"}
+
+
+def pais_de_clave(clave):
+    """El pais que dice el prefijo de la clave de una fuente, o None si no trae."""
+    k = str(clave or "")
+    for p in sorted(_PREFIJOS_FUENTE, key=len, reverse=True):
+        if k.startswith(p) and len(k) > len(p) + 2:
+            return _PAIS_DEL_PREFIJO.get(p)
+    return None
+
+
+def encaja_pista(nombre_norm, clave, pais=None) -> bool:
     """¿Esa clave de una fuente es esta pista nuestra?
 
     Tres formas de encajar, de la mas segura a la menos:
@@ -119,6 +134,12 @@ def encaja_pista(nombre_norm, clave) -> bool:
     """
     nucleo, galgos = partes_clave_fuente(clave)
     if galgos:
+        return False
+    # OTRO PAIS, OTRA PISTA. Danny (5 nov 2026): Newcastle de Australia salia con
+    # todas sus carreras cerradas horas antes porque se le pegaban los cierres de
+    # `uknewcastle`, la de Inglaterra.
+    _pc = pais_de_clave(clave)
+    if pais and _pc and str(pais).strip().upper() != _pc:
         return False
     if clave == nombre_norm or nucleo == nombre_norm:
         return True
