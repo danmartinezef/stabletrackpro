@@ -2603,6 +2603,14 @@ def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
     if not url:
         return None
     token = sesion or (cfg.get("servidor_central_token") or "").strip()
+    # UNA LLAVE QUE EL SERVIDOR YA RECHAZO NO SIGUE PREGUNTANDO. Danny (5 nov
+    # 2026): un equipo cuya caja se abrio en otro siguio horas pidiendo carreras,
+    # señales y resultados cada 10 s, y el servidor contestandole "no". Las
+    # consultas (GET) se cortan aqui; la entrada de un cajero (POST) sigue
+    # pasando, y con ella llega la llave nueva.
+    if (not sesion and cuerpo is None and token
+            and token == _llave_anulada.get("token")):
+        return None
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
     pedido = urllib.request.Request(url + ruta, data=datos,
                                     method="GET" if cuerpo is None else "POST")
@@ -2631,6 +2639,7 @@ def _hablar_con_central(ruta, cuerpo=None, timeout=20, sesion=None):
                 detalle = ""
             if "token del servidor central invalido" in detalle:
                 _llave_anulada["si"] = True
+                _llave_anulada["token"] = token
         raise
     with r:
         crudo = r.read()
@@ -3837,7 +3846,7 @@ def _olvidar_cajeros_de_esta_caja():
 # emitir_llave_caja). Danny (3 nov 2026): "abri la misma caja en otro computador
 # y no se salio la sesion del primero, solo se desconecto del servidor... tiene
 # es que cerrarse la sesion". La pantalla de la caja la mira y sale.
-_llave_anulada = {"si": False}
+_llave_anulada = {"si": False, "token": ""}
 
 
 def refrescar_mi_cliente() -> bool:
@@ -3910,7 +3919,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.52"
+VERSION_APP = "1.1.53"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -20934,6 +20943,33 @@ def buscar_carrera(carrera_id):
     return _indice_carreras()[0].get(carrera_id)
 
 
+def _hipodromo_vigente(h):
+    """El MISMO hipodromo en la cartelera de ahora. La cartelera se recarga
+    entera cada minuto y medio: un boton o una pantalla que guardo el de antes
+    mira datos que ya nadie actualiza (ver _aplicar_hipodromos)."""
+    if not h:
+        return h
+    for x in HIPODROMOS or []:
+        if x is h:
+            return h
+    cod = h.get("codigo")
+    return next((x for x in HIPODROMOS or [] if cod and x.get("codigo") == cod), h)
+
+
+def _carrera_vigente(c):
+    """La MISMA carrera (pista y numero) en la cartelera de ahora."""
+    if not c:
+        return c
+    cod, num = c.get("track_codigo"), c.get("numero")
+    for h in HIPODROMOS or []:
+        for x in h.get("carreras") or []:
+            if x is c:
+                return c
+            if cod and x.get("track_codigo") == cod and x.get("numero") == num:
+                return x
+    return c
+
+
 # UN INDICE, NO UNA BUSQUEDA POR TICKET. Danny (3 nov 2026): "todo el programa
 # se esta quedando pegado". buscar_carrera y _carrera_viva recorrian TODAS las
 # carreras del dia (367 hoy) por cada ticket, varias veces por segundo: con el
@@ -25516,6 +25552,7 @@ class TicketManagerMixin:
 
     # --- _seleccionar_hipodromo ---
     def _seleccionar_hipodromo(self, h):
+        h = _hipodromo_vigente(h)
         self.hipodromo_actual = h
         self._en_nav_hip = False
         self.entry_busq_hip.delete(0, tk.END)
@@ -25531,6 +25568,7 @@ class TicketManagerMixin:
 
     # --- _seleccionar_carrera ---
     def _seleccionar_carrera(self, carrera):
+        carrera = _carrera_vigente(carrera)
         self.carrera_actual         = carrera
         self.caballos_seleccionados = []
         self._caballos_por_puesto   = {1: [], 2: [], 3: [], 4: [], "box": []}
@@ -27958,6 +27996,19 @@ class DataManagerMixin:
             pass
         HIPODROMOS      = hips
         _hipodromos_api = hips
+        # LA PANTALLA PASA A LA CARTELERA NUEVA. Danny (5 nov 2026): Parx 8
+        # seguia "cerrada" sin resultados, y en Harrah's la 8 y la 9 cerradas,
+        # mientras el servidor ya mandaba todo. La carrera y el hipodromo abiertos
+        # seguian siendo los de la cartelera ANTERIOR, que ya no recibe
+        # resultados, horas ni contadores. Se cambian solo las referencias: lo
+        # que el cajero tenga marcado o escrito no se toca.
+        try:
+            if getattr(self, "hipodromo_actual", None):
+                self.hipodromo_actual = _hipodromo_vigente(self.hipodromo_actual)
+            if getattr(self, "carrera_actual", None):
+                self.carrera_actual = _carrera_vigente(self.carrera_actual)
+        except Exception:
+            pass
         if datos_reales and not getattr(self, "_datos_son_reales", False):
             self._datos_son_reales = True
             # Primer micro-pulso tras 30 s, luego cada 1 minuto
