@@ -3919,7 +3919,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.54"
+VERSION_APP = "1.1.55"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -14644,6 +14644,16 @@ def _aplicar_posttime_tvg(races: list):
                 c["cierre"] = _ci
                 c["hora"] = _hora_12(_ci)
                 c["apertura"] = _ci - timedelta(minutes=5)
+                # ESTA HORA NO ES DE NADIE: la fuente no la actualizo. Danny (5
+                # nov 2026): en Harrah's (trote) la 13 salia cerrada con la 12
+                # todavia corriendo. La fuente seguia dandola abierta, con la hora
+                # vieja de las 4:49; se corria a "un minuto despues de la 12" y
+                # el tope de las pistas sin Stake la cerraba a los dos minutos de
+                # esa hora inventada. Con la hora dudosa no cierra el reloj: la
+                # cierra la señal real de que arranco.
+                c["_hora_dudosa"] = True
+            elif _ci is not None:
+                c.pop("_hora_dudosa", None)
             if _ci is not None:
                 _prev = _ci
 
@@ -20777,7 +20787,7 @@ def estado_carrera(carrera):
     if _est == "open":
         try:
             _pautada = carrera.get("cierre")
-            if _pautada and carrera.get("_tvg_hora"):
+            if _pautada and carrera.get("_tvg_hora") and not carrera.get("_hora_dudosa"):
                 _mins = int((datetime.now() - _pautada).total_seconds() // 60)
                 # Tope de 3 horas: por encima no es retraso, es un dato malo.
                 if MIN_ATRASO_AVISO <= _mins <= 180:
@@ -20860,7 +20870,8 @@ def _estado_carrera_calculo(carrera):
             return "finished"
 
     # 1.5 TOPE de cierre (TOPE_SIN_STAKE_MIN) — SOLO en los hipodromos sin Stake.
-    if not en_stake and (codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
+    if not en_stake and not carrera.get("_hora_dudosa") and (
+            codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
         pautada = carrera["cierre"]
         if ahora >= pautada + timedelta(minutes=TOPE_SIN_STAKE_MIN):
             demorada = (ahora >= pautada + timedelta(minutes=REABRIR_SIN_STAKE_MIN)
@@ -20913,7 +20924,10 @@ def _estado_carrera_calculo(carrera):
         # hasta acá significa que ninguna fuente la dio por cerrada más arriba.
         carrera.pop("_cerrada_sin_red", None)
         espera = 30 if en_stake else 20
-        if ahora >= carrera["cierre"] + timedelta(minutes=espera):
+        # Con la hora DUDOSA (ver _aplicar_posttime_tvg) este reloj tampoco
+        # cierra: contaria desde una hora que nadie dio.
+        if (not carrera.get("_hora_dudosa")
+                and ahora >= carrera["cierre"] + timedelta(minutes=espera)):
             _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
             _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
             carrera["cierre"] = ahora
@@ -21882,7 +21896,10 @@ class UIManagerMixin:
         if texto is not None:
             nombre, sep, cola = texto.partition("  ·  ")
             lbl.configure(text=nombre)
-            resto.configure(text=(sep + cola) if sep else "")
+            # Un espacio a cada lado del punto, no dos. Danny (5 nov 2026): en
+            # Harrah's Philadelphia se cortaba la distancia, "el nombre es largo
+            # y los espacios tambien son anchos".
+            resto.configure(text=(" · " + cola.replace("  ·  ", " · ")) if sep else "")
             # Se mide cuando la fila ya se acomodo: antes los anchos son viejos
             # y el nombre se achicaba de mas.
             try:
