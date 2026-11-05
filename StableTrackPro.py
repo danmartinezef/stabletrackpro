@@ -3919,7 +3919,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.53"
+VERSION_APP = "1.1.54"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21835,6 +21835,15 @@ class UIManagerMixin:
                 btn.pack(fill="x", padx=10, pady=3)                 # buscando: solo abiertos
             else:
                 btn.pack_forget()
+        # LA LISTA VUELVE ARRIBA AL BUSCAR. Danny (5 nov 2026): con la lista
+        # bajada, escribir "Belmont" no lo mostraba. La lista se achicaba pero la
+        # vista se quedaba donde estaba, abajo, y lo encontrado quedaba arriba,
+        # fuera de la vista.
+        if txt:
+            try:
+                self._canvas_hip.yview_moveto(0)
+            except (AttributeError, tk.TclError):
+                pass
 
 
     # --- _limpiar_busqueda_hip ---
@@ -21883,14 +21892,21 @@ class UIManagerMixin:
             return
         try:
             fila = lbl.master
+            base = int(self.f_titulo.cget("size"))
             libre = fila.winfo_width()
             for w in fila.winfo_children():
-                if w is not lbl and w.winfo_ismapped():
+                if w is not lbl and w is not resto and w.winfo_ismapped():
                     libre -= w.winfo_reqwidth()
+            # EL RESTO SE MIDE A SU TAMAÑO NORMAL, no al que tiene ahora. Danny (5
+            # nov 2026): con nombres largos salia bien y al rato se redibujaba
+            # con el nombre grande y la distancia cortada. Si en la vuelta
+            # anterior el resto se achico, su ancho de ahora deja "espacio" que no
+            # existe: el nombre volvia a crecer y el resto volvia a su tamaño.
+            _f_base = tkfont.Font(font=self.f_titulo)
+            libre -= _f_base.measure(resto.cget("text")) + 2 * int(resto.cget("padx") or 0)
             libre -= 22                     # los margenes entre ellos
             if libre <= 50:
                 return            # la fila aun no tiene tamaño
-            base = int(self.f_titulo.cget("size"))
             signo = -1 if base < 0 else 1
             tam = abs(base)
             minimo = max(9, tam - 4)
@@ -23053,6 +23069,16 @@ class UIManagerMixin:
             tk.Label(f_tabla, text=est_txt, bg=bg_row, fg=est_col,
                      font=self.f_mini, pady=1, anchor="center"
                      ).grid(row=row_i, column=3, sticky="nsew")
+
+        # SI LAS FILAS CAMBIAN DE TAMAÑO, SE VUELVE A MEDIR. Danny (5 nov 2026):
+        # Churchill Downs 8, con 15 caballos, se cortaba en el 15 y sin barra.
+        # La tabla tiene el alto del cuadro a la fuerza (para llenarlo), asi que
+        # si las filas crecen despues de dibujarse —la letra se ajusta a la
+        # pantalla— la tabla no cambia de tamaño, no avisa, y la barra nunca sale:
+        # las filas se aplastan y la ultima queda cortada. Las filas si cambian de
+        # tamaño, asi que avisan ellas.
+        for _w in f_tabla.grid_slaves(column=0):
+            _w.bind("<Configure>", lambda e: _ajustar_scroll(), add="+")
 
         # ── Barra de entrada (frame_posiciones) ───────────────────────────────
         cont = tk.Frame(self.frame_posiciones, bg=T["suave"],
@@ -25211,8 +25237,15 @@ class CarreraManagerMixin:
             # botón "deshabilitar" del Superadmin apague de verdad esta caja.
             if _llave_anulada["si"]:
                 _llave_anulada["si"] = False
-                self._salir_a_la_entrada("La sesión se abrió en otro computador.")
-                return
+                # SOLO SI LA RECHAZADA ES LA QUE SE ESTA USANDO. Danny (5 nov
+                # 2026): al abrir el cajero en otro computador decia "la sesion
+                # se abrio en otro computador" y lo sacaba. Ese computador
+                # arranco con la llave VIEJA, el servidor la rechazo antes de
+                # entrar, y con la llave nueva ya puesta se salia igual.
+                _actual = (_cargar_config().get("servidor_central_token") or "").strip()
+                if _actual and _llave_anulada.get("token") == _actual:
+                    self._salir_a_la_entrada("La sesión se abrió en otro computador.")
+                    return
             self._sync_tick = getattr(self, "_sync_tick", 0) + 1
             if self._sync_tick >= 30:
                 self._sync_tick = 0
