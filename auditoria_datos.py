@@ -332,8 +332,12 @@ def _veredictos(con):
         if t.get("pick_legs") or (t.get("tipo") or "") in getattr(core, "TIPOS_PICK", ()):
             continue
         try:
-            premio = core._leer_premio_real(t) or 0
+            premio = core._leer_premio_real(t)
         except Exception:
+            continue
+        # None = la base no tiene el pago de ESA apuesta: sin prueba no se acusa
+        # (CAJ001-0017, 5 nov 2026: trifecta que gano, sin el pago guardado).
+        if premio is None:
             continue
         debia = "ganador" if premio > 0 else "perdedor"
         if debia != (row["resultado"] or ""):
