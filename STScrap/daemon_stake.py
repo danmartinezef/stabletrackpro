@@ -441,6 +441,21 @@ except Exception:
     _VOID_JS = ("/\\b(abandon|cancel|postpon|suspend|called\\s+off|no\\s+contest"
                 "|nocontest|anulad|pospuest|void)/i")
 
+# LA PAGINA ENTERA CABE EN LA VENTANA. Danny (5 nov 2026): "en Stake la 2 de
+# Mahoning ya aparece como Closed y en StableTrack aparecio abierta por varios
+# segundos mas". Stake solo carga las pistas que estan a la vista: en el
+# servidor la ventana es de 1200x860 y la pagina mide ~1500, asi que la lectura
+# de cada segundo no veia las de abajo, y su cierre esperaba al barrido de cada
+# 20 s (Mahoning c2 se vio justo en uno: 17:48:38). Achicada, caben todas y se
+# leen cada segundo. Solo cuando ya se ve la lista: la verificacion de
+# Cloudflare sale en la misma direccion y esa se deja a su tamaño.
+_ZOOM_JS = r"""
+if (document.querySelector('a[href*="/meeting/"]')) {
+  if (document.documentElement.style.zoom !== '0.35') document.documentElement.style.zoom = '0.35';
+}
+"""
+
+
 _SCAN_JS = r"""
 const out = [];
 document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
@@ -655,6 +670,8 @@ def _leer_estados(drv):
     for h in list(drv.window_handles):
         try:
             drv.switch_to.window(h)
+            # TODA LA PAGINA A LA VISTA, CADA SEGUNDO (ver _ZOOM_JS).
+            drv.execute_script(_ZOOM_JS)
             raw = drv.execute_script(_SCAN_JS)
             if raw is not None:
                 combinado.extend(json.loads(raw))

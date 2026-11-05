@@ -3893,7 +3893,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.49"
+VERSION_APP = "1.1.50"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21838,6 +21838,21 @@ class UIManagerMixin:
                     break
                 tam -= 1
             self._f_titulo_carrera.configure(size=signo * tam)
+            # SI AUN ASI NO CABE, BAJA TAMBIEN EL RESTO, lo justo. Danny (5 nov
+            # 2026): "en Monticello se recorta todavia lo de la distancia, la M
+            # de metros se recorta". Con el nombre en su minimo lo que se cortaba
+            # era la punta de la derecha. Nada se corta nunca.
+            prueba.configure(size=signo * tam)
+            falta = prueba.measure(nombre) - libre
+            f_resto = self._f_titulo_resto
+            t_resto = abs(base)
+            f_resto.configure(size=signo * t_resto)
+            texto_resto = resto.cget("text")
+            while falta > 0 and t_resto > 9:
+                antes = f_resto.measure(texto_resto)
+                t_resto -= 1
+                f_resto.configure(size=signo * t_resto)
+                falta -= antes - f_resto.measure(texto_resto)
         except tk.TclError:
             pass
 
@@ -21876,8 +21891,9 @@ class UIManagerMixin:
             anchor="w", pady=0)
         self.lbl_carrera_titulo.pack(side="left")
         # Carrera, hora y distancia: a su tamaño de siempre (ver _poner_titulo_carrera).
+        self._f_titulo_resto = tkfont.Font(font=self.f_titulo)
         self.lbl_carrera_titulo_resto = tk.Label(
-            f_titulo_row, text="", bg=T["panel"], fg=T["titulo"], font=self.f_titulo,
+            f_titulo_row, text="", bg=T["panel"], fg=T["titulo"], font=self._f_titulo_resto,
             anchor="w", pady=0)
         self.lbl_carrera_titulo_resto.pack(side="left")
         f_titulo_row.bind("<Configure>", lambda e: self._poner_titulo_carrera())
@@ -22576,6 +22592,22 @@ class UIManagerMixin:
                 and estado_carrera(self.carrera_actual) == "finished"
                 and self.carrera_actual.get("_resultado")):
             self._crear_vista_simple()   # detecta el resultado y renderiza la tabla
+            return
+        # CERRADA, EN CUALQUIER TIPO DE APUESTA. Danny (5 nov 2026): "el cartel de
+        # carrera cerrada solo aparece cuando estas en F1 Ganador y no en los
+        # demas". Solo la vista simple lo miraba; en exacta, trifecta o pick se
+        # dibujaba la tabla de caballos de una carrera que ya no acepta apuestas.
+        if (self.carrera_actual
+                and carrera_cerrada_para_local(self.carrera_actual,
+                                               getattr(self, "local_id", None),
+                                               self.cliente_id)):
+            self._rotular_monto(tipo)
+            # Sin la barra de monto y ENVIAR de la combinada: no hay que vender.
+            for w in self.frame_posiciones.winfo_children():
+                w.destroy()
+            for w in self.frame_caballos.winfo_children():
+                w.destroy()
+            self._render_cerrada_local()
             return
         self._rotular_monto(tipo)
         if tipo in TIPOS_COMBINADOS:
