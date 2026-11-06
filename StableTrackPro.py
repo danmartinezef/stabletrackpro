@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.56"
+VERSION_APP = "1.1.57"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21251,6 +21251,14 @@ class UIManagerMixin:
             else:
                 self.lbl_badge_estado.configure(text="●", fg=COLOR_CORRIENDO)  # cerrada/corriendo (rojo)
             self.lbl_countdown.configure(text="")
+        elif car.get("_hora_dudosa"):
+            # HORA INVENTADA, SIN CONTADOR. Danny (5 nov 2026): en Yonkers la 8
+            # parecia "a punto de salir" con la 7 todavia corriendo. La fuente no
+            # habia actualizado su hora y el contador contaba desde la que se le
+            # puso (un minuto despues de la 7). Sin hora de verdad no hay nada que
+            # contar; la carrera sigue abierta hasta la señal real.
+            self.lbl_badge_estado.configure(text="")
+            self.lbl_countdown.configure(text="")
         else:
             cierre = car.get("cierre", ahora)
             secs   = max(0, int((cierre - ahora).total_seconds()))
@@ -22312,13 +22320,20 @@ class UIManagerMixin:
         # vale UNA jugada y el te da la suma de lo que debes cobrar como ya hace"—
         # asi que lo unico que hacia falta era que el rotulo no enganara.
         self._lbl_titulo_monto = tk.Label(
-            content, text=f"MONTO DE LA APUESTA  (mín. {formato_monto(MONTO_MINIMO)})",
+            content, text="MONTO DE LA APUESTA",
             bg=T["panel"], fg=T["titulo"], font=self.f_subtitulo,
             anchor="w")
         self._lbl_titulo_monto.pack(anchor="w")
 
         fila_entry = tk.Frame(content, bg=T["borde"], padx=1, pady=1)
         fila_entry.pack(fill="x", pady=(4, 2))
+        # EL MINIMO VA EN SU PROPIO RENGLON, DEBAJO DEL CUADRO. Danny (5 nov
+        # 2026): en el mismo renglon que el titulo, "(mín. 1.000)" se cortaba en
+        # pantallas angostas. Abajo cabe en cualquier monitor.
+        self._lbl_min_monto = tk.Label(
+            content, text="mín. %s" % formato_monto(MONTO_MINIMO),
+            bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena, anchor="w")
+        self._lbl_min_monto.pack(anchor="w", after=fila_entry)
         inner = tk.Frame(fila_entry, bg=T["suave"])
         inner.pack(fill="x")
         tk.Label(inner, text="$", bg=T["suave"], fg=T["titulo"],
@@ -23964,11 +23979,19 @@ class UIManagerMixin:
         if _comb:
             _txt = "TOTAL DE LA APUESTA"
         else:
-            _txt = "MONTO DE LA APUESTA  (mín. %s)" % _min
+            _txt = "MONTO DE LA APUESTA"
         try:
             lbl.configure(text=_txt)
         except tk.TclError:
             pass
+        # El minimo, en su renglon de abajo (ver el panel derecho); solo en las
+        # simples, como antes.
+        _lm = getattr(self, "_lbl_min_monto", None)
+        if _widget_vivo(_lm):
+            try:
+                _lm.configure(text="" if _comb else "mín. %s" % _min)
+            except tk.TclError:
+                pass
         # EN COMBINADAS Y PICKS, EL CUADRO GRANDE DICE EL TOTAL. Danny (3 nov
         # 2026): en una superfecta box a $1.000 decia 1.000 y no los 24.000 que
         # se cobran, y eso solo salia en "Ticket en curso". Lo de UNA jugada se
