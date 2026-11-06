@@ -220,8 +220,23 @@ def _matar_chrome_previo():
         print(f"Limpiados {len(drivers)} chromedriver sin dueño.")
 
 
-def _ocultar_chrome():
-    """Oculta (SW_HIDE) las ventanas de NUESTRO Chrome. Solo nuestro perfil."""
+def _ocultar_chrome(drv=None):
+    """Oculta (SW_HIDE) las ventanas de NUESTRO Chrome. Solo nuestro perfil.
+
+    EN EL SERVIDOR (Linux) lo de Windows no hace nada y la ventana se quedaba
+    encima de todo: cada barrido cambia de pestaña y la volvia a traer al frente.
+    Danny (6 nov 2026): "en el servidor no puedo abrir ninguna otra pestaña...
+    me lleva a juro a la ventana de stake". Alli se saca de la pantalla con el
+    propio Chrome, al mismo sitio donde nace escondida.
+    """
+    if os.name != "nt":
+        try:
+            if drv is not None:
+                drv.set_window_rect(x=-3200, y=-3200, width=1200, height=860)
+                return 1
+        except Exception:
+            pass
+        return 0
     try:
         import ctypes
         from ctypes import wintypes
@@ -1106,7 +1121,7 @@ def main():
                 nacido = time.time()
                 listo = _hay_carreras(drv)
                 if listo:
-                    _ocultar_chrome()
+                    _ocultar_chrome(drv)
                     print("Stake listo (Cloudflare pasado). Chrome OCULTO, corriendo en 2º plano.")
                 else:
                     print("Esperando a que pases Cloudflare/login en la ventana visible de Stake...")
@@ -1127,7 +1142,7 @@ def main():
                     _ultimo_barrido[0] = 0.0      # el primer barrido, enseguida
                     _aviso_login_mostrado[0] = False
                     _esperando_login(False)
-                    _ocultar_chrome()
+                    _ocultar_chrome(drv)
                     print("¡Carreras visibles! Chrome OCULTO, corriendo en 2º plano.")
                 else:
                     # LATIR TAMBIÉN MIENTRAS SE ESPERA EL LOGIN.
@@ -1194,7 +1209,7 @@ def main():
             # de todas las pestañas, que ya se hace en esta misma vuelta.
             if listo:
                 try:
-                    _ocultar_chrome()
+                    _ocultar_chrome(drv)
                 except Exception:
                     pass
             n_off, n_susp = _escribir(estados)
