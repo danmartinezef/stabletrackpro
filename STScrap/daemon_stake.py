@@ -385,6 +385,11 @@ def _crear_driver(visible: bool):
     opts.add_argument("--disable-gpu")
     opts.add_argument("--mute-audio")
     opts.add_argument("--window-size=1200,860")
+    # En el servidor (Linux) la pantalla es virtual: siempre a la vista. Tras el
+    # reciclaje de mantenimiento nacia en -3200,-3200 y la pantalla del servidor
+    # salia NEGRA (Danny, 6 nov 2026).
+    if os.name != "nt":
+        visible = True
     if not visible:
         opts.add_argument("--window-position=-3200,-3200")  # fuera de pantalla
     else:
