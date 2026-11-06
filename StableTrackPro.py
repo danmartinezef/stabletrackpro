@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.57"
+VERSION_APP = "1.1.58"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -24207,6 +24207,11 @@ class UIManagerMixin:
             self.lbl_estado.configure(text=motivo, fg=COLOR_ROJO)
         else:
             self.btn_emitir.configure(state="disabled", bg="#1E3A8A", cursor="arrow")
+            # "Ganador: ingrese el número del caballo y pulse Enter" NO va debajo
+            # del boton. Danny (5 nov 2026): "la frase no cabe completa, eliminala
+            # por completo que no es necesario". El boton sigue apagado igual.
+            if "ingrese el número del caballo" in (motivo or ""):
+                motivo = ""
             self.lbl_estado.configure(text=motivo, fg=T["texto_sec"])
 
 
