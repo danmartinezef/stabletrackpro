@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.58"
+VERSION_APP = "1.1.59"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -24166,9 +24166,18 @@ class UIManagerMixin:
                 lineas.append(f"  Leg {slot+1} {c_txt}: {self._pick_fmt_cabs(cabs)}")
             self.lbl_resumen.configure(text="\n".join(lineas))
         elif self.carrera_actual:
-            lineas = [f"{self.hipodromo_actual['nombre']} · "
-                      f"Carrera #{self.carrera_actual['numero']}: "
-                      f"{self.carrera_actual['nombre']}",
+            # SIN LA CARRERA DOS VECES. Danny (5 nov 2026): decia "Carrera #8:
+            # Carrera 8". El nombre que trae la fuente ya es "Carrera 8" (a veces
+            # con la pista: "Carrera 8 · Dirt"); se deja solo lo que agrega.
+            _num_c = self.carrera_actual['numero']
+            _extra = str(self.carrera_actual.get('nombre') or "")
+            _pref = f"Carrera {_num_c}"
+            if _extra.startswith(f"#{_num_c} "):
+                _extra = _extra[len(f"#{_num_c} "):]
+            if _extra.startswith(_pref):
+                _extra = _extra[len(_pref):].lstrip(" ·:-")
+            lineas = [f"{self.hipodromo_actual['nombre']} · Carrera #{_num_c}"
+                      + (f" · {_extra}" if _extra else ""),
                       f"Tipo: {tipo}"]
             if tipo in TIPOS_COMBINADOS:
                 req = CABALLOS_REQUERIDOS[tipo]
