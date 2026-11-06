@@ -17016,6 +17016,43 @@ def _chequear_caidas_fuentes():
         notificar_evento_async("fuente_caida", "Ya volvió: " + ", ".join(vueltas),
                                None, texto_salud_fuentes())
 
+    # STAKE "A MEDIAS" NO SE QUEDA ASI EN EL GRUPO.
+    #
+    # Danny (6 nov 2026): "Stake se quedo para siempre en lectura parcial en la
+    # salud en telegram". El "Ya volvió" sale en cuanto Stake vuelve a leer, y en
+    # ese instante una de sus pestañas (galope o trote) todavia puede estar en 0
+    # -la primera lectura entera tarda unos segundos, o falta pasar el reto en la
+    # otra-. El estado que iba pegado decia "lee a medias" y ya no salia nada
+    # mas: "a medias" no es una caida, asi que su arreglo no tenia aviso. Ahora,
+    # si un aviso salio con Stake a medias, sale otro cuando ya lee completo.
+    if not en_gracia:
+        try:
+            _medias = (not fuentes.get("stake")) and bool(_pestanas_stake_en_cero())
+        except Exception:
+            _medias = False
+        _completo = None
+        with _caidas_lock:
+            estado = _leer_estado_caidas()
+            _marca = bool((estado.get("stake_medias") or {}).get("avisado"))
+            _nuevo = _marca
+            if (avisos or vueltas) and _medias:
+                _nuevo = True
+            elif _marca and not _medias and not fuentes.get("stake"):
+                _nuevo = False
+                _completo = True
+            if _nuevo != _marca:
+                estado["stake_medias"] = {"avisado": _nuevo, "ts": ahora}
+                try:
+                    tmp = _CAIDAS_FUENTES_PATH + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(estado, f)
+                    os.replace(tmp, _CAIDAS_FUENTES_PATH)
+                except Exception:
+                    pass
+        if _completo:
+            notificar_evento_async("fuente_caida", "Stake ya lee completo",
+                                   None, texto_salud_fuentes())
+
     # QUE QUEDE CONSTANCIA DE CADA PASADA, salga o no un aviso.
     #
     # Hasta hoy esta función solo dejaba rastro cuando CAMBIABA algo. Si no
