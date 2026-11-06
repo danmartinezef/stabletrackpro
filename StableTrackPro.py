@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.59"
+VERSION_APP = "1.1.60"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -6287,6 +6287,42 @@ _PICK_CODES = {
     "Daily Double": ("DB", "DD"), "Pick 3": ("P3", "PK3"), "Pick 4": ("P4", "PK4"),
     "Pick 5": ("P5", "PK5"), "Pick 6": ("P6", "PK6"),
 }
+
+
+_NOMBRE_EXOTICA = {
+    "EX": "Exacta", "EXA": "Exacta", "TR": "Trifecta", "TRI": "Trifecta",
+    "SU": "Superfecta", "SUP": "Superfecta", "SF": "Superfecta",
+    "DB": "Daily Double", "DD": "Daily Double",
+    "P3": "Pick 3", "P4": "Pick 4", "P5": "Pick 5", "P6": "Pick 6",
+    "QN": "Quinela", "QU": "Quinela", "SH5": "Super High 5", "HI": "Super High 5",
+}
+# Win/place/show ya salen en la tabla de arriba.
+_NO_EXOTICAS = {"WN", "WIN", "PL", "PLC", "SH", "SHW", "WPS"}
+
+
+def _lineas_exoticas(payoffs):
+    """[(base, nombre, combinacion, pago)] para mostrar debajo de los resultados,
+    en el orden en que los publica la pista. `pago` = dividendo por $1 x base,
+    o "Devuelta" / "Sin ganador" cuando la pista no la pago."""
+    out = []
+    for code, e in (payoffs or {}).items():
+        if not isinstance(e, dict) or str(code).upper() in _NO_EXOTICAS:
+            continue
+        base = float(e.get("base") or 1.0)
+        nombre = _NOMBRE_EXOTICA.get(str(code).upper(), str(code))
+        for par in (e.get("todas") or [[e.get("sel"), e.get("div")]]):
+            sel, div = (list(par) + [None, None])[:2]
+            if not sel:
+                continue
+            est = _estado_exotica(sel)
+            if est == "devuelta":
+                pago = "Devuelta"
+            elif est == "sin_ganador":
+                pago = "Sin ganador"
+            else:
+                pago = "$%.2f" % (float(div or 0) * base)
+            out.append(("$%.2f" % base, nombre, str(sel), pago))
+    return out
 
 
 def pista_terminada(h) -> bool:
@@ -14489,6 +14525,10 @@ def _aplicar_resultados_tvg(races: list):
                     # acertaron quedaba perdedora. Ver empates.py.
                     e = pdict.setdefault(code, {"sel": sel, "div": div, "todas": []})
                     e["todas"].append([sel, div])
+                    # La base con la que la pista publica ese dividendo ($2 la
+                    # exacta, $0.50 la trifecta...): solo para MOSTRARLO igual
+                    # que la pista. Lo que se paga sigue siendo `div` (por $1).
+                    e["base"] = base
             if pdict:
                 carrera["_payoffs"] = pdict
 
@@ -22978,12 +23018,38 @@ class UIManagerMixin:
                          ).grid(row=ri, column=ci, sticky="nsew",
                                 padx=(0, 1) if ci < 5 else 0)
 
+        # JUGADAS EXÓTICAS debajo de la tabla: exacta, trifecta, superfecta,
+        # doble, picks... tal como los publica la pista (su base y su dividendo).
+        # Danny (5 nov 2026): "Eso es importante que salga cuando se dan los
+        # resultados en StableTrack tambien".
+        _exo = _lineas_exoticas(self.carrera_actual.get("_payoffs"))
+        if _exo:
+            ri = len(filas) + 1
+            tk.Label(cont, text="JUGADAS EXÓTICAS", bg=COLOR_AZUL, fg="white",
+                     font=self.f_tabla_hdr, pady=5, padx=6, anchor="w"
+                     ).grid(row=ri, column=0, columnspan=6, sticky="nsew",
+                            pady=(8, 1))
+            for k, (_b, _nom, _sel, _pago) in enumerate(_exo, start=1):
+                bg_row = T["suave"] if k % 2 == 0 else T["panel"]
+                tk.Label(cont, text=_b, bg=bg_row, fg=T["texto_sec"],
+                         font=self.f_tabla, pady=2, anchor="center"
+                         ).grid(row=ri + k, column=0, columnspan=2, sticky="nsew",
+                                padx=(0, 1))
+                tk.Label(cont, text=f"{_nom}   {_sel}", bg=bg_row, fg=T["texto"],
+                         font=self.f_tabla, pady=2, anchor="w", padx=6
+                         ).grid(row=ri + k, column=2, columnspan=3, sticky="nsew",
+                                padx=(0, 1))
+                tk.Label(cont, text=_pago, bg=bg_row,
+                         fg=T["premio"] if _pago.startswith("$") else T["texto_sec"],
+                         font=self.f_tabla_hdr, pady=2, anchor="center"
+                         ).grid(row=ri + k, column=5, sticky="nsew")
+
         # Barra inferior: limpiar (no hay apuesta en carrera terminada)
         for w in self.frame_posiciones.winfo_children():
             w.destroy()
         self._barra_posiciones(True)
         tk.Label(self.frame_posiciones,
-                 text="  Carrera finalizada — dividendos oficiales por $2",
+                 text="  Carrera finalizada — dividendos oficiales",
                  bg=T["suave"], fg=T["texto_sec"], font=self.f_pequena
                  ).pack(fill="x", ipady=6)
 
