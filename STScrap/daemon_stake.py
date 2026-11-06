@@ -246,7 +246,7 @@ def _ocultar_chrome():
         return 0
 
 
-def _mostrar_chrome():
+def _mostrar_chrome(drv=None):
     """Vuelve a SACAR la ventana de nuestro Chrome, y la trae al frente.
 
     FALTABA, Y DEJABA UNA PETICION IMPOSIBLE. El daemon esconde su Chrome en
@@ -273,7 +273,21 @@ def _mostrar_chrome():
     agarrar ni maximizar"); aqui faltaba.
 
     Asi que ahora se la trae a mano a una posicion visible antes de levantarla.
+
+    EN EL SERVIDOR (Linux) NO HAY ventanas de Windows que mover: lo de abajo
+    fallaba callado y la ventana se quedaba en -3200,-3200. Danny (6 nov 2026):
+    "al entrar por el arreglo de fuentes y el servidor, sale es una pantalla
+    negra y no las pestañas de chrome para recuperar". Pasaba despues de cada
+    reciclaje de Chrome. Alli se mueve con el propio Chrome (`drv`).
     """
+    if os.name != "nt":
+        try:
+            if drv is not None:
+                drv.set_window_rect(x=0, y=0, width=1200, height=860)
+                return 1
+        except Exception:
+            pass
+        return 0
     try:
         import ctypes
         from ctypes import wintypes
@@ -1139,7 +1153,7 @@ def main():
                     # justo a quien le estamos pidiendo que inicie sesion.
                     if time.time() - _ultimo_saque[0] > 30:
                         _ultimo_saque[0] = time.time()
-                        _mostrar_chrome()
+                        _mostrar_chrome(drv)
                     # CADA 20 SEGUNDOS, NO CADA 3.
                     #
                     # Comprobar si ya paso el reto obliga a recorrer las
