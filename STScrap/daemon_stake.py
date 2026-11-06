@@ -223,19 +223,11 @@ def _matar_chrome_previo():
 def _ocultar_chrome(drv=None):
     """Oculta (SW_HIDE) las ventanas de NUESTRO Chrome. Solo nuestro perfil.
 
-    EN EL SERVIDOR (Linux) lo de Windows no hace nada y la ventana se quedaba
-    encima de todo: cada barrido cambia de pestaña y la volvia a traer al frente.
-    Danny (6 nov 2026): "en el servidor no puedo abrir ninguna otra pestaña...
-    me lleva a juro a la ventana de stake". Alli se saca de la pantalla con el
-    propio Chrome, al mismo sitio donde nace escondida.
+    EN EL SERVIDOR (Linux) NO SE ESCONDE. Se probo el 6 nov 2026 sacarla de la
+    pantalla y Danny la quiere VER: "Lo que yo queria era poder verlo". Alli la
+    pantalla es virtual y no estorba a nadie, asi que queda a la vista.
     """
     if os.name != "nt":
-        try:
-            if drv is not None:
-                drv.set_window_rect(x=-3200, y=-3200, width=1200, height=860)
-                return 1
-        except Exception:
-            pass
         return 0
     try:
         import ctypes
