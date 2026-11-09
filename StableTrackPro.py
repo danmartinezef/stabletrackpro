@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.65"
+VERSION_APP = "1.1.66"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -40901,19 +40901,13 @@ def _avisar_estado_respaldo(fuera: bool) -> bool:
         return False
     if not cambio and not primera_vez_hoy:
         return False
+    # SIN MENSAJE A TELEGRAM. Danny (9 nov 2026), cuando le llegaba a cada rato
+    # a Grupo Majestic: "Ese mensaje es inutil, fastidioso y consume recursos
+    # innecesarios, es obvio que si el servidor central solo guarda en el
+    # servidor, todos los perfiles tambien guardan solo ahi". Queda en el log.
     print("[RESPALDO] No hay donde dejar la copia FUERA del disco. "
           "El respaldo local se hizo igual.", flush=True)
-    try:
-        notificar_evento(
-            "El respaldo no sale de este disco",
-            "La copia diaria de la base se esta guardando, pero solo "
-            "en el mismo disco donde vive la base. Si ese disco falla "
-            "se pierden las dos cosas.\n\nPara arreglarlo, poner "
-            "`respaldo_fuera` en la configuracion, apuntando a una "
-            "carpeta en OTRA unidad o en el VPS.")
-    except Exception:
-        pass
-    return True
+    return False
 
 
 _hilo_avisos_cobro = None

@@ -51,19 +51,15 @@ import datetime as _dt
 core.ahora_colombia = lambda: _dt.datetime.strptime(DIA["hoy"], "%Y-%m-%d %H:%M:%S")
 
 print("")
-print("1) VA MAL: avisa UNA vez, y no mas en el dia")
+print("1) VA MAL: NO se manda nada a Telegram (Danny, 9 nov 2026: 'ese mensaje es inutil')")
 MANDADOS[:] = []
-ver("la primera vez avisa", core._avisar_estado_respaldo(False) is True)
-ver("la segunda NO", core._avisar_estado_respaldo(False) is False)
-for _ in range(68):
+ver("la primera vez no avisa", core._avisar_estado_respaldo(False) is False)
+for _ in range(69):
     core._avisar_estado_respaldo(False)
-ver("ni las 70 veces del dia de Danny (%d avisos en total)" % len(MANDADOS),
-    len(MANDADOS) == 1, repr(MANDADOS))
+ver("ni en 70 vueltas (%d avisos)" % len(MANDADOS), len(MANDADOS) == 0, repr(MANDADOS))
 
 print("")
-print("2) UN REINICIO no vuelve a avisar")
-# Esto es el fallo: la guarda vivia en la memoria del proceso. Se simula un
-# arranque nuevo volviendo a cargar el modulo; la marca esta en la base.
+print("2) UN REINICIO tampoco avisa")
 spec2 = iu.spec_from_file_location("STP2", os.path.join(_AQUI, "StableTrackPro.py"))
 core2 = iu.module_from_spec(spec2)
 spec2.loader.exec_module(core2)
@@ -73,14 +69,12 @@ core2.neg_get = core.neg_get
 core2.neg_set = core.neg_set
 core2.ahora_colombia = core.ahora_colombia
 ver("tras reiniciar sigue callado", core2._avisar_estado_respaldo(False) is False)
-ver("y no se colo ningun aviso (%d)" % len(MANDADOS), len(MANDADOS) == 1)
 
 print("")
-print("3) AL DIA SIGUIENTE, lo recuerda UNA vez")
+print("3) AL DIA SIGUIENTE, tampoco")
 DIA["hoy"] = "2026-10-30 09:00:00"
-ver("el dia nuevo avisa", core._avisar_estado_respaldo(False) is True)
-ver("y despues se calla otra vez", core._avisar_estado_respaldo(False) is False)
-ver("dos dias, dos avisos (%d)" % len(MANDADOS), len(MANDADOS) == 2)
+ver("el dia nuevo no avisa", core._avisar_estado_respaldo(False) is False)
+ver("cero avisos (%d)" % len(MANDADOS), len(MANDADOS) == 0)
 
 print("")
 print("4) SI SE ARREGLA, lo dice EN EL MOMENTO y una sola vez")
@@ -94,11 +88,10 @@ ver("ni al dia siguiente: que funcione no se avisa a diario",
     core._avisar_estado_respaldo(True) is False)
 
 print("")
-print("5) SI SE VUELVE A ROMPER, avisa en el momento sin esperar al dia")
+print("5) SI SE VUELVE A ROMPER, tampoco se manda nada")
 MANDADOS[:] = []
-ver("al volver a fallar, avisa ya", core._avisar_estado_respaldo(False) is True)
-ver("y es el aviso de que NO sale del disco",
-    MANDADOS and "no sale" in MANDADOS[0].lower(), repr(MANDADOS))
+ver("al volver a fallar no avisa", core._avisar_estado_respaldo(False) is False)
+ver("cero avisos (%d)" % len(MANDADOS), len(MANDADOS) == 0, repr(MANDADOS))
 
 shutil.rmtree(base, ignore_errors=True)
 print("")
