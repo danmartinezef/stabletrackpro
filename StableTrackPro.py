@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.66"
+VERSION_APP = "1.1.67"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -13835,9 +13835,19 @@ def dejar_listo_el_instalador(ruta_zip, version):
             "REM Espera a que el programa cierre, cambia los archivos y lo vuelve a abrir.",
             "REM NO toca la base de datos ni la configuracion: solo sobrescribe lo que trae el paquete.",
             "cd /d \"%~dp0\"",
+            # NINGUN STABLETRACK ESCONDIDO DETIENE LA INSTALACION. Danny (9 nov
+            # 2026): la 1.1.66 se quedo a medias porque se abrio otra vez
+            # mientras se instalaba; ese quedo vivo sin ventana, el .exe no se
+            # pudo cambiar y despues decia "ya hay una ventana abierta". "Eso no
+            # puede pasar nunca, que se mantengan procesos ocultos". Se espera a
+            # que el programa cierre (unos 20 s) y lo que quede se cierra a la
+            # fuerza: a esta altura el programa ya decidio instalarse.
+            "set /a _vueltas=0",
             ":esperar",
             "tasklist /FI \"IMAGENAME eq StableTrackPro.exe\" | \"%SystemRoot%\\System32\\find.exe\" /I \"StableTrackPro.exe\" >nul",
             "if not errorlevel 1 (",
+            "  set /a _vueltas+=1",
+            "  if %_vueltas% GEQ 10 taskkill /F /IM StableTrackPro.exe >nul 2>&1",
             "  \"%SystemRoot%\\System32\\timeout.exe\" /t 2 /nobreak >nul",
             "  goto esperar",
             ")",
@@ -13858,7 +13868,9 @@ def dejar_listo_el_instalador(ruta_zip, version):
             # no se toca nada mas (queda la version anterior entera y el zip
             # para reintentar al abrir). El resto, tambien con reintentos.
             "$e = Join-Path $o 'StableTrackPro.exe'; $ok = $false; "
-            "for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { Copy-Item -LiteralPath $e "
+            "for ($i = 0; $i -lt 60 -and -not $ok; $i++) { "
+            "Get-Process StableTrackPro -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "
+            "try { Copy-Item -LiteralPath $e "
             "-Destination '%s' -Force -ErrorAction Stop; $ok = $true } catch { Start-Sleep -Seconds 1 } }; "
             "if (-not $ok) { Remove-Item -LiteralPath $t -Recurse -Force; exit 1 }; "
             "$ok = $false; "
@@ -32053,7 +32065,11 @@ class DueñoApp:
             if bool(d.get(g + "_base")) != bool(d.get(g + "_tope")):
                 return ("Tope de pago", "En %s faltan los dos valores: por cada cuánto "
                                         "y cuánto paga como máximo." % nom)
-        loc_set(self.cliente_id, self.local_seleccionado, "tope_pago", d)
+        # Si el servidor no lo guarda, se DICE: antes salia "Configuración
+        # guardada" y al volver a la pantalla los topes estaban vacios.
+        if loc_set(self.cliente_id, self.local_seleccionado, "tope_pago", d) is False:
+            return ("Tope de pago", "No se pudo guardar el tope de pago. Revisa la "
+                                    "conexión e inténtalo de nuevo.")
         self._notificar_accion(
             "Tope de pago actualizado",
             "G/P/S: %s · exóticas: %s" % tuple(
@@ -42515,6 +42531,66 @@ def _instancia_unica_app() -> bool:
         return True       # sin ctypes (no-Windows) → no bloquear
 
 
+def _otros_stabletrack_sin_ventana():
+    """Los PID de OTROS StableTrackPro.exe que no tienen NINGUNA ventana visible,
+    o None si alguno si la tiene (o no se puede saber).
+
+    Uno sin ventana no le sirve a nadie y solo estorba: bloquea el arranque ("ya
+    hay una ventana abierta", sin ventana) y la instalacion de las versiones
+    nuevas. Danny (9 nov 2026): "Eso no puede pasar nunca, que se mantengan
+    procesos ocultos"."""
+    try:
+        import ctypes, subprocess
+        from ctypes import wintypes
+        out = subprocess.check_output(
+            ["tasklist", "/FI", "IMAGENAME eq StableTrackPro.exe", "/FO", "CSV", "/NH"],
+            stderr=subprocess.DEVNULL, timeout=10, encoding="utf-8", errors="ignore",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        pids = set()
+        for ln in out.splitlines():
+            partes = [x.strip('"') for x in ln.split('","')]
+            if len(partes) > 1 and partes[1].strip('"').isdigit():
+                pids.add(int(partes[1].strip('"')))
+        pids.discard(os.getpid())
+        if not pids:
+            return []
+        user32 = ctypes.windll.user32
+        con_ventana = set()
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, lparam):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids and user32.IsWindowVisible(hwnd):
+                con_ventana.add(pid.value)
+            return True
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        if con_ventana:
+            return None
+        return sorted(pids)
+    except Exception:
+        return None
+
+
+def _cerrar_stabletrack_escondidos() -> bool:
+    """Si los otros StableTrack estan todos escondidos, los cierra. True si lo hizo."""
+    pids = _otros_stabletrack_sin_ventana()
+    if not pids:
+        return False
+    try:
+        import subprocess
+        for pid in pids:
+            subprocess.call(["taskkill", "/F", "/PID", str(pid)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _time_mod.sleep(1.5)
+        print("[ARRANQUE] se cerraron %d StableTrack escondidos (sin ventana)" % len(pids),
+              flush=True)
+        return True
+    except Exception:
+        return False
+
+
 if __name__ == "__main__":
     root = tk.Tk()
     # ANTES de construir nada: el factor de escala afecta a cada fuente que se cree
@@ -42524,7 +42600,8 @@ if __name__ == "__main__":
     activar_ojitos(root)
     root.withdraw()             # ocultar ventana principal durante el login
 
-    if not MODO_SEGUNDA_VENTANA and not _instancia_unica_app():
+    if (not MODO_SEGUNDA_VENTANA and not _instancia_unica_app()
+            and not (_cerrar_stabletrack_escondidos() and _instancia_unica_app())):
         from tkinter import messagebox
         messagebox.showwarning(
             "StableTrack Pro ya está abierto",

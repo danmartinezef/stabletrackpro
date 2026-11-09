@@ -2321,6 +2321,10 @@ _AJUSTES_DEL_DUENO = {
     "pool_limite", "pool_limite_carrera", "hipodromos",
     "horas_cobro", "incentivo", "incentivo_tipo", "limite_apuesta",
     "min_caballos_suspender",
+    # Danny (9 nov 2026): "al darle guardar toda la configuracion lo que puse en
+    # topes se borra". El tope de pago lo decide el dueño para su local y no
+    # estaba en esta lista: el servidor lo rechazaba y el panel decia "Guardado".
+    "tope_pago",
 }
 
 
