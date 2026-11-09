@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.60"
+VERSION_APP = "1.1.61"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -10682,14 +10682,36 @@ def iniciar_prueba(cliente_id, quien="") -> bool:
         return False
     neg_set(cliente_id, "prueba_desde", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     neg_set(cliente_id, "prueba_la_dio", str(quien or ""))
+    avisar_prueba_dada(cliente_id)
     return True
+
+
+def avisar_prueba_dada(cliente_id):
+    """El aviso de que empezo la prueba: al dueño y a su encargado (Telegram)."""
+    v = prueba_ventana(cliente_id)
+    if not v:
+        return
+    _f = lambda t: datetime.strptime(t, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %I:%M %p")
+    notificar_evento_async(
+        "prueba_gratis", "Empezó la prueba gratis de %d días." % DIAS_PRUEBA,
+        cliente_id,
+        "Desde: %s%sHasta: %s%sLo que se venda en esos días no se cobra."
+        % (_f(v[0]), chr(10), _f(v[1]), chr(10) + chr(10)))
 
 
 def cancelar_prueba(cliente_id) -> bool:
     """Quita la prueba. Lo apostado en esos dias VUELVE a contar para el cobro."""
     if prueba_inicio(cliente_id) is None:
         return False
+    try:
+        _perd = produccion_en_prueba(cliente_id).get("comision_perdonada") or 0
+    except Exception:
+        _perd = 0
     neg_set(cliente_id, "prueba_desde", None)
+    notificar_evento_async(
+        "prueba_gratis", "Se quitó la prueba gratis.", cliente_id,
+        "Lo vendido en esos días vuelve a contar para el cobro: %s."
+        % formato_monto(_perd))
     return True
 
 
@@ -16418,6 +16440,10 @@ RUTEO_NOTIFICACIONES = {
     "soporte_escalado":    ("encargado",),
     "cobro_manana":        ("encargado",),
     "pago_registrado":     ("encargado",),
+    # Danny (9 nov 2026): le dio la prueba a Grupo Majestic "pero nunca me llego
+    # una notificacion a Telegram de eso, eso esta mal. Al cliente tambien le
+    # deberia llegar algo".
+    "prueba_gratis":       ("dueno", "encargado"),
     # Faltaban en la tabla y caian al destino por defecto (el grupo tecnico).
     # Un pago que el dueño reporta es responsabilidad de su ENCARGADO, que es
     # quien lo confirma y a quien le entra la plata.
@@ -16491,6 +16517,7 @@ TITULO_EVENTO = {
     "soporte_escalado":     "\U0001F198 SOPORTE",
     "cobro_manana":         "\U0001F4B0 MAÑANA TOCA COBRAR",
     "pago_registrado":      "\U0001F4B5 PAGO REGISTRADO",
+    "prueba_gratis":        "\U0001F381 PRUEBA GRATIS",
     "pago_reportado":       "\U0001F4B5 PAGO REPORTADO",
     "pago_confirmado":      "\u2705 PAGO CONFIRMADO",
     "pago_rechazado":       "\u274C PAGO RECHAZADO",
