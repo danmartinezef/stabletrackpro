@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.62"
+VERSION_APP = "1.1.63"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -10441,10 +10441,16 @@ def eliminar_cliente_db(cliente_id) -> bool:
 def eliminar_local_db(local_id, cliente_id) -> bool:
     """Elimina un local de forma PERMANENTE. Los tickets ya emitidos en ese
     local NO se borran (quedan como historial, con local_id apuntando a un
-    local que ya no existe — igual que ocurre con un cajero eliminado); solo
-    se borra el local y se liberan sus cajeros (quedan sin local asignado,
-    el dueño puede reasignarlos). Acotado por cliente_id para no poder borrar
-    por error el local de otro negocio."""
+    local que ya no existe — igual que ocurre con un cajero eliminado). Se
+    borran el local Y SUS CAJEROS. Acotado por cliente_id para no poder borrar
+    por error el local de otro negocio.
+
+    Antes los cajeros quedaban "sin local asignado" para reasignarlos. Danny (9
+    nov 2026) borro el Local Principal de Grupo Majestic, lo volvio a crear, y
+    al entrar como dueño "siguen saliendo los cajeros que habia hecho en el
+    local principal... eso se debio haber borrado todo". Un cajero sin local
+    tampoco puede entrar a vender ("Este cajero no tiene local").
+    """
     if _escritorio_en_central():
         try:
             return bool(_en_central('eliminar_local_db', [local_id, cliente_id], {}))
@@ -10453,7 +10459,7 @@ def eliminar_local_db(local_id, cliente_id) -> bool:
             return False
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
-        conn.execute("UPDATE cajeros SET local_id=NULL WHERE local_id=? AND cliente_id=?",
+        conn.execute("DELETE FROM cajeros WHERE local_id=? AND cliente_id=?",
                      (local_id, cliente_id))
         cur = conn.execute("DELETE FROM locales WHERE id=? AND cliente_id=?", (local_id, cliente_id))
         conn.commit(); n = cur.rowcount; conn.close()
@@ -37200,13 +37206,13 @@ class SuperAdminApp:
 
     def _eliminar_local_confirmado(self, local_id, cliente_id, nombre):
         """Borra un local PARA SIEMPRE. Distinto de Desactivar (reversible). Sus
-        cajeros quedan sin local asignado (el dueño los reasigna); sus tickets ya
+        cajeros se borran con el (ver eliminar_local_db); sus tickets ya
         emitidos quedan intactos en el historial. Pide la clave del superadmin
         porque no hay vuelta atrás."""
         from tkinter import messagebox, simpledialog
         if not messagebox.askyesno("Eliminar local",
                 f"¿ELIMINAR PERMANENTEMENTE el local «{nombre}»?\n\n"
-                "Esto NO se puede deshacer. Sus cajeros quedarán sin local asignado. "
+                "Esto NO se puede deshacer. Sus cajeros también se eliminan. "
                 "Si solo quieres cerrarlo temporalmente, usa «Desactivar» en vez de esto.",
                 parent=self.root):
             return
