@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.63"
+VERSION_APP = "1.1.64"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -5168,6 +5168,31 @@ def limite_apuesta(cliente_id, hip=None, local_id=None):
         if h:
             return float(h or 0)
     return float(d.get("default", 0) or 0)
+
+
+# TOPES POR GRUPO DE JUGADAS. Danny (9 nov 2026): "A las jugadas exoticas y a
+# ganador place y show se le deben poder poner topes... debemos agregarlo al
+# perfil de dueño y que obviamente se reflejen en los cajeros". Dos grupos: el de
+# Ganador/Place/Show y el de las exoticas (todo lo demas: exacta, trifecta,
+# superfecta, doble y picks). Cada uno con su minimo y su maximo, POR LOCAL, en el
+# mismo diccionario que el minimo y el maximo generales. 0 = sin tope. Se aplican
+# ADEMAS de los generales y se miden igual que ellos (el monto de la jugada).
+_GRUPO_WPS = ("Ganador", "Place", "Show")
+
+
+def grupo_de_jugada(tipo) -> str:
+    """'wps' para Ganador/Place/Show, 'exo' para el resto."""
+    return "wps" if tipo in _GRUPO_WPS else "exo"
+
+
+def limites_de_jugada(cliente_id, tipo, local_id=None):
+    """(minimo, maximo) del grupo de esa jugada en ese local. 0 = sin tope."""
+    d = loc_get(cliente_id, local_id, "limite_apuesta", {}) or {}
+    g = grupo_de_jugada(tipo)
+    try:
+        return (float(d.get(g + "_min", 0) or 0), float(d.get(g + "_max", 0) or 0))
+    except Exception:
+        return (0.0, 0.0)
 
 
 def limite_apuesta_min(cliente_id, local_id=None):
@@ -26264,12 +26289,27 @@ class TicketManagerMixin:
             hip = self.hipodromo_actual["nombre"] if self.hipodromo_actual else None
         except Exception:
             hip = None
-        lim = limite_apuesta(cid, hip)
+        # EL DE ESTE LOCAL. El dueño los guarda por local y aqui se leian los del
+        # cliente: lo que pusiera en su local no llegaba a la caja.
+        _lid = getattr(self, "local_id", None)
+        lim = limite_apuesta(cid, hip, _lid)
         if lim > 0 and (self.monto or 0) > lim:
             return f"El máximo por ticket es {formato_monto(lim)}. Reduce el monto."
-        lim_min = limite_apuesta_min(cid)
+        lim_min = limite_apuesta_min(cid, _lid)
         if lim_min > 0 and (self.monto or 0) < lim_min:
             return f"El mínimo por ticket es {formato_monto(lim_min)}. Aumenta el monto."
+        try:
+            _tipo = self.tipo_apuesta.get()
+        except Exception:
+            _tipo = ""
+        if _tipo:
+            g_min, g_max = limites_de_jugada(cid, _tipo, _lid)
+            _nom = ("Ganador, Place y Show" if grupo_de_jugada(_tipo) == "wps"
+                    else "las exóticas")
+            if g_max > 0 and (self.monto or 0) > g_max:
+                return f"El máximo para {_nom} es {formato_monto(g_max)}. Reduce el monto."
+            if g_min > 0 and (self.monto or 0) < g_min:
+                return f"El mínimo para {_nom} es {formato_monto(g_min)}. Aumenta el monto."
         return None
 
     def _chequear_tope_pool(self):
@@ -31592,6 +31632,23 @@ class DueñoApp:
                      fg=T["texto"], insertbackground=T["texto"], width=12)
             ent.pack(side="left", ipady=3)
             _wire_miles_vivo(var, ent)
+        # Topes por grupo de jugadas (ver limites_de_jugada).
+        self._lim_grupo = {}
+        for g, titulo in (("wps", "Ganador, Place y Show"), ("exo", "Exóticas")):
+            tk.Label(cl, text=titulo, bg=T["panel"], fg=T["texto"], font=self.f_pequena,
+                     anchor="w").pack(anchor="w", pady=(8, 0))
+            r = tk.Frame(cl, bg=T["panel"]); r.pack(fill="x", pady=2)
+            for k, lbl in (("min", "Mínimo"), ("max", "Máximo")):
+                _v0 = d.get("%s_%s" % (g, k))
+                var = tk.StringVar(value=(_formato_miles(_v0) if _v0 else ""))
+                self._lim_grupo["%s_%s" % (g, k)] = var
+                tk.Label(r, text=lbl, bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
+                         anchor="w").pack(side="left", padx=(0 if k == "min" else 10, 4))
+                ent = tk.Entry(r, textvariable=var, font=self.f_normal, relief="flat",
+                               bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                               width=10)
+                ent.pack(side="left", ipady=3)
+                _wire_miles_vivo(var, ent)
         tk.Label(cl, text="0 o vacío = sin límite. El cajero no podrá emitir tickets fuera de este rango.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
@@ -31941,8 +31998,12 @@ class DueñoApp:
         ajustar_a_contenido(win, 540, 320)
 
     def _aplicar_limites(self):
-        d = neg_get(self.cliente_id, "limite_apuesta", {}) or {}
-        for key, var in [("min", self._lim_min), ("default", self._lim_apuesta)]:
+        # Lo del LOCAL (que es donde se guarda), no lo del cliente: si no, guardar
+        # pisaba lo que el local ya tenia (por ejemplo los de cada hipodromo).
+        d = dict(loc_get(self.cliente_id, self.local_seleccionado, "limite_apuesta", {}) or {})
+        _pares = [("min", self._lim_min), ("default", self._lim_apuesta)]
+        _pares += sorted((getattr(self, "_lim_grupo", None) or {}).items())
+        for key, var in _pares:
             s = (var.get() or "").strip().replace(".", "").replace(",", "")
             try:
                 d[key] = float(s) if s else 0
@@ -31950,9 +32011,14 @@ class DueñoApp:
                 return ("Límites", "Los límites deben ser números.")
         if d.get("min") and d.get("default") and d["min"] > d["default"]:
             return ("Límites", "El mínimo no puede ser mayor que el máximo.")
+        for g, nom in (("wps", "Ganador, Place y Show"), ("exo", "las exóticas")):
+            if d.get(g + "_min") and d.get(g + "_max") and d[g + "_min"] > d[g + "_max"]:
+                return ("Límites", "En %s el mínimo no puede ser mayor que el máximo." % nom)
         loc_set(self.cliente_id, self.local_seleccionado, "limite_apuesta", d)
         self._notificar_accion("Límites de apuesta actualizados",
-                               f"mínimo {formato_monto(d.get('min', 0))} · máximo {formato_monto(d.get('default', 0))}")
+                               f"mínimo {formato_monto(d.get('min', 0))} · máximo {formato_monto(d.get('default', 0))}"
+                               f" · G/P/S {formato_monto(d.get('wps_min', 0))} a {formato_monto(d.get('wps_max', 0))}"
+                               f" · exóticas {formato_monto(d.get('exo_min', 0))} a {formato_monto(d.get('exo_max', 0))}")
         return None
 
     def _aplicar_min_caballos(self):
