@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.61"
+VERSION_APP = "1.1.62"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -22550,11 +22550,14 @@ class UIManagerMixin:
             bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
             width=10, justify="center", highlightthickness=2,
             highlightbackground=T["borde"], highlightcolor=COLOR_VERDE, relief="flat")
-        # BUSCAR pegado a la derecha; el campo del PIN se estira y queda largo.
+        # El campo del PIN ocupa TODO el ancho y BUSCAR va DEBAJO. Al lado no
+        # cabia: el cuadro quedaba muy angosto (Danny, 9 nov 2026: "esos cuadros
+        # son muy angostos... ponerselo abajo del cuadro para que ocupe todo el
+        # espacio disponible").
+        self.entry_pin_cobrar.pack(fill="x", ipady=4)
         RoundedButton(fila_c, text="BUSCAR", font=self.f_normal_bold, radius=11,
                       bg=COLOR_AZUL, fg="white", app_bg=bg, padx=10, pady=6,
-                      command=self._buscar_cobro).pack(side="right")
-        self.entry_pin_cobrar.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=4)
+                      command=self._buscar_cobro).pack(fill="x", pady=(6, 0))
         # ENTER = BUSCAR. Escribir el PIN y pulsar Enter es el gesto natural, y sin
         # esto habia que soltar el teclado para ir al raton. Danny (29 ago 2026):
         # "es simplemente meter el numero y sale una ventana".
@@ -22591,11 +22594,14 @@ class UIManagerMixin:
             bg=T["panel"], fg=T["texto"], insertbackground=T["texto"],
             width=10, justify="center", highlightthickness=2,
             highlightbackground=T["borde"], highlightcolor=COLOR_ROJO, relief="flat")
-        # BUSCAR pegado a la derecha; el campo del PIN se estira y queda largo.
+        # El campo del PIN ocupa TODO el ancho y BUSCAR va DEBAJO. Al lado no
+        # cabia: el cuadro quedaba muy angosto (Danny, 9 nov 2026: "esos cuadros
+        # son muy angostos... ponerselo abajo del cuadro para que ocupe todo el
+        # espacio disponible").
+        self.entry_pin_anular.pack(fill="x", ipady=4)
         RoundedButton(fila_a, text="BUSCAR", font=self.f_normal_bold, radius=11,
                       bg=COLOR_AZUL, fg="white", app_bg=bg, padx=10, pady=6,
-                      command=self._buscar_anulacion).pack(side="right")
-        self.entry_pin_anular.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=4)
+                      command=self._buscar_anulacion).pack(fill="x", pady=(6, 0))
         # Enter = buscar, igual que en cobrar.
         self.entry_pin_anular.bind("<Return>", lambda e: self._buscar_anulacion())
         self.lbl_res_anular = tk.Label(
