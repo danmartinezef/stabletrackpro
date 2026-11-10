@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.68"
+VERSION_APP = "1.1.69"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -30581,7 +30581,7 @@ class DueñoApp:
         self._caja_numero(r, var, ancho, prefijo, miles).pack(side="right")
         return r
 
-    def _card(self, parent, titulo=None, **pack_kw):
+    def _card(self, parent, titulo=None, acento=None, **pack_kw):
         # Tarjeta redondeada blanca (mismo lenguaje visual que el cajero).
         T = self.T
         card = RoundedFrame(parent, radius=18, bg=T["panel"], bordecolor="#9CA3AF",
@@ -30589,7 +30589,12 @@ class DueñoApp:
         card.pack(**pack_kw)
         if titulo:
             tk.Label(card.inner, text=titulo, bg=T["panel"], fg=T["texto"],
-                     font=self.f_normal_bold, anchor="w").pack(fill="x", pady=(0, 6))
+                     font=self.f_normal_bold, anchor="w").pack(
+                         fill="x", pady=(0, 2 if acento else 6))
+        if acento:
+            # Una raya de color bajo el titulo (Configuración, Danny 9 nov 2026:
+            # "lo que falta es agregar algunos detalles en color, quizas lineas").
+            tk.Frame(card.inner, bg=acento, height=3, width=40).pack(anchor="w", pady=(0, 8))
         return card.inner
 
     def _limpiar_cont(self):
@@ -31642,7 +31647,7 @@ class DueñoApp:
         # AL MEDIO, con Cobro de premios: las dos son sobre la plata del jugador
         # (lo que se le regala y como se le paga). Antes estaban las tres a la
         # izquierda y la del medio quedaba con una sola tarjeta.
-        ci = self._card(colM, "Incentivo al jugador", fill="x")
+        ci = self._card(colM, "Incentivo al jugador", acento=COLOR_VERDE, fill="x")
         self._incentivo_tipo = tk.StringVar(value=_inc_loc.get("incentivo_tipo", "fijo"))
         self._incentivo_var = tk.StringVar(
             value=(str(cfg_inc).rstrip("0").rstrip(".") if cfg_inc else ""))
@@ -31674,7 +31679,7 @@ class DueñoApp:
         # No se cambia nada de la comision que el DUEÑO le paga a
         # StableTrack: esa es otra cosa y vive en el porcentaje del local.
 
-        cs = self._card(colM, "Cobro de premios", fill="x")
+        cs = self._card(colM, "Cobro de premios", acento=COLOR_VERDE, fill="x")
         # El plazo para cobrar es de CADA LOCAL (Danny: "los días para cobrar un
         # premio son cosa de local a local también"). El local que no lo tocó
         # hereda el general, así que al que ya lo tenía puesto no le cambia nada.
@@ -31707,7 +31712,7 @@ class DueñoApp:
         # A LA IZQUIERDA, con Suspension automatica: las dos dicen CUANDO NO se
         # acepta una apuesta —por monto, o porque quedan muy pocos caballos—, asi
         # que se leen juntas.
-        cl = self._card(colL, "Límites de apuesta por ticket", fill="x")
+        cl = self._card(colL, "Límites de apuesta por ticket", acento=COLOR_VERDE, fill="x")
         self._lim_min = tk.StringVar(value=(_formato_miles(d.get("min", 0)) if d.get("min") else ""))
         self._lim_apuesta = tk.StringVar(value=(_formato_miles(d.get("default", 0)) if d.get("default") else ""))
         for lbl, var in [("Mínimo por ticket", self._lim_min), ("Máximo por ticket", self._lim_apuesta)]:
@@ -31720,60 +31725,68 @@ class DueñoApp:
         # Va en la columna del medio: con once filas no cabia en la de la
         # izquierda junto a los limites y la suspension.
         _tp = loc_get(self.cliente_id, self.local_seleccionado, "tope_pago", {}) or {}
-        ct = self._card(colM, "Tope de pago", fill="x")
+        ct = self._card(colM, "Tope de pago", acento=COLOR_VERDE, fill="x")
         self._tope_pago = {}
         _tg = tk.Frame(ct, bg=T["panel"]); _tg.pack(fill="x")
-        _tg.grid_columnconfigure(0, weight=1)
-
-        def _cab(fila, txt, col):
-            tk.Label(_tg, text=txt, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
-                     anchor="e").grid(row=fila, column=col, sticky="e", padx=(6, 0), pady=(0, 2))
+        _tg.grid_columnconfigure(1, weight=1)
+        # Color por grupo: una barra al lado de la fila rapida y un punto al lado
+        # de cada jugada, para que se vea a que grupo llena cada boton.
+        _COL_G = {"dir": COLOR_VERDE, "exo": "#3B82F6"}
 
         def _txt(v):
             return _formato_miles(v) if v else ""
 
+        def _linea(fila, color=None, alto=1, pady=(6, 6)):
+            tk.Frame(_tg, bg=color or T["borde"], height=alto).grid(
+                row=fila, column=0, columnspan=5, sticky="ew", pady=pady)
+
+        _fila = 0
+        for _col, _txt_cab in ((2, "Por cada"), (3, "Paga máximo")):
+            tk.Label(_tg, text=_txt_cab, bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                     anchor="e").grid(row=_fila, column=_col, sticky="e", padx=(4, 0), pady=(0, 2))
+        _fila += 1
         # Las dos filas rapidas: lo que se escribe ahi se copia a su grupo con el
         # boton. No se guardan por si solas: lo que se guarda son las once filas.
-        _fila = 0
-        tk.Label(_tg, text="Llenar varias a la vez", bg=T["panel"], fg=T["texto"],
-                 font=self.f_normal_bold, anchor="w").grid(row=_fila, column=0, sticky="w")
-        _cab(_fila, "Por cada", 1); _cab(_fila, "Paga máximo", 2)
-        _fila += 1
-        _grupos = (("Ganador, Place y Show", ("Ganador", "Place", "Show")),
-                   ("Exóticas", tuple(t for t in TIPOS_APUESTA
-                                      if t not in ("Ganador", "Place", "Show"))))
-        for _nom_g, _tipos_g in _grupos:
+        # "Directas" es el nombre de las tres juntas (Ganador, Place y Show).
+        _DIRECTAS = ("Ganador", "Place", "Show")
+        _grupos = (("dir", "Directas", _DIRECTAS),
+                   ("exo", "Exóticas", tuple(t for t in TIPOS_APUESTA if t not in _DIRECTAS)))
+        for _g, _nom_g, _tipos_g in _grupos:
             _b0, _t0 = tope_de_pago_de_jugada(_tp, _tipos_g[0])
             _vb, _vt = tk.StringVar(value=_txt(_b0)), tk.StringVar(value=_txt(_t0))
-            tk.Label(_tg, text=_nom_g, bg=T["panel"], fg=T["texto"], font=self.f_pequena,
-                     anchor="w").grid(row=_fila, column=0, sticky="w", pady=3)
-            self._caja_numero(_tg, _vb, ancho=8).grid(row=_fila, column=1, padx=(6, 0), pady=3)
-            self._caja_numero(_tg, _vt, ancho=9).grid(row=_fila, column=2, padx=(6, 0), pady=3)
+            tk.Frame(_tg, bg=_COL_G[_g], width=4, height=26).grid(row=_fila, column=0,
+                                                                 sticky="ns", pady=3)
+            tk.Label(_tg, text=_nom_g, bg=T["panel"], fg=T["texto"], font=self.f_normal_bold,
+                     anchor="w").grid(row=_fila, column=1, sticky="w", padx=(6, 0), pady=3)
+            self._caja_numero(_tg, _vb, ancho=6).grid(row=_fila, column=2, padx=(4, 0), pady=3)
+            self._caja_numero(_tg, _vt, ancho=7).grid(row=_fila, column=3, padx=(4, 0), pady=3)
 
             def _aplicar_grupo(vb=_vb, vt=_vt, tipos=_tipos_g):
                 for _t in tipos:
                     self._tope_pago[_t][0].set(vb.get())
                     self._tope_pago[_t][1].set(vt.get())
-            RoundedButton(_tg, text="Aplicar", bg=COLOR_AZUL, fg="white", font=self.f_mini,
-                          pady=4, padx=10, cursor="hand2", command=_aplicar_grupo
-                          ).grid(row=_fila, column=3, padx=(8, 0), pady=3)
+            RoundedButton(_tg, text="Aplicar", bg=_COL_G[_g], fg="white", font=self.f_mini,
+                          pady=4, padx=8, cursor="hand2", command=_aplicar_grupo
+                          ).grid(row=_fila, column=4, padx=(6, 0), pady=3)
             _fila += 1
-        tk.Frame(_tg, bg=T["borde"], height=1).grid(row=_fila, column=0, columnspan=4,
-                                                     sticky="ew", pady=(8, 6))
-        _fila += 1
-        tk.Label(_tg, text="Cada jugada", bg=T["panel"], fg=T["texto"],
-                 font=self.f_normal_bold, anchor="w").grid(row=_fila, column=0, sticky="w")
-        _cab(_fila, "Por cada", 1); _cab(_fila, "Paga máximo", 2)
+        _linea(_fila, alto=2, pady=(8, 6))
         _fila += 1
         for _t in TIPOS_APUESTA:
+            _g = "dir" if _t in _DIRECTAS else "exo"
+            if _t == "Exacta":
+                _linea(_fila, pady=(4, 4))
+                _fila += 1
             _b0, _t0 = tope_de_pago_de_jugada(_tp, _t)
             _vb, _vt = tk.StringVar(value=_txt(_b0)), tk.StringVar(value=_txt(_t0))
             self._tope_pago[_t] = (_vb, _vt)
+            tk.Label(_tg, text="●", bg=T["panel"], fg=_COL_G[_g], font=self.f_mini
+                     ).grid(row=_fila, column=0, pady=2)
             tk.Label(_tg, text=_t, bg=T["panel"], fg=T["texto"], font=self.f_pequena,
-                     anchor="w").grid(row=_fila, column=0, sticky="w", pady=2)
-            self._caja_numero(_tg, _vb, ancho=8).grid(row=_fila, column=1, padx=(6, 0), pady=2)
-            self._caja_numero(_tg, _vt, ancho=9).grid(row=_fila, column=2, padx=(6, 0), pady=2)
+                     anchor="w").grid(row=_fila, column=1, sticky="w", padx=(6, 0), pady=2)
+            self._caja_numero(_tg, _vb, ancho=6).grid(row=_fila, column=2, padx=(4, 0), pady=2)
+            self._caja_numero(_tg, _vt, ancho=7).grid(row=_fila, column=3, padx=(4, 0), pady=2)
             _fila += 1
+
 
         # ── Suspensión automática si a una carrera le quedan pocos caballos ──
         # Muchas bancas no aceptan apuestas con campos muy chicos (2 caballos, por
@@ -31783,7 +31796,7 @@ class DueñoApp:
         # revisa en cada tick), se suspende sola para TODOS los locales y se
         # reembolsan sus tickets — mismo mecanismo que "Suspender" manual.
         _minc = loc_get(self.cliente_id, self.local_seleccionado, "min_caballos_suspender", 0) or 0
-        cm = self._card(colL, "🐎 Suspensión automática por pocos caballos", fill="x")
+        cm = self._card(colL, "🐎 Suspensión automática por pocos caballos", acento=COLOR_VERDE, fill="x")
         self._min_caballos = tk.StringVar(value=(str(int(_minc)) if _minc else ""))
         self._fila_campo(cm, "Suspender si quedan (o menos)", self._min_caballos, ancho=6,
                          prefijo="", miles=False, ancho_lbl=26)
@@ -31814,7 +31827,7 @@ class DueñoApp:
         # borró también la línea de `_cerrar_descuadrado`.
 
         # ── Alertas / Notificaciones programables ──
-        ca = self._card(colR, "🔔 Alertas que quieres recibir", fill="x")
+        ca = self._card(colR, "🔔 Alertas que quieres recibir", acento=COLOR_VERDE, fill="x")
 
         # AVISO DE CIERRE DE CAJA. Venía de la tarjeta "Cierre de caja", que se
         # eliminó. Esto sí es del programa —es cuándo te escribe— así que su sitio
