@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.69"
+VERSION_APP = "1.1.70"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -40497,9 +40497,55 @@ def _crear_area_chat(parent, bg, al_final=True):
         except tk.TclError:
             pass
     cv.bind("<Configure>", _on_cfg)
-    cv.bind("<Enter>", lambda e: cv.bind_all("<MouseWheel>",
-            lambda ev: cv.yview_scroll(int(-ev.delta / 120), "units")))
-    cv.bind("<Leave>", lambda e: cv.unbind_all("<MouseWheel>"))
+    # SCROLL SUAVE. Danny (9 nov 2026), en Configuración: "cuando usas el scroll,
+    # se redibuja mal, como que se queda medio pegado, eso debe ser lo mas smooth
+    # posible". Habia dos cosas:
+    #   · Cada vuelta de la rueda saltaba un DECIMO de la pantalla de golpe
+    #     ("units" sin yscrollincrement), y todo se repintaba a saltos.
+    #   · Al pasar el raton por ENCIMA de una tarjeta, el canvas recibe <Leave>
+    #     (la tarjeta es hija suya) y se soltaba la rueda: el scroll se quedaba
+    #     pegado hasta que el raton caia en un hueco entre tarjetas.
+    # Ahora se mueve de a pixeles, repartido en pasitos cortos, y la rueda solo
+    # se suelta cuando el raton sale de verdad del area.
+    cv.configure(yscrollincrement=1)
+    _pend = {"px": 0, "job": None}
+
+    def _paso():
+        _pend["job"] = None
+        px = _pend["px"]
+        if not px:
+            return
+        paso = int(px * 0.35) or (1 if px > 0 else -1)
+        try:
+            cv.yview_scroll(paso, "units")
+        except tk.TclError:
+            _pend["px"] = 0
+            return
+        _pend["px"] -= paso
+        if _pend["px"]:
+            _pend["job"] = cv.after(10, _paso)
+
+    def _rueda(ev):
+        try:
+            if inner.winfo_reqheight() <= cv.winfo_height():
+                return          # todo cabe: no hay nada que mover
+        except tk.TclError:
+            return
+        _pend["px"] += int(-ev.delta / 120 * 90)
+        if _pend["job"] is None:
+            _paso()
+
+    def _salio(e):
+        try:
+            x, y = cv.winfo_pointerxy()
+            x0, y0 = cv.winfo_rootx(), cv.winfo_rooty()
+            if x0 <= x < x0 + cv.winfo_width() and y0 <= y < y0 + cv.winfo_height():
+                return          # sigue dentro: paso por encima de una tarjeta
+        except tk.TclError:
+            pass
+        cv.unbind_all("<MouseWheel>")
+    cv.bind("<Enter>", lambda e: cv.bind_all("<MouseWheel>", _rueda))
+    cv.bind("<Leave>", _salio)
     return wrap, cv, inner
 
 
