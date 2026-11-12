@@ -17149,7 +17149,8 @@ def _chequear_caidas_fuentes():
     # si un aviso salio con Stake a medias, sale otro cuando ya lee completo.
     if not en_gracia:
         try:
-            _medias = (not fuentes.get("stake")) and bool(_pestanas_stake_en_cero())
+            _medias = (not fuentes.get("stake")) and bool(_pestanas_stake_en_cero()
+                                                          or _pestanas_stake_a_medias())
         except Exception:
             _medias = False
         _completo = None
@@ -17449,9 +17450,16 @@ def _estado_fuentes_de_este_equipo():
         _en_cero = _pestanas_stake_en_cero() if _ok_stk else []
     except Exception:
         _en_cero = []
+    try:
+        _bajas = _pestanas_stake_a_medias() if _ok_stk else []
+    except Exception:
+        _bajas = []
     if _ok_stk and _en_cero:
         _det = ("lee a medias: %s en 0 · hay que pasar el reto de Cloudflare en esa "
                 "pestaña%s" % (" y ".join(_en_cero), _detalle_pestanas_stake()))
+    elif _ok_stk and _bajas:
+        _det = ("lee a medias: %s · se recarga sola; si sigue así, revisar esa pestaña"
+                % " y ".join("%s en %d de %d" % b for b in _bajas))
     elif _ok_stk:
         _det = "leyendo y observando · " + _ult + _detalle_pestanas_stake()
     elif not _receptor:
@@ -17502,7 +17510,7 @@ def _estado_fuentes_de_este_equipo():
     fuentes.append({
         "clave": "stake", "nombre": "Stake",
         "que_hace": "cierre más rápido",
-        "estado": ("aviso" if _en_cero else "ok") if _ok_stk else "caido",
+        "estado": ("aviso" if (_en_cero or _bajas) else "ok") if _ok_stk else "caido",
         "detalle": _det, "extra": _extra,
     })
 
@@ -19911,6 +19919,27 @@ def _detalle_pestanas_stake() -> str:
         except Exception:
             continue
     return (" · " + " · ".join(partes)) if partes else ""
+
+
+def _pestanas_stake_a_medias() -> list:
+    """[(nombre, carreras, maximo_reciente)] de las pestañas de Stake que leen
+    MUCHO MENOS de lo que leian hace poco (menos de la cuarta parte). Revisando
+    la salud (12 nov 2026), galope leia 6 de 402 y la salud decia que todo bien:
+    solo avisaba si una pestaña llegaba a 0."""
+    try:
+        with open(STAKE_PISTAS_PATH, encoding="utf-8") as f:
+            pes = (json.load(f) or {}).get("pestanas") or []
+    except Exception:
+        return []
+    out = []
+    for p in pes:
+        try:
+            n, m = int(p.get("carreras") or 0), int(p.get("max_reciente") or 0)
+        except Exception:
+            continue
+        if 0 < n < m * 0.25 and m >= 40:
+            out.append((_nombre_de_calendario(p.get("url")), n, m))
+    return out
 
 
 def _pestanas_stake_en_cero() -> list:

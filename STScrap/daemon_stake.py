@@ -621,6 +621,62 @@ _ultimo_barrido = [0.0]
 # la vista de quien si lo sabe.
 _POR_PESTANA = []
 
+# UNA PESTAÑA QUE CAE DE GOLPE SE RECARGA SOLA.
+#
+# Revisando la salud el 12 nov 2026: despues del reciclaje de mantenimiento de
+# las 11:24, la pestaña de galope quedo en otra pagina de Stake ("Next to Jump")
+# y leia 6 carreras en vez de 402. Asi estuvo media hora, hasta el reciclaje
+# siguiente, y nadie se entero: la salud solo miraba si una pestaña estaba en 0.
+#
+# Se recuerda cuantas carreras dio cada pestaña en las ultimas 2 horas. Si de
+# pronto da menos de la cuarta parte de eso, se recarga (una vez cada 5 min). Si
+# despues de recargar sigue igual de baja, se toma como el nivel nuevo -cambio
+# el dia, o de verdad hay menos carreras- y no se insiste.
+_HIST_PESTANA = {}      # url sin "?..." -> [(instante, carreras), ...]
+_RECARGA_PESTANA = {}   # url sin "?..." -> instante de la ultima recarga
+_VENTANA_HIST = 2 * 3600
+_CAIDA = 0.25
+_MIN_PARA_VIGILAR = 40
+_ENTRE_RECARGAS = 300
+
+
+def _vigilar_caida(drv, h, url, n):
+    """Anota lo que leyo la pestaña y la recarga si cayo de golpe. Devuelve el
+    maximo reciente de esa pestaña (para que lo vea la salud)."""
+    clave = (url or "").split("?")[0]
+    nombre = ("galope" if "horse-racing" in clave else
+              "trote" if "harness" in clave else clave)
+    ahora = time.time()
+    hist = [x for x in _HIST_PESTANA.get(clave, []) if ahora - x[0] < _VENTANA_HIST]
+    maximo = max([c for _, c in hist] + [0])
+    ultima = _RECARGA_PESTANA.get(clave, 0)
+    if 0 < n < maximo * _CAIDA and maximo >= _MIN_PARA_VIGILAR:
+        if ultima and ahora - ultima < 60:
+            return maximo                    # recien recargada: que termine de cargar
+        if ultima and ahora - ultima < _ENTRE_RECARGAS * 2:
+            # Se recargo hace un rato y sigue baja: es el nivel nuevo.
+            print("[RECARGA] %s sigue en %d tras recargar: se toma como el nivel nuevo"
+                  % (nombre, n), flush=True)
+            hist = []
+            maximo = n
+            _RECARGA_PESTANA.pop(clave, None)
+        else:
+            print("[RECARGA] la pestaña de %s cayo a %d carreras (tenia %d): se recarga"
+                  % (nombre, n, maximo), flush=True)
+            _RECARGA_PESTANA[clave] = ahora
+            try:
+                drv.switch_to.window(h)
+                drv.refresh()
+            except Exception:
+                pass
+            _HIST_PESTANA[clave] = hist      # lo bajo NO entra al historial
+            return maximo
+    elif n >= maximo * _CAIDA:
+        _RECARGA_PESTANA.pop(clave, None)    # lee bien: la recarga, si hubo, sirvio
+    hist.append((ahora, n))
+    _HIST_PESTANA[clave] = hist
+    return max(maximo, n)
+
 
 def _barrer_con_scroll(drv):
     """Recorre el calendario ENTERO de cada pestaña, bajando. Devuelve la lista
@@ -645,7 +701,12 @@ def _barrer_con_scroll(drv):
             d = json.loads(crudo)
             combinado.extend(d.get("items") or [])
             cuantas += len(d.get("items") or [])
-            _pestanas.append({"url": _url, "carreras": len(d.get("items") or [])})
+            _n = len(d.get("items") or [])
+            try:
+                _max = _vigilar_caida(drv, h, _url, _n)
+            except Exception:
+                _max = _n
+            _pestanas.append({"url": _url, "carreras": _n, "max_reciente": _max})
             algo = True
             _detalle.append("%d en %d vueltas (alto %d)"
                             % (len(d.get("items") or []), d.get("vueltas", 0), d.get("alto", 0)))
