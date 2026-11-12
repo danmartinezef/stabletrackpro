@@ -15953,6 +15953,9 @@ def _cargar_desde_tvg():
             # leer el texto del nombre. Se quedaba afuera al armar este diccionario
             # y por eso la lista viva salia sin pais.
             "pais":     g.get("pais") or "",
+            # Galope, trote o mixto (ver tipos_de_hipodromo). Igual que el pais:
+            # si no se copia aca, la cartelera llega a las cajas sin el.
+            "tipo":     g.get("tipo") or "",
             "carreras": g["carreras"],
         })
     return hipodromos, "green"
