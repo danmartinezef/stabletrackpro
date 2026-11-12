@@ -1478,7 +1478,9 @@ def hipodromos_para_la_caja(authorization: str = Header(default="")):
                              "WHERE codigo IS NOT NULL AND codigo <> '' ORDER BY nombre").fetchall()
     finally:
         conn.close()
-    return {"ok": True, "hipodromos": [{"codigo": c, "nombre": n, "pais": p} for c, n, p in filas]}
+    tipos = core.tipos_de_hipodromo()      # galope / trote / mixto (ver ahi)
+    return {"ok": True, "hipodromos": [{"codigo": c, "nombre": n, "pais": p,
+                                        "tipo": tipos.get(c, "")} for c, n, p in filas]}
 
 
 @app.get("/api/caja/salud")

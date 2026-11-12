@@ -3925,7 +3925,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.70"
+VERSION_APP = "1.1.71"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -14650,6 +14650,50 @@ def _aplicar_resultados_tvg(races: list):
                 carrera["_payoffs"] = pdict
 
 
+# GALOPE O TROTE DE CADA HIPODROMO. Danny (12 nov 2026): "podemos poner un
+# filtro en donde se escogen los hipodromos activos para diferenciar las carreras
+# de galope y de trote? Pero deben estar correctamente separadas".
+#
+# No se adivina por el nombre: lo dice la fuente en cada carrera (ver la tarjeta
+# del dia). El servidor lo va anotando aqui, pista por pista, cada vez que arma
+# la cartelera; asi la lista de hipodromos (que tiene TODOS, no solo los de hoy)
+# sabe de que es cada uno. Un archivo aparte y no una columna nueva: no hay que
+# tocar la base de ninguna instalacion. "mixto" = corrio de las dos.
+TIPOS_HIPODROMO_PATH = os.path.join(_DIR, "tipos_hipodromo.json")
+
+
+def tipos_de_hipodromo() -> dict:
+    """{codigo: "galope" | "trote" | "mixto"} de lo que se sabe."""
+    try:
+        with open(TIPOS_HIPODROMO_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def anotar_tipos_de_hipodromo(nuevos: dict) -> None:
+    """Junta lo de hoy con lo que ya se sabia. Una pista que hoy corre trote y
+    antes corrio galope queda "mixto". Solo escribe si algo cambio."""
+    if not nuevos:
+        return
+    d = tipos_de_hipodromo()
+    cambio = False
+    for cod, tipo in nuevos.items():
+        if tipo not in ("galope", "trote", "mixto"):
+            continue
+        antes = d.get(cod)
+        nuevo = tipo if (not antes or antes == tipo) else "mixto"
+        if nuevo != antes:
+            d[cod] = nuevo
+            cambio = True
+    if cambio:
+        tmp = TIPOS_HIPODROMO_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, sort_keys=True)
+        os.replace(tmp, TIPOS_HIPODROMO_PATH)
+
+
 def _tvg_posttime_local(pt: str):
     """El postTime UTC de TVG ('2026-07-09T02:55:01Z') a hora de COLOMBIA.
 
@@ -15176,6 +15220,7 @@ query {
     trackCode
     trackName
     surface { name }
+    type { code }
     status { code }
     wagerTypes { type { code } }
     bettingInterests {
@@ -15795,6 +15840,13 @@ def _cargar_desde_tvg():
                  "carreras": [], "_no_ro": 0}
             grupos[codigo] = g
         g["carreras"].append(car)
+        # GALOPE O TROTE, como lo dice la fuente para CADA carrera: H = trote
+        # (Harness); T, Q y L = galope (Thoroughbred, Quarter Horse y las de
+        # Latinoamerica). Ver tipos_de_hipodromo.
+        _tc = ((rc.get("type") or {}).get("code") or "").strip().upper()
+        if _tc:
+            car["tipo_carrera"] = "trote" if _tc == "H" else "galope"
+            g.setdefault("_tipos", set()).add(car["tipo_carrera"])
         # Contar carreras que aún NO tienen resultado (status != RO) para el orden
         if ((rc.get("status") or {}).get("code", "") != "RO"):
             g["_no_ro"] = g.get("_no_ro", 0) + 1
@@ -15829,6 +15881,16 @@ def _cargar_desde_tvg():
                       % ", ".join("%s=%s" % (c, p) for p, c in _corregir), flush=True)
             except Exception:
                 pass
+
+    for _g in grupos.values():
+        _ts = _g.pop("_tipos", None) or set()
+        if _ts:
+            _g["tipo"] = "mixto" if len(_ts) > 1 else next(iter(_ts))
+    if globals().get("ES_EL_SERVIDOR_CENTRAL"):
+        try:
+            anotar_tipos_de_hipodromo({c: g["tipo"] for c, g in grupos.items() if g.get("tipo")})
+        except Exception:
+            pass
 
     # Ordenar hipódromos por HORARIO (datetime completo de su primera carrera, en
     # hora local del sistema) y, a igual horario, alfabéticamente. Usar el
@@ -35750,12 +35812,26 @@ class DueñoApp:
 
         tk.Label(win, text="🏇 Hipódromos permitidos", bg=COLOR_AZUL, fg="white",
                  font=self.f_subtitulo, pady=10).pack(fill="x")
-        tk.Label(win, text="Cada hipódromo es un INTERRUPTOR:  ✓ verde relleno = se aceptan "
-                 "apuestas   ·   ○ hueco = desactivado   ·   ◑ ámbar = solo para algunos "
-                 "cajeros.  Tócalo para prenderlo o apagarlo. Los botones de las barras "
-                 "son ACCIONES, no estados. Están agrupados por país.",
-                 bg=T["app"], fg=T["texto_sec"], font=self.f_pequena,
-                 wraplength=1000, justify="left").pack(fill="x", padx=14, pady=(8, 4))
+        # REDISEÑO (Danny, 12 nov 2026): "los colores son confusos y los botones
+        # que dice por ejemplo activar todos y cosas asi tambien tienen ubicacion
+        # y colores confusos". Regla nueva: el COLOR es solo para el ESTADO de un
+        # hipodromo (verde = activo, ambar = solo algunos cajeros, sin color =
+        # apagado). Todo lo que es una ACCION va sin color, como boton neutro,
+        # salvo Guardar, que va en azul. Antes los botones de accion eran verdes,
+        # rojos y ambar, y se confundian con los estados.
+        VERDE_HIP = "#15803D"     # activo
+        AMBAR_HIP = "#B45309"     # solo para algunos cajeros
+        _ley = tk.Frame(win, bg=T["app"]); _ley.pack(fill="x", padx=14, pady=(10, 4))
+        tk.Label(_ley, text="Toca un hipódromo para activarlo o apagarlo.", bg=T["app"],
+                 fg=T["texto"], font=self.f_pequena).pack(side="left")
+        for _m, _txt, _bg, _bd, _fg in (("✓", "Activo", VERDE_HIP, VERDE_HIP, "white"),
+                                         ("○", "Apagado", T["panel"], T["borde"], T["texto_sec"]),
+                                         ("◑", "Solo algunos cajeros", T["panel"], AMBAR_HIP, AMBAR_HIP)):
+            tk.Label(_ley, text="%s  %s" % (_m, _txt), bg=_bg, fg=_fg, font=self.f_mini,
+                     padx=10, pady=3, highlightthickness=2, highlightbackground=_bd
+                     ).pack(side="left", padx=(12, 0))
+        lbl_cuenta = tk.Label(_ley, text="", bg=T["app"], fg=T["texto_sec"], font=self.f_pequena)
+        lbl_cuenta.pack(side="right")
         # TOPES DE POOL: retirado de la vista.
         #
         # Danny (5 sep 2026): "Vamos a eliminar por completo toda la seccion de
@@ -35785,10 +35861,15 @@ class DueñoApp:
         # la seccion hipodromos no salen los que estan disponibles en un dia sino
         # TODOS para decidir cuales se activan". La tabla de este PC esta vacia
         # desde que todo sale del servidor; alla estan los 449.
+        # Galope o trote de cada pista (ver tipos_de_hipodromo): lo que dice el
+        # servidor, y lo de la cartelera de hoy para lo que el no tenga.
+        _tipo_hip = dict(tipos_de_hipodromo())
         try:
             _cat = _hablar_con_central("/api/caja/hipodromos", timeout=15) or {}
             _ya = {r[0] for r in rows}
             for _h in _cat.get("hipodromos") or []:
+                if _h.get("tipo") and _h.get("codigo"):
+                    _tipo_hip[_h["codigo"]] = _h["tipo"]
                 if _h.get("codigo") and _h["codigo"] not in _ya:
                     rows.append((_h["codigo"], _h.get("nombre") or _h["codigo"], _h.get("pais") or ""))
                     _ya.add(_h["codigo"])
@@ -35809,6 +35890,8 @@ class DueñoApp:
                 _jornada = []
         for _h in _jornada:
             _c = _h.get("codigo")
+            if _c and _h.get("tipo") and _c not in _tipo_hip:
+                _tipo_hip[_c] = _h["tipo"]
             if _c and _c not in _vistos:
                 rows.append((_c, _h.get("nombre", _c), _h.get("pais", "")))
                 _vistos.add(_c)
@@ -35832,6 +35915,26 @@ class DueñoApp:
         tk.Entry(barra, textvariable=v_busq, font=self.f_normal, relief="flat", bg=T["suave"],
                  fg=T["texto"], insertbackground=T["texto"]).pack(side="left", fill="x",
                  expand=True, ipady=6, padx=(0, 10))
+        # FILTRO GALOPE / TROTE. Solo cambia lo que se VE: no prende ni apaga
+        # nada. Una pista que corre de las dos sale en los dos.
+        v_tipo = tk.StringVar(value="todos")
+        _bts_tipo = {}
+
+        def _elegir_tipo(t):
+            v_tipo.set(t)
+            for _k, _b in _bts_tipo.items():
+                _b.configure(bg=(COLOR_AZUL if _k == t else T["panel"]),
+                             fg=("white" if _k == t else T["texto"]))
+            _pintar()
+        for _k, _txt in (("trote", "Trote"), ("galope", "Galope"), ("todos", "Todos")):
+            _b = tk.Button(barra, text=_txt, font=self.f_pequena, relief="flat", bd=0,
+                           cursor="hand2", padx=16, pady=4,
+                           bg=(COLOR_AZUL if _k == "todos" else T["panel"]),
+                           fg=("white" if _k == "todos" else T["texto"]),
+                           activebackground=COLOR_AZUL, activeforeground="white",
+                           command=lambda k=_k: _elegir_tipo(k))
+            _b.pack(side="right", padx=(0, 6), pady=6)
+            _bts_tipo[_k] = _b
 
         # ── Grilla scrolleable, agrupada por país, con botones verde/gris ──
         cont = tk.Frame(win, bg=T["app"]); cont.pack(fill="both", expand=True, padx=12, pady=(0, 6))
@@ -35865,8 +35968,6 @@ class DueñoApp:
         #   - una ACCION es una barra sin marca.
         # Y el verde del interruptor es mas oscuro que el del programa, para que ni
         # de reojo se confunda un hipodromo encendido con el boton de guardar.
-        VERDE_HIP = "#15803D"     # encendido
-        AMBAR_HIP = "#B45309"     # restringido a algun cajero
 
         def _color(sv):
             """(relleno, borde, letra, marca) del interruptor segun su estado."""
@@ -35911,12 +36012,20 @@ class DueñoApp:
         def _pintar(*_):
             for w in lista.winfo_children():
                 w.destroy()
-            filtro = v_busq.get().strip().lower()
+            _cods_vis = set(_visibles())
             grupos = {p: [] for p in ORDEN}
             for cod, nom, pais_grp in datos:
-                if filtro and filtro not in nom.lower() and filtro not in cod.lower():
+                if cod not in _cods_vis:
                     continue
                 grupos.setdefault(pais_grp, []).append((cod, nom))
+            _act = sum(1 for c in _cods_vis
+                       if (self._hip_vars.get(c) and self._hip_vars[c].get() != "ninguno"))
+            try:
+                lbl_cuenta.configure(text="%d de %d activos%s" % (
+                    _act, len(_cods_vis), "" if v_tipo.get() == "todos"
+                    else "  ·  " + ("galope" if v_tipo.get() == "galope" else "trote")))
+            except tk.TclError:
+                pass
             total_vis = 0
             for pais in ORDEN:
                 items = sorted(grupos.get(pais, []), key=lambda x: x[1])
@@ -35930,10 +36039,15 @@ class DueñoApp:
                 # cada pais se prende o se apaga entero desde su propia linea, y
                 # se respeta ademas lo que el buscador tenga puesto: se toca lo
                 # que se esta VIENDO, ni una mas.
-                _cab = tk.Frame(lista, bg=COLOR_AZUL)
-                _cab.pack(fill="x", pady=(10, 4))
-                tk.Label(_cab, text=f"{pais}   ({len(items)})", bg=COLOR_AZUL, fg="white",
-                         font=self.f_normal_bold, anchor="w", padx=10, pady=4).pack(side="left")
+                _n_act = sum(1 for _c, _n in items
+                             if self._hip_vars.get(_c) and self._hip_vars[_c].get() != "ninguno")
+                _cab = tk.Frame(lista, bg=T["app"])
+                _cab.pack(fill="x", pady=(14, 4), padx=4)
+                tk.Frame(_cab, bg=COLOR_AZUL, width=4).pack(side="left", fill="y")
+                tk.Label(_cab, text=pais, bg=T["app"], fg=T["texto"],
+                         font=self.f_subtitulo, anchor="w", padx=10).pack(side="left")
+                tk.Label(_cab, text="%d de %d activos" % (_n_act, len(items)), bg=T["app"],
+                         fg=T["texto_sec"], font=self.f_pequena).pack(side="left")
 
                 def _todos_del_pais(estado, _items=items):
                     for _c, _n in _items:
@@ -35946,16 +36060,17 @@ class DueñoApp:
                 # gris rellenos: identicos a un hipodromo encendido y a uno
                 # apagado, pero puestos en la fila del pais. Ahora se leen como lo
                 # que son, dos acciones que afectan al grupo entero.
-                RoundedButton(_cab, text="Apagar todo el país", bg="white", outline=True,
-                              app_bg=COLOR_AZUL, font=self.f_mini, padx=10, pady=2,
-                              cursor="hand2",
-                              command=lambda i=items: _todos_del_pais("ninguno", i)
-                              ).pack(side="right", padx=(4, 8))
-                RoundedButton(_cab, text="Activar todo el país", bg="white", outline=True,
-                              app_bg=COLOR_AZUL, font=self.f_mini, padx=10, pady=2,
-                              cursor="hand2",
-                              command=lambda i=items: _todos_del_pais("todos", i)
-                              ).pack(side="right")
+                # AL LADO DEL NOMBRE Y SIN COLOR: son acciones sobre ese pais, no
+                # estados. Antes iban en blanco sobre la barra azul, al otro
+                # extremo de la pantalla.
+                for _txt_b, _est in (("Activar todos", "todos"), ("Apagar todos", "ninguno")):
+                    tk.Button(_cab, text=_txt_b, font=self.f_mini, relief="flat", bd=0,
+                              cursor="hand2", padx=10, pady=2, bg=T["panel"], fg=T["texto"],
+                              highlightthickness=1, highlightbackground=T["borde"],
+                              activebackground=T["suave"],
+                              command=lambda i=items, e=_est: _todos_del_pais(e, i)
+                              ).pack(side="left", padx=(12 if _est == "todos" else 6, 0))
+                tk.Frame(lista, bg=T["borde"], height=1).pack(fill="x", padx=4)
                 grid = tk.Frame(lista, bg=T["app"]); grid.pack(fill="x")
                 for c in range(NCOL):
                     grid.columnconfigure(c, weight=1, uniform="hip")
@@ -35967,15 +36082,17 @@ class DueñoApp:
                          font=self.f_normal).pack(anchor="w", padx=10, pady=10)
         v_busq.trace_add("write", al_dejar_de_escribir(
             self.root, "busq_%d" % id(v_busq), _pintar))
-        _pintar()
 
         def _visibles():
             """Los que se están viendo AHORA, con el filtro puesto. Es el mismo
             criterio que usa `_pintar`, para que activar/desactivar todos haga
             exactamente lo que el dueño está viendo."""
             filtro = v_busq.get().strip().lower()
+            _t = v_tipo.get()
             return [cod for cod, nom, _p in datos
-                    if not filtro or filtro in nom.lower() or filtro in cod.lower()]
+                    if (not filtro or filtro in nom.lower() or filtro in cod.lower())
+                    and (_t == "todos" or _tipo_hip.get(cod) in (_t, "mixto"))]
+        _pintar()     # despues de _visibles, que _pintar usa
 
         def _aplicar_todos(estado):
             # SOLO LOS FILTRADOS. Antes marcaba TODA la lista aunque hubiera un
@@ -36139,23 +36256,20 @@ class DueñoApp:
             win.destroy()
             self._refrescar_datos()
 
-        acc = tk.Frame(win, bg=T["app"]); acc.pack(fill="x", padx=12, pady=(2, 6))
-        RoundedButton(acc, text="✔  Activar todos", bg=COLOR_VERDE, app_bg=T["app"], outline=True,
-                      radius=12, font=self.f_normal_bold,
-                      command=lambda: _aplicar_todos("todos")).pack(side="left", expand=True, fill="x", padx=(0, 5))
-        RoundedButton(acc, text="✕  Desactivar todos", bg=COLOR_ROJO, app_bg=T["app"], outline=True,
-                      radius=12, font=self.f_normal_bold,
-                      command=lambda: _aplicar_todos("ninguno")).pack(side="left", expand=True, fill="x", padx=5)
-        RoundedButton(acc, text="⚡  Restringir por cajero", bg=COLOR_AMBAR, app_bg=T["app"], outline=True,
-                      radius=12, font=self.f_normal_bold,
-                      command=_aplicar_cajero).pack(side="left", expand=True, fill="x", padx=(5, 0))
-
-        RoundedButton(win, text="💾  Guardar cambios", bg=COLOR_VERDE, app_bg=T["app"],
-                      radius=13, font=self.f_subtitulo, pady=9,
-                      command=_guardar).pack(fill="x", padx=12, pady=(8, 6))
-        RoundedButton(win, text="Cerrar", bg=T["texto_sec"], app_bg=T["app"], outline=True,
-                      radius=12, font=self.f_normal_bold,
-                      command=win.destroy).pack(fill="x", padx=12, pady=(0, 12))
+        tk.Frame(win, bg=T["borde"], height=1).pack(fill="x", padx=12, pady=(2, 0))
+        acc = tk.Frame(win, bg=T["app"]); acc.pack(fill="x", padx=12, pady=(8, 12))
+        for _txt_b, _cmd in (("Activar todos los de la lista", lambda: _aplicar_todos("todos")),
+                             ("Apagar todos los de la lista", lambda: _aplicar_todos("ninguno")),
+                             ("⚡  Restringir por cajero", _aplicar_cajero)):
+            RoundedButton(acc, text=_txt_b, bg=T["texto_sec"], app_bg=T["app"], outline=True,
+                          radius=12, font=self.f_normal_bold, padx=14, pady=8,
+                          command=_cmd).pack(side="left", padx=(0, 8))
+        RoundedButton(acc, text="💾  Guardar cambios", bg=COLOR_AZUL, app_bg=T["app"],
+                      radius=12, font=self.f_normal_bold, padx=22, pady=8,
+                      command=_guardar).pack(side="right")
+        RoundedButton(acc, text="Cerrar", bg=T["texto_sec"], app_bg=T["app"], outline=True,
+                      radius=12, font=self.f_normal_bold, padx=18, pady=8,
+                      command=win.destroy).pack(side="right", padx=(0, 8))
 
     def _aplicar_sistema(self):
         """Ajustes DE ESTE LOCAL (días para cobrar un premio) más la impresora,
