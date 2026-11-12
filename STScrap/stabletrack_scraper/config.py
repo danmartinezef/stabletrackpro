@@ -333,6 +333,7 @@ ZONA_POR_PAIS: dict[str, str] = {
     "KR":  "Asia/Seoul",            "HK":  "Asia/Hong_Kong",
     "SG":  "Asia/Singapore",        "MY":  "Asia/Kuala_Lumpur",
     "IN":  "Asia/Kolkata",          "AE":  "Asia/Dubai",
+    "BH":  "Asia/Bahrain",
     "ZA":  "Africa/Johannesburg",   "SAF": "Africa/Johannesburg",
     "MU":  "Indian/Mauritius",      "TR":  "Europe/Istanbul",
     "AR":  "America/Argentina/Buenos_Aires",
