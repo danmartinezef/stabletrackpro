@@ -664,9 +664,21 @@ def _vigilar_caida(drv, h, url, n):
             print("[RECARGA] la pestaña de %s cayo a %d carreras (tenia %d): se recarga"
                   % (nombre, n, maximo), flush=True)
             _RECARGA_PESTANA[clave] = ahora
+            # PRIMERO SE REENGANCHA EL ESCUCHA EN VIVO, DESPUES SE RECARGA. El 12
+            # nov 2026, tras una recarga, los cierres al instante de galope
+            # dejaron de llegar y Parx 4 cerro por la lectura lenta, unos minutos
+            # tarde. Chrome solo le cuenta al escucha lo que pasa por las
+            # conexiones que la pagina abre DESPUES de engancharse, asi que el
+            # orden importa: se suelta y se vuelve a enganchar, se espera a que
+            # este listo, y recien ahi la pagina se abre de nuevo.
+            _escucha["reconectar"] = True
+            time.sleep(7)
             try:
                 drv.switch_to.window(h)
-                drv.refresh()
+                # A LA DIRECCION LIMPIA, no "refresh": la pestaña se va sola a otra
+                # pagina de Stake y su direccion trae la redireccion de region
+                # ("...&dir=redirect&modal=..."); recargar eso es volver a caer.
+                drv.get(clave)
             except Exception:
                 pass
             _HIST_PESTANA[clave] = hist      # lo bajo NO entra al historial
@@ -1042,6 +1054,13 @@ def _escuchar_en_vivo():
     conexiones = {}
     while True:
         try:
+            if _escucha.get("reconectar"):
+                # Una pestaña se recargo: se suelta todo y se vuelve a enganchar.
+                _escucha["reconectar"] = False
+                for _ws in conexiones.values():
+                    try: _ws.close()
+                    except Exception: pass
+                conexiones.clear()
             dire = _escucha["direccion"]
             if not dire:
                 time.sleep(2); continue
