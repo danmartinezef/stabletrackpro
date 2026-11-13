@@ -17193,10 +17193,20 @@ def _chequear_caidas_fuentes():
         # Informativo: va al chat de AVISOS, no al de solicitudes.
         _detalle = "Revisa la conexión o reinicia el daemon correspondiente."
         if any(a.startswith("Stake") for a in avisos):
+            # CON EL ENLACE PARA RECUPERARLO, desde el telefono o el computador.
+            # Danny (13 nov 2026): "El hecho de tener que contar con un computador
+            # cerca siempre es un poco contraproducente". Antes decia "revisa si
+            # el VPN esta puesto": el VPN ya no existe desde que todo corre en el
+            # servidor.
             _detalle = ("SIN STAKE todas las pistas pasan a las otras fuentes y cierran "
-                        "por el tope de cierre. Hay que arreglarlo: revisa si "
-                        "el VPN está puesto y si la ventana de Chrome de Stake pide "
-                        "iniciar sesión.")
+                        "por el tope de cierre. Casi siempre es que pide pasar el "
+                        "Cloudflare. Para recuperarlo, desde el teléfono o el "
+                        "computador:" + chr(10)
+                        + "1. Abre https://stabletrackpro.com/fuentes" + chr(10)
+                        + "2. Entra con tu usuario de Superadmin" + chr(10)
+                        + "3. En Stake, «Abrir la pantalla de esta fuente»" + chr(10)
+                        + "4. Toca el cuadro de verificación. En el teléfono, "
+                          "ponlo horizontal para que se vea más grande.")
         notificar_evento_async("fuente_caida", "Se cayó: " + ", ".join(avisos),
                                None, _detalle + chr(10) + chr(10) + texto_salud_fuentes())
     if vueltas:

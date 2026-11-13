@@ -1144,6 +1144,32 @@ def _escuchar_en_vivo():
             time.sleep(5)
 
 
+def _memoria_chrome_mb() -> int:
+    """La memoria que de verdad usa NUESTRO Chrome (suma de PSS), en MB. 0 si no
+    se puede saber (en Windows, por ejemplo): ahi se sigue reiniciando por hora."""
+    if os.name == "nt":
+        return 0
+    total = 0
+    try:
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    if _MARCADOR.encode() not in f.read():
+                        continue
+                with open("/proc/%s/smaps_rollup" % pid, encoding="utf-8") as f:
+                    for ln in f:
+                        if ln.startswith("Pss:"):
+                            total += int(ln.split()[1])
+                            break
+            except Exception:
+                continue
+    except Exception:
+        return 0
+    return total // 1024
+
+
 def _empezar_a_escuchar(drv):
     """Apunta a que Chrome escuchar (cambia si Chrome se reinicia) y arranca el
     hilo una sola vez."""
@@ -1203,7 +1229,15 @@ def main():
     drv = None
     listo = False          # ¿ya pasó Cloudflare/login y vemos carreras?
     fallos = 0
-    RECICLAR_SEG = 1800
+    # CADA 2 HORAS, NO CADA 30 MINUTOS, salvo que gaste mucha memoria. Cada
+    # reinicio es una sesion nueva de Chrome: unos segundos sin avisos al
+    # instante y una oportunidad de que Stake vuelva a pedir el Cloudflare, que
+    # necesita a una persona. Eran 48 al dia. Medido el 13 nov 2026: recien
+    # abierto, con sus 6 pestañas, Chrome usa unos 1.550 MB de verdad; si llega
+    # a 3.500 se reinicia antes (ver _memoria_chrome_mb).
+    RECICLAR_SEG = 7200
+    MEMORIA_MAX_MB = 3500
+    _ultima_medida = [0.0]
     nacido = 0.0
     while True:
         try:
@@ -1233,7 +1267,16 @@ def main():
                     print("Esperando a que pases Cloudflare/login en la ventana visible de Stake...")
 
             # Reciclaje periódico anti-fugas.
-            if nacido and time.time() - nacido > RECICLAR_SEG:
+            _demasiada = False
+            if nacido and time.time() - _ultima_medida[0] > 60:
+                _ultima_medida[0] = time.time()
+                _mb = _memoria_chrome_mb()
+                _demasiada = bool(_mb and _mb > MEMORIA_MAX_MB
+                                  and time.time() - nacido > 600)
+                if _demasiada:
+                    print("[MEMORIA] Chrome usa %d MB (tope %d): se reinicia antes"
+                          % (_mb, MEMORIA_MAX_MB), flush=True)
+            if nacido and (time.time() - nacido > RECICLAR_SEG or _demasiada):
                 print("Reciclando Chrome (mantenimiento).")
                 try: drv.quit()
                 except Exception: pass

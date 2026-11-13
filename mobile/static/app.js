@@ -3155,7 +3155,15 @@ async function vistaSASalud() {
       </div>
       <span class="chip ${CLASE[f.estado] || "chip-rojo"}">${MARCA[f.estado] || "⚠"} ${esc(f.etiqueta || "")}</span>
     </div>`;
-  document.getElementById("contenido").innerHTML =
+  // RECUPERAR UNA FUENTE DESDE EL TELEFONO. Danny (13 nov 2026): "Podemos
+  // ubicar una manera de poder recuperar el Stake a traves de un telefono?".
+  // La pagina ya existia (/fuentes, con la pantalla del servidor) pero no habia
+  // forma de llegar desde aca. Solo el Superadmin: es su usuario el que entra.
+  const recuperar = SESION.rol === "superadmin"
+    ? `<a class="btn" href="/fuentes" target="_blank" rel="noopener"
+          style="display:block;text-align:center;margin-bottom:12px">
+         🛠 Recuperar una fuente (pantalla del servidor)</a>` : "";
+  document.getElementById("contenido").innerHTML = recuperar +
     (s.fuentes || []).map(fila).join("") +
     tarjetaMananaHtml(s) + tarjetaLentasHtml(s);
 }
