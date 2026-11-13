@@ -2492,6 +2492,17 @@ def cuenta_apagada() -> tuple:
     import time as _t
     dias = (_t.time() - float(ultimo)) / 86400.0
     if dias > DIAS_GRACIA_SIN_SERVIDOR:
+        # ANTES DE BLOQUEAR SE PREGUNTA AHORA. Danny (13 nov 2026): abrio DEMOCAJ
+        # despues de 4 dias sin usar ese computador y al primer ticket le dijo
+        # "Llevamos 4 dias sin poder confirmar la cuenta", con internet. El dato
+        # era viejo: la pregunta de cada 30 s todavia no habia corrido. Solo se
+        # bloquea si el servidor de verdad no contesta (o dice que no).
+        _vigilar_habilitacion()
+        d = _leer_estado_cuenta()
+        if d.get("habilitado") == 0:
+            return True, (d.get("motivo") or "La cuenta está deshabilitada.")
+        dias = (_t.time() - float(d.get("ultima_respuesta_ts") or ultimo)) / 86400.0
+    if dias > DIAS_GRACIA_SIN_SERVIDOR:
         return True, ("Llevamos %.0f días sin poder confirmar la cuenta "
                       "(sin internet). Conectá este equipo a internet." % dias)
     return False, ""
@@ -3933,7 +3944,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.72"
+VERSION_APP = "1.1.73"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
