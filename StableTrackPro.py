@@ -17798,6 +17798,25 @@ def texto_salud_fuentes():
             lineas.append("%s %s \u00b7 %s" % (_ic, f["nombre"], f["detalle"]))
             if f.get("extra"):
                 lineas.append("     \u00b7 " + f["extra"])
+            # SI SALE STAKE A MEDIAS, DESPUES SALE QUE VOLVIO. Danny (13 nov
+            # 2026): "Stake dice que esta leyendo parcialmente y se puso en
+            # amarillo en el estado de salud en Telegram". Lo mando el aviso de
+            # arranque del servidor, en el minuto en que galope estaba caido, y
+            # no salio nada mas: el "ya lee completo" solo esperaba los avisos de
+            # caida. Con esta marca, cualquier mensaje que lleve a Stake en
+            # amarillo deja pendiente el de que volvio.
+            if (f.get("clave") == "stake" and f.get("estado") == "aviso"
+                    and globals().get("ES_EL_SERVIDOR_CENTRAL")):
+                try:
+                    with _caidas_lock:
+                        _e = _leer_estado_caidas()
+                        if not (_e.get("stake_medias") or {}).get("avisado"):
+                            _e["stake_medias"] = {"avisado": True, "ts": _time_mod.time()}
+                            with open(_CAIDAS_FUENTES_PATH + ".tmp", "w", encoding="utf-8") as _fh:
+                                json.dump(_e, _fh)
+                            os.replace(_CAIDAS_FUENTES_PATH + ".tmp", _CAIDAS_FUENTES_PATH)
+                except Exception:
+                    pass
     except Exception:
         lineas.append("\U0001F534 no se pudo leer el estado de las fuentes")
     # QUIEN NO PUEDE RECIBIR NADA. Un perfil sin chat es una falla muda: no
