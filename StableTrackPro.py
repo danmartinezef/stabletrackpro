@@ -2800,6 +2800,14 @@ def _aplicar_ordenes_del_servidor():
                     conn.execute("DELETE FROM sync_enviado WHERE cliente_id=? AND codigo=?",
                                  (cid, codigo))
                     conn.commit()
+                else:
+                    # El que hay aca es OTRO ticket con el mismo codigo (de otro
+                    # dia): no se borro nada, asi que la orden NO se da por hecha.
+                    # Si se marcaba, la caja que SI tenia ese ticket no se
+                    # enteraba nunca. Danny (13 nov 2026): se borro el historial
+                    # de Grupo Majestic y la caja siguio en el 28, porque guardaba
+                    # los tickets viejos 1 al 27 y las ordenes ya figuraban hechas.
+                    continue
             elif accion in ("cobrar", "anular"):
                 if campos.get("premio") is not None:
                     update_ticket_premio(fila[0], campos["premio"])
@@ -3925,7 +3933,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.71"
+VERSION_APP = "1.1.72"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -28089,8 +28097,19 @@ class DataManagerMixin:
         # Dueño, el Admin y el Superadmin, que son los que auditan.
         _hcols = ("num", "codigo", "fecha", "hora", "hipodromo", "tipo",
                   "carrera", "caballos", "monto", "pago", "estado")
-        self._tree_hist = ttk.Treeview(f_lista, columns=_hcols, show="headings",
+        # EL CIRCULO DEL ESTADO DE LA CARRERA, en la primera columna (#0, la de
+        # la imagen). Danny (13 nov 2026): "agregues una hilera que contenga el
+        # circulo que indica el estado de la carrera, para que el cajero sepa
+        # cuando de un ticket ya esa carrera arranco, esta retrasada o ya tiene
+        # resultados... SIN ROMPER nada de lo demas ni dañar el que las palabras
+        # no se corten". Es una imagen y no un caracter de color: el listado solo
+        # deja un color de letra por FILA (lo usa el estado del ticket).
+        self._tree_hist = ttk.Treeview(f_lista, columns=_hcols, show="tree headings",
                                        yscrollcommand=scroll.set)
+        self._img_est_car = _imagenes_estado_carrera(vent, px(12))
+        self._tree_hist.heading("#0", text="●", anchor="center")
+        self._tree_hist.column("#0", width=px(34), minwidth=px(34), stretch=False,
+                               anchor="center")
         _hdefs = [("num", "#", 46, "center"), ("codigo", "CÓDIGO", 130, "w"),
                   ("fecha", "FECHA", 110, "center"), ("hora", "HORA", 90, "center"),
                   ("hipodromo", "HIPÓDROMO", 190, "w"), ("tipo", "APUESTA", 120, "w"),
@@ -28306,7 +28325,9 @@ class DataManagerMixin:
             _tag = "par" if idx % 2 else "impar"
             _est_tag = f"est_{estado_txt}"
             numero_c = _num_carrera_ticket(t)
-            self._tree_hist.insert("", "end", tags=(_tag, _est_tag), values=(
+            _img = self._img_est_car.get(estado_carrera_del_ticket(t))
+            self._tree_hist.insert("", "end", tags=(_tag, _est_tag),
+                                   image=_img if _img else "", values=(
                 f"{icono} {idx}", t["codigo"], fecha_str, hora_str,
                 t.get("hipodromo", ""), t["tipo"],
                 texto_carrera_ticket(t) or "—", _caballos_nums(t) or "—",
@@ -41583,6 +41604,76 @@ def _acortar(texto, maximo):
     return t if len(t) <= maximo else t[:maximo - 1].rstrip() + "…"
 
 
+# LOS MISMOS COLORES QUE EL CIRCULO DE LA PANTALLA DE VENTA (ver
+# _actualizar_countdown): azul = ya tiene resultados, rojo = cerrada / corriendo,
+# ambar = paso su hora y no ha salido (retrasada). Verde = abierta, todavia se
+# vende (en la venta se ve el contador verde). Gris = no se sabe: la hora de la
+# fuente no es confiable, o el ticket es de otro dia y aun no tiene veredicto.
+COLOR_EST_CARRERA = {"abierta": "#10B981", "retrasada": "#F59E0B",
+                     "cerrada": "#DC2626", "resultados": "#2563EB",
+                     "sin_dato": "#9CA3AF"}
+
+
+def _imagenes_estado_carrera(master, diametro):
+    """{estado: PhotoImage} con un circulo de cada color. Hay que guardarlas
+    (si se pierden, Tk deja el hueco en blanco)."""
+    out = {}
+    d = max(8, int(diametro))
+    lado = d + 4
+    for est, col in COLOR_EST_CARRERA.items():
+        img = tk.PhotoImage(master=master, width=lado, height=lado)
+        c = (lado - 1) / 2.0
+        r = d / 2.0
+        for y in range(lado):
+            fila = []
+            for x in range(lado):
+                fila.append(col if (x - c) ** 2 + (y - c) ** 2 <= r * r else "")
+            # Los pixeles vacios quedan transparentes: se pinta tramo a tramo.
+            x = 0
+            while x < lado:
+                if fila[x]:
+                    x2 = x
+                    while x2 < lado and fila[x2]:
+                        x2 += 1
+                    img.put(col, to=(x, y, x2, y + 1))
+                    x = x2
+                else:
+                    x += 1
+        out[est] = img
+    return out
+
+
+def estado_carrera_del_ticket(t) -> str:
+    """Como esta la carrera de ese ticket AHORA: abierta, retrasada, cerrada,
+    resultados o sin_dato. Mismo criterio que el circulo de la venta."""
+    try:
+        car = _carrera_viva(t)
+    except Exception:
+        car = None
+    if not car:
+        # De otro dia (o ya no esta en la cartelera): si el ticket ya se decidio,
+        # su carrera tuvo resultados; si no, no se sabe.
+        if (t.get("resultado") in ("ganador", "perdedor", "reembolso", "vencido")
+                or t.get("cobrado")):
+            return "resultados"
+        return "sin_dato"
+    try:
+        est = estado_carrera(car)
+    except Exception:
+        return "sin_dato"
+    if est == "finished":
+        return "resultados" if (car.get("_posiciones") or car.get("_resultado")) else "cerrada"
+    if car.get("_hora_dudosa"):
+        return "sin_dato"
+    try:
+        cierre = car.get("cierre")
+        if cierre and datetime.now() >= cierre:
+            return "retrasada"
+    except Exception:
+        pass
+    return "abierta"
+
+
 def repartir_columnas(tree, pesos, minimos=None, fuente=("Segoe UI", 10), estilo=None):
     """Reparte el ANCHO REAL del listado entre sus columnas, para que entren TODAS
     sin barra horizontal.
@@ -41607,6 +41698,11 @@ def repartir_columnas(tree, pesos, minimos=None, fuente=("Segoe UI", 10), estilo
             if ancho < 50:
                 return
             ancho -= 4                       # el borde del propio listado
+            # La columna de la imagen (#0) tambien ocupa: si el listado la
+            # muestra (show="tree headings"), su ancho no es de las demas. Sin
+            # esto la ultima columna se salia por la derecha.
+            if "tree" in str(tree.cget("show")):
+                ancho -= int(tree.column("#0", "width") or 0)
             total_peso = sum(pesos.get(c, 1) for c in cols) or 1
             min_total = sum(minimos.get(c, 40) for c in cols)
 
