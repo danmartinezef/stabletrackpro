@@ -757,11 +757,51 @@ def main() -> int:
     r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": "nada-que-ver"})
     revisar("y con la clave equivocada tampoco", r.status_code == 403, f"dio {r.status_code}")
 
-    r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": CLAVE_ADMIN})
-    revisar("con la clave buena si cierra", r.status_code == 200, r.text[:120])
+    # LA CLAVE VA EN EL CUERPO, no en la direccion: la direccion queda
+    # escrita en el registro del servidor (paso el 1-nov).
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar", json={"clave": CLAVE_ADMIN})
+    revisar("con la clave buena si cierra, mandada en el cuerpo", r.status_code == 200, r.text[:120])
+    from pathlib import Path as _P  # noqa: PLC0415
+
+    _pantallas = "".join(
+        f.read_text(encoding="utf-8") for f in (_P(RAIZ) / "app" / "plantillas").glob("*.html")
+    )
+    revisar(
+        "ninguna pantalla manda la clave en la direccion",
+        "?clave=" not in _pantallas and '"clave=" + ' not in _pantallas,
+    )
     assert r.status_code == 200, r.text
 
     ids = {c["orden"]: c["id"] for c in admin.get(f"/api/jornadas/{jornada}").json()["carreras"]}
+
+    # HASTA QUE ARRANCA LA 1a, EL JUGADOR SOLO VE LO SUYO: lo de los demas,
+    # con asteriscos. El admin lo ve todo. (La hoja del jugador solo trae las
+    # pagadas: se marcan dos un momento y se desmarcan al terminar.)
+    _pagadas_un_rato = (polla_juan, maria_1.json()["id"])
+    for _p in _pagadas_un_rato:
+        admin.post(f"/api/admin/pollas/{_p}/pagada", json={"nota": ""})
+    _de_maria = maria.get(f"/api/jornadas/{jornada}").json()["tabla"]
+    _ajenas = [f for f in _de_maria if f["jugador"] != "MariaG"]
+    revisar(
+        "antes de la 1a: el jugador ve las pollas ajenas con asteriscos",
+        bool(_ajenas)
+        and all(f["jugador"] == "*****" for f in _ajenas)
+        and all(s["numero"] == "**" for f in _ajenas for s in f["selecciones"]),
+        str(_de_maria)[:200],
+    )
+    revisar(
+        "antes de la 1a: el jugador ve las suyas con nombre y caballos",
+        any(f["jugador"] == "MariaG" and f["selecciones"][0]["numero"] != "**" for f in _de_maria),
+    )
+    _pagina_maria = maria.get(f"/jornada/{jornada}").text
+    revisar(
+        "antes de la 1a: en la pagina del jugador no sale ningun otro nombre",
+        "JuanPerez" not in _pagina_maria and "*****" in _pagina_maria,
+    )
+    revisar(
+        "antes de la 1a: el admin ve todos los nombres",
+        all(f["jugador"] != "*****" for f in admin.get(f"/api/jornadas/{jornada}").json()["tabla"]),
+    )
 
     # 1a de 6: EMPATE en la meta entre el 1 y el 5. El 2 llega TERCERO.
     r = admin.post(
@@ -770,6 +810,13 @@ def main() -> int:
     )
     assert r.status_code == 200, r.text
     revisar("el empate queda marcado como empate", r.json()["hubo_empate"] is True)
+    revisar(
+        "ya corrida la 1a: el jugador ve la tabla completa",
+        all(f["jugador"] != "*****" for f in maria.get(f"/api/jornadas/{jornada}").json()["tabla"])
+        and any(f["jugador"] == "JuanPerez" for f in maria.get(f"/api/jornadas/{jornada}").json()["tabla"]),
+    )
+    for _p in _pagadas_un_rato:
+        admin.post(f"/api/admin/pollas/{_p}/no-pagada", json={"nota": ""})
 
     # 2a de 6: llegada normal.
     admin.post(
@@ -1737,8 +1784,8 @@ def main() -> int:
     r = juan.delete(f"/api/jornadas/{de_mentira}", params={"clave": "clave-juan-2"})
     revisar("y un jugador no borra jornadas ni con su clave", r.status_code == 403, f"dio {r.status_code}")
 
-    r = admin.delete(f"/api/jornadas/{de_mentira}", params={"clave": CLAVE_ADMIN})
-    revisar("con la clave buena si borra", r.status_code == 200, r.text[:150])
+    r = admin.request("DELETE", f"/api/jornadas/{de_mentira}", json={"clave": CLAVE_ADMIN})
+    revisar("con la clave buena si borra, mandada en el cuerpo", r.status_code == 200, r.text[:150])
 
     with Sesion() as s:
         from app.modelos import Jornada  # noqa: PLC0415
@@ -2830,8 +2877,8 @@ def main() -> int:
                         _s.get(_U, _id_adm).pago_sin_clave_hasta is None)
 
             _r = admin.post(
-                f"/api/admin/pollas/{_pendientes[0]}/pagada?clave={CLAVE_ADMIN}",
-                json={"nota": "", "no_pedir_por_una_hora": True},
+                f"/api/admin/pollas/{_pendientes[0]}/pagada",
+                json={"nota": "", "no_pedir_por_una_hora": True, "clave": CLAVE_ADMIN},
             )
             revisar("con la clave buena cobra", _r.status_code == 200, _r.text[:70])
             revisar("y da el pase", _r.json().get("pase") == "recien dado", str(_r.json()))

@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -450,6 +450,7 @@ def cerrar(
     id_jornada: int,
     luego: BackgroundTasks,
     clave: str = "",
+    cuerpo: dict | None = Body(default=None),
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -460,7 +461,7 @@ def cerrar(
     con la polla cerrada media hora antes de tiempo.
     """
     jornada = _dame_jornada(db, id_jornada)
-    exigir_clave(admin, clave)
+    exigir_clave(admin, (cuerpo or {}).get("clave") or clave)
     jornada.estado = JORNADA_CERRADA
     jornada.cerrada_utc = ahora_utc()
     db.commit()
@@ -481,6 +482,7 @@ def cerrar(
 def borrar_jornada(
     id_jornada: int,
     clave: str = "",
+    cuerpo: dict | None = Body(default=None),
     db: Session = Depends(dame_db),
     admin: Usuario = Depends(admin_actual),
 ):
@@ -502,7 +504,7 @@ def borrar_jornada(
     que es lo que uno necesita saber justo despues.
     """
     jornada = _dame_jornada(db, id_jornada)
-    exigir_clave(admin, clave)
+    exigir_clave(admin, (cuerpo or {}).get("clave") or clave)
     # UNA JORNADA QUE YA CERRO NO SE BORRA NUNCA: tiene plata cobrada y
     # resultados. Se va sola de la lista de Jornadas el martes y queda para
     # siempre en el historial. Paso el 1-nov: se borro la del sabado, con sus
@@ -871,4 +873,9 @@ def ver(
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Esta jornada es de quienes están jugando en ella"
         )
-    return armar(jornada, usuario.zona_horaria, publico=not usuario.es_admin)
+    return armar(
+        jornada,
+        usuario.zona_horaria,
+        publico=not usuario.es_admin,
+        jugador_que_mira=None if usuario.es_admin else usuario.id,
+    )

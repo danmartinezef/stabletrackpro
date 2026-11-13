@@ -167,6 +167,9 @@ class ConfirmarPago(BaseModel):
     # viene JUNTO A la clave buena: el pase se da al entrar, no se pide sin
     # entrar. Asi nadie lo activa sin saber la clave.
     no_pedir_por_una_hora: bool = False
+    # LA CLAVE VA AQUI, EN EL CUERPO, y no en la direccion: lo que va en la
+    # direccion queda escrito en el registro del servidor.
+    clave: str | None = None
 
 
 class BorrarPolla(BaseModel):

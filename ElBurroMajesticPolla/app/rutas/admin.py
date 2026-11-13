@@ -140,7 +140,7 @@ def confirmar_todo_de(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa jornada no existe")
 
     paso = _puerta_del_cobro(
-        db, admin, jornada, clave, datos.no_pedir_por_una_hora
+        db, admin, jornada, datos.clave or clave, datos.no_pedir_por_una_hora
     )
     dentro = not paso["con_clave"]
 
@@ -318,7 +318,7 @@ def confirmar_pago(
     """Marca la polla como PAGADA. Dentro de la ventana, sin clave."""
     polla = _dame_polla(db, id_polla)
     paso = _puerta_del_cobro(
-        db, admin, polla.jornada, clave, datos.no_pedir_por_una_hora
+        db, admin, polla.jornada, datos.clave or clave, datos.no_pedir_por_una_hora
     )
     dentro = not paso["con_clave"]
 
@@ -367,7 +367,7 @@ def desmarcar_pago(
     """Vuelve a NO PAGADO. Misma regla de la ventana: se puede deshacer."""
     polla = _dame_polla(db, id_polla)
     paso = _puerta_del_cobro(
-        db, admin, polla.jornada, clave, datos.no_pedir_por_una_hora
+        db, admin, polla.jornada, datos.clave or clave, datos.no_pedir_por_una_hora
     )
     dentro = not paso["con_clave"]
 

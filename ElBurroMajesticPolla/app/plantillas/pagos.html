@@ -136,9 +136,11 @@ function conClave(url) {
     "Cancelar: te la pido en cada cobro."
   );
   pasePedido = porUnaHora;
+  /* La clave va en el cuerpo, no en la direccion: la direccion queda
+     escrita en el registro del servidor. */
   return {
-    url: url + (url.includes("?") ? "&" : "?") + "clave=" + encodeURIComponent(clave),
-    cuerpo: {nota: "", no_pedir_por_una_hora: porUnaHora},
+    url: url,
+    cuerpo: {nota: "", no_pedir_por_una_hora: porUnaHora, clave: clave},
   };
 }
 

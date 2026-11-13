@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 
-from datetime import date
+from datetime import date, timedelta
 
 from app.config import PAIS_OFICIAL, ZONA_OFICIAL
 from app.horas import ahora_utc, en_zona, equivalencias, texto, zona_valida
@@ -130,9 +130,50 @@ def _dos(numero: str) -> str:
     return limpio.zfill(2) if limpio.isdigit() else limpio.upper()
 
 
-def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False) -> dict:
-    """Todo lo que la pantalla necesita. Sin consultas sueltas por el camino."""
+TAPADO = "*****"
+
+
+def ya_arranco(jornada: Jornada) -> bool:
+    """¿Ya largo la 1a carrera de verdad?
+
+    Lo dice el aviso de arranque que deja el vigilante cuando TVG la marca
+    salida, o cualquier llegada ya cargada. Si TVG no dijo nada, a los 10
+    minutos de su hora se da por arrancada igual.
+    """
+    from sqlalchemy.orm import object_session  # noqa: PLC0415
+
+    from app.modelos import JORNADA_CALCULADA, Aviso  # noqa: PLC0415
+
+    if jornada.estado == JORNADA_CALCULADA:
+        return True
+    if any(c.resultado is not None for c in jornada.carreras):
+        return True
+    db = object_session(jornada)
+    if db is not None and db.query(Aviso).filter(
+        Aviso.clase == f"arranco_{jornada.id}_1"
+    ).first():
+        return True
+    primera = next((c for c in jornada.carreras if c.orden == 1), None)
+    if primera is not None and primera.hora_utc is not None:
+        return ahora_utc() >= primera.hora_utc + timedelta(minutes=10)
+    return False
+
+
+def armar(
+    jornada: Jornada,
+    zona_vista: str | None = None,
+    publico: bool = False,
+    jugador_que_mira: int | None = None,
+) -> dict:
+    """Todo lo que la pantalla necesita. Sin consultas sueltas por el camino.
+
+    `jugador_que_mira`: el id del JUGADOR que pide la tabla. Hasta que arranca
+    la 1a carrera, las pollas que no son suyas salen con asteriscos, nombre y
+    caballos. Se tapan aqui y no en la pantalla: lo que no se manda no se ve
+    ni mirando el codigo de la pagina. El admin no lo pasa y lo ve todo.
+    """
     zona = zona_valida(zona_vista or ZONA_OFICIAL)
+    tapar = jugador_que_mira is not None and not ya_arranco(jornada)
     zona_pista = jornada.zona_horaria
 
     carreras = []
@@ -221,6 +262,12 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
                 for s in polla.selecciones
             ],
         }
+        if tapar and polla.id_usuario != jugador_que_mira:
+            fila.update(etiqueta=TAPADO, jugador=TAPADO, como_sale=TAPADO, varias=False)
+            fila["selecciones"] = [
+                {"orden": s["orden"], "numero": "**", "nombre": "", "puntos": 0, "retirado": False}
+                for s in fila["selecciones"]
+            ]
         if not publico:
             # El estado del pago y el nombre real son cosa del administrador.
             # En la hoja publica no viajan ni como dato: lo que no se manda no

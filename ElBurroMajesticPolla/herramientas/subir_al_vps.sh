@@ -77,10 +77,15 @@ sudo mkdir -p "$respaldo"
 # no actualizar que actualizar sin red debajo.
 sudo tar -czf "$respaldo/codigo.tar.gz" -C "$DONDE" app herramientas requirements.txt || {
   echo "  No pude guardar copia del codigo. No toco nada."; exit 1; }
-# La base se copia con la orden de SQLite, no con cp: copiarla a pelo mientras
-# el servidor escribe puede dejar un archivo a medias que no abre.
-sudo -u elburro sqlite3 "$DONDE/datos/burro.db" ".backup '$respaldo/burro.db'" 2>/dev/null \
-  || sudo cp "$DONDE/datos/burro.db" "$respaldo/burro.db" 2>/dev/null \
+# LA BASE SE COPIA CON SQLITE, NO CON cp. Lo ultimo que se guardo vive un
+# rato en otro archivo (el -wal) antes de pasar a burro.db, y copiar solo
+# burro.db lo deja fuera: el 1-nov todas las copias tenian la jornada del
+# sabado a medias. El servidor no tiene el programa sqlite3, pero si Python,
+# y la copia de SQLite junta las dos cosas.
+sudo python3 -c 'import sqlite3, sys; s = sqlite3.connect(sys.argv[1]); d = sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' \
+    "$DONDE/datos/burro.db" "$respaldo/burro.db" \
+  || { sudo cp "$DONDE/datos/burro.db"* "$respaldo/" 2>/dev/null \
+       && echo "  (aviso: copie la base a mano, con su -wal al lado)"; } \
   || echo "  (aviso: no pude copiar la base; sigo igual, el codigo no la toca)"
 echo "  Copia guardada en $respaldo"
 

@@ -257,7 +257,9 @@ async function cerrar(id) {
   if (!clave) return;
   document.getElementById("aviso").style.display = "block";
   try {
-    await pedir("/api/jornadas/" + id + "/cerrar?clave=" + encodeURIComponent(clave), {method: "POST"});
+    /* La clave va en el cuerpo, no en la direccion: la direccion queda
+       escrita en el registro del servidor. */
+    await pedir("/api/jornadas/" + id + "/cerrar", {method: "POST", body: JSON.stringify({clave: clave})});
     avisar("Jornada cerrada.", "bien");
     setTimeout(() => location.reload(), 1500);
   } catch (err) { avisar(err.message); }
@@ -313,7 +315,7 @@ async function borrar(id, pista, fecha) {
   if (!clave) return;
   document.getElementById("aviso").style.display = "block";
   try {
-    const r = await pedir("/api/jornadas/" + id + "?clave=" + encodeURIComponent(clave), {method: "DELETE"});
+    const r = await pedir("/api/jornadas/" + id, {method: "DELETE", body: JSON.stringify({clave: clave})});
     avisar(
       "Borrada: " + r.hipodromo + " del " + r.fecha +
       (r.pollas_borradas ? " · se fueron con ella " + r.pollas_borradas +

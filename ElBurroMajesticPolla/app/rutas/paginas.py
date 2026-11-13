@@ -274,7 +274,12 @@ def pantalla_jornada(
             pagina="jornadas",
         )
 
-    datos = armar(jornada, zona_de_quien_mira(peticion, usuario), publico=not usuario.es_admin)
+    datos = armar(
+        jornada,
+        zona_de_quien_mira(peticion, usuario),
+        publico=not usuario.es_admin,
+        jugador_que_mira=None if usuario.es_admin else usuario.id,
+    )
 
     mias = [
         {
