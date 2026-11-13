@@ -42993,6 +42993,19 @@ def _instancia_unica_app() -> bool:
         if not _APP_MUTEX_HANDLE:
             return True   # si el SO no pudo crear el mutex, mejor correr que no correr
         if err == ERROR_ALREADY_EXISTS:
+            # SE SUELTA YA. Danny (13 nov 2026): "cerre el programa y cuando
+            # intento abrirlo de nuevo dice que ya tengo una ventana abierta".
+            # El que perdia se quedaba con su llave del candado mientras
+            # mostraba el aviso "ya esta abierto"; con el aviso escondido detras
+            # de otra ventana, el candado seguia tomado aunque el programa de
+            # verdad ya estuviera cerrado, y cada intento nuevo dejaba otro aviso
+            # mas tomandolo. El candado es de quien SI esta corriendo.
+            try:
+                k32.CloseHandle.argtypes = [wintypes.HANDLE]
+                k32.CloseHandle(_APP_MUTEX_HANDLE)
+            except Exception:
+                pass
+            _APP_MUTEX_HANDLE = None
             return False
         return True
     except Exception:
