@@ -17219,17 +17219,35 @@ def _chequear_caidas_fuentes():
         except Exception:
             _medias = False
         _completo = None
+        _avisar_medias = False
         with _caidas_lock:
             estado = _leer_estado_caidas()
-            _marca = bool((estado.get("stake_medias") or {}).get("avisado"))
+            _sm = dict(estado.get("stake_medias") or {})
+            _marca = bool(_sm.get("avisado"))
             _nuevo = _marca
             if (avisos or vueltas) and _medias:
                 _nuevo = True
             elif _marca and not _medias and not fuentes.get("stake"):
                 _nuevo = False
                 _completo = True
-            if _nuevo != _marca:
-                estado["stake_medias"] = {"avisado": _nuevo, "ts": ahora}
+            # STAKE A MEDIAS SE AVISA SOLO, A LOS 5 MINUTOS. Danny (13 nov 2026),
+            # cuando galope llevaba horas leyendo 6 carreras de 350: "en la salud
+            # pareciera que todo estuviese bien y si no te pregunto a ti,
+            # probablemente nunca nos enteramos". "A medias" no era una caida y no
+            # se avisaba nunca por su cuenta. Ahora, si sigue asi 5 minutos (lo
+            # que tarda el lector en recargar la pestaña y ver si se arregla), sale
+            # el aviso; cuando vuelve a leer todo, sale el de que volvio.
+            _desde = float(_sm.get("desde") or 0)
+            if _medias and not _nuevo:
+                if not _desde:
+                    _desde = ahora
+                elif ahora - _desde >= 300:
+                    _nuevo = True
+                    _avisar_medias = True
+            elif not _medias:
+                _desde = 0
+            if _nuevo != _marca or _desde != float(_sm.get("desde") or 0):
+                estado["stake_medias"] = {"avisado": _nuevo, "ts": ahora, "desde": _desde}
                 try:
                     tmp = _CAIDAS_FUENTES_PATH + ".tmp"
                     with open(tmp, "w", encoding="utf-8") as f:
@@ -17237,6 +17255,13 @@ def _chequear_caidas_fuentes():
                     os.replace(tmp, _CAIDAS_FUENTES_PATH)
                 except Exception:
                     pass
+        if _avisar_medias:
+            notificar_evento_async(
+                "fuente_caida", "Stake lee a medias",
+                None, "Una parte de su lista de carreras no se esta leyendo. Las "
+                      "carreras se siguen cerrando con sus avisos al instante y con las "
+                      "otras fuentes, pero hay que revisarlo." + chr(10) + chr(10)
+                      + texto_salud_fuentes())
         if _completo:
             notificar_evento_async("fuente_caida", "Stake ya lee completo",
                                    None, texto_salud_fuentes())
@@ -19975,11 +20000,18 @@ _NOMBRE_CALENDARIO = (("harness", "trote"), ("horse-racing", "galope"),
                       ("greyhound", "galgos"))
 
 
+_REGION_CALENDARIO = (("americas", "Américas"), ("europe", "Europa"),
+                      ("australasia", "Australasia"), ("asia", "Asia"),
+                      ("rest-of-world", "resto del mundo"))
+
+
 def _nombre_de_calendario(url: str) -> str:
     u = (url or "").lower()
     for trozo, nombre in _NOMBRE_CALENDARIO:
         if trozo in u:
-            return nombre
+            # Galope se lee por region desde el 13 nov 2026 (ver daemon_stake).
+            _r = next((n for t, n in _REGION_CALENDARIO if "/%s/" % t in u), "")
+            return nombre + (" " + _r if _r else "")
     # Sin nombre conocido, el ultimo trozo util de la direccion: mejor algo
     # reconocible que "pestaña 2".
     partes = [p for p in u.split("/") if p and p not in ("https:", "all", "calendar", "today")]
@@ -20034,8 +20066,12 @@ def _pestanas_stake_en_cero() -> list:
             pes = (json.load(f) or {}).get("pestanas") or []
     except Exception:
         return []
+    # Una region de galope puede estar en 0 de verdad (Asia a ciertas horas). Solo
+    # cuenta como caida si en las ultimas horas SI tuvo carreras; si no se sabe
+    # el maximo (archivo viejo), como antes.
     return [_nombre_de_calendario(p.get("url")) for p in pes
-            if isinstance(p, dict) and not int(p.get("carreras") or 0)]
+            if isinstance(p, dict) and not int(p.get("carreras") or 0)
+            and ("max_reciente" not in p or int(p.get("max_reciente") or 0) >= 40)]
 
 
 def _stake_salud():
