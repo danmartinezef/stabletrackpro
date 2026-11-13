@@ -202,7 +202,7 @@ def armar(
             }
         )
 
-    ordenadas = tabla_de_la_jornada(jornada, publico)
+    ordenadas = tabla_de_la_jornada(jornada, solo_pagadas=True)
 
     # Que caballo no corre, por carrera. Se arma una vez y se consulta para
     # cada seleccion: son 6 carreras por polla y puede haber veinte pollas.
@@ -334,8 +334,8 @@ def armar(
     # primera carrera todos estan a cero, y «van empatados» los treinta: la
     # hoja sellada salia con la lista entera puesta de lideres, que no dice
     # nada y encima la alarga. Lider es quien SACO puntos.
-    punteros = [p for p in lideres(jornada, publico) if p.puntos > 0]
-    reparto = reparto_del_pozo(jornada, publico) if punteros else []
+    punteros = [p for p in lideres(jornada, solo_pagadas=True) if p.puntos > 0]
+    reparto = reparto_del_pozo(jornada, solo_pagadas=True) if punteros else []
 
     tope = limite_utc(jornada)
     cabecera = {
@@ -469,15 +469,29 @@ def _podio(ordenadas: list, cuantas_por_jugador: dict) -> list[dict]:
 
 
 def _siguiente(jornada: Jornada, zona: str) -> dict | None:
-    """La proxima carrera por correr y cuantos segundos faltan para su hora."""
+    """La proxima carrera por correr y cuantos segundos faltan para su hora.
+
+    `en_curso`: ya largo de verdad (TVG la marco salida y el vigilante dejo el
+    aviso de arranque) y todavia no tiene llegada.
+    """
+    from sqlalchemy.orm import object_session  # noqa: PLC0415
+
+    from app.modelos import Aviso  # noqa: PLC0415
+
     for c in sorted(jornada.carreras, key=lambda c: c.orden):
         if c.resultado is not None or c.estado == CARRERA_CANCELADA or c.hora_utc is None:
             continue
+        db = object_session(jornada)
+        en_curso = bool(
+            db is not None
+            and db.query(Aviso).filter(Aviso.clase == f"arranco_{jornada.id}_{c.orden}").first()
+        )
         return {
             "orden": c.orden,
             "numero": c.numero,
             "hora_local": _hora(c.hora_utc, zona),
             "segundos": max(0, int((c.hora_utc - ahora_utc()).total_seconds())),
+            "en_curso": en_curso,
         }
     return None
 

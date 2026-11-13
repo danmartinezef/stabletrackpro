@@ -803,6 +803,23 @@ def main() -> int:
         all(f["jugador"] != "*****" for f in admin.get(f"/api/jornadas/{jornada}").json()["tabla"]),
     )
 
+    # EL CONTADOR DICE «EN CURSO» cuando la carrera ya largo de verdad: lo
+    # marca el aviso de arranque que deja el vigilante.
+    revisar(
+        "antes de que largue, el contador no dice «En curso»",
+        "data-en-curso" not in admin.get(f"/jornada/{jornada}").text,
+    )
+    from app.modelos import Aviso as _Aviso  # noqa: PLC0415
+
+    _db = Sesion()
+    _db.add(_Aviso(destino="admin", clase=f"arranco_{jornada}_1", texto="arranco", estado="sin configurar"))
+    _db.commit()
+    _db.close()
+    revisar(
+        "ya largada la 1a, el contador dice «En curso»",
+        'data-en-curso="1"' in maria.get(f"/jornada/{jornada}").text,
+    )
+
     # 1a de 6: EMPATE en la meta entre el 1 y el 5. El 2 llega TERCERO.
     r = admin.post(
         f"/api/carreras/{ids[1]}/resultado",
@@ -833,7 +850,24 @@ def main() -> int:
             json={"puestos": {"7": 1, "8": 2, "6": 3}, "fuente": "prueba"},
         )
 
+    # EN LA TABLA SOLO SALE QUIEN TIENE EL PAGO CONFIRMADO, tambien en la
+    # del admin (paso el 13-nov: salian tres «POR CONFIRMAR»).
+    _sin_pagar = [
+        p["id"]
+        for p in admin.get(f"/api/admin/jornadas/{jornada}/pagos").json()["pollas"]
+        if p["pago_estado"] != "PAGADO" and p.get("estado", "activa") == "activa"
+    ]
+    revisar(
+        "en la tabla del admin no sale ninguna polla sin pago confirmado",
+        bool(_sin_pagar)
+        and not {f["id"] for f in admin.get(f"/api/jornadas/{jornada}").json()["tabla"]} & set(_sin_pagar),
+    )
+    # Los puntos se revisan con todas pagadas un momento; luego se desmarcan.
+    for _p in _sin_pagar:
+        admin.post(f"/api/admin/pollas/{_p}/pagada", json={"nota": ""})
     vista = admin.get(f"/api/jornadas/{jornada}").json()
+    for _p in _sin_pagar:
+        admin.post(f"/api/admin/pollas/{_p}/no-pagada", json={"nota": ""})
     por_etiqueta = {f["etiqueta"]: f for f in vista["tabla"]}
 
     # JuanPerez 1 jugo 1,2,3,4,5,6:

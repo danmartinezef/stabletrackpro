@@ -51,7 +51,7 @@
     <b style="color:var(--azul)">{{ jornada.siguiente.orden }}ª carrera</b>
     <span class="ayuda" style="margin:0">· Carrera {{ jornada.siguiente.numero }} del programa · aproximadamente {{ jornada.siguiente.hora_local }}</span>
   </div>
-  <div id="cuenta-siguiente" data-segundos="{{ jornada.siguiente.segundos }}"
+  <div id="cuenta-siguiente" data-segundos="{{ jornada.siguiente.segundos }}"{% if jornada.siguiente.en_curso %} data-en-curso="1"{% endif %}
        style="font-size:17pt; font-weight:800; color:var(--azul); font-variant-numeric:tabular-nums">—</div>
 </div>
 {% endif %}

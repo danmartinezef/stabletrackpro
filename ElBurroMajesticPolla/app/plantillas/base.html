@@ -401,6 +401,7 @@ ponerOjitos();
 setInterval(() => {
   const caja = document.getElementById("cuenta-siguiente");
   if (!caja) return;
+  if (caja.dataset.enCurso) { caja.textContent = "En curso"; return; }
   if (!caja.dataset.desde) caja.dataset.desde = String(Date.now());
   const quedan = Number(caja.dataset.segundos) - Math.floor((Date.now() - Number(caja.dataset.desde)) / 1000);
   if (!(quedan > 0)) { caja.textContent = "Por arrancar"; return; }
