@@ -17351,42 +17351,40 @@ def _chequear_caidas_fuentes():
             notificar_evento_async("fuente_caida", "Stake ya lee completo",
                                    None, texto_salud_fuentes())
 
-    # STAKE NO AVISO EL CIERRE DE UNA CARRERA: se dice en el momento, una vez por
-    # carrera (ver _cierres_sin_aviso_de_stake).
+    # STAKE ESTA PERDIENDO CIERRES: un aviso cuando empieza el problema y otro
+    # cuando se acaba (ver _SIN_AVISO_VENTANA).
     if not en_gracia:
         try:
             _sin = _cierres_sin_aviso_de_stake()
         except Exception:
             _sin = []
-        _nuevas = []
-        if _sin:
-            with _caidas_lock:
-                estado = _leer_estado_caidas()
-                _ya = list(estado.get("stake_sin_aviso") or [])
-                _hoy = datetime.now().strftime("%Y-%m-%d")
-                for _nom, _cod, _n, _fte in _sin:
-                    _k = "%s|%s|%s" % (_hoy, _cod, _n)
-                    if _k not in _ya:
-                        _ya.append(_k)
-                        _nuevas.append((_nom, _n, _fte))
-                if _nuevas:
-                    estado["stake_sin_aviso"] = _ya[-300:]
-                    try:
-                        tmp = _CAIDAS_FUENTES_PATH + ".tmp"
-                        with open(tmp, "w", encoding="utf-8") as f:
-                            json.dump(estado, f)
-                        os.replace(tmp, _CAIDAS_FUENTES_PATH)
-                    except Exception:
-                        pass
-        if _nuevas:
+        _hay = len(_sin) >= _SIN_AVISO_MINIMO
+        _empieza = _termina = False
+        with _caidas_lock:
+            estado = _leer_estado_caidas()
+            estado.pop("stake_sin_aviso", None)      # lo del primer intento
+            _antes = bool((estado.get("stake_pierde") or {}).get("avisado"))
+            if _hay != _antes:
+                estado["stake_pierde"] = {"avisado": _hay, "ts": ahora}
+                _empieza, _termina = _hay, not _hay
+                try:
+                    tmp = _CAIDAS_FUENTES_PATH + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(estado, f)
+                    os.replace(tmp, _CAIDAS_FUENTES_PATH)
+                except Exception:
+                    pass
+        if _empieza:
             notificar_evento_async(
-                "fuente_caida",
-                "Stake no avisó el cierre de " + ", ".join("%s %d" % (x[0], x[1]) for x in _nuevas),
-                None, "La carrera ya salió y Stake no mandó su cierre. La cerró "
-                      + " o ".join(sorted({x[2] for x in _nuevas}))
-                      + ", unos segundos más tarde que Stake. Si se repite, el lector de "
-                        "Stake no está escuchando bien." + chr(10) + chr(10)
-                      + texto_salud_fuentes())
+                "fuente_caida", "Stake está perdiendo cierres",
+                None, "En los últimos 15 minutos Stake no avisó la salida de: "
+                      + ", ".join("%s %d" % (x[0], x[2]) for x in _sin[:8])
+                      + ". Las cerró " + " o ".join(sorted({x[3] for x in _sin}))
+                      + ", unos segundos más tarde. Hay que revisar el lector de Stake."
+                      + chr(10) + chr(10) + texto_salud_fuentes())
+        elif _termina:
+            notificar_evento_async("fuente_caida", "Stake ya avisa todos los cierres",
+                                   None, texto_salud_fuentes())
 
     # QUE QUEDE CONSTANCIA DE CADA PASADA, salga o no un aviso.
     #
@@ -17670,6 +17668,8 @@ def _estado_fuentes_de_este_equipo():
         _sin_aviso = _cierres_sin_aviso_de_stake() if _ok_stk else []
     except Exception:
         _sin_aviso = []
+    if len(_sin_aviso) < _SIN_AVISO_MINIMO:
+        _sin_aviso = []
     if _ok_stk and _en_cero:
         _det = ("lee a medias: %s en 0 · hay que pasar el reto de Cloudflare en esa "
                 "pestaña%s" % (" y ".join(_en_cero), _detalle_pestanas_stake()))
@@ -17677,7 +17677,7 @@ def _estado_fuentes_de_este_equipo():
         _det = ("lee a medias: %s · se recarga sola; si sigue así, revisar esa pestaña"
                 % " y ".join("%s en %d de %d" % b for b in _bajas))
     elif _ok_stk and _sin_aviso:
-        _det = ("NO avisó el cierre de %d carrera(s) en la última hora (las cerró %s): %s"
+        _det = ("está perdiendo cierres: no avisó %d carreras en los últimos 15 min (las cerró %s): %s"
                 % (len(_sin_aviso), " o ".join(sorted({x[3] for x in _sin_aviso})),
                    ", ".join("%s %d" % (x[0], x[2]) for x in _sin_aviso[:6])))
     elif _ok_stk:
@@ -17961,6 +17961,7 @@ def texto_salud_fuentes():
             # caida. Con esta marca, cualquier mensaje que lleve a Stake en
             # amarillo deja pendiente el de que volvio.
             if (f.get("clave") == "stake" and f.get("estado") == "aviso"
+                    and not str(f.get("detalle") or "").startswith("está perdiendo")
                     and globals().get("ES_EL_SERVIDOR_CENTRAL")):
                 try:
                     with _caidas_lock:
@@ -20224,7 +20225,16 @@ def _pestanas_stake_a_medias() -> list:
     return out
 
 
-def _cierres_sin_aviso_de_stake(ventana=3600, espera=120) -> list:
+# CUANDO ES UN PROBLEMA DE AHORA. Danny (13 nov 2026), sobre el primer intento
+# (que miraba la ultima hora y avisaba carrera por carrera): "vende un problema
+# sin solucion porque ya eso paso". Una carrera suelta que ya cerro con otra
+# fuente no se puede arreglar; lo que si hay que saber es que el lector ESTA
+# perdiendo cierres: 2 o mas en los ultimos 15 minutos.
+_SIN_AVISO_VENTANA = 15 * 60
+_SIN_AVISO_MINIMO = 2
+
+
+def _cierres_sin_aviso_de_stake(ventana=_SIN_AVISO_VENTANA, espera=120) -> list:
     """[(pista, codigo, numero, fuente)] de las carreras de Estados Unidos o Canada,
     en pistas que Stake cubre, que TwinSpires o TVG ya vieron salir hace mas de
     `espera` segundos (y menos de `ventana`) y de las que Stake NO aviso el cierre.
