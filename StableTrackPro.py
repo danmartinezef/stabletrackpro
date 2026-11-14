@@ -19599,6 +19599,9 @@ def _nyra_cargar():
 # Pistas que NYRA llama de otra forma (el comienzo de su nombre normalizado).
 # Charlottetown sale como "Chartown Red Sh. Eve (H)" (Red Shores, de noche).
 _NYRA_ALIAS = {"charlottetown": "chartown"}
+# Tarjetas de NYRA que juntan varias pistas ("Japan"): no se sabe de cual es cada
+# carrera, asi que no se usan para cerrar.
+_NYRA_NO = {"japan"}
 
 
 def _nyra_clave_de(codigo_track):
@@ -19609,22 +19612,44 @@ def _nyra_clave_de(codigo_track):
     if c is not None:
         return c
     h = next((x for x in HIPODROMOS if x.get("codigo") == codigo_track), None)
-    if not h or str(h.get("pais") or "").strip().lower() not in _PAISES_NORTEAMERICA:
-        _nyra["cod2clave"][codigo_track] = ""
+    if not h:
         return ""
+    # TODOS LOS PAISES que tenga NYRA (Danny, 14 nov 2026: "no es solo Estados
+    # Unidos y Canada, es todo lo que no salga en Stake"). Las claves traen el
+    # pais ("FR:vincennes|9") y solo se miran las del pais del hipodromo: dos
+    # pistas del mismo nombre en paises distintos no se confunden.
+    _p = str(h.get("pais") or "").strip().lower()
+    pais = _NYRA_PAIS.get(_p, _p.upper())
     nn = _norm_pista(h.get("nombre", ""))
-    pistas = {k.rsplit("|", 1)[0] for k in _nyra["carreras"]}
+    pistas = set()
+    for k in _nyra["carreras"]:
+        cc, _, resto = k.rsplit("|", 1)[0].partition(":")
+        if not pais or cc == pais:
+            pistas.add(resto)
     alias = _NYRA_ALIAS.get(nn)
     if nn in pistas:
         c = nn
     elif alias and any(p.startswith(alias) for p in pistas):
         c = min((p for p in pistas if p.startswith(alias)), key=len)
     else:
-        cand = [p for p in pistas if p and nn and (p.startswith(nn) or nn.startswith(p))]
+        # Empieza igual ("gulfstream" / "gulfstreampark"), o el nuestro TERMINA
+        # con el de NYRA ("hipodromopalermo" / "palermo", "koreaseoul" / "seoul").
+        cand = [p for p in pistas if p and nn and p not in _NYRA_NO and
+                (p.startswith(nn) or nn.startswith(p) or (len(p) >= 5 and nn.endswith(p)))]
         c = min(cand, key=lambda p: abs(len(p) - len(nn))) if cand else ""
     if c:
+        c = "%s:%s" % (pais, c)
         _nyra["cod2clave"][codigo_track] = c
     return c
+
+
+# Nuestro pais -> el codigo de dos letras que usa NYRA.
+_NYRA_PAIS = {"usa": "US", "us": "US", "estados unidos": "US", "ca": "CA", "canada": "CA",
+              "canadá": "CA", "can": "CA", "au": "AU", "aus": "AU", "nz": "NZ", "hk": "HK",
+              "my": "MY", "kr": "KR", "fr": "FR", "za": "ZA", "jp": "JP", "uk": "GB", "gb": "GB",
+              "ie": "IE", "ire": "IE", "cl": "CL", "chi": "CL", "ar": "AR", "uy": "UY", "se": "SE",
+              "no": "NO", "jm": "JM", "tr": "TR", "ae": "AE", "sg": "SG", "br": "BR", "pe": "PE",
+              "de": "DE", "in": "IN"}
 
 
 def _nyra_salio(codigo_track, numero_carrera):

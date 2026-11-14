@@ -1,4 +1,4 @@
-"""Lector de NYRA Bets: cuando SALE cada carrera de Estados Unidos y Canada.
+"""Lector de NYRA Bets: cuando SALE cada carrera (de todos los paises que tiene).
 
 Danny (14 nov 2026): buscar fuentes para las pistas que no estan en Stake y ver
 si cierran antes que TVG y TwinSpires. Medido ese dia: NYRA avisa la salida real
@@ -11,8 +11,9 @@ cambio en el momento. Preguntar a su API cada pocos segundos NO sirve: contesta
 lista UNA vez cada 10 minutos.
 
 ESCRIBE `nyra_off.json` en la carpeta del programa:
-    {"ts": epoch, "carreras": {"<pista normalizada>|<numero>": {"t": epoch de la
-     salida, "e": estado}}}
+    {"ts": epoch, "carreras": {"<PAIS>:<pista normalizada>|<numero>": {"t": epoch
+     de la salida, "e": estado}}}
+El PAIS es el codigo de dos letras de NYRA (US, CA, FR, ZA, AU...).
 Estados de NYRA: 1 abierta, 2 aplazada, 3 corriendo, 4 terminada, 5 oficial,
 6 cancelada, 7 cerrada. "Salio" = paso de 1 a 3, 4, 5 o 7 (6 no: cancelada).
 """
@@ -42,9 +43,14 @@ def _pedir(pag, cuerpo):
     return json.loads(urllib.request.urlopen(req, timeout=20).read())
 
 
-def nombre_de_pista(n):
-    """'Meadowlands (H)' -> 'meadowlands'; 'Los Alamitos QH' -> 'losalamitos'."""
-    n = re.sub(r"\((h|qh|t)\)|\bqh\b", " ", str(n or ""), flags=re.I)
+def nombre_de_pista(n, pais=""):
+    """'Meadowlands (H)' -> 'meadowlands'; 'Los Alamitos QH' -> 'losalamitos';
+    'FR Marseille-Borely (H)' -> 'marseilleborely' (fuera el pais de adelante)."""
+    n = str(n or "")
+    m = re.match(r"^([A-Z]{2,3})\s+(.+)$", n)
+    if m and pais not in ("US", "CA"):
+        n = m.group(2)
+    n = re.sub(r"\((h|qh|t)\)|\bqh\b", " ", n, flags=re.I)
     return normalizar_pista(n.strip())
 
 
@@ -64,11 +70,21 @@ class Lector:
             cards = _pedir("ListCards.ashx", {"cohort": "A--", "wageringCohort": "NBI", "cardDate": None,
                                               "wantHiddenCards": False,
                                               "wantFeaturedContent": False}).get("cards", [])
-            ids = [c["cardId"] for c in cards if c.get("countryCode") in ("US", "CA")]
+            # TODOS LOS PAISES (Danny: "es todo lo que no salga en Stake"). El pais
+            # va en la clave ("FR:vincennes|9") para no confundir dos pistas del
+            # mismo nombre en paises distintos.
+            pais_de = {c["cardId"]: c.get("countryCode") or "" for c in cards}
+            ids = list(pais_de)
             races = _pedir("ListRaces.ashx", {"cohort": "A--", "wageringCohort": "NBI",
                                               "cardIds": ids}).get("races", [])
-            self.mapa = {x["raceId"]: "%s|%s" % (nombre_de_pista(x.get("raceMeetingName")), x.get("raceNumber"))
-                         for x in races if x.get("raceNumber")}
+            self.mapa = {}
+            for x in races:
+                if not x.get("raceNumber"):
+                    continue
+                cid = (x.get("cards") or [{}])[0].get("cardId")
+                pais = x.get("countryCode") or pais_de.get(cid, "")
+                self.mapa[x["raceId"]] = "%s:%s|%s" % (pais, nombre_de_pista(x.get("raceMeetingName"), pais),
+                                                       x.get("raceNumber"))
             self.mapa_ts = time.time()
             log("mapa:", len(self.mapa), "carreras de", len(ids), "pistas")
         except Exception as e:
@@ -84,8 +100,8 @@ class Lector:
         if antes == 1 and st in SALIO:
             clave = self.mapa.get(rid)
             if clave is None and time.time() - self.mapa_ts > 60:
-                # Una carrera nueva de aqui (no una de otro pais, que nunca estara
-                # en la lista): se pide la lista otra vez, como mucho cada minuto.
+                # Una carrera que no estaba en la lista: se pide otra vez, como
+                # mucho cada minuto (NYRA bloquea si se le pregunta seguido).
                 self.refrescar_mapa(forzar=True)
                 clave = self.mapa.get(rid)
             if clave and clave not in self.salidas:
