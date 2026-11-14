@@ -8099,6 +8099,11 @@ _ALERTAS_POR_DEFECTO_ON = {"carrera_suspendida", "caballo_retirado",
                            "apertura_cajero"}
 
 
+# Los umbrales de fabrica para un cliente que lleva la cuenta en dolares
+# (Venezuela): los de pesos a la TRM de ~3.300, redondeados.
+_UMBRAL_ALERTA_USD = {"ticket_grande": 150, "volumen_carrera": 300, "deuda_alta": 150}
+
+
 def alertas_config(cliente_id, local_id=None) -> dict:
     """{tipo: {'on': bool, 'umbral': float}} con los valores por defecto del catálogo.
 
@@ -8107,7 +8112,15 @@ def alertas_config(cliente_id, local_id=None) -> dict:
     """
     guardado = loc_get(cliente_id, local_id, "alertas_config", {}) or {}
     out = {}
+    # VENEZUELA: su cuenta va en dolares, y 500.000 dolares no es un ticket
+    # grande sino un ticket imposible. De fabrica, lo mismo en dolares.
+    try:
+        _en_usd = moneda_de_cliente(cliente_id) == "USD"
+    except Exception:
+        _en_usd = False
     for tipo, _lbl, _tu, _ul, umbral_def in ALERTAS_CATALOGO:
+        if _en_usd:
+            umbral_def = _UMBRAL_ALERTA_USD.get(tipo, umbral_def)
         g = guardado.get(tipo, {}) if isinstance(guardado, dict) else {}
         out[tipo] = {"on": bool(g.get("on", tipo in _ALERTAS_POR_DEFECTO_ON)),
                      "umbral": float(g.get("umbral", umbral_def) or umbral_def)}
