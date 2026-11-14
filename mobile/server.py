@@ -3767,6 +3767,57 @@ def _refrescar_cartelera_siempre():
 # ademas como texto para que un cambio de hora cuente como cambio y se empuje.
 _VEREDICTOS_ARRANCADO = False
 
+# EL REGISTRO DE CIERRES: cuando el servidor cierra una carrera, anota a que hora,
+# con que fuente y cuanto despues de su hora pautada. Para poder comprobar con el
+# dato exacto cuando alguien dice que una carrera cerro tarde (Danny, 13 nov 2026:
+# Charles Town 1, Delta 4, Evangeline 5). Un archivo por dia, se guardan 30.
+_REGISTRO_CIERRES_DIR = os.path.join(os.path.dirname(core.DB_PATH), "registro_cierres")
+
+
+def _fuente_del_cierre(c, cod, n) -> str:
+    try:
+        key = core._clave_carrera(c)
+        if key in core._cargar_cierres_manuales():
+            return "a mano"
+        info = core._cierre_log.get(key)
+        if info and info.get("fuente"):
+            return str(info["fuente"])
+        if c.get("_posiciones") or c.get("_resultado"):
+            return "ya tenia resultado"
+        if core._carrera_suspendida(cod, n):
+            return "suspendida"
+        if c.get("_cerrada_por_tope"):
+            return "tope de cierre"
+        if c.get("_cerrada_sin_red"):
+            return "sin fuentes (a su hora)"
+    except Exception:
+        pass
+    return "?"
+
+
+def _anotar_cierre(h, c, cod, n, hora_pautada, cerro):
+    import time as _tm
+    try:
+        os.makedirs(_REGISTRO_CIERRES_DIR, exist_ok=True)
+        dia = core.ahora_colombia().strftime("%Y-%m-%d")
+        f_hora = lambda t: (datetime.fromtimestamp(t, core.ZONA_COLOMBIA).strftime("%H:%M:%S")
+                            if t else "")
+        fila = {"pista": h.get("nombre") or cod, "codigo": cod, "carrera": n,
+                "hora_pautada": f_hora(hora_pautada), "cerro": f_hora(cerro),
+                "segundos_despues": (int(cerro - hora_pautada) if hora_pautada else None),
+                "fuente": _fuente_del_cierre(c, cod, n)}
+        with open(os.path.join(_REGISTRO_CIERRES_DIR, dia + ".jsonl"), "a",
+                  encoding="utf-8") as f:
+            f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+        # Lo de mas de 30 dias, fuera.
+        viejo = _tm.time() - 30 * 86400
+        for nom in os.listdir(_REGISTRO_CIERRES_DIR):
+            ruta = os.path.join(_REGISTRO_CIERRES_DIR, nom)
+            if os.path.getmtime(ruta) < viejo:
+                os.remove(ruta)
+    except Exception:
+        pass
+
 
 def _publicar_veredictos_siempre():
     global _VEREDICTOS_ARRANCADO
@@ -3779,6 +3830,7 @@ def _publicar_veredictos_siempre():
 
     def _ciclo():
         cerradas = {}          # clave -> (dato, cuando se miro): no se recalcula cada segundo
+        abiertas_vistas = {}   # clave -> hora pautada, de las que se vieron ABIERTAS
         ultimo, ultimo_esc = None, 0.0
         while True:
             t0 = _tm.time()
@@ -3813,12 +3865,17 @@ def _publicar_veredictos_siempre():
                             if tci:
                                 d["t"] = tci
                             cerradas[k] = (d, t0)
+                            # Se anota solo la que se VIO abrir: las que ya estaban
+                            # cerradas al arrancar el servidor no son un cierre nuevo.
+                            if k in abiertas_vistas:
+                                _anotar_cierre(h, c, cod, n, abiertas_vistas.pop(k), t0)
                         else:
                             d = {"e": "a"}
                             if tci and not c.get("_hora_dudosa"):
                                 d["h"] = tci
                                 d["hs"] = str(int(tci))
                             cerradas.pop(k, None)
+                            abiertas_vistas[k] = d.get("h")
                         out[k] = d
             except Exception:
                 pass
