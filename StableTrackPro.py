@@ -291,6 +291,7 @@ _retiros_dia = ""
 TVG_OFF_PATH = os.path.join(_DIR, "tvg_off.json")
 _tvg_off_desde: dict = {}          # {"CODIGO|num": epoch del primer RO/SK}
 _tvg_off_guardado = 0.0            # ultima escritura, para no tocar el disco cada vuelta
+_tvg_off_cargado = [False]          # ya se leyo lo anotado antes de arrancar
 
 
 def _tvg_anotar_cierres(cerradas):
@@ -302,6 +303,19 @@ def _tvg_anotar_cierres(cerradas):
     """
     global _tvg_off_guardado
     ahora = _time_mod.time()
+    # AL ARRANCAR SE LEE LO QUE YA ESTABA ANOTADO. Sin esto, cada reinicio volvia
+    # a anotar TODAS las carreras ya corridas como si acabaran de salir, y la
+    # salud las tomaba por cierres recientes que Stake no habia avisado (13 nov
+    # 2026: Evangeline 2 y 3, de las 7 pm, "salian" a las 9:43).
+    if not _tvg_off_cargado[0]:
+        _tvg_off_cargado[0] = True
+        try:
+            with open(TVG_OFF_PATH, encoding="utf-8") as _f:
+                for _k, _v in ((json.load(_f) or {}).get("off_desde") or {}).items():
+                    if ahora - float(_v) < 86400:
+                        _tvg_off_desde.setdefault(_k, float(_v))
+        except Exception:
+            pass
     nuevas = 0
     for _track, _nums in (cerradas or {}).items():
         for _n in _nums:
@@ -20303,6 +20317,17 @@ def _cierres_sin_aviso_de_stake(ventana=_SIN_AVISO_VENTANA, espera=120) -> list:
             t, fuente = min(vistos)
             if not (espera <= ahora - t <= ventana) or t <= _renovado:
                 continue
+            # Una "salida" anotada mucho despues de la hora de la carrera no es una
+            # salida: es una fuente que la anoto tarde (por ejemplo al reiniciarse).
+            try:
+                _pau = car.get("cierre")
+                if _pau is not None:
+                    _pau_t = (_pau.replace(tzinfo=ZONA_COLOMBIA).timestamp()
+                              if ES_EL_SERVIDOR_CENTRAL else _pau.timestamp())
+                    if t - _pau_t > 45 * 60:
+                        continue
+            except Exception:
+                pass
             try:
                 if _stake_esta_cerrada(cod, n):
                     continue
