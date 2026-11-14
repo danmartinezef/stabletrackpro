@@ -1238,6 +1238,8 @@ def _tipo(url):
 
 
 _RENOVAR_YA_PATH = os.path.join(APP_DIR, "stake_renovar_ya.json")
+_RENOVADO_PATH = os.path.join(APP_DIR, "stake_renovado.json")
+_FORZADA = {"desde": 0.0}
 
 
 def _renovar_pestanas(drv):
@@ -1252,6 +1254,7 @@ def _renovar_pestanas(drv):
             for _i in _PESTANAS.values():
                 _i["nacida"] = 0.0
             _PROX_INTENTO[0] = 0.0
+            _FORZADA["desde"] = ahora
             print("[RENOVAR] la salud vio cierres sin aviso: se renuevan todas las pestañas",
                   flush=True)
     except Exception:
@@ -1343,6 +1346,16 @@ def _renovar_pestanas(drv):
     vencidas = [(i["nacida"], h) for h, i in _PESTANAS.items()
                 if ahora - i["nacida"] > RENOVAR_SEG and i["url"].startswith("http")]
     if not vencidas:
+        # Termino una renovacion pedida por la salud: se avisa, para que lo de
+        # antes deje de contar y la salud vuelva a verde.
+        if _FORZADA["desde"] and all(i["nacida"] >= _FORZADA["desde"] for i in _PESTANAS.values()):
+            try:
+                with open(_RENOVADO_PATH, "w", encoding="utf-8") as f:
+                    json.dump({"ts": ahora}, f)
+            except Exception:
+                pass
+            print("[RENOVAR] renovacion pedida por la salud: terminada", flush=True)
+            _FORZADA["desde"] = 0.0
         return
     _, vieja = min(vencidas)
     url = _PESTANAS[vieja]["url"]

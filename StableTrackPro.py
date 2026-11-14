@@ -17384,12 +17384,12 @@ def _chequear_caidas_fuentes():
             except Exception:
                 pass
             notificar_evento_async(
-                "fuente_caida", "Stake se renovó solo",
+                "fuente_caida", "Stake está perdiendo cierres",
                 None, "Stake no avisó la salida de "
                       + ", ".join("%s %d" % (x[0], x[2]) for x in _sin[:8])
                       + " (las cerró " + " o ".join(sorted({x[3] for x in _sin}))
-                      + "). El lector renovó sus pestañas solo para que no se repita; "
-                        "no hay que hacer nada.")
+                      + "). El lector se está renovando solo para que no se repita; "
+                        "la salud vuelve a verde cuando termine. No hay que hacer nada.")
 
     # QUE QUEDE CONSTANCIA DE CADA PASADA, salga o no un aviso.
     #
@@ -17673,11 +17673,10 @@ def _estado_fuentes_de_este_equipo():
         _sin_aviso = _cierres_sin_aviso_de_stake() if _ok_stk else []
     except Exception:
         _sin_aviso = []
-    # NO SE PINTA. Danny (13 nov 2026): "como voy a arreglar algo que ya paso?".
-    # Si el lector pierde cierres, se renueva solo (ver mas abajo, en el vigilante
-    # de las fuentes) y queda dicho en un mensaje; la salud no se queda en
-    # amarillo por algo que ya no tiene arreglo.
-    _sin_aviso = []
+    # Amarillo mientras dura: en cuanto el lector termina de renovarse solo, lo de
+    # antes deja de contar y vuelve a verde.
+    if len(_sin_aviso) < _SIN_AVISO_MINIMO:
+        _sin_aviso = []
     if _ok_stk and _en_cero:
         _det = ("lee a medias: %s en 0 · hay que pasar el reto de Cloudflare en esa "
                 "pestaña%s" % (" y ".join(_en_cero), _detalle_pestanas_stake()))
@@ -17685,9 +17684,10 @@ def _estado_fuentes_de_este_equipo():
         _det = ("lee a medias: %s · se recarga sola; si sigue así, revisar esa pestaña"
                 % " y ".join("%s en %d de %d" % b for b in _bajas))
     elif _ok_stk and _sin_aviso:
-        _det = ("está perdiendo cierres: no avisó %d carreras en los últimos 15 min (las cerró %s): %s"
-                % (len(_sin_aviso), " o ".join(sorted({x[3] for x in _sin_aviso})),
-                   ", ".join("%s %d" % (x[0], x[2]) for x in _sin_aviso[:6])))
+        _det = ("está perdiendo cierres: no avisó %s (las cerró %s) · se está renovando "
+                "solo, vuelve a verde al terminar"
+                % (", ".join("%s %d" % (x[0], x[2]) for x in _sin_aviso[:6]),
+                   " o ".join(sorted({x[3] for x in _sin_aviso}))))
     elif _ok_stk:
         _det = "leyendo y observando · " + _ult + _detalle_pestanas_stake()
     elif not _receptor:
@@ -20256,6 +20256,16 @@ def _cierres_sin_aviso_de_stake(ventana=_SIN_AVISO_VENTANA, espera=120) -> list:
         _ts_cargar()
     except Exception:
         pass
+    # LO DE ANTES DE QUE EL LECTOR SE RENOVARA YA NO CUENTA: con eso se arreglo,
+    # y la salud vuelve a verde. Danny (13 nov 2026): "es solo un aviso de que algo
+    # va mal pero se arregla reiniciando ... y deberia volver a verde en salud".
+    _renovado = 0.0
+    try:
+        with open(os.path.join(os.path.dirname(STAKE_PISTAS_PATH), "stake_renovado.json"),
+                  encoding="utf-8") as f:
+            _renovado = float((json.load(f) or {}).get("ts") or 0)
+    except Exception:
+        _renovado = 0.0
     out = []
     for h in list(HIPODROMOS or []):
         cod = h.get("codigo") or ""
@@ -20283,7 +20293,7 @@ def _cierres_sin_aviso_de_stake(ventana=_SIN_AVISO_VENTANA, espera=120) -> list:
             if not vistos:
                 continue
             t, fuente = min(vistos)
-            if not (espera <= ahora - t <= ventana):
+            if not (espera <= ahora - t <= ventana) or t <= _renovado:
                 continue
             try:
                 if _stake_esta_cerrada(cod, n):
