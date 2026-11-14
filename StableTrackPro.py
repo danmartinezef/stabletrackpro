@@ -11139,6 +11139,191 @@ def cuenta_de_local(cliente_id, local_id) -> dict:
     }
 
 
+# ── LA FACTURA DE CADA PERIODO DE COBRO ──────────────────────────────────────
+#
+# Danny (13 nov 2026): "cuando voy a cobrar que me diga de una vez si el local
+# esa semana esta en positivo o negativo, eso me va a ayudar a poder considerar
+# darle uno o dos dias mas ... cada dia marcado como de cobro, a las 11:59 del dia
+# antes el mismo sistema debe crear una factura descargable de esa semana, asi se
+# sabe lo que se esta cobrando y hasta que dia" ... "no es solo que diga si la
+# semana fue positiva o negativa, es que me diga los numeros exactos resumidos"
+# ... "el dueño no puede descargarla, solo puede verla, admin y superadmin son
+# quienes pueden descargarla y la factura debe incluir toda la informacion como
+# numero, fecha, periodo cobrado, todo".
+#
+# EL PERIODO es el de corte_de_cobro: desde las 00:00 del dia de cobro anterior
+# hasta las 00:00 del dia de cobro (lo vendido ese mismo dia ya es del siguiente).
+# LA COMISION sale de generado_de_local, el mismo calculo de la deuda: no hay una
+# segunda formula. El resultado del local es lo vendido menos premios y
+# reembolsos: si es positivo, el local gano esa semana.
+
+def numeros_del_periodo(cliente_id, local_id, desde, hasta) -> dict:
+    """Los numeros de un local entre `desde` y `hasta` ("YYYY-MM-DD HH:MM:SS",
+    hasta sin incluir)."""
+    out = {"desde": desde, "hasta": hasta, "tickets": 0, "anulados": 0,
+           "vendido": 0.0, "premios": 0.0, "reembolsos": 0.0, "pendientes": 0,
+           "resultado": 0.0, "comision": 0.0, "porcentaje": 0.0}
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        f = conn.execute(
+            "SELECT "
+            " COALESCE(SUM(CASE WHEN COALESCE(anulado,0)=0 THEN 1 ELSE 0 END),0),"
+            " COALESCE(SUM(CASE WHEN COALESCE(anulado,0)=1 THEN 1 ELSE 0 END),0),"
+            " COALESCE(SUM(CASE WHEN COALESCE(anulado,0)=0 THEN COALESCE(NULLIF(total_apuesta,0), monto) ELSE 0 END),0),"
+            " COALESCE(SUM(CASE WHEN COALESCE(anulado,0)=0 AND resultado='ganador' THEN premio ELSE 0 END),0),"
+            " COALESCE(SUM(CASE WHEN COALESCE(anulado,0)=0 THEN COALESCE(reembolso_monto,0) ELSE 0 END),0),"
+            " COALESCE(SUM(CASE WHEN COALESCE(anulado,0)=0 AND COALESCE(resultado,'pendiente')='pendiente' THEN 1 ELSE 0 END),0)"
+            " FROM tickets WHERE cliente_id=? AND local_id=? AND fecha >= ? AND fecha < ?",
+            (cliente_id, local_id, desde, hasta)).fetchone()
+        _c = conn.execute("SELECT porcentaje FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        _l = conn.execute("SELECT porcentaje FROM locales WHERE id=?", (local_id,)).fetchone()
+        conn.close()
+        out.update(tickets=int(f[0]), anulados=int(f[1]), vendido=round(float(f[2]), 2),
+                   premios=round(float(f[3]), 2), reembolsos=round(float(f[4]), 2),
+                   pendientes=int(f[5]))
+        out["porcentaje"] = float(_l[0]) if (_l and _l[0] is not None) else float((_c[0] if _c else 0) or 0)
+    except Exception as e:
+        _log_error("numeros_del_periodo: %r" % (e,))
+    out["resultado"] = round(out["vendido"] - out["premios"] - out["reembolsos"], 2)
+    out["comision"] = generado_de_local(cliente_id, local_id, antes_de=hasta, desde=desde)
+    return out
+
+
+def periodo_en_curso(cliente_id, local_id) -> dict:
+    """Los numeros del periodo que se esta llevando ahora (desde el ultimo corte)."""
+    desde = corte_de_cobro(cliente_id, local_id)
+    hasta = (ahora_colombia() + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S")
+    return numeros_del_periodo(cliente_id, local_id, desde, hasta)
+
+
+def _init_facturas(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS facturas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cliente_id INTEGER NOT NULL, local_id INTEGER NOT NULL,
+        desde TEXT NOT NULL, hasta TEXT NOT NULL, creada TEXT NOT NULL,
+        datos TEXT NOT NULL, UNIQUE(local_id, hasta))""")
+
+
+def numero_de_factura(fid) -> str:
+    return "F-%05d" % int(fid)
+
+
+def crear_factura(cliente_id, local_id, hasta) -> dict:
+    """La factura del periodo que termina en `hasta` (00:00 del dia de cobro).
+    Si ya existe, la devuelve tal cual: se crea una sola vez y no cambia."""
+    desde = (datetime.strptime(hasta, "%Y-%m-%d %H:%M:%S") - timedelta(days=7)).strftime(
+        "%Y-%m-%d %H:%M:%S")
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        _init_facturas(conn)
+        ya = conn.execute("SELECT id FROM facturas WHERE local_id=? AND hasta=?",
+                          (local_id, hasta)).fetchone()
+        if ya:
+            conn.close()
+            return leer_factura(ya[0])
+        n = numeros_del_periodo(cliente_id, local_id, desde, hasta)
+        # LA CUENTA AL CIERRE DEL PERIODO, no la de este momento: si la factura se
+        # hace el mismo dia de cobro (el servidor no estaba a las 11:59), lo vendido
+        # ese dia ya es del periodo siguiente y no se cobra aca.
+        _gen = generado_de_local(cliente_id, local_id, antes_de=hasta)
+        _cob = cobrado_de_local(cliente_id, local_id)
+        cli = next((c for c in listar_clientes() if c.get("id") == cliente_id), {}) or {}
+        loc = next((l for l in listar_locales(cliente_id) if l.get("id") == local_id), {}) or {}
+        n.update({
+            "cliente": cli.get("nombre_negocio") or cli.get("usuario") or "",
+            "cliente_usuario": cli.get("usuario") or "",
+            "cliente_contacto": " ".join(x for x in (cli.get("nombre"), cli.get("apellido")) if x),
+            "local": loc.get("nombre") or "",
+            "local_ciudad": loc.get("ciudad") or "",
+            "dia_cobro": nombre_dia_cobro(datetime.strptime(hasta, "%Y-%m-%d %H:%M:%S").weekday()),
+            "pagado_total": round(float(_cob), 2),
+            "total_a_pagar": round(max(0.0, _gen - _cob), 2),
+            "saldo_favor": round(max(0.0, _cob - _gen), 2),
+        })
+        # Lo que viene de antes: deuda que quedo sin pagar (se suma) o lo pagado de
+        # mas (se descuenta). Asi comision + anterior = total, y la cuenta se ve.
+        n["saldo_anterior"] = round(max(0.0, n["total_a_pagar"] - n["comision"]), 2)
+        n["favor_anterior"] = round(max(0.0, n["comision"] - n["total_a_pagar"]), 2)
+        creada = ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")
+        cur = conn.execute("INSERT INTO facturas (cliente_id, local_id, desde, hasta, creada, datos) "
+                           "VALUES (?,?,?,?,?,?)",
+                           (cliente_id, local_id, desde, hasta, creada,
+                            json.dumps(n, ensure_ascii=False)))
+        conn.commit()
+        fid = cur.lastrowid
+    finally:
+        conn.close()
+    return leer_factura(fid)
+
+
+def leer_factura(fid):
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        _init_facturas(conn)
+        r = conn.execute("SELECT id, cliente_id, local_id, desde, hasta, creada, datos "
+                         "FROM facturas WHERE id=?", (int(fid),)).fetchone()
+    finally:
+        conn.close()
+    if not r:
+        return None
+    d = json.loads(r[6] or "{}")
+    d.update(id=r[0], numero=numero_de_factura(r[0]), cliente_id=r[1], local_id=r[2],
+             desde=r[3], hasta=r[4], creada=r[5])
+    return d
+
+
+def facturas_de(cliente_id=None, local_id=None, limite=60) -> list:
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        _init_facturas(conn)
+        sql, args = "SELECT id FROM facturas WHERE 1=1", []
+        if cliente_id:
+            sql += " AND cliente_id=?"; args.append(int(cliente_id))
+        if local_id:
+            sql += " AND local_id=?"; args.append(int(local_id))
+        ids = [x[0] for x in conn.execute(sql + " ORDER BY hasta DESC, id DESC LIMIT %d" % int(limite), args)]
+    finally:
+        conn.close()
+    return [f for f in (leer_factura(i) for i in ids) if f]
+
+
+def crear_facturas_de_hoy() -> int:
+    """La vispera de cada dia de cobro, desde las 11:59 pm, la factura de cada local
+    (y el mismo dia de cobro, por si a las 11:59 el servidor no estaba). Devuelve
+    cuantas creo."""
+    ahora = ahora_colombia()
+    hechas = 0
+    for cli in listar_clientes():
+        if not cli.get("habilitado"):
+            continue
+        for loc in listar_locales(cli["id"]):
+            try:
+                dia = _dia_cobro_efectivo(cli["id"], loc["id"])
+                manana = (ahora + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                hoy0 = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+                hasta = None
+                if manana.weekday() == dia and (ahora.hour, ahora.minute) >= (23, 59):
+                    hasta = manana
+                elif hoy0.weekday() == dia:
+                    hasta = hoy0
+                if hasta is None:
+                    continue
+                h = hasta.strftime("%Y-%m-%d %H:%M:%S")
+                conn = sqlite3.connect(DB_PATH, timeout=15)
+                try:
+                    _init_facturas(conn)
+                    ya = conn.execute("SELECT 1 FROM facturas WHERE local_id=? AND hasta=?",
+                                      (loc["id"], h)).fetchone()
+                finally:
+                    conn.close()
+                if not ya:
+                    crear_factura(cli["id"], loc["id"], h)
+                    hechas += 1
+            except Exception as e:
+                _log_error("factura %s/%s: %r" % (cli.get("id"), loc.get("id"), e))
+    return hechas
+
+
 def _dia_cobro_efectivo(cliente_id, local_id=None) -> int:
     """El dia de cobro que manda (0 = lunes), el mismo que usa corte_de_cobro."""
     try:
@@ -41816,6 +42001,74 @@ def historial_global_cobros(rol="superadmin", actor_id=None, periodo="todo"):
         "periodo_txt": dict(PERIODOS_HISTORIAL).get(periodo, "Todo"),
         "desde": _d0, "hasta": _h0,
     }
+
+
+def generar_pdf_factura(f, ruta=None):
+    """La factura en PDF (ver crear_factura). Sin `ruta` devuelve los bytes."""
+    AZL = (30, 58, 138); GRS = (110, 110, 110); NEG = (20, 20, 20)
+    VRD = (4, 120, 87); ROJ = (185, 28, 28)
+    MG = _PDFWriter.MARGIN
+    fmt_d = lambda s: datetime.strptime(s, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y")
+    hasta_incl = (datetime.strptime(f["hasta"], "%Y-%m-%d %H:%M:%S") - timedelta(seconds=1))
+    p = _PDFWriter()
+    p.row("StableTrack Pro", size=18, bold=True, rgb=AZL)
+    p.row("FACTURA %s" % f["numero"], size=14, bold=True, rgb=NEG)
+    p.row("Fecha de emisión: %s" % datetime.strptime(f["creada"], "%Y-%m-%d %H:%M:%S")
+          .strftime("%d/%m/%Y %I:%M %p"), size=10, rgb=GRS)
+    p.gap(4); p.hline(); p.gap(6)
+    for etiqueta, valor in (("Cliente", f.get("cliente") or "—"),
+                            ("Usuario", f.get("cliente_usuario") or "—"),
+                            ("Contacto", f.get("cliente_contacto") or "—"),
+                            ("Local", f.get("local") or "—"),
+                            ("Ciudad", f.get("local_ciudad") or "—")):
+        p.cols([(MG, etiqueta + ":"), (MG + 140, valor)], size=10, fg_rgb=NEG)
+    p.gap(4)
+    p.cols([(MG, "Periodo cobrado:"),
+            (MG + 140, "del %s al %s (hasta las 11:59 pm)" % (fmt_d(f["desde"]),
+                                                                hasta_incl.strftime("%d/%m/%Y")))],
+           size=10, bold=True, fg_rgb=AZL)
+    p.cols([(MG, "Día de cobro:"),
+            (MG + 140, "%s %s" % (f.get("dia_cobro") or "",
+                                  datetime.strptime(f["hasta"], "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y")))],
+           size=10, fg_rgb=NEG)
+    p.gap(4); p.hline(); p.gap(6)
+
+    p.row("Movimiento del local en el periodo", size=11, bold=True, rgb=AZL)
+    for etiqueta, valor in (("Tickets vendidos", str(f.get("tickets", 0))),
+                            ("Tickets anulados", str(f.get("anulados", 0))),
+                            ("Total vendido", formato_monto(f.get("vendido", 0))),
+                            ("Premios ganados", formato_monto(f.get("premios", 0))),
+                            ("Reembolsos", formato_monto(f.get("reembolsos", 0)))):
+        p.cols([(MG, etiqueta + ":"), (MG + 220, valor)], size=10, fg_rgb=NEG)
+    _r = float(f.get("resultado", 0) or 0)
+    p.cols([(MG, "Resultado del local:"),
+            (MG + 220, "%s  (%s)" % (formato_monto(abs(_r)),
+                                     "GANÓ" if _r > 0 else ("PERDIÓ" if _r < 0 else "EN CERO")))],
+           size=11, bold=True, fg_rgb=(VRD if _r >= 0 else ROJ))
+    if f.get("pendientes"):
+        p.row("%d ticket(s) del periodo todavía sin resultado al emitir la factura."
+              % f["pendientes"], size=9, rgb=GRS)
+    p.gap(4); p.hline(); p.gap(6)
+
+    p.row("Lo que se cobra", size=11, bold=True, rgb=AZL)
+    p.cols([(MG, "Comisión del periodo (%s%%):" % _fmt_pct(f.get("porcentaje", 0))),
+            (MG + 220, formato_monto(f.get("comision", 0)))], size=10, fg_rgb=NEG)
+    if f.get("saldo_anterior"):
+        p.cols([(MG, "Saldo pendiente anterior:"),
+                (MG + 220, formato_monto(f["saldo_anterior"]))], size=10, fg_rgb=NEG)
+    if f.get("favor_anterior"):
+        p.cols([(MG, "Pagado de más antes (se descuenta):"),
+                (MG + 220, "- " + formato_monto(f["favor_anterior"]))], size=10, fg_rgb=VRD)
+    if f.get("saldo_favor"):
+        p.cols([(MG, "Queda a favor del cliente:"),
+                (MG + 220, formato_monto(f["saldo_favor"]))], size=10, fg_rgb=VRD)
+    p.gap(4); p.hline(); p.gap(4)
+    p.cols([(MG, "TOTAL A PAGAR"), (MG + 220, formato_monto(f.get("total_a_pagar", 0)))],
+           size=13, bold=True, fg_rgb=AZL)
+    if ruta:
+        p.save(ruta)
+        return None
+    return p.bytes()
 
 
 def generar_pdf_historial_cobros(datos, quien="", ruta=None):

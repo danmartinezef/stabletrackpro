@@ -3898,6 +3898,30 @@ def _publicar_veredictos_siempre():
     _th.Thread(target=_ciclo, daemon=True, name="veredictos").start()
 
 
+# LAS FACTURAS SE HACEN SOLAS: cada minuto se mira si es la vispera de un dia de
+# cobro despues de las 11:59 pm (ver core.crear_facturas_de_hoy).
+_FACTURAS_ARRANCADO = False
+
+
+def _facturas_siempre():
+    global _FACTURAS_ARRANCADO
+    if _FACTURAS_ARRANCADO:
+        return
+    _FACTURAS_ARRANCADO = True
+    import threading as _th
+    import time as _tm
+
+    def _ciclo():
+        while True:
+            try:
+                core.crear_facturas_de_hoy()
+            except Exception:
+                pass
+            _tm.sleep(60)
+
+    _th.Thread(target=_ciclo, daemon=True, name="facturas").start()
+
+
 @app.on_event("startup")
 def _arrancar_cartelera():
     # El arranque de FastAPI terminó bien: este es el momento exacto en que el
@@ -3909,6 +3933,7 @@ def _arrancar_cartelera():
         pass
     _refrescar_cartelera_siempre()
     _publicar_veredictos_siempre()
+    _facturas_siempre()
 
 
 @app.get("/api/cartelera")
@@ -5450,6 +5475,96 @@ def admin_local_activo(lid: int, datos: LocalActivoIn, u: dict = Depends(solo_ad
         raise HTTPException(400, "Contraseña incorrecta.")
     core.set_local_activo(lid, datos.activo)
     return {"ok": True}
+
+
+# ── FACTURAS Y PERIODO EN CURSO ───────────────────────────────────────────────
+# El Superadmin y el Admin (de su cartera) las ven y las DESCARGAN en PDF; el
+# dueño las VE, sin descargar. Danny (13 nov 2026): "el dueño no puede
+# descargarla, solo puede verla, admin y superadmin son quienes pueden
+# descargarla".
+
+def _cliente_del_local(lid: int):
+    for c in core.listar_clientes():
+        for l in core.listar_locales(c["id"]):
+            if l["id"] == lid:
+                return c["id"]
+    raise HTTPException(404, "No existe ese local.")
+
+
+def _con_textos(n: dict) -> dict:
+    n = dict(n)
+    for k in ("vendido", "premios", "reembolsos", "comision", "total_a_pagar",
+              "saldo_anterior", "favor_anterior", "saldo_favor"):
+        if k in n:
+            n[k + "_fmt"] = core.formato_monto(n.get(k) or 0)
+    r = float(n.get("resultado") or 0)
+    n["resultado_fmt"] = core.formato_monto(abs(r))
+    n["positivo"] = r >= 0
+    try:
+        _d = datetime.strptime(n["desde"], "%Y-%m-%d %H:%M:%S")
+        _h = datetime.strptime(n["hasta"], "%Y-%m-%d %H:%M:%S")
+        n["desde_txt"] = _d.strftime("%d/%m/%Y")
+        # El periodo llega hasta las 11:59 pm del dia anterior al de cobro.
+        n["hasta_txt"] = (_h - timedelta(seconds=1)).strftime("%d/%m/%Y")
+        n["cobro_txt"] = "%s %s" % (core.nombre_dia_cobro(_h.weekday()), _h.strftime("%d/%m/%Y"))
+        if n.get("creada"):
+            n["creada_txt"] = datetime.strptime(n["creada"], "%Y-%m-%d %H:%M:%S").strftime(
+                "%d/%m/%Y %I:%M %p")
+    except Exception:
+        pass
+    return n
+
+
+def _pdf_factura_respuesta(f):
+    from fastapi.responses import Response
+    return Response(content=core.generar_pdf_factura(f), media_type="application/pdf",
+                    headers={"Content-Disposition": 'attachment; filename="factura_%s.pdf"'
+                             % f["numero"]})
+
+
+@app.get("/api/superadmin/locales/{lid}/periodo")
+def sa_periodo_local(lid: int, u: dict = Depends(solo_superadmin)):
+    return _con_textos(core.periodo_en_curso(_cliente_del_local(lid), lid))
+
+
+@app.get("/api/admin/locales/{lid}/periodo")
+def admin_periodo_local(lid: int, u: dict = Depends(solo_admin)):
+    _local_en_cartera_admin(u["admin_id"], lid)
+    return _con_textos(core.periodo_en_curso(_cliente_del_local(lid), lid))
+
+
+@app.get("/api/superadmin/locales/{lid}/facturas")
+def sa_facturas_local(lid: int, u: dict = Depends(solo_superadmin)):
+    return {"facturas": [_con_textos(f) for f in core.facturas_de(local_id=lid)]}
+
+
+@app.get("/api/admin/locales/{lid}/facturas")
+def admin_facturas_local(lid: int, u: dict = Depends(solo_admin)):
+    _local_en_cartera_admin(u["admin_id"], lid)
+    return {"facturas": [_con_textos(f) for f in core.facturas_de(local_id=lid)]}
+
+
+@app.get("/api/superadmin/facturas/{fid}.pdf")
+def sa_factura_pdf(fid: int, u: dict = Depends(solo_superadmin)):
+    f = core.leer_factura(fid)
+    if not f:
+        raise HTTPException(404, "No existe esa factura.")
+    return _pdf_factura_respuesta(f)
+
+
+@app.get("/api/admin/facturas/{fid}.pdf")
+def admin_factura_pdf(fid: int, u: dict = Depends(solo_admin)):
+    f = core.leer_factura(fid)
+    if not f:
+        raise HTTPException(404, "No existe esa factura.")
+    _local_en_cartera_admin(u["admin_id"], int(f["local_id"]))
+    return _pdf_factura_respuesta(f)
+
+
+@app.get("/api/dueno/facturas")
+def dueno_facturas(u: dict = Depends(solo_dueno)):
+    """Las facturas de sus locales, para VERLAS (no hay PDF para el dueño)."""
+    return {"facturas": [_con_textos(f) for f in core.facturas_de(cliente_id=u["cliente_id"])]}
 
 
 @app.get("/api/admin/locales/{lid}")

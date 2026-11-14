@@ -608,7 +608,20 @@ function renderResumen(r, locales, localSel) {
         · ${r.vencidos_hoy} vencidos · ${r.reembolso_hoy} reembolsados</div>
       ${r.reembolso_hoy ? `<div class="card-sub">Monto reembolsado: ${r.reembolso_hoy_fmt}</div>` : ""}
     </div>
+    <div class="card">
+      <div class="card-titulo">Facturas</div>
+      <div id="res-facturas"><div class="cargando">Cargando…</div></div>
+    </div>
   `;
+  (async () => {
+    const fc = document.getElementById("res-facturas");
+    try {
+      const rf = await api("/api/dueno/facturas");
+      let fs = rf.facturas || [];
+      if (localSel) fs = fs.filter(f => String(f.local_id) === String(localSel));
+      pintarFacturas(fc, fs, false);
+    } catch (e) { if (fc) fc.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; }
+  })();
   const bpag = document.getElementById("res-pagar");
   if (bpag) bpag.addEventListener("click", () => flujoPagoDueno(
     document.getElementById("res-pago-form"), () => vistaResumen()));
@@ -2272,6 +2285,70 @@ function limpiarClaveForm(prefix) {
   });
 }
 
+// ── FACTURAS Y PERIODO EN CURSO ────────────────────────────────────────────
+// Danny (13 nov 2026): "cuando voy a cobrar que me diga de una vez si el local
+// esa semana esta en positivo o negativo" y "el dueño no puede descargarla, solo
+// puede verla, admin y superadmin son quienes pueden descargarla".
+function htmlPeriodo(n) {
+  const col = n.positivo ? "#4ADE80" : "#FCA5A5";
+  const txt = n.resultado > 0 ? "GANANDO" : (n.resultado < 0 ? "PERDIENDO" : "EN CERO");
+  return `<div class="card-sub">Del ${esc(n.desde_txt || "")} a hoy</div>
+    <div class="card-sub">Tickets: <b>${n.tickets}</b>${n.anulados ? ` · anulados ${n.anulados}` : ""}</div>
+    <div class="card-sub">Vendido: <b>${esc(n.vendido_fmt)}</b> · Premios: <b>${esc(n.premios_fmt)}</b>${
+      n.reembolsos ? ` · Reembolsos: <b>${esc(n.reembolsos_fmt)}</b>` : ""}</div>
+    <div class="card-sub" style="color:${col}">Resultado del local: <b>${esc(n.resultado_fmt)} ${txt}</b></div>
+    <div class="card-sub">Comisión hasta ahora (${fmtPct(n.porcentaje)}%): <b>${esc(n.comision_fmt)}</b></div>`;
+}
+
+function detalleFacturaHtml(f, conPdf) {
+  const fila = (k, v, col) => `<div class="card-sub"${col ? ` style="color:${col}"` : ""}>${k}: <b>${esc(String(v ?? "—"))}</b></div>`;
+  const res = f.resultado > 0 ? "GANÓ" : (f.resultado < 0 ? "PERDIÓ" : "EN CERO");
+  return `<div class="card" style="margin:4px 0 8px">
+    ${fila("Factura", f.numero)}
+    ${fila("Fecha de emisión", f.creada_txt)}
+    ${fila("Cliente", f.cliente)}
+    ${fila("Local", f.local)}
+    ${fila("Periodo cobrado", `del ${f.desde_txt} al ${f.hasta_txt}`)}
+    ${fila("Día de cobro", f.cobro_txt)}
+    ${fila("Tickets vendidos", f.tickets)}
+    ${fila("Tickets anulados", f.anulados)}
+    ${fila("Total vendido", f.vendido_fmt)}
+    ${fila("Premios ganados", f.premios_fmt)}
+    ${fila("Reembolsos", f.reembolsos_fmt)}
+    ${fila("Resultado del local", `${f.resultado_fmt} (${res})`, f.positivo ? "#4ADE80" : "#FCA5A5")}
+    ${fila(`Comisión del periodo (${fmtPct(f.porcentaje)}%)`, f.comision_fmt)}
+    ${f.saldo_anterior ? fila("Saldo pendiente anterior", f.saldo_anterior_fmt) : ""}
+    ${f.favor_anterior ? fila("Pagado de más antes (se descuenta)", "- " + f.favor_anterior_fmt, "#4ADE80") : ""}
+    ${fila("TOTAL A PAGAR", f.total_a_pagar_fmt)}
+    ${conPdf ? `<button class="btn" data-pdf="${f.id}" style="margin-top:6px">⬇ Descargar PDF</button>` : ""}
+  </div>`;
+}
+
+function pintarFacturas(cont, facturas, conPdf) {
+  if (!cont) return;
+  if (!facturas.length) { cont.innerHTML = '<div class="vacio">Todavía no hay facturas.</div>'; return; }
+  cont.innerHTML = facturas.map(f => `
+    <div class="fila" data-fid="${f.id}" style="cursor:pointer">
+      <div class="fila-izq">
+        <div class="fila-nombre">🧾 ${esc(f.numero)} · ${esc(f.local || "")}</div>
+        <div class="fila-detalle">${esc(f.desde_txt || "")} al ${esc(f.hasta_txt || "")} · total ${esc(f.total_a_pagar_fmt || "")}</div>
+      </div>
+      <span style="flex-shrink:0;color:${f.positivo ? "#4ADE80" : "#FCA5A5"}">${f.resultado > 0 ? "ganó" : (f.resultado < 0 ? "perdió" : "en cero")}</span>
+    </div>
+    <div class="oculto" id="fac-det-${f.id}"></div>`).join("");
+  cont.querySelectorAll(".fila[data-fid]").forEach(el => el.addEventListener("click", () => {
+    const f = facturas.find(x => String(x.id) === el.dataset.fid);
+    const det = document.getElementById("fac-det-" + f.id);
+    if (!det.classList.contains("oculto")) { det.classList.add("oculto"); det.innerHTML = ""; return; }
+    det.innerHTML = detalleFacturaHtml(f, conPdf);
+    det.classList.remove("oculto");
+    det.querySelector("[data-pdf]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      descargarArchivo(rutaRol(`facturas/${f.id}.pdf`), `factura_${f.numero}.pdf`);
+    });
+  }));
+}
+
 async function abrirDetalleCliente(cid, alTerminar) {
   const esSuper = SESION.rol === "superadmin";
   const c = await api(rutaRol(`clientes/${cid}`));
@@ -2419,6 +2496,18 @@ async function abrirDetalleCliente(cid, alTerminar) {
         f.addEventListener("click", () => abrirDetalleLocal(
           Number(f.dataset.lid), cid, c.nombre_negocio || c.usuario,
           () => abrirDetalleCliente(cid, alTerminar))));
+      // Como va cada local en el periodo de cobro en curso.
+      locs.forEach(async (l) => {
+        try {
+          const n = await api(rutaRol(`locales/${l.id}/periodo`));
+          const det = cont.querySelector(`.fila[data-lid="${l.id}"] .fila-detalle`);
+          if (!det) return;
+          const col = n.positivo ? "#4ADE80" : "#FCA5A5";
+          const txt = n.resultado > 0 ? "ganando" : (n.resultado < 0 ? "perdiendo" : "en cero");
+          det.insertAdjacentHTML("beforeend",
+            `<div style="color:${col}">Periodo en curso: ${txt} ${esc(n.resultado_fmt)}</div>`);
+        } catch (e) { /* sin el dato, la fila queda como estaba */ }
+      });
     } catch (err) {
       cont.innerHTML = '<div class="vacio">No se pudo cargar.</div>';
     }
@@ -2550,6 +2639,14 @@ async function abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente) {
         : '<span class="chip chip-rojo">INACTIVO</span>'}</div>
     </div>
     <div class="card">
+      <div class="card-titulo">Periodo de cobro en curso</div>
+      <div id="loc-periodo"><div class="cargando">Cargando…</div></div>
+    </div>
+    <div class="card">
+      <div class="card-titulo">Facturas</div>
+      <div id="loc-facturas"><div class="cargando">Cargando…</div></div>
+    </div>
+    <div class="card">
       <div class="acciones-ticket">
         <button class="btn" id="loc-tickets">📋 Tickets de este local</button>
         <button class="btn ${l.activo ? "btn-ambar" : "btn-verde"}" id="loc-toggle">${
@@ -2566,6 +2663,15 @@ async function abrirDetalleLocal(lid, cid, nombreCliente, volverAlCliente) {
 
   document.getElementById("loc-tickets")?.addEventListener("click", () =>
     abrirTicketsCliente(cid, `${nombreCliente} · ${l.nombre || "local"}`, lid));
+
+  (async () => {
+    const pc = document.getElementById("loc-periodo");
+    try { const n = await api(rutaRol(`locales/${lid}/periodo`)); if (pc) pc.innerHTML = htmlPeriodo(n); }
+    catch (e) { if (pc) pc.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; }
+    const fc = document.getElementById("loc-facturas");
+    try { const r = await api(rutaRol(`locales/${lid}/facturas`)); pintarFacturas(fc, r.facturas || [], true); }
+    catch (e) { if (fc) fc.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; }
+  })();
 
   document.getElementById("loc-toggle")?.addEventListener("click", async () => {
     const r = await mostrarModal({
