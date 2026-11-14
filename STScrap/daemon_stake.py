@@ -696,7 +696,7 @@ def _barrer_con_scroll(drv):
     combinado, algo, cuantas = [], False, 0
     _detalle = []
     _pestanas = []
-    for h in list(drv.window_handles):
+    for h in _handles_activos(drv):
         _url = ""
         try:
             drv.switch_to.window(h)
@@ -766,7 +766,7 @@ def _leer_estados(drv):
 
     combinado = []
     algo = False
-    for h in list(drv.window_handles):
+    for h in _handles_activos(drv):
         try:
             drv.switch_to.window(h)
             # TODA LA PAGINA A LA VISTA, CADA SEGUNDO (ver _ZOOM_JS).
@@ -816,7 +816,7 @@ def _pestana_con_reto(drv):
     cambiarlas-.
     """
     primera_con_reto = None
-    for h in list(drv.window_handles):
+    for h in _handles_activos(drv):
         try:
             drv.switch_to.window(h)
             d = json.loads(drv.execute_script(_RETO_JS) or "{}")
@@ -846,7 +846,7 @@ def _hay_carreras(drv):
     """
     if _pestana_con_reto(drv) is not None:
         return False
-    for h in list(drv.window_handles):
+    for h in _handles_activos(drv):
         try:
             drv.switch_to.window(h)
             n = drv.execute_script(
@@ -1140,6 +1140,220 @@ def _escribir(estados):
     return len(offs), len(susps)
 
 
+# ── LAS PESTAÑAS SE RENUEVAN UNA POR UNA, SIN CERRAR CHROME ────────────────
+#
+# Danny (13 nov 2026): "y si se reinicia justo cuando una carrera arranca? Daña
+# lo mas importante que es que las carreras cierren en el momento exacto". El
+# reciclaje de mantenimiento cerraba Chrome entero cada 30 minutos: 48 veces al
+# dia el lector quedaba sordo unos 30-40 s. Y al volver, Stake ya no le avisaba
+# de las carreras que habian pasado su hora sin salir: Delta Downs 4 (7:04 en
+# Stake, salio 7:13) no cerro nunca despues del reinicio de las 7:05.
+#
+# Ahora, cada 30 minutos, UNA pestaña se cambia por otra nueva con la misma
+# pagina. La nueva nace en blanco para que el escucha en vivo se enganche ANTES
+# de que la pagina abra su conexion (Chrome solo le cuenta lo que se abre
+# despues); recien ahi carga Stake. La vieja sigue escuchando hasta que la nueva
+# ya lee, y ademas mientras tenga una carrera que paso su hora y todavia no
+# cerro. Despues se cierra, y con ella se va su memoria. Chrome entero solo se
+# reinicia si de verdad se llena (MEMORIA_MAX_MB), y en un momento sin carreras
+# por salir. Danny: "si hazlo de esa manera".
+RENOVAR_SEG = 1800
+MAX_SALIENTE = 20 * 60       # la vieja, como mucho 20 min de mas
+MEMORIA_MAX_MB = 3500
+MEMORIA_TOPE_MB = 5000       # por encima, se reinicia aunque no sea un buen momento
+_PESTANAS = {}               # handle -> {"url": direccion limpia, "nacida": instante}
+_SALIENTES = {}              # handle -> {"desde": instante, "url": ..., "avisado": bool}
+_NUEVA = {}                  # la que se esta preparando: h, url, vieja, desde, fase
+_PROX_INTENTO = [0.0]
+
+
+def _handles_activos(drv):
+    """Las pestañas que se LEEN: no la vieja que se esta despidiendo ni la nueva
+    que todavia carga (el escucha en vivo si oye a las tres)."""
+    fuera = set(_SALIENTES)
+    if _NUEVA.get("h"):
+        fuera.add(_NUEVA["h"])
+    return [h for h in list(drv.window_handles) if h not in fuera]
+
+
+_CARRERAS_CON_HORA_JS = r"""
+const desde = Date.now() - arguments[0] * 1000, hasta = Date.now() + arguments[1] * 1000;
+const out = [];
+document.querySelectorAll('a[href*="/meeting/"]').forEach((a) => {
+  const m = (a.href || '').match(/\/meeting\/\d+-[^/]+\/(\d+)-([a-z0-9-]+?)-r(\d+)-/i);
+  if (!m) return;
+  const t = parseInt(m[1], 10);
+  if (t >= desde && t <= hasta) out.push([m[2], parseInt(m[3], 10)]);
+});
+return JSON.stringify(out);
+"""
+
+
+def _sin_cerrar(drv, handles, antes_seg, despues_seg):
+    """Carreras de esas pestañas con hora de Stake entre hace `antes_seg` y dentro
+    de `despues_seg` que todavia no tienen su cierre."""
+    try:
+        with open(OFF_PATH, encoding="utf-8") as f:
+            cerradas = json.load(f) or {}
+    except Exception:
+        cerradas = {}
+    faltan = set()
+    for h in handles:
+        try:
+            drv.switch_to.window(h)
+            crudo = drv.execute_script(_CARRERAS_CON_HORA_JS, antes_seg, despues_seg)
+            for slug, num in json.loads(crudo or "[]"):
+                if "%s|%d" % (_norm(slug), int(num)) not in cerradas:
+                    faltan.add((slug, int(num)))
+        except Exception:
+            continue
+    return sorted(faltan)
+
+
+def _registrar_pestana(drv, h, url):
+    _PESTANAS[h] = {"url": (url or "").split("?")[0], "nacida": time.time()}
+
+
+def _olvidar_pestanas():
+    _PESTANAS.clear()
+    _SALIENTES.clear()
+    _NUEVA.clear()
+
+
+def _tipo(url):
+    return "trote" if "harness" in (url or "") else "galope"
+
+
+def _renovar_pestanas(drv):
+    """Un paso de la renovacion. Se llama en cada vuelta; nunca se queda esperando."""
+    ahora = time.time()
+    vivas = set(drv.window_handles)
+    for h in list(_PESTANAS):
+        if h not in vivas:
+            _PESTANAS.pop(h, None)
+    for h in vivas:
+        if h not in _PESTANAS and h not in _SALIENTES and h != _NUEVA.get("h"):
+            try:
+                drv.switch_to.window(h)
+                _registrar_pestana(drv, h, drv.current_url)
+            except Exception:
+                pass
+
+    # 1) Despedir a las viejas cuando ya no hacen falta.
+    for h, info in list(_SALIENTES.items()):
+        if h not in vivas:
+            _SALIENTES.pop(h, None)
+            continue
+        edad = ahora - info["desde"]
+        if edad < 60:
+            continue
+        if edad < MAX_SALIENTE:
+            pend = _sin_cerrar(drv, [h], 30 * 60, 0)
+            if pend:
+                if not info.get("avisado"):
+                    info["avisado"] = True
+                    print("[RENOVAR] la pestaña vieja de %s sigue escuchando por: %s"
+                          % (_tipo(info["url"]), ", ".join("%s c%d" % x for x in pend[:6])),
+                          flush=True)
+                continue
+        try:
+            drv.switch_to.window(h)
+            drv.close()
+        except Exception:
+            pass
+        _SALIENTES.pop(h, None)
+        print("[RENOVAR] pestaña vieja de %s cerrada" % _tipo(info["url"]), flush=True)
+
+    # 2) La nueva que se esta preparando.
+    if _NUEVA:
+        h = _NUEVA["h"]
+        if h not in vivas:
+            _NUEVA.clear()
+            return
+        if _NUEVA["fase"] == "blanco":
+            if ahora - _NUEVA["desde"] >= 7:      # el escucha ya se engancho
+                try:
+                    drv.switch_to.window(h)
+                    drv.get(_NUEVA["url"])
+                except Exception:
+                    pass
+                _NUEVA["fase"] = "cargando"
+                _NUEVA["desde"] = ahora
+            return
+        lista = False
+        try:
+            drv.switch_to.window(h)
+            d = json.loads(drv.execute_script(_RETO_JS) or "{}")
+            lista = (not d.get("reto")) and int(d.get("carreras") or 0) > 0
+        except Exception:
+            lista = False
+        if lista and ahora - _NUEVA["desde"] >= 10:
+            vieja = _NUEVA["vieja"]
+            _registrar_pestana(drv, h, _NUEVA["url"])
+            if vieja in vivas:
+                _SALIENTES[vieja] = {"desde": ahora, "url": _NUEVA["url"]}
+            _PESTANAS.pop(vieja, None)
+            print("[RENOVAR] pestaña nueva de %s lista" % _tipo(_NUEVA["url"]), flush=True)
+            _NUEVA.clear()
+        elif ahora - _NUEVA["desde"] > 90:
+            # No cargo (o pide Cloudflare): se cierra y sigue la vieja, que lee bien.
+            try:
+                drv.switch_to.window(h)
+                drv.close()
+            except Exception:
+                pass
+            print("[RENOVAR] la pestaña nueva de %s no cargo: sigue la de antes; "
+                  "se intenta otra vez en 10 min" % _tipo(_NUEVA["url"]), flush=True)
+            _NUEVA.clear()
+            _PROX_INTENTO[0] = ahora + 600
+        return
+
+    # 3) Empezar a renovar la mas vieja, de a una.
+    if _SALIENTES or ahora < _PROX_INTENTO[0]:
+        return
+    vencidas = [(i["nacida"], h) for h, i in _PESTANAS.items()
+                if ahora - i["nacida"] > RENOVAR_SEG and i["url"].startswith("http")]
+    if not vencidas:
+        return
+    _, vieja = min(vencidas)
+    url = _PESTANAS[vieja]["url"]
+    try:
+        drv.switch_to.new_window("tab")
+        nueva = drv.current_window_handle
+        drv.get("about:blank")
+    except Exception:
+        return
+    _NUEVA.update({"h": nueva, "url": url, "vieja": vieja, "desde": ahora, "fase": "blanco"})
+    print("[RENOVAR] se abre una pestaña nueva de %s (la vieja sigue escuchando)"
+          % _tipo(url), flush=True)
+
+
+def _memoria_chrome_mb() -> int:
+    """La memoria que de verdad usa NUESTRO Chrome (suma de PSS), en MB. 0 si no
+    se puede saber (en Windows, por ejemplo)."""
+    if os.name == "nt":
+        return 0
+    total = 0
+    try:
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    if _MARCADOR.encode() not in f.read():
+                        continue
+                with open("/proc/%s/smaps_rollup" % pid, encoding="utf-8") as f:
+                    for ln in f:
+                        if ln.startswith("Pss:"):
+                            total += int(ln.split()[1])
+                            break
+            except Exception:
+                continue
+    except Exception:
+        return 0
+    return total // 1024
+
+
 def main():
     print("== Daemon STAKE (cierre por 'Closed'/'Abandoned') ==")
     if not _adquirir_instancia_unica():
@@ -1174,8 +1388,9 @@ def main():
     drv = None
     listo = False          # ¿ya pasó Cloudflare/login y vemos carreras?
     fallos = 0
-    RECICLAR_SEG = 1800
     nacido = 0.0
+    _ultima_medida = [0.0]
+    _aviso_memoria = [False]
     while True:
         try:
             if drv is None:
@@ -1185,12 +1400,15 @@ def main():
                 visible = perfil_nuevo or not listo
                 print(f"Lanzando Chrome (undetected){' VISIBLE (setup)' if visible else ' oculto'}...")
                 drv = _crear_driver(visible=visible)
+                _olvidar_pestanas()
                 # Primera URL en la pestaña inicial; las demás en pestañas nuevas.
                 drv.get(urls[0])
+                _registrar_pestana(drv, drv.current_window_handle, urls[0])
                 for u in urls[1:]:
                     try:
                         drv.switch_to.new_window("tab")
                         drv.get(u)
+                        _registrar_pestana(drv, drv.current_window_handle, u)
                     except Exception:
                         pass
                 time.sleep(10)   # dejar que Cloudflare valide
@@ -1203,8 +1421,23 @@ def main():
                 else:
                     print("Esperando a que pases Cloudflare/login en la ventana visible de Stake...")
 
-            # Reciclaje periódico anti-fugas.
-            if nacido and time.time() - nacido > RECICLAR_SEG:
+            # CHROME ENTERO SOLO SI SE LLENA, y en un momento sin carreras por
+            # salir (ver "LAS PESTAÑAS SE RENUEVAN UNA POR UNA").
+            _reciclar = False
+            if listo and nacido and time.time() - _ultima_medida[0] > 60:
+                _ultima_medida[0] = time.time()
+                _mb = _memoria_chrome_mb()
+                if _mb > MEMORIA_MAX_MB and time.time() - nacido > 600:
+                    _pend = _sin_cerrar(drv, _handles_activos(drv), 30 * 60, 5 * 60)
+                    if not _pend or _mb > MEMORIA_TOPE_MB:
+                        print("[MEMORIA] Chrome usa %d MB: se reinicia ahora" % _mb, flush=True)
+                        _reciclar = True
+                    elif not _aviso_memoria[0]:
+                        _aviso_memoria[0] = True
+                        print("[MEMORIA] Chrome usa %d MB: se espera un momento sin "
+                              "carreras por salir (%d pendientes)" % (_mb, len(_pend)), flush=True)
+            if _reciclar:
+                _aviso_memoria[0] = False
                 print("Reciclando Chrome (mantenimiento).")
                 try: drv.quit()
                 except Exception: pass
@@ -1290,6 +1523,11 @@ def main():
                 except Exception:
                     pass
             n_off, n_susp = _escribir(estados)
+            if listo:
+                try:
+                    _renovar_pestanas(drv)
+                except Exception as _e:
+                    print("[RENOVAR] %r" % (_e,), flush=True)
             # Heartbeat SIEMPRE (aunque no haya carreras cerradas ahora): así el
             # watchdog de la app sabe que el daemon está sano y no lo reinicia en vano.
             _latir()
