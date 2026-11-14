@@ -1115,18 +1115,29 @@ def _escuchar_en_vivo():
                 except Exception:
                     pass
             # Escuchar unos segundos y volver a mirar las pestañas.
+            # SE LEE TODO LO QUE TRAE CADA PESTAÑA, sin esperar en ninguna. Danny
+            # (13 nov 2026): Delta Downs 4 no cerro nunca y la salud decia que todo
+            # iba bien. Antes se leia UN mensaje por pestaña y por vuelta, esperando
+            # hasta 1 s en cada una; con 2 pestañas daba abasto, pero con las 6 de
+            # las regiones los mensajes llegaban mas rapido de lo que se leian: los
+            # cierres se fueron atrasando toda la tarde (Hoosier 3, 20 minutos) y lo
+            # acumulado se perdia al reiniciar Chrome (13 de 45 carreras sin aviso).
             hasta = time.time() + 5
             while time.time() < hasta and conexiones:
+                _hubo = False
                 for pid, ws in list(conexiones.items()):
+                  for _ in range(500):
                     try:
+                        ws.settimeout(0.02)
                         m = json.loads(ws.recv())
                     except websocket.WebSocketTimeoutException:
-                        continue
+                        break
                     except Exception:
                         try: ws.close()
                         except Exception: pass
                         conexiones.pop(pid, None)
-                        continue
+                        break
+                    _hubo = True
                     if m.get("method") != "Network.webSocketFrameReceived":
                         continue
                     dato = (m.get("params") or {}).get("response", {}).get("payloadData") or ""
@@ -1137,6 +1148,8 @@ def _escuchar_en_vivo():
                     except Exception:
                         continue
                     _marcar_en_vivo(ev if isinstance(ev, list) else [ev])
+                if not _hubo:
+                    time.sleep(0.05)
             if not conexiones:
                 time.sleep(2)
         except Exception as e:
