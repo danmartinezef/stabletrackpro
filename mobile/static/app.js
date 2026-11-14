@@ -1660,6 +1660,43 @@ function abrirDetalleCajero(c, alTerminar) {
 }
 
 
+// VENEZUELA: la tasa en bolivares. La del BCV sale sola; el dueño puede poner
+// la suya (Danny, 14 nov 2026: "oficial del BCV pero el dueño la puede cambiar").
+async function pintarTasaBs() {
+  const caja = document.getElementById("dc-tasa");
+  if (!caja) return;
+  let t;
+  try { t = await api("/api/dueno/tasa"); } catch (e) { return; }
+  if (!t.venezuela) return;
+  const num = v => Number(v || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  caja.innerHTML = `
+    <div class="card">
+      <div class="card-titulo">Tasa del dólar (Bs)</div>
+      <div class="card-valor" style="font-size:20px">${num(t.valor)} Bs</div>
+      <div class="card-sub">${t.origen === "dueño" ? "Puesta por usted" :
+        "Oficial del BCV" + (t.fecha ? " · fecha valor " + esc(String(t.fecha).slice(0, 10).split("-").reverse().join("/")) : "")}</div>
+      ${t.origen === "dueño" ? `<div class="card-sub">La del BCV hoy: ${num(t.bcv)} Bs</div>` : ""}
+      <input id="dc-tasa-val" type="text" inputmode="decimal" placeholder="Su tasa"
+        style="margin-top:8px">
+      <button id="dc-tasa-ok" class="btn">Guardar tasa</button>
+      ${t.origen === "dueño" ? `<button id="dc-tasa-bcv" class="btn btn-gris" style="margin-top:6px">Usar la del BCV</button>` : ""}
+    </div>`;
+  const guardar = async valor => {
+    try {
+      await api("/api/dueno/tasa", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                     body: JSON.stringify({ valor }) });
+      pintarTasaBs();
+    } catch (e) { mostrarError(e.message); }
+  };
+  document.getElementById("dc-tasa-ok").addEventListener("click", () => {
+    const v = document.getElementById("dc-tasa-val").value.trim();
+    if (v) guardar(v);
+  });
+  const b = document.getElementById("dc-tasa-bcv");
+  if (b) b.addEventListener("click", () => guardar(""));
+}
+
+
 async function vistaCuenta() {
   setTitulo("Mi cuenta");
   const c = await api("/api/dueno/cuenta");
@@ -1675,6 +1712,7 @@ async function vistaCuenta() {
       <div class="card-sub">Teléfono: ${esc(c.telefono || "—")}</div>
       <div class="card-sub">País: ${c.pais || "—"}</div>
     </div>
+    <div id="dc-tasa"></div>
     <div class="card">
       <div class="card-titulo">🔑 Código de activación</div>
       <div class="card-valor" style="font-family:monospace;letter-spacing:2px">${esc(c.codigo_activacion || "—")}</div>
@@ -1696,6 +1734,7 @@ async function vistaCuenta() {
   `;
   activarTarjetaTelegram();
   activarAvisosUnificados();
+  pintarTasaBs();
   document.getElementById("dc-guardar").addEventListener("click", async () => {
     const datos = leerClaveForm("dc");
     if (!datos) return;

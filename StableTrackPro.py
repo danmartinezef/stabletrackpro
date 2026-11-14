@@ -1400,7 +1400,7 @@ CAMPOS_CLIENTE = [
     # va junto. Nombre y apellido son de la PERSONA con quien se habla (Danny,
     # 27 oct 2026: "dice nombre del cliente y despues dice nombre otra vez").
     ("Nombre del cliente",          "nombre_negocio", "",  "texto"),
-    ("País",                        "pais",           "",  "texto"),
+    ("País",                        "pais",           "",  "pais"),
     ("Nombre del contacto",         "nombre",         "",  "texto"),
     ("Apellido del contacto",       "apellido",       "",  "texto"),
     ("Teléfono",                    "contacto",       "",  "texto"),
@@ -1456,7 +1456,13 @@ def _pintar_campos_cliente(frm, campos, valores=None, colores=None, columnas=2):
         actual = valores.get(key)
         v = _tk.StringVar(value=(str(actual) if actual not in (None, "") else dflt))
         vs[key] = v
-        if tipo == "dia":
+        if tipo == "pais":
+            if actual not in (None, ""):
+                v.set(pais_normalizado(actual))
+            _ttk.Combobox(frm, textvariable=v, values=PAISES, state="readonly",
+                          font=("Segoe UI", 10), width=20
+                          ).grid(row=row, column=col + 1, sticky="w", pady=3, padx=(0, 14))
+        elif tipo == "dia":
             cb = _ttk.Combobox(frm, textvariable=v, values=["Sin día fijo"] + DIAS_SEMANA,
                                state="readonly", font=("Segoe UI", 10), width=20)
             cb.grid(row=row, column=col + 1, sticky="w", pady=3, padx=(0, 14))
@@ -1503,6 +1509,8 @@ def leer_campos_cliente(vs, rol):
         return None, "El usuario es obligatorio."
     if d["usuario"].upper() in (SUPER_ADMIN["usuario"], "DUEÑO", "DUENO"):
         return None, "Ese usuario está reservado. Elige otro."
+    if "pais" in d and d.get("pais") not in PAISES:
+        return None, "Elige el país del cliente."
     try:
         # Solo convertimos los que estén en el formulario. Los cajeros ya no se piden acá
         # (son por local), así que no se debe forzar un valor que pise el del cliente.
@@ -1567,10 +1575,17 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
               ("Límite de cajeros", "limite_cajeros",
                str(cli.get("limite_cajeros_local", 3) or 3))]
     vs = {}
+    from tkinter import ttk as _ttk_p
     for i, (lbl, key, dflt) in enumerate(campos):
         _tk.Label(frm, text=lbl + ":", bg="#0F172A", fg="#CBD5E1", font=("Segoe UI", 10),
                   anchor="e", width=17).grid(row=i, column=0, sticky="e", pady=4, padx=(0, 8))
         v = _tk.StringVar(value=dflt); vs[key] = v
+        if key == "pais":
+            v.set(pais_normalizado(dflt, "") if dflt else "")
+            _ttk_p.Combobox(frm, textvariable=v, values=PAISES, state="readonly",
+                            width=24, font=("Segoe UI", 10)
+                            ).grid(row=i, column=1, sticky="w", pady=4, ipady=2)
+            continue
         _tk.Entry(frm, textvariable=v, font=("Segoe UI", 10), width=26, relief="flat",
                   bg="#1E293B", fg="white", insertbackground="white"
                   ).grid(row=i, column=1, sticky="w", pady=4, ipady=3)
@@ -1602,6 +1617,8 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
         nombre = vs["nombre"].get().strip()
         if not nombre:
             lbl_e.configure(text="El local necesita un nombre."); return
+        if vs["pais"].get() not in PAISES:
+            lbl_e.configure(text="Elige el país del local."); return
         try:
             lim = int(vs["limite_cajeros"].get() or 3)
         except ValueError:
@@ -11222,6 +11239,146 @@ def cuenta_de_local(cliente_id, local_id) -> dict:
 # LA COMISION sale de generado_de_local, el mismo calculo de la deuda: no hay una
 # segunda formula. El resultado del local es lo vendido menos premios y
 # reembolsos: si es positivo, el local gano esa semana.
+
+# ── VERSION VENEZUELA ────────────────────────────────────────────────────────
+# Danny (14 nov 2026): "mismo programa y mismo servidor... desde admin y
+# superadmin debe pedir el pais de donde es el cliente y el pais de donde es el
+# local para poder diferenciar". Y la tasa: "oficial del BCV pero el dueño la
+# puede cambiar".
+PAISES = ["Colombia", "Venezuela"]
+
+
+def pais_normalizado(texto, defecto="Colombia"):
+    """'venezuela', 'VZLA', 'Venezuela ' -> 'Venezuela'. Lo que no se reconoce
+    (o vacio) es `defecto`: hasta hoy todo cliente era de Colombia."""
+    t = str(texto or "").strip().lower()
+    if t.startswith("venez") or t in ("vzla", "ve", "ven"):
+        return "Venezuela"
+    if t.startswith("colom") or t in ("co", "col"):
+        return "Colombia"
+    return defecto
+
+
+def pais_del_local(local_id, cliente_id=None):
+    """El pais del local; si el local no lo dice, el de su cliente."""
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
+        r = conn.execute("SELECT l.pais AS lp, c.pais AS cp FROM locales l "
+                         "LEFT JOIN clientes c ON c.id = l.cliente_id WHERE l.id=?",
+                         (int(local_id),)).fetchone()
+        if not r and cliente_id:
+            r = conn.execute("SELECT NULL AS lp, pais AS cp FROM clientes WHERE id=?",
+                             (int(cliente_id),)).fetchone()
+        conn.close()
+    except Exception:
+        return "Colombia"
+    if not r:
+        return "Colombia"
+    return pais_normalizado(r["lp"], pais_normalizado(r["cp"]))
+
+
+def es_de_venezuela(cliente_id=None, local_id=None) -> bool:
+    if local_id:
+        return pais_del_local(local_id, cliente_id) == "Venezuela"
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        r = conn.execute("SELECT pais FROM clientes WHERE id=?", (int(cliente_id),)).fetchone()
+        conn.close()
+    except Exception:
+        return False
+    return bool(r) and pais_normalizado(r[0]) == "Venezuela"
+
+
+# La tasa oficial del BCV (bolivares por dolar). La lee el servidor y queda en
+# la configuracion del sistema (cliente 0) para todos.
+_BCV_URL = "https://www.bcv.org.ve/"
+# Mas de esto de un dia para otro no se cree: seria la pagina mal leida, no la
+# tasa. (El dueño siempre puede poner la suya.)
+_BCV_SALTO_MAXIMO = 0.30
+
+
+def leer_tasa_bcv(timeout=25):
+    """{'valor': 914.0218, 'fecha_valor': '2026-11-16'} o None.
+
+    El sitio del BCV no manda su certificado intermedio y Python no lo puede
+    verificar; se lee sin verificar porque es un numero publico, y se cuida con
+    _BCV_SALTO_MAXIMO."""
+    import ssl
+    import urllib.request
+    try:
+        req = urllib.request.Request(_BCV_URL, headers={"User-Agent": "Mozilla/5.0"})
+        html = urllib.request.urlopen(req, timeout=timeout,
+                                      context=ssl._create_unverified_context()
+                                      ).read().decode("utf-8", "replace")
+    except Exception as e:
+        _log_error("tasa BCV: no se pudo leer: %r" % (e,))
+        return None
+    m = re.search(r'id="dolar".*?<strong[^>]*>\s*([\d.,]+)\s*<', html, re.S)
+    f = re.search(r'property="dc:date"[^>]*content="(\d{4}-\d{2}-\d{2})', html)
+    if not m:
+        _log_error("tasa BCV: la pagina no trae el dolar donde siempre")
+        return None
+    try:
+        valor = float(m.group(1).replace(".", "").replace(",", "."))
+    except ValueError:
+        return None
+    if valor <= 0:
+        return None
+    return {"valor": round(valor, 4), "fecha_valor": f.group(1) if f else ""}
+
+
+def actualizar_tasa_bcv():
+    """La lee y la guarda si tiene sentido. Devuelve la guardada (o None)."""
+    nueva = leer_tasa_bcv()
+    if not nueva:
+        return None
+    vieja = neg_get(0, "tasa_bcv", None) or {}
+    v0 = float(vieja.get("valor") or 0)
+    if v0 > 0 and abs(nueva["valor"] - v0) / v0 > _BCV_SALTO_MAXIMO:
+        _log_error("tasa BCV: %s -> %s es un salto demasiado grande; no se toma"
+                   % (v0, nueva["valor"]))
+        return None
+    nueva["leida"] = ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")
+    if (vieja.get("valor"), vieja.get("fecha_valor")) != (nueva["valor"], nueva["fecha_valor"]) \
+            or not vieja.get("leida"):
+        neg_set(0, "tasa_bcv", nueva)
+    return nueva
+
+
+def tasa_bcv():
+    """La ultima tasa oficial guardada: {'valor', 'fecha_valor', 'leida'} o {}."""
+    return dict(neg_get(0, "tasa_bcv", None) or {})
+
+
+def tasa_bs(cliente_id):
+    """La tasa con que trabaja ESTE cliente: la que puso el dueño, o la del BCV.
+    {'valor': float, 'origen': 'dueño'|'BCV'|'', 'fecha': str}"""
+    propia = neg_get(int(cliente_id or 0), "tasa_bs_manual", None) or {}
+    try:
+        v = float(propia.get("valor") or 0)
+    except (TypeError, ValueError):
+        v = 0
+    if v > 0:
+        return {"valor": v, "origen": "dueño", "fecha": propia.get("desde", "")}
+    b = tasa_bcv()
+    return {"valor": float(b.get("valor") or 0), "origen": "BCV" if b.get("valor") else "",
+            "fecha": b.get("fecha_valor", "")}
+
+
+def fijar_tasa_bs_manual(cliente_id, valor):
+    """El dueño pone su tasa. `valor` vacio o 0 = volver a la del BCV."""
+    try:
+        v = float(str(valor or "0").replace(",", "."))
+    except ValueError:
+        raise DatosIncompletos("La tasa tiene que ser un número.")
+    if v < 0:
+        raise DatosIncompletos("La tasa no puede ser negativa.")
+    if v == 0:
+        return neg_set(int(cliente_id), "tasa_bs_manual", None)
+    return neg_set(int(cliente_id), "tasa_bs_manual",
+                   {"valor": round(v, 4),
+                    "desde": ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")})
+
 
 def numeros_del_periodo(cliente_id, local_id, desde, hasta) -> dict:
     """Los numeros de un local entre `desde` y `hasta` ("YYYY-MM-DD HH:MM:SS",
@@ -32401,6 +32558,38 @@ class DueñoApp:
         colM = _cols_cfg[1] if _n_cols == 3 else _cols_cfg[0]
         colR = _cols_cfg[-1]
 
+        # ── VENEZUELA: la tasa del dolar en bolivares (de todo el negocio) ──
+        # Danny (14 nov 2026): "oficial del BCV pero el dueño la puede cambiar".
+        self._tasa_bs_var = None
+        if es_de_venezuela(self.cliente_id):
+            _t = None
+            if _SESION_CENTRAL.activa and _SESION_CENTRAL.token:
+                try:
+                    _t = _hablar_con_central("/api/dueno/tasa", sesion=_SESION_CENTRAL.token,
+                                             timeout=10)
+                except Exception:
+                    _t = None
+            if not _t:
+                _t = dict(tasa_bs(self.cliente_id), bcv=tasa_bcv().get("valor") or 0)
+            ctb = self._card(colR, "Tasa del dólar (Bs)", acento=COLOR_VERDE, fill="x")
+            _num = lambda v: ("%.4f" % float(v or 0)).rstrip("0").rstrip(".").replace(".", ",")
+            tk.Label(ctb, text="%s Bs · %s" % (
+                         _num(_t.get("valor")),
+                         "puesta por usted" if _t.get("origen") == "dueño" else
+                         "oficial del BCV" + (" (fecha valor %s)" % "/".join(
+                             reversed(str(_t["fecha"])[:10].split("-")))
+                                              if _t.get("fecha") else "")),
+                     bg=T["panel"], fg=T["texto"], font=self.f_normal_bold,
+                     anchor="w", justify="left", wraplength=300).pack(anchor="w")
+            if _t.get("origen") == "dueño":
+                tk.Label(ctb, text="La del BCV hoy: %s Bs" % _num(_t.get("bcv")),
+                         bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
+                         anchor="w").pack(anchor="w")
+            self._tasa_bs_var = tk.StringVar(
+                value=_num(_t.get("valor")) if _t.get("origen") == "dueño" else "")
+            self._fila_campo(ctb, "Su tasa (vacío = BCV)", self._tasa_bs_var,
+                             prefijo="Bs", miles=False)
+
         # ── Incentivo al jugador, DE ESTE LOCAL ───────────────────────────────
         # Danny, 20 ago 2026: "EL MALDITO INCENTIVO TAMBIEN ES POR LOCAL, TODO ES
         # POR LOCAL, NO HAY NADA QUE SEA DE TODO EL NEGOCIO". Lo habia sacado a
@@ -32696,13 +32885,35 @@ class DueñoApp:
         for aplicar in (self._aplicar_incentivo, self._aplicar_sistema,
                         self._aplicar_limites, self._aplicar_tope_pago,
                         self._aplicar_min_caballos,
-                        self._aplicar_alertas):
+                        self._aplicar_alertas, self._aplicar_tasa_bs):
             error = aplicar()
             if error:
                 messagebox.showerror(error[0], error[1], parent=self.root)
                 return
         messagebox.showinfo("Guardado", "Configuración guardada.", parent=self.root)
         self._ir_a("negocio")
+
+    def _aplicar_tasa_bs(self):
+        if getattr(self, "_tasa_bs_var", None) is None:
+            return None
+        txt = (self._tasa_bs_var.get() or "").strip().replace(" ", "")
+        if "," in txt:                       # 1.234,56 -> 1234.56
+            txt = txt.replace(".", "").replace(",", ".")
+        actual = tasa_bs(self.cliente_id)
+        nueva = 0.0
+        if txt:
+            try:
+                nueva = float(txt)
+            except ValueError:
+                return ("Tasa del dólar", "La tasa tiene que ser un número.")
+        if (actual.get("origen") == "dueño" and abs(actual["valor"] - nueva) < 1e-9) or                 (actual.get("origen") != "dueño" and not nueva):
+            return None          # no cambio
+        try:
+            if fijar_tasa_bs_manual(self.cliente_id, nueva) is False:
+                return ("Tasa del dólar", "No se pudo guardar la tasa. Revisa la conexión.")
+        except DatosIncompletos as e:
+            return ("Tasa del dólar", str(e))
+        return None
 
     def _aplicar_alertas(self):
         cfg = self._recoger_alertas_cfg(strict=True, avisar=False)
@@ -33060,6 +33271,13 @@ class DueñoApp:
             tk.Label(frm, text=lbl + ":", bg=T["panel"], fg=T["texto_sec"], font=self.f_normal,
                      anchor="e", width=14).grid(row=i, column=0, sticky="e", pady=4, padx=(0, 8))
             var = tk.StringVar(value=str(l.get(key, "") or "")); vs[key] = var
+            if key == "pais":
+                var.set(pais_del_local(lid, self.cliente_id))
+                from tkinter import ttk
+                ttk.Combobox(frm, textvariable=var, values=PAISES, state="readonly",
+                             font=self.f_normal, width=26).grid(
+                             row=i, column=1, sticky="w", pady=4, ipady=2)
+                continue
             tk.Entry(frm, textvariable=var, font=self.f_normal, width=28, bg=T["suave"],
                      fg=T["texto"], insertbackground=T["texto"], relief="flat").grid(
                      row=i, column=1, sticky="w", pady=4, ipady=3)
@@ -34190,6 +34408,13 @@ class DueñoApp:
             tk.Label(f, text=lbl, bg=self.T["panel"], fg=self.T["texto"], font=self.f_normal,
                      anchor="e", width=16).grid(row=i, column=0, sticky="e", pady=3, padx=(0, 6))
             v = tk.StringVar(value=("3" if key == "limite_cajeros" else "")); vs[key] = v
+            if key == "pais":
+                v.set("Venezuela" if es_de_venezuela(self.cliente_id) else "Colombia")
+                from tkinter import ttk
+                ttk.Combobox(f, textvariable=v, values=PAISES, state="readonly",
+                             font=self.f_normal, width=22
+                             ).grid(row=i, column=1, sticky="w", pady=3, ipady=2)
+                continue
             tk.Entry(f, textvariable=v, font=self.f_normal, width=24, relief="flat"
                      ).grid(row=i, column=1, sticky="w", pady=3, ipady=3)
         def _crear():
@@ -38286,6 +38511,13 @@ class SuperAdminApp:
             tk.Label(frm, text=lbl + ":", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
                      anchor="e", width=14).grid(row=i, column=0, sticky="e", pady=4, padx=(0, 8))
             var = tk.StringVar(value=str(l.get(key, "") or "")); vs[key] = var
+            if key == "pais":
+                var.set(pais_del_local(local_id, cliente_id))
+                from tkinter import ttk
+                ttk.Combobox(frm, textvariable=var, values=PAISES, state="readonly",
+                             font=self.f_norm, width=26).grid(row=i, column=1, sticky="w",
+                             pady=4, ipady=2)
+                continue
             tk.Entry(frm, textvariable=var, font=self.f_norm, width=28, bg="#1E293B", fg="white",
                      insertbackground="white", relief="flat").grid(row=i, column=1, sticky="w",
                      pady=4, ipady=3)

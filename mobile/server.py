@@ -2425,6 +2425,8 @@ _AJUSTES_DEL_DUENO = {
     # topes se borra". El tope de pago lo decide el dueño para su local y no
     # estaba en esta lista: el servidor lo rechazaba y el panel decia "Guardado".
     "tope_pago",
+    # Venezuela: la tasa propia del dueño (vacia = la del BCV). Ver core.tasa_bs.
+    "tasa_bs_manual",
 }
 
 
@@ -4021,6 +4023,56 @@ def _facturas_siempre():
     _th.Thread(target=_ciclo, daemon=True, name="facturas").start()
 
 
+# LA TASA DEL BCV SE LEE SOLA. Cada 30 minutos se intenta; el BCV la cambia una
+# vez al dia (de tarde, con fecha valor del dia habil siguiente).
+_TASA_ARRANCADA = False
+
+
+def _tasa_bcv_siempre():
+    global _TASA_ARRANCADA
+    if _TASA_ARRANCADA:
+        return
+    _TASA_ARRANCADA = True
+    import threading as _th
+    import time as _tm
+
+    def _ciclo():
+        while True:
+            try:
+                core.actualizar_tasa_bcv()
+            except Exception:
+                pass
+            _tm.sleep(1800)
+
+    _th.Thread(target=_ciclo, daemon=True, name="tasa_bcv").start()
+
+
+@app.get("/api/dueno/tasa")
+def dueno_tasa(u: dict = Depends(solo_dueno)):
+    cid = int(u["cliente_id"])
+    t = core.tasa_bs(cid)
+    b = core.tasa_bcv()
+    return {"venezuela": core.es_de_venezuela(cid), "valor": t["valor"],
+            "origen": t["origen"], "fecha": t["fecha"],
+            "bcv": b.get("valor") or 0, "bcv_fecha": b.get("fecha_valor", "")}
+
+
+class TasaIn(BaseModel):
+    valor: str = ""          # vacio o 0 = volver a la del BCV
+
+
+@app.put("/api/dueno/tasa")
+def dueno_fijar_tasa(datos: TasaIn, u: dict = Depends(solo_dueno)):
+    cid = int(u["cliente_id"])
+    if not core.es_de_venezuela(cid):
+        raise HTTPException(400, "La tasa en bolívares es solo para Venezuela.")
+    try:
+        core.fijar_tasa_bs_manual(cid, datos.valor)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))
+    return dueno_tasa(u)
+
+
 @app.on_event("startup")
 def _arrancar_cartelera():
     # El arranque de FastAPI terminó bien: este es el momento exacto en que el
@@ -4033,6 +4085,7 @@ def _arrancar_cartelera():
     _refrescar_cartelera_siempre()
     _publicar_veredictos_siempre()
     _facturas_siempre()
+    _tasa_bcv_siempre()
 
 
 @app.get("/api/cartelera")
