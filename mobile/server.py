@@ -6115,7 +6115,8 @@ def _ficha_ticket(t: dict) -> dict:
     return {
         "codigo":      t.get("codigo", ""),
         "pin":         t.get("pin", ""),
-        "fecha":       t.get("fecha", ""),
+        # Para MOSTRAR, en la hora del pais del cliente (Venezuela: +1 h).
+        "fecha":       core.fecha_de_cliente(t.get("cliente_id"), t.get("fecha", "")),
         "hipodromo":   t.get("hipodromo", ""),
         "tipo":        t.get("tipo", ""),
         "carrera_num": core.texto_carrera_ticket(t),   # el TRAMO en los picks
@@ -7135,7 +7136,16 @@ def _historial_de(rol: str, actor_id=None, periodo: str = "todo") -> tuple:
         datos[k + "_fmt"] = _fmt(datos[k])
     for f in datos["filas"]:
         for k in ("total_pagado", "debe", "saldo_favor"):
-            f[k + "_fmt"] = _fmt(f[k])
+            # Cada cliente en SU moneda (Venezuela: dolares).
+            f[k + "_fmt"] = _fmt_de(f.get("cliente_id"), f[k])
+    # Con clientes en pesos y en dolares, cada total por moneda.
+    _monedas = {core.moneda_de_cliente(f.get("cliente_id")) for f in datos["filas"]}
+    if _monedas - {"COP"}:
+        _rol, _act = ("admin", actor_id) if rol == "admin" else ("superadmin", None)
+        for k in ("total_pagado", "por_cobrar", "saldo_favor", "mi_parte"):
+            datos[k + "_fmt"] = core.totales_por_moneda(
+                lambda k=k: core.historial_global_cobros(_rol, _act, periodo=periodo)[k],
+                en_bs=_PIDE_BS.get(), monedas=_monedas)[0]
     return datos, quien
 
 

@@ -11353,6 +11353,20 @@ def ahora_de_cliente(cliente_id):
     return ahora
 
 
+def fecha_de_cliente(cliente_id, txt):
+    """'2026-11-14 23:30:00' del sistema (hora de Colombia) en la hora del pais
+    del cliente, para mostrarla. Solo para MOSTRAR: lo guardado no cambia."""
+    if not txt or not cliente_id:
+        return txt
+    try:
+        if not es_de_venezuela(cliente_id):
+            return txt
+        d = datetime.strptime(str(txt)[:19], "%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return txt
+    return (d + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def es_de_venezuela(cliente_id=None, local_id=None) -> bool:
     if local_id:
         return pais_del_local(local_id, cliente_id) == "Venezuela"
@@ -24094,7 +24108,7 @@ class UIManagerMixin:
                      if jugadas > 1 else monto_del_ticket(ticket, ticket["monto"]))
         for etq, val, col in [
             ("Ticket #:",  ticket["codigo"],  T["titulo"]),
-            ("Fecha:",     ticket["fecha"],   T["texto"]),
+            ("Fecha:",     fecha_txt_local(ticket["fecha"]),   T["texto"]),   # Venezuela: su hora
             ("Carrera:",   ticket["carrera"], T["texto"]),
             ("Tipo:",      ticket["tipo"],    T["texto"]),
             ("Caballos:", "\n".join(
@@ -35982,7 +35996,7 @@ class DueñoApp:
                 p.rect(MG, p.y - 4, W, 0.4, fill_rgb=(214, 222, 236))
                 est = (self._estado_ticket_display(t)[0]
                        if hasattr(self, "_estado_ticket_display") else "")
-                vals = [t.get("codigo", ""), str(t.get("fecha", ""))[11:19]]
+                vals = [t.get("codigo", ""), str(fecha_txt_local(t.get("fecha", "")))[11:19]]
                 if _multi:
                     vals.append(t.get("caja_id") or "—")
                 vals += [t.get("hipodromo", ""), texto_carrera_ticket(t) or "—",
@@ -36053,7 +36067,7 @@ class DueñoApp:
                      if jugadas > 1 else monto_del_ticket(ticket, ticket["monto"]))
         for etq, val, col in [
             ("Ticket #:",  ticket["codigo"],  T["titulo"]),
-            ("Fecha:",     ticket["fecha"],   T["texto"]),
+            ("Fecha:",     fecha_txt_local(ticket["fecha"]),   T["texto"]),   # Venezuela: su hora
             ("Carrera:",   ticket["carrera"], T["texto"]),
             ("Tipo:",      ticket["tipo"],    T["texto"]),
             ("Caballos:", "\n".join(
@@ -43158,14 +43172,14 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
               size=10, bold=True, rgb=AZL)
         p.gap(4)
     for etiqueta, valor, color in (
-            ("Total cobrado a los clientes", formato_monto(datos["total_pagado"]), VRD),
-            ("Todavia por cobrar",           formato_monto(datos["por_cobrar"]), NEG),
+            ("Total cobrado a los clientes", (datos.get("total_pagado_fmt") or formato_monto(datos["total_pagado"])), VRD),
+            ("Todavia por cobrar",           (datos.get("por_cobrar_fmt") or formato_monto(datos["por_cobrar"])), NEG),
             ("Clientes",                     str(datos["n_clientes"]), NEG),
             ("Pagos recibidos",              str(datos["n_pagos"]), NEG)):
         p.cols([(MG, f"{etiqueta}:"), (MG + 220, valor)], size=11, bold=True, fg_rgb=color)
     if datos.get("saldo_favor"):
         p.cols([(MG, "Saldo a favor de clientes:"),
-                (MG + 220, formato_monto(datos["saldo_favor"]))],
+                (MG + 220, (datos.get("saldo_favor_fmt") or formato_monto(datos["saldo_favor"])))],
                size=11, bold=True, fg_rgb=VRD)
     p.gap(4); p.hline(); p.gap(6)
 
@@ -43182,7 +43196,7 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
         p.cols([(MG, _acortar(f["nombre"], 30)),
                 (MG + 200, _acortar(_locs, 22)),
                 (MG + 330, str(f["n_pagos"])),
-                (MG + 390, formato_monto(f["total_pagado"]))], size=9, fg_rgb=NEG)
+                (MG + 390, (f.get("total_pagado_fmt") or formato_monto(f["total_pagado"])))], size=9, fg_rgb=NEG)
         _pie = []
         # Los porcentajes con los que se calculó esa plata. Van primero porque son
         # los que permiten auditar la cifra de al lado.
@@ -43201,13 +43215,13 @@ def generar_pdf_historial_cobros(datos, quien="", ruta=None):
         if f["ultimo_pago"]:
             _pie.append(f"ultimo pago {f['ultimo_pago']}")
         if f["debe"]:
-            _pie.append(f"debe {formato_monto(f['debe'])}")
+            _pie.append(f"debe {(f.get('debe_fmt') or formato_monto(f['debe']))}")
         if f["saldo_favor"]:
-            _pie.append(f"a favor {formato_monto(f['saldo_favor'])}")
+            _pie.append(f"a favor {(f.get('saldo_favor_fmt') or formato_monto(f['saldo_favor']))}")
         if _pie:
             p.row("    " + "  ·  ".join(_pie), size=8, rgb=GRS)
     p.gap(4); p.hline(); p.gap(4)
-    p.cols([(MG, "TOTAL GLOBAL"), (MG + 390, formato_monto(datos["total_pagado"]))],
+    p.cols([(MG, "TOTAL GLOBAL"), (MG + 390, (datos.get("total_pagado_fmt") or formato_monto(datos["total_pagado"])))],
            size=12, bold=True, fg_rgb=AZL)
     if ruta:
         p.save(ruta)
