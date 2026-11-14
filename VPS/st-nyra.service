@@ -1,0 +1,17 @@
+[Unit]
+Description=StableTrack - lector de NYRA Bets (salida real de las carreras)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/home/azureuser/st/STScrap
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=UTC
+ExecStart=/home/azureuser/venv/bin/python daemon_nyra.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

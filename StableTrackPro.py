@@ -232,6 +232,8 @@ STAKE_HB_PATH   = os.path.join(_DIR, "stake_daemon.hb")     # heartbeat de salud
 STAKE_URL_FILE  = os.path.join(_DIR, "stake_url.txt")
 _stake_relaunch_ts = 0.0
 MULTI_FUENTE_OFF_PATH = os.path.join(_DIR, "multi_fuente_off.json")
+# NYRA Bets: cuando SALE cada carrera (lo escribe STScrap/daemon_nyra.py).
+NYRA_OFF_PATH = os.path.join(_DIR, "nyra_off.json")
 # Daemon de RESULTADOS (llena pagos_carrera desde TVG/Equibase/OTB). Heartbeat de salud:
 # si queda rancio, el proceso vive pero su hilo de resultados se colgó → reiniciar.
 RESULTADOS_HB_PATH  = os.path.join(_DIR, "resultados_daemon.hb")
@@ -19549,6 +19551,96 @@ def _ts_cargar():
     _ts_cod2norm = nuevo
 
 
+# ── NYRA BETS ────────────────────────────────────────────────────────────────
+# Danny (14 nov 2026): fuentes para las pistas que no estan en Stake. Medido ese
+# dia: NYRA avisa la salida REAL 15-25 s antes que TVG en pistas sin Stake, y a
+# la par de Stake donde lo hay. Va APAGADA hasta que Danny la encienda: ajuste
+# del sistema "nyra_activa" (ver _nyra_activa).
+_nyra = {"mt": None, "chk": 0.0, "carreras": {}, "ts": 0.0, "cod2clave": {}, "sig": None}
+
+
+def _nyra_activa() -> bool:
+    try:
+        return bool(neg_get(0, "nyra_activa", False))
+    except Exception:
+        return False
+
+
+def _nyra_cargar():
+    ahora = _time_mod.monotonic()
+    if ahora - _nyra["chk"] < 0.5:
+        return
+    _nyra["chk"] = ahora
+    try:
+        mt = os.path.getmtime(NYRA_OFF_PATH)
+    except OSError:
+        _nyra["carreras"] = {}
+        return
+    if mt != _nyra["mt"]:
+        try:
+            with open(NYRA_OFF_PATH, encoding="utf-8") as f:
+                d = json.load(f)
+            _nyra["carreras"] = d.get("carreras") or {}
+            _nyra["ts"] = float(d.get("ts") or 0)
+            _nyra["mt"] = mt
+        except Exception:
+            return
+    # El lector escribe al menos cada 10 s: si se callo mas de 90 s, no se le cree.
+    if _time_mod.time() - _nyra["ts"] > 90:
+        _nyra["carreras"] = {}
+    sig = tuple(sorted(h.get("codigo", "") for h in HIPODROMOS))
+    if sig != _nyra["sig"]:
+        pistas = {k.rsplit("|", 1)[0] for k in _nyra["carreras"]}
+        _nyra["sig"] = sig
+        _nyra["cod2clave"] = {}
+        _nyra["pistas"] = pistas
+
+
+# Pistas que NYRA llama de otra forma (el comienzo de su nombre normalizado).
+# Charlottetown sale como "Chartown Red Sh. Eve (H)" (Red Shores, de noche).
+_NYRA_ALIAS = {"charlottetown": "chartown"}
+
+
+def _nyra_clave_de(codigo_track):
+    """Nuestro codigo -> el nombre de la pista en NYRA (normalizado). Primero el
+    nombre exacto; si no, el que empieza igual y de largo mas parecido
+    ("woodbinemohawkpark" -> "woodbinemohawk", no "woodbine")."""
+    c = _nyra["cod2clave"].get(codigo_track)
+    if c is not None:
+        return c
+    h = next((x for x in HIPODROMOS if x.get("codigo") == codigo_track), None)
+    if not h or str(h.get("pais") or "").strip().lower() not in _PAISES_NORTEAMERICA:
+        _nyra["cod2clave"][codigo_track] = ""
+        return ""
+    nn = _norm_pista(h.get("nombre", ""))
+    pistas = {k.rsplit("|", 1)[0] for k in _nyra["carreras"]}
+    alias = _NYRA_ALIAS.get(nn)
+    if nn in pistas:
+        c = nn
+    elif alias and any(p.startswith(alias) for p in pistas):
+        c = min((p for p in pistas if p.startswith(alias)), key=len)
+    else:
+        cand = [p for p in pistas if p and nn and (p.startswith(nn) or nn.startswith(p))]
+        c = min(cand, key=lambda p: abs(len(p) - len(nn))) if cand else ""
+    if c:
+        _nyra["cod2clave"][codigo_track] = c
+    return c
+
+
+def _nyra_salio(codigo_track, numero_carrera):
+    """Epoch en que NYRA vio SALIR la carrera, o None (sin dato / apagada)."""
+    if not _nyra_activa():
+        return None
+    _nyra_cargar()
+    if not _nyra["carreras"]:
+        return None
+    clave = _nyra_clave_de(codigo_track)
+    if not clave:
+        return None
+    d = _nyra["carreras"].get("%s|%s" % (clave, numero_carrera))
+    return float(d["t"]) if d else None
+
+
 def _ts_esta_off(codigo_track: str, numero_carrera: int):
     """True si TwinSpires marca la carrera como Off/Closed (cierre real del tote).
     None si no hay dato de esta carrera (→ usar respaldo TVG)."""
@@ -22464,6 +22556,13 @@ def _estado_carrera_calculo(carrera):
     #    primera que lo avise, que generalmente sera Stake". Delta Downs c2 quedo
     #    abierta 61 s despues de que TVG y TwinSpires ya la daban arrancada,
     #    esperando a Stake. Stake sigue mirandose primero (arriba).
+    # 0.5 NYRA BETS (ver _nyra_salio): la salida real, sin Stake y con Stake.
+    if codigo and numero and _nyra_salio(codigo, numero):
+        _cierre_log[key] = {"fuente": "nyra", "tiempo": ahora, "codigo": codigo, "numero": numero}
+        _registrar_cierre(key, "nyra", codigo, numero, carrera.get("cierre"), ahora)
+        carrera["cierre"] = ahora
+        return "finished"
+
     if codigo and numero:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:

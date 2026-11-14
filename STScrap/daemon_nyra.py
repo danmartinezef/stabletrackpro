@@ -1,0 +1,157 @@
+"""Lector de NYRA Bets: cuando SALE cada carrera de Estados Unidos y Canada.
+
+Danny (14 nov 2026): buscar fuentes para las pistas que no estan en Stake y ver
+si cierran antes que TVG y TwinSpires. Medido ese dia: NYRA avisa la salida real
+15-25 s antes que TVG en pistas sin Stake, y a la par de Stake donde lo hay.
+
+COMO: escucha la misma conexion en vivo (websocket) que usa la pagina de NYRA,
+sin cuenta. Al conectar llega el estado de TODAS las carreras, y despues cada
+cambio en el momento. Preguntar a su API cada pocos segundos NO sirve: contesta
+"429 Too Many Requests". Para saber que carrera es cada raceId se le pide la
+lista UNA vez cada 10 minutos.
+
+ESCRIBE `nyra_off.json` en la carpeta del programa:
+    {"ts": epoch, "carreras": {"<pista normalizada>|<numero>": {"t": epoch de la
+     salida, "e": estado}}}
+Estados de NYRA: 1 abierta, 2 aplazada, 3 corriendo, 4 terminada, 5 oficial,
+6 cancelada, 7 cerrada. "Salio" = paso de 1 a 3, 4, 5 o 7 (6 no: cancelada).
+"""
+import json, os, random, re, string, sys, time, uuid, urllib.parse, urllib.request
+import websocket
+
+APP_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+OUT_PATH = os.path.join(APP_DIR, "nyra_off.json")
+sys.path.insert(0, APP_DIR)
+from identidad import normalizar_pista  # el mismo nombre normalizado que usa el programa
+
+WS = "wss://brk0201-pbg-aapi-webservice.nyrabets.com/AAPI/%03d/%s/websocket"
+IAPI = "https://brk0201-iapi-webservice.nyrabets.com/"
+HDR = {"version": 2, "fragmentLanguage": "Javascript", "fragmentVersion": "", "clientIdentifier": "nyra.1b"}
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124"
+SALIO = {3, 4, 5, 7}
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def _pedir(pag, cuerpo):
+    datos = urllib.parse.urlencode({"request": json.dumps(dict(cuerpo, header=HDR))}).encode()
+    req = urllib.request.Request(IAPI + pag, data=datos, headers={
+        "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded"})
+    return json.loads(urllib.request.urlopen(req, timeout=20).read())
+
+
+def nombre_de_pista(n):
+    """'Meadowlands (H)' -> 'meadowlands'; 'Los Alamitos QH' -> 'losalamitos'."""
+    n = re.sub(r"\((h|qh|t)\)|\bqh\b", " ", str(n or ""), flags=re.I)
+    return normalizar_pista(n.strip())
+
+
+class Lector:
+    def __init__(self):
+        self.mapa = {}           # raceId -> "pista|numero"
+        self.mapa_ts = 0.0
+        self.estado = {}         # raceId -> ultimo estado
+        self.salidas = {}        # "pista|numero" -> {"t", "e"}
+        self.escrito = 0.0
+        self.sucio = True
+
+    def refrescar_mapa(self, forzar=False):
+        if not forzar and time.time() - self.mapa_ts < 600:
+            return
+        try:
+            cards = _pedir("ListCards.ashx", {"cohort": "A--", "wageringCohort": "NBI", "cardDate": None,
+                                              "wantHiddenCards": False,
+                                              "wantFeaturedContent": False}).get("cards", [])
+            ids = [c["cardId"] for c in cards if c.get("countryCode") in ("US", "CA")]
+            races = _pedir("ListRaces.ashx", {"cohort": "A--", "wageringCohort": "NBI",
+                                              "cardIds": ids}).get("races", [])
+            self.mapa = {x["raceId"]: "%s|%s" % (nombre_de_pista(x.get("raceMeetingName")), x.get("raceNumber"))
+                         for x in races if x.get("raceNumber")}
+            self.mapa_ts = time.time()
+            log("mapa:", len(self.mapa), "carreras de", len(ids), "pistas")
+        except Exception as e:
+            log("mapa fallo:", repr(e)[:150])
+            self.mapa_ts = time.time() - 540     # reintenta en un minuto
+
+    def recibir(self, body, t):
+        rid, st = body.get("raceId"), body.get("raceStatusId")
+        if rid is None or st is None:
+            return
+        antes = self.estado.get(rid)
+        self.estado[rid] = st
+        if antes == 1 and st in SALIO:
+            clave = self.mapa.get(rid)
+            if clave is None and time.time() - self.mapa_ts > 60:
+                # Una carrera nueva de aqui (no una de otro pais, que nunca estara
+                # en la lista): se pide la lista otra vez, como mucho cada minuto.
+                self.refrescar_mapa(forzar=True)
+                clave = self.mapa.get(rid)
+            if clave and clave not in self.salidas:
+                self.salidas[clave] = {"t": t, "e": st}
+                self.sucio = True
+                log("SALIO", clave, "estado", st)
+
+    def escribir(self):
+        ahora = time.time()
+        if not self.sucio and ahora - self.escrito < 10:
+            return
+        # Solo las de las ultimas 12 horas: el archivo no crece sin fin.
+        self.salidas = {k: v for k, v in self.salidas.items() if ahora - v["t"] < 12 * 3600}
+        tmp = OUT_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ts": ahora, "carreras": self.salidas}, f)
+        os.replace(tmp, OUT_PATH)
+        self.escrito, self.sucio = ahora, False
+
+    def una_conexion(self):
+        url = WS % (random.randint(0, 999),
+                    "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(8)))
+        ws = websocket.create_connection(url, timeout=15, header=["User-Agent: " + UA,
+                                                                  "Origin: https://www.nyrabets.com"])
+        try:
+            ws.recv()        # "o"
+            mandar = lambda o: ws.send(json.dumps([json.dumps(o)]))
+            mandar({"aapiId": 1, "correlationId": 0, "cohort": "A--", "wageringCohort": "NBI", "state": "",
+                    "zipCode": "", "integrationPartnerId": 7, "aAPIVersion": "1.0",
+                    "clientSpecifiedGuid": str(uuid.uuid4()), "granularChannelType": 5,
+                    "channelInformation": "NYRA Bets website", "clientIdentifier": "nyra.1b"})
+            mandar({"aapiId": 4, "correlationId": 1})
+            log("conectado")
+            while True:
+                self.refrescar_mapa()
+                try:
+                    m = ws.recv()
+                except websocket.WebSocketTimeoutException:
+                    m = ""
+                t = time.time()
+                if m and m.startswith("a"):
+                    for parte in json.loads(m[1:]):
+                        try:
+                            d = json.loads(parte)
+                        except Exception:
+                            continue
+                        if str((d.get("header") or {}).get("topicName", "")).startswith("R/"):
+                            self.recibir(d.get("body") or {}, t)
+                self.escribir()
+        finally:
+            try:
+                ws.close()
+            except Exception:
+                pass
+
+
+def main():
+    lector = Lector()
+    lector.refrescar_mapa(forzar=True)
+    while True:
+        try:
+            lector.una_conexion()
+        except Exception as e:
+            log("conexion caida:", repr(e)[:150])
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
