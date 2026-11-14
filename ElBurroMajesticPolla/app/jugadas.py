@@ -43,6 +43,16 @@ from app.modelos import (
 )
 
 
+# REABIERTA POR EL ADMIN: se queda abierta hasta que entra la llegada de la
+# siguiente carrera (o un admin la cierra). Se marca con una gracia tan larga
+# que el reloj nunca la cierra; la cierra el vigilante al ver la llegada.
+GRACIA_REABIERTA = 100_000
+
+
+def reabierta(jornada: Jornada) -> bool:
+    return (jornada.gracia_min or 0) >= GRACIA_REABIERTA
+
+
 def limite_utc(jornada: Jornada):
     """El instante exacto en que deja de aceptarse una polla. None si no se sabe."""
     if jornada.cierre_utc is None:

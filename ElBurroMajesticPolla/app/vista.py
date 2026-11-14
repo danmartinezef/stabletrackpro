@@ -27,7 +27,7 @@ from datetime import date
 
 from app.config import PAIS_OFICIAL, ZONA_OFICIAL
 from app.horas import ahora_utc, en_zona, equivalencias, texto, zona_valida
-from app.jugadas import caballos_validos, limite_utc, segundos_para_cerrar
+from app.jugadas import caballos_validos, limite_utc, reabierta, segundos_para_cerrar
 from app.modelos import (
     CARRERA_CANCELADA,
     PAGO_PAGADO,
@@ -309,6 +309,7 @@ def armar(jornada: Jornada, zona_vista: str | None = None, publico: bool = False
         "cierre_hipodromo": texto(jornada.cierre_utc, zona_pista),
         "cierre_oficial": texto(jornada.cierre_utc, ZONA_OFICIAL),
         "gracia_min": jornada.gracia_min,
+        "reabierta": reabierta(jornada),
         "limite_local": texto(tope, zona),
         "segundos_para_cerrar": segundos_para_cerrar(jornada),
         # LA SIGUIENTE QUE CORRE, para el contador: la primera de las seis sin

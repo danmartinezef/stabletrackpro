@@ -47,12 +47,14 @@
 {% endif %}
 
 <div class="reloj" style="margin-bottom:12px">
+  {% if not jornada.reabierta %}
   <div>
     <div class="dice">Cierra en</div>
     <div class="cuenta" id="cuenta">—</div>
   </div>
+  {% endif %}
   <div class="dice">
-    Hasta <b>{{ jornada.limite_local }}</b> en tu hora.<br>
+    {% if not jornada.reabierta %}Hasta <b>{{ jornada.limite_local }}</b> en tu hora.<br>{% endif %}
     El monto va completo para el primero: <b>{{ jornada.pozo | plata(jornada.moneda) }}</b>.
   </div>
 </div>

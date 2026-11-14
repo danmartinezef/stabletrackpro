@@ -788,6 +788,62 @@ def main() -> int:
     )
     assert r.status_code == 200, r.text
 
+    # EL ADMIN LA REABRE CUANDO QUIERA, aunque ya hayan arrancado: queda
+    # abierta hasta que un admin la cierre, el vigilante no la toca.
+    revisar(
+        "un jugador no puede reabrir",
+        maria.post(f"/api/jornadas/{jornada}/reabrir").status_code == 403,
+    )
+    revisar(
+        "cerrada, la lista le da al admin el boton de abrir",
+        f"accion({jornada}, 'reabrir')" in admin.get("/").text,
+    )
+    from app.modelos import Jornada as _J  # noqa: PLC0415
+    from app.vigilante_jornada import _cerrar_las_que_ya_largaron  # noqa: PLC0415
+
+    _db = Sesion()
+    _cierre_de_verdad = _db.get(_J, jornada).cierre_utc
+    _db.get(_J, jornada).cierre_utc = datetime.utcnow() - timedelta(hours=1)
+    _db.commit()
+    _db.close()
+    r = admin.post(f"/api/jornadas/{jornada}/reabrir")
+    revisar("el admin la reabre aunque ya paso la hora", r.status_code == 200 and r.json()["estado"] == "abierta", r.text[:120])
+    _cerrar_las_que_ya_largaron()
+    revisar(
+        "reabierta, el vigilante no la cierra solo",
+        admin.get(f"/api/jornadas/{jornada}").json()["jornada"]["estado"] == "abierta",
+    )
+    revisar(
+        "reabierta, se puede llenar una polla",
+        "Llenar" in admin.get(f"/jornada/{jornada}").text
+        and 'id="cuenta"' not in admin.get(f"/jornada/{jornada}").text,
+    )
+    r = admin.post(f"/api/jornadas/{jornada}/cerrar", json={"clave": CLAVE_ADMIN})
+    revisar("y la vuelve a cerrar con su boton", r.status_code == 200 and r.json()["estado"] == "cerrada")
+    # Reabierta, SE CIERRA SOLA cuando entra la llegada de la siguiente carrera.
+    from app.modelos import Carrera as _C, Resultado as _R  # noqa: PLC0415
+
+    admin.post(f"/api/jornadas/{jornada}/reabrir")
+    _db = Sesion()
+    _sexta = _db.query(_C).filter(_C.id_jornada == jornada, _C.orden == 6).one()
+    _db.add(_R(id_carrera=_sexta.id, puestos_json='{"7": 1}', hubo_empate=False, fuente="prueba", cargado_utc=datetime.utcnow()))
+    _db.commit()
+    _db.close()
+    _cerrar_las_que_ya_largaron()
+    revisar(
+        "reabierta, se cierra sola al entrar la llegada de la siguiente carrera",
+        admin.get(f"/api/jornadas/{jornada}").json()["jornada"]["estado"] == "cerrada",
+    )
+    _db = Sesion()
+    _db.query(_R).filter(_R.id_carrera == _sexta.id).delete()
+    _db.commit()
+    _db.close()
+    _db = Sesion()
+    _db.get(_J, jornada).cierre_utc = _cierre_de_verdad
+    _db.get(_J, jornada).gracia_min = 0
+    _db.commit()
+    _db.close()
+
     ids = {c["orden"]: c["id"] for c in admin.get(f"/api/jornadas/{jornada}").json()["carreras"]}
 
     # LA TABLA ES DE QUIEN TIENE EL PAGO CONFIRMADO, y solo despues de que

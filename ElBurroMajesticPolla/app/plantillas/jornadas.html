@@ -125,6 +125,8 @@
     <button class="boton chico" onclick="accion({{ j.id }}, 'abrir')">Abrir</button>
     {% elif j.estado == 'abierta' %}
     <button class="boton chico gris" onclick="accion({{ j.id }}, 'cerrar')">Cerrar</button>
+    {% elif j.estado == 'cerrada' %}
+    <button class="boton chico" onclick="accion({{ j.id }}, 'reabrir')">Abrir</button>
     {% endif %}
     {# BORRAR SOLO ANTES DE QUE CIERRE. Una jornada cerrada o terminada ya
        tiene plata y resultados: no se borra nunca, se va de esta lista sola

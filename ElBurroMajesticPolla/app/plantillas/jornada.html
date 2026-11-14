@@ -10,6 +10,7 @@
 <div id="estado-jornada">
 {% if jornada.estado == 'abierta' %}
 <div class="reloj no-imprimir" style="margin-bottom:10px">
+  {% if not jornada.reabierta %}
   <div>
     <div class="dice">Cierra en</div>
     <div class="cuenta" id="cuenta">—</div>
@@ -22,6 +23,7 @@
     <div class="dice">Cierra 1 minuto antes de que largue la 1ª carrera.</div>
     <div class="dice"><b>{{ jornada.limite_local }}</b> en tu hora ({{ jornada.zona_vista }})</div>
   </div>
+  {% endif %}
   <a class="boton" style="margin-left:auto" href="/jornada/{{ jornada.id }}/jugar">
     {{ 'Llenar por un jugador' if usuario.es_admin else 'Llenar mi polla' }}
   </a>

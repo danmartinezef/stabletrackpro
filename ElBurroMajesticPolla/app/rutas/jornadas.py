@@ -41,6 +41,7 @@ from app.modelos import (
 )
 from app.traspaso import pasar_los_retirados
 from app.puntos import hay_empate, recalcular_polla
+from app.jugadas import GRACIA_REABIERTA, reabierta
 from app.vista import armar
 
 ruta = APIRouter(prefix="/api", tags=["jornadas"])
@@ -446,6 +447,27 @@ def abrir(
     return {"estado": jornada.estado, "vista": armar(jornada, admin.zona_horaria)}
 
 
+@ruta.post("/jornadas/{id_jornada}/reabrir")
+def reabrir(
+    id_jornada: int,
+    db: Session = Depends(dame_db),
+    admin: Usuario = Depends(admin_actual),
+):
+    """Vuelve a dejar jugar una jornada cerrada, aunque ya hayan arrancado las
+    carreras. Se cierra sola cuando entra la llegada de la siguiente carrera,
+    o antes si un admin pulsa «Cerrar»."""
+    jornada = _dame_jornada(db, id_jornada)
+    if jornada.estado != JORNADA_CERRADA:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se reabre una jornada cerrada")
+    # Desde aqui cuenta «la siguiente llegada», la que la vuelve a cerrar.
+    jornada.cierre_utc = ahora_utc()
+    jornada.estado = JORNADA_ABIERTA
+    jornada.cerrada_utc = None
+    jornada.gracia_min = GRACIA_REABIERTA
+    db.commit()
+    return {"estado": jornada.estado, "vista": armar(jornada, admin.zona_horaria)}
+
+
 @ruta.post("/jornadas/{id_jornada}/cerrar")
 def cerrar(
     id_jornada: int,
@@ -465,6 +487,8 @@ def cerrar(
     exigir_clave(admin, (cuerpo or {}).get("clave") or clave)
     jornada.estado = JORNADA_CERRADA
     jornada.cerrada_utc = ahora_utc()
+    if reabierta(jornada):
+        jornada.gracia_min = 0
     db.commit()
     # Al grupo, la hoja sellada; al admin, a quien le falta pagar y su
     # telefono, que es justo lo que necesita en estos 10 minutos.

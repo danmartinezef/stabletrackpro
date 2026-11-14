@@ -321,7 +321,7 @@ def _cerrar_las_que_ya_largaron() -> int:
     from app import avisos
     from app.db import Sesion
     from app.horas import ahora_utc
-    from app.jugadas import limite_utc
+    from app.jugadas import limite_utc, reabierta
     from app.modelos import JORNADA_ABIERTA, JORNADA_CERRADA, Jornada
 
     # Aqui NO se mira que dia es, al reves que en lo demas. Lo demas lee una
@@ -335,6 +335,23 @@ def _cerrar_las_que_ya_largaron() -> int:
             db.query(Jornada).filter(Jornada.estado == JORNADA_ABIERTA).all()
         )
         for jornada in abiertas:
+            # REABIERTA POR EL ADMIN: se cierra sola cuando entra la llegada
+            # de la siguiente carrera. `cierre_utc` guarda cuando se reabrio.
+            if reabierta(jornada):
+                llegadas = [
+                    c.resultado.cargado_utc
+                    for c in jornada.carreras
+                    if c.resultado is not None
+                    and c.resultado.cargado_utc is not None
+                    and c.resultado.cargado_utc >= jornada.cierre_utc
+                ]
+                if not llegadas:
+                    continue
+                jornada.estado = JORNADA_CERRADA
+                jornada.cerrada_utc = min(llegadas)
+                jornada.gracia_min = 0
+                cerradas.append(jornada.id)
+                continue
             paro = limite_utc(jornada)
             if paro is None or ahora_utc() < paro:
                 continue
