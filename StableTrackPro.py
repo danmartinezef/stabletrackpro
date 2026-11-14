@@ -1983,6 +1983,10 @@ def _verificar_password_superadmin(password: str) -> bool:
     En el primer arranque no hay ninguna guardada: se sortea una al azar, se avisa
     dónde quedó anotada, y ese intento se rechaza. Después valida contra lo
     guardado (hash) y migra automáticamente una clave vieja sin hashear."""
+    if _SESION_CENTRAL.demo:
+        # Con el SUPERADMINDEMO adentro, la clave que se confirma es la suya.
+        return bool(_SESION_CENTRAL.clave_hash) and bool(
+            _verificar_password(password, _SESION_CENTRAL.clave_hash))
     guardado = _leer_flags().get("password")
     if guardado is None:
         # SORTEAR UNA CLAVE NUEVA NO PUEDE SER SILENCIOSO.
@@ -3160,6 +3164,7 @@ class _Sesion:
     clave_hash = ""    # su clave, cifrada: el espejo la necesita (ver _aplicar_espejo)
     cliente_id = None  # quien es, segun el servidor
     admin_id = None
+    demo = False       # entro el SUPERADMINDEMO (ver _MUNDO)
 
 
 _SESION_CENTRAL = _Sesion()
@@ -3212,6 +3217,7 @@ def entrar_en_central(usuario, password):
         return "sin_conexion", ""
     _SESION_CENTRAL.token = datos["token"]
     _SESION_CENTRAL.rol = datos.get("rol") or ""
+    _SESION_CENTRAL.demo = bool(datos.get("demo"))
     _SESION_CENTRAL.motivo = ""
     return "ok", datos
 
@@ -3222,7 +3228,8 @@ def preparar_entrada_desde_central(usuario, password, datos) -> None:
     rol = datos.get("rol")
     _SESION_CENTRAL.clave_hash = _hash_password(password)
     try:
-        if rol == "superadmin":
+        # El SUPERADMINDEMO no deja su clave como la del Superadmin de este PC.
+        if rol == "superadmin" and not datos.get("demo"):
             if not _verificar_password_superadmin(password):
                 f = _leer_flags()
                 f["password"] = _hash_password(password)
@@ -4014,7 +4021,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.1.78"
 
-ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
+ESQUEMA_VERSION = 12  # 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
                       # 10: los indices de tickets por (cliente, local, fecha, monto) y
                       #     (cliente, fecha, monto). Sin subir este numero, init_db sale
@@ -4604,6 +4611,11 @@ def init_db():
     # De qué Admin cuelga cada vendedor (NULL = cuelga del superadmin, como antes).
     if "admin_id" not in _vend_cols:
         conn.execute("ALTER TABLE vendedores ADD COLUMN admin_id INTEGER")
+    # La cuenta DEMO y su Admin viven aparte (ver _MUNDO).
+    if "demo" not in _vend_cols:
+        conn.execute("ALTER TABLE vendedores ADD COLUMN demo INTEGER DEFAULT 0")
+    if "demo" not in {row[1] for row in conn.execute("PRAGMA table_info(clientes)")}:
+        conn.execute("ALTER TABLE clientes ADD COLUMN demo INTEGER DEFAULT 0")
     # Los ADMIN viven en esta misma tabla con tipo='admin': tienen usuario y clave
     # igual que un vendedor, y así se reusa todo el login y la gestión que ya existe
     # en vez de crear una tabla y un flujo paralelos.
@@ -4848,6 +4860,7 @@ def crear_cliente(usuario, password, nombre_negocio="", porcentaje=PCT_STABLETRA
              extra.get("notas", ""), int(extra.get("dia_cobro", -1) or -1)))
         conn.commit()
         cid = cur.lastrowid
+        _marcar_demo("clientes", cid)
         conn.close()
         return cid
     except sqlite3.IntegrityError:
@@ -4994,10 +5007,54 @@ def autenticar_cajero_db(login, password):
     return None
 
 
+# ── LA CUENTA DEMO VIVE APARTE ───────────────────────────────────────────────
+# Danny (14 nov 2026): "construir un SUPERADMINDEMO y ADMINDEMO y que los tickets
+# que yo haga esten conectados ahi, para que en el real superadmin o admin no
+# salga sumado lo que supuestamente debe pagar ese DEMO... superadmin quedaria
+# solo con Grupo Majestic como cliente real".
+#
+# Los clientes y los Admin llevan `demo` (0/1). Quien entra fija su MUNDO para
+# ese pedido: el Superadmin y los Admin de verdad ven solo lo real; el
+# SUPERADMINDEMO y el ADMINDEMO, solo lo demo. Sin mundo (los hilos del
+# servidor, las cajas, el dueño) se ve todo, como antes.
+#
+# El filtro va aqui abajo, en las listas de clientes y de Admin, y no pantalla
+# por pantalla: casi todas las sumas del Superadmin salen de estas listas.
+import contextvars as _contextvars
+_MUNDO = _contextvars.ContextVar("stabletrack_mundo", default=None)
+
+
+def _mundo():
+    """'real', 'demo' o None (sin filtro)."""
+    return _MUNDO.get()
+
+
+def _filtro_mundo(col="demo"):
+    m = _mundo()
+    if m == "real":
+        return " AND COALESCE(%s, 0) = 0" % col
+    if m == "demo":
+        return " AND COALESCE(%s, 0) = 1" % col
+    return ""
+
+
+def _marcar_demo(tabla, fila_id):
+    """Lo que crea alguien del mundo demo, nace demo."""
+    if _mundo() != "demo" or not fila_id or tabla not in ("clientes", "vendedores"):
+        return
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.execute("UPDATE %s SET demo=1 WHERE id=?" % tabla, (int(fila_id),))
+        conn.commit(); conn.close()
+    except Exception as e:
+        _log_error("_marcar_demo %s %s: %r" % (tabla, fila_id, e))
+
+
 def listar_clientes():
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        rows = [dict(r) for r in conn.execute("SELECT * FROM clientes ORDER BY id")]
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM clientes WHERE 1=1%s ORDER BY id" % _filtro_mundo())]
         conn.close()
         return rows
     except Exception:
@@ -7334,6 +7391,7 @@ def crear_vendedor(usuario, password, nombre="", apellido="", email="",
         conn.commit()
         vid = cur.lastrowid
         conn.close()
+        _marcar_demo("vendedores", vid)
         return vid
     except sqlite3.IntegrityError:
         return None
@@ -7391,7 +7449,8 @@ def autenticar_admin(usuario, password):
 def listar_vendedores():
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
-        rows = [dict(r) for r in conn.execute("SELECT * FROM vendedores ORDER BY id")]
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM vendedores WHERE 1=1%s ORDER BY id" % _filtro_mundo())]
         conn.close()
         return rows
     except Exception:
@@ -7865,7 +7924,11 @@ def listar_solicitudes(estado="pendiente"):
         else:
             rows = conn.execute("SELECT * FROM solicitudes ORDER BY id DESC").fetchall()
         conn.close()
-        return [dict(r) for r in rows]
+        rows = [dict(r) for r in rows]
+        if _mundo():
+            _ids = {c["id"] for c in listar_clientes()}
+            rows = [r for r in rows if r.get("cliente_id") in _ids]
+        return rows
     except Exception:
         return []
 
@@ -10292,6 +10355,9 @@ def listar_pagos(cliente_id=None):
         if cliente_id is None:
             rows = [dict(r) for r in conn.execute(
                 "SELECT * FROM pagos ORDER BY id DESC")]
+            if _mundo():
+                _ids = {c["id"] for c in listar_clientes()}
+                rows = [r for r in rows if r.get("cliente_id") in _ids]
         else:
             rows = [dict(r) for r in conn.execute(
                 "SELECT * FROM pagos WHERE cliente_id=? ORDER BY id DESC",
@@ -11612,7 +11678,7 @@ def deuda_clientes_admin():
         conn = sqlite3.connect(DB_PATH, timeout=15)
         rows = conn.execute(
             "SELECT id FROM clientes WHERE admin_id IS NOT NULL AND admin_id != 0"
-        ).fetchall()
+            + _filtro_mundo()).fetchall()
         conn.close()
         return sum(calcular_deuda_cliente(r[0]) for r in rows)
     except Exception:
@@ -11624,8 +11690,8 @@ def deuda_clientes_superadmin():
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15)
         rows = conn.execute(
-            "SELECT id FROM clientes WHERE admin_id IS NULL OR admin_id = 0"
-        ).fetchall()
+            "SELECT id FROM clientes WHERE (admin_id IS NULL OR admin_id = 0)"
+            + _filtro_mundo()).fetchall()
         conn.close()
         return sum(calcular_deuda_cliente(r[0]) for r in rows)
     except Exception:
@@ -12941,6 +13007,9 @@ def listar_entregas(vendedor_id=None, estado=None):
             q += " AND estado=?"; args.append(estado)
         rows = [dict(r) for r in conn.execute(q + " ORDER BY id DESC", args)]
         conn.close()
+        if _mundo():
+            _ids = {v["id"] for v in listar_vendedores()}
+            rows = [r for r in rows if r.get("vendedor_id") in _ids]
         return rows
     except Exception:
         return []
@@ -19928,6 +19997,11 @@ def _cerrar_carrera_manual_local(carrera, local_id, cliente_id=None):
     """Cierra una carrera SOLO para un local. Sin local pero con `cliente_id`,
     para todos los locales DE ESE CLIENTE. Sin ninguno de los dos, cae al cierre
     GLOBAL de todo el sistema, que es solo del Admin y el Superadmin."""
+    if not local_id and not cliente_id and _mundo() == "demo":
+        # El "para todos" del SUPERADMINDEMO/ADMINDEMO: solo los clientes demo.
+        for _c in listar_clientes():
+            _cerrar_carrera_manual_local(carrera, None, cliente_id=_c["id"])
+        return
     if not local_id:
         if cliente_id:
             _anotar_en_archivo(_CIERRES_LOCALES_PATH,
@@ -20025,6 +20099,10 @@ def reabrir_carrera(carrera, local_id=None, cliente_id=None):
     No borra la clave del cierre a propósito: ver el comentario de
     `_REAPERTURAS_PATH`. Se anota la reapertura y manda la más reciente.
     """
+    if not local_id and not cliente_id and _mundo() == "demo":
+        for _c in listar_clientes():
+            reabrir_carrera(carrera, None, cliente_id=_c["id"])
+        return
     ahora = datetime.now().isoformat(timespec="seconds")
     if local_id:
         clave = "%s|%d" % (_clave_carrera(carrera), int(local_id))
@@ -20094,6 +20172,12 @@ def _suspender_carrera_manual_local(carrera, hip_nombre, local_id, codigo=None,
     `cliente_id` sin `local_id`: en todos los locales DE ESE CLIENTE, no en todo
     el sistema (ver `_clave_de_cliente`).
     """
+    if not local_id and not cliente_id and _mundo() == "demo":
+        # El "para todos" del SUPERADMINDEMO/ADMINDEMO: solo los clientes demo.
+        for _c in listar_clientes():
+            _suspender_carrera_manual_local(carrera, hip_nombre, None, codigo, motivo,
+                                            cliente_id=_c["id"])
+        return
     if not local_id and cliente_id:
         _anotar_en_archivo(_SUSPENDIDAS_LOCALES_PATH,
                            _clave_de_cliente(carrera, cliente_id),
@@ -21493,8 +21577,9 @@ def suspender_pista_global(codigo, nombre, carreras) -> int:
         # Al EQUIPO, un solo mensaje con el rango (y si alguna ya habia corrido).
         _avisar_pista_suspendida(codigo, nombre, hechas)
         # Y a CADA cliente, el mismo aviso neutro con el rango: vale para todos.
-        threading.Thread(target=avisar_cierre_manual,
-                         args=(nombre, _rango_de_carreras(hechas), True, "", codigo),
+        threading.Thread(target=_contextvars.copy_context().run,
+                         args=(avisar_cierre_manual, nombre, _rango_de_carreras(hechas),
+                               True, "", codigo),
                          daemon=True).start()
     return len(hechas)
 
@@ -21506,8 +21591,9 @@ def cerrar_pista_global(codigo, nombre, carreras) -> int:
         _cerrar_carrera_manual_local(dict(car, track_codigo=codigo), None)
         n += 1
     if n:
-        threading.Thread(target=avisar_cierre_manual,
-                         args=(nombre, _rango_de_carreras([c.get("numero") for c in carreras]),
+        threading.Thread(target=_contextvars.copy_context().run,
+                         args=(avisar_cierre_manual, nombre,
+                               _rango_de_carreras([c.get("numero") for c in carreras]),
                                False, "", codigo),
                          daemon=True).start()
     return n
@@ -43297,6 +43383,13 @@ def _pantalla_login(root: tk.Tk):
                     pass
             if _est == "ok":
                 preparar_entrada_desde_central(u, p, _dat)
+                if _dat.get("demo") and _dat.get("rol") == "superadmin":
+                    # SUPERADMINDEMO: entra con lo que dijo el servidor; su
+                    # espejo solo trae lo demo (ver _clientes_que_ve).
+                    resultado["usuario"] = {**SUPER_ADMIN, "login": u,
+                                            "nombre": "Superadmin DEMO", "demo": True}
+                    win.destroy()
+                    return
             elif _est == "rechazado" and not _sin_activar:
                 # SI EL SERVIDOR DICE QUE NO, ES NO. Antes se seguia y se probaba
                 # contra la copia de ESTE PC, que guarda la clave de la ultima

@@ -229,6 +229,81 @@ async def _sin_cache(request, call_next):
 core.init_db()  # asegura que la base tenga todas las migraciones al día
 
 
+# ── LA CUENTA DEMO VIVE APARTE (ver core._MUNDO) ─────────────────────────────
+# Cada pedido del Superadmin o de un Admin trae su mundo en la sesion: el de
+# verdad ve solo lo real; el SUPERADMINDEMO y el ADMINDEMO, solo lo demo. Las
+# listas del nucleo filtran con eso, y aqui se cierran las rutas que nombran un
+# cliente, local, factura, Admin... por numero: si no es de su mundo, no existe.
+_RUTAS_CON_NUMERO = [
+    (re.compile(r"^/api/superadmin/clientes/(\d+)(/|$)"), "cliente"),
+    (re.compile(r"^/api/superadmin/locales/(\d+)(/|$)"), "local"),
+    (re.compile(r"^/api/superadmin/facturas/(\d+)"), "factura"),
+    (re.compile(r"^/api/superadmin/vendedores/(\d+)(/|$)"), "vendedor"),
+    (re.compile(r"^/api/superadmin/notificaciones/(\d+)(/|$)"), "solicitud"),
+    (re.compile(r"^/api/superadmin/entregas/(\d+)(/|$)"), "entrega"),
+]
+# Lo que es del sistema entero, no de un cliente: la cuenta demo no lo toca.
+_NO_PARA_DEMO = [("POST", "/api/superadmin/clave"), ("PUT", "/api/superadmin/config")]
+
+
+def _numero_de_su_mundo(tipo: str, n: int) -> bool:
+    import sqlite3
+    if tipo == "vendedor":
+        return any(v["id"] == n for v in core.listar_vendedores())
+    if tipo == "entrega":
+        return any(e["id"] == n for e in core.listar_entregas())
+    ids = {c["id"] for c in core.listar_clientes()}
+    if tipo == "cliente":
+        return n in ids
+    tabla = {"local": "locales", "factura": "facturas", "solicitud": "solicitudes"}[tipo]
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        r = conn.execute("SELECT cliente_id FROM %s WHERE id=?" % tabla, (n,)).fetchone()
+        conn.close()
+    except Exception:
+        return False
+    return bool(r) and r[0] in ids
+
+
+@app.middleware("http")
+async def _mundo_de_quien_entro(request: Request, call_next):
+    u = None
+    auth = request.headers.get("authorization")
+    if auth and request.url.path.startswith("/api/"):
+        try:
+            u = _leer_token(auth)
+        except Exception:
+            u = None
+    mundo = None
+    if u and u.get("rol") in ("superadmin", "admin"):
+        mundo = "demo" if u.get("demo") else "real"
+    marca = core._MUNDO.set(mundo)
+    try:
+        if mundo and u.get("rol") == "superadmin":
+            ruta = request.url.path.rstrip("/")
+            if mundo == "demo" and (request.method, ruta) in _NO_PARA_DEMO:
+                return JSONResponse(status_code=403, content={
+                    "detail": "La cuenta de demostración no puede cambiar eso."})
+            for rx, tipo in _RUTAS_CON_NUMERO:
+                m = rx.match(ruta)
+                if m and not _numero_de_su_mundo(tipo, int(m.group(1))):
+                    return JSONResponse(status_code=404, content={"detail": "No existe."})
+        return await call_next(request)
+    finally:
+        core._MUNDO.reset(marca)
+
+
+def _clave_sa_ok(u: dict, password: str) -> bool:
+    """La clave del Superadmin que esta usando el panel: la del de verdad, o la
+    del SUPERADMINDEMO si es ese."""
+    if not password:
+        return False
+    if u.get("demo"):
+        h = core.neg_get(0, "clave_superadmin_demo", "") or ""
+        return bool(h) and bool(core._verificar_password(password, h))
+    return bool(core._verificar_password_superadmin(password))
+
+
 # ── Autenticación ────────────────────────────────────────────────────────────
 class LoginIn(BaseModel):
     usuario: str
@@ -288,7 +363,7 @@ def _verificar_clave_staff(u: dict, password: str) -> bool:
     if not password:
         return False
     if u.get("rol") == "superadmin":
-        return bool(core._verificar_password_superadmin(password))
+        return _clave_sa_ok(u, password)
     return bool(core._verificar_password_vendedor_id(u.get("id") or u.get("sub"), password))
 
 
@@ -1733,6 +1808,8 @@ class EscritorioIn(BaseModel):
 def _puede_tocar_cliente(u: dict, cid) -> None:
     rol = u.get("rol")
     if rol == "superadmin":
+        if core._mundo() and int(cid) not in {c["id"] for c in core.listar_clientes()}:
+            raise HTTPException(403, "Ese cliente no es tuyo.")
         return
     if rol == "admin":
         _cliente_en_cartera_admin(u["admin_id"], int(cid))
@@ -1928,7 +2005,9 @@ def _clientes_que_ve(u) -> Optional[list]:
     """Los ids de cliente que esta persona ve. None = todos (el Superadmin)."""
     rol = u.get("rol")
     if rol == "superadmin":
-        return None
+        if core._mundo() is None:
+            return None
+        return [c["id"] for c in core.listar_clientes()]
     if rol == "admin":
         return [c["id"] for c in core.clientes_visibles("admin", u["admin_id"])]
     if rol == "dueño":
@@ -2012,15 +2091,19 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
         tablas["clientes"] = del_cliente("clientes", "id")
         tablas["negocio_config"] = [f for f in del_cliente("negocio_config")
                                     if not _clave_secreta(f["clave"])]
-        if u.get("rol") == "superadmin":
+        if u.get("rol") == "superadmin" and not u.get("demo"):
             # Lo del SISTEMA (cliente 0): el bot del equipo y sus chats. Solo el
-            # Superadmin: su escritorio es el que avisa al equipo.
+            # Superadmin: su escritorio es el que avisa al equipo. (El demo no:
+            # avisaria al equipo de verdad.)
             tablas["negocio_config"] += [f for f in filas(
                 "SELECT * FROM negocio_config WHERE cliente_id=0")
                 if not _clave_secreta(f["clave"])]
         if u.get("rol") == "superadmin":
-            tablas["vendedores"] = filas("SELECT * FROM vendedores")
-            tablas["entregas_vendedor"] = filas("SELECT * FROM entregas_vendedor")
+            tablas["vendedores"] = filas("SELECT * FROM vendedores WHERE 1=1"
+                                         + core._filtro_mundo())
+            _ids_v = {v["id"] for v in tablas["vendedores"]}
+            tablas["entregas_vendedor"] = [e for e in filas("SELECT * FROM entregas_vendedor")
+                                           if e.get("vendedor_id") in _ids_v]
         elif u.get("rol") == "admin":
             aid = int(u["admin_id"])
             tablas["vendedores"] = filas("SELECT * FROM vendedores WHERE id=? OR admin_id=?",
@@ -2320,7 +2403,8 @@ def _clave_secreta(clave) -> bool:
     """Lo que nunca sale del servidor: el codigo para cambiar una clave y los
     vales para enlazar Telegram. Son llaves, no ajustes."""
     clave = str(clave or "")
-    return clave == "reset_codigo" or clave.startswith("tg_pend_")
+    return (clave in ("reset_codigo", "clave_superadmin_demo")
+            or clave.startswith("tg_pend_"))
 
 
 # Los ajustes que un dueño cambia de su negocio y de sus locales -los mismos de
@@ -3012,6 +3096,19 @@ def login(datos: LoginIn, request: Request):
         _por_que_no_entro(u, p, lambda v: core._verificar_password_superadmin(v))
         raise HTTPException(401, "Contraseña incorrecta.")
 
+    # 1b) SUPERADMINDEMO: el Superadmin de la cuenta de demostracion. Ve y
+    #     maneja solo lo demo (ver _mundo_de_quien_entro).
+    if u.upper() == "SUPERADMINDEMO":
+        h = core.neg_get(0, "clave_superadmin_demo", "") or ""
+        if h and any(core._verificar_password(v, h) for v in _variantes_de_clave(p)):
+            _INTENTOS.pop(intentos, None)
+            token = _crear_token({"sub": "SUPERADMINDEMO", "rol": "superadmin", "demo": True,
+                                  "nombre": "Superadmin DEMO"})
+            return {"token": token, "rol": "superadmin", "nombre": "Superadmin DEMO",
+                    "demo": True}
+        _anotar_fallo(intentos)
+        raise HTTPException(401, "Contraseña incorrecta.")
+
     # 2) Dueño
     cli = next((r for r in (core.autenticar_cliente(u, v) for v in _variantes_de_clave(p))
                 if r is not None), None)
@@ -3032,8 +3129,10 @@ def login(datos: LoginIn, request: Request):
         if adm.get("_deshabilitado"):
             raise HTTPException(403, "Esta cuenta está deshabilitada. Contactá al administrador.")
         _INTENTOS.pop(intentos, None)
+        _demo = any(v["id"] == adm["admin_id"] and v.get("demo")
+                    for v in core.listar_vendedores())
         token = _crear_token({"sub": u, "rol": "admin", "admin_id": adm["admin_id"],
-                              "nombre": adm.get("nombre") or u})
+                              "demo": bool(_demo), "nombre": adm.get("nombre") or u})
         return {"token": token, "rol": "admin", "nombre": adm.get("nombre") or u}
 
     # UN CAJERO CON SU CLAVE BIEN no es "clave incorrecta": es que entra en la
@@ -4060,9 +4159,18 @@ def staff_carreras_cerrables(u: dict = Depends(solo_staff)):
     # del dueño: `ya_corrio` vale `not abierta` y no distingue una cerrada a
     # mano de una que de verdad corrio.
     cerradas = core._cargar_cierres_manuales()
+    if u.get("demo"):
+        # Su "para todos" es para todos los clientes demo (ver core._MUNDO).
+        _loc = core._cargar_cierres_locales()
+        _cids = [c["id"] for c in core.listar_clientes()]
     for h in hips:
         for c in h.get("carreras") or []:
-            c["cerrada_global"] = ("db:%s" % c.get("db_id")) in cerradas
+            if u.get("demo"):
+                _car = {"db_carrera_id": c.get("db_id"), "numero": c.get("numero")}
+                c["cerrada_global"] = bool(_cids) and all(
+                    core._clave_de_cliente(_car, cid) in _loc for cid in _cids)
+            else:
+                c["cerrada_global"] = ("db:%s" % c.get("db_id")) in cerradas
     return hips
 
 
@@ -4121,10 +4229,11 @@ def staff_carrera_accion(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
         core._cerrar_carrera_manual_local(carrera, None)
         que, hecho = "CERRADA", "cerrada"
     # Sin decir quien: «suspendida» y ya (Danny, 27 oct 2026).
-    core.notificar_evento_async(
-        "carrera_suspendida" if datos.suspender else "accion_dueno",
-        "%s #%s: carrera %s" % (datos.hipodromo_nombre, datos.numero, que),
-        None, "Para todos los clientes.")
+    if not u.get("demo"):       # la cuenta demo no le avisa al equipo de verdad
+        core.notificar_evento_async(
+            "carrera_suspendida" if datos.suspender else "accion_dueno",
+            "%s #%s: carrera %s" % (datos.hipodromo_nombre, datos.numero, que),
+            None, "Para todos los clientes.")
     return {"ok": True, "mensaje": "%s #%s: %s para todos los clientes."
                                    % (datos.hipodromo_nombre, datos.numero, hecho)}
 
@@ -4145,10 +4254,11 @@ def staff_reabrir_carrera(datos: CarreraStaffIn, u: dict = Depends(solo_staff)):
     if not se_puede:
         raise HTTPException(400, motivo)
     core.reabrir_carrera(carrera)
-    core.notificar_evento_async(
-        "accion_dueno",
-        "%s #%s: carrera ABIERTA otra vez" % (datos.hipodromo_nombre, datos.numero),
-        None, "Para todos los clientes.")
+    if not u.get("demo"):
+        core.notificar_evento_async(
+            "accion_dueno",
+            "%s #%s: carrera ABIERTA otra vez" % (datos.hipodromo_nombre, datos.numero),
+            None, "Para todos los clientes.")
     return {"ok": True, "mensaje": "%s #%s: vuelve a estar abierta para todos."
                                    % (datos.hipodromo_nombre, datos.numero)}
 
@@ -5460,7 +5570,7 @@ class LocalActivoIn(BaseModel):
 
 @app.post("/api/superadmin/locales/{lid}/activo")
 def sa_local_activo(lid: int, datos: LocalActivoIn, u: dict = Depends(solo_superadmin)):
-    if not core._verificar_password_superadmin(datos.password):
+    if not _clave_sa_ok(u, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     core.set_local_activo(lid, datos.activo)
     return {"ok": True}
@@ -5715,7 +5825,7 @@ def _clave_para_inhabilitar(u: dict, datos: "HabilitadoIn"):
     if u.get("rol") == "admin":
         ok = core._verificar_password_vendedor_id(u["admin_id"], datos.password)
     else:
-        ok = core._verificar_password_superadmin(datos.password)
+        ok = _clave_sa_ok(u, datos.password)
     if not ok:
         raise HTTPException(400, "Para inhabilitar hay que poner tu contraseña, y esa no es.")
 
@@ -5729,7 +5839,7 @@ def sa_cliente_habilitado(cid: int, datos: HabilitadoIn, u: dict = Depends(solo_
 
 @app.post("/api/superadmin/clientes/{cid}/eliminar")
 def sa_eliminar_cliente(cid: int, datos: ClaveConfirmIn, u: dict = Depends(solo_superadmin)):
-    if not core._verificar_password_superadmin(datos.password):
+    if not _clave_sa_ok(u, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     if not core.eliminar_cliente_db(cid):
         raise HTTPException(400, "No se pudo eliminar.")
@@ -5868,8 +5978,9 @@ def sa_eliminar_ticket(datos: TicketEliminarIn, u: dict = Depends(solo_superadmi
     Superadmin —igual que aprobar la solicitud— y pide la clave, porque es
     permanente y no se puede deshacer.
     """
-    if not core._verificar_password_superadmin(datos.password):
+    if not _clave_sa_ok(u, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
+    _puede_tocar_cliente(u, datos.cliente_id)
     codigo = (datos.codigo or "").strip()
     if not codigo:
         raise HTTPException(400, "Falta el código del ticket.")
@@ -6058,7 +6169,7 @@ def sa_vendedor_habilitado(vid: int, datos: HabilitadoIn, u: dict = Depends(solo
 
 @app.post("/api/superadmin/vendedores/{vid}/eliminar")
 def sa_eliminar_vendedor(vid: int, datos: ClaveConfirmIn, u: dict = Depends(solo_superadmin)):
-    if not core._verificar_password_superadmin(datos.password):
+    if not _clave_sa_ok(u, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     if not core.eliminar_vendedor(vid):
         raise HTTPException(400, "No se pudo eliminar.")
@@ -6114,7 +6225,7 @@ class NotifResolverIn(BaseModel):
 
 @app.post("/api/superadmin/notificaciones/{sid}/aprobar")
 def sa_aprobar_notificacion(sid: int, datos: NotifResolverIn, u: dict = Depends(solo_superadmin)):
-    if not core._verificar_password_superadmin(datos.password):
+    if not _clave_sa_ok(u, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
     s = next((x for x in core.listar_solicitudes("pendiente") if x["id"] == sid), None)
     if not s:
