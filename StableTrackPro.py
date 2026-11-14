@@ -14914,7 +14914,8 @@ def formato_en_moneda(valor, moneda):
     """El monto con el simbolo de ESA moneda: 'US$5', 'Bs 1.234,56', '$1.000'."""
     m = MONEDAS.get(moneda or "COP", MONEDAS["COP"])
     if moneda in ("USD", "VES"):
-        return m["simbolo"] + _formato_con_decimales(valor)
+        v = float(valor or 0)
+        return ("-" if v <= -0.005 else "") + m["simbolo"] + _formato_con_decimales(abs(v))
     return m["simbolo"] + f"{int(round(valor or 0)):,}".replace(",", m["sep"])
 
 
@@ -29974,7 +29975,7 @@ class DataManagerMixin:
             "Cajero", str(self.usuario_actual.get("nombre") or "-")))
         L.append(self._linea_cierre(
             "ID caja", f"{int(getattr(self, 'caja_num', 0) or 0):04d}"))
-        L.append(self._linea_cierre("Emitido", ahora.strftime("%d/%m/%Y %H:%M:%S")))
+        L.append(self._linea_cierre("Emitido", a_hora_local(ahora).strftime("%d/%m/%Y %H:%M:%S")))
         L.append(SEP)
 
         L.append(C("MOVIMIENTOS"))
@@ -30010,6 +30011,26 @@ class DataManagerMixin:
         L.append("")
         L.append(self._linea_cierre("Diferencia", "_" * 12))
         L.append("")
+        if getattr(self, "es_venezuela", False):
+            # VENEZUELA: en la gaveta hay bolivares Y dolares. Arriba va todo
+            # junto en dolares (la cuenta del local); aqui, lo de cada moneda.
+            for _mon, _tit in (("VES", "EN BOLIVARES"), ("USD", "EN DOLARES")):
+                _tm = tickets_en_su_moneda(tickets, _mon)
+                if not _tm:
+                    continue
+                _r = resumen_historial(filas_resumen(_tm, self._estado_ticket_display))
+                _f = lambda v, m=_mon: formato_en_moneda(v, m)
+                L.append(SEP)
+                L.append(C(_tit + " (%d tickets)" % len(_tm)))
+                L.append(self._linea_cierre("Vendido", _f(_r["apostado"])))
+                L.append(self._linea_cierre("Pagado en premios", "-" + _f(_r["pagado"])))
+                if _r["devuelto"]:
+                    L.append(self._linea_cierre("Reembolsado", "-" + _f(_r["devuelto"])))
+                L.append(self._linea_cierre("DEBE HABER", _f(_r["en_caja"])))
+                L.append("")
+                L.append(self._linea_cierre("Contado", "_" * 12))
+                L.append("")
+            L.append(SEP)
         L.append("")
         L.append(C("Firma del cajero"))
         L.append(C("_" * 20))
@@ -43247,6 +43268,30 @@ def filas_resumen(tickets, estado_fn):
              t.get("total_apuesta", t.get("monto", 0)) or 0,
              t.get("premio", 0) or 0)
             for t in tickets]
+
+
+def tickets_en_su_moneda(tickets, moneda):
+    """Los tickets que se hicieron en `moneda` ('VES' o 'USD'), con lo jugado y
+    el premio pasados a esa moneda (los de bolivares, cada uno con SU tasa).
+    Para cuadrar la gaveta de un local de Venezuela, que tiene las dos."""
+    salida = []
+    for t in tickets:
+        if (t.get("moneda") or "USD") != moneda:
+            continue
+        f = 1.0
+        if moneda == "VES":
+            try:
+                f = float(t.get("tasa") or 0)
+            except (TypeError, ValueError):
+                f = 0
+            if f <= 0:
+                continue
+        c = dict(t)
+        for k in ("monto", "total_apuesta", "apuesta_unitaria", "premio", "reembolso_monto"):
+            if c.get(k) is not None:
+                c[k] = (c.get(k) or 0) * f
+        salida.append(c)
+    return salida
 
 
 def cuentas_de_tickets(tickets):
