@@ -17375,16 +17375,21 @@ def _chequear_caidas_fuentes():
                 except Exception:
                     pass
         if _empieza:
+            # SE ARREGLA SOLO: el lector renueva sus pestañas (una por una, sin
+            # quedarse sordo) en cuanto ve este archivo. Ver daemon_stake.py.
+            try:
+                with open(os.path.join(os.path.dirname(STAKE_PISTAS_PATH),
+                                       "stake_renovar_ya.json"), "w", encoding="utf-8") as f:
+                    json.dump({"ts": ahora}, f)
+            except Exception:
+                pass
             notificar_evento_async(
-                "fuente_caida", "Stake está perdiendo cierres",
-                None, "En los últimos 15 minutos Stake no avisó la salida de: "
+                "fuente_caida", "Stake se renovó solo",
+                None, "Stake no avisó la salida de "
                       + ", ".join("%s %d" % (x[0], x[2]) for x in _sin[:8])
-                      + ". Las cerró " + " o ".join(sorted({x[3] for x in _sin}))
-                      + ", unos segundos más tarde. Hay que revisar el lector de Stake."
-                      + chr(10) + chr(10) + texto_salud_fuentes())
-        elif _termina:
-            notificar_evento_async("fuente_caida", "Stake ya avisa todos los cierres",
-                                   None, texto_salud_fuentes())
+                      + " (las cerró " + " o ".join(sorted({x[3] for x in _sin}))
+                      + "). El lector renovó sus pestañas solo para que no se repita; "
+                        "no hay que hacer nada.")
 
     # QUE QUEDE CONSTANCIA DE CADA PASADA, salga o no un aviso.
     #
@@ -17668,8 +17673,11 @@ def _estado_fuentes_de_este_equipo():
         _sin_aviso = _cierres_sin_aviso_de_stake() if _ok_stk else []
     except Exception:
         _sin_aviso = []
-    if len(_sin_aviso) < _SIN_AVISO_MINIMO:
-        _sin_aviso = []
+    # NO SE PINTA. Danny (13 nov 2026): "como voy a arreglar algo que ya paso?".
+    # Si el lector pierde cierres, se renueva solo (ver mas abajo, en el vigilante
+    # de las fuentes) y queda dicho en un mensaje; la salud no se queda en
+    # amarillo por algo que ya no tiene arreglo.
+    _sin_aviso = []
     if _ok_stk and _en_cero:
         _det = ("lee a medias: %s en 0 · hay que pasar el reto de Cloudflare en esa "
                 "pestaña%s" % (" y ".join(_en_cero), _detalle_pestanas_stake()))

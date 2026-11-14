@@ -1237,9 +1237,25 @@ def _tipo(url):
     return "trote" if "harness" in (url or "") else "galope"
 
 
+_RENOVAR_YA_PATH = os.path.join(APP_DIR, "stake_renovar_ya.json")
+
+
 def _renovar_pestanas(drv):
     """Un paso de la renovacion. Se llama en cada vuelta; nunca se queda esperando."""
     ahora = time.time()
+    # LA SALUD PIDE RENOVAR YA: Stake dejo de avisar cierres (ver
+    # _cierres_sin_aviso_de_stake en la app). Se renuevan TODAS, de a una y con
+    # la vieja escuchando, igual que la renovacion de cada 30 minutos.
+    try:
+        if os.path.exists(_RENOVAR_YA_PATH):
+            os.remove(_RENOVAR_YA_PATH)
+            for _i in _PESTANAS.values():
+                _i["nacida"] = 0.0
+            _PROX_INTENTO[0] = 0.0
+            print("[RENOVAR] la salud vio cierres sin aviso: se renuevan todas las pestañas",
+                  flush=True)
+    except Exception:
+        pass
     vivas = set(drv.window_handles)
     for h in list(_PESTANAS):
         if h not in vivas:
