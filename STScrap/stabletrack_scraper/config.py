@@ -61,7 +61,7 @@ NOMBRE_HIPODROMOS = {
     "FG":   "Fair Grounds",
     "FMT":  "Fairmount Park",
     "FAN":  "Fanfaron",
-    "FAR":  "Far Hills",
+    "FAR":  "Färjestad",        # Suecia (trote). No es Far Hills de EE.UU.: sus carreras son de 1640 y 2140 m
     "FER":  "Fernandina Beach",
     "FL":   "Finger Lakes",
     "FON":  "Fonner Park",
@@ -162,7 +162,7 @@ TIMEZONE_HIPODROMOS: dict[str, str] = {
     "CNL":  "America/New_York",
     "YON":  "America/New_York",
     "MED":  "America/New_York",
-    "FAR":  "America/New_York",
+    "FAR":  "Europe/Stockholm",
     "FL":   "America/New_York",
     "BUF":  "America/New_York",
     "POC":  "America/New_York",
