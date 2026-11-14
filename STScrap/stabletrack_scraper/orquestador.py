@@ -11,6 +11,7 @@ Reglas:
 
 import io
 import json
+import re
 import logging
 import os          # el cerrojo de la carga diaria vive en un archivo
 import logging.handlers
@@ -388,6 +389,42 @@ def _calcular_hora_utc(fecha: str, hora_str: str, codigo: str = "",
         return por_mtp
     dt_utc = _hora_track_a_utc(fecha, hora_str, codigo)
     return dt_utc.isoformat() if dt_utc is not None else None
+
+
+# CARRERAS DE OTRO PAIS COLGADAS DE UNA PISTA DE ESTADOS UNIDOS O CANADA.
+#
+# Danny (13 nov 2026): "eso de Laurel esta raro porque me parece que es una
+# carrera en Chile o algo asi, eso no puede pasar". Tenia razon: TVG y
+# TwinSpires le pegan a la cartelera de Laurel Park carreras de Chile o de Brasil
+# (el 13 nov, de la 11 a la 16: handicaps de 1000 metros con caballos "(Chi)";
+# el 4 y el 25 oct, de la 11 a la 14 con caballos "(Brz)"), y aqui salian como
+# "Laurel Park #11". Stake no las tiene en Laurel, asi que nunca les llegaba el
+# cierre de Stake. Revisado octubre y noviembre entero: solo pasa en Laurel.
+#
+# Se reconocen por las dos cosas juntas: distancia en METROS (las de galope de
+# alla se miden en furlongs o millas; el trote de alla tambien usa metros, por
+# eso no basta con eso) y la MAYORIA de los caballos con pais sudamericano.
+_PAISES_SUDAMERICA = {"chi", "arg", "uru", "per", "brz", "bra", "pan", "ven",
+                      "col", "ecu", "mex", "par"}
+_PAISES_NORTEAMERICA = {"", "usa", "us", "estados unidos", "canada", "canadá", "can", "ca"}
+
+
+def _es_carrera_de_otro_pais(pais_pista, distancia, nombres) -> bool:
+    """True si esa carrera, en una pista de Estados Unidos o Canada, en realidad
+    es de Sudamerica (ver arriba)."""
+    if str(pais_pista or "").strip().lower() not in _PAISES_NORTEAMERICA:
+        return False
+    if not re.search(r"\d\s*(mtr|mts|m)\b", str(distancia or "").lower()):
+        return False
+    nombres = [str(n or "") for n in (nombres or []) if n]
+    if not nombres:
+        return False
+    sud = 0
+    for n in nombres:
+        m = re.search(r"\((\w{2,3})\)\s*$", n)
+        if m and m.group(1).lower() in _PAISES_SUDAMERICA:
+            sud += 1
+    return sud * 2 > len(nombres)
 
 
 def _cartelera_coherente(carreras) -> tuple[bool, str]:
@@ -812,6 +849,16 @@ def _carga_diaria_real(fecha: str) -> dict:
             # dividendos salen del hipodromo, asi que las fuentes no se
             # contradicen: no hay que elegir una "mejor", solo la que conteste.
             carreras = tvg.get_entries(fecha, codigo)
+            # Las de otro pais pegadas a esta pista no se guardan (ver
+            # _es_carrera_de_otro_pais).
+            _ajenas = [c for c in (carreras or []) if _es_carrera_de_otro_pais(
+                pais, c.get("distancia"),
+                [x.get("nombre") for x in (c.get("caballos") or [])])]
+            if _ajenas:
+                log.warning("   %s: %d carrera(s) de otro pais colgadas de la pista "
+                            "(%s): no se guardan", codigo, len(_ajenas),
+                            ", ".join(str(c.get("numero_carrera")) for c in _ajenas))
+                carreras = [c for c in carreras if c not in _ajenas]
             # UNA CARTELERA CON LAS HORAS AL REVES NO SE GUARDA.
             #
             # "Gana la primera fuente que responda" estaba bien mientras las dos

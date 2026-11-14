@@ -15803,6 +15803,16 @@ def _cargar_desde_tvg():
                 print(f"[CABALLO_TVG] #{bn} {cab['nombre']}: "
                       f"retirado={bool(cab.get('retirado'))} (fuente: TVG bettingInterests)")
         caballos.sort(key=lambda c: c["num"])
+        # NO ES DE ESTA PISTA (ver es_carrera_de_otro_pais): no se vende.
+        if es_carrera_de_otro_pais(_pais_tvg or pais_por_codigo.get(codigo, ""),
+                                   rc.get("distance"), [c["nombre"] for c in caballos]):
+            _kaj = ("ajena", codigo, numero)
+            if _kaj not in _retiros_contados:
+                _retiros_contados.add(_kaj)
+                print("[AJENA] %s c%s es de otro pais (%s, %s): no se muestra"
+                      % (codigo, numero, rc.get("distance"),
+                         ", ".join(c["nombre"] for c in caballos[:3])), flush=True)
+            continue
 
         # Tipos de apuesta desde wagerTypes de TVG
         disponibles = set()
@@ -18339,6 +18349,42 @@ def es_apuesta_no_pista(nombre, codigo="") -> bool:
         print("[NO ES PISTA] %s (%s) se descarta: es una apuesta, no un "
               "hipodromo." % (nombre, codigo or "sin codigo"), flush=True)
     return True
+
+
+# CARRERAS DE OTRO PAIS COLGADAS DE UNA PISTA DE ESTADOS UNIDOS O CANADA.
+#
+# Danny (13 nov 2026): "eso de Laurel esta raro porque me parece que es una
+# carrera en Chile o algo asi, eso no puede pasar". Tenia razon: TVG y
+# TwinSpires le pegan a la cartelera de Laurel Park carreras de Chile o de Brasil
+# (el 13 nov, de la 11 a la 16: handicaps de 1000 metros con caballos "(Chi)";
+# el 4 y el 25 oct, de la 11 a la 14 con caballos "(Brz)"), y aqui salian como
+# "Laurel Park #11". Stake no las tiene en Laurel, asi que nunca les llegaba el
+# cierre de Stake. Revisado octubre y noviembre entero: solo pasa en Laurel.
+#
+# Se reconocen por las dos cosas juntas: distancia en METROS (las de galope de
+# alla se miden en furlongs o millas; el trote de alla tambien usa metros, por
+# eso no basta con eso) y la MAYORIA de los caballos con pais sudamericano.
+_PAISES_SUDAMERICA = {"chi", "arg", "uru", "per", "brz", "bra", "pan", "ven",
+                      "col", "ecu", "mex", "par"}
+_PAISES_NORTEAMERICA = {"", "usa", "us", "estados unidos", "canada", "canadá", "can", "ca"}
+
+
+def es_carrera_de_otro_pais(pais_pista, distancia, nombres) -> bool:
+    """True si esa carrera, en una pista de Estados Unidos o Canada, en realidad
+    es de Sudamerica (ver arriba)."""
+    if str(pais_pista or "").strip().lower() not in _PAISES_NORTEAMERICA:
+        return False
+    if not re.search(r"\d\s*(mtr|mts|m)\b", str(distancia or "").lower()):
+        return False
+    nombres = [str(n or "") for n in (nombres or []) if n]
+    if not nombres:
+        return False
+    sud = 0
+    for n in nombres:
+        m = re.search(r"\((\w{2,3})\)\s*$", n)
+        if m and m.group(1).lower() in _PAISES_SUDAMERICA:
+            sud += 1
+    return sud * 2 > len(nombres)
 
 
 def separar_pais_y_nombre(nombre: str):
