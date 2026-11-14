@@ -35,18 +35,8 @@ PROXY_FILE = os.path.join(APP_DIR, "stake_proxy.txt")            # proxy SOLO pa
 
 # URLs de las listas de carreras de Stake (muestran Open/Closed/Abandoned). Se pueden
 # sobreescribir poniendo una URL por línea en stake_url.txt. Por defecto: galope + harness.
-# GALOPE POR REGION. El 13 nov 2026 Stake cambio la pagina general de galope
-# ("all/calendar/today"): ya no trae la lista del dia, solo las "proximas a
-# salir" (6 carreras) y enlaces a un calendario POR REGION. El lector paso de
-# leer 350 carreras de galope a 6, y asi estuvo horas sin que la salud lo dijera.
-# Cada region si trae su lista entera (Americas 152, Europa 38 ese dia). El trote
-# no cambio: su pagina general sigue trayendo todo.
 URLS_DEFECTO = [
-    "https://stake.com/sports/racing/horse-racing/americas/calendar/today",
-    "https://stake.com/sports/racing/horse-racing/europe/calendar/today",
-    "https://stake.com/sports/racing/horse-racing/australasia/calendar/today",
-    "https://stake.com/sports/racing/horse-racing/asia/calendar/today",
-    "https://stake.com/sports/racing/horse-racing/rest-of-world/calendar/today",
+    "https://stake.com/sports/racing/horse-racing/all/calendar/today",
     "https://stake.com/sports/racing/harness/all/calendar/today",
 ]
 
@@ -643,11 +633,6 @@ _POR_PESTANA = []
 # despues de recargar sigue igual de baja, se toma como el nivel nuevo -cambio
 # el dia, o de verdad hay menos carreras- y no se insiste.
 _HIST_PESTANA = {}      # url sin "?..." -> [(instante, carreras), ...]
-# Lo que ve la SALUD: el maximo de las ultimas 6 horas, que NO se borra cuando el
-# lector acepta un "nivel nuevo". El 13 nov 2026 el lector tomo las 6 carreras
-# como lo normal y la salud se quedo en verde mientras faltaban 344.
-_HIST_SALUD = {}
-_VENTANA_SALUD = 6 * 3600
 _RECARGA_PESTANA = {}   # url sin "?..." -> instante de la ultima recarga
 _VENTANA_HIST = 2 * 3600
 _CAIDA = 0.25
@@ -655,19 +640,9 @@ _MIN_PARA_VIGILAR = 40
 _ENTRE_RECARGAS = 300
 
 
-def _max_para_la_salud(url, n):
-    """Anota n y devuelve el maximo de las ultimas 6 horas de esa pestaña."""
-    clave = (url or "").split("?")[0]
-    ahora = time.time()
-    h = [x for x in _HIST_SALUD.get(clave, []) if ahora - x[0] < _VENTANA_SALUD]
-    h.append((ahora, n))
-    _HIST_SALUD[clave] = h[-2000:]
-    return max(c for _, c in h)
-
-
 def _vigilar_caida(drv, h, url, n):
     """Anota lo que leyo la pestaña y la recarga si cayo de golpe. Devuelve el
-    maximo reciente de esa pestaña."""
+    maximo reciente de esa pestaña (para que lo vea la salud)."""
     clave = (url or "").split("?")[0]
     nombre = ("galope" if "horse-racing" in clave else
               "trote" if "harness" in clave else clave)
@@ -740,11 +715,7 @@ def _barrer_con_scroll(drv):
             cuantas += len(d.get("items") or [])
             _n = len(d.get("items") or [])
             try:
-                _vigilar_caida(drv, h, _url, _n)
-            except Exception:
-                pass
-            try:
-                _max = _max_para_la_salud(_url, _n)
+                _max = _vigilar_caida(drv, h, _url, _n)
             except Exception:
                 _max = _n
             _pestanas.append({"url": _url, "carreras": _n, "max_reciente": _max})
@@ -1115,29 +1086,18 @@ def _escuchar_en_vivo():
                 except Exception:
                     pass
             # Escuchar unos segundos y volver a mirar las pestañas.
-            # SE LEE TODO LO QUE TRAE CADA PESTAÑA, sin esperar en ninguna. Danny
-            # (13 nov 2026): Delta Downs 4 no cerro nunca y la salud decia que todo
-            # iba bien. Antes se leia UN mensaje por pestaña y por vuelta, esperando
-            # hasta 1 s en cada una; con 2 pestañas daba abasto, pero con las 6 de
-            # las regiones los mensajes llegaban mas rapido de lo que se leian: los
-            # cierres se fueron atrasando toda la tarde (Hoosier 3, 20 minutos) y lo
-            # acumulado se perdia al reiniciar Chrome (13 de 45 carreras sin aviso).
             hasta = time.time() + 5
             while time.time() < hasta and conexiones:
-                _hubo = False
                 for pid, ws in list(conexiones.items()):
-                  for _ in range(500):
                     try:
-                        ws.settimeout(0.02)
                         m = json.loads(ws.recv())
                     except websocket.WebSocketTimeoutException:
-                        break
+                        continue
                     except Exception:
                         try: ws.close()
                         except Exception: pass
                         conexiones.pop(pid, None)
-                        break
-                    _hubo = True
+                        continue
                     if m.get("method") != "Network.webSocketFrameReceived":
                         continue
                     dato = (m.get("params") or {}).get("response", {}).get("payloadData") or ""
@@ -1148,39 +1108,11 @@ def _escuchar_en_vivo():
                     except Exception:
                         continue
                     _marcar_en_vivo(ev if isinstance(ev, list) else [ev])
-                if not _hubo:
-                    time.sleep(0.05)
             if not conexiones:
                 time.sleep(2)
         except Exception as e:
             print("[EN VIVO] %r" % (e,), flush=True)
             time.sleep(5)
-
-
-def _memoria_chrome_mb() -> int:
-    """La memoria que de verdad usa NUESTRO Chrome (suma de PSS), en MB. 0 si no
-    se puede saber (en Windows, por ejemplo): ahi se sigue reiniciando por hora."""
-    if os.name == "nt":
-        return 0
-    total = 0
-    try:
-        for pid in os.listdir("/proc"):
-            if not pid.isdigit():
-                continue
-            try:
-                with open("/proc/%s/cmdline" % pid, "rb") as f:
-                    if _MARCADOR.encode() not in f.read():
-                        continue
-                with open("/proc/%s/smaps_rollup" % pid, encoding="utf-8") as f:
-                    for ln in f:
-                        if ln.startswith("Pss:"):
-                            total += int(ln.split()[1])
-                            break
-            except Exception:
-                continue
-    except Exception:
-        return 0
-    return total // 1024
 
 
 def _empezar_a_escuchar(drv):
@@ -1242,15 +1174,7 @@ def main():
     drv = None
     listo = False          # ¿ya pasó Cloudflare/login y vemos carreras?
     fallos = 0
-    # CADA 2 HORAS, NO CADA 30 MINUTOS, salvo que gaste mucha memoria. Cada
-    # reinicio es una sesion nueva de Chrome: unos segundos sin avisos al
-    # instante y una oportunidad de que Stake vuelva a pedir el Cloudflare, que
-    # necesita a una persona. Eran 48 al dia. Medido el 13 nov 2026: recien
-    # abierto, con sus 6 pestañas, Chrome usa unos 1.550 MB de verdad; si llega
-    # a 3.500 se reinicia antes (ver _memoria_chrome_mb).
-    RECICLAR_SEG = 7200
-    MEMORIA_MAX_MB = 3500
-    _ultima_medida = [0.0]
+    RECICLAR_SEG = 1800
     nacido = 0.0
     while True:
         try:
@@ -1280,16 +1204,7 @@ def main():
                     print("Esperando a que pases Cloudflare/login en la ventana visible de Stake...")
 
             # Reciclaje periódico anti-fugas.
-            _demasiada = False
-            if nacido and time.time() - _ultima_medida[0] > 60:
-                _ultima_medida[0] = time.time()
-                _mb = _memoria_chrome_mb()
-                _demasiada = bool(_mb and _mb > MEMORIA_MAX_MB
-                                  and time.time() - nacido > 600)
-                if _demasiada:
-                    print("[MEMORIA] Chrome usa %d MB (tope %d): se reinicia antes"
-                          % (_mb, MEMORIA_MAX_MB), flush=True)
-            if nacido and (time.time() - nacido > RECICLAR_SEG or _demasiada):
+            if nacido and time.time() - nacido > RECICLAR_SEG:
                 print("Reciclando Chrome (mantenimiento).")
                 try: drv.quit()
                 except Exception: pass
