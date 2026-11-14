@@ -2228,8 +2228,10 @@ def _marcar_ticket(cliente_id, codigo, campos):
     if t:
         core.update_ticket_status(t["id"], anulado=campos.get("anulado"),
                                   cobrado=campos.get("cobrado"))
+    # CON EL DIA DEL TICKET: una caja que todavia guarde un ticket VIEJO con el
+    # mismo numero no lo confunde con este (ver _aplicar_ordenes_del_servidor).
     _orden_para_la_caja(cliente_id, codigo, "anular" if campos.get("anulado") else "cobrar",
-                        campos)
+                        dict(campos, fecha=(t or {}).get("fecha", "")))
     return bool(t)
 
 
@@ -3559,7 +3561,8 @@ def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
 
     core.update_ticket_premio(t["id"], premio_final)
     core.update_ticket_status(t["id"], cobrado=True)
-    _orden_para_la_caja(cid, t["codigo"], "cobrar", {"premio": premio_final, "cobrado": 1})
+    _orden_para_la_caja(cid, t["codigo"], "cobrar", {"premio": premio_final, "cobrado": 1,
+                                                    "fecha": t.get("fecha", "")})
     _log_accion_dueno(cid, "COBRO (móvil)", t, premio_final)
     return {"ok": True,
             "mensaje": f"Ticket {t['codigo']} cobrado. "
@@ -3577,10 +3580,12 @@ def dueno_anular_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
         raise HTTPException(400, "Contraseña incorrecta.")
     if era_cobrado:
         core.update_ticket_status(t["id"], anulado=True, cobrado=False)
-        _orden_para_la_caja(cid, t["codigo"], "anular", {"anulado": 1, "cobrado": 0})
+        _orden_para_la_caja(cid, t["codigo"], "anular", {"anulado": 1, "cobrado": 0,
+                                                        "fecha": t.get("fecha", "")})
     else:
         core.update_ticket_status(t["id"], anulado=True)
-        _orden_para_la_caja(cid, t["codigo"], "anular", {"anulado": 1})
+        _orden_para_la_caja(cid, t["codigo"], "anular", {"anulado": 1,
+                                                        "fecha": t.get("fecha", "")})
     _log_accion_dueno(cid, "ANULACION (móvil)", t, 0)
     return {"ok": True, "mensaje": f"Ticket {t['codigo']} anulado."}
 

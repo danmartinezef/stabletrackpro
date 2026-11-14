@@ -2820,6 +2820,14 @@ def _aplicar_ordenes_del_servidor():
                     # los tickets viejos 1 al 27 y las ordenes ya figuraban hechas.
                     continue
             elif accion in ("cobrar", "anular"):
+                # SOLO EL TICKET DE ESE DIA, igual que al borrar. Danny (13 nov
+                # 2026): "si una persona cierra o anula ... en SU local, se debe
+                # cerrar o anular solo en SU local". Sin esto, una caja que guarde
+                # un ticket viejo con el mismo numero lo anulaba a EL, daba la orden
+                # por hecha, y el ticket de verdad quedaba sin anular.
+                if (campos.get("fecha")
+                        and str(fila[1] or "")[:10] != str(campos.get("fecha") or "")[:10]):
+                    continue
                 if campos.get("premio") is not None:
                     update_ticket_premio(fila[0], campos["premio"])
                 update_ticket_status(fila[0],
@@ -3990,7 +3998,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.76"
+VERSION_APP = "1.1.77"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
