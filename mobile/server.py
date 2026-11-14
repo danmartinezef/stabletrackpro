@@ -5564,7 +5564,13 @@ def admin_factura_pdf(fid: int, u: dict = Depends(solo_admin)):
 @app.get("/api/dueno/facturas")
 def dueno_facturas(u: dict = Depends(solo_dueno)):
     """Las facturas de sus locales, para VERLAS (no hay PDF para el dueño)."""
-    return {"facturas": [_con_textos(f) for f in core.facturas_de(cliente_id=u["cliente_id"])]}
+    fs = []
+    for f in core.facturas_de(cliente_id=u["cliente_id"]):
+        f = _con_textos(f)
+        for k in ("resultado", "resultado_fmt", "positivo"):
+            f.pop(k, None)            # la factura del cliente no dice si gano o perdio
+        fs.append(f)
+    return {"facturas": fs}
 
 
 @app.get("/api/admin/locales/{lid}")

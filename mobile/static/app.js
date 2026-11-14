@@ -2302,7 +2302,8 @@ function htmlPeriodo(n) {
 
 function detalleFacturaHtml(f, conPdf) {
   const fila = (k, v, col) => `<div class="card-sub"${col ? ` style="color:${col}"` : ""}>${k}: <b>${esc(String(v ?? "—"))}</b></div>`;
-  const res = f.resultado > 0 ? "GANÓ" : (f.resultado < 0 ? "PERDIÓ" : "EN CERO");
+  // Sin "ganó / perdió": la factura es la que se le entrega al cliente. Eso solo
+  // se ve en el periodo en curso y en la lista de facturas del Superadmin/Admin.
   return `<div class="card" style="margin:4px 0 8px">
     ${fila("Factura", f.numero)}
     ${fila("Fecha de emisión", f.creada_txt)}
@@ -2315,7 +2316,6 @@ function detalleFacturaHtml(f, conPdf) {
     ${fila("Total vendido", f.vendido_fmt)}
     ${fila("Premios ganados", f.premios_fmt)}
     ${fila("Reembolsos", f.reembolsos_fmt)}
-    ${fila("Resultado del local", `${f.resultado_fmt} (${res})`, f.positivo ? "#4ADE80" : "#FCA5A5")}
     ${fila(`Comisión del periodo (${fmtPct(f.porcentaje)}%)`, f.comision_fmt)}
     ${f.saldo_anterior ? fila("Saldo pendiente anterior", f.saldo_anterior_fmt) : ""}
     ${f.favor_anterior ? fila("Pagado de más antes (se descuenta)", "- " + f.favor_anterior_fmt, "#4ADE80") : ""}
@@ -2333,7 +2333,7 @@ function pintarFacturas(cont, facturas, conPdf) {
         <div class="fila-nombre">🧾 ${esc(f.numero)} · ${esc(f.local || "")}</div>
         <div class="fila-detalle">${esc(f.desde_txt || "")} al ${esc(f.hasta_txt || "")} · total ${esc(f.total_a_pagar_fmt || "")}</div>
       </div>
-      <span style="flex-shrink:0;color:${f.positivo ? "#4ADE80" : "#FCA5A5"}">${f.resultado > 0 ? "ganó" : (f.resultado < 0 ? "perdió" : "en cero")}</span>
+      ${conPdf ? `<span style="flex-shrink:0;color:${f.positivo ? "#4ADE80" : "#FCA5A5"}">${f.resultado > 0 ? "ganó" : (f.resultado < 0 ? "perdió" : "en cero")}</span>` : ""}
     </div>
     <div class="oculto" id="fac-det-${f.id}"></div>`).join("");
   cont.querySelectorAll(".fila[data-fid]").forEach(el => el.addEventListener("click", () => {

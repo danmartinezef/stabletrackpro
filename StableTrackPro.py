@@ -38430,8 +38430,7 @@ class SuperAdminApp:
                  ("Tickets vendidos", fa.get("tickets")), ("Tickets anulados", fa.get("anulados")),
                  ("Total vendido", fa.get("vendido_fmt")), ("Premios ganados", fa.get("premios_fmt")),
                  ("Reembolsos", fa.get("reembolsos_fmt")),
-                 ("Resultado del local", "%s (%s)" % (fa.get("resultado_fmt"),
-                     "GANÓ" if _r > 0 else ("PERDIÓ" if _r < 0 else "EN CERO"))),
+                 # (sin "gano/perdio": la factura es para el cliente)
                  ("Comisión (%s%%)" % _fmt_pct(fa.get("porcentaje", 0)), fa.get("comision_fmt"))]
         if fa.get("saldo_anterior"):
             filas.append(("Saldo pendiente anterior", fa.get("saldo_anterior_fmt")))
@@ -42186,11 +42185,9 @@ def generar_pdf_factura(f, ruta=None):
                             ("Premios ganados", formato_monto(f.get("premios", 0))),
                             ("Reembolsos", formato_monto(f.get("reembolsos", 0)))):
         p.cols([(MG, etiqueta + ":"), (MG + 220, valor)], size=10, fg_rgb=NEG)
-    _r = float(f.get("resultado", 0) or 0)
-    p.cols([(MG, "Resultado del local:"),
-            (MG + 220, "%s  (%s)" % (formato_monto(abs(_r)),
-                                     "GANÓ" if _r > 0 else ("PERDIÓ" if _r < 0 else "EN CERO")))],
-           size=11, bold=True, fg_rgb=(VRD if _r >= 0 else ROJ))
+    # SIN "GANO / PERDIO". Danny (13 nov 2026): "lo de los resultados del local si
+    # gano o perdio solo lo debe decir en el programa, NO EN LA FACTURA, la factura
+    # se le entrega al cliente". Eso queda en la ficha del local (periodo en curso).
     if f.get("pendientes"):
         p.row("%d ticket(s) del periodo todavía sin resultado al emitir la factura."
               % f["pendientes"], size=9, rgb=GRS)
