@@ -9545,7 +9545,7 @@ def avisar_cierre_caja(cliente_id, local_id, caja_num, cajero_nombre,
     _num = ("%03d" % int(_dig)) if _dig else str(caja_num or "?")
     lineas = [
         "🧾 Cierre de caja (%s)" % (tipo or "manual"),
-        ahora_colombia().strftime("%d/%m/%Y %H:%M"),
+        ahora_de_cliente(cliente_id).strftime("%d/%m/%Y %H:%M"),
         ("Local: %s" % _loc) if _loc else "",
         "Caja %s · %s" % (_num, cajero_nombre or "?"),
         "Esperado: " + formato_monto(esperado),
@@ -9642,7 +9642,7 @@ def _avisar_apertura_por_el_servidor(cliente_id, local_id, cajero_nombre, caja_i
         cliente_id, "apertura_cajero", "🔓 Un cajero abrió su turno",
         "%sCaja %s · %s" % (("Local: %s" % _loc + chr(10)) if _loc else "",
                             _num, cajero_nombre or "?") + chr(10) +
-        ahora_colombia().strftime("%d/%m/%Y a las %H:%M"),
+        ahora_de_cliente(cliente_id).strftime("%d/%m/%Y a las %H:%M"),
         str(caja_id or ""))
 
 
@@ -9723,7 +9723,7 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
     texto = ("\U0001F514 \U0001F513 Abri\u00f3 su turno" + chr(10) +
              ("Local: %s" % _loc + chr(10) if _loc else "") +
              "Caja %s \u00b7 %s" % (_num, cajero_nombre or "?") + chr(10) +
-             ahora_colombia().strftime("%d/%m/%Y a las %H:%M"))
+             ahora_de_cliente(cliente_id).strftime("%d/%m/%Y a las %H:%M"))
     # Y TAMBIEN A LA BANDEJA, antes de mandarlo, por lo mismo que en el cierre:
     # lo de abajo se va por dos caminos y los dos terminan en `return`.
     #
@@ -9733,7 +9733,7 @@ def avisar_apertura_cajero(cliente_id, local_id, caja_num, cajero_nombre, caja_i
         cliente_id, "apertura_cajero", "🔓 Un cajero abrió su turno",
         "%sCaja %s · %s\n%s" % (("Local: %s\n" % _loc) if _loc else "",
                                     _num, cajero_nombre or "?",
-                                    ahora_colombia().strftime("%d/%m/%Y a las %H:%M")),
+                                    ahora_de_cliente(cliente_id).strftime("%d/%m/%Y a las %H:%M")),
         str(caja_id or ""))
     # UNA CAJA NO TIENE LOS CHATS: los tiene el servidor. Danny (28 oct 2026):
     # "no envio nunca el aviso de que el CAJ002 de Local Principal de DEMO abrio
@@ -11337,6 +11337,18 @@ def pais_del_local(local_id, cliente_id=None):
     if not r:
         return "Colombia"
     return pais_normalizado(r["lp"], pais_normalizado(r["cp"]))
+
+
+def ahora_de_cliente(cliente_id):
+    """La hora de ahora EN EL PAIS del cliente, para escribirsela en un aviso.
+    (El sistema piensa en hora de Colombia; Venezuela va una hora adelante.)"""
+    ahora = ahora_colombia()
+    try:
+        if cliente_id and es_de_venezuela(cliente_id):
+            return ahora + timedelta(hours=1)
+    except Exception:
+        pass
+    return ahora
 
 
 def es_de_venezuela(cliente_id=None, local_id=None) -> bool:
