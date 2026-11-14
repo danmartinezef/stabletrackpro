@@ -32,15 +32,13 @@
         <div class="login-titulo">StableTrack Pro</div>
         <!-- Sin explicaciones: al cliente no le interesa que exista una version
              de telefono y otra de escritorio. Danny (26 oct 2026). -->
-        <!-- UNA VERSION POR PAIS. Danny (14 nov 2026): "debe salir en la pagina
-             web y especificar que es version colombia y version venezuela... con
-             su banderita del pais". Es el MISMO programa: el pais lo dice la
-             cuenta de cada cliente (moneda, hora). Las banderas van dibujadas:
-             en Windows la bandera en emoji sale como dos letras. -->
-        <div class="esc-versiones">
-          <a class="btn esc-descargar" href="#"><svg class="bandera" viewBox="0 0 60 40" aria-hidden="true"><rect width="60" height="20" fill="#FCD116"/><rect y="20" width="60" height="10" fill="#003893"/><rect y="30" width="60" height="10" fill="#CE1126"/></svg><span>Versión Colombia</span></a>
-          <a class="btn esc-descargar" href="#"><svg class="bandera" viewBox="0 0 60 40" aria-hidden="true"><rect width="60" height="13.34" fill="#FCD116"/><rect y="13.33" width="60" height="13.34" fill="#00247D"/><rect y="26.66" width="60" height="13.34" fill="#CF142B"/><circle cx="18.7" cy="21.5" r="1.3" fill="#fff"/><circle cx="21.2" cy="18.5" r="1.3" fill="#fff"/><circle cx="24.4" cy="16.3" r="1.3" fill="#fff"/><circle cx="28.1" cy="15.1" r="1.3" fill="#fff"/><circle cx="31.9" cy="15.1" r="1.3" fill="#fff"/><circle cx="35.6" cy="16.3" r="1.3" fill="#fff"/><circle cx="38.8" cy="18.5" r="1.3" fill="#fff"/><circle cx="41.3" cy="21.5" r="1.3" fill="#fff"/></svg><span>Versión Venezuela</span></a>
-        </div>
+        <!-- UN SOLO PROGRAMA PARA LOS DOS PAISES. Danny (14 nov 2026): "no son dos
+             versiones sino que solo lo define el ponerle el pais? Entonces esos dos
+             botones no son necesarios?". El pais lo dice la cuenta del cliente
+             (moneda, tasa, hora); aqui solo se dice para donde sirve. Las banderas
+             van dibujadas: en Windows la bandera en emoji sale como dos letras. -->
+        <a class="btn esc-descargar" href="#">Descargar para Windows</a>
+        <div class="esc-paises"><svg class="bandera" viewBox="0 0 60 40" aria-hidden="true"><rect width="60" height="20" fill="#FCD116"/><rect y="20" width="60" height="10" fill="#003893"/><rect y="30" width="60" height="10" fill="#CE1126"/></svg><span>Colombia</span><span class="esc-punto">·</span><svg class="bandera" viewBox="0 0 60 40" aria-hidden="true"><rect width="60" height="13.34" fill="#FCD116"/><rect y="13.33" width="60" height="13.34" fill="#00247D"/><rect y="26.66" width="60" height="13.34" fill="#CF142B"/><circle cx="18.7" cy="21.5" r="1.3" fill="#fff"/><circle cx="21.2" cy="18.5" r="1.3" fill="#fff"/><circle cx="24.4" cy="16.3" r="1.3" fill="#fff"/><circle cx="28.1" cy="15.1" r="1.3" fill="#fff"/><circle cx="31.9" cy="15.1" r="1.3" fill="#fff"/><circle cx="35.6" cy="16.3" r="1.3" fill="#fff"/><circle cx="38.8" cy="18.5" r="1.3" fill="#fff"/><circle cx="41.3" cy="21.5" r="1.3" fill="#fff"/></svg><span>Venezuela</span></div>
         <div id="esc-estado" class="esc-nota"></div>
         <!-- Lo que hay que saber ANTES de abrirlo: el aviso de Windows sale antes
              que el instalador, asi que se explica aca (Danny, 27 oct 2026). -->
