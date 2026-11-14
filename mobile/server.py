@@ -691,7 +691,18 @@ _CAMPOS_TICKET = (
     "caja_id", "cajero_nombre", "num_caja", "resultado", "caballos_por_puesto",
     "total_apuesta", "reembolso_monto", "db_carrera_id", "cliente_id",
     "caja_num", "local_id", "pick_legs", "prueba_resultado",
+    # Venezuela: en que moneda se hizo, la tasa y lo que se pago en esa moneda.
+    "moneda", "tasa", "monto_moneda",
 )
+
+
+@app.get("/api/caja/tasa")
+def tasa_para_la_caja(authorization: str = Header(default="")):
+    """La tasa en bolivares con que vende la caja de un local de Venezuela: la
+    que puso su dueño, o la oficial del BCV (ver core.tasa_bs)."""
+    if not _token_central_ok(authorization):
+        raise HTTPException(status_code=401, detail="token del servidor central invalido")
+    return core.tasa_bs(_caja_de(authorization))
 
 
 @app.post("/api/caja/tickets")

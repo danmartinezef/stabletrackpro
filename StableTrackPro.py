@@ -4038,7 +4038,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.1.78"
 
-ESQUEMA_VERSION = 12  # 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
+ESQUEMA_VERSION = 13  # 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
                       # 10: los indices de tickets por (cliente, local, fecha, monto) y
                       #     (cliente, fecha, monto). Sin subir este numero, init_db sale
@@ -4633,6 +4633,13 @@ def init_db():
         conn.execute("ALTER TABLE vendedores ADD COLUMN demo INTEGER DEFAULT 0")
     if "demo" not in {row[1] for row in conn.execute("PRAGMA table_info(clientes)")}:
         conn.execute("ALTER TABLE clientes ADD COLUMN demo INTEGER DEFAULT 0")
+    # VENEZUELA: en que moneda se hizo el ticket, lo que se pago en ella y la
+    # tasa (Bs por dolar). Vacio = la moneda de siempre del local.
+    _tk_cols = {row[1] for row in conn.execute("PRAGMA table_info(tickets)")}
+    for _c, _t in (("moneda", "TEXT DEFAULT ''"), ("tasa", "REAL DEFAULT 0"),
+                   ("monto_moneda", "REAL DEFAULT 0")):
+        if _c not in _tk_cols:
+            conn.execute("ALTER TABLE tickets ADD COLUMN %s %s" % (_c, _t))
     # Los ADMIN viven en esta misma tabla con tipo='admin': tienen usuario y clave
     # igual que un vendedor, y así se reusa todo el login y la gestión que ya existe
     # en vez de crear una tabla y un flujo paralelos.
@@ -5706,8 +5713,8 @@ def save_ticket(ticket):
              tipo, caballos, monto, premio, anulado, cobrado,
              caja_id, cajero_nombre, num_caja, resultado,
              caballos_por_puesto, total_apuesta, reembolso_monto, db_carrera_id, cliente_id, caja_num,
-             local_id, pick_legs)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             local_id, pick_legs, moneda, tasa, monto_moneda)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         ticket["id"],
         ticket["codigo"],
@@ -5740,6 +5747,10 @@ def save_ticket(ticket):
         # LAS PATAS DEL PICK. Sin esto el ticket no se puede volver a resolver
         # desde ningún otro proceso ni después de reiniciar.
         json.dumps(ticket.get("pick_legs") or [], ensure_ascii=False),
+        # Venezuela (ver en_moneda_del_ticket). Colombia: vacio.
+        ticket.get("moneda") or "",
+        float(ticket.get("tasa") or 0),
+        float(ticket.get("monto_moneda") or 0),
     ))
     conn.commit()
     conn.close()
@@ -5932,6 +5943,10 @@ def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
             "pick_legs":        _legs,
             "prueba_resultado": (r["prueba_resultado"]
                                  if "prueba_resultado" in r.keys() else ""),
+            # Venezuela: en que moneda se hizo y a que tasa (ver en_moneda_del_ticket).
+            "moneda":           (r["moneda"] if "moneda" in r.keys() else "") or "",
+            "tasa":             (r["tasa"] if "tasa" in r.keys() else 0) or 0,
+            "monto_moneda":     (r["monto_moneda"] if "monto_moneda" in r.keys() else 0) or 0,
         })
     return tickets
 
@@ -14717,13 +14732,112 @@ MONEDAS = {
 MONEDA_BUILD = "COP"
 
 _MONEDA = MONEDA_BUILD if MONEDA_BUILD in MONEDAS else "COP"
+# VENEZUELA: la caja de un local de Venezuela lleva sus cuentas en DOLARES (la
+# base), aunque venda en bolivares: el ticket en Bs guarda lo que se pago y la
+# tasa, y su monto en dolares. Asi comision, cuadre y factura no cambian.
+_MONEDA_DEL_LOCAL = None
 
 
 def _aplicar_moneda(cfg: dict):
     """La moneda es FIJA por build (MONEDA_BUILD); la config del dueño ya NO la cambia.
-    Se mantiene la firma por compatibilidad con quien la llamaba."""
+    Se mantiene la firma por compatibilidad con quien la llamaba. (La caja de un
+    local de Venezuela la fija en dolares: ver fijar_moneda_del_local.)"""
     global _MONEDA
-    _MONEDA = MONEDA_BUILD if MONEDA_BUILD in MONEDAS else "COP"
+    _MONEDA = _MONEDA_DEL_LOCAL or (MONEDA_BUILD if MONEDA_BUILD in MONEDAS else "COP")
+
+
+# LA HORA EN VENEZUELA. Todo el sistema piensa en hora de Colombia: las horas de
+# las carreras, los cortes de cobro, las facturas, los dias de los tickets. Un
+# computador en Venezuela marca una hora MAS, y comparar su reloj con la hora de
+# cierre de una carrera la daria por cerrada una hora antes. Por eso la caja de
+# un local de Venezuela piensa por dentro en hora de Colombia, como el servidor
+# y todas las cajas, y solo al MOSTRAR le suma su hora (a_hora_local).
+_DESFASE_LOCAL_H = 0          # Venezuela: +1 (UTC-4 contra UTC-5; ninguna cambia de hora)
+_datetime_real = datetime
+
+
+class _RelojDeColombia(datetime):
+    """`datetime` con el reloj de Colombia aunque el computador este en otra zona.
+    Solo cambia lo que depende de la zona del computador: now/today/fromtimestamp
+    (y timestamp, que lee una fecha sin zona como si fuera de este computador)."""
+
+    @classmethod
+    def _propio(cls, d):
+        return cls.combine(d.date(), d.timetz())
+
+    @classmethod
+    def now(cls, tz=None):
+        if tz is not None:
+            return cls._propio(_datetime_real.now(tz))
+        return cls._propio(_datetime_real.now(ZONA_COLOMBIA).replace(tzinfo=None))
+
+    @classmethod
+    def today(cls):
+        return cls.now()
+
+    @classmethod
+    def fromtimestamp(cls, t, tz=None):
+        if tz is not None:
+            return cls._propio(_datetime_real.fromtimestamp(t, tz))
+        return cls._propio(_datetime_real.fromtimestamp(t, ZONA_COLOMBIA).replace(tzinfo=None))
+
+    def timestamp(self):
+        if self.tzinfo is None:
+            return _datetime_real.timestamp(self.replace(tzinfo=ZONA_COLOMBIA))
+        return _datetime_real.timestamp(self)
+
+
+def _usar_reloj_de_colombia():
+    """Desde aqui, en este proceso, `datetime` es el de Colombia."""
+    global datetime
+    if datetime is _datetime_real:
+        datetime = _RelojDeColombia
+
+
+def a_hora_local(dt):
+    """Una fecha del sistema (hora de Colombia) en la hora del local, para
+    mostrarla. En Colombia no cambia nada."""
+    if dt is None or not _DESFASE_LOCAL_H:
+        return dt
+    return dt + timedelta(hours=_DESFASE_LOCAL_H)
+
+
+def hora_txt_local(txt):
+    """'7:15 PM' (Colombia) -> '8:15 PM' (Venezuela). Lo que no se entienda, igual."""
+    if not _DESFASE_LOCAL_H or not txt:
+        return txt
+    try:
+        d = _datetime_real.strptime(str(txt).strip(), "%I:%M %p")
+    except ValueError:
+        return txt
+    return (d + timedelta(hours=_DESFASE_LOCAL_H)).strftime("%I:%M %p").lstrip("0")
+
+
+def fecha_txt_local(txt):
+    """'2026-11-14 23:30:00' (Colombia) -> '2026-11-15 00:30:00' (Venezuela)."""
+    if not _DESFASE_LOCAL_H or not txt:
+        return txt
+    try:
+        d = _datetime_real.strptime(str(txt)[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return txt
+    return (d + timedelta(hours=_DESFASE_LOCAL_H)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def fijar_moneda_del_local(local_id, cliente_id=None) -> bool:
+    """La caja de un local de Venezuela trabaja en dolares, piensa en hora de
+    Colombia y muestra la de Venezuela. True si es de alla."""
+    global _MONEDA_DEL_LOCAL, _MONEDA, MONTO_MINIMO, _DESFASE_LOCAL_H
+    if not (local_id or cliente_id):
+        return False
+    if (pais_del_local(local_id, cliente_id) if local_id
+            else ("Venezuela" if es_de_venezuela(cliente_id) else "Colombia")) != "Venezuela":
+        return False
+    _MONEDA_DEL_LOCAL = _MONEDA = "USD"
+    MONTO_MINIMO = 1            # un dolar (en Colombia son $1.000 pesos)
+    _DESFASE_LOCAL_H = 1
+    _usar_reloj_de_colombia()
+    return True
 
 
 def moneda_actual() -> dict:
@@ -14787,9 +14901,48 @@ def _formato_miles(valor):
     sep = MONEDAS.get(_MONEDA, MONEDAS["COP"])["sep"]
     return f"{int(round(valor)):,}".replace(",", sep)
 
+def _formato_con_decimales(valor):
+    """1234.5 -> '1.234,50'; 1234 -> '1.234'. Dolares y bolivares tienen
+    centimos; el peso no (por eso el peso sigue con _formato_miles)."""
+    v = float(valor or 0)
+    if abs(v - round(v)) < 0.005:
+        return f"{int(round(v)):,}".replace(",", ".")
+    return f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def formato_en_moneda(valor, moneda):
+    """El monto con el simbolo de ESA moneda: 'US$5', 'Bs 1.234,56', '$1.000'."""
+    m = MONEDAS.get(moneda or "COP", MONEDAS["COP"])
+    if moneda in ("USD", "VES"):
+        return m["simbolo"] + _formato_con_decimales(valor)
+    return m["simbolo"] + f"{int(round(valor or 0)):,}".replace(",", m["sep"])
+
+
 def formato_monto(valor):
+    if _MONEDA in ("USD", "VES"):
+        return formato_en_moneda(valor, _MONEDA)
     m = MONEDAS.get(_MONEDA, MONEDAS["COP"])
     return m["simbolo"] + _formato_miles(valor)
+
+
+def en_moneda_del_ticket(ticket, valor_base):
+    """(valor, moneda) de un monto del ticket en la moneda en que SE HIZO. Un
+    ticket en bolivares guarda su tasa: lo que se jugo y lo que paga salen en Bs
+    con ESA tasa (Bs 1.000 a 5,40 paga Bs 2.700, sin importar la tasa de hoy)."""
+    mon = (ticket or {}).get("moneda") or ""
+    try:
+        tasa = float((ticket or {}).get("tasa") or 0)
+    except (TypeError, ValueError):
+        tasa = 0
+    if mon == "VES" and tasa > 0:
+        return float(valor_base or 0) * tasa, "VES"
+    return float(valor_base or 0), (mon or _MONEDA)
+
+
+def monto_del_ticket(ticket, valor_base):
+    """El texto de un monto del ticket en su moneda ('Bs 1.000', 'US$5')."""
+    v, m = en_moneda_del_ticket(ticket, valor_base)
+    return formato_en_moneda(v, m) if m in ("USD", "VES") else formato_monto(v)
 
 formato_mono = formato_monto   # alias usado en reportes de vendedor
 
@@ -22472,7 +22625,7 @@ class UIManagerMixin:
             _d2 = _distancia_a_metros(car.get("distancia") or "")
             _d2 = ("  ·  " + _d2) if _d2 and _d2 not in ("–", "-") else ""
             self._poner_titulo_carrera(
-                f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {car['hora']}{_d2}")
+                f"{hip['nombre']}  ·  Carrera #{car['numero']}  ·  {hora_txt_local(car['hora'])}{_d2}")
             self._actualizar_vista_caballos(tipo)
             self._refrescar_carreras_rapidas()
         self._seleccionar_tipo(tipo)
@@ -22588,7 +22741,7 @@ class UIManagerMixin:
         self.lbl_hora = tk.Label(barra, text="--:--:--", bg=COLOR_AZUL, fg="white",
                                  font=self.f_reloj)
         self.lbl_hora.pack(side="right", padx=8)
-        tk.Label(barra, text=datetime.now().strftime("%d/%m/%Y"),
+        tk.Label(barra, text=a_hora_local(datetime.now()).strftime("%d/%m/%Y"),
                  bg=COLOR_AZUL, fg="white", font=self.f_normal).pack(side="right", padx=8)
 
         main = tk.Frame(self.root, bg=T["app"])
@@ -22739,7 +22892,7 @@ class UIManagerMixin:
         self.frame_hip.bind("<MouseWheel>", _scroll_hip)
 
         for h in HIPODROMOS:
-            primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
+            primera = hora_txt_local(h["carreras"][0]["hora"]) if h.get("carreras") else ""
             btn = RoundedButton(
                 self.frame_hip, text=self._texto_boton_hipodromo(h),
                 # La letra la decide el NOMBRE: si no cabe entero, baja solo para
@@ -23372,7 +23525,7 @@ class UIManagerMixin:
         # rojo=en proceso, gris=con resultados). Cada botón se guarda en _crr_btns
         # para poder actualizar SOLO su color luego, sin recrearlo (fast path).
         for c in otras:
-            btn = RoundedButton(contenedor, text=f"#{c['numero']}  {c['hora']}",
+            btn = RoundedButton(contenedor, text=f"#{c['numero']}  {hora_txt_local(c['hora'])}",
                             font=btn_font, bg=self._bg_carrera_rapida(c), fg="white",
                             padx=btn_padx, pady=btn_pady, cursor="hand2",
                             command=lambda x=c: self._seleccionar_carrera(x))
@@ -23442,8 +23595,16 @@ class UIManagerMixin:
         self._lbl_min_monto.pack(anchor="w", after=fila_entry)
         inner = tk.Frame(fila_entry, bg=T["suave"])
         inner.pack(fill="x")
-        tk.Label(inner, text="$", bg=T["suave"], fg=T["titulo"],
-                 font=self.f_monto).pack(side="left", padx=(10, 2))
+        if getattr(self, "es_venezuela", False):
+            # EL SIMBOLO ES EL INTERRUPTOR: un clic y se cobra en la otra moneda.
+            self._btn_moneda = tk.Label(inner, text="", bg=COLOR_AZUL, fg="white",
+                                        font=self.f_normal_bold, cursor="hand2",
+                                        padx=8, pady=4)
+            self._btn_moneda.pack(side="left", padx=(8, 2))
+            self._btn_moneda.bind("<Button-1>", lambda e: self._cambiar_moneda_apuesta())
+        else:
+            tk.Label(inner, text="$", bg=T["suave"], fg=T["titulo"],
+                     font=self.f_monto).pack(side="left", padx=(10, 2))
         self.entry_monto = tk.Entry(
             inner, font=self.f_monto, textvariable=self.var_monto,
             bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
@@ -23456,12 +23617,20 @@ class UIManagerMixin:
         fila_btns.pack(fill="x", pady=2)
         for i in range(6):
             fila_btns.grid_columnconfigure(i, weight=1)
-        for i, (txt, val) in enumerate([("+2k", 2000), ("+5k", 5000), ("+10k", 10000),
-                                         ("+50k", 50000), ("+100k", 100000)]):
-            RoundedButton(fila_btns, text=txt, font=self.f_normal_bold, radius=12,
-                          bg=COLOR_AZUL, fg="white", app_bg=T["panel"], padx=6, pady=8,
-                          command=lambda v=val: self._sumar_monto(v)
-                          ).grid(row=0, column=i, padx=2, sticky="ew")
+        self._btns_rapidos = []
+        for i, (txt, val) in enumerate(self._montos_rapidos()):
+            _b = RoundedButton(fila_btns, text=txt, font=self.f_normal_bold, radius=12,
+                               bg=COLOR_AZUL, fg="white", app_bg=T["panel"], padx=6, pady=8,
+                               command=lambda i=i: self._sumar_monto(self._montos_rapidos()[i][1]))
+            _b.grid(row=0, column=i, padx=2, sticky="ew")
+            self._btns_rapidos.append(_b)
+        if getattr(self, "es_venezuela", False):
+            # Cuanto es en la otra moneda, a que tasa: lo que el cajero le canta
+            # al cliente cuando paga en bolivares.
+            self._lbl_equiv = tk.Label(content, text="", bg=T["panel"], fg=T["texto_sec"],
+                                       font=self.f_pequena, anchor="w")
+            self._lbl_equiv.pack(anchor="w", before=fila_btns)
+            self._pintar_moneda()
         RoundedButton(fila_btns, text="CLR", font=self.f_normal_bold, radius=12,
                       bg=COLOR_ROJO, fg="white", app_bg=T["panel"], padx=6, pady=8,
                       command=self._limpiar_monto
@@ -23721,9 +23890,9 @@ class UIManagerMixin:
         frame = _dcard.inner
         estado_txt, estado_color = self._estado_ticket_display(ticket)
         jugadas   = ticket.get("jugadas", 1)
-        monto_lbl = (f"{formato_monto(ticket['apuesta_unitaria'])} × {jugadas} jugadas"
-                     f" = {formato_monto(ticket['total_apuesta'])}"
-                     if jugadas > 1 else formato_monto(ticket["monto"]))
+        monto_lbl = (f"{monto_del_ticket(ticket, ticket['apuesta_unitaria'])} × {jugadas} jugadas"
+                     f" = {monto_del_ticket(ticket, ticket['total_apuesta'])}"
+                     if jugadas > 1 else monto_del_ticket(ticket, ticket["monto"]))
         for etq, val, col in [
             ("Ticket #:",  ticket["codigo"],  T["titulo"]),
             ("Fecha:",     ticket["fecha"],   T["texto"]),
@@ -25218,8 +25387,10 @@ class UIManagerMixin:
     def _on_monto_change(self, *args):
         txt = self.var_monto.get()
         dig = "".join(c for c in txt if c.isdigit())
-        self.monto = int(dig) if dig else 0
-        formateado = f"{self.monto:,}".replace(",", ".") if dig else ""
+        self._monto_tecleado = int(dig) if dig else 0
+        # En bolivares, lo que se escribe es Bs y la cuenta va en dolares.
+        self.monto = self._a_la_base(self._monto_tecleado)
+        formateado = f"{self._monto_tecleado:,}".replace(",", ".") if dig else ""
         if formateado != txt:
             entry = self._entry_monto_foco()
             # Se cuenta en DÍGITOS, no en caracteres: los puntos se mueven solos al
@@ -25252,7 +25423,84 @@ class UIManagerMixin:
 
     # --- _sumar_monto ---
     def _sumar_monto(self, v):
-        self.var_monto.set(str(self.monto + v))
+        self.var_monto.set(str(int(getattr(self, "_monto_tecleado", self.monto) or 0) + v))
+
+    # ── VENEZUELA: bolivares o dolares ───────────────────────────────────────
+    def _montos_rapidos(self):
+        if getattr(self, "moneda_apuesta", "") == "USD":
+            return [("+1", 1), ("+5", 5), ("+10", 10), ("+20", 20), ("+50", 50)]
+        if getattr(self, "moneda_apuesta", "") == "VES":
+            return [("+500", 500), ("+1k", 1000), ("+5k", 5000), ("+10k", 10000),
+                    ("+50k", 50000)]
+        return [("+2k", 2000), ("+5k", 5000), ("+10k", 10000), ("+50k", 50000),
+                ("+100k", 100000)]
+
+    def _fmt_apuesta(self, valor_base):
+        """Un monto de la cuenta, en la moneda en que se esta vendiendo ahora."""
+        if getattr(self, "moneda_apuesta", "") == "VES" and self._tasa_actual() > 0:
+            return formato_en_moneda(valor_base * self._tasa_actual(), "VES")
+        return formato_monto(valor_base)
+
+    def _tasa_actual(self) -> float:
+        try:
+            return float((getattr(self, "tasa_bs", None) or {}).get("valor") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _a_la_base(self, tecleado):
+        """Lo escrito en el cuadro, en la moneda de la cuenta (dolares en
+        Venezuela). En bolivares sin tasa da 0: no se puede vender."""
+        if getattr(self, "moneda_apuesta", "") == "VES":
+            t = self._tasa_actual()
+            return (tecleado / t) if t > 0 else 0
+        return tecleado
+
+    def _cambiar_moneda_apuesta(self):
+        self.moneda_apuesta = "VES" if self.moneda_apuesta == "USD" else "USD"
+        try:
+            _guardar_config({"moneda_apuesta": self.moneda_apuesta})
+        except Exception:
+            pass
+        self.var_monto.set("")          # lo escrito era de la otra moneda
+        self._pintar_moneda()
+
+    def _pintar_moneda(self):
+        if not getattr(self, "es_venezuela", False):
+            return
+        try:
+            if getattr(self, "_btn_moneda", None) is not None:
+                self._btn_moneda.configure(
+                    text="Bs" if self.moneda_apuesta == "VES" else "US$",
+                    bg=COLOR_VERDE if self.moneda_apuesta == "VES" else COLOR_AZUL)
+            for _b, (_txt, _v) in zip(getattr(self, "_btns_rapidos", []), self._montos_rapidos()):
+                _b.configure(text=_txt)
+            if getattr(self, "_lbl_equiv", None) is not None:
+                t = self._tasa_actual()
+                if self.moneda_apuesta == "VES":
+                    self._lbl_equiv.configure(
+                        text=("Tasa: %s Bs por US$" % _formato_con_decimales(t)) if t > 0
+                        else "Sin tasa del dólar: no se puede vender en bolívares",
+                        fg=self.T["texto_sec"] if t > 0 else COLOR_ROJO)
+                else:
+                    self._lbl_equiv.configure(text="En dólares", fg=self.T["texto_sec"])
+        except Exception:
+            pass
+
+    def _vigilar_tasa_bs(self):
+        """La tasa la da el servidor (la del dueño o la del BCV). Se guarda para
+        abrir sin internet con la ultima conocida."""
+        while True:
+            try:
+                r = _hablar_con_central("/api/caja/tasa", timeout=15)
+                if r and float(r.get("valor") or 0) > 0:
+                    if r != self.tasa_bs:
+                        self.tasa_bs = r
+                        _guardar_config({"tasa_bs_cache": r})
+                        self.root.after(0, self._pintar_moneda)
+                        self.root.after(0, lambda: self.var_monto.set(self.var_monto.get()))
+            except Exception:
+                pass
+            _time_mod.sleep(300)
 
 
     # --- _limpiar_monto ---
@@ -25283,7 +25531,7 @@ class UIManagerMixin:
                 pass
         try:
             jugadas = self._calcular_jugadas()
-            self.lbl_premio.configure(text=formato_monto(self._calcular_premio()))
+            self.lbl_premio.configure(text=self._fmt_apuesta(self._calcular_premio()))
         except Exception:
             jugadas = 0
         try:
@@ -25671,7 +25919,7 @@ class UIManagerMixin:
         self._color_hip = {}
         T = self.T
         for h in HIPODROMOS:
-            primera = h["carreras"][0]["hora"] if h.get("carreras") else ""
+            primera = hora_txt_local(h["carreras"][0]["hora"]) if h.get("carreras") else ""
             # IGUAL QUE EN EL OTRO SITIO QUE CREA ESTOS MISMOS BOTONES.
             #
             # Aca decia  f"{nombre}  {hora}"  —los dos en la MISMA linea— y con
@@ -25907,11 +26155,19 @@ class UIManagerMixin:
         cab_txt  = "  ".join(f"#{c['num']} {c['nombre']}" for c in caballos) if caballos else "—"
 
         jugadas = ticket.get("jugadas", 1)
+        # En la moneda en que se hizo (Venezuela: Bs o US$); en Colombia, igual
+        # que siempre.
         if jugadas > 1:
-            monto_txt = (f"{formato_monto(ticket.get('apuesta_unitaria', ticket['monto']))} "
-                         f"x {jugadas} = {formato_monto(ticket['total_apuesta'])}")
+            monto_txt = (f"{monto_del_ticket(ticket, ticket.get('apuesta_unitaria', ticket['monto']))} "
+                         f"x {jugadas} = {monto_del_ticket(ticket, ticket['total_apuesta'])}")
         else:
-            monto_txt = f"{formato_monto(ticket['monto'])}"
+            monto_txt = f"{monto_del_ticket(ticket, ticket['monto'])}"
+        _linea_tasa = []
+        if ticket.get("moneda") == "VES" and float(ticket.get("tasa") or 0) > 0:
+            _linea_tasa = ["Pagado en bolívares",
+                           "Tasa: %s Bs por US$" % _formato_con_decimales(ticket["tasa"])]
+        elif ticket.get("moneda") == "USD":
+            _linea_tasa = ["Pagado en dólares"]
 
         carrera_full = ticket.get("carrera", "")
         if "·" in carrera_full:
@@ -25927,7 +26183,7 @@ class UIManagerMixin:
             distancia = _distancia_a_metros(self.carrera_actual.get("distancia", ""))
         car_dist = car_txt + (f" ({distancia})" if distancia else "")
 
-        fecha_hora = ticket.get("fecha", "")
+        fecha_hora = fecha_txt_local(ticket.get("fecha", ""))   # Venezuela: su hora
         if " " in fecha_hora:
             fecha_p, hora_p = fecha_hora.split(" ", 1)
         else:
@@ -26032,6 +26288,7 @@ class UIManagerMixin:
             *_lineas_jugada,
             f"[SEP]{sep}",
             f"[B]Total = {monto_txt}",
+            *_linea_tasa,
             # (Se eliminó el separador final "---" que iba después del Total.)
             "",
         ]
@@ -26299,7 +26556,7 @@ class CarreraManagerMixin:
             # Actualizar reloj solo si el widget existe
             if hasattr(self, "lbl_hora") and self.lbl_hora is not None:
                 try:
-                    self.lbl_hora.configure(text=ahora.strftime("%I:%M:%S %p").lstrip("0"))
+                    self.lbl_hora.configure(text=a_hora_local(ahora).strftime("%I:%M:%S %p").lstrip("0"))
                 except tk.TclError:
                     pass
             # Mostrar alerta si TVG está caído (o restaurar LED cuando vuelva)
@@ -26900,7 +27157,7 @@ class TicketManagerMixin:
         _dist = ("  ·  " + _dist) if _dist and _dist not in ("–", "-") else ""
         self._poner_titulo_carrera(
             f"{self.hipodromo_actual['nombre']}  ·  Carrera #{carrera['numero']}"
-            f"  ·  {carrera['hora']}{_dist}{_aviso}")
+            f"  ·  {hora_txt_local(carrera['hora'])}{_dist}{_aviso}")
 
         # Si el tipo actual no está disponible en la nueva carrera, cambiar al primero disponible
         disponibles = set(carrera.get("tipos_disponibles", TIPOS_APUESTA))
@@ -27175,6 +27432,8 @@ class TicketManagerMixin:
 
     # --- _validar_apuesta ---
     def _validar_apuesta(self):
+        if getattr(self, "moneda_apuesta", "") == "VES" and self._tasa_actual() <= 0:
+            return "No hay tasa del dólar: no se puede vender en bolívares"
         tipo = self.tipo_apuesta.get()
         if tipo in TIPOS_PICK:
             n_slots = PICK_CARRERAS[tipo]
@@ -27452,9 +27711,9 @@ class TicketManagerMixin:
                 c_txt = f"#{c['numero']} {c['nombre']}" if c else "?"
                 datos.append((f"Leg {slot+1}:", f"{c_txt}  →  {self._pick_fmt_cabs(cabs)}"))
             datos.append(("Combinaciones:", str(jugadas)))
-            datos.append(("Apuesta unitaria:", formato_monto(self.monto)))
-            datos.append(("Total apuesta:", formato_monto(self.monto * jugadas)))
-            datos.append(("Premio estimado:", formato_monto(self._calcular_premio())))
+            datos.append(("Apuesta unitaria:", self._fmt_apuesta(self.monto)))
+            datos.append(("Total apuesta:", self._fmt_apuesta(self.monto * jugadas)))
+            datos.append(("Premio estimado:", self._fmt_apuesta(self._calcular_premio())))
         elif tipo in TIPOS_COMBINADOS:
             box = self._caballos_por_puesto.get("box", [])
             if box:
@@ -27748,6 +28007,14 @@ class TicketManagerMixin:
                 # W Play aparecian todos bajo "Sin local asignado".
                 "local_id":     getattr(self, "local_id", None),
             }
+
+        # VENEZUELA: en que moneda se hizo, lo que se pago en ella y la tasa.
+        # El monto del ticket queda en dolares (la cuenta del local).
+        if getattr(self, "es_venezuela", False):
+            ticket["moneda"] = self.moneda_apuesta
+            ticket["monto_moneda"] = self._monto_tecleado
+            if self.moneda_apuesta == "VES":
+                ticket["tasa"] = self._tasa_actual()
 
         # PRIMERO EL PAPEL, DESPUES EL TICKET. Danny (3 nov 2026): "hoy cree
         # tickets que no se imprimieron porque salia una impresora que realmente
@@ -28309,9 +28576,9 @@ class DataManagerMixin:
             _jug = ticket.get("jugadas", 1) or 1
             if _jug > 1:
                 _datos.append(("Jugadas", "%d × %s = %s" % (
-                    _jug, formato_monto(ticket.get("apuesta_unitaria",
+                    _jug, monto_del_ticket(ticket, ticket.get("apuesta_unitaria",
                                                    ticket.get("monto", 0))),
-                    formato_monto(ticket.get("total_apuesta",
+                    monto_del_ticket(ticket, ticket.get("total_apuesta",
                                              ticket.get("monto", 0))))))
             else:
                 _datos.append(("Jugó", formato_monto(
@@ -28460,8 +28727,8 @@ class DataManagerMixin:
             if monto_reemb <= 0:
                 monto_reemb = ticket.get("total_apuesta") or ticket.get("monto", 0)
                 es_total = True
-            monto_str = formato_monto(monto_reemb)
-            total_str = formato_monto(ticket.get("total_apuesta") or ticket.get("monto", 0))
+            monto_str = monto_del_ticket(ticket, monto_reemb)
+            total_str = monto_del_ticket(ticket, ticket.get("total_apuesta") or ticket.get("monto", 0))
             clase = "TOTAL" if es_total else "PARCIAL (el resto del ticket sigue vivo)"
             if _mb.askyesno("Caballo retirado (scratch)",
                             f"Ticket {codigo}: caballo RETIRADO.\n\n"
@@ -28581,7 +28848,7 @@ class DataManagerMixin:
             # reservado. Antes se le pasaba COLOR_VERDE, el generico del programa,
             # y por eso la ventana no se distinguia de un boton cualquiera.
             self._ventana_cobro(
-                "Pagar al apostador", formato_monto(premio_final),
+                "Pagar al apostador", monto_del_ticket(ticket, premio_final),
                 _motivo.strip(), ticket=ticket, boton="PAGADO")
 
 
@@ -28619,7 +28886,7 @@ class DataManagerMixin:
         self.lbl_res_anular.configure(text="")
         self.var_pin_anular.set("")
         codigo = ticket["codigo"]
-        monto  = formato_monto(ticket["monto"])
+        monto  = monto_del_ticket(ticket, ticket["monto"])
         if ticket["anulado"]:
             _mb.showinfo("Anulación", f"Ticket {codigo} ya está anulado.")
         elif ticket.get("cobrado"):
@@ -28651,7 +28918,7 @@ class DataManagerMixin:
         update_ticket_status(ticket["id"], anulado=True)
         self.total_sesion  -= ticket["monto"]
         self._ticket_anular = None
-        devuelto = formato_monto(ticket["monto"])
+        devuelto = monto_del_ticket(ticket, ticket["monto"])
         self.lbl_res_anular.configure(
             text=f"✗ ANULADO {ticket['codigo']}\n{devuelto} devueltos.", fg=COLOR_ROJO)
         # (ya no hay boton que deshabilitar: el flujo va entero desde el PIN)
@@ -29050,16 +29317,17 @@ class DataManagerMixin:
                      "✓" if t.get("cobrado") else
                      "★" if t.get("resultado") == "ganador" else
                      "✗" if t.get("resultado") == "perdedor" else "·")
-            monto_str = formato_monto(t.get("total_apuesta", t["monto"]))
+            monto_str = monto_del_ticket(t, t.get("total_apuesta", t["monto"]))
             # PAGO = cuánto movió la caja ese ticket, con signo. Antes ponía el
             # premio de TODOS los tickets, incluso de los perdedores, como si todos
             # hubieran ganado.
-            pago_str = fmt_pagado(estado_txt, t.get("premio"))
+            pago_str = fmt_pagado(estado_txt, t.get("premio"), t)
             dt_t      = self._parse_fecha_ticket(t["fecha"])
             # `dt_t` puede ser None si la fecha no se pudo leer (ver
             # _parse_fecha_ticket). Antes eso era datetime.min; ahora es None, y
             # el ticket se sigue mostrando con la fecha en blanco en vez de
             # desaparecer.
+            dt_t      = a_hora_local(dt_t)          # Venezuela: su hora
             fecha_str = dt_t.strftime("%Y-%m-%d") if dt_t else "—"
             hora_str  = dt_t.strftime("%H:%M:%S") if dt_t else "—"
             _tag = "par" if idx % 2 else "impar"
@@ -30918,6 +31186,20 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self.local_id      = self.usuario_actual.get("local_id") or None
         # Base de datos
         init_db()
+        # VENEZUELA: la caja de un local de alla vende en bolivares o en dolares
+        # (lo elige el cajero) y lleva la cuenta en dolares. Ver en_moneda_del_ticket.
+        self.es_venezuela = fijar_moneda_del_local(self.local_id, self.cliente_id)
+        self._monto_tecleado = 0
+        self.moneda_apuesta = ""
+        self.tasa_bs = {"valor": 0, "origen": "", "fecha": ""}
+        if self.es_venezuela:
+            self.moneda_apuesta = (self.config_app.get("moneda_apuesta") or "USD")
+            if self.moneda_apuesta not in ("USD", "VES"):
+                self.moneda_apuesta = "USD"
+            _tc = _cargar_config().get("tasa_bs_cache") or {}
+            if float(_tc.get("valor") or 0) > 0:
+                self.tasa_bs = _tc
+            threading.Thread(target=self._vigilar_tasa_bs, daemon=True).start()
 
         # Aviso de que abrió su turno. Una vez al día por caja: el dueño quiere
         # saber que su gente llegó y a qué hora, no recibir un mensaje cada vez
@@ -35508,9 +35790,9 @@ class DueñoApp:
         frame = _dcard.inner
         estado_txt, estado_color = self._estado_ticket_display(ticket)
         jugadas   = ticket.get("jugadas", 1)
-        monto_lbl = (f"{formato_monto(ticket['apuesta_unitaria'])} × {jugadas} jugadas"
-                     f" = {formato_monto(ticket['total_apuesta'])}"
-                     if jugadas > 1 else formato_monto(ticket["monto"]))
+        monto_lbl = (f"{monto_del_ticket(ticket, ticket['apuesta_unitaria'])} × {jugadas} jugadas"
+                     f" = {monto_del_ticket(ticket, ticket['total_apuesta'])}"
+                     if jugadas > 1 else monto_del_ticket(ticket, ticket["monto"]))
         for etq, val, col in [
             ("Ticket #:",  ticket["codigo"],  T["titulo"]),
             ("Fecha:",     ticket["fecha"],   T["texto"]),
@@ -42879,9 +43161,11 @@ def pagado_al_apostador(estado, premio):
     return 0
 
 
-def fmt_pagado(estado, premio):
+def fmt_pagado(estado, premio, ticket=None):
     v = pagado_al_apostador(estado, premio)
-    return formato_monto(v) if v else "-"
+    if not v:
+        return "-"
+    return monto_del_ticket(ticket, v) if ticket else formato_monto(v)
 
 
 def fila_premio_ficha(estado, premio, T):
