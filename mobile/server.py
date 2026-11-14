@@ -298,7 +298,12 @@ async def _mundo_de_quien_entro(request: Request, call_next):
 # sus cuentas en dolares (o en Bs); en la ficha de un cliente, la moneda de ese
 # cliente; en las listas, cada fila la suya y los totales partidos por moneda.
 import contextvars as _cv
-_PIDE_BS = _cv.ContextVar("pide_bs", default=False)
+# En que moneda se pidio mirar: 'COP', 'USD', 'VES' o None (la de cada cliente).
+# El Superadmin y el Admin miran en PESOS si no dicen otra cosa (Danny, 14 nov
+# 2026: "como yo estoy en colombia, las deudas se deben reflejar en COP
+# principalmente... pero debe existir la posibilidad de verlo en USD y en VES
+# al cambio del dia"). El dueño de Venezuela, en dolares o en Bs.
+_PIDE_BS = _cv.ContextVar("moneda_que_se_mira", default=None)
 _RUTAS_DE_UN_CLIENTE = [
     (re.compile(r"^/api/(?:superadmin|admin)/clientes/(\d+)(/|$|\.)"), "cliente"),
     (re.compile(r"^/api/(?:superadmin|admin)/locales/(\d+)(/|$)"), "local"),
@@ -323,7 +328,9 @@ def _cliente_de(tipo: str, n: int):
 @app.middleware("http")
 async def _vista_de_quien_mira(request: Request, call_next):
     vista, u = None, None
-    en_bs = (request.headers.get("x-moneda") or "").upper() == "VES"
+    pedida = (request.headers.get("x-moneda") or "").upper()
+    pedida = pedida if pedida in ("COP", "USD", "VES") else None
+    ver = None
     auth = request.headers.get("authorization")
     if auth and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/caja/"):
         try:
@@ -332,20 +339,25 @@ async def _vista_de_quien_mira(request: Request, call_next):
             u = None
     try:
         if u and u.get("rol") == "dueño" and u.get("cliente_id"):
-            vista = core.vista_para(int(u["cliente_id"]), en_bs)
+            # El dueño: en su moneda, o en Bs si es de Venezuela y lo pidio.
+            ver = "VES" if pedida == "VES" else None
+            vista = core.vista_para(int(u["cliente_id"]), ver)
         elif u and u.get("rol") in ("superadmin", "admin"):
+            ver = pedida or "COP"
+            # Lo que se pinta sin cliente (sumas de pesos de siempre): convertido.
+            vista = None if ver == "COP" else core.vista_para(moneda="COP", ver=ver)
             ruta = request.url.path
             for rx, tipo in _RUTAS_DE_UN_CLIENTE:
                 m = rx.match(ruta)
                 if m:
                     cid = _cliente_de(tipo, int(m.group(1)))
                     if cid:
-                        vista = core.vista_para(cid, en_bs)
+                        vista = core.vista_para(cid, ver)
                     break
     except Exception:
         vista = None
     m1 = core._VISTA.set(vista)
-    m2 = _PIDE_BS.set(en_bs)
+    m2 = _PIDE_BS.set(ver)
     try:
         return await call_next(request)
     finally:
@@ -368,7 +380,7 @@ def _total_txt(calcular, cartera=None) -> str:
     `cartera`: los clientes de quien mira (un Admin), para no ponerle una moneda
     en la que no tiene a nadie."""
     mon = ({core.moneda_de_cliente(c["id"]) for c in cartera} if cartera is not None else None)
-    return core.totales_por_moneda(calcular, en_bs=_PIDE_BS.get(), monedas=mon)[0]
+    return core.totales_por_moneda(calcular, ver=_PIDE_BS.get(), monedas=mon)[0]
 
 
 def _clave_sa_ok(u: dict, password: str) -> bool:
@@ -2180,6 +2192,11 @@ def esc_espejo(desde: int = 0, u: dict = Depends(usuario_actual)):
         tablas["clientes"] = del_cliente("clientes", "id")
         tablas["negocio_config"] = [f for f in del_cliente("negocio_config")
                                     if not _clave_secreta(f["clave"])]
+        if u.get("rol") in ("superadmin", "admin"):
+            # Las TASAS del dia (BCV y TRM), para ver en pesos, dolares o Bs.
+            tablas["negocio_config"] += filas(
+                "SELECT * FROM negocio_config WHERE cliente_id=0 AND clave IN "
+                "('tasa_bcv', 'tasa_trm')") if (u.get("demo") or u.get("rol") == "admin") else []
         if u.get("rol") == "superadmin" and not u.get("demo"):
             # Lo del SISTEMA (cliente 0): el bot del equipo y sus chats. Solo el
             # Superadmin: su escritorio es el que avisa al equipo. (El demo no:
@@ -4127,10 +4144,11 @@ def _tasa_bcv_siempre():
 
     def _ciclo():
         while True:
-            try:
-                core.actualizar_tasa_bcv()
-            except Exception:
-                pass
+            for _leer in (core.actualizar_tasa_bcv, core.actualizar_tasa_trm):
+                try:
+                    _leer()
+                except Exception:
+                    pass
             _tm.sleep(1800)
 
     _th.Thread(target=_ciclo, daemon=True, name="tasa_bcv").start()
@@ -4143,10 +4161,14 @@ def monedas_de_quien_mira(u: dict = Depends(usuario_actual)):
     if u.get("rol") == "dueño":
         cid = int(u.get("cliente_id") or 0)
         ve, t = core.es_de_venezuela(cid), core.tasa_bs(cid)
+        opciones = ["USD", "VES"] if ve else []
     else:
         ve, t = "USD" in core.monedas_en_uso(), core.tasa_bs(0)
-    return {"venezuela": bool(ve), "tasa": t.get("valor") or 0,
-            "tasa_txt": core._formato_con_decimales(t.get("valor") or 0)}
+        # El Superadmin y el Admin: pesos, dolares o bolivares, siempre.
+        opciones = ["COP", "USD", "VES"]
+    return {"venezuela": bool(ve), "opciones": opciones, "tasa": t.get("valor") or 0,
+            "tasa_txt": core._formato_con_decimales(t.get("valor") or 0),
+            "trm_txt": core._formato_con_decimales(core.tasa_trm())}
 
 
 @app.get("/api/dueno/tasa")
@@ -7145,7 +7167,7 @@ def _historial_de(rol: str, actor_id=None, periodo: str = "todo") -> tuple:
         for k in ("total_pagado", "por_cobrar", "saldo_favor", "mi_parte"):
             datos[k + "_fmt"] = core.totales_por_moneda(
                 lambda k=k: core.historial_global_cobros(_rol, _act, periodo=periodo)[k],
-                en_bs=_PIDE_BS.get(), monedas=_monedas)[0]
+                ver=_PIDE_BS.get(), monedas=_monedas)[0]
     return datos, quien
 
 

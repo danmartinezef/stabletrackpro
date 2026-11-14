@@ -4036,7 +4036,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.80"
+VERSION_APP = "1.1.81"
 
 ESQUEMA_VERSION = 13  # 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -5102,7 +5102,7 @@ def monedas_en_uso() -> list:
     return [m for m in ("COP", "USD") if m in hay]
 
 
-def totales_por_moneda(calcular, en_bs=False, monedas=None):
+def totales_por_moneda(calcular, ver=None, monedas=None):
     """`calcular()` -> numero, hecho una vez por moneda en uso. Devuelve
     (texto, {moneda: numero}). Una sola moneda: el texto de siempre. Dos:
     '$1.200.000 + US$350' (o '+ Bs ...' si se pidio en bolivares). NUNCA se
@@ -5117,9 +5117,7 @@ def totales_por_moneda(calcular, en_bs=False, monedas=None):
         finally:
             _SOLO_MONEDA.reset(t)
         valores[m] = v
-        with con_vista(vista_para(moneda=m, en_bs=en_bs)):
-            partes.append(formato_monto(v))
-    return " + ".join(partes), valores
+    return texto_por_moneda(valores, ver), valores
 
 
 def listar_clientes():
@@ -11435,6 +11433,65 @@ def actualizar_tasa_bcv():
     return nueva
 
 
+# LA TRM (pesos por dolar), la oficial de Colombia, de datos.gov.co. Danny (14
+# nov 2026): "como yo estoy en colombia, las deudas se deben reflejar en COP
+# principalmente en el superadmin y admin pero debe existir la posibilidad de
+# verlo en USD y en VES al cambio del dia".
+_TRM_URL = ("https://www.datos.gov.co/resource/32sa-8pi3.json"
+            "?$order=vigenciadesde%20DESC&$limit=1")
+
+
+def actualizar_tasa_trm():
+    import urllib.request
+    try:
+        r = json.loads(urllib.request.urlopen(
+            urllib.request.Request(_TRM_URL, headers={"User-Agent": "Mozilla/5.0"}),
+            timeout=25).read())
+        valor = float(r[0]["valor"])
+        fecha = str(r[0].get("vigenciadesde") or "")[:10]
+    except Exception as e:
+        _log_error("TRM: no se pudo leer: %r" % (e,))
+        return None
+    if valor <= 0:
+        return None
+    vieja = neg_get(0, "tasa_trm", None) or {}
+    v0 = float(vieja.get("valor") or 0)
+    if v0 > 0 and abs(valor - v0) / v0 > _BCV_SALTO_MAXIMO:
+        _log_error("TRM: %s -> %s es un salto demasiado grande; no se toma" % (v0, valor))
+        return None
+    nueva = {"valor": valor, "fecha": fecha,
+             "leida": ahora_colombia().strftime("%Y-%m-%d %H:%M:%S")}
+    if (vieja.get("valor"), vieja.get("fecha")) != (valor, fecha):
+        neg_set(0, "tasa_trm", nueva)
+    return nueva
+
+
+def tasa_trm() -> float:
+    """Pesos por dolar (0 si todavia no se ha leido nunca)."""
+    try:
+        return float((neg_get(0, "tasa_trm", None) or {}).get("valor") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def factor_de_cambio(base, ver, cliente_id=None):
+    """Por cuanto se multiplica un monto en `base` para verlo en `ver`. 0 si
+    falta la tasa (y entonces no se convierte). Bolivares: la tasa del cliente
+    de Venezuela (la de su dueño, o la del BCV); sin cliente, la del BCV."""
+    if not ver or base == ver:
+        return 1.0
+    trm = tasa_trm()
+    if base == "USD" and cliente_id:
+        bcv = float(tasa_bs(cliente_id).get("valor") or 0)
+    else:
+        bcv = float(tasa_bcv().get("valor") or 0)
+    tabla = {("COP", "USD"): (1 / trm) if trm else 0,
+             ("COP", "VES"): (bcv / trm) if trm and bcv else 0,
+             ("USD", "COP"): trm,
+             ("USD", "VES"): bcv}
+    return float(tabla.get((base, ver)) or 0)
+
+
 def tasa_bcv():
     """La ultima tasa oficial guardada: {'valor', 'fecha_valor', 'leida'} o {}."""
     return dict(neg_get(0, "tasa_bcv", None) or {})
@@ -15025,15 +15082,21 @@ def moneda_de_cliente(cliente_id) -> str:
         return "COP"
 
 
-def vista_para(cliente_id=None, en_bs=False, moneda=None):
-    """La vista de un cliente (o de una moneda): {'moneda', 'tasa'}. `en_bs`:
-    los dolares se muestran en bolivares con la tasa del cliente."""
-    mon = moneda or moneda_de_cliente(cliente_id)
-    tasa = 0.0
-    if en_bs and mon == "USD":
-        tasa = float((tasa_bs(cliente_id) if cliente_id else
-                      {"valor": tasa_bcv().get("valor") or 0})["valor"] or 0)
-    return {"moneda": mon, "tasa": tasa}
+def vista_para(cliente_id=None, ver=None, moneda=None):
+    """Como se pintan los montos de un cliente (o de una moneda `moneda`):
+    {'moneda': la que se ve, 'factor': por cuanto se multiplica}.
+
+    `ver`: 'COP', 'USD' o 'VES' (True = 'VES', como antes); None = la moneda del
+    propio cliente. Si falta la tasa para convertir, se queda en la suya."""
+    base = moneda or moneda_de_cliente(cliente_id)
+    if ver is True:
+        ver = "VES"
+    if not ver or ver == base:
+        return {"moneda": base, "factor": 1.0}
+    f = factor_de_cambio(base, ver, cliente_id)
+    if f <= 0:
+        return {"moneda": base, "factor": 1.0}
+    return {"moneda": ver, "factor": f}
 
 
 class con_vista:
@@ -15052,8 +15115,9 @@ class con_vista:
         return False
 
 
-# El escritorio: si el que mira pidio ver los dolares en bolivares.
-_VER_EN_BS_ESCRITORIO = False
+# El escritorio del Superadmin/Admin: en que moneda se mira (pesos por defecto).
+_VER_ESCRITORIO = "COP"
+_ETIQUETA_MONEDA = {"COP": "COP", "USD": "US$", "VES": "Bs"}
 
 
 def en_moneda_del_cliente(pos=0):
@@ -15069,8 +15133,8 @@ def en_moneda_del_cliente(pos=0):
                 cid = a[pos] if len(a) > pos else None
                 if isinstance(cid, dict):
                     cid = cid.get("id")
-                if cid and moneda_de_cliente(cid) != "COP":
-                    with con_vista(vista_para(cid, _VER_EN_BS_ESCRITORIO)):
+                if cid and (moneda_de_cliente(cid) != "COP" or _VER_ESCRITORIO != "COP"):
+                    with con_vista(vista_para(cid, _VER_ESCRITORIO)):
                         return fn(self, *a, **k)
             except TypeError:
                 pass
@@ -15113,12 +15177,31 @@ avisar_cierre_caja = con_moneda_del_cliente(
     lambda a, k: k.get("cliente_id") or (a[0] if a else None))(avisar_cierre_caja)
 
 
-def texto_por_moneda(valores, en_bs=False):
-    """{'COP': 1200000, 'USD': 350} -> '$1.200.000 + US$350' (en el orden COP, USD)."""
+def _sumar_en(valores, ver):
+    """{'COP': x, 'USD': y} pasado todo a `ver` y sumado, o None si falta una tasa."""
+    total = 0.0
+    for m, v in valores.items():
+        f = factor_de_cambio(m, ver)
+        if f <= 0:
+            return None
+        total += (v or 0) * f
+    return total
+
+
+def texto_por_moneda(valores, ver=None):
+    """{'COP': 1200000, 'USD': 350}: con `ver` ('COP', 'USD', 'VES'), TODO pasado
+    a esa moneda al cambio del dia y sumado. Sin `ver` (o sin tasa), por moneda:
+    '$1.200.000 + US$350' (nunca se suman sin convertir)."""
+    if ver is True:
+        ver = "VES"
+    if ver:
+        t = _sumar_en(valores, ver)
+        if t is not None:
+            return formato_en_moneda(t, ver)
     partes = []
     for m in ("COP", "USD"):
         if m in valores:
-            with con_vista(vista_para(moneda=m, en_bs=en_bs)):
+            with con_vista(vista_para(moneda=m)):
                 partes.append(formato_monto(valores[m]))
     return " + ".join(partes) or formato_monto(0)
 
@@ -15126,12 +15209,12 @@ def texto_por_moneda(valores, en_bs=False):
 def formato_monto(valor):
     _v = _vista()
     if _v:
-        if _v.get("moneda") == "USD" and float(_v.get("tasa") or 0) > 0:
-            return formato_en_moneda((valor or 0) * float(_v["tasa"]), "VES")
-        if _v.get("moneda") in ("USD", "VES"):
-            return formato_en_moneda(valor, _v["moneda"])
-        if _v.get("moneda") == "COP":
-            return "$" + f"{int(round(valor or 0)):,}".replace(",", ".")
+        _m = _v.get("moneda")
+        _x = (valor or 0) * float(_v.get("factor") or 1)
+        if _m in ("USD", "VES"):
+            return formato_en_moneda(_x, _m)
+        if _m == "COP":
+            return ("-" if _x <= -0.5 else "") + "$" + f"{int(round(abs(_x))):,}".replace(",", ".")
     if _MONEDA in ("USD", "VES"):
         return formato_en_moneda(valor, _MONEDA)
     m = MONEDAS.get(_MONEDA, MONEDAS["COP"])
@@ -33035,7 +33118,7 @@ class DueñoApp:
                 messagebox.showinfo("Bolívares", "Todavía no hay tasa del dólar.",
                                     parent=self.root)
                 return
-            _VISTA_ESCRITORIO = {"moneda": "USD", "tasa": valor}
+            _VISTA_ESCRITORIO = {"moneda": "VES", "factor": valor}
         try:
             self._btn_moneda.configure(text="Bs" if _VISTA_ESCRITORIO else "US$")
         except Exception:
@@ -37996,12 +38079,12 @@ class SuperAdminApp:
         # segundos; y si el panel no esta conectado al servidor, lo DICE en vez
         # de hacer como que refresco algo.
         _tb("🔄 Refrescar", "#0D9488", self._refrescar_ahora).pack(side="right", padx=6)
-        # VENEZUELA: ver los dolares en bolivares. Solo si hay clientes de alla.
+        # EN QUE MONEDA SE MIRA: pesos (lo normal, Danny esta en Colombia),
+        # dolares o bolivares, al cambio del dia (TRM y BCV).
         try:
-            if "USD" in monedas_en_uso():
-                self._btn_moneda = _tb("Bs" if _VER_EN_BS_ESCRITORIO else "US$", "#7C3AED",
-                                       self._cambiar_vista_moneda)
-                self._btn_moneda.pack(side="right", padx=6)
+            self._btn_moneda = _tb(_ETIQUETA_MONEDA.get(_VER_ESCRITORIO, "COP"), "#7C3AED",
+                                   self._cambiar_vista_moneda)
+            self._btn_moneda.pack(side="right", padx=6)
         except Exception:
             pass
         # Config es lo ÚNICO global de verdad (el bot de Telegram del sistema, la
@@ -38427,11 +38510,11 @@ class SuperAdminApp:
                 if self.es_admin:
                     _pm["directos"] = totales_por_moneda(
                         lambda: cuenta_de("admin", self.actor_id)["por_cobrar"],
-                        _VER_EN_BS_ESCRITORIO, _mons)[1]
+                        _VER_ESCRITORIO, _mons)[1]
                 _pm["gano"] = totales_por_moneda(
                     lambda: ganancia_semana("admin" if self.es_admin else "superadmin",
                                             self.actor_id if self.es_admin else None),
-                    _VER_EN_BS_ESCRITORIO, _mons)[1]
+                    _VER_ESCRITORIO, _mons)[1]
                 self._por_moneda = _pm
         except Exception as e:
             _log_error("totales por moneda: %r" % (e,))
@@ -38458,7 +38541,7 @@ class SuperAdminApp:
         # y el total. Baja solo cuando se confirma un pago.
         try:
             _pm = getattr(self, "_por_moneda", None)
-            _tx = (lambda k: texto_por_moneda(_pm[k], _VER_EN_BS_ESCRITORIO)) if _pm else None
+            _tx = (lambda k: texto_por_moneda(_pm[k], _VER_ESCRITORIO)) if _pm else None
             if _pm and self.es_admin:
                 _txt = "DEUDA DE MIS CLIENTES: %s" % _tx("directos")
             elif _pm:
@@ -38562,7 +38645,7 @@ class SuperAdminApp:
                     else "confirmar · ver pagos")
         deuda_total = deuda_admin + deuda_superadmin
         _pm = getattr(self, "_por_moneda", None)
-        _txt_pm = (lambda k, v: texto_por_moneda(_pm[k], _VER_EN_BS_ESCRITORIO)
+        _txt_pm = (lambda k, v: texto_por_moneda(_pm[k], _VER_ESCRITORIO)
                    if _pm and _pm.get(k) else formato_monto(v))
         # CUANTO VA GANANDO ESTA SEMANA. Danny (21 ago 2026): es OTRA pregunta que
         # la deuda — "aunque reporten un pago, el cuanto vas ganando no baja porque
@@ -39710,10 +39793,15 @@ class SuperAdminApp:
                   ).pack(fill="x", padx=16, pady=(0, 12))
 
     def _cambiar_vista_moneda(self):
-        global _VER_EN_BS_ESCRITORIO
-        _VER_EN_BS_ESCRITORIO = not _VER_EN_BS_ESCRITORIO
+        global _VER_ESCRITORIO, _VISTA_ESCRITORIO
+        _orden = ["COP", "USD", "VES"]
+        _VER_ESCRITORIO = _orden[(_orden.index(_VER_ESCRITORIO) + 1) % 3
+                                 if _VER_ESCRITORIO in _orden else 0]
+        # Lo que se pinta sin cliente (los totales de pesos) tambien convertido.
+        _VISTA_ESCRITORIO = (None if _VER_ESCRITORIO == "COP"
+                             else vista_para(moneda="COP", ver=_VER_ESCRITORIO))
         try:
-            self._btn_moneda.configure(text="Bs" if _VER_EN_BS_ESCRITORIO else "US$")
+            self._btn_moneda.configure(text=_ETIQUETA_MONEDA[_VER_ESCRITORIO])
         except Exception:
             pass
         self._refrescar()

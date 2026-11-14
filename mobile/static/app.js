@@ -36,7 +36,8 @@ async function api(path, opts = {}) {
   const headers = opts.headers || {};
   if (SESION) headers["Authorization"] = "Bearer " + SESION.token;
   // Venezuela: los dolares se piden en bolivares (ver pintarBotonMoneda).
-  if (localStorage.getItem("st_moneda") === "VES") headers["X-Moneda"] = "VES";
+  const _mon = localStorage.getItem("st_moneda");
+  if (_mon === "COP" || _mon === "USD" || _mon === "VES") headers["X-Moneda"] = _mon;
   const r = await fetch(API + path, { ...opts, headers });
   if (r.status === 401) {
     cerrarSesion();
@@ -430,13 +431,17 @@ async function pintarBotonMoneda() {
   if (!b) return;
   let r = null;
   try { r = await api("/api/monedas"); } catch (e) { r = null; }
-  if (!r || !r.venezuela) { b.classList.add("oculto"); return; }
-  const enBs = localStorage.getItem("st_moneda") === "VES";
-  b.textContent = enBs ? "Bs" : "US$";
-  b.title = enBs ? "Viendo en bolívares (tasa " + r.tasa_txt + ")" : "Viendo en dólares";
+  const ops = (r && r.opciones) || [];
+  if (!ops.length) { b.classList.add("oculto"); return; }
+  let actual = localStorage.getItem("st_moneda");
+  if (!ops.includes(actual)) { actual = ops[0]; localStorage.setItem("st_moneda", actual); }
+  const nombre = { COP: "COP", USD: "US$", VES: "Bs" };
+  b.textContent = nombre[actual];
+  b.title = actual === "VES" ? "Viendo en bolívares (tasa " + r.tasa_txt + ")"
+          : actual === "USD" ? "Viendo en dólares" : "Viendo en pesos";
   b.classList.remove("oculto");
   b.onclick = () => {
-    localStorage.setItem("st_moneda", enBs ? "USD" : "VES");
+    localStorage.setItem("st_moneda", ops[(ops.indexOf(actual) + 1) % ops.length]);
     pintarBotonMoneda();
     irA(VISTA_ACTUAL);
   };
