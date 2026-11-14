@@ -5074,11 +5074,58 @@ def _marcar_demo(tabla, fila_id):
         _log_error("_marcar_demo %s %s: %r" % (tabla, fila_id, e))
 
 
+# PARTIR LOS TOTALES POR MONEDA: con esto puesto, las listas de clientes solo
+# traen los de esa moneda, y cualquier suma de siempre sale de una sola moneda
+# (ver totales_por_moneda). Sin ponerlo, como siempre.
+_SOLO_MONEDA = _contextvars.ContextVar("stabletrack_solo_moneda", default=None)
+_SQL_ES_VENEZUELA = ("(LOWER(TRIM(COALESCE(pais,''))) LIKE 'venez%' "
+                     "OR LOWER(TRIM(COALESCE(pais,''))) IN ('vzla','ve','ven'))")
+
+
+def _filtro_moneda():
+    m = _SOLO_MONEDA.get()
+    if m == "USD":
+        return " AND " + _SQL_ES_VENEZUELA
+    if m == "COP":
+        return " AND NOT " + _SQL_ES_VENEZUELA
+    return ""
+
+
+def monedas_en_uso() -> list:
+    """['COP'], ['USD'] o ['COP', 'USD'] segun los clientes que se ven."""
+    t = _SOLO_MONEDA.set(None)
+    try:
+        cls = listar_clientes()
+    finally:
+        _SOLO_MONEDA.reset(t)
+    hay = {moneda_de_cliente(c["id"]) for c in cls} or {"COP"}
+    return [m for m in ("COP", "USD") if m in hay]
+
+
+def totales_por_moneda(calcular, en_bs=False):
+    """`calcular()` -> numero, hecho una vez por moneda en uso. Devuelve
+    (texto, {moneda: numero}). Una sola moneda: el texto de siempre. Dos:
+    '$1.200.000 + US$350' (o '+ Bs ...' si se pidio en bolivares). NUNCA se
+    suman pesos con dolares."""
+    partes, valores = [], {}
+    for m in monedas_en_uso():
+        t = _SOLO_MONEDA.set(m)
+        try:
+            v = calcular() or 0
+        finally:
+            _SOLO_MONEDA.reset(t)
+        valores[m] = v
+        with con_vista(vista_para(moneda=m, en_bs=en_bs)):
+            partes.append(formato_monto(v))
+    return " + ".join(partes), valores
+
+
 def listar_clientes():
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
         rows = [dict(r) for r in conn.execute(
-            "SELECT * FROM clientes WHERE 1=1%s ORDER BY id" % _filtro_mundo())]
+            "SELECT * FROM clientes WHERE 1=1%s%s ORDER BY id" % (_filtro_mundo(),
+                                                                  _filtro_moneda()))]
         conn.close()
         return rows
     except Exception:
@@ -11850,7 +11897,7 @@ def deuda_clientes_admin():
         conn = sqlite3.connect(DB_PATH, timeout=15)
         rows = conn.execute(
             "SELECT id FROM clientes WHERE admin_id IS NOT NULL AND admin_id != 0"
-            + _filtro_mundo()).fetchall()
+            + _filtro_mundo() + _filtro_moneda()).fetchall()
         conn.close()
         return sum(calcular_deuda_cliente(r[0]) for r in rows)
     except Exception:
@@ -11863,7 +11910,7 @@ def deuda_clientes_superadmin():
         conn = sqlite3.connect(DB_PATH, timeout=15)
         rows = conn.execute(
             "SELECT id FROM clientes WHERE (admin_id IS NULL OR admin_id = 0)"
-            + _filtro_mundo()).fetchall()
+            + _filtro_mundo() + _filtro_moneda()).fetchall()
         conn.close()
         return sum(calcular_deuda_cliente(r[0]) for r in rows)
     except Exception:
@@ -14919,7 +14966,105 @@ def formato_en_moneda(valor, moneda):
     return m["simbolo"] + f"{int(round(valor or 0)):,}".replace(",", m["sep"])
 
 
+# ── LA MONEDA DE LO QUE SE MUESTRA (paneles) ─────────────────────────────────
+# Danny (14 nov 2026): "La moneda se escoge en un switch en todos los tipos de
+# cuenta y se hace la conversion automatica, PERO siempre debe salir
+# especificado que se hizo en una u otra moneda".
+#
+# Las cuentas de un cliente de Venezuela estan en DOLARES; las de Colombia, en
+# pesos. Lo que se pinta toma la moneda de la VISTA: la del cliente que se esta
+# mirando y, si se pidio en bolivares, convertida con su tasa. En el servidor va
+# por pedido (_VISTA); en un panel de escritorio, para todo el proceso.
+_VISTA = _contextvars.ContextVar("stabletrack_vista_moneda", default=None)
+_VISTA_ESCRITORIO = None
+
+
+def _vista():
+    v = _VISTA.get()
+    return v if v is not None else _VISTA_ESCRITORIO
+
+
+def moneda_de_cliente(cliente_id) -> str:
+    """'USD' para un cliente de Venezuela, 'COP' para el resto."""
+    try:
+        return "USD" if cliente_id and es_de_venezuela(cliente_id) else "COP"
+    except Exception:
+        return "COP"
+
+
+def vista_para(cliente_id=None, en_bs=False, moneda=None):
+    """La vista de un cliente (o de una moneda): {'moneda', 'tasa'}. `en_bs`:
+    los dolares se muestran en bolivares con la tasa del cliente."""
+    mon = moneda or moneda_de_cliente(cliente_id)
+    tasa = 0.0
+    if en_bs and mon == "USD":
+        tasa = float((tasa_bs(cliente_id) if cliente_id else
+                      {"valor": tasa_bcv().get("valor") or 0})["valor"] or 0)
+    return {"moneda": mon, "tasa": tasa}
+
+
+class con_vista:
+    """`with con_vista(vista_para(cid)):` todo lo que se formatee adentro sale
+    en la moneda de ese cliente."""
+
+    def __init__(self, vista):
+        self.vista = vista
+
+    def __enter__(self):
+        self._marca = _VISTA.set(self.vista)
+        return self.vista
+
+    def __exit__(self, *a):
+        _VISTA.reset(self._marca)
+        return False
+
+
+# El escritorio: si el que mira pidio ver los dolares en bolivares.
+_VER_EN_BS_ESCRITORIO = False
+
+
+def en_moneda_del_cliente(pos=0):
+    """Decorador para un metodo de panel que pinta UN cliente: lo que formatee
+    sale en la moneda de ese cliente. `pos`: donde viene el cliente entre los
+    argumentos (su id, o el dict con 'id')."""
+    import functools
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def envuelta(self, *a, **k):
+            try:
+                cid = a[pos] if len(a) > pos else None
+                if isinstance(cid, dict):
+                    cid = cid.get("id")
+                if cid and moneda_de_cliente(cid) != "COP":
+                    with con_vista(vista_para(cid, _VER_EN_BS_ESCRITORIO)):
+                        return fn(self, *a, **k)
+            except TypeError:
+                pass
+            return fn(self, *a, **k)
+        return envuelta
+    return deco
+
+
+def texto_por_moneda(valores, en_bs=False):
+    """{'COP': 1200000, 'USD': 350} -> '$1.200.000 + US$350' (en el orden COP, USD)."""
+    partes = []
+    for m in ("COP", "USD"):
+        if m in valores:
+            with con_vista(vista_para(moneda=m, en_bs=en_bs)):
+                partes.append(formato_monto(valores[m]))
+    return " + ".join(partes) or formato_monto(0)
+
+
 def formato_monto(valor):
+    _v = _vista()
+    if _v:
+        if _v.get("moneda") == "USD" and float(_v.get("tasa") or 0) > 0:
+            return formato_en_moneda((valor or 0) * float(_v["tasa"]), "VES")
+        if _v.get("moneda") in ("USD", "VES"):
+            return formato_en_moneda(valor, _v["moneda"])
+        if _v.get("moneda") == "COP":
+            return "$" + f"{int(round(valor or 0)):,}".replace(",", ".")
     if _MONEDA in ("USD", "VES"):
         return formato_en_moneda(valor, _MONEDA)
     m = MONEDAS.get(_MONEDA, MONEDAS["COP"])
@@ -31456,6 +31601,9 @@ class DueñoApp:
         self.usuario_actual = usuario or {"nombre": "Propietario", "rol": "dueño"}
         self.cliente_id = self.usuario_actual.get("cliente_id", 1)
         fijar_cliente_en_sesion(self.cliente_id)   # ver el comentario en CajeroApp
+        # VENEZUELA: sus cuentas estan en dolares y su hora es la de alla (ver
+        # fijar_moneda_del_local); con el boton Bs/US$ se ven en bolivares.
+        self.es_venezuela = fijar_moneda_del_local(None, self.cliente_id)
         self.config_app = _cargar_config()
         # El chat de Marce arranca LIMPIO cada vez que el dueño entra (así no se acumula
         # una conversación infinita, aunque la sesión anterior se haya cerrado con la X).
@@ -31582,6 +31730,12 @@ class DueñoApp:
         RoundedButton(head, text="Refrescar", font=self.f_normal_bold, bg=COLOR_AZUL,
                       fg="white", padx=14, pady=6, app_bg=T["app"],
                       command=self._refrescar_ahora_dueno).pack(side="right", padx=(0, 8))
+        if getattr(self, "es_venezuela", False):
+            self._btn_moneda = RoundedButton(
+                head, text="Bs" if _VISTA_ESCRITORIO else "US$", font=self.f_normal_bold,
+                bg="#7C3AED", fg="white", padx=12, pady=6, app_bg=T["app"],
+                command=self._cambiar_vista_moneda_dueno)
+            self._btn_moneda.pack(side="right", padx=(0, 8))
         self._btn_campana = tk.Button(head, text="🔔", font=self.f_subtitulo, bg=T["app"],
                                       fg=T["texto"], activebackground=T["suave"], relief="flat",
                                       bd=0, padx=8, cursor="hand2", command=self._ver_notificaciones)
@@ -32794,6 +32948,36 @@ class DueñoApp:
 
 
     # ── Configuración del negocio (comisiones, límites, pools) ────────────────
+    def _cambiar_vista_moneda_dueno(self):
+        """Ver sus dolares en bolivares (con su tasa) o volver a dolares. Cada
+        ticket sigue diciendo en que moneda se hizo."""
+        global _VISTA_ESCRITORIO
+        if _VISTA_ESCRITORIO:
+            _VISTA_ESCRITORIO = None
+        else:
+            t = None
+            if _SESION_CENTRAL.activa and _SESION_CENTRAL.token:
+                try:
+                    t = _hablar_con_central("/api/dueno/tasa", sesion=_SESION_CENTRAL.token,
+                                            timeout=10)
+                except Exception:
+                    t = None
+            valor = float((t or tasa_bs(self.cliente_id)).get("valor") or 0)
+            if valor <= 0:
+                from tkinter import messagebox
+                messagebox.showinfo("Bolívares", "Todavía no hay tasa del dólar.",
+                                    parent=self.root)
+                return
+            _VISTA_ESCRITORIO = {"moneda": "USD", "tasa": valor}
+        try:
+            self._btn_moneda.configure(text="Bs" if _VISTA_ESCRITORIO else "US$")
+        except Exception:
+            pass
+        try:
+            self._ir_a(getattr(self, "_vista_actual", None) or "resumen")
+        except Exception:
+            pass
+
     def _vista_negocio(self):
         T = self.T
         # ESTA PANTALLA ES DE UN LOCAL, NO DEL NEGOCIO ENTERO. Decia "Ajustes de
@@ -37745,6 +37929,14 @@ class SuperAdminApp:
         # segundos; y si el panel no esta conectado al servidor, lo DICE en vez
         # de hacer como que refresco algo.
         _tb("🔄 Refrescar", "#0D9488", self._refrescar_ahora).pack(side="right", padx=6)
+        # VENEZUELA: ver los dolares en bolivares. Solo si hay clientes de alla.
+        try:
+            if "USD" in monedas_en_uso():
+                self._btn_moneda = _tb("Bs" if _VER_EN_BS_ESCRITORIO else "US$", "#7C3AED",
+                                       self._cambiar_vista_moneda)
+                self._btn_moneda.pack(side="right", padx=6)
+        except Exception:
+            pass
         # Config es lo ÚNICO global de verdad (el bot de Telegram del sistema, la
         # licencia): eso sí es solo del superadmin. Soporte, avisos y salud los tiene
         # también el Admin, acotados a SU cartera — como en el teléfono, donde ya los
@@ -38151,6 +38343,32 @@ class SuperAdminApp:
             deuda = sum(calcular_deuda_cliente(c["id"]) for c in clientes)
         except Exception:
             deuda = 0
+        # Con clientes en pesos y en dolares, cada total por moneda (nunca se
+        # suman pesos con dolares). Con una sola moneda, todo como siempre.
+        self._por_moneda = None
+        try:
+            _mons = {moneda_de_cliente(c["id"]) for c in clientes}
+            if _mons - {"COP"}:
+                _pm = {"apostado": {}, "deuda": {}, "directos": {}, "admins": {}}
+                for _cli, _ap, _n in info:
+                    _m = moneda_de_cliente(_cli["id"])
+                    _d = calcular_deuda_cliente(_cli["id"])
+                    _pm["apostado"][_m] = _pm["apostado"].get(_m, 0) + _ap
+                    _pm["deuda"][_m] = _pm["deuda"].get(_m, 0) + _d
+                    _k = "admins" if (_cli.get("admin_id") or 0) else "directos"
+                    _pm[_k][_m] = _pm[_k].get(_m, 0) + _d
+                if self.es_admin:
+                    _pm["directos"] = totales_por_moneda(
+                        lambda: cuenta_de("admin", self.actor_id)["por_cobrar"],
+                        _VER_EN_BS_ESCRITORIO)[1]
+                _pm["gano"] = totales_por_moneda(
+                    lambda: ganancia_semana("admin" if self.es_admin else "superadmin",
+                                            self.actor_id if self.es_admin else None),
+                    _VER_EN_BS_ESCRITORIO)[1]
+                self._por_moneda = _pm
+        except Exception as e:
+            _log_error("totales por moneda: %r" % (e,))
+            self._por_moneda = None
         try:
             if self.es_admin:
                 _ca = cuenta_de("admin", self.actor_id)
@@ -38172,7 +38390,14 @@ class SuperAdminApp:
         # que ir a cobrar: las de mis clientes, las de los clientes de los Admin,
         # y el total. Baja solo cuando se confirma un pago.
         try:
-            if self.es_admin:
+            _pm = getattr(self, "_por_moneda", None)
+            _tx = (lambda k: texto_por_moneda(_pm[k], _VER_EN_BS_ESCRITORIO)) if _pm else None
+            if _pm and self.es_admin:
+                _txt = "DEUDA DE MIS CLIENTES: %s" % _tx("directos")
+            elif _pm:
+                _txt = ("DEUDAS  ·  mis clientes %s  ·  clientes de Admins %s  ·  "
+                        "TOTAL %s" % (_tx("directos"), _tx("admins"), _tx("deuda")))
+            elif self.es_admin:
                 _txt = "DEUDA DE MIS CLIENTES: %s" % formato_monto(self._deuda_directos)
             else:
                 _txt = ("DEUDAS  ·  mis clientes %s  ·  clientes de Admins %s  ·  "
@@ -38269,6 +38494,9 @@ class SuperAdminApp:
         _sub_liq = (f"⏳ {_pend_conf} pago(s) por confirmar" if _pend_conf
                     else "confirmar · ver pagos")
         deuda_total = deuda_admin + deuda_superadmin
+        _pm = getattr(self, "_por_moneda", None)
+        _txt_pm = (lambda k, v: texto_por_moneda(_pm[k], _VER_EN_BS_ESCRITORIO)
+                   if _pm and _pm.get(k) else formato_monto(v))
         # CUANTO VA GANANDO ESTA SEMANA. Danny (21 ago 2026): es OTRA pregunta que
         # la deuda — "aunque reporten un pago, el cuanto vas ganando no baja porque
         # representa solo la semana actual". Lunes 00:00 a domingo 23:59, y va
@@ -38284,11 +38512,11 @@ class SuperAdminApp:
         cards = [
             ("👥", "CLIENTES", str(n_cli), "%d activos" % n_act, "#3B82F6", None),
             ("🎫", "TICKETS", str(n_tk), "período de facturación", "#8B5CF6", None),
-            ("💵", "APOSTADO", formato_monto(apostado),
+            ("💵", "APOSTADO", _txt_pm("apostado", apostado),
              "período de facturación", "#F59E0B", None),
-            ("💚", "VAS GANANDO", formato_monto(_gano), _sub_gano,
+            ("💚", "VAS GANANDO", _txt_pm("gano", _gano), _sub_gano,
              "#10B981", None),
-            ("⚠", "DEUDA", formato_monto(deuda_total),
+            ("⚠", "DEUDA", _txt_pm("deuda", deuda_total),
              "falta cobrar · ver pagos",
              ("#EF4444" if deuda_total > 0 else "#10B981"), self._ventana_pagos),
         ]
@@ -38704,6 +38932,7 @@ class SuperAdminApp:
             pass
         return out
 
+    @en_moneda_del_cliente(0)
     def _filas_locales(self, cli):
         cid = cli["id"]; pct = cli.get("porcentaje", 0) or 0
         bg = "#0B1220"
@@ -38972,6 +39201,7 @@ class SuperAdminApp:
             _log_error("ficha local, %s: %r" % (seccion, e))
             return None
 
+    @en_moneda_del_cliente(2)
     def _ficha_local_cobro(self, body, local_id, cliente_id, win):
         AZ, BL, GR = "#93C5FD", "white", "#94A3B8"
         caja = tk.Frame(body, bg="#0F172A", padx=26); caja.pack(fill="x", pady=(4, 0))
@@ -39098,6 +39328,7 @@ class SuperAdminApp:
         except Exception:
             pass
 
+    @en_moneda_del_cliente(0)
     def _fila(self, cli, apostado, ntk, par=True):
         cid = cli["id"]
         hab = bool(cli.get("habilitado", 1))
@@ -39248,6 +39479,7 @@ class SuperAdminApp:
             messagebox.showerror("Error", "No se pudo eliminar.", parent=self.root)
         self._refrescar()
 
+    @en_moneda_del_cliente(0)
     def _registrar_pago_cliente(self, cid, nombre, on_done=None):
         """El superadmin CONFIRMA que un cliente pagó su deuda: registra el pago (baja la
         deuda = comisión generada − pagos). Así confirmas cuando una persona ya pagó."""
@@ -39410,6 +39642,16 @@ class SuperAdminApp:
                   font=self.f_sub, pady=8, cursor="hand2", command=win.destroy
                   ).pack(fill="x", padx=16, pady=(0, 12))
 
+    def _cambiar_vista_moneda(self):
+        global _VER_EN_BS_ESCRITORIO
+        _VER_EN_BS_ESCRITORIO = not _VER_EN_BS_ESCRITORIO
+        try:
+            self._btn_moneda.configure(text="Bs" if _VER_EN_BS_ESCRITORIO else "US$")
+        except Exception:
+            pass
+        self._refrescar()
+
+    @en_moneda_del_cliente(0)
     def _ver_tickets(self, cid, nombre, local_id="ALL"):
         """Historial COMPLETO de tickets: mismos filtros que Dueño/Cajero (Período,
         Desde/Hasta, Estado, Tipo, Hipódromo, Cajero, Buscar), columna con el ID de
@@ -41652,6 +41894,7 @@ class SuperAdminApp:
                   font=self.f_norm, pady=6, cursor="hand2", command=dlg.destroy
                   ).pack(fill="x", padx=30, pady=(0, 16))
 
+    @en_moneda_del_cliente(0)
     def _ver_info(self, cliente_id):
         cli = next((c for c in listar_clientes() if c["id"] == cliente_id), None)
         if not cli:
@@ -41769,6 +42012,7 @@ class SuperAdminApp:
         h = min(body.winfo_reqheight() + 110, int(win.winfo_screenheight() * 0.85))
         win.geometry(f"470x{int(h)}")
 
+    @en_moneda_del_cliente(0)
     def _editar_cliente(self, cliente_id):
         """Editar la info de un cliente: datos, USUARIO y CONTRASEÑA."""
         from tkinter import messagebox

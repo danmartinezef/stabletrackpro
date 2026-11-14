@@ -78,6 +78,7 @@ html, body {
 #barra-superior.rol-vendedor { background: var(--verde-oscuro); }
 #titulo-vista { font-size: 17px; font-weight: 700; }
 #sub-vista { font-size: 11px; opacity: 0.85; margin-top: 1px; }
+#btn-moneda { margin-left: auto; margin-right: 6px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); color: white; font-weight: 700; font-size: 13px; border-radius: 8px; padding: 5px 9px; cursor: pointer; }
 #btn-salir { background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ── Contenido ── */

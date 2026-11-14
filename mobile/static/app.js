@@ -35,6 +35,8 @@ async function api(path, opts = {}) {
   const consulta = (opts.method || "GET").toUpperCase() === "GET";
   const headers = opts.headers || {};
   if (SESION) headers["Authorization"] = "Bearer " + SESION.token;
+  // Venezuela: los dolares se piden en bolivares (ver pintarBotonMoneda).
+  if (localStorage.getItem("st_moneda") === "VES") headers["X-Moneda"] = "VES";
   const r = await fetch(API + path, { ...opts, headers });
   if (r.status === 401) {
     cerrarSesion();
@@ -415,6 +417,29 @@ function entrarApp() {
     btn.addEventListener("click", () => irA(btn.dataset.vista));
   });
   irA(tabs[0] ? tabs[0].id : null);
+  pintarBotonMoneda();
+}
+
+// VENEZUELA: el interruptor de moneda. Danny (14 nov 2026): "La moneda se
+// escoge en un switch en todos los tipos de cuenta y se hace la conversion
+// automatica, PERO siempre debe salir especificado que se hizo en una u otra
+// moneda". El boton dice la moneda en que se esta viendo; cada ticket sigue
+// diciendo la suya.
+async function pintarBotonMoneda() {
+  const b = document.getElementById("btn-moneda");
+  if (!b) return;
+  let r = null;
+  try { r = await api("/api/monedas"); } catch (e) { r = null; }
+  if (!r || !r.venezuela) { b.classList.add("oculto"); return; }
+  const enBs = localStorage.getItem("st_moneda") === "VES";
+  b.textContent = enBs ? "Bs" : "US$";
+  b.title = enBs ? "Viendo en bolívares (tasa " + r.tasa_txt + ")" : "Viendo en dólares";
+  b.classList.remove("oculto");
+  b.onclick = () => {
+    localStorage.setItem("st_moneda", enBs ? "USD" : "VES");
+    pintarBotonMoneda();
+    irA(VISTA_ACTUAL);
+  };
 }
 
 function marcarTabActiva(vista) {

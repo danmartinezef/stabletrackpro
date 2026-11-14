@@ -293,6 +293,81 @@ async def _mundo_de_quien_entro(request: Request, call_next):
         core._MUNDO.reset(marca)
 
 
+# LA MONEDA DE LO QUE SE MUESTRA (ver core._VISTA). El telefono manda
+# "X-Moneda: VES" cuando se pidio ver en bolivares. Un dueño de Venezuela ve
+# sus cuentas en dolares (o en Bs); en la ficha de un cliente, la moneda de ese
+# cliente; en las listas, cada fila la suya y los totales partidos por moneda.
+import contextvars as _cv
+_PIDE_BS = _cv.ContextVar("pide_bs", default=False)
+_RUTAS_DE_UN_CLIENTE = [
+    (re.compile(r"^/api/(?:superadmin|admin)/clientes/(\d+)(/|$|\.)"), "cliente"),
+    (re.compile(r"^/api/(?:superadmin|admin)/locales/(\d+)(/|$)"), "local"),
+    (re.compile(r"^/api/(?:superadmin|admin)/facturas/(\d+)"), "factura"),
+]
+
+
+def _cliente_de(tipo: str, n: int):
+    import sqlite3
+    if tipo == "cliente":
+        return n
+    tabla = {"local": "locales", "factura": "facturas"}[tipo]
+    try:
+        conn = sqlite3.connect(core.DB_PATH, timeout=15)
+        r = conn.execute("SELECT cliente_id FROM %s WHERE id=?" % tabla, (n,)).fetchone()
+        conn.close()
+        return r[0] if r else None
+    except Exception:
+        return None
+
+
+@app.middleware("http")
+async def _vista_de_quien_mira(request: Request, call_next):
+    vista, u = None, None
+    en_bs = (request.headers.get("x-moneda") or "").upper() == "VES"
+    auth = request.headers.get("authorization")
+    if auth and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/caja/"):
+        try:
+            u = _leer_token(auth)
+        except Exception:
+            u = None
+    try:
+        if u and u.get("rol") == "dueño" and u.get("cliente_id"):
+            vista = core.vista_para(int(u["cliente_id"]), en_bs)
+        elif u and u.get("rol") in ("superadmin", "admin"):
+            ruta = request.url.path
+            for rx, tipo in _RUTAS_DE_UN_CLIENTE:
+                m = rx.match(ruta)
+                if m:
+                    cid = _cliente_de(tipo, int(m.group(1)))
+                    if cid:
+                        vista = core.vista_para(cid, en_bs)
+                    break
+    except Exception:
+        vista = None
+    m1 = core._VISTA.set(vista)
+    m2 = _PIDE_BS.set(en_bs)
+    try:
+        return await call_next(request)
+    finally:
+        core._VISTA.reset(m1)
+        _PIDE_BS.reset(m2)
+
+
+def _fmt_de(cid, v) -> str:
+    """Un monto de ESE cliente, en su moneda."""
+    with core.con_vista(core.vista_para(cid, _PIDE_BS.get())):
+        return core.formato_monto(v or 0)
+
+
+def _hay_otra_moneda() -> bool:
+    return core.monedas_en_uso() != ["COP"]
+
+
+def _total_txt(calcular) -> str:
+    """Un total de varios clientes: partido por moneda, nunca pesos + dolares."""
+    return core.totales_por_moneda(calcular, en_bs=_PIDE_BS.get())[0]
+
+
 def _clave_sa_ok(u: dict, password: str) -> bool:
     """La clave del Superadmin que esta usando el panel: la del de verdad, o la
     del SUPERADMINDEMO si es ese."""
@@ -4058,6 +4133,19 @@ def _tasa_bcv_siempre():
     _th.Thread(target=_ciclo, daemon=True, name="tasa_bcv").start()
 
 
+@app.get("/api/monedas")
+def monedas_de_quien_mira(u: dict = Depends(usuario_actual)):
+    """Si a esta persona le toca el interruptor Bs/US$: un dueño de Venezuela, o
+    un Superadmin/Admin con algun cliente de alla."""
+    if u.get("rol") == "dueño":
+        cid = int(u.get("cliente_id") or 0)
+        ve, t = core.es_de_venezuela(cid), core.tasa_bs(cid)
+    else:
+        ve, t = "USD" in core.monedas_en_uso(), core.tasa_bs(0)
+    return {"venezuela": bool(ve), "tasa": t.get("valor") or 0,
+            "tasa_txt": core._formato_con_decimales(t.get("valor") or 0)}
+
+
 @app.get("/api/dueno/tasa")
 def dueno_tasa(u: dict = Depends(solo_dueno)):
     cid = int(u["cliente_id"])
@@ -5237,7 +5325,7 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
     # SIN "por cobrar a los admins": el reparto interno salio del programa, asi
     # que el Superadmin NO le cobra nada a un Admin. Danny: "lo de reportar pago
     # y confirmar pago es solo entre admin/superadmin y cliente".
-    return {
+    _r = {
         "clientes": n_cli, "clientes_activos": n_act, "tickets": int(total_tk),
         "apostado_fmt": _fmt(total_ap),
         "gano_semana": _gano, "gano_semana_fmt": _fmt(_gano),
@@ -5247,6 +5335,16 @@ def sa_resumen(u: dict = Depends(solo_superadmin)):
         "deuda_total": deuda_total, "deuda_total_fmt": _fmt(deuda_total),
         "notificaciones_pendientes": n_pend,
     }
+    if _hay_otra_moneda():
+        # Con clientes en pesos y en dolares, cada total por moneda.
+        _r["apostado_fmt"] = _total_txt(lambda: sum(core.apostado_de_cliente(c["id"])
+                                                   for c in core.listar_clientes()))
+        _r["gano_semana_fmt"] = _total_txt(lambda: core.ganancia_semana("superadmin"))
+        _r["deuda_directos_fmt"] = _total_txt(core.deuda_clientes_superadmin)
+        _r["deuda_admins_fmt"] = _total_txt(core.deuda_clientes_admin)
+        _r["deuda_total_fmt"] = _total_txt(lambda: sum(core.calcular_deuda_cliente(c["id"])
+                                                      for c in core.listar_clientes()))
+    return _r
 
 
 # NADIE LA LLAMA (revisado el 31 ago 2026). La pantalla "Pagos" del telefono se
@@ -5289,7 +5387,8 @@ def sa_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
             continue
         salida.append({
             "fecha": p.get("fecha_pago", ""), "cliente": nom,
-            "cliente_id": p.get("cliente_id"), "monto_fmt": _fmt(p.get("monto", 0)),
+            "cliente_id": p.get("cliente_id"),
+            "monto_fmt": _fmt_de(p.get("cliente_id"), p.get("monto", 0)),
             "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
             "vendedor": vend or "—", "admin": adm or "—",
         })
@@ -5317,9 +5416,10 @@ def sa_clientes(u: dict = Depends(solo_superadmin)):
             "porcentaje": c.get("porcentaje", 0),
             "dia_cobro": c.get("dia_cobro", -1),
             "dia_cobro_txt": core.nombre_dia_cobro(c.get("dia_cobro", -1)),
-            "deuda_fmt": _fmt(core.calcular_deuda_cliente(c["id"])),
+            "pais": core.pais_normalizado(c.get("pais")),
+            "deuda_fmt": _fmt_de(c["id"], core.calcular_deuda_cliente(c["id"])),
             "saldo_favor": core.saldo_a_favor_cliente(c["id"]),
-            "saldo_favor_fmt": _fmt(core.saldo_a_favor_cliente(c["id"])),
+            "saldo_favor_fmt": _fmt_de(c["id"], core.saldo_a_favor_cliente(c["id"])),
             # La cadena: de quién es y bajo qué Admin cuenta.
             "encargado": quien,
             "encargado_tipo": tipo,
@@ -5341,14 +5441,17 @@ def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
     out = []
     for a in core.listar_admins():
         c = core.cuenta_de("admin", a["id"])
+        if _hay_otra_moneda():
+            for k in ("debo_total", "entregado", "pendiente_confirmar", "debo"):
+                c[k + "_txt"] = _total_txt(lambda k=k, i=a["id"]: core.cuenta_de("admin", i)[k])
         out.append({
             "vendedor_id": a["id"], "nombre": core._nombre_vendedor(a["id"]),
             "clientes": c["clientes"],
-            "para_stabletrack_fmt": _fmt(c["debo_total"]),
-            "entregado_confirmado_fmt": _fmt(c["entregado"]),
+            "para_stabletrack_fmt": c.get("debo_total_txt") or _fmt(c["debo_total"]),
+            "entregado_confirmado_fmt": c.get("entregado_txt") or _fmt(c["entregado"]),
             "entregado_pendiente": c["pendiente_confirmar"],
-            "entregado_pendiente_fmt": _fmt(c["pendiente_confirmar"]),
-            "debe_entregar": c["debo"], "debe_entregar_fmt": _fmt(c["debo"]),
+            "entregado_pendiente_fmt": c.get("pendiente_confirmar_txt") or _fmt(c["pendiente_confirmar"]),
+            "debe_entregar": c["debo"], "debe_entregar_fmt": c.get("debo_txt") or _fmt(c["debo"]),
         })
     return sorted(out, key=lambda x: x["debe_entregar"], reverse=True)
 
@@ -5368,13 +5471,19 @@ def sa_cobranza(u: dict = Depends(solo_superadmin)):
         filas.append(f)
     filas.sort(key=lambda x: x["debe"], reverse=True)
     ds = core.desglose_clientes()
-    return {
+    _r = {
         "pct_stabletrack": core.pct_stabletrack(),
         "total_deuda_fmt": _fmt(sum(d["debe"] for d in ds)),
         "total_para_stabletrack_fmt": _fmt(sum(d["generado_stabletrack"] for d in ds)),
         "total_cobrado_fmt": _fmt(sum(d["cobrado"] for d in ds)),
         "clientes": filas,
     }
+    if _hay_otra_moneda():
+        for k, campo in (("total_deuda_fmt", "debe"),
+                         ("total_para_stabletrack_fmt", "generado_stabletrack"),
+                         ("total_cobrado_fmt", "cobrado")):
+            _r[k] = _total_txt(lambda c=campo: sum(d[c] for d in core.desglose_clientes()))
+    return _r
 
 
 @app.get("/api/superadmin/entregas")
@@ -6011,14 +6120,15 @@ def _ficha_ticket(t: dict) -> dict:
         "caballos":    core._caballos_nums(t) or "",
         # El TOTAL apostado: en una exacta, un box o un pick `monto` es lo de
         # UNA jugada (igual que en el escritorio, ver cuentas_de_tickets).
-        "monto_fmt":   _fmt(t.get("total_apuesta") or t.get("monto", 0)),
+        # En la moneda en que SE HIZO (Venezuela: Bs con su tasa, o US$).
+        "monto_fmt":   core.monto_del_ticket(t, t.get("total_apuesta") or t.get("monto", 0)),
         # El premio solo mientras falta pagarlo o es un estimado: ya pagado va en
         # "movimiento" (Pago), y uno perdedor o anulado no tiene premio.
-        "premio_fmt":  (_fmt(t.get("premio", 0))
+        "premio_fmt":  (core.monto_del_ticket(t, t.get("premio", 0))
                         if estado in ("PENDIENTE", "ABIERTO") and t.get("premio") else ""),
         # Lo que se le entrego al apostador, igual que en el escritorio (ver
         # pagado_al_apostador).
-        "movimiento":  (core.formato_monto(core.pagado_al_apostador(estado, t.get("premio", 0)))
+        "movimiento":  (core.monto_del_ticket(t, core.pagado_al_apostador(estado, t.get("premio", 0)))
                         if core.pagado_al_apostador(estado, t.get("premio", 0)) else ""),
         "cajero":      t.get("cajero_nombre", ""),
         "id_caja":     t.get("caja_num", "") or t.get("num_caja", ""),
@@ -6418,7 +6528,12 @@ def sa_guardar_config(datos: SAConfigIn, u: dict = Depends(solo_superadmin)):
 
 # ── VENDEDOR ──────────────────────────────────────────────────────────────────
 def _fila_desglose(d, cli):
-    """Un cliente con toda su plata repartida, listo para pintar."""
+    """Un cliente con toda su plata repartida, listo para pintar (en su moneda)."""
+    with core.con_vista(core.vista_para(d["cliente_id"], _PIDE_BS.get())):
+        return _fila_desglose_en_su_moneda(d, cli)
+
+
+def _fila_desglose_en_su_moneda(d, cli):
     return {
         "id": d["cliente_id"], "usuario": cli.get("usuario", ""),
         "nombre_negocio": cli.get("nombre_negocio", ""),
@@ -6461,7 +6576,7 @@ def admin_resumen(u: dict = Depends(solo_admin)):
     # semana, que no es la deuda y no baja porque le paguen.
     _gano = core.ganancia_semana("admin", aid)
     _l, _d = core.semana_actual()
-    return {
+    _r = {
         "n_clientes": len(clientes),
         "n_tickets": n_tk,
         "apostado": apostado, "apostado_fmt": _fmt(apostado),
@@ -6474,6 +6589,13 @@ def admin_resumen(u: dict = Depends(solo_admin)):
         # del sistema entero. La pantalla las pintaba en tres tarjetas que no le
         # corresponden, y encima salian vacias porque los nombres no coincidian.
     }
+    if _hay_otra_moneda():
+        _mis = lambda: core.clientes_visibles("admin", aid)
+        _r["apostado_fmt"] = _total_txt(lambda: sum(core.apostado_de_cliente(c["id"]) for c in _mis()))
+        _r["gano_semana_fmt"] = _total_txt(lambda: core.ganancia_semana("admin", aid))
+        _r["deuda_cartera_fmt"] = _total_txt(lambda: sum(core.calcular_deuda_cliente(c["id"])
+                                                        for c in _mis()))
+    return _r
 
 
 @app.get("/api/admin/cartera")
@@ -6496,9 +6618,9 @@ def admin_cartera(u: dict = Depends(solo_admin)):
         cli_out.append({
             "id": c["id"],
             "nombre": c.get("nombre_negocio") or c.get("usuario") or "—",
-            "deuda": deuda, "deuda_fmt": _fmt(deuda),
+            "deuda": deuda, "deuda_fmt": _fmt_de(c["id"], deuda),
             # Con plata adelantada la fila decía "debe $0", igual que uno al día.
-            "saldo_favor": favor, "saldo_favor_fmt": _fmt(favor),
+            "saldo_favor": favor, "saldo_favor_fmt": _fmt_de(c["id"], favor),
         })
     return {"vendedores": vend_out, "clientes": cli_out}
 
@@ -6525,7 +6647,7 @@ def admin_cambiar_clave(datos: CambiarClaveIn, u: dict = Depends(solo_admin)):
 @app.get("/api/admin/cuenta")
 def admin_cuenta(u: dict = Depends(solo_admin)):
     ca = core.cuenta_de("admin", u["admin_id"])
-    return {
+    _r = {
         "gano_fmt": _fmt(ca["gano"]),
         "debo_superadmin": ca["debo"],
         "debo_superadmin_fmt": _fmt(ca["debo"]),
@@ -6534,6 +6656,13 @@ def admin_cuenta(u: dict = Depends(solo_admin)):
         "pendiente_confirmar_fmt": _fmt(ca["pendiente_confirmar"]),
         "por_cobrar_fmt": _fmt(ca["por_cobrar"]),
     }
+    if _hay_otra_moneda():
+        for campo, k in (("gano_fmt", "gano"), ("debo_superadmin_fmt", "debo"),
+                         ("debo_total_fmt", "debo_total"), ("entregado_fmt", "entregado"),
+                         ("pendiente_confirmar_fmt", "pendiente_confirmar"),
+                         ("por_cobrar_fmt", "por_cobrar")):
+            _r[campo] = _total_txt(lambda k=k: core.cuenta_de("admin", u["admin_id"])[k])
+    return _r
 
 
 @app.get("/api/admin/entregas")
@@ -6768,13 +6897,20 @@ def admin_cobranza(u: dict = Depends(solo_admin)):
         filas.append(f)
     filas.sort(key=lambda x: x["debe"], reverse=True)
     ds = [d for d in core.desglose_clientes() if d["cliente_id"] in mios]
-    return {
+    _r = {
         "pct_stabletrack": core.pct_stabletrack(),
         "total_deuda_fmt": _fmt(sum(d["debe"] for d in ds)),
         "total_para_stabletrack_fmt": _fmt(sum(d["generado_stabletrack"] for d in ds)),
         "total_cobrado_fmt": _fmt(sum(d["cobrado"] for d in ds)),
         "clientes": filas,
     }
+    if _hay_otra_moneda():
+        for k, campo in (("total_deuda_fmt", "debe"),
+                         ("total_para_stabletrack_fmt", "generado_stabletrack"),
+                         ("total_cobrado_fmt", "cobrado")):
+            _r[k] = _total_txt(lambda c=campo: sum(d[c] for d in core.desglose_clientes()
+                                                   if d["cliente_id"] in mios))
+    return _r
 
 
 
@@ -6802,7 +6938,8 @@ def admin_historial_pagos(cliente_id: Optional[int] = None, limite: int = 200,
              if p.get("cliente_id") in mios][:limite]
     return [{
         "fecha": p.get("fecha_pago", ""), "cliente": mios.get(p.get("cliente_id"), "—"),
-        "cliente_id": p.get("cliente_id"), "monto_fmt": _fmt(p.get("monto", 0)),
+        "cliente_id": p.get("cliente_id"),
+        "monto_fmt": _fmt_de(p.get("cliente_id"), p.get("monto", 0)),
         "medio_pago": p.get("medio_pago", "") or "—", "nota": p.get("nota", ""),
     } for p in pagos]
 
