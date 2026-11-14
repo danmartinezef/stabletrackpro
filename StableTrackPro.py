@@ -3944,7 +3944,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.75"
+VERSION_APP = "1.1.76"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -17305,6 +17305,43 @@ def _chequear_caidas_fuentes():
             notificar_evento_async("fuente_caida", "Stake ya lee completo",
                                    None, texto_salud_fuentes())
 
+    # STAKE NO AVISO EL CIERRE DE UNA CARRERA: se dice en el momento, una vez por
+    # carrera (ver _cierres_sin_aviso_de_stake).
+    if not en_gracia:
+        try:
+            _sin = _cierres_sin_aviso_de_stake()
+        except Exception:
+            _sin = []
+        _nuevas = []
+        if _sin:
+            with _caidas_lock:
+                estado = _leer_estado_caidas()
+                _ya = list(estado.get("stake_sin_aviso") or [])
+                _hoy = datetime.now().strftime("%Y-%m-%d")
+                for _nom, _cod, _n, _fte in _sin:
+                    _k = "%s|%s|%s" % (_hoy, _cod, _n)
+                    if _k not in _ya:
+                        _ya.append(_k)
+                        _nuevas.append((_nom, _n, _fte))
+                if _nuevas:
+                    estado["stake_sin_aviso"] = _ya[-300:]
+                    try:
+                        tmp = _CAIDAS_FUENTES_PATH + ".tmp"
+                        with open(tmp, "w", encoding="utf-8") as f:
+                            json.dump(estado, f)
+                        os.replace(tmp, _CAIDAS_FUENTES_PATH)
+                    except Exception:
+                        pass
+        if _nuevas:
+            notificar_evento_async(
+                "fuente_caida",
+                "Stake no avisó el cierre de " + ", ".join("%s %d" % (x[0], x[1]) for x in _nuevas),
+                None, "La carrera ya salió y Stake no mandó su cierre. La cerró "
+                      + " o ".join(sorted({x[2] for x in _nuevas}))
+                      + ", unos segundos más tarde que Stake. Si se repite, el lector de "
+                        "Stake no está escuchando bien." + chr(10) + chr(10)
+                      + texto_salud_fuentes())
+
     # QUE QUEDE CONSTANCIA DE CADA PASADA, salga o no un aviso.
     #
     # Hasta hoy esta función solo dejaba rastro cuando CAMBIABA algo. Si no
@@ -17583,12 +17620,20 @@ def _estado_fuentes_de_este_equipo():
         _bajas = _pestanas_stake_a_medias() if _ok_stk else []
     except Exception:
         _bajas = []
+    try:
+        _sin_aviso = _cierres_sin_aviso_de_stake() if _ok_stk else []
+    except Exception:
+        _sin_aviso = []
     if _ok_stk and _en_cero:
         _det = ("lee a medias: %s en 0 · hay que pasar el reto de Cloudflare en esa "
                 "pestaña%s" % (" y ".join(_en_cero), _detalle_pestanas_stake()))
     elif _ok_stk and _bajas:
         _det = ("lee a medias: %s · se recarga sola; si sigue así, revisar esa pestaña"
                 % " y ".join("%s en %d de %d" % b for b in _bajas))
+    elif _ok_stk and _sin_aviso:
+        _det = ("NO avisó el cierre de %d carrera(s) en la última hora (las cerró %s): %s"
+                % (len(_sin_aviso), " o ".join(sorted({x[3] for x in _sin_aviso})),
+                   ", ".join("%s %d" % (x[0], x[2]) for x in _sin_aviso[:6])))
     elif _ok_stk:
         _det = "leyendo y observando · " + _ult + _detalle_pestanas_stake()
     elif not _receptor:
@@ -17639,7 +17684,7 @@ def _estado_fuentes_de_este_equipo():
     fuentes.append({
         "clave": "stake", "nombre": "Stake",
         "que_hace": "cierre más rápido",
-        "estado": ("aviso" if (_en_cero or _bajas) else "ok") if _ok_stk else "caido",
+        "estado": ("aviso" if (_en_cero or _bajas or _sin_aviso) else "ok") if _ok_stk else "caido",
         "detalle": _det, "extra": _extra,
     })
 
@@ -20130,6 +20175,58 @@ def _pestanas_stake_a_medias() -> list:
             continue
         if 0 < n < m * 0.25 and m >= 40:
             out.append((_nombre_de_calendario(p.get("url")), n, m))
+    return out
+
+
+def _cierres_sin_aviso_de_stake(ventana=3600, espera=120) -> list:
+    """[(pista, codigo, numero, fuente)] de las carreras de Estados Unidos o Canada,
+    en pistas que Stake cubre, que TwinSpires o TVG ya vieron salir hace mas de
+    `espera` segundos (y menos de `ventana`) y de las que Stake NO aviso el cierre.
+
+    Danny (13 nov 2026): "segun el estado de salud esta todo bien" mientras a 13
+    de 45 carreras no les llegaba el cierre de Stake (Delta Downs 4 no cerro
+    nunca). La salud solo miraba cuantas carreras leia cada pestaña; nunca
+    comparaba con lo que veian las otras fuentes."""
+    ahora = _time_mod.time()
+    try:
+        _ts_cargar()
+    except Exception:
+        pass
+    out = []
+    for h in list(HIPODROMOS or []):
+        cod = h.get("codigo") or ""
+        if not cod or str(h.get("pais") or "").strip().lower() not in _PAISES_NORTEAMERICA:
+            continue
+        try:
+            if not _stake_cubre(cod):
+                continue
+        except Exception:
+            continue
+        for car in h.get("carreras") or []:
+            n = car.get("numero")
+            if not n:
+                continue
+            vistos = []
+            try:
+                _t = _ts_off_desde(cod, n)
+                if _t:
+                    vistos.append((_t, "TwinSpires"))
+            except Exception:
+                pass
+            _t = _tvg_off_desde.get("%s|%s" % (cod, n))
+            if _t:
+                vistos.append((float(_t), "TVG"))
+            if not vistos:
+                continue
+            t, fuente = min(vistos)
+            if not (espera <= ahora - t <= ventana):
+                continue
+            try:
+                if _stake_esta_cerrada(cod, n):
+                    continue
+            except Exception:
+                continue
+            out.append((h.get("nombre") or cod, cod, int(n), fuente))
     return out
 
 
