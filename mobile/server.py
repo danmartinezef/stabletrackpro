@@ -363,9 +363,12 @@ def _hay_otra_moneda() -> bool:
     return core.monedas_en_uso() != ["COP"]
 
 
-def _total_txt(calcular) -> str:
-    """Un total de varios clientes: partido por moneda, nunca pesos + dolares."""
-    return core.totales_por_moneda(calcular, en_bs=_PIDE_BS.get())[0]
+def _total_txt(calcular, cartera=None) -> str:
+    """Un total de varios clientes: partido por moneda, nunca pesos + dolares.
+    `cartera`: los clientes de quien mira (un Admin), para no ponerle una moneda
+    en la que no tiene a nadie."""
+    mon = ({core.moneda_de_cliente(c["id"]) for c in cartera} if cartera is not None else None)
+    return core.totales_por_moneda(calcular, en_bs=_PIDE_BS.get(), monedas=mon)[0]
 
 
 def _clave_sa_ok(u: dict, password: str) -> bool:
@@ -5443,7 +5446,8 @@ def sa_deuda_vendedores(u: dict = Depends(solo_superadmin)):
         c = core.cuenta_de("admin", a["id"])
         if _hay_otra_moneda():
             for k in ("debo_total", "entregado", "pendiente_confirmar", "debo"):
-                c[k + "_txt"] = _total_txt(lambda k=k, i=a["id"]: core.cuenta_de("admin", i)[k])
+                c[k + "_txt"] = _total_txt(lambda k=k, i=a["id"]: core.cuenta_de("admin", i)[k],
+                                           core.clientes_visibles("admin", a["id"]))
         out.append({
             "vendedor_id": a["id"], "nombre": core._nombre_vendedor(a["id"]),
             "clientes": c["clientes"],
@@ -6591,10 +6595,11 @@ def admin_resumen(u: dict = Depends(solo_admin)):
     }
     if _hay_otra_moneda():
         _mis = lambda: core.clientes_visibles("admin", aid)
-        _r["apostado_fmt"] = _total_txt(lambda: sum(core.apostado_de_cliente(c["id"]) for c in _mis()))
-        _r["gano_semana_fmt"] = _total_txt(lambda: core.ganancia_semana("admin", aid))
+        _car = _mis()
+        _r["apostado_fmt"] = _total_txt(lambda: sum(core.apostado_de_cliente(c["id"]) for c in _mis()), _car)
+        _r["gano_semana_fmt"] = _total_txt(lambda: core.ganancia_semana("admin", aid), _car)
         _r["deuda_cartera_fmt"] = _total_txt(lambda: sum(core.calcular_deuda_cliente(c["id"])
-                                                        for c in _mis()))
+                                                        for c in _mis()), _car)
     return _r
 
 
@@ -6661,7 +6666,8 @@ def admin_cuenta(u: dict = Depends(solo_admin)):
                          ("debo_total_fmt", "debo_total"), ("entregado_fmt", "entregado"),
                          ("pendiente_confirmar_fmt", "pendiente_confirmar"),
                          ("por_cobrar_fmt", "por_cobrar")):
-            _r[campo] = _total_txt(lambda k=k: core.cuenta_de("admin", u["admin_id"])[k])
+            _r[campo] = _total_txt(lambda k=k: core.cuenta_de("admin", u["admin_id"])[k],
+                                   core.clientes_visibles("admin", u["admin_id"]))
     return _r
 
 
@@ -6909,7 +6915,8 @@ def admin_cobranza(u: dict = Depends(solo_admin)):
                          ("total_para_stabletrack_fmt", "generado_stabletrack"),
                          ("total_cobrado_fmt", "cobrado")):
             _r[k] = _total_txt(lambda c=campo: sum(d[c] for d in core.desglose_clientes()
-                                                   if d["cliente_id"] in mios))
+                                                   if d["cliente_id"] in mios),
+                               list(mios.values()))
     return _r
 
 

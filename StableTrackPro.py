@@ -5102,13 +5102,15 @@ def monedas_en_uso() -> list:
     return [m for m in ("COP", "USD") if m in hay]
 
 
-def totales_por_moneda(calcular, en_bs=False):
+def totales_por_moneda(calcular, en_bs=False, monedas=None):
     """`calcular()` -> numero, hecho una vez por moneda en uso. Devuelve
     (texto, {moneda: numero}). Una sola moneda: el texto de siempre. Dos:
     '$1.200.000 + US$350' (o '+ Bs ...' si se pidio en bolivares). NUNCA se
     suman pesos con dolares."""
     partes, valores = [], {}
-    for m in monedas_en_uso():
+    # `monedas`: las de quien mira (un Admin, las de SU cartera), no las de todos.
+    _usar = [m for m in ("COP", "USD") if m in set(monedas)] if monedas else monedas_en_uso()
+    for m in _usar or ["COP"]:
         t = _SOLO_MONEDA.set(m)
         try:
             v = calcular() or 0
@@ -38411,11 +38413,11 @@ class SuperAdminApp:
                 if self.es_admin:
                     _pm["directos"] = totales_por_moneda(
                         lambda: cuenta_de("admin", self.actor_id)["por_cobrar"],
-                        _VER_EN_BS_ESCRITORIO)[1]
+                        _VER_EN_BS_ESCRITORIO, _mons)[1]
                 _pm["gano"] = totales_por_moneda(
                     lambda: ganancia_semana("admin" if self.es_admin else "superadmin",
                                             self.actor_id if self.es_admin else None),
-                    _VER_EN_BS_ESCRITORIO)[1]
+                    _VER_EN_BS_ESCRITORIO, _mons)[1]
                 self._por_moneda = _pm
         except Exception as e:
             _log_error("totales por moneda: %r" % (e,))
