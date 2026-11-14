@@ -3802,7 +3802,10 @@ def _publicar_veredictos_siempre():
                         except Exception:
                             continue
                         try:
-                            tci = c.get("cierre").timestamp() if c.get("cierre") else None
+                            # La hora de la cartelera esta en hora de Colombia y este
+                            # servidor corre en UTC: se le dice de que zona es.
+                            tci = (c.get("cierre").replace(tzinfo=core.ZONA_COLOMBIA).timestamp()
+                                   if c.get("cierre") else None)
                         except Exception:
                             tci = None
                         if est == "finished":

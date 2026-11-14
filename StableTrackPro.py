@@ -21396,7 +21396,7 @@ def estado_carrera(carrera):
         try:
             _pautada = carrera.get("cierre")
             if _pautada and carrera.get("_tvg_hora") and not carrera.get("_hora_dudosa"):
-                _mins = int((datetime.now() - _pautada).total_seconds() // 60)
+                _mins = int((_ahora_de_la_cartelera() - _pautada).total_seconds() // 60)
                 # Tope de 3 horas: por encima no es retraso, es un dato malo.
                 if MIN_ATRASO_AVISO <= _mins <= 180:
                     _avisar_demorada(carrera.get("track_codigo", ""),
@@ -21407,9 +21407,20 @@ def estado_carrera(carrera):
     return _est
 
 
+def _ahora_de_la_cartelera():
+    """El "ahora" con el que se comparan las horas de la cartelera, que estan en
+    hora de Colombia. En una caja es el reloj del computador. EN EL SERVIDOR NO:
+    corre en UTC, 5 horas adelante, y comparar contra eso daba por cerradas
+    (por reloj) carreras que faltaban por correr. Visto el 13 nov 2026 al poner
+    al servidor a decidir por todas las cajas: Evangeline 7 y 8 salian cerradas."""
+    if ES_EL_SERVIDOR_CENTRAL:
+        return ahora_colombia()
+    return datetime.now()
+
+
 def _estado_carrera_calculo(carrera):
     import time as _time
-    ahora = datetime.now()
+    ahora = _ahora_de_la_cartelera()
     codigo = carrera.get("track_codigo", "")
     numero = carrera.get("numero", 0)
 
