@@ -909,7 +909,7 @@ def _ordenes_que_mandan(conn, cliente_id, codigo, fecha):
 # no lean el disco cada una.
 
 _SENALES = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
-            "multi_fuente_off.json", "carreras_suspendidas.json")
+            "multi_fuente_off.json", "carreras_suspendidas.json", "veredictos.json")
 _senales_cache = {"ts": 0.0, "respuesta": None}
 _senales_lock = threading.Lock()
 
@@ -1075,6 +1075,15 @@ def _version_de_senales() -> str:
     return v
 
 
+def _ts_de_veredictos() -> float:
+    try:
+        with open(os.path.join(os.path.dirname(core.DB_PATH), "veredictos.json"),
+                  encoding="utf-8") as f:
+            return float((json.load(f) or {}).get("ts") or 0)
+    except Exception:
+        return 0.0
+
+
 @app.get("/api/caja/senales/esperar")
 async def senales_esperando(desde: str = "", authorization: str = Header(default="")):
     """Contesta en cuanto cambie alguna señal, o a los 25 s si no cambia nada.
@@ -1095,9 +1104,12 @@ async def senales_esperando(desde: str = "", authorization: str = Header(default
     cambio = (not desde) or desde != ahora_v
     if not cambio:
         # Nada nuevo en 25 s: se contesta sin los archivos, que es una respuesta
-        # de nada en vez de medio mega. La caja vuelve a esperar.
+        # de nada en vez de medio mega. La caja vuelve a esperar. Va igual la
+        # hora de la ultima decision publicada: sin cambios no baja el archivo, y
+        # la caja tiene que saber que lo que ya tiene sigue siendo lo de ahora.
         return {"ok": True, "version": ahora_v, "cambio": False,
-                "ahora": __import__("time").time()}
+                "ahora": __import__("time").time(),
+                "veredictos_ts": _ts_de_veredictos()}
     respuesta = dict(senales_para_la_caja(authorization))
     respuesta["version"] = ahora_v
     respuesta["cambio"] = True
@@ -3738,6 +3750,89 @@ def _refrescar_cartelera_siempre():
     _th.Thread(target=_ciclo, daemon=True).start()
 
 
+# EL SERVIDOR DECIDE SI CADA CARRERA ESTA ABIERTA O CERRADA, Y LAS CAJAS OBEDECEN.
+#
+# Danny (13 nov 2026): "se supone que tenemos un sistema central a donde llega la
+# informacion y ese sistema la reparte a las cajas todas por igual ¿Como es
+# posible que dos cajas tengan informacion distinta?". La informacion SI bajaba
+# igual a todas, pero cada caja decidia por su cuenta con el programa que tuviera
+# instalado: esa noche la caja de Valentina (con una version vieja) siguio
+# vendiendo Evangeline 5 con el cierre de Stake ya en su disco, y mostraba la
+# carrera a las 8:17 cuando era a las 8:21.
+#
+# Aca se decide UNA vez para todas, con el mismo calculo de siempre, y se publica
+# en veredictos.json, que baja a las cajas por el mismo canal que los cierres (ver
+# /api/caja/senales/esperar): "a" abierta con su hora de salida, "c" cerrada. Los
+# instantes van como numeros para que la caja los pase a su reloj; la hora va
+# ademas como texto para que un cambio de hora cuente como cambio y se empuje.
+_VEREDICTOS_ARRANCADO = False
+
+
+def _publicar_veredictos_siempre():
+    global _VEREDICTOS_ARRANCADO
+    if _VEREDICTOS_ARRANCADO:
+        return
+    _VEREDICTOS_ARRANCADO = True
+    import threading as _th
+    import time as _tm
+    ruta = os.path.join(os.path.dirname(core.DB_PATH), "veredictos.json")
+
+    def _ciclo():
+        cerradas = {}          # clave -> (dato, cuando se miro): no se recalcula cada segundo
+        ultimo, ultimo_esc = None, 0.0
+        while True:
+            t0 = _tm.time()
+            out = {}
+            try:
+                for h in list(core.HIPODROMOS or []):
+                    cod = h.get("codigo") or ""
+                    for c in list(h.get("carreras") or []):
+                        n = c.get("numero")
+                        if not cod or n is None:
+                            continue
+                        k = "%s|%s" % (cod, n)
+                        prev = cerradas.get(k)
+                        if prev and t0 - prev[1] < 30:
+                            out[k] = prev[0]
+                            continue
+                        try:
+                            # El calculo, sin el aviso de "retrasada": ese ya lo
+                            # manda quien corresponde, y aca se mira cada segundo.
+                            est = core._estado_carrera_calculo(c)
+                        except Exception:
+                            continue
+                        try:
+                            tci = c.get("cierre").timestamp() if c.get("cierre") else None
+                        except Exception:
+                            tci = None
+                        if est == "finished":
+                            d = {"e": "c"}
+                            if tci:
+                                d["t"] = tci
+                            cerradas[k] = (d, t0)
+                        else:
+                            d = {"e": "a"}
+                            if tci and not c.get("_hora_dudosa"):
+                                d["h"] = tci
+                                d["hs"] = str(int(tci))
+                            cerradas.pop(k, None)
+                        out[k] = d
+            except Exception:
+                pass
+            if out and (out != ultimo or t0 - ultimo_esc >= 2):
+                try:
+                    tmp = ruta + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump({"ts": t0, "carreras": out}, f)
+                    os.replace(tmp, ruta)
+                    ultimo, ultimo_esc = out, t0
+                except Exception:
+                    pass
+            _tm.sleep(max(0.2, 1.0 - (_tm.time() - t0)))
+
+    _th.Thread(target=_ciclo, daemon=True, name="veredictos").start()
+
+
 @app.on_event("startup")
 def _arrancar_cartelera():
     # El arranque de FastAPI terminó bien: este es el momento exacto en que el
@@ -3748,6 +3843,7 @@ def _arrancar_cartelera():
     except Exception:
         pass
     _refrescar_cartelera_siempre()
+    _publicar_veredictos_siempre()
 
 
 @app.get("/api/cartelera")

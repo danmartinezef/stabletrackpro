@@ -2919,7 +2919,16 @@ def _copiar_senales_del_central(esperando=False):
         if datos and datos.get("ok"):
             _senales_version["v"] = str(datos.get("version") or "")
             if not datos.get("cambio"):
-                return True        # 25 s sin novedad: no hay nada que escribir
+                # 25 s sin novedad: no hay nada que escribir, pero la decision
+                # que ya tenemos del servidor sigue siendo la de ahora.
+                try:
+                    _vts = float(datos.get("veredictos_ts") or 0)
+                    if _vts:
+                        _dif = (pedido_en + _t.time()) / 2.0 - float(datos.get("ahora") or 0)
+                        _veredictos_cache["confirmado"] = _vts + _dif
+                except Exception:
+                    pass
+                return True
     else:
         datos = _hablar_con_central("/api/caja/senales", timeout=5)
     if not datos or not datos.get("ok"):
@@ -3005,7 +3014,44 @@ def _copiar_resultados_del_central():
 
 
 _SENALES_DE_LA_CAJA = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
-                       "multi_fuente_off.json", "carreras_suspendidas.json")
+                       "multi_fuente_off.json", "carreras_suspendidas.json",
+                       "veredictos.json")
+
+# LA DECISION DEL SERVIDOR. Ver "EL SERVIDOR DECIDE SI CADA CARRERA ESTA ABIERTA O
+# CERRADA" en mobile/server.py. Vale mientras sea fresca: si el servidor deja de
+# contestar, la caja vuelve a decidir sola con su regla de siempre (sin red, cada
+# carrera cierra a su hora pautada).
+_VEREDICTO_FRESCO = 20.0
+_veredictos_cache = {"mtime": None, "visto": -9.0, "ts": 0.0, "carreras": {},
+                     "confirmado": 0.0}
+
+
+def _veredicto_central(codigo, numero):
+    """{"e": "a"|"c", "h": instante de salida, "t": instante de cierre} que decidio
+    el servidor para esa carrera, o None si no hay una decision fresca."""
+    if globals().get("ES_EL_SERVIDOR_CENTRAL") or not codigo or numero is None:
+        return None
+    vc = _veredictos_cache
+    ahora_m = _time_mod.monotonic()
+    if ahora_m - vc["visto"] >= 0.5:
+        vc["visto"] = ahora_m
+        ruta = os.path.join(os.path.dirname(DB_PATH), "veredictos.json")
+        try:
+            mt = os.path.getmtime(ruta)
+            if mt != vc["mtime"]:
+                with open(ruta, encoding="utf-8") as f:
+                    d = json.load(f) or {}
+                vc.update(mtime=mt, ts=float(d.get("ts") or 0),
+                          carreras=d.get("carreras") or {})
+        except Exception:
+            vc.update(mtime=None, ts=0.0, carreras={})
+    # Fresca = el archivo es reciente, o el servidor confirmo hace poco que su
+    # ultima decision es esa misma (ver _copiar_senales_del_central).
+    # (Que el servidor diga "sin cambios" quiere decir que su decision es la misma
+    # que ya esta en este disco: si cambiara algo, la version cambia y se manda.)
+    if _time_mod.time() - max(vc["ts"], vc.get("confirmado") or 0.0) > _VEREDICTO_FRESCO + 25:
+        return None
+    return vc["carreras"].get("%s|%s" % (codigo, numero))
 
 
 def seguir_senales_del_central():
@@ -21376,6 +21422,35 @@ def _estado_carrera_calculo(carrera):
         _fijar_favorito(carrera)   # congelar el favorito AL CERRAR
         return "finished"
 
+    # LO QUE DECIDIO EL SERVIDOR, para todas las cajas por igual (ver
+    # _veredicto_central). Solo el cierre manual de arriba va antes.
+    try:
+        _v = _veredicto_central(codigo, numero)
+    except Exception:
+        _v = None
+    if _v is not None:
+        if _v.get("e") == "c":
+            if not carrera.get("_cerrada_central"):
+                carrera["_cerrada_central"] = True
+                _fijar_favorito(carrera)   # congelar el favorito AL CERRAR
+            try:
+                carrera["cierre"] = (datetime.fromtimestamp(float(_v["t"]))
+                                     if _v.get("t") else (carrera.get("cierre") or ahora))
+            except Exception:
+                carrera["cierre"] = carrera.get("cierre") or ahora
+            return "finished"
+        carrera.pop("_cerrada_central", None)
+        carrera.pop("_cerrada_sin_red", None)
+        if _v.get("h"):
+            try:
+                _dt = datetime.fromtimestamp(float(_v["h"]))
+                if carrera.get("cierre") != _dt:
+                    carrera["cierre"] = _dt
+                    carrera["hora"] = _hora_12(_dt)
+                carrera["_tvg_hora"] = True
+            except Exception:
+                pass
+        return "open"
     # Si ya hay un cierre registrado para esta carrera, respetar la primera fuente.
     if key in _cierre_log:
         info = _cierre_log[key]
