@@ -4012,7 +4012,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.77"
+VERSION_APP = "1.1.78"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -38328,9 +38328,155 @@ class SuperAdminApp:
             tk.Label(f, text=str(v if v not in (None, "") else "—"), bg="#0F172A",
                      fg="white", font=self.f_norm, anchor="w", justify="left",
                      wraplength=340).grid(row=i, column=1, sticky="w", pady=4)
+        # EL PERIODO EN CURSO Y LAS FACTURAS, aqui en la ficha del local, que es
+        # donde se mira antes de cobrar (ver numeros_del_periodo / crear_factura).
+        self._ficha_local_cobro(body, local_id, cliente_id, win)
         win.update_idletasks()
         h = min(body.winfo_reqheight() + 110, int(win.winfo_screenheight() * 0.85))
-        win.geometry(f"470x{int(h)}")
+        win.geometry(f"520x{int(h)}")
+
+    # ── Facturas y periodo en curso, en la ficha del local ────────────────────
+    def _ruta_rol(self, seccion):
+        return "/api/%s/%s" % ("admin" if self.es_admin else "superadmin", seccion)
+
+    def _del_servidor(self, seccion):
+        """JSON de una ruta del Superadmin/Admin en el servidor, con la sesion de
+        quien esta usando este escritorio. None si no se pudo."""
+        if not (_SESION_CENTRAL.activa and _SESION_CENTRAL.token):
+            return None
+        try:
+            return _hablar_con_central(self._ruta_rol(seccion), sesion=_SESION_CENTRAL.token,
+                                       timeout=20)
+        except Exception as e:
+            _log_error("ficha local, %s: %r" % (seccion, e))
+            return None
+
+    def _ficha_local_cobro(self, body, local_id, cliente_id, win):
+        AZ, BL, GR = "#93C5FD", "white", "#94A3B8"
+        caja = tk.Frame(body, bg="#0F172A", padx=26); caja.pack(fill="x", pady=(4, 0))
+        tk.Frame(caja, bg="#334155", height=1).pack(fill="x", pady=(4, 8))
+        tk.Label(caja, text="PERIODO DE COBRO EN CURSO", bg="#0F172A", fg=AZ,
+                 font=self.f_sub, anchor="w").pack(fill="x")
+        n = self._del_servidor("locales/%d/periodo" % local_id)
+        if not n:
+            n = periodo_en_curso(cliente_id, local_id)
+        _r = float(n.get("resultado") or 0)
+        _hoy = ahora_colombia().strftime("%d/%m/%Y")
+        try:
+            _desde = datetime.strptime(n["desde"], "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y")
+        except Exception:
+            _desde = "—"
+        for txt, col in (
+                ("Del %s a hoy (%s)" % (_desde, _hoy), GR),
+                ("Tickets: %s%s" % (n.get("tickets", 0),
+                                    " · anulados %s" % n["anulados"] if n.get("anulados") else ""), BL),
+                ("Vendido: %s · Premios: %s%s" % (
+                    formato_monto(n.get("vendido", 0)), formato_monto(n.get("premios", 0)),
+                    " · Reembolsos: %s" % formato_monto(n["reembolsos"]) if n.get("reembolsos") else ""), BL),
+                ("Resultado del local: %s %s" % (
+                    formato_monto(abs(_r)),
+                    "GANANDO" if _r > 0 else ("PERDIENDO" if _r < 0 else "EN CERO")),
+                 "#4ADE80" if _r >= 0 else "#FCA5A5"),
+                ("Comisión hasta ahora (%s%%): %s" % (_fmt_pct(n.get("porcentaje", 0)),
+                                                      formato_monto(n.get("comision", 0))), BL)):
+            tk.Label(caja, text=txt, bg="#0F172A", fg=col, font=self.f_norm, anchor="w",
+                     justify="left", wraplength=440).pack(fill="x", pady=1)
+
+        tk.Frame(caja, bg="#334155", height=1).pack(fill="x", pady=(10, 8))
+        tk.Label(caja, text="FACTURAS", bg="#0F172A", fg=AZ, font=self.f_sub,
+                 anchor="w").pack(fill="x")
+        r = self._del_servidor("locales/%d/facturas" % local_id)
+        facturas = (r or {}).get("facturas") if r else None
+        if facturas is None:
+            tk.Label(caja, text="No se pudo consultar el servidor.", bg="#0F172A", fg=GR,
+                     font=self.f_norm, anchor="w").pack(fill="x")
+            return
+        if not facturas:
+            tk.Label(caja, text="Todavía no hay facturas.", bg="#0F172A", fg=GR,
+                     font=self.f_norm, anchor="w").pack(fill="x")
+            return
+        for fa in facturas:
+            fila = tk.Frame(caja, bg="#182233", padx=8, pady=6); fila.pack(fill="x", pady=3)
+            _rr = float(fa.get("resultado") or 0)
+            tk.Label(fila, text="%s · del %s al %s" % (fa["numero"], fa.get("desde_txt", ""),
+                                                       fa.get("hasta_txt", "")),
+                     bg="#182233", fg=BL, font=self.f_norm, anchor="w").pack(fill="x")
+            tk.Label(fila, text="Total a pagar %s · el local %s %s" % (
+                         fa.get("total_a_pagar_fmt", ""),
+                         "ganó" if _rr > 0 else ("perdió" if _rr < 0 else "quedó en cero"),
+                         fa.get("resultado_fmt", "")),
+                     bg="#182233", fg="#4ADE80" if _rr >= 0 else "#FCA5A5",
+                     font=self.f_norm, anchor="w").pack(fill="x")
+            bts = tk.Frame(fila, bg="#182233"); bts.pack(fill="x", pady=(4, 0))
+            RoundedButton(bts, text="Ver", bg="#334155", fg="white", font=self.f_norm,
+                          pady=4, cursor="hand2",
+                          command=lambda x=fa: self._ver_factura(x, win)).pack(side="left")
+            RoundedButton(bts, text="⬇ Descargar PDF", bg=COLOR_AZUL, fg="white",
+                          font=self.f_norm, pady=4, cursor="hand2",
+                          command=lambda x=fa: self._descargar_factura(x, win)
+                          ).pack(side="left", padx=(6, 0))
+
+    def _ver_factura(self, fa, padre):
+        v = tk.Toplevel(padre); v.title("Factura %s" % fa["numero"])
+        v.configure(bg="#0F172A"); v.resizable(False, False)
+        tk.Label(v, text="FACTURA %s" % fa["numero"], bg=COLOR_AZUL, fg="white",
+                 font=self.f_tit, pady=8).pack(fill="x")
+        f = tk.Frame(v, bg="#0F172A", padx=22, pady=12); f.pack(fill="both")
+        _r = float(fa.get("resultado") or 0)
+        filas = [("Fecha de emisión", fa.get("creada_txt")), ("Cliente", fa.get("cliente")),
+                 ("Usuario", fa.get("cliente_usuario")), ("Local", fa.get("local")),
+                 ("Periodo cobrado", "del %s al %s" % (fa.get("desde_txt"), fa.get("hasta_txt"))),
+                 ("Día de cobro", fa.get("cobro_txt")),
+                 ("Tickets vendidos", fa.get("tickets")), ("Tickets anulados", fa.get("anulados")),
+                 ("Total vendido", fa.get("vendido_fmt")), ("Premios ganados", fa.get("premios_fmt")),
+                 ("Reembolsos", fa.get("reembolsos_fmt")),
+                 ("Resultado del local", "%s (%s)" % (fa.get("resultado_fmt"),
+                     "GANÓ" if _r > 0 else ("PERDIÓ" if _r < 0 else "EN CERO"))),
+                 ("Comisión (%s%%)" % _fmt_pct(fa.get("porcentaje", 0)), fa.get("comision_fmt"))]
+        if fa.get("saldo_anterior"):
+            filas.append(("Saldo pendiente anterior", fa.get("saldo_anterior_fmt")))
+        if fa.get("favor_anterior"):
+            filas.append(("Pagado de más antes", "- " + str(fa.get("favor_anterior_fmt"))))
+        filas.append(("TOTAL A PAGAR", fa.get("total_a_pagar_fmt")))
+        for i, (k, val) in enumerate(filas):
+            _fg = "white"
+            if k == "Resultado del local":
+                _fg = "#4ADE80" if _r >= 0 else "#FCA5A5"
+            tk.Label(f, text=k + ":", bg="#0F172A", fg="#93C5FD", font=self.f_sub,
+                     anchor="e").grid(row=i, column=0, sticky="e", pady=2, padx=(0, 10))
+            tk.Label(f, text=str(val if val not in (None, "") else "—"), bg="#0F172A", fg=_fg,
+                     font=self.f_norm, anchor="w").grid(row=i, column=1, sticky="w", pady=2)
+        bts = tk.Frame(v, bg="#0F172A", padx=22, pady=(0)); bts.pack(fill="x", pady=(0, 14))
+        RoundedButton(bts, text="⬇ Descargar PDF", bg=COLOR_AZUL, fg="white", font=self.f_sub,
+                      pady=6, cursor="hand2",
+                      command=lambda: self._descargar_factura(fa, v)).pack(side="left")
+        RoundedButton(bts, text="Cerrar", bg="#334155", fg="white", font=self.f_sub,
+                      pady=6, cursor="hand2", command=v.destroy).pack(side="right")
+
+    def _descargar_factura(self, fa, padre):
+        from tkinter import filedialog, messagebox
+        ruta = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                                            initialfile="factura_%s.pdf" % fa["numero"],
+                                            title="Guardar factura (PDF)", parent=padre)
+        if not ruta:
+            return
+        import urllib.request
+        try:
+            pedido = urllib.request.Request(
+                _url_para_hablar() + self._ruta_rol("facturas/%d.pdf" % int(fa["id"])))
+            pedido.add_header("Authorization", "Bearer " + (_SESION_CENTRAL.token or ""))
+            with urllib.request.urlopen(pedido, timeout=30) as resp:
+                datos = resp.read()
+            with open(ruta, "wb") as fh:
+                fh.write(datos)
+        except Exception as e:
+            messagebox.showerror("No se pudo descargar",
+                                 "No se pudo bajar la factura del servidor.\n\n%s" % e, parent=padre)
+            return
+        try:
+            os.startfile(ruta)
+        except Exception:
+            pass
 
     def _fila(self, cli, apostado, ntk, par=True):
         cid = cli["id"]
