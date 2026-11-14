@@ -3944,7 +3944,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.74"
+VERSION_APP = "1.1.75"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21646,7 +21646,14 @@ class UIManagerMixin:
             import time as _time
             with _tvg_lock:
                 tvg_mtp_entry = _tvg_mtp.get((codigo, numero))
-            if tvg_mtp_entry:
+            # CON LA HORA EXACTA, SE CUENTA HASTA ELLA. Danny (13 nov 2026): "el
+            # contador de retraso arranca en +1 minuto de una vez". Los minutos
+            # que faltan de TVG vienen redondeados HACIA ARRIBA (13 con 12:36 por
+            # delante), asi que esta cuenta llegaba a cero hasta un minuto
+            # despues de la hora, y el atraso -que si cuenta desde la hora
+            # exacta- aparecia ya en +1:00. Los minutos solo se usan si no hay
+            # una hora en la que confiar.
+            if tvg_mtp_entry and not (car.get("_tvg_hora") and not car.get("_hora_dudosa")):
                 mtp_secs, ts = tvg_mtp_entry
                 elapsed = _time.monotonic() - ts
                 secs = max(0, int(mtp_secs - elapsed))
