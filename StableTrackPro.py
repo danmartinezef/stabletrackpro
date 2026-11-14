@@ -12799,13 +12799,13 @@ def avisar_deuda_al_dueno():
         if d["debe"] <= 0.005:
             continue
         cuerpo = ["💵 Mañana (%s) es tu dia de pago." % nombre_dia_cobro(c.get("dia_cobro")),
-                  "Tienes que pagar %s." % formato_monto(d["debe"]),
+                  "Tienes que pagar %s." % formato_de_cliente(cid, d["debe"]),
                   "",
                   "Esa cifra es la del periodo que cierra HOY a las 11:59 pm. "
                   "Lo que se apueste mañana ya cuenta para el periodo siguiente."]
         if d.get("saldo_favor"):
             cuerpo.insert(2, "Tienes %s a favor de un pago anterior, ya descontado."
-                          % formato_monto(d["saldo_favor"]))
+                          % formato_de_cliente(cid, d["saldo_favor"]))
         try:
             _tg_enviar(chat, "\n".join(cuerpo))
             _marcar_aviso_cobro(clave)
@@ -12862,17 +12862,22 @@ def avisar_quien_no_pago():
         d["debe"] = d.get("vencido", d["debe"])
         if d["debe"] <= 0.005:
             continue
-        porcobrar.setdefault(chat_encargado(cid, c), []).append((d["nombre"], d["debe"]))
+        porcobrar.setdefault(chat_encargado(cid, c), []).append((d["nombre"], d["debe"], cid))
         _marcar_aviso_cobro(clave)
     enviados = 0
     for chat, filas in porcobrar.items():
         if not chat or not filas:
             continue
         lineas = ["⏰ Hoy era dia de pago y NO han pagado:"]
-        for nom, debe in sorted(filas, key=lambda x: -x[1]):
-            lineas.append("· %s — %s" % (nom, formato_monto(debe)))
+        for nom, debe, _cid in sorted(filas, key=lambda x: -x[1]):
+            lineas.append("· %s — %s" % (nom, formato_de_cliente(_cid, debe)))
         lineas.append("")
-        lineas.append("Total sin cobrar: %s" % formato_monto(sum(f[1] for f in filas)))
+        # Pesos y dolares nunca se suman (Venezuela).
+        _tot = {}
+        for _n, _v, _cid in filas:
+            _m = moneda_de_cliente(_cid)
+            _tot[_m] = _tot.get(_m, 0) + _v
+        lineas.append("Total sin cobrar: %s" % texto_por_moneda(_tot))
         try:
             _tg_enviar(chat, "\n".join(lineas))
             enviados += 1
@@ -12930,15 +12935,15 @@ def avisar_cobros_manana():
         dia = nombre_dia_cobro(c.get("dia_cobro"))
         propio = " (cliente directo tuyo)" if tipo == "superadmin" else ""
         cuerpo = [f"📅 Mañana ({dia}) toca cobrarle a {d['nombre']}{propio}.",
-                  f"Te debe {formato_monto(d['debe'])}."]
+                  f"Te debe {formato_de_cliente(cid, d['debe'])}."]
         # Sin esto, un cliente con plata adelantada salía como "Te debe $0" a
         # secas y se le iba a cobrar igual.
         if d.get("saldo_favor"):
-            cuerpo.append(f"Ojo: tiene {formato_monto(d['saldo_favor'])} A FAVOR "
+            cuerpo.append(f"Ojo: tiene {formato_de_cliente(cid, d['saldo_favor'])} A FAVOR "
                           f"de un pago anterior.")
         if d["pct_vendedor"] > 0:
-            cuerpo.append(f"De eso, {formato_monto(d['generado_stabletrack'])} "
-                          f"hay que entregarlos y {formato_monto(d['generado_vendedor'])} "
+            cuerpo.append(f"De eso, {formato_de_cliente(cid, d['generado_stabletrack'])} "
+                          f"hay que entregarlos y {formato_de_cliente(cid, d['generado_vendedor'])} "
                           f"quedan para ti.")
         # Si el cliente tiene locales con día propio, se dice cuál paga mañana.
         try:
@@ -12947,7 +12952,7 @@ def avisar_cobros_manana():
                     if int(l.get("dia_cobro", -1) or -1) == manana]
             for l in locs:
                 dl = desglose_local(cid, l["id"])
-                cuerpo.append(f"· Local {dl['nombre']}: {formato_monto(dl['genera'])}")
+                cuerpo.append(f"· Local {dl['nombre']}: {formato_de_cliente(cid, dl['genera'])}")
         except Exception:
             pass
         _tg_enviar(chat, chr(10).join(cuerpo))
@@ -15044,6 +15049,40 @@ def en_moneda_del_cliente(pos=0):
             return fn(self, *a, **k)
         return envuelta
     return deco
+
+
+def formato_de_cliente(cliente_id, valor):
+    """Un monto de ESE cliente en su moneda, fuera de cualquier pantalla (los
+    avisos de Telegram, los PDF): ahi nadie fijo la vista."""
+    if not cliente_id or moneda_de_cliente(cliente_id) == "COP":
+        return formato_monto(valor)
+    with con_vista(vista_para(cliente_id)):
+        return formato_monto(valor)
+
+
+def con_moneda_del_cliente(sacar_id):
+    """Decorador para una funcion suelta: `sacar_id(args)` da el cliente."""
+    import functools
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def envuelta(*a, **k):
+            try:
+                cid = sacar_id(a, k)
+            except Exception:
+                cid = None
+            if cid and moneda_de_cliente(cid) != "COP":
+                with con_vista(vista_para(cid)):
+                    return fn(*a, **k)
+            return fn(*a, **k)
+        return envuelta
+    return deco
+
+
+# El aviso del cierre de caja (definido mas arriba) es de UN cliente: su cifra
+# en su moneda.
+avisar_cierre_caja = con_moneda_del_cliente(
+    lambda a, k: k.get("cliente_id") or (a[0] if a else None))(avisar_cierre_caja)
 
 
 def texto_por_moneda(valores, en_bs=False):
@@ -43013,6 +43052,7 @@ def historial_global_cobros(rol="superadmin", actor_id=None, periodo="todo"):
     }
 
 
+@con_moneda_del_cliente(lambda a, k: (k.get("f") or a[0]).get("cliente_id"))
 def generar_pdf_factura(f, ruta=None):
     """La factura en PDF (ver crear_factura). Sin `ruta` devuelve los bytes."""
     AZL = (30, 58, 138); GRS = (110, 110, 110); NEG = (20, 20, 20)
