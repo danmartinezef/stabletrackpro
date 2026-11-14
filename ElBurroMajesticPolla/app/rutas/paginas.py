@@ -278,7 +278,6 @@ def pantalla_jornada(
         jornada,
         zona_de_quien_mira(peticion, usuario),
         publico=not usuario.es_admin,
-        jugador_que_mira=None if usuario.es_admin else usuario.id,
     )
 
     mias = [
@@ -301,13 +300,20 @@ def pantalla_jornada(
         for p in jornada.pollas
         if p.estado == POLLA_ACTIVA and p.pago_estado != PAGO_PAGADO
     )
+    # LA TABLA, solo cuando ya cerro la sellada de pollas y con al menos una
+    # polla suya con el pago confirmado. Mientras esta abierta, el jugador ve
+    # solo las suyas.
+    pago_confirmado = jornada.estado not in ("borrador", "abierta") and any(
+        p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA and p.pago_estado == PAGO_PAGADO
+        for p in jornada.pollas
+    )
     return _pintar(
         peticion,
         "jornada.html",
         usuario,
         mis_pollas=mias,
         por_confirmar=por_confirmar,
-        puede_ver_tabla=usuario.es_admin or juega_aqui,
+        puede_ver_tabla=usuario.es_admin or pago_confirmado,
         pagina="jornadas",
         **datos,
     )

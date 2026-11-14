@@ -757,6 +757,22 @@ def main() -> int:
     r = admin.post(f"/api/jornadas/{jornada}/cerrar", params={"clave": "nada-que-ver"})
     revisar("y con la clave equivocada tampoco", r.status_code == 403, f"dio {r.status_code}")
 
+    # MIENTRAS ESTA ABIERTA, el jugador solo ve sus pollas, aunque ya pago.
+    _id_m1 = maria_1.json()["id"]
+    admin.post(f"/api/admin/pollas/{_id_m1}/pagada", json={"nota": ""})
+    _abierta = maria.get(f"/jornada/{jornada}").text
+    revisar(
+        "abierta, el jugador pagado ve solo sus pollas, sin la tabla",
+        '<table class="tabla-polla">' not in _abierta
+        and "Mis pollas de esta jornada" in _abierta
+        and maria.get(f"/api/jornadas/{jornada}").status_code == 403,
+    )
+    revisar(
+        "abierta, el admin si ve la tabla",
+        '<table class="tabla-polla">' in admin.get(f"/jornada/{jornada}").text,
+    )
+    admin.post(f"/api/admin/pollas/{_id_m1}/no-pagada", json={"nota": ""})
+
     # LA CLAVE VA EN EL CUERPO, no en la direccion: la direccion queda
     # escrita en el registro del servidor (paso el 1-nov).
     r = admin.post(f"/api/jornadas/{jornada}/cerrar", json={"clave": CLAVE_ADMIN})
@@ -774,33 +790,30 @@ def main() -> int:
 
     ids = {c["orden"]: c["id"] for c in admin.get(f"/api/jornadas/{jornada}").json()["carreras"]}
 
-    # HASTA QUE ARRANCA LA 1a, EL JUGADOR SOLO VE LO SUYO: lo de los demas,
-    # con asteriscos. El admin lo ve todo. (La hoja del jugador solo trae las
-    # pagadas: se marcan dos un momento y se desmarcan al terminar.)
+    # LA TABLA ES DE QUIEN TIENE EL PAGO CONFIRMADO, y solo despues de que
+    # cierra la sellada de pollas. El admin la ve siempre.
+    revisar(
+        "sin el pago confirmado el jugador no ve la tabla",
+        maria.get(f"/api/jornadas/{jornada}").status_code == 403
+        and '<table class="tabla-polla">' not in maria.get(f"/jornada/{jornada}").text
+        and "Mis pollas de esta jornada" in maria.get(f"/jornada/{jornada}").text,
+    )
+    # (La hoja del jugador solo trae las pagadas: se marcan dos un momento y
+    # se desmarcan al terminar.)
     _pagadas_un_rato = (polla_juan, maria_1.json()["id"])
     for _p in _pagadas_un_rato:
         admin.post(f"/api/admin/pollas/{_p}/pagada", json={"nota": ""})
     _de_maria = maria.get(f"/api/jornadas/{jornada}").json()["tabla"]
-    _ajenas = [f for f in _de_maria if f["jugador"] != "MariaG"]
     revisar(
-        "antes de la 1a: el jugador ve las pollas ajenas con asteriscos",
-        bool(_ajenas)
-        and all(f["jugador"] == "*****" for f in _ajenas)
-        and all(s["numero"] == "**" for f in _ajenas for s in f["selecciones"]),
+        "cerrada y con el pago confirmado, el jugador ve la tabla completa",
+        any(f["jugador"] == "JuanPerez" for f in _de_maria)
+        and any(f["jugador"] == "MariaG" for f in _de_maria)
+        and '<table class="tabla-polla">' in maria.get(f"/jornada/{jornada}").text,
         str(_de_maria)[:200],
     )
     revisar(
-        "antes de la 1a: el jugador ve las suyas con nombre y caballos",
-        any(f["jugador"] == "MariaG" and f["selecciones"][0]["numero"] != "**" for f in _de_maria),
-    )
-    _pagina_maria = maria.get(f"/jornada/{jornada}").text
-    revisar(
-        "antes de la 1a: en la pagina del jugador no sale ningun otro nombre",
-        "JuanPerez" not in _pagina_maria and "*****" in _pagina_maria,
-    )
-    revisar(
-        "antes de la 1a: el admin ve todos los nombres",
-        all(f["jugador"] != "*****" for f in admin.get(f"/api/jornadas/{jornada}").json()["tabla"]),
+        "el que no tiene el pago confirmado sigue sin ver la tabla",
+        pedro.get(f"/api/jornadas/{jornada}").status_code == 403,
     )
 
     # EL CONTADOR DICE «EN CURSO» cuando la carrera ya largo de verdad: lo
@@ -827,11 +840,6 @@ def main() -> int:
     )
     assert r.status_code == 200, r.text
     revisar("el empate queda marcado como empate", r.json()["hubo_empate"] is True)
-    revisar(
-        "ya corrida la 1a: el jugador ve la tabla completa",
-        all(f["jugador"] != "*****" for f in maria.get(f"/api/jornadas/{jornada}").json()["tabla"])
-        and any(f["jugador"] == "JuanPerez" for f in maria.get(f"/api/jornadas/{jornada}").json()["tabla"]),
-    )
     for _p in _pagadas_un_rato:
         admin.post(f"/api/admin/pollas/{_p}/no-pagada", json={"nota": ""})
 

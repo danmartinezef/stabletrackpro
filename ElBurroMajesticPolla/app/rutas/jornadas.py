@@ -31,6 +31,7 @@ from app.modelos import (
     JORNADA_BORRADOR,
     JORNADA_CANCELADA,
     JORNADA_CERRADA,
+    PAGO_PAGADO,
     POLLA_ACTIVA,
     Caballo,
     Carrera,
@@ -866,16 +867,21 @@ def ver(
     estado del pago. Lo demas es del administrador, igual que en la pagina.
     """
     jornada = _dame_jornada(db, id_jornada)
-    # La tabla es de los que juegan esa jornada, aqui igual que en la pagina.
+    # La tabla es de los que juegan esa jornada CON EL PAGO CONFIRMADO, y
+    # solo cuando ya cerro la sellada de pollas: aqui igual que en la pagina.
     if not usuario.es_admin and not any(
-        p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA for p in jornada.pollas
+        p.id_usuario == usuario.id and p.estado == POLLA_ACTIVA and p.pago_estado == PAGO_PAGADO
+        for p in jornada.pollas
     ):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Esta jornada es de quienes están jugando en ella"
+        )
+    if not usuario.es_admin and jornada.estado in (JORNADA_BORRADOR, JORNADA_ABIERTA):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "La tabla se ve cuando cierra la polla"
         )
     return armar(
         jornada,
         usuario.zona_horaria,
         publico=not usuario.es_admin,
-        jugador_que_mira=None if usuario.es_admin else usuario.id,
     )

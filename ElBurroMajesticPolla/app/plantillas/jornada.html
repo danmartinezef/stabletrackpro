@@ -71,7 +71,11 @@
 </div>
 {% endif %}
 
+{# LA TABLA ES DE QUIEN YA TIENE EL PAGO CONFIRMADO. Antes de eso el
+   jugador solo ve sus pollas, abajo. #}
+{% if puede_ver_tabla %}
 {% include "_hoja.html" %}
+{% endif %}
 
 {% if mis_pollas and not usuario.es_admin %}
 <div class="tarjeta no-imprimir" style="margin-top:12px">
