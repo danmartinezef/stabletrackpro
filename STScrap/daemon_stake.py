@@ -1086,18 +1086,29 @@ def _escuchar_en_vivo():
                 except Exception:
                     pass
             # Escuchar unos segundos y volver a mirar las pestañas.
+            # SE LEE TODO LO QUE TRAE CADA PESTAÑA, sin esperar en ninguna. Danny
+            # (13 nov 2026): "Es imposible que TVG o TwinSpires reporten un cierre
+            # antes que Stake". Tenia razon: el aviso de Stake nos llegaba tarde
+            # (Evangeline 5: TVG 8:22:07, nuestro aviso de Stake 8:22:59). Se leia
+            # UN mensaje por pestaña y por vuelta, esperando hasta 1 s en cada
+            # una, y por cada pestaña llega todo el trafico de la pagina: los
+            # mensajes se acumulaban y los cierres salian con retraso.
             hasta = time.time() + 5
             while time.time() < hasta and conexiones:
+                _hubo = False
                 for pid, ws in list(conexiones.items()):
+                  for _ in range(500):
                     try:
+                        ws.settimeout(0.02)
                         m = json.loads(ws.recv())
                     except websocket.WebSocketTimeoutException:
-                        continue
+                        break
                     except Exception:
                         try: ws.close()
                         except Exception: pass
                         conexiones.pop(pid, None)
-                        continue
+                        break
+                    _hubo = True
                     if m.get("method") != "Network.webSocketFrameReceived":
                         continue
                     dato = (m.get("params") or {}).get("response", {}).get("payloadData") or ""
@@ -1108,6 +1119,8 @@ def _escuchar_en_vivo():
                     except Exception:
                         continue
                     _marcar_en_vivo(ev if isinstance(ev, list) else [ev])
+                if not _hubo:
+                    time.sleep(0.05)
             if not conexiones:
                 time.sleep(2)
         except Exception as e:
