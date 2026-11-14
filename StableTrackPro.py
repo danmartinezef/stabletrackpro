@@ -4038,7 +4038,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.81"
+VERSION_APP = "1.1.82"
 
 ESQUEMA_VERSION = 13  # 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -44941,6 +44941,72 @@ def _otros_stabletrack_sin_ventana():
         return None
 
 
+_TITULO_AVISO_YA_ABIERTO = "StableTrack Pro ya está abierto"
+
+
+def _traer_al_frente_o_limpiar():
+    """El candado de "una sola ventana" esta tomado. Danny (14 nov 2026): "ese
+    mensaje de ya hay un StableTrack abierto le sale a Valentina... no hay nada
+    abierto y se quedan como ocultos... esa ventana tiene que morir".
+
+    Se mira si OTRO StableTrack tiene una ventana DE VERDAD a la vista (la del
+    programa, la de entrar, la de actualizar; NO un aviso viejo de "ya esta
+    abierto"):
+      · si la tiene -> se le trae al frente y este se cierra en silencio
+        ('frente'): lo que la persona queria era ver el programa, y ahi esta;
+      · si no -> todos los otros estan escondidos o son avisos viejos: se cierran
+        ('limpio') y este sigue abriendo normal.
+    'nada' si no se pudo saber (fuera de Windows, por ejemplo)."""
+    try:
+        import ctypes, subprocess
+        from ctypes import wintypes
+        out = subprocess.check_output(
+            ["tasklist", "/FI", "IMAGENAME eq StableTrackPro.exe", "/FO", "CSV", "/NH"],
+            stderr=subprocess.DEVNULL, timeout=10, encoding="utf-8", errors="ignore",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        pids = set()
+        for ln in out.splitlines():
+            partes = [x.strip('"') for x in ln.split('","')]
+            if len(partes) > 1 and partes[1].strip('"').isdigit():
+                pids.add(int(partes[1].strip('"')))
+        pids.discard(os.getpid())
+        if not pids:
+            return "nada"
+        user32 = ctypes.windll.user32
+        de_verdad = []
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, lparam):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids and user32.IsWindowVisible(hwnd):
+                n = user32.GetWindowTextLengthW(hwnd)
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                t = buf.value or ""
+                if t.startswith("StableTrack Pro") and t != _TITULO_AVISO_YA_ABIERTO:
+                    de_verdad.append(hwnd)
+            return True
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        if de_verdad:
+            h = de_verdad[0]
+            try:
+                user32.ShowWindow(h, 9)          # SW_RESTORE (por si estaba minimizada)
+                user32.SetForegroundWindow(h)
+            except Exception:
+                pass
+            return "frente"
+        for pid in sorted(pids):
+            subprocess.call(["taskkill", "/F", "/PID", str(pid)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _time_mod.sleep(1.5)
+        print("[ARRANQUE] se cerraron %d StableTrack sin ventana de verdad" % len(pids), flush=True)
+        return "limpio"
+    except Exception:
+        return "nada"
+
+
 def _cerrar_stabletrack_escondidos() -> bool:
     """Si los otros StableTrack estan todos escondidos, los cierra. True si lo hizo."""
     pids = _otros_stabletrack_sin_ventana()
@@ -44969,11 +45035,21 @@ if __name__ == "__main__":
     activar_ojitos(root)
     root.withdraw()             # ocultar ventana principal durante el login
 
-    if (not MODO_SEGUNDA_VENTANA and not _instancia_unica_app()
-            and not (_cerrar_stabletrack_escondidos() and _instancia_unica_app())):
+    _hay_otro = (not MODO_SEGUNDA_VENTANA and not _instancia_unica_app())
+    if _hay_otro:
+        # Ver _traer_al_frente_o_limpiar: o se muestra el que ya esta abierto,
+        # o se cierran los escondidos y este sigue. El aviso solo queda para el
+        # caso raro en que no se pudo ni una cosa ni la otra.
+        _r = _traer_al_frente_o_limpiar()
+        if _r == "frente":
+            root.destroy()
+            os._exit(0)
+        if _r == "limpio" and _instancia_unica_app():
+            _hay_otro = False
+    if _hay_otro:
         from tkinter import messagebox
         messagebox.showwarning(
-            "StableTrack Pro ya está abierto",
+            _TITULO_AVISO_YA_ABIERTO,
             "Ya hay una ventana de StableTrack Pro abierta en este equipo.\n\n"
             "Usa esa. Tener dos abiertas a la vez hace que los cierres de carreras y "
             "los servicios en segundo plano choquen entre sí.")
@@ -45084,9 +45160,22 @@ if __name__ == "__main__":
     try:
         root.mainloop()
     finally:
-        for _fin in (avisar_programa_cerrando, _instalar_actualizacion_al_salir):
-            try:
-                _fin()
-            except BaseException:
-                pass
+        # MUERE SI O SI, Y RAPIDO. Danny (14 nov 2026): "cuando se cierra el
+        # programa o se apaga el computador, esa ventana tiene que morir". Con la
+        # ventana ya cerrada, el aviso de cierre salia por internet: sin red, o
+        # con la red lenta, esperar al servidor de Telegram podia tardar mucho
+        # mas que su limite (buscar la direccion no lo respeta), y el proceso
+        # quedaba vivo y escondido con el candado tomado. Ahora el aviso va en
+        # segundo plano con 4 s de margen, y a los 6 s se termina igual.
+        threading.Thread(target=lambda: (_time_mod.sleep(6), os._exit(0)), daemon=True).start()
+        try:
+            _h = threading.Thread(target=avisar_programa_cerrando, daemon=True)
+            _h.start()
+            _h.join(4)
+        except BaseException:
+            pass
+        try:
+            _instalar_actualizacion_al_salir()
+        except BaseException:
+            pass
         os._exit(0)
