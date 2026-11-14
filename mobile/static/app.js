@@ -3800,7 +3800,13 @@ if (SESION) entrarApp();
   // Si el CSS no lo esta mostrando, estamos en un telefono: no se pide nada.
   if (getComputedStyle(caja).display === "none") return;
 
-  const boton  = document.getElementById("esc-descargar");
+  // Los dos botones (Colombia y Venezuela) bajan el MISMO instalador.
+  const botones = Array.from(document.querySelectorAll(".esc-descargar"));
+  const boton  = {
+    set href(h) { botones.forEach(b => b.href = h); },
+    removeAttribute(a) { botones.forEach(b => b.removeAttribute(a)); },
+    classList: { add(c) { botones.forEach(b => b.classList.add(c)); } },
+  };
   const estado = document.getElementById("esc-estado");
 
   // EN UN COMPUTADOR, SOLO LA DESCARGA. Danny (27 oct 2026): "vamos a dejar la
@@ -3815,7 +3821,6 @@ if (SESION) entrarApp();
       if (v && v.version && v.archivo) {
         // EL INSTALADOR si esta; si no, el paquete de siempre.
         boton.href = v.instalador_url || ("/api/descargar/" + encodeURIComponent(v.archivo));
-        boton.textContent = "Descargar para Windows";
         const peso = v.instalador_url ? v.instalador_bytes : v.bytes;
         const mb = peso ? (peso / 1048576).toFixed(0) + " MB · " : "";
         // Sin numero de version: al cliente no le dice nada (Danny, 26 oct 2026).
@@ -3823,13 +3828,11 @@ if (SESION) entrarApp();
       } else {
         boton.removeAttribute("href");
         boton.classList.add("btn-secundario");
-        boton.textContent = "Próximamente";
         estado.textContent = "Todavía no está disponible para descargar.";
       }
     })
     .catch(() => {
       boton.removeAttribute("href");
-      boton.textContent = "Próximamente";
       estado.textContent = "No se pudo consultar la descarga.";
     });
 })();

@@ -319,6 +319,9 @@ html, body {
   border-radius: 16px; padding: 36px 32px;
 }
 .esc-caja .btn { display: inline-block; text-decoration: none; margin-top: 22px; }
+.esc-versiones { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.esc-versiones .btn { display: inline-flex; align-items: center; gap: 10px; }
+.bandera { width: 30px; height: 20px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); flex-shrink: 0; }
 .esc-nota { color: #94A3B8; font-size: 13px; margin-top: 12px; min-height: 18px; }
 .esc-pasos {
   margin-top: 18px; text-align: left; font-size: 13px; color: #CBD5E1; line-height: 1.5;
