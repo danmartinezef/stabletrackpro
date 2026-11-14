@@ -3944,7 +3944,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.73"
+VERSION_APP = "1.1.74"
 
 ESQUEMA_VERSION = 11  # 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -21279,8 +21279,12 @@ def _estado_carrera_calculo(carrera):
         return "finished"
 
     # 1. TwinSpires: fuente primaria. Si reporta Off/Closed, cerrar YA.
-    #    SOLO para hipódromos que NO están en Stake.
-    if not en_stake and codigo and numero:
+    #    TAMBIEN en las pistas de Stake: cierra la PRIMERA fuente que avise.
+    #    Danny (13 nov 2026): "la PRIORIDAD es Stake pero debe cerrar con la
+    #    primera que lo avise, que generalmente sera Stake". Delta Downs c2 quedo
+    #    abierta 61 s despues de que TVG y TwinSpires ya la daban arrancada,
+    #    esperando a Stake. Stake sigue mirandose primero (arriba).
+    if codigo and numero:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:
             _cierre_log[key] = {"fuente": "twinspires", "tiempo": ahora, "codigo": codigo, "numero": numero}
@@ -21321,8 +21325,8 @@ def _estado_carrera_calculo(carrera):
             return "finished"
 
     # 1. TVG: fuente de respaldo (SK/RO, ~21s tarde).
-    #    SOLO para hipódromos que NO están en Stake.
-    if not en_stake and codigo and numero and _tvg_esta_cerrada(codigo, numero):
+    #    Tambien en las pistas de Stake (ver TwinSpires, arriba).
+    if codigo and numero and _tvg_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "tvg", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "tvg", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
