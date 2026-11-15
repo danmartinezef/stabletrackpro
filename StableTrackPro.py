@@ -2180,6 +2180,18 @@ _SYNC_CAMPOS = (
     "total_apuesta", "reembolso_monto", "db_carrera_id", "cliente_id",
     "caja_num", "local_id", "pick_legs", "prueba_resultado",
 )
+# LO QUE VIAJA = lo de arriba + la MONEDA del ticket (Venezuela). Faltaba: la caja
+# de Venezuela vendia en Bs, lo guardaba bien en su base, y al subirlo se perdia
+# la moneda -el servidor lo mostraba como dolares-. Lo cazo la verificacion del
+# 14 nov 2026 con un ticket de DEMOCAJVE. Va APARTE de _SYNC_CAMPOS a proposito:
+# la huella (_huella_ticket) sigue igual, asi ninguna caja vuelve a subir de
+# golpe todos sus tickets viejos.
+_SYNC_CAMPOS_ENVIO = _SYNC_CAMPOS + ("moneda", "tasa", "monto_moneda")
+
+
+def _fila_para_enviar(fila) -> dict:
+    claves = fila.keys()
+    return {k: (fila[k] if k in claves else None) for k in _SYNC_CAMPOS_ENVIO}
 
 
 def _init_sync_enviado(conn):
@@ -2331,7 +2343,7 @@ def _enviar_ticket_central(ticket_id) -> bool:
         fila = conn.execute("SELECT * FROM tickets WHERE id=?", (ticket_id,)).fetchone()
         if not fila:
             conn.close(); return False
-        datos = {k: fila[k] for k in _SYNC_CAMPOS}
+        datos = _fila_para_enviar(fila)
         if not _enviar_lote_central(url, token, [datos]):
             conn.close(); return False
         _init_sync_enviado(conn)
@@ -2405,7 +2417,7 @@ def _procesar_cola_sincronizacion():
         mandados = 0
         for i in range(0, len(pendientes), _SYNC_LOTE):
             trozo = pendientes[i:i + _SYNC_LOTE]
-            paquete = [{k: f[k] for k in _SYNC_CAMPOS} for f, _h in trozo]
+            paquete = [_fila_para_enviar(f) for f, _h in trozo]
             if not _enviar_lote_central(url, token, paquete):
                 break                     # el resto queda para la proxima vuelta
             ahora_iso = datetime.now().isoformat(timespec="seconds")
@@ -4038,7 +4050,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.82"
+VERSION_APP = "1.1.83"
 
 ESQUEMA_VERSION = 13  # 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
