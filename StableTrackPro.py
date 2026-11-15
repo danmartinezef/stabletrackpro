@@ -20108,7 +20108,7 @@ def _stake_cubre(codigo_track: str) -> bool:
     nn = _norm_pista(nombre)
     if not nn:
         return False
-    return any(nn in p or p in nn for p in ve)
+    return any(_stake_casa(nn, p) for p in ve)
 
 
 def _pista_sin_stake(codigo_track: str) -> bool:
@@ -21512,6 +21512,41 @@ def _stake_recibir(slug, numero):
         pass
 
 
+# QUE PISTA NUESTRA ES UN NOMBRE DE STAKE. Danny (15 nov 2026): "las carreras
+# estan cerrando tarde". Al revisarlo aparecio algo peor: Woodbine Mohawk (trote,
+# de noche) se cerraba HORAS ANTES, en el mismo segundo que la carrera del mismo
+# numero de Woodbine (galope, de dia). Se aceptaba si un nombre CONTENIA al otro,
+# y "woodbinemohawkpark" contiene "woodbine". Paso el 14 y el 15 de noviembre,
+# los dias en que corren las dos (21 carreras cerradas antes de tiempo). Lo mismo
+# valia para las suspensiones -que reembolsan- y para saber si Stake cubre la pista.
+#
+# Ahora: igual, si. Contenido, solo si ese nombre no es EXACTAMENTE el de otra
+# pista nuestra y ninguna otra se le parece mas.
+_stake_casa_cache = {"sig": None, "d": {}}
+
+
+def _stake_casa(nn, sn) -> bool:
+    if not nn or not sn:
+        return False
+    if nn == sn:
+        return True
+    if not (nn in sn or sn in nn):
+        return False
+    sig = tuple(sorted(h.get("codigo", "") for h in HIPODROMOS))
+    if sig != _stake_casa_cache["sig"]:
+        _stake_casa_cache["sig"] = sig
+        _stake_casa_cache["d"] = {}
+        _stake_casa_cache["nombres"] = {_norm_pista(h.get("nombre", "")) for h in HIPODROMOS}
+    r = _stake_casa_cache["d"].get((nn, sn))
+    if r is None:
+        otros = _stake_casa_cache["nombres"] - {nn}
+        r = sn not in otros and not any(
+            o and (o in sn or sn in o) and abs(len(o) - len(sn)) < abs(len(nn) - len(sn))
+            for o in otros)
+        _stake_casa_cache["d"][(nn, sn)] = r
+    return r
+
+
 def _stake_esta_cerrada(codigo, numero):
     """True si Stake marcó 'Closed' esta carrera. Empareja el nombre de la pista
     mostrada (por su código) con el slug de Stake, ambos normalizados. Lee del
@@ -21528,7 +21563,7 @@ def _stake_esta_cerrada(codigo, numero):
         return False
     ahora_s = _time_mod.time()
     for (sn, num), ts in _leer_stake_cerradas().items():
-        if num == numero and (ahora_s - ts) < _STAKE_TTL and (nn in sn or sn in nn):
+        if num == numero and (ahora_s - ts) < _STAKE_TTL and _stake_casa(nn, sn):
             return True
     return False
 
@@ -21741,7 +21776,7 @@ def _carrera_suspendida(codigo, numero):
         if _sn.startswith("cod:"):
             if _sn[4:].upper() != cod:
                 continue
-        elif not (nn and (nn in _sn or _sn in nn)):
+        elif not _stake_casa(nn, _sn):
             continue
         marcada = True
         if _manual:

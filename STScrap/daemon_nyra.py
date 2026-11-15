@@ -30,6 +30,7 @@ IAPI = "https://brk0201-iapi-webservice.nyrabets.com/"
 HDR = {"version": 2, "fragmentLanguage": "Javascript", "fragmentVersion": "", "clientIdentifier": "nyra.1b"}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124"
 SALIO = {3, 4, 5, 7}
+RECONECTAR_SEG = 15 * 60
 
 
 def log(*a):
@@ -135,7 +136,14 @@ class Lector:
                     "channelInformation": "NYRA Bets website", "clientIdentifier": "nyra.1b"})
             mandar({"aapiId": 4, "correlationId": 1})
             log("conectado")
-            while True:
+            # SE RECONECTA CADA 15 MINUTOS. Danny (15 nov 2026): "las carreras
+            # estan cerrando tarde". Conectado desde la noche anterior, NYRA solo
+            # le mandaba cambios de las carreras que existian al conectarse: las del
+            # dia nuevo no llegaban, y las pistas sin Stake volvieron a esperar al
+            # tope o a TVG. Al reconectar llega el estado de TODAS las de ese
+            # momento; la que salio justo en el cambio se ve igual (estaba en 1).
+            inicio = time.time()
+            while time.time() - inicio < RECONECTAR_SEG:
                 self.refrescar_mapa()
                 try:
                     m = ws.recv()
@@ -164,6 +172,7 @@ def main():
     while True:
         try:
             lector.una_conexion()
+            continue                     # reconexion programada: de una vez
         except Exception as e:
             log("conexion caida:", repr(e)[:150])
         time.sleep(5)
