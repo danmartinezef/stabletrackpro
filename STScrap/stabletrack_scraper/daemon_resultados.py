@@ -187,7 +187,7 @@ TVG_HDR  = {"Content-Type": "application/json", "Accept": "application/json",
 TVG_STATUS_Q = """
 {
   races(profile: "PORT-Generic", filter: {allRaceClasses: true}) {
-    number mtp
+    number mtp postTime
     status { code name }
     track { code }
     results {
@@ -629,6 +629,56 @@ def _resultado_desde_tvg(race: dict) -> dict | None:
 
 # ── Hilo 1: TVG status en vivo ────────────────────────────────────────────────
 
+def _carrera_por_salida(conn, track: str, num_car: int, fecha: str, post_time=None):
+    """(id, hora, hora_utc) de NUESTRA carrera que corresponde a la de TVG.
+
+    LA CARRERA SE ELIGE POR SU HORA DE SALIDA, NO POR LA FECHA DE HOY EN COLOMBIA.
+    Danny (16 nov 2026): "a veces en una de esas pistas ya es 'manana' pero para
+    la sesion sigue siendo hoy". Las de Japon y Australia corren despues de
+    medianoche en Colombia y son de la jornada ANTERIOR: buscando "codigo +
+    numero + fecha de hoy", el resultado de Tokyo 1 de anoche (12:49 am) quedo
+    en la Tokyo 1 de la noche siguiente, que la dejo cerrada antes de correr.
+    573 resultados asi desde el 9 nov (Japon, Australia y hasta Los Alamitos).
+
+    Con la hora de TVG (postTime) se mira la jornada de hoy, la de ayer y la de
+    manana, y se toma la carrera cuya hora_utc este mas cerca, a 3 horas como
+    mucho. Si ninguna esta tan cerca, no es ninguna: no se guarda nada."""
+    post = None
+    try:
+        if post_time:
+            post = datetime.fromisoformat(str(post_time).strip().replace("Z", "+00:00"))
+            if post.tzinfo is None:
+                post = post.replace(tzinfo=timezone.utc)
+    except Exception:
+        post = None
+    if post is None:
+        return conn.execute("""
+            SELECT c.id, c.hora, c.hora_utc FROM carreras c
+              JOIN hipodromos h ON c.id_hipodromo = h.id
+             WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
+        """, (track, num_car, fecha)).fetchone()
+    d = date.fromisoformat(fecha)
+    dias = [(d + timedelta(days=k)).isoformat() for k in (-1, 0, 1)]
+    mejor, dif_mejor = None, None
+    for row in conn.execute("""
+            SELECT c.id, c.hora, c.hora_utc FROM carreras c
+              JOIN hipodromos h ON c.id_hipodromo = h.id
+             WHERE h.codigo = ? AND c.numero = ? AND c.fecha IN (?, ?, ?)
+        """, (track, num_car, *dias)).fetchall():
+        try:
+            hu = datetime.fromisoformat(str(row[2]).strip().replace("Z", "+00:00"))
+            if hu.tzinfo is None:
+                hu = hu.replace(tzinfo=timezone.utc)
+        except Exception:
+            continue
+        dif = abs((hu - post).total_seconds())
+        if dif_mejor is None or dif < dif_mejor:
+            mejor, dif_mejor = row, dif
+    if mejor is None or dif_mejor > 3 * 3600:
+        return None
+    return mejor
+
+
 def _procesar_scratches_tvg(races: list, fecha: str):
     """Marca como retirados los runners con scratched=True en TVG (via bettingInterests)."""
     try:
@@ -643,6 +693,13 @@ def _procesar_scratches_tvg(races: list, fecha: str):
             bis     = rc.get("bettingInterests") or []
             if not track or num_car is None:
                 continue
+            if not any(rn.get("scratched") for bi in bis for rn in (bi.get("runners") or [])):
+                continue
+            # La carrera por su HORA (ver _carrera_por_salida): un retiro de la
+            # Tokyo 1 de anoche no puede retirar al caballo de la de esta noche.
+            car = _carrera_por_salida(conn, track, int(num_car), fecha, rc.get("postTime"))
+            if not car:
+                continue
             for bi in bis:
                 bi_num = str(bi.get("biNumber") or "")
                 if not bi_num:
@@ -654,11 +711,8 @@ def _procesar_scratches_tvg(races: list, fecha: str):
                     # Buscar participante por numero_caballo = biNumber
                     row = conn.execute("""
                         SELECT p.id, p.retirado FROM participantes p
-                          JOIN carreras c ON c.id = p.id_carrera
-                          JOIN hipodromos h ON h.id = c.id_hipodromo
-                         WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
-                           AND p.numero_caballo = ?
-                    """, (track, int(num_car), fecha, bi_num)).fetchone()
+                         WHERE p.id_carrera = ? AND p.numero_caballo = ?
+                    """, (car[0], bi_num)).fetchone()
                     if row and not row[1]:
                         conn.execute("UPDATE participantes SET retirado=1 WHERE id=?", (row[0],))
                         conn.commit()
@@ -685,11 +739,9 @@ def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
             return
 
         conn = _get_conn()
-        row = conn.execute("""
-            SELECT c.id, c.hora, c.hora_utc FROM carreras c
-              JOIN hipodromos h ON c.id_hipodromo = h.id
-             WHERE h.codigo = ? AND c.numero = ? AND c.fecha = ?
-        """, (track, num_car, fecha)).fetchone()
+        # La carrera por su HORA de salida, no por la fecha de hoy (ver
+        # _carrera_por_salida): las de madrugada son de la jornada de ayer.
+        row = _carrera_por_salida(conn, track, num_car, fecha, race.get("postTime"))
         if not row:
             conn.close()
             return
