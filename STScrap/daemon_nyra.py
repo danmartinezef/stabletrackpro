@@ -11,14 +11,18 @@ cambio en el momento. Preguntar a su API cada pocos segundos NO sirve: contesta
 lista UNA vez cada 10 minutos.
 
 ESCRIBE `nyra_off.json` en la carpeta del programa:
-    {"ts": epoch, "carreras": {"<PAIS>:<pista normalizada>|<numero>": {"t": epoch
-     de la salida, "e": estado}}}
+    {"ts": epoch, "carreras": {"<PAIS>:<pista normalizada>|<numero>|<AAAA-MM-DD>":
+     {"t": epoch de la salida, "e": estado, "p": salida pautada de NYRA (UTC)}}}
+La FECHA es el dia, en hora de Colombia, de la salida pautada. Sin ella la
+Northfield 12 de anoche cerraba la Northfield 12 de hoy (Danny, 16 nov 2026).
 El PAIS es el codigo de dos letras de NYRA (US, CA, FR, ZA, AU...).
 Estados de NYRA: 1 abierta, 2 aplazada, 3 corriendo, 4 terminada, 5 oficial,
 6 cancelada, 7 cerrada. "Salio" = paso de 1 a 3, 4, 5 o 7 (6 no: cancelada).
 """
 import json, os, random, re, string, sys, time, uuid, urllib.parse, urllib.request
 import websocket
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 APP_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OUT_PATH = os.path.join(APP_DIR, "nyra_off.json")
@@ -29,6 +33,16 @@ WS = "wss://brk0201-pbg-aapi-webservice.nyrabets.com/AAPI/%03d/%s/websocket"
 IAPI = "https://brk0201-iapi-webservice.nyrabets.com/"
 HDR = {"version": 2, "fragmentLanguage": "Javascript", "fragmentVersion": "", "clientIdentifier": "nyra.1b"}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124"
+COLOMBIA = ZoneInfo("America/Bogota")
+
+
+def fecha_colombia(post_time):
+    """'2026-11-17T03:25:00Z' -> '2026-11-16' (el dia en Colombia). '' si no hay."""
+    try:
+        t = datetime.strptime(str(post_time)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        return t.astimezone(COLOMBIA).strftime("%Y-%m-%d")
+    except Exception:
+        return ""
 SALIO = {3, 4, 5, 7}
 RECONECTAR_SEG = 15 * 60
 
@@ -57,7 +71,7 @@ def nombre_de_pista(n, pais=""):
 
 class Lector:
     def __init__(self):
-        self.mapa = {}           # raceId -> "pista|numero"
+        self.mapa = {}           # raceId -> ("PAIS:pista|numero|fecha", salida pautada)
         self.mapa_ts = 0.0
         self.estado = {}         # raceId -> ultimo estado
         self.salidas = {}        # "pista|numero" -> {"t", "e"}
@@ -80,12 +94,13 @@ class Lector:
                                               "cardIds": ids}).get("races", [])
             self.mapa = {}
             for x in races:
-                if not x.get("raceNumber"):
+                fecha = fecha_colombia(x.get("postTime"))
+                if not x.get("raceNumber") or not fecha:
                     continue
                 cid = (x.get("cards") or [{}])[0].get("cardId")
                 pais = x.get("countryCode") or pais_de.get(cid, "")
-                self.mapa[x["raceId"]] = "%s:%s|%s" % (pais, nombre_de_pista(x.get("raceMeetingName"), pais),
-                                                       x.get("raceNumber"))
+                self.mapa[x["raceId"]] = ("%s:%s|%s|%s" % (pais, nombre_de_pista(x.get("raceMeetingName"), pais),
+                                                           x.get("raceNumber"), fecha), x.get("postTime"))
             self.mapa_ts = time.time()
             log("mapa:", len(self.mapa), "carreras de", len(ids), "pistas")
         except Exception as e:
@@ -99,14 +114,13 @@ class Lector:
         antes = self.estado.get(rid)
         self.estado[rid] = st
         if antes == 1 and st in SALIO:
-            clave = self.mapa.get(rid)
-            if clave is None and time.time() - self.mapa_ts > 60:
+            if rid not in self.mapa and time.time() - self.mapa_ts > 60:
                 # Una carrera que no estaba en la lista: se pide otra vez, como
                 # mucho cada minuto (NYRA bloquea si se le pregunta seguido).
                 self.refrescar_mapa(forzar=True)
-                clave = self.mapa.get(rid)
+            clave, pautada = self.mapa.get(rid) or (None, None)
             if clave and clave not in self.salidas:
-                self.salidas[clave] = {"t": t, "e": st}
+                self.salidas[clave] = {"t": t, "e": st, "p": pautada}
                 self.sucio = True
                 log("SALIO", clave, "estado", st)
 

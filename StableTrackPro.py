@@ -19602,7 +19602,7 @@ def _nyra_cargar():
         _nyra["carreras"] = {}
     sig = tuple(sorted(h.get("codigo", "") for h in HIPODROMOS))
     if sig != _nyra["sig"]:
-        pistas = {k.rsplit("|", 1)[0] for k in _nyra["carreras"]}
+        pistas = {k.split("|", 1)[0] for k in _nyra["carreras"]}
         _nyra["sig"] = sig
         _nyra["cod2clave"] = {}
         _nyra["pistas"] = pistas
@@ -19635,7 +19635,7 @@ def _nyra_clave_de(codigo_track):
     nn = _norm_pista(h.get("nombre", ""))
     pistas = set()
     for k in _nyra["carreras"]:
-        cc, _, resto = k.rsplit("|", 1)[0].partition(":")
+        cc, _, resto = k.split("|", 1)[0].partition(":")
         if not pais or cc == pais:
             pistas.add(resto)
     alias = _NYRA_ALIAS.get(nn)
@@ -19664,8 +19664,14 @@ _NYRA_PAIS = {"usa": "US", "us": "US", "estados unidos": "US", "ca": "CA", "cana
               "de": "DE", "in": "IN"}
 
 
-def _nyra_salio(codigo_track, numero_carrera):
-    """Epoch en que NYRA vio SALIR la carrera, o None (sin dato / apagada)."""
+def _nyra_salio(codigo_track, numero_carrera, pautada=None):
+    """Epoch en que NYRA vio SALIR la carrera, o None (sin dato / apagada).
+
+    LA CLAVE LLEVA LA FECHA de la carrera ("US:northfieldpark|12|2026-11-16", el
+    dia en hora de Colombia de su salida pautada). Danny (16 nov 2026): a las
+    10:01 am se cerraron Northfield 12 a 16 y Mohawk 10 de esa noche con las
+    salidas de la noche anterior, porque la clave era solo "pista|numero". Se
+    busca con el dia de NUESTRA hora pautada: sin hora pautada, no se cierra."""
     if not _nyra_activa():
         return None
     _nyra_cargar()
@@ -19674,7 +19680,9 @@ def _nyra_salio(codigo_track, numero_carrera):
     clave = _nyra_clave_de(codigo_track)
     if not clave:
         return None
-    d = _nyra["carreras"].get("%s|%s" % (clave, numero_carrera))
+    if not isinstance(pautada, datetime):
+        return None
+    d = _nyra["carreras"].get("%s|%s|%s" % (clave, numero_carrera, pautada.strftime("%Y-%m-%d")))
     return float(d["t"]) if d else None
 
 
@@ -22629,7 +22637,7 @@ def _estado_carrera_calculo(carrera):
     #    abierta 61 s despues de que TVG y TwinSpires ya la daban arrancada,
     #    esperando a Stake. Stake sigue mirandose primero (arriba).
     # 0.5 NYRA BETS (ver _nyra_salio): la salida real, sin Stake y con Stake.
-    if codigo and numero and _nyra_salio(codigo, numero):
+    if codigo and numero and _nyra_salio(codigo, numero, carrera.get("cierre")):
         _cierre_log[key] = {"fuente": "nyra", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "nyra", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
