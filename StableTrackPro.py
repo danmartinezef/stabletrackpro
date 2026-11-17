@@ -16702,6 +16702,7 @@ def _cargar_desde_tvg():
         # necesariamente sino el nombre por el que son conocidos".
         _nombre_crudo = rc.get("trackName") or codigo
         _pais_tvg, nombre = separar_pais_y_nombre(_nombre_crudo)
+        nombre = _NOMBRE_CONOCIDO.get(codigo, nombre)
         num_raw  = rc.get("number")
         if not codigo or num_raw is None:
             continue
@@ -19403,6 +19404,14 @@ def separar_pais_y_nombre(nombre: str):
         return "", limpio
     pref = str(nombre).split(" - ", 1)[0].strip()
     return pais_de_prefijo(pref), limpio
+
+
+# EL NOMBRE CON QUE SE CONOCE LA PISTA, cuando TVG manda otro. Danny (16 nov
+# 2026): "dice Club Hipico Santiago y deberia solo decir Santiago. Ademas dice
+# (Simulcast) que no se que es". "Simulcast" es como TVG marca una carrera de
+# afuera transmitida a EE.UU.: al cajero no le dice nada. El nombre de la base
+# (hipodromos.nombre) es el mismo, para que los tickets casen con su pista.
+_NOMBRE_CONOCIDO = {"GPX": "Santiago", "LRX": "San Isidro"}
 
 
 def _sin_prefijo_pais(nombre: str) -> str:
