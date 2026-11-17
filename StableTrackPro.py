@@ -4093,7 +4093,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.84"
+VERSION_APP = "1.1.85"
 
 ESQUEMA_VERSION = 14  # 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -42617,9 +42617,21 @@ class SuperAdminApp:
                          state="readonly", width=24, font=self.f_norm
                          ).grid(row=_fila_dc + 1, column=1, sticky="w", pady=3, ipady=2)
         # SUS AFILIADOS: a quien trajo y el cupon de cada uno.
-        _afi = cupones_de(cliente_id)
-        if _afi:
-            _fd = lambda f: ("%s/%s/%s" % (f[8:10], f[5:7], f[:4])) if f else ""
+        # Danny (17 nov 2026): "debo poder agregar tambien clientes al cliente como
+        # que son referidos de el, no solo cuando los estoy creando". Se elige uno
+        # que ya es cliente y no tiene quien lo haya referido.
+        _fd = lambda f: ("%s/%s/%s" % (f[8:10], f[5:7], f[:4])) if f else ""
+        _lbl_afi = tk.Label(dlg, text="", bg="#0F172A", fg="#CBD5E1", font=self.f_norm,
+                            justify="left", wraplength=430)
+        _lbl_afi.pack(anchor="w", padx=24, pady=(6, 0))
+        _frm_afi = tk.Frame(dlg, bg="#0F172A"); _frm_afi.pack(fill="x", padx=24, pady=(4, 0))
+        _v_afi = tk.StringVar()
+        _cb_afi = _ttk_dc.Combobox(_frm_afi, textvariable=_v_afi, state="readonly",
+                                   width=30, font=self.f_norm)
+        _cb_afi.pack(side="left")
+
+        def _pintar_afiliados():
+            _afi = cupones_de(cliente_id)
             _lineas_afi = []
             for _a in _afi:
                 if _a["estado"] == "activo":
@@ -42631,10 +42643,29 @@ class SuperAdminApp:
                 else:
                     _e = "todavía no usa el sistema"
                 _lineas_afi.append("• %s — %s" % (_a["nombre"], _e))
-            tk.Label(dlg, text=("Afiliados (descuento hoy: %d%%):\n" % descuento_referidos(cliente_id))
-                     + "\n".join(_lineas_afi),
-                     bg="#0F172A", fg="#CBD5E1", font=self.f_norm, justify="left",
-                     wraplength=430).pack(anchor="w", padx=24, pady=(6, 0))
+            _lbl_afi.configure(
+                text=("Afiliados (descuento hoy: %d%%):\n" % descuento_referidos(cliente_id))
+                     + ("\n".join(_lineas_afi) if _lineas_afi else "ninguno"))
+            _libres = ["%s (#%s)" % (c.get("nombre_negocio") or c.get("usuario") or "", c["id"])
+                       for c in listar_clientes()
+                       if c.get("id") != cliente_id and not int(c.get("referido_de") or 0)]
+            _cb_afi.configure(values=_libres)
+            _v_afi.set("")
+
+        def _agregar_afiliado():
+            _aid = id_de_opcion_referido(_v_afi.get())
+            if not _aid:
+                return
+            ok, msg = actualizar_cliente(_aid, referido_de=cliente_id)
+            if not ok:
+                messagebox.showerror("No se hizo", msg, parent=dlg)
+                return
+            _pintar_afiliados()
+
+        RoundedButton(_frm_afi, text="AGREGAR AFILIADO", bg=COLOR_AZUL, fg="white",
+                      font=self.f_norm, pady=4, cursor="hand2",
+                      command=_agregar_afiliado).pack(side="left", padx=(8, 0))
+        _pintar_afiliados()
         # ── PRUEBA GRATIS DE 5 DÍAS ─────────────────────────────────────────
         #
         # Danny (22 oct 2026): "la posibilidad de entregar un periodo de prueba de
