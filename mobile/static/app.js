@@ -2418,6 +2418,11 @@ function pintarFacturas(cont, facturas, conPdf) {
   }));
 }
 
+// "2026-11-17" -> "17/11/2026"
+function fechaCorta(f) {
+  return f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : "";
+}
+
 async function abrirDetalleCliente(cid, alTerminar) {
   const esSuper = SESION.rol === "superadmin";
   const c = await api(rutaRol(`clientes/${cid}`));
@@ -2445,6 +2450,13 @@ async function abrirDetalleCliente(cid, alTerminar) {
           c.porcentaje > PCT_STABLETRACK
             ? ` · vendedor ${pct(c.porcentaje - PCT_STABLETRACK)}%` : ""}</div>
       <div class="card-sub">Deuda actual: <b>${c.deuda_fmt}</b></div>
+      <div class="card-sub">Referido por: ${esc(c.referido_de_nombre || "—")}</div>
+      ${(c.afiliados || []).length ? `<div class="card-sub">Afiliados (descuento hoy: <b>${c.descuento_referidos || 0}%</b>):${
+        c.afiliados.map(a => `<br>• ${esc(a.nombre)} — ${
+          a.estado === "activo" ? `cupón activo hasta el ${fechaCorta(a.hasta)}`
+          : a.estado === "vencido" ? `cupón vencido el ${fechaCorta(a.hasta)}`
+          : a.desde ? `cupón desde el ${fechaCorta(a.desde)}`
+          : "todavía no usa el sistema"}`).join("")}</div>` : ""}
       ${c.saldo_favor > 0 ? `<div class="card-sub" style="color:#4ADE80">
         Saldo a favor: <b>${esc(c.saldo_favor_fmt)}</b> · se descuenta del próximo cobro</div>` : ""}
       <div style="margin:6px 0">${c.habilitado ? '<span class="chip chip-verde">HABILITADO</span>' : '<span class="chip chip-rojo">INHABILITADO</span>'}</div>

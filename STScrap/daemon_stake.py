@@ -629,15 +629,21 @@ _POR_PESTANA = []
 # siguiente, y nadie se entero: la salud solo miraba si una pestaña estaba en 0.
 #
 # Se recuerda cuantas carreras dio cada pestaña en las ultimas 2 horas. Si de
-# pronto da menos de la cuarta parte de eso, se recarga (una vez cada 5 min). Si
-# despues de recargar sigue igual de baja, se toma como el nivel nuevo -cambio
-# el dia, o de verdad hay menos carreras- y no se insiste.
+# pronto da menos de la cuarta parte de eso, se recarga.
+#
+# Y SE SIGUE RECARGANDO MIENTRAS SIGA BAJA, cada 3 minutos, tambien si cae a 0.
+# Danny (17 nov 2026): "Stake esta caido, da un error 404 y luego vuelve solo".
+# Antes, si despues de UNA recarga seguia baja, se tomaba como "el nivel nuevo"
+# y no se insistia hasta la renovacion de cada media hora: ese dia una de las
+# dos pestañas leyo 0 a 6 carreras 16 veces, varias de 19 a 30 minutos, porque
+# la pagina de Stake seguia en su error cuando se recargo. Si de verdad hay
+# menos carreras (fin del dia), el maximo de las ultimas 2 horas va bajando solo.
 _HIST_PESTANA = {}      # url sin "?..." -> [(instante, carreras), ...]
 _RECARGA_PESTANA = {}   # url sin "?..." -> instante de la ultima recarga
 _VENTANA_HIST = 2 * 3600
 _CAIDA = 0.25
 _MIN_PARA_VIGILAR = 40
-_ENTRE_RECARGAS = 300
+_ENTRE_RECARGAS = 180
 
 
 def _vigilar_caida(drv, h, url, n):
@@ -650,16 +656,9 @@ def _vigilar_caida(drv, h, url, n):
     hist = [x for x in _HIST_PESTANA.get(clave, []) if ahora - x[0] < _VENTANA_HIST]
     maximo = max([c for _, c in hist] + [0])
     ultima = _RECARGA_PESTANA.get(clave, 0)
-    if 0 < n < maximo * _CAIDA and maximo >= _MIN_PARA_VIGILAR:
-        if ultima and ahora - ultima < 60:
-            return maximo                    # recien recargada: que termine de cargar
-        if ultima and ahora - ultima < _ENTRE_RECARGAS * 2:
-            # Se recargo hace un rato y sigue baja: es el nivel nuevo.
-            print("[RECARGA] %s sigue en %d tras recargar: se toma como el nivel nuevo"
-                  % (nombre, n), flush=True)
-            hist = []
-            maximo = n
-            _RECARGA_PESTANA.pop(clave, None)
+    if 0 <= n < maximo * _CAIDA and maximo >= _MIN_PARA_VIGILAR:
+        if ultima and ahora - ultima < _ENTRE_RECARGAS:
+            return maximo                    # recargada hace poco: se espera
         else:
             print("[RECARGA] la pestaña de %s cayo a %d carreras (tenia %d): se recarga"
                   % (nombre, n, maximo), flush=True)

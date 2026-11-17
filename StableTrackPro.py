@@ -1412,6 +1412,8 @@ CAMPOS_CLIENTE = [
     # Cuantos locales puede tener (ver locales_permitidos). Lo pone el Admin o
     # el Superadmin; antes no se preguntaba en ningun lado.
     ("Locales permitidos",          "num_locales",    "1", "numero"),
+    # EL CLIENTE QUE LO TRAJO: le da un cupon de 10% (ver cupones_de).
+    ("Referido por",                "referido_de",    "",  "cliente"),
     # Los cajeros ya NO se piden acá: son POR LOCAL (se definen al crear cada local).
     # "Recomendado por" se quitó: no se usaba.
     ("Día de cobro",                "dia_cobro",      "",  "dia"),
@@ -1431,6 +1433,40 @@ def campos_cliente(rol, cliente=None):
     # El PORCENTAJE ya no va acá: se cobra POR LOCAL, porque dos locales del mismo
     # cliente pueden pagar distinto. Se edita en la ficha de cada local.
     return list(CAMPOS_CLIENTE)
+
+
+NADIE_REFIRIO = "Nadie"
+
+
+def opciones_referido(excluir_id=None) -> list:
+    """Para elegir quien refirio a un cliente: "Nadie" y los clientes que ve
+    quien esta mirando, como "Nombre (#id)"."""
+    out = [NADIE_REFIRIO]
+    for c in listar_clientes():
+        if excluir_id is not None and c.get("id") == excluir_id:
+            continue
+        out.append("%s (#%s)" % (c.get("nombre_negocio") or c.get("usuario") or "", c.get("id")))
+    return out
+
+
+def opcion_de_referido(cid) -> str:
+    """La opcion de la lista que corresponde a ese id (o "Nadie")."""
+    try:
+        cid = int(cid or 0)
+    except Exception:
+        cid = 0
+    if not cid:
+        return NADIE_REFIRIO
+    for o in opciones_referido():
+        if o.endswith("(#%d)" % cid):
+            return o
+    return NADIE_REFIRIO
+
+
+def id_de_opcion_referido(txt) -> int:
+    """De "Nombre (#7)" saca 7; de "Nadie", 0 (0 = nadie lo refirio)."""
+    m = re.search(r"\(#(\d+)\)\s*$", str(txt or ""))
+    return int(m.group(1)) if m else 0
 
 
 def _pintar_campos_cliente(frm, campos, valores=None, colores=None, columnas=2):
@@ -1463,6 +1499,11 @@ def _pintar_campos_cliente(frm, campos, valores=None, colores=None, columnas=2):
                 v.set(pais_normalizado(actual))
             _ttk.Combobox(frm, textvariable=v, values=PAISES, state="readonly",
                           font=("Segoe UI", 10), width=20
+                          ).grid(row=row, column=col + 1, sticky="w", pady=3, padx=(0, 14))
+        elif tipo == "cliente":
+            v.set(opcion_de_referido(actual))
+            _ttk.Combobox(frm, textvariable=v, values=opciones_referido(valores.get("id")),
+                          state="readonly", font=("Segoe UI", 10), width=20
                           ).grid(row=row, column=col + 1, sticky="w", pady=3, padx=(0, 14))
         elif tipo == "dia":
             cb = _ttk.Combobox(frm, textvariable=v, values=["Sin día fijo"] + DIAS_SEMANA,
@@ -1535,6 +1576,8 @@ def leer_campos_cliente(vs, rol):
             d["pct_fijado"] = 1      # el Admin ya lo pactó: no lo cambia de nuevo
     _d = d.get("dia_cobro", "")
     d["dia_cobro"] = DIAS_SEMANA.index(_d) if _d in DIAS_SEMANA else -1
+    if "referido_de" in d:
+        d["referido_de"] = id_de_opcion_referido(d.get("referido_de"))
     return d, ""
 
 
@@ -4052,7 +4095,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 # 1.0.9, que comparando texto no lo seria).
 VERSION_APP = "1.1.83"
 
-ESQUEMA_VERSION = 13  # 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
+ESQUEMA_VERSION = 14  # 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
                       # 10: los indices de tickets por (cliente, local, fecha, monto) y
                       #     (cliente, fecha, monto). Sin subir este numero, init_db sale
@@ -4232,7 +4275,10 @@ def init_db():
                       ("num_cajas",   "INTEGER DEFAULT 1"),
                       ("contacto",    "TEXT DEFAULT ''"),
                       ("referido_por","TEXT DEFAULT ''"),   # quién lo recomendó
-                      ("referido_pct","REAL DEFAULT 0")]:   # comisión del que recomendó
+                      ("referido_pct","REAL DEFAULT 0"),    # comisión del que recomendó
+                      # EL CLIENTE QUE LO TRAJO (su id): le da un cupon de
+                      # descuento. Ver cupones_de.
+                      ("referido_de", "INTEGER")]:
         if col not in _cli_cols:
             conn.execute(f"ALTER TABLE clientes ADD COLUMN {col} {defn}")
 
@@ -5173,8 +5219,16 @@ def _actualizar_cliente_local(cliente_id, **campos):
     permitidos = {"usuario", "password", "nombre_negocio", "porcentaje", "nombre",
                   "apellido", "pais", "num_locales", "num_cajas", "contacto",
                   "referido_por", "referido_pct", "telefono", "email",
-                  "medios_pago", "notas", "dia_cobro", "pct_fijado"}
+                  "medios_pago", "notas", "dia_cobro", "pct_fijado", "referido_de"}
     sets = {k: v for k, v in campos.items() if k in permitidos and v is not None}
+    # Nadie se refiere a si mismo: daria un cupon por traerse a el mismo.
+    if "referido_de" in sets:
+        try:
+            sets["referido_de"] = int(sets["referido_de"] or 0)
+        except Exception:
+            sets["referido_de"] = 0
+        if sets["referido_de"] == int(cliente_id):
+            return False, "Un cliente no puede ser su propio referido."
     if not sets:
         return True, ""
     if "password" in sets:
@@ -10908,6 +10962,7 @@ def comision_de_tickets(cliente_id, tickets, pct_cliente=None) -> float:
         lineas = {}
     _actual = {}
     montos = {}
+    _cup = _factor_cupones(cliente_id)      # descuento por referidos (ver cupones_de)
     for t in (tickets or []):
         if not isinstance(t, dict):
             continue
@@ -10915,12 +10970,12 @@ def comision_de_tickets(cliente_id, tickets, pct_cliente=None) -> float:
         if lid not in _actual:
             _actual[lid] = _pct_local_propio(cliente_id, lid)
         pct = pct_del_ticket(cliente_id, lid, t.get("fecha"), lineas, _actual[lid], pct_cliente)
-        clave = (lid, pct)
+        clave = (lid, pct, _cup(t.get("fecha")) if _cup else 1.0)
         montos[clave] = montos.get(clave, 0.0) + float(
             t.get("total_apuesta") or t.get("monto") or 0)
     total = 0.0
-    for (lid, pct), monto in montos.items():
-        total += monto * pct / 100.0
+    for (lid, pct, _fac), monto in montos.items():
+        total += monto * pct / 100.0 * _fac
     return round(total, 2)
 
 
@@ -11091,6 +11146,81 @@ def produccion_en_prueba(cliente_id) -> dict:
             "dias_restantes": prueba_dias_restantes(cliente_id)}
 
 
+# ── CUPONES POR REFERIDO ─────────────────────────────────────────────────────
+# Danny (17 nov 2026): "a los clientes se les puedan aplicar cupones de 10% de
+# descuento sobre lo que se le cobra por cada referido que nos encuentre ... se
+# deben poder aplicar automaticamente y calcularse y modificar lo cobrado y
+# ademas decirnos quienes son los afiliados de ese cliente".
+#   - 10% por cada referido; se SUMAN, hasta 100% (no paga nada).
+#   - cada cupon dura UN AÑO.
+#   - cuenta DESDE LA TERCERA SEMANA en que el referido usa el sistema (su
+#     primer ticket + 14 dias): "esas dos semanas permiten saber que es un local
+#     real y cuanto promedia en facturacion".
+# Se aplica TICKET POR TICKET con el descuento que regia el dia en que se
+# vendio, igual que el porcentaje (pct_del_ticket): lo ya vendido no cambia
+# cuando un cupon empieza o se vence.
+CUPON_PCT = 10
+CUPON_ESPERA_DIAS = 14
+CUPON_DURA_DIAS = 365
+
+
+def cupones_de(cliente_id) -> list:
+    """Los afiliados (referidos) de un cliente, cada uno con su cupon:
+    [{"id", "nombre", "primer_uso", "desde", "hasta", "estado"}]. Las fechas
+    son "YYYY-MM-DD"; estado: "esperando" (todavia no usa el sistema o no
+    cumple las dos semanas), "activo" o "vencido"."""
+    out = []
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            refs = conn.execute(
+                "SELECT id, nombre_negocio, usuario FROM clientes WHERE referido_de=? "
+                "AND id<>? ORDER BY id", (int(cliente_id), int(cliente_id))).fetchall()
+            hoy = ahora_colombia().strftime("%Y-%m-%d")
+            for rid, nom, usu in refs:
+                f = conn.execute("SELECT MIN(substr(fecha,1,10)) FROM tickets WHERE cliente_id=?",
+                                 (rid,)).fetchone()
+                primer = f[0] if f and f[0] else None
+                desde = hasta = None
+                estado = "esperando"
+                if primer:
+                    d0 = datetime.strptime(primer, "%Y-%m-%d")
+                    desde = (d0 + timedelta(days=CUPON_ESPERA_DIAS)).strftime("%Y-%m-%d")
+                    hasta = (d0 + timedelta(days=CUPON_ESPERA_DIAS + CUPON_DURA_DIAS)).strftime("%Y-%m-%d")
+                    estado = ("esperando" if hoy < desde else "activo" if hoy < hasta
+                              else "vencido")
+                out.append({"id": rid, "nombre": nom or usu or "", "primer_uso": primer,
+                            "desde": desde, "hasta": hasta, "estado": estado})
+        finally:
+            conn.close()
+    except Exception:
+        return []
+    return out
+
+
+def _factor_cupones(cliente_id):
+    """Una funcion dia ("YYYY-MM-DD...") -> la parte de la comision que se cobra
+    ese dia (1.0 = toda, 0.8 = con 20% de descuento), o None si no tiene cupones."""
+    tramos = [(c["desde"], c["hasta"]) for c in cupones_de(cliente_id) if c.get("desde")]
+    if not tramos:
+        return None
+
+    def factor(dia):
+        dia = str(dia or "")[:10]
+        n = sum(1 for d, h in tramos if d <= dia < h)
+        return 1.0 - min(100, CUPON_PCT * n) / 100.0
+    return factor
+
+
+def descuento_referidos(cliente_id, dia=None) -> int:
+    """El descuento por referidos (en %) que tiene el cliente ese dia (hoy si no
+    se dice)."""
+    f = _factor_cupones(cliente_id)
+    if f is None:
+        return 0
+    return int(round((1.0 - f(dia or ahora_colombia().strftime("%Y-%m-%d"))) * 100))
+
+
 def _filtro_prueba(cliente_id, incluir_prueba=False):
     """(trozo de SQL, argumentos) que deja fuera lo apostado durante la prueba.
 
@@ -11158,18 +11288,21 @@ def comision_generada(cliente_id, pct_cliente=None, desde=None, hasta=None,
         _fp, _ap = _filtro_prueba(cliente_id, incluir_prueba)
         _sql += _fp
         _args += _ap
-        if not lineas:
+        _cup = _factor_cupones(cliente_id)
+        if not lineas and _cup is None:
             # Nunca se cambio un porcentaje: como siempre, un total por local.
             _sql = _sql.replace("substr(fecha,1,19) AS f, ", "") + " GROUP BY local_id"
             for r in conn.execute(_sql, tuple(_args)):
                 total += float(r["m"] or 0) * por_local.get(r["local_id"], pct_cliente) / 100.0
         else:
-            # Por ticket: cada uno con el porcentaje que regia cuando se vendio.
+            # Por ticket: cada uno con el porcentaje que regia cuando se vendio
+            # y con el descuento por referidos de ESE dia (ver cupones_de).
             _sql += " GROUP BY local_id, f"
             for r in conn.execute(_sql, tuple(_args)):
                 pct = pct_del_ticket(cliente_id, r["local_id"], r["f"], lineas,
                                      por_local.get(r["local_id"]), pct_cliente)
-                total += float(r["m"] or 0) * pct / 100.0
+                _fac = _cup(r["f"]) if _cup else 1.0
+                total += float(r["m"] or 0) * pct / 100.0 * _fac
         conn.close()
         return round(total, 2)
     except Exception:
@@ -11252,11 +11385,22 @@ def generado_de_local(cliente_id, local_id, antes_de=None, desde=None) -> float:
         if desde:
             _fp += " AND fecha >= ?"
             _ap = _ap + [desde]
-        fila = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets "
-                            "WHERE cliente_id=? AND local_id=?" + _fp,
-                            tuple([cliente_id, local_id] + _ap)).fetchone()
+        _cup = _factor_cupones(cliente_id)
+        if _cup is None:
+            fila = conn.execute("SELECT COALESCE(SUM(monto),0) FROM tickets "
+                                "WHERE cliente_id=? AND local_id=?" + _fp,
+                                tuple([cliente_id, local_id] + _ap)).fetchone()
+            conn.close()
+            return round(float(fila[0] or 0) * pct / 100.0, 2)
+        # CON CUPONES POR REFERIDO: cada dia con su descuento (ver cupones_de).
+        total = 0.0
+        for dia, m in conn.execute("SELECT substr(fecha,1,10), COALESCE(SUM(monto),0) FROM tickets "
+                                   "WHERE cliente_id=? AND local_id=?" + _fp +
+                                   " GROUP BY substr(fecha,1,10)",
+                                   tuple([cliente_id, local_id] + _ap)):
+            total += float(m or 0) * pct / 100.0 * _cup(dia)
         conn.close()
-        return round(float(fila[0] or 0) * pct / 100.0, 2)
+        return round(total, 2)
     except Exception:
         return 0.0
 
@@ -18650,6 +18794,34 @@ def _estado_fuentes_de_este_equipo():
         "que_hace": "cierre más rápido",
         "estado": ("aviso" if (_en_cero or _bajas or _sin_aviso) else "ok") if _ok_stk else "caido",
         "detalle": _det, "extra": _extra,
+    })
+
+    # ── NYRA Bets ────────────────────────────────────────────────────────────
+    # Danny (17 nov 2026): "lo de NYRA no sale en la salud del programa y como
+    # backup". Su lector escribe nyra_off.json al menos cada 10 s aunque no salga
+    # ninguna carrera: si el archivo tiene mas de un minuto, no esta leyendo.
+    try:
+        if not _nyra_activa():
+            _est_ny, _det_ny = "aviso", "apagada (ajuste del sistema nyra_activa)"
+        else:
+            with open(NYRA_OFF_PATH, encoding="utf-8") as _f:
+                _d_ny = json.load(_f) or {}
+            _edad_ny = max(0.0, ahora - float(_d_ny.get("ts") or 0))
+            _sal_ny = [float(v.get("t") or 0) for v in (_d_ny.get("carreras") or {}).values()]
+            _ult_ny = ("última salida vista hace %d min" % int((ahora - max(_sal_ny)) / 60)
+                       if _sal_ny else "sin salidas todavía")
+            if _edad_ny < 60:
+                _est_ny = "ok"
+                _det_ny = "leyendo (hace %d s) · %s" % (int(_edad_ny), _ult_ny)
+            else:
+                _est_ny = "caido"
+                _det_ny = "NO está leyendo: sin datos hace %d min" % int(_edad_ny / 60)
+    except Exception:
+        _est_ny, _det_ny = "caido", "nunca reportó (¿su lector está corriendo?)"
+    fuentes.append({
+        "clave": "nyra", "nombre": "NYRA",
+        "que_hace": "cierre de las pistas sin Stake y respaldo de Stake",
+        "estado": _est_ny, "detalle": _det_ny, "extra": "",
     })
 
     # ── Daemon de resultados ─────────────────────────────────────────────────
@@ -42190,6 +42362,8 @@ class SuperAdminApp:
                 lbl_e.configure(text=str(e)); return
             if cid is None:
                 lbl_e.configure(text="Ese usuario ya existe"); return
+            if datos.get("referido_de"):
+                actualizar_cliente(cid, referido_de=datos["referido_de"])
             # Si lo crea un Admin, es cliente DIRECTO suyo: entra a su cartera y se numera
             # al final (cuenta para el tope de los primeros 10 con reparto 66,66%).
             if self.es_admin:
@@ -42434,6 +42608,33 @@ class SuperAdminApp:
                          values=["Sin día fijo"] + DIAS_SEMANA, state="readonly",
                          width=24, font=self.f_norm
                          ).grid(row=_fila_dc, column=1, sticky="w", pady=3, ipady=2)
+        # ── REFERIDO POR (cupones por referido, ver cupones_de) ─────────────
+        tk.Label(frm, text="Referido por:", bg="#0F172A", fg="#CBD5E1",
+                 font=self.f_norm, anchor="e", width=20
+                 ).grid(row=_fila_dc + 1, column=0, sticky="e", pady=3, padx=(0, 8))
+        _v_ref = tk.StringVar(value=opcion_de_referido(cli.get("referido_de")))
+        _ttk_dc.Combobox(frm, textvariable=_v_ref, values=opciones_referido(cliente_id),
+                         state="readonly", width=24, font=self.f_norm
+                         ).grid(row=_fila_dc + 1, column=1, sticky="w", pady=3, ipady=2)
+        # SUS AFILIADOS: a quien trajo y el cupon de cada uno.
+        _afi = cupones_de(cliente_id)
+        if _afi:
+            _fd = lambda f: ("%s/%s/%s" % (f[8:10], f[5:7], f[:4])) if f else ""
+            _lineas_afi = []
+            for _a in _afi:
+                if _a["estado"] == "activo":
+                    _e = "cupón activo hasta el %s" % _fd(_a["hasta"])
+                elif _a["estado"] == "vencido":
+                    _e = "cupón vencido el %s" % _fd(_a["hasta"])
+                elif _a["desde"]:
+                    _e = "cupón desde el %s" % _fd(_a["desde"])
+                else:
+                    _e = "todavía no usa el sistema"
+                _lineas_afi.append("• %s — %s" % (_a["nombre"], _e))
+            tk.Label(dlg, text=("Afiliados (descuento hoy: %d%%):\n" % descuento_referidos(cliente_id))
+                     + "\n".join(_lineas_afi),
+                     bg="#0F172A", fg="#CBD5E1", font=self.f_norm, justify="left",
+                     wraplength=430).pack(anchor="w", padx=24, pady=(6, 0))
         # ── PRUEBA GRATIS DE 5 DÍAS ─────────────────────────────────────────
         #
         # Danny (22 oct 2026): "la posibilidad de entregar un periodo de prueba de
@@ -42513,6 +42714,7 @@ class SuperAdminApp:
                     pais=vs["pais"].get().strip(), contacto=vs["contacto"].get().strip(),
                     dia_cobro=(DIAS_SEMANA.index(_v_dia_cli.get())
                                if _v_dia_cli.get() in DIAS_SEMANA else -1),
+                    referido_de=id_de_opcion_referido(_v_ref.get()),
                     # LOCALES PERMITIDOS. El campo se pintaba y no se guardaba:
                     # se escribía el número, el programa decía "Cliente
                     # actualizado." y quedaba igual que antes, sin aviso ninguno.

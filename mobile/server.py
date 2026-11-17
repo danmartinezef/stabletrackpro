@@ -5623,6 +5623,21 @@ def sa_salud(u: dict = Depends(solo_superadmin)):
 
 
 # ── SUPERADMIN — gestión de clientes ───────────────────────────────────────────
+def _referidos_de(cid, cli) -> dict:
+    """Quien lo refirio, sus afiliados (los que el trajo) con su cupon y el
+    descuento de hoy. Ver core.cupones_de."""
+    ref = None
+    try:
+        rid = int(cli.get("referido_de") or 0)
+        if rid:
+            r_ = next((c for c in core.listar_clientes() if c["id"] == rid), None)
+            ref = (r_.get("nombre_negocio") or r_.get("usuario")) if r_ else None
+    except Exception:
+        ref = None
+    return {"referido_de_nombre": ref, "afiliados": core.cupones_de(cid),
+            "descuento_referidos": core.descuento_referidos(cid)}
+
+
 @app.get("/api/superadmin/clientes/{cid}")
 def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
     cli = next((c for c in core.listar_clientes() if c["id"] == cid), None)
@@ -5649,6 +5664,7 @@ def sa_cliente_detalle(cid: int, u: dict = Depends(solo_superadmin)):
     out["pct_motivo"] = core.motivo_deuda_pct(cli)
     out["pct_min"] = core.PCT_CLIENTE_MIN
     out["pct_max"] = core.PCT_CLIENTE_MAX
+    out.update(_referidos_de(cid, cli))
     return out
 
 
@@ -6794,6 +6810,7 @@ def admin_cliente_detalle(cid: int, u: dict = Depends(solo_admin)):
     out["pct_editable"] = core.puede_cambiar_pct("admin", cli)
     out["pct_min"] = core.PCT_CLIENTE_MIN
     out["pct_max"] = core.PCT_CLIENTE_MAX
+    out.update(_referidos_de(cid, cli))
     return out
 
 
