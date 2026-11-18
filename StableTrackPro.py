@@ -2857,8 +2857,15 @@ def _sincronizar_cierres():
         n += _fundir_en_archivo(_CIERRES_LOCALES_PATH, datos.get("cierres_locales"))
         n += _fundir_en_archivo(_SUSPENDIDAS_LOCALES_PATH, datos.get("suspendidas_locales"))
         n += _fundir_en_archivo(_REAPERTURAS_PATH, datos.get("reaperturas"))
-        with _stake_lock:
-            n += _fundir_en_archivo(_SUSP_ARCHIVO, datos.get("suspendidas"))
+        # Las suspensiones, TAL CUAL las tiene el servidor (ver
+        # _copiar_senales_del_central): una que se quito alla se quita aca.
+        _susp_srv = datos.get("suspendidas")
+        if isinstance(_susp_srv, dict):
+            with _stake_lock:
+                if _leer_json_dict(_SUSP_ARCHIVO) != _susp_srv:
+                    _escribir_json(_SUSP_ARCHIVO, _susp_srv)
+                    _olvidar_vistazo_cierres()
+                    n += 1
         if n:
             _cierres_manuales_cache["mtime"] = None
             _cierres_locales_cache["mtime"] = None
@@ -3060,7 +3067,18 @@ def _copiar_senales_del_central(esperando=False):
             continue
         contenido = _correr_reloj(info.get("datos"), diferencia)
         ruta = os.path.join(base, nombre)
-        if nombre in ("stake_cerradas.json", "carreras_suspendidas.json"):
+        if nombre == "carreras_suspendidas.json":
+            # LAS SUSPENSIONES SON LAS DEL SERVIDOR, TAL CUAL. Danny (18 nov 2026):
+            # "La 2 de Finger Lakes sigue saliendo como suspendida". El servidor
+            # ya la habia quitado, pero aca se JUNTABAN las suyas con las que ya
+            # habia y no se borraba ninguna hasta cumplir 4 horas. Una suspension
+            # que Stake retira tiene que desaparecer tambien en la caja.
+            with _stake_lock:
+                _escribir_json(ruta, {k: v for k, v in (contenido or {}).items()
+                                      if not isinstance(v, (int, float))
+                                      or _t.time() - v < _STAKE_TTL})
+            continue
+        if nombre in ("stake_cerradas.json",):
             with _stake_lock:
                 actual = _leer_json_dict(ruta)
                 for k, v in (contenido or {}).items():
@@ -4114,7 +4132,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.88"
+VERSION_APP = "1.1.89"
 
 ESQUEMA_VERSION = 14  # 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
