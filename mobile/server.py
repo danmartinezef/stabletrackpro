@@ -1279,6 +1279,13 @@ async def senales_esperando(desde: str = "", authorization: str = Header(default
         espera += _ESPERA_PASO
         ahora_v = _version_de_senales()
     cambio = (not desde) or desde != ahora_v
+    if cambio and desde and espera > 0:
+        # LA DECISION VA EN EL MISMO PAQUETE. Cuando cambia el archivo de Stake,
+        # el servidor tarda unas centesimas en escribir su decision de cierre; si
+        # se contesta antes, la caja recibe el "Closed" sin la decision y tiene
+        # que esperar otra vuelta (Finger Lakes 5, 18 nov 2026: medio segundo).
+        await asyncio.sleep(0.15)
+        ahora_v = _version_de_senales()
     if not cambio:
         # Nada nuevo en 25 s: se contesta sin los archivos, que es una respuesta
         # de nada en vez de medio mega. La caja vuelve a esperar. Va igual la

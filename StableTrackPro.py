@@ -3004,6 +3004,11 @@ def _escribir_json(ruta, datos):
 # LA VERSION DE LAS SEÑALES QUE YA TIENE ESTA CAJA. La pone el servidor; aqui
 # solo se guarda para devolverla en el siguiente pedido.
 _senales_version = {"v": ""}
+# LLEGO UNA SEÑAL NUEVA: la pantalla de la caja se repinta YA (ver
+# _vigilar_senales_vivo). Danny (18 nov 2026): "El contador tiene que estar en
+# VIVO". Finger Lakes 5 cerro en el servidor a las 14:20:51.3 con Stake y la
+# pantalla lo mostro 1-2 s despues: esperaba su vuelta de cada segundo.
+_SENALES_NUEVAS = threading.Event()
 # Cuantas veces seguidas ha fallado el camino de ESPERAR. A la tercera se deja
 # de intentar un rato y se vuelve a preguntar cada 2 s: un servidor viejo -o un
 # proxy que corta las conexiones largas- no puede dejar a una caja sin señales.
@@ -3073,6 +3078,8 @@ def _copiar_senales_del_central(esperando=False):
         _escribir_json(ruta, contenido)
     _stake_cache_ts = 0.0
     _susp_cache_ts = 0.0
+    _veredictos_cache["visto"] = -9.0      # la decision del servidor se relee ya
+    _SENALES_NUEVAS.set()
     return True
 
 
@@ -3147,7 +3154,7 @@ def _veredicto_central(codigo, numero):
         return None
     vc = _veredictos_cache
     ahora_m = _time_mod.monotonic()
-    if ahora_m - vc["visto"] >= 0.5:
+    if ahora_m - vc["visto"] >= 0.1:
         vc["visto"] = ahora_m
         ruta = os.path.join(os.path.dirname(DB_PATH), "veredictos.json")
         try:
@@ -27262,6 +27269,29 @@ class CarreraManagerMixin:
 
 
     # --- _tick ---
+    def _vigilar_senales_vivo(self):
+        """Cada 0,1 s: si llego una señal nueva del servidor (un cierre), la
+        pantalla se repinta en ese momento, sin esperar la vuelta de cada segundo.
+        Ver _SENALES_NUEVAS."""
+        try:
+            if _SENALES_NUEVAS.is_set():
+                _SENALES_NUEVAS.clear()
+                if getattr(self, "_tick_pendiente", None):
+                    try:
+                        self.root.after_cancel(self._tick_pendiente)
+                    except Exception:
+                        pass
+                    self._tick_pendiente = None
+                self._tick()
+        except tk.TclError:
+            return
+        except Exception:
+            pass
+        try:
+            self.root.after(100, self._vigilar_senales_vivo)
+        except tk.TclError:
+            pass
+
     def _tick(self):
         try:
             # Si la impresión (que corre en otro hilo) dejó un aviso, se pinta acá,
@@ -32031,6 +32061,7 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
             self._seleccionar_hipodromo(HIPODROMOS[0])
         self._actualizar_contadores()
         self._tick()
+        self._vigilar_senales_vivo()
         # Intentar conectar a la API en segundo plano
         t = threading.Thread(target=self._conectar_api_bg, daemon=True)
         t.start()
