@@ -459,18 +459,12 @@ def _crear_driver(visible: bool):
 # quedo atras: no conocia "postponed" ni "no contest". Una carrera que TVG daba
 # por nula seguia abierta en Stake por no compartir el diccionario. Ahora el
 # patron se genera desde vocabulario_fuentes.py.
-#
-# MENOS "SUSPEND". Danny (18 nov 2026): Finger Lakes 2 salio suspendida "pero
-# compitieron 6". Stake pinta "Suspended" cuando PAUSA las apuestas unos minutos
-# antes de la salida, no cuando cancela la carrera: de 12:32 a 12:47 esa carrera
-# se leyo suspendida y la caja reembolso sus tres tickets. La cancelacion de
-# verdad en Stake es "Abandoned" (o cancelled, postponed... que siguen).
 try:
     sys.path.insert(0, APP_DIR)
     from vocabulario_fuentes import patron_javascript as _patron_void
-    _VOID_JS = "/%s/i" % _patron_void().replace("|suspend", "")
+    _VOID_JS = "/%s/i" % _patron_void()
 except Exception:
-    _VOID_JS = ("/\\b(abandon|cancel|postpon|called\\s+off|no\\s+contest"
+    _VOID_JS = ("/\\b(abandon|cancel|postpon|suspend|called\\s+off|no\\s+contest"
                 "|nocontest|anulad|pospuest|void)/i")
 
 # LA PAGINA ENTERA CABE EN LA VENTANA. Danny (5 nov 2026): "en Stake la 2 de
@@ -863,6 +857,31 @@ def _hay_carreras(drv):
     return False
 
 
+def _quitar_suspensiones(vistas):
+    """Borra de SUSP_PATH la marca de cada carrera (slug, num) que Stake ya no
+    muestra suspendida."""
+    if not vistas:
+        return
+    with _lock_archivos:
+        try:
+            if not os.path.exists(SUSP_PATH):
+                return
+            with open(SUSP_PATH, encoding="utf-8") as f:
+                d = json.load(f) or {}
+        except Exception:
+            return
+        quitar = [k for k in {f"{_norm(s)}|{int(n)}" for s, n in vistas} if k in d]
+        if not quitar:
+            return
+        for k in quitar:
+            d.pop(k, None)
+            print("[SUSPENSION QUITADA] %s: Stake ya no la muestra suspendida" % k, flush=True)
+        tmp = SUSP_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, SUSP_PATH)
+
+
 def _merge_escribir(path, nuevos, ttl):
     """Lee el archivo, poda por TTL, agrega/actualiza los nuevos con epoch=now,
     y reescribe atómico. Formato {"slug|num": epoch}. Con candado: lo escriben la
@@ -1154,6 +1173,14 @@ def _escribir(estados):
         _merge_escribir(OFF_PATH, offs, TTL_SUSP)
     if susps:
         _merge_escribir(SUSP_PATH, susps, TTL_SUSP)
+    # LA SUSPENSION SE QUITA CUANDO STAKE LA QUITA. Danny (18 nov 2026):
+    # "Suspended si significa tambien cuando la suspenden ... detectar que lo
+    # quiten y esa carrera ya no esta suspendida". Finger Lakes 2 salio
+    # "Suspended" de 12:32 a 12:47 y despues se corrio, pero la marca no se
+    # borraba nunca. Ahora, cada carrera que Stake muestra abierta o cerrada (no
+    # suspendida) pierde su marca.
+    _quitar_suspensiones([(e["track"], e["num"]) for e in estados
+                          if e.get("status") != "suspendida"])
     _escribir_pistas(estados)
     return len(offs), len(susps)
 

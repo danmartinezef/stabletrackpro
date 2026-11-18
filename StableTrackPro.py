@@ -27677,6 +27677,34 @@ class CarreraManagerMixin:
                 continue
             if (t.get("tipo") or "") in TIPOS_PICK or t.get("pick_legs"):
                 continue
+            # SE DESHACE SI LA SUSPENDIERON Y DESPUES SE CORRIO. Danny (18 nov
+            # 2026): Finger Lakes 2 salio "Suspended" un rato en Stake, despues se
+            # corrio con sus 6 caballos y sus tres tickets se quedaron con el
+            # reembolso. Si la carrera ya no esta suspendida Y tiene resultado, el
+            # ticket vuelve a pendiente y se resuelve con su resultado de verdad.
+            # Se exige el resultado: una carrera cancelada de verdad no tiene, asi
+            # que su reembolso no se toca aunque la marca se venza.
+            if (t.get("resultado") or "") == "suspendida":
+                _car = _carrera_viva(t)
+                if (_car and not _carrera_suspendida_para_ticket(
+                        _car, _car.get("track_codigo", ""), _car.get("numero"),
+                        t.get("local_id"), t.get("cliente_id"))
+                        and (_car.get("_resultado") or _car.get("_posiciones")
+                             or (_car.get("db_carrera_id")
+                                 and _hay_resultado_oficial(_car["db_carrera_id"])))):
+                    t["resultado"] = "pendiente"
+                    t["premio"] = 0
+                    t["reembolso_monto"] = 0
+                    try: update_ticket_resultado(t["id"], "pendiente")
+                    except Exception: pass
+                    try: update_ticket_premio(t["id"], 0)
+                    except Exception: pass
+                    try: update_ticket_reembolso(t["id"], 0)
+                    except Exception: pass
+                    print("[SUSPENSION DESHECHA] ticket %s: la carrera se corrio"
+                          % t.get("codigo"), flush=True)
+                    cambios = True
+                continue
             if (t.get("resultado") or "pendiente") not in ("pendiente", "reembolso"):
                 continue
             car = _carrera_viva(t)
