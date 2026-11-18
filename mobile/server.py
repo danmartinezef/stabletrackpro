@@ -1063,7 +1063,8 @@ def _ordenes_que_mandan(conn, cliente_id, codigo, fecha):
             if str(fecha or "")[:10] == str(d.get("fecha") or "")[:10]:
                 borrado = True
         elif not aplicado:
-            campos.update({k: d[k] for k in ("premio", "cobrado", "anulado") if k in d})
+            campos.update({k: d[k] for k in ("premio", "cobrado", "anulado",
+                                             "resultado", "reembolso_monto") if k in d})
     return borrado, campos
 
 

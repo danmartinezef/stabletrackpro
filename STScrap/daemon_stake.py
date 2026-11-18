@@ -459,12 +459,18 @@ def _crear_driver(visible: bool):
 # quedo atras: no conocia "postponed" ni "no contest". Una carrera que TVG daba
 # por nula seguia abierta en Stake por no compartir el diccionario. Ahora el
 # patron se genera desde vocabulario_fuentes.py.
+#
+# MENOS "SUSPEND". Danny (18 nov 2026): Finger Lakes 2 salio suspendida "pero
+# compitieron 6". Stake pinta "Suspended" cuando PAUSA las apuestas unos minutos
+# antes de la salida, no cuando cancela la carrera: de 12:32 a 12:47 esa carrera
+# se leyo suspendida y la caja reembolso sus tres tickets. La cancelacion de
+# verdad en Stake es "Abandoned" (o cancelled, postponed... que siguen).
 try:
     sys.path.insert(0, APP_DIR)
     from vocabulario_fuentes import patron_javascript as _patron_void
-    _VOID_JS = "/%s/i" % _patron_void()
+    _VOID_JS = "/%s/i" % _patron_void().replace("|suspend", "")
 except Exception:
-    _VOID_JS = ("/\\b(abandon|cancel|postpon|suspend|called\\s+off|no\\s+contest"
+    _VOID_JS = ("/\\b(abandon|cancel|postpon|called\\s+off|no\\s+contest"
                 "|nocontest|anulad|pospuest|void)/i")
 
 # LA PAGINA ENTERA CABE EN LA VENTANA. Danny (5 nov 2026): "en Stake la 2 de

@@ -2925,6 +2925,20 @@ def _aplicar_ordenes_del_servidor():
                 update_ticket_status(fila[0],
                                      anulado=campos.get("anulado"),
                                      cobrado=campos.get("cobrado"))
+            elif accion == "corregir":
+                # EL SERVIDOR CORRIGE EL RESULTADO DE UN TICKET (resultado, premio y
+                # reembolso). Danny (18 nov 2026): Finger Lakes 2 quedo "suspendida"
+                # por un error de lectura y sus tickets con reembolso completo, aunque
+                # la carrera se corrio. Solo el ticket de ESE dia, como las demas.
+                if (campos.get("fecha")
+                        and str(fila[1] or "")[:10] != str(campos.get("fecha") or "")[:10]):
+                    continue
+                if campos.get("resultado"):
+                    update_ticket_resultado(fila[0], campos["resultado"])
+                if campos.get("premio") is not None:
+                    update_ticket_premio(fila[0], campos["premio"])
+                if campos.get("reembolso_monto") is not None:
+                    update_ticket_reembolso(fila[0], campos["reembolso_monto"])
             else:
                 continue
             hechas.append(o.get("id"))
@@ -4093,7 +4107,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.87"
+VERSION_APP = "1.1.88"
 
 ESQUEMA_VERSION = 14  # 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
