@@ -28,6 +28,9 @@ APP_DIR    = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".."))
 OFF_PATH   = os.path.join(APP_DIR, "stake_cerradas.json")        # Closed  → cerrar
 SUSP_PATH  = os.path.join(APP_DIR, "carreras_suspendidas.json")  # Abandoned → reembolsar
+# "interim" de Stake: la llegada esta pero todavia NO es oficial (llegada
+# provisional, o un reclamo en curso). Se borra al llegar "final".
+PROV_PATH  = os.path.join(APP_DIR, "stake_provisional.json")
 LOCK_PATH  = os.path.join(APP_DIR, "stake_daemon.lock")          # PID para el watchdog
 HB_PATH    = os.path.join(APP_DIR, "stake_daemon.hb")            # heartbeat (salud del daemon)
 URL_FILE   = os.path.join(APP_DIR, "stake_url.txt")              # URL configurable sin tocar código
@@ -1040,7 +1043,7 @@ def _hora_del_evento(ev):
 def _marcar_en_vivo(eventos):
     """Lo que llega en un mensaje racingEvents -> cierres y suspensiones. Solo
     carreras de HOY alrededor de su hora (ver arriba)."""
-    offs, susps = [], []
+    offs, susps, provs, finales = [], [], [], []
     ahora = time.time()
     for ev in eventos or []:
         if not isinstance(ev, dict):
@@ -1051,6 +1054,10 @@ def _marcar_en_vivo(eventos):
         if not m or hora is None:
             continue
         clave = (m.group(1), int(m.group(2)))
+        if st == "interim":
+            provs.append(clave)
+        elif st == "final":
+            finales.append(clave)
         if st in _ESTADOS_CERRADA and ahora - 4 * 3600 <= hora <= ahora + 30 * 60:
             offs.append(clave)
         elif st in _ESTADOS_SUSPENDIDA and abs(hora - ahora) <= 12 * 3600:
@@ -1064,6 +1071,28 @@ def _marcar_en_vivo(eventos):
         _merge_escribir(OFF_PATH, offs, TTL_SUSP)
     if susps:
         _merge_escribir(SUSP_PATH, susps, TTL_SUSP)
+    if provs or finales:
+        _provisional_escribir(provs, finales)
+
+
+def _provisional_escribir(provs, finales):
+    """Anota las carreras en "interim" y borra las que ya llegaron a "final"."""
+    with _lock_archivos:
+        ahora = time.time()
+        try:
+            with open(PROV_PATH, encoding="utf-8") as f:
+                d = json.load(f) or {}
+        except Exception:
+            d = {}
+        d = {k: v for k, v in d.items() if ahora - float(v) < 2 * 3600}
+        for s, n in provs:
+            d.setdefault(f"{_norm(s)}|{int(n)}", ahora)
+        for s, n in finales:
+            d.pop(f"{_norm(s)}|{int(n)}", None)
+        tmp = PROV_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, PROV_PATH)
 
 
 def _escuchar_en_vivo():

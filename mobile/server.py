@@ -1089,7 +1089,8 @@ def _ordenes_que_mandan(conn, cliente_id, codigo, fecha):
 # no lean el disco cada una.
 
 _SENALES = ("stake_cerradas.json", "stake_pistas.json", "twinspires_off.json",
-            "multi_fuente_off.json", "carreras_suspendidas.json", "veredictos.json")
+            "multi_fuente_off.json", "carreras_suspendidas.json", "veredictos.json",
+            "stake_provisional.json")
 _senales_cache = {"ts": 0.0, "respuesta": None}
 _senales_lock = threading.Lock()
 
@@ -4245,7 +4246,8 @@ def _publicar_veredictos_siempre():
     # NYRA (las dos que avisan primero) y, si cambio, se decide YA. Igual se hace
     # la vuelta completa cada segundo, por las horas y las demas fuentes.
     _disparan = [os.path.join(os.path.dirname(core.DB_PATH), n)
-                 for n in ("stake_cerradas.json", "nyra_off.json", "carreras_suspendidas.json")]
+                 for n in ("stake_cerradas.json", "nyra_off.json", "carreras_suspendidas.json",
+                           "stake_provisional.json")]
 
     def _firma_senales():
         out = []
@@ -4254,6 +4256,8 @@ def _publicar_veredictos_siempre():
                 out.append(os.path.getmtime(p))
             except OSError:
                 out.append(0)
+        # Y cada aviso en vivo de TVG (ver core._tvg_aviso_en_vivo).
+        out.append(core._tvg_cambio_n[0])
         return tuple(out)
 
     def _ciclo():
@@ -4274,7 +4278,14 @@ def _publicar_veredictos_siempre():
                         k = "%s|%s" % (cod, n)
                         prev = cerradas.get(k)
                         if prev and t0 - prev[1] < 30:
-                            out[k] = prev[0]
+                            # La cerrada no se recalcula, pero su "provisional" si:
+                            # aparece y se quita en cuanto Stake lo dice.
+                            _d = dict(prev[0])
+                            _d.pop("prov", None)
+                            if (not c.get("_resultado") and not c.get("_posiciones")
+                                    and core._stake_provisional(cod, n)):
+                                _d["prov"] = 1
+                            out[k] = _d
                             continue
                         try:
                             # El calculo, sin el aviso de "retrasada": ese ya lo
@@ -4293,6 +4304,10 @@ def _publicar_veredictos_siempre():
                             d = {"e": "c"}
                             if tci:
                                 d["t"] = tci
+                            # Llegada de Stake aun no oficial (ver core._stake_provisional).
+                            if (not c.get("_resultado") and not c.get("_posiciones")
+                                    and core._stake_provisional(cod, n)):
+                                d["prov"] = 1
                             cerradas[k] = (d, t0)
                             # Se anota solo la que se VIO abrir: las que ya estaban
                             # cerradas al arrancar el servidor no son un cierre nuevo.

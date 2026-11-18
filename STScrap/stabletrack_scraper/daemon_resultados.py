@@ -883,6 +883,30 @@ def _clasificar_estado_tvg(track, num, codigo, nombre):
     log.warning("  [ESTADO NUEVO] TVG %s c%s: codigo=%r nombre=%r", track, num, codigo, nombre)
 
 
+_tvg_despertar = threading.Event()
+_tvg_escucha = [None]
+
+
+def _tvg_aviso_en_vivo(tipo, rc):
+    st = (rc.get("status") or {}).get("code", "")
+    # Despiertan: un resultado publicado, una carrera oficial y cualquier cambio
+    # (retiros). Un "Race Off" no: el resultado todavia no esta.
+    if tipo in ("resultados", "cambios") or st == "RO":
+        _tvg_despertar.set()
+
+
+def _arrancar_tvg_en_vivo():
+    if _tvg_escucha[0] is not None:
+        return
+    try:
+        from tvg_en_vivo import EscuchaTVG
+        _tvg_escucha[0] = EscuchaTVG(_tvg_aviso_en_vivo,
+                                     que=("estado", "resultados", "cambios"),
+                                     nombre="tvg-en-vivo-resultados").arrancar()
+    except Exception as e:
+        log.warning("[TVG EN VIVO] no arranco: %r", e)
+
+
 def _hilo_tvg_status():
     """
     Consulta TVG cada 10 seg.
@@ -1037,7 +1061,15 @@ def _hilo_tvg_status():
         except Exception as exc:
             log.debug("[TVG_STATUS] %s", exc)
 
-        time.sleep(INTERVALO_TVG_STATUS)
+        # CON TVG EN VIVO (ver tvg_en_vivo.py) LA PREGUNTA ES DE RESPALDO: cada
+        # 60 s, o en cuanto TVG avise un resultado, un oficial (RO) o un cambio
+        # (retiros), con 2 s de pausa minima. Sin la conexion en vivo, cada 10 s.
+        if _tvg_escucha[0] is not None and _tvg_escucha[0].vivo():
+            time.sleep(2)
+            _tvg_despertar.wait(58)
+            _tvg_despertar.clear()
+        else:
+            time.sleep(INTERVALO_TVG_STATUS)
 
 
 def _fetch_track_inmediato(track: str, nums_ro: set, fecha: str):
@@ -1911,6 +1943,7 @@ if __name__ == "__main__":
     except Exception as exc:
         log.warning("[ARRANQUE] Error verificando datos de hoy: %s", exc)
 
+    _arrancar_tvg_en_vivo()      # TVG avisa en vivo (ver tvg_en_vivo.py)
     _HILOS_DEF = [
         ("tvg-status", _hilo_tvg_status),
         ("otb-poll",   _hilo_otb_poll),

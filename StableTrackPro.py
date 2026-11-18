@@ -4186,7 +4186,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.90"
+VERSION_APP = "1.1.91"
 
 ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -16434,7 +16434,16 @@ def _tvg_poll_loop():
         # Backoff ante bloqueos: espera creciente y renueva cookies/sesión.
         if _fallos == 0:
             import random as _rnd
-            _time.sleep(_INTERVALO + _rnd.uniform(0, 3))   # jitter para no parecer bot
+            # CON TVG EN VIVO, LA PREGUNTA ES SOLO DE RESPALDO: cada 60 s, o en
+            # cuanto TVG avise un cambio (con 3 s de pausa minima para no
+            # preguntarle de mas). Sin la conexion en vivo, como siempre.
+            _esc = _tvg_escucha[0]
+            if _esc is not None and _esc.vivo():
+                _time.sleep(3)
+                _tvg_despertar.wait(57 + _rnd.uniform(0, 3))
+                _tvg_despertar.clear()
+            else:
+                _time.sleep(_INTERVALO + _rnd.uniform(0, 3))   # jitter para no parecer bot
         else:
             import random as _rnd
             # Un bloqueo del WAF suele ser TRANSITORIO y una sesión NUEVA con warm-up
@@ -17222,6 +17231,41 @@ def _cargar_desde_tvg():
 _tvg_poll_activo = False
 
 
+# TVG EN VIVO (ver tvg_en_vivo.py). Solo en el servidor central: las cajas
+# reciben de el las decisiones. Cada "Race Off" (SK) u oficial (RO) que avisa TVG
+# se aplica en el momento, sin esperar la vuelta de la pregunta, y despierta la
+# pregunta completa para traer todo lo demas (cuotas, horas).
+_tvg_despertar = threading.Event()
+_tvg_cambio_n = [0]          # sube con cada aviso en vivo (lo mira el servidor)
+_tvg_escucha = [None]
+
+
+def _tvg_aviso_en_vivo(tipo, rc):
+    st = (rc.get("status") or {}).get("code", "")
+    track = (rc.get("track") or {}).get("code", "")
+    track = _TVG_A_NUESTRO.get(track, track)
+    num = rc.get("number")
+    if not track or num in (None, ""):
+        return
+    num = int(num)
+    if es_estado_void(st) or es_estado_void((rc.get("status") or {}).get("name", "")):
+        try:
+            print("[VOID] TVG (en vivo) dice %r en %s c%s -> se suspende" % (st, track, num),
+                  flush=True)
+            _stake_suspender(track, num)
+        except Exception:
+            pass
+    elif st in ("SK", "RO"):
+        with _tvg_lock:
+            _tvg_cerradas.setdefault(track, set()).add(num)
+            _tvg_abiertas.get(track, set()).discard(num)
+            if st == "SK":
+                _tvg_corriendo.setdefault(track, set()).add(num)
+            _tvg_mtp.pop((track, num), None)
+    _tvg_cambio_n[0] += 1
+    _tvg_despertar.set()
+
+
 def _iniciar_tvg_poll():
     # NO pre-poblar desde la DB: puede tener resultados mal fechados que marcarían
     # carreras futuras como terminadas. El estado sale solo del feed de TVG en vivo.
@@ -17233,6 +17277,12 @@ def _iniciar_tvg_poll():
     _tvg_poll_activo = True
     t = threading.Thread(target=_tvg_poll_loop, daemon=True)
     t.start()
+    if ES_EL_SERVIDOR_CENTRAL and _tvg_escucha[0] is None:
+        try:
+            from tvg_en_vivo import EscuchaTVG
+            _tvg_escucha[0] = EscuchaTVG(_tvg_aviso_en_vivo, que=("estado",)).arrancar()
+        except Exception as _e:
+            print("[TVG EN VIVO] no arranco: %r" % (_e,), flush=True)
 
 
 _PROCS_CACHE = {"t": 0.0, "txt": ""}
@@ -21903,6 +21953,51 @@ def _stake_esta_cerrada(codigo, numero):
 # ── SUSPENDIDA / ABANDONED (misma mecánica que 'Closed', pero para reembolsar) ──
 # Se persiste en un archivo COMPARTIDO para que la marca (manual del dueño, o del
 # userscript de Stake) la vea también el proceso del cajero, que es quien reembolsa.
+# RESULTADO PROVISIONAL: Stake dio la llegada ("interim") pero todavia no es
+# oficial ("final"). Lo escribe el lector de Stake (stake_provisional.json).
+# Danny (18 nov 2026): hay que mostrarlo, con el nombre de lo que es: interim no
+# es solo un reclamo, es toda llegada que aun no es oficial.
+_STAKE_PROV_PATH = os.path.join(_DIR, "stake_provisional.json")
+_prov_cache = {"t": 0.0, "d": {}}
+
+
+def _stake_provisional(codigo, numero) -> bool:
+    """True si Stake tiene esa carrera en "interim" (llegada aun no oficial)."""
+    if not codigo or numero is None:
+        return False
+    ahora = _time_mod.time()
+    if ahora - _prov_cache["t"] > 0.2:
+        _prov_cache["t"] = ahora
+        try:
+            with open(_STAKE_PROV_PATH, encoding="utf-8") as f:
+                _prov_cache["d"] = json.load(f) or {}
+        except Exception:
+            _prov_cache["d"] = {}
+    if not _prov_cache["d"]:
+        return False
+    nombre = next((h.get("nombre", "") for h in HIPODROMOS if h.get("codigo") == codigo), "")
+    nn = _norm_pista(nombre)
+    if not nn:
+        return False
+    for k, ts in _prov_cache["d"].items():
+        sn, _, num = k.rpartition("|")
+        if num == str(numero) and ahora - float(ts) < 2 * 3600 and _stake_casa(nn, sn):
+            return True
+    return False
+
+
+def es_resultado_provisional(carrera) -> bool:
+    """En una CAJA: el servidor dice que la llegada de esa carrera es provisional
+    (ver _stake_provisional) y todavia no hay resultado oficial."""
+    if not carrera or carrera.get("_resultado") or carrera.get("_posiciones"):
+        return False
+    try:
+        v = _veredicto_central(carrera.get("track_codigo", ""), carrera.get("numero"))
+    except Exception:
+        v = None
+    return bool(v and v.get("prov"))
+
+
 _SUSP_ARCHIVO = os.path.join(_DIR, "carreras_suspendidas.json")
 _susp_cache: dict = {}
 _susp_cache_ts: float = 0.0
@@ -24986,6 +25081,9 @@ class UIManagerMixin:
                  text=("CARRERA SUSPENDIDA" if suspendida else "CARRERA CERRADA"),
                  bg=T["panel"], fg=(COLOR_NARANJA if suspendida else COLOR_ROJO),
                  font=("Segoe UI", 20, "bold")).pack(pady=(6, 2))
+        if not suspendida and es_resultado_provisional(car):
+            tk.Label(centro, text="RESULTADO PROVISIONAL", bg=T["panel"], fg=COLOR_NARANJA,
+                     font=("Segoe UI", 16, "bold")).pack(pady=(0, 2))
         tk.Label(centro, text="#%s · %s" % (car.get("numero", "?"),
                                             self.hipodromo_actual.get("nombre", "")
                                             if self.hipodromo_actual else ""),
@@ -27548,6 +27646,14 @@ class CarreraManagerMixin:
                         except Exception:
                             pass
                     self._actual_cerrada = (_kc, _cerr)
+                    # RESULTADO PROVISIONAL: aparece o se quita en el cartel.
+                    _prov = es_resultado_provisional(_ca) if _cerr else False
+                    if _cerr and getattr(self, "_actual_prov", None) not in (None, (_kc, _prov)):
+                        try:
+                            self._actualizar_vista_caballos(self.tipo_apuesta.get())
+                        except Exception:
+                            pass
+                    self._actual_prov = (_kc, _prov)
                 if _hubo_cambio:
                     self._refrescar_carreras_rapidas()
                     # Si la carrera que se ESTÁ VIENDO acaba de recibir resultados,
@@ -29859,10 +29965,16 @@ class DataManagerMixin:
                                     COLORES_COBRO["reembolso"], ticket=ticket,
                                     boton="REEMBOLSADO")
         elif ticket.get("resultado") != "ganador":
-            self._ventana_cobro("Todavía sin resultado", "",
-                                "La carrera no ha cerrado. Espera el resultado e "
-                                "inténtalo de nuevo.", COLORES_COBRO["espera"],
-                                ticket=ticket)
+            if es_resultado_provisional(_carrera_viva(ticket)):
+                self._ventana_cobro("Resultado provisional", "",
+                                    "La llegada todavía no es oficial. Espera el "
+                                    "resultado oficial e inténtalo de nuevo.",
+                                    COLORES_COBRO["espera"], ticket=ticket)
+            else:
+                self._ventana_cobro("Todavía sin resultado", "",
+                                    "La carrera no ha cerrado. Espera el resultado e "
+                                    "inténtalo de nuevo.", COLORES_COBRO["espera"],
+                                    ticket=ticket)
         elif _carrera_suspendida_para_ticket(
                 _carrera_viva(ticket) or {},
                 (_carrera_viva(ticket) or {}).get("track_codigo", ""),
@@ -30005,10 +30117,13 @@ class DataManagerMixin:
             elif res == "perdedor":
                 pagos.append((p, "perdedor", 0))
             elif res != "ganador":
-                self._ventana_cobro("Todavía sin resultado", "",
-                                    "La carrera no ha cerrado. Espera el resultado e "
-                                    "inténtalo de nuevo.", COLORES_COBRO["espera"],
-                                    ticket=partes[0])
+                _prov = es_resultado_provisional(_car)
+                self._ventana_cobro(
+                    "Resultado provisional" if _prov else "Todavía sin resultado", "",
+                    ("La llegada todavía no es oficial. Espera el resultado oficial e "
+                     "inténtalo de nuevo." if _prov else
+                     "La carrera no ha cerrado. Espera el resultado e inténtalo de nuevo."),
+                    COLORES_COBRO["espera"], ticket=partes[0])
                 return
             else:
                 premio_real = p.get("premio") or 0
