@@ -19827,6 +19827,7 @@ def _nyra_cargar():
             with open(NYRA_OFF_PATH, encoding="utf-8") as f:
                 d = json.load(f)
             _nyra["carreras"] = d.get("carreras") or {}
+            _nyra["lista"] = list(d.get("pistas") or [])
             _nyra["ts"] = float(d.get("ts") or 0)
             _nyra["mt"] = mt
         except Exception:
@@ -19834,6 +19835,7 @@ def _nyra_cargar():
     # El lector escribe al menos cada 10 s: si se callo mas de 90 s, no se le cree.
     if _time_mod.time() - _nyra["ts"] > 90:
         _nyra["carreras"] = {}
+        _nyra["lista"] = []
     sig = tuple(sorted(h.get("codigo", "") for h in HIPODROMOS))
     if sig != _nyra["sig"]:
         pistas = {k.split("|", 1)[0] for k in _nyra["carreras"]}
@@ -19868,7 +19870,7 @@ def _nyra_clave_de(codigo_track):
     pais = _NYRA_PAIS.get(_p, _p.upper())
     nn = _norm_pista(h.get("nombre", ""))
     pistas = set()
-    for k in _nyra["carreras"]:
+    for k in list(_nyra["carreras"]) + list(_nyra.get("lista") or []):
         cc, _, resto = k.split("|", 1)[0].partition(":")
         if not pais or cc == pais:
             pistas.add(resto)
@@ -19896,6 +19898,16 @@ _NYRA_PAIS = {"usa": "US", "us": "US", "estados unidos": "US", "ca": "CA", "cana
               "ie": "IE", "ire": "IE", "cl": "CL", "chi": "CL", "ar": "AR", "uy": "UY", "se": "SE",
               "no": "NO", "jm": "JM", "tr": "TR", "ae": "AE", "sg": "SG", "br": "BR", "pe": "PE",
               "de": "DE", "in": "IN"}
+
+
+def _nyra_cubre(codigo_track) -> bool:
+    """NYRA tiene esa pista HOY y su lector esta leyendo (archivo fresco)."""
+    if not _nyra_activa():
+        return False
+    _nyra_cargar()
+    if not (_nyra["carreras"] or _nyra.get("lista")):
+        return False
+    return bool(_nyra_clave_de(codigo_track))
 
 
 def _nyra_salio(codigo_track, numero_carrera, pautada=None):
@@ -22886,8 +22898,15 @@ def _estado_carrera_calculo(carrera):
             return "finished"
 
     # 1.5 TOPE de cierre (TOPE_SIN_STAKE_MIN) — SOLO en los hipodromos sin Stake.
+    # NYRA PRIMERO, EL TOPE DE RESPALDO. Danny (18 nov 2026): "todas las que no
+    # esten en Stake pero si esten en NYRA, tienen de prioridad NYRA y el backup
+    # es el tope". Monticello 7 se cerro por el tope a los 2 min de su hora,
+    # casi 3 min antes de salir. Si NYRA tiene la pista y esta leyendo, no hay
+    # tope: cierra NYRA (o TwinSpires / TVG) cuando sale. Si NYRA se cae, el
+    # tope vuelve a valer.
     if not en_stake and not carrera.get("_hora_dudosa") and (
-            codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)):
+            codigo and numero and carrera.get("cierre") and _pista_sin_stake(codigo)
+            and not _nyra_cubre(codigo)):
         pautada = carrera["cierre"]
         if ahora >= pautada + timedelta(minutes=TOPE_SIN_STAKE_MIN):
             # "La fuente la sigue viendo abierta": TwinSpires O LA FUENTE DE

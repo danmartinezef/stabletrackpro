@@ -131,8 +131,13 @@ class Lector:
         # Solo las de las ultimas 12 horas: el archivo no crece sin fin.
         self.salidas = {k: v for k, v in self.salidas.items() if ahora - v["t"] < 12 * 3600}
         tmp = OUT_PATH + ".tmp"
+        # LAS PISTAS QUE TIENE NYRA HOY, aunque todavia no haya salido ninguna
+        # carrera: el programa no le pone el tope de 2 min a una pista que NYRA
+        # cubre (Danny, 18 nov 2026: "tienen de prioridad NYRA y el backup es el
+        # tope"). Antes solo se sabia cuando ya habia salido la primera.
+        pistas = sorted({c.split("|", 1)[0] for c, _ in self.mapa.values()})
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"ts": ahora, "carreras": self.salidas}, f)
+            json.dump({"ts": ahora, "carreras": self.salidas, "pistas": pistas}, f)
         os.replace(tmp, OUT_PATH)
         self.escrito, self.sucio = ahora, False
 
