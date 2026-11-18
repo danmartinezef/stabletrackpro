@@ -29197,6 +29197,11 @@ class TicketManagerMixin:
             _mb.showinfo("Reimprimir", "No hay tickets emitidos en esta sesión.")
             return
         ultimo = tickets_caja[-1]
+        # UNA JUGADA SE REIMPRIME ENTERA (todas sus partes en el papel).
+        if ultimo.get("jugada"):
+            _partes = [t for t in tickets_caja if t.get("jugada") == ultimo["jugada"]]
+            if len(_partes) > 1:
+                ultimo = dict(_partes[0], _partes=_partes)
         # copia=True: el PAPEL sale marcado COPIA. En pantalla NO se avisa nada de
         # copias: para el sistema no pasó nada, es sacar otro papel del mismo
         # ticket y ya.
