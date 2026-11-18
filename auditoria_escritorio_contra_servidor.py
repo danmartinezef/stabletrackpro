@@ -693,8 +693,8 @@ def main():
         core._SESION_CENTRAL.activa = False        # en la caja no hay sesion de persona
         core.refrescar_mi_cliente()
         check("la caja lo recibe: paga el incentivo que puso el dueño",
-              core.incentivo_pago(10000, cliente_id=cid, local_id=lid) == 600,
-              core.incentivo_pago(10000, cliente_id=cid, local_id=lid))
+              core.incentivo_pago(10000, cliente_id=cid, local_id=lid, tipo="Ganador") == 600,
+              core.incentivo_pago(10000, cliente_id=cid, local_id=lid, tipo="Ganador"))
         check("y vende solo los hipodromos que eligio",
               core._cargar_config().get("hipodromos_permitidos") == ["ZZP"],
               core._cargar_config().get("hipodromos_permitidos"))

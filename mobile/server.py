@@ -3865,7 +3865,8 @@ def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
         # CON EL LOCAL DEL TICKET: el incentivo es de cada local, y sin pasarlo
         # el telefono pagaba el general mientras la caja pagaba el del local.
         incentivo    = core.incentivo_pago(t.get("total_apuesta", t.get("monto", 0)),
-                                           cliente_id=cid, local_id=t.get("local_id"))
+                                           cliente_id=cid, local_id=t.get("local_id"),
+                                           tipo=t.get("tipo"))
         premio_final = premio_real + incentivo
 
     core.update_ticket_premio(t["id"], premio_final)

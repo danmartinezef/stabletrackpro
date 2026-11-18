@@ -15190,7 +15190,7 @@ def incentivo_de_local(cliente_id, local_id) -> dict:
     return {"incentivo": valor, "incentivo_tipo": tipo}
 
 
-def incentivo_pago(stake_total, cfg=None, cliente_id=None, local_id=None):
+def incentivo_pago(stake_total, cfg=None, cliente_id=None, local_id=None, tipo=None):
     """Incentivo al jugador (extra que se suma al PREMIO del ticket ganador).
     FUENTE ÚNICA de la lógica: la usan el cajero (escritorio) y el cobro del
     dueño (móvil) para que el pago al apostador sea IDÉNTICO en ambos.
@@ -15198,7 +15198,13 @@ def incentivo_pago(stake_total, cfg=None, cliente_id=None, local_id=None):
       - 'pct' : PORCENTAJE del monto apostado del ticket.
       - 'mil' : cantidad por cada $1000 apostado (comportamiento antiguo).
     NO entra en la comisión: la comisión es 0,45% de lo APOSTADO (monto), este
-    extra solo se le paga al apostador cuando gana."""
+    extra solo se le paga al apostador cuando gana.
+
+    SOLO A GANADOR. Danny (18 nov 2026): "El incentivo a los jugadores que se les
+    pone es solo a ganador ... a mas ningun otro tipo de apuesta". Place, Show,
+    exoticas y picks no lo llevan."""
+    if tipo != "Ganador":
+        return 0
     # Con local, manda el del LOCAL. Sin local, lo que venga en cfg (o el general).
     if cliente_id and local_id:
         cfg = incentivo_de_local(cliente_id, local_id)
@@ -29086,12 +29092,13 @@ class PagoManagerMixin:
 
 
     # --- _incentivo_pago ---
-    def _incentivo_pago(self, stake_total):
-        """Incentivo al jugador. Delega en la función de módulo `incentivo_pago`
-        para que escritorio y móvil usen EXACTAMENTE la misma fórmula."""
+    def _incentivo_pago(self, stake_total, tipo=None):
+        """Incentivo al jugador (solo Ganador). Delega en la función de módulo
+        `incentivo_pago` para que escritorio y móvil usen EXACTAMENTE la misma
+        fórmula."""
         return incentivo_pago(stake_total, self.config_app or {},
                               cliente_id=getattr(self, "cliente_id", None),
-                              local_id=getattr(self, "local_id", None))
+                              local_id=getattr(self, "local_id", None), tipo=tipo)
 
 
     # --- _calcular_premio ---
@@ -29128,7 +29135,7 @@ class PagoManagerMixin:
         p = self._calcular_premio_sin_tope()
         if p <= 0:
             return p
-        _inc = self._incentivo_pago(self.monto)
+        _inc = self._incentivo_pago(self.monto, self.tipo_apuesta.get())
         base = con_tope_de_pago(p - _inc, self.monto, getattr(self, "cliente_id", None),
                                 getattr(self, "local_id", None), self.tipo_apuesta.get())
         return int(base) + _inc
@@ -29149,7 +29156,7 @@ class PagoManagerMixin:
                 # REAL del pick es parimutuel y lo entrega TVG al liquidar; esto es solo
                 # una referencia estable antes de la carrera.
                 producto *= min(c["odds"] for c in cabs)
-            return int(self.monto * producto) + self._incentivo_pago(self.monto)
+            return int(self.monto * producto) + self._incentivo_pago(self.monto, tipo)
         if tipo in TIPOS_COMBINADOS:
             if self.monto <= 0 or jugadas == 0:
                 return 0
@@ -29187,14 +29194,14 @@ class PagoManagerMixin:
             _prod = 1.0
             for _q in _cuotas:
                 _prod *= max(1.0, _q)
-            return int(self.monto * _prod) + self._incentivo_pago(self.monto)
+            return int(self.monto * _prod) + self._incentivo_pago(self.monto, tipo)
         if self.monto <= 0 or not self.caballos_seleccionados:
             return 0
         odds   = self.caballos_seleccionados[0]["odds"]
         # odds es fraccionario (ganancia), +1 para incluir devolución del capital
         total_mult = odds + 1.0
         factor = {"Ganador": 1.0, "Place": 0.5, "Show": 0.25}.get(tipo, 1.0)
-        return int(self.monto * total_mult * factor) + self._incentivo_pago(self.monto)
+        return int(self.monto * total_mult * factor) + self._incentivo_pago(self.monto, tipo)
 
     # ── Validación ────────────────────────────────────────────────────────────
 
@@ -29507,7 +29514,8 @@ class DataManagerMixin:
                     f"Espere unos minutos e intente cobrar de nuevo.")
                 return
             # Incentivo del dueño sobre el dividendo oficial
-            incentivo    = self._incentivo_pago(ticket.get("total_apuesta", ticket.get("monto", 0)))
+            incentivo    = self._incentivo_pago(ticket.get("total_apuesta", ticket.get("monto", 0)),
+                                                ticket.get("tipo"))
             premio_final = premio_real + incentivo
             ticket["premio"] = premio_final
             update_ticket_premio(ticket["id"], premio_final)
