@@ -11,7 +11,8 @@
 >
 > 1. **Montar** (con el viejo andando, no se corta nada):
 >
->        python VPS\mudanza\llevar_servidor.py --nuevo root@IP-NUEVA --llave-nuevo C:uta\llave-nueva.pem
+>        python VPS\mudanza\llevar_servidor.py --nuevo root@IP-NUEVA --llave-nuevo C:
+uta\llave-nueva.pem
 >
 >    Deja el nuevo IDÉNTICO: mismo usuario `azureuser`, mismas carpetas y la
 >    llave de siempre (`stabletrack_key.pem`). Prende solo los lectores y la
