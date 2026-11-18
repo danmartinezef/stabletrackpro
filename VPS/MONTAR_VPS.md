@@ -2,24 +2,33 @@
 
 > ## MUDARSE A OTRO VPS (lo rápido)
 >
-> Danny (28 oct 2026): *"debes dejar esto listo para poder migrarlo a otro
-> servidor de VPS sin tener que volver a conectar cable por cable"*.
+> Danny (18 nov 2026): *"Quiero que esté de solo pasarlo y ya"*.
 >
-> 1. Crea el VPS nuevo con **Ubuntu 24.04** y entra una vez por SSH para tener
->    su llave `.pem`.
-> 2. Desde tu PC, en la carpeta del programa:
+> **El VPS nuevo:** Ubuntu 24.04, **en Estados Unidos** (TVG, TwinSpires y NYRA
+> se leen desde una IP de EE.UU.), 2 núcleos, **8 GB de RAM** (el Chrome de
+> Stake usa hasta 3,5 GB) y 30 GB de disco. Entra una vez por SSH para tener su
+> llave `.pem`.
 >
->        python VPS\mudanza\llevar_servidor.py --nuevo root@IP-NUEVA --llave-nuevo C:\ruta\llave-nueva.pem
+> 1. **Montar** (con el viejo andando, no se corta nada):
 >
->    Arma en el viejo un paquete con todo, sin parar nada: el programa, la base
->    (copia en caliente), el estado de los lectores, la sesión de Chrome de Stake,
->    `~/.stabletrackpro`, los servicios, el Caddyfile, la lista de librerías y El
->    Burro. Lo baja a `entregas\mudanza\`, lo sube al nuevo y lo monta con
->    `VPS/mudanza/montar_desde_mudanza.sh`.
-> 3. Cambia el DNS de `stabletrackpro.com` (y `www`, y `elburromajestic.com`) a la
->    IP nueva. Las cajas y los teléfonos usan el **dominio**, así que se van solos.
-> 4. Apaga los servicios del viejo y pon la IP nueva en `VPS\servidor.txt`, que
->    es de donde la sacan `publicar_en_el_vps.py` y `traer_respaldo.ps1`.
+>        python VPS\mudanza\llevar_servidor.py --nuevo root@IP-NUEVA --llave-nuevo C:uta\llave-nueva.pem
+>
+>    Deja el nuevo IDÉNTICO: mismo usuario `azureuser`, mismas carpetas y la
+>    llave de siempre (`stabletrack_key.pem`). Prende solo los lectores y la
+>    pantalla de Fuentes, para pasar ahí el Cloudflare de Stake si lo pide.
+>    Escribe la IP nueva en `VPS\servidor.txt`.
+> 2. **Pasar** (de noche, sin carreras vendiéndose):
+>
+>        python VPS\mudanza\llevar_servidor.py --final
+>
+>    Para el viejo, copia al nuevo la base y el estado de ese minuto, prende el
+>    nuevo y deja el viejo apagado.
+> 3. **DNS** (en IONOS, donde está el dominio): el registro A de
+>    `stabletrackpro.com`, `www`, `stabletrackpro.store`, `www` y
+>    `elburromajestic.com`, `www`, a la IP nueva. Las cajas y los teléfonos usan
+>    el **dominio**: se van solos. El certificado HTTPS sale solo.
+> 4. En `plan_vps.json` del nuevo, la fecha de vencimiento del plan nuevo (si no,
+>    el vigilante avisa del plan viejo).
 >
 > Lo demás de este documento es cómo se montó la primera vez, a mano.
 
