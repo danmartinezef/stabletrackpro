@@ -4093,7 +4093,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.86"
+VERSION_APP = "1.1.87"
 
 ESQUEMA_VERSION = 14  # 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -15170,7 +15170,7 @@ def moneda_actual() -> dict:
 
 
 def incentivo_de_local(cliente_id, local_id) -> dict:
-    """El incentivo DE ESE LOCAL: {"incentivo": x, "incentivo_tipo": "fijo"|"pct"}.
+    """El incentivo DE ESE LOCAL: {"incentivo": x, "incentivo_tipo": "fijo"|"pct"|"dividendo"}.
 
     Es de cada local, como todo lo demas (Danny, 20 ago 2026: "TODO ES POR
     LOCAL, no hay nada que sea de todo el negocio"). El local que no lo toco
@@ -15220,6 +15220,13 @@ def incentivo_pago(stake_total, cfg=None, cliente_id=None, local_id=None, tipo=N
     if inc <= 0 or (stake_total or 0) <= 0:
         return 0
     tipo = cfg.get("incentivo_tipo", "fijo")
+    if tipo == "dividendo":
+        # POR CADA $2.000 APOSTADOS, sumado al dividendo, como el cartel del
+        # local de Valentina (Danny, 18 nov 2026): "WIN: Dividendo + incentivo /
+        # 2 X Cantidad". El dividendo de TVG es por $2 (por $2.000 en pesos): a
+        # cada $2.000 apostados se le suman `inc`. Con 600: $36.000 -> $10.800.
+        unidad = moneda_actual().get("unidad", 1) or 1
+        return int(stake_total * inc / (2.0 * unidad))
     if tipo == "pct":
         return int(stake_total * inc / 100.0)
     if tipo == "mil":
@@ -33653,10 +33660,16 @@ class DueñoApp:
                        bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
                        activebackground=T["panel"], font=self.f_pequena,
                        anchor="w").pack(side="left", padx=(10, 0))
+        tk.Radiobutton(rtipo, text="Por cada %s2.000" % moneda_actual().get("simbolo", "$"),
+                       variable=self._incentivo_tipo, value="dividendo",
+                       bg=T["panel"], fg=T["texto"], selectcolor=T["suave"],
+                       activebackground=T["panel"], font=self.f_pequena,
+                       anchor="w").pack(side="left", padx=(10, 0))
         self._fila_campo(ci, "Valor", self._incentivo_var, prefijo="", miles=False)
-        tk.Label(ci, text="Se suma al premio de cada ticket ganador de este local.  "
+        tk.Label(ci, text="Se suma al premio de cada ticket ganador a Ganador de este local.  "
                  "Fija = cantidad exacta por ticket (ej. 600).  Porcentaje = % del "
-                 "monto apostado.  0 = ninguno.",
+                 "monto apostado.  Por cada $2.000 = se suma al dividendo por cada "
+                 "$2.000 apostados (ej. 600).  0 = ninguno.",
                  bg=T["panel"], fg=T["texto_sec"], font=self.f_mini, justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
