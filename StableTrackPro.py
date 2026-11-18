@@ -17231,7 +17231,7 @@ def _cargar_desde_tvg():
 _tvg_poll_activo = False
 
 
-# TVG EN VIVO (ver tvg_en_vivo.py). Solo en el servidor central: las cajas
+# TVG EN VIVO (ver escucha_viva.py). Solo en el servidor central: las cajas
 # reciben de el las decisiones. Cada "Race Off" (SK) u oficial (RO) que avisa TVG
 # se aplica en el momento, sin esperar la vuelta de la pregunta, y despierta la
 # pregunta completa para traer todo lo demas (cuotas, horas).
@@ -17279,7 +17279,7 @@ def _iniciar_tvg_poll():
     t.start()
     if ES_EL_SERVIDOR_CENTRAL and _tvg_escucha[0] is None:
         try:
-            from tvg_en_vivo import EscuchaTVG
+            from escucha_viva import EscuchaTVG
             _tvg_escucha[0] = EscuchaTVG(_tvg_aviso_en_vivo, que=("estado",)).arrancar()
         except Exception as _e:
             print("[TVG EN VIVO] no arranco: %r" % (_e,), flush=True)
