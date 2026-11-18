@@ -9214,9 +9214,15 @@ def cliente_de_llave(llave):
             _init_llaves_caja(conn)
             huella = _huella_llave(llave)
             # Una llave de un equipo DESINSTALADO ya no abre nada.
-            r = conn.execute("SELECT l.cliente_id FROM llaves_caja l JOIN clientes c "
-                             "ON c.id = l.cliente_id WHERE l.huella=? "
+            r = conn.execute("SELECT l.cliente_id, l.cajero, l.local_id FROM llaves_caja l "
+                             "JOIN clientes c ON c.id = l.cliente_id WHERE l.huella=? "
                              "AND COALESCE(l.anulada,'')=''", (huella,)).fetchone()
+            # CUANDO SE VIO POR ULTIMA VEZ CADA CAJA. Las cajas le hablan al
+            # servidor cada pocos segundos: si una deja de hablar con su turno
+            # abierto, se cerro (o se apago) sin cierre de caja. Ver
+            # _vigilar_cajas_cerradas en mobile/server.py.
+            if r:
+                CAJA_VISTA[huella] = (_time_mod.time(), int(r[0]), str(r[1] or ""), r[2])
             # Se anota que se uso, a lo sumo una vez por hora: las cajas llaman
             # cada pocos segundos y no hace falta escribir en cada una.
             if r:
@@ -9234,6 +9240,17 @@ def cliente_de_llave(llave):
 
 
 _USO_LLAVE_ANOTADO = {}
+CAJA_VISTA = {}     # huella de la llave -> (cuando, cliente_id, caja "CAJ001", local_id)
+
+
+def caja_de_llave(llave):
+    """(cliente_id, caja "CAJ001", local_id) de esa llave, o None."""
+    if not llave or not str(llave).startswith("caja-"):
+        return None
+    if cliente_de_llave(llave) is None:
+        return None
+    v = CAJA_VISTA.get(_huella_llave(llave))
+    return (v[1], v[2], v[3]) if v else None
 
 # ── DESINSTALAR Y LOS 30 DIAS ────────────────────────────────────────────────
 # Danny (27 oct 2026): "si una persona desinstala el programa... eso debe durar

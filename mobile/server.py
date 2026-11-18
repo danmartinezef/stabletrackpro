@@ -2921,10 +2921,88 @@ def _turno_nuevo(cid, caja_id, cuando) -> bool:
                                  (cid, str(caja_id), desde)).fetchone()
         finally:
             conn.close()
-        if not cerro:
+        # Tambien cuenta el aviso de cierre de caja: llega antes que la copia
+        # del cuadre, y si el cajero reabre enseguida el turno ya es nuevo.
+        _aviso = str(core.neg_get(cid, "turno_cerrado_%s" % caja_id, "") or "")
+        if not cerro and not (_aviso and _aviso > desde):
             return False
     core.neg_set(cid, clave, cuando or core.ahora_colombia().strftime("%Y-%m-%d %H:%M:%S"))
     return True
+
+
+def _fecha_turno(desde) -> str:
+    """"2026-11-18 11:37:52" -> "18/11 a las 11:37"."""
+    d = str(desde or "")
+    return "%s/%s a las %s" % (d[8:10], d[5:7], d[11:16]) if len(d) >= 16 else d
+
+
+def _turno_abierto(cid, caja_id) -> str:
+    """Desde cuando esta abierto el turno de esa caja ("" si no hay turno
+    abierto: nunca abrio, o ya saco su cierre de caja)."""
+    import sqlite3
+    desde = str(core.neg_get(cid, "turno_abierto_%s" % caja_id, "") or "")
+    if not desde:
+        return ""
+    _aviso = str(core.neg_get(cid, "turno_cerrado_%s" % caja_id, "") or "")
+    if _aviso and _aviso > desde:
+        return ""
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        cerro = conn.execute("SELECT 1 FROM cuadres_caja WHERE cliente_id=? AND "
+                             "COALESCE(caja_id,'')=? AND fecha > ? LIMIT 1",
+                             (cid, str(caja_id), desde)).fetchone()
+    finally:
+        conn.close()
+    return "" if cerro else desde
+
+
+# ── LA CAJA QUE SE CIERRA SIN CIERRE DE CAJA ────────────────────────────────
+# Danny (18 nov 2026): "yo tengo que saber siempre cuando la abre y tambien si
+# cierra y no hizo cierre de caja aun, es la misma sesion". Lo decide el
+# servidor y no la caja: si la caja se apaga o se va la luz, ella no alcanza a
+# avisar. Cada caja le habla al servidor cada pocos segundos (ver
+# core.CAJA_VISTA); si una deja de hablar 5 minutos con su turno abierto, se
+# avisa una vez. Despues de reiniciar el servidor solo cuentan las cajas que se
+# vean de nuevo: ninguna sale "cerrada" por el reinicio.
+_SILENCIO_CAJA = 300
+_CAJAS_AVISADAS = set()
+
+
+def _vigilar_cajas_cerradas():
+    import time as _t
+
+    def _ciclo():
+        while True:
+            _t.sleep(60)
+            try:
+                ahora = _t.time()
+                for huella, (visto, cid, caja, lid) in list(core.CAJA_VISTA.items()):
+                    if ahora - visto < _SILENCIO_CAJA:
+                        _CAJAS_AVISADAS.discard(huella)
+                        continue
+                    if huella in _CAJAS_AVISADAS or not caja:
+                        continue
+                    _CAJAS_AVISADAS.add(huella)
+                    desde = _turno_abierto(cid, caja)
+                    if not desde or not core._dueno_quiere(cid, "apertura_cajero"):
+                        continue
+                    nombre = ""
+                    try:
+                        nombre = (core.listar_cajeros(cid).get(caja) or {}).get("nombre", "")
+                    except Exception:
+                        pass
+                    texto, _loc, _num = core._texto_apertura(cid, lid, nombre, caja)
+                    lineas = texto.split(chr(10))
+                    lineas[0] = "🔔 🔒 La caja se cerró SIN sacar el cierre de caja"
+                    lineas[-1] = ("El turno del %s sigue abierto · última conexión %s"
+                                  % (_fecha_turno(desde),
+                                     core.datetime.fromtimestamp(
+                                         visto, core.ZONA_COLOMBIA).strftime("%H:%M")))
+                    for chat in core._destinos_del_local(cid, lid):
+                        core._tg_enviar(chat, chr(10).join(lineas))
+            except Exception:
+                pass
+    threading.Thread(target=_ciclo, daemon=True, name="cajas_cerradas").start()
 
 
 @app.post("/api/caja/telegram")
@@ -2936,14 +3014,38 @@ def telegram_de_la_caja(datos: TelegramIn, authorization: str = Header(default="
     if datos.equipo:
         core._equipo_tg_push(texto)
         return {"ok": True}
-    if datos.turno_de and not _turno_nuevo(datos.cliente_id, datos.turno_de, datos.cuando):
-        return {"ok": True, "enviados": 0, "turno_ya_abierto": True}
+    turno_ya_abierto = False
+    if datos.turno_de:
+        # EL AVISO DE APERTURA VA SIEMPRE. Danny (18 nov 2026): "tengo que saber
+        # siempre cuando la abre". El turno sigue existiendo -dice de que dia es
+        # cada cierre de caja- pero ya no calla el aviso: solo cambia lo que dice.
+        desde_antes = _turno_abierto(datos.cliente_id, datos.turno_de)
+        turno_ya_abierto = not _turno_nuevo(datos.cliente_id, datos.turno_de, datos.cuando)
+        lineas = texto.split(chr(10))
+        if turno_ya_abierto and desde_antes:
+            lineas[0] = "🔔 🔁 Volvió a entrar"
+            lineas.append("Sigue el turno que abrió el %s (todavía sin cierre de caja)"
+                          % _fecha_turno(desde_antes))
+        else:
+            lineas[0] = "🔔 🔓 Abrió un turno nuevo"
+        texto = chr(10).join(lineas)
+    elif "🧾 Cierre de caja" in texto:
+        # EL CIERRE DICE DE QUE TURNO ES: sacado pasada la medianoche, es del
+        # dia anterior y no de un turno nuevo.
+        _cj = core.caja_de_llave(_llave_de(authorization))
+        if _cj and _cj[0] == datos.cliente_id and _cj[1]:
+            desde = _turno_abierto(datos.cliente_id, _cj[1])
+            if desde:
+                texto += chr(10) + "Turno que abrió el %s" % _fecha_turno(desde)
+            core.neg_set(datos.cliente_id, "turno_cerrado_%s" % _cj[1],
+                         core.ahora_colombia().strftime("%Y-%m-%d %H:%M:%S"))
     if datos.al_local:
         enviados = 0
         for chat in core._destinos_del_local(datos.cliente_id, datos.local_id):
             if core._tg_enviar(chat, texto):
                 enviados += 1
-        return {"ok": enviados > 0, "enviados": enviados}
+        return {"ok": enviados > 0, "enviados": enviados,
+                "turno_ya_abierto": turno_ya_abierto}
     chat = str(datos.chat or "").strip()
     if chat not in _chats_del_negocio(datos.cliente_id):
         raise HTTPException(403, "Ese chat no es de ese negocio.")
@@ -4210,6 +4312,7 @@ def _arrancar_cartelera():
     _publicar_veredictos_siempre()
     _facturas_siempre()
     _tasa_bcv_siempre()
+    _vigilar_cajas_cerradas()
 
 
 @app.get("/api/cartelera")
