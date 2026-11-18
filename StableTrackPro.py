@@ -22872,8 +22872,14 @@ def _estado_carrera_calculo(carrera):
                 _tvg_la_da_abierta = _tvg_la_da_abierta and not _tvg_esta_caido()
             except Exception:
                 _tvg_la_da_abierta = False
+            # SI TVG YA LA DIO POR SALIDA, NO ESTA DEMORADA. Danny (18 nov 2026):
+            # Solvalla mandaba "carrera retrasada" de cada carrera. TVG tenia toda
+            # la jornada en "Race Off" desde las 12:25 (se cayo despues de la 1)
+            # y TwinSpires se quedo pegado en "Open": cada carrera, al pasar su
+            # hora, se reabria por TwinSpires y avisaba retraso.
             demorada = (ahora >= pautada + timedelta(minutes=REABRIR_SIN_STAKE_MIN)
-                        and (_ts_estado(codigo, numero) == "Open" or _tvg_la_da_abierta))
+                        and (_ts_estado(codigo, numero) == "Open" or _tvg_la_da_abierta)
+                        and not _tvg_esta_cerrada(codigo, numero))
             if demorada:
                 carrera["_demorada"] = True     # para poder avisarlo en pantalla
                 # El AVISO ya no se manda desde aca. Vivia enterrado en esta rama,
