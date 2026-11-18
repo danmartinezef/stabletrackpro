@@ -2229,7 +2229,61 @@ _SYNC_CAMPOS = (
 # 14 nov 2026 con un ticket de DEMOCAJVE. Va APARTE de _SYNC_CAMPOS a proposito:
 # la huella (_huella_ticket) sigue igual, asi ninguna caja vuelve a subir de
 # golpe todos sus tickets viejos.
-_SYNC_CAMPOS_ENVIO = _SYNC_CAMPOS + ("moneda", "tasa", "monto_moneda")
+_SYNC_CAMPOS_ENVIO = _SYNC_CAMPOS + ("moneda", "tasa", "monto_moneda", "jugada")
+
+
+# ── LA JUGADA: GANADOR + PLACE + SHOW EN UN SOLO PAPEL ───────────────────────
+# Danny (18 nov 2026): "hay jugadores que llegan y quieren jugar por ejemplo
+# ganador y place en el mismo ticket al mismo caballo ... tambien pueden ser los
+# 3 en un mismo ticket y ... cantidades distintas a cada uno". Y en el historial
+# "en el tipo de jugada debe decir las dos, no solo una y sin recortar".
+#
+# Cada parte es un TICKET NORMAL (su tipo, su monto, su dividendo, su incentivo,
+# su retiro): asi no se toca nada de como se paga. Las une el campo `jugada`, que
+# es el codigo de la primera; todas llevan el mismo PIN y salen en un papel.
+TIPOS_DE_JUGADA = ("Ganador", "Place", "Show")
+
+
+def agrupar_jugadas(tickets):
+    """La lista con cada jugada en UNA fila: tipo "Ganador + Place + Show" (sin
+    recortar), montos y premios sumados, y sus partes en `_partes`. Los tickets
+    sueltos quedan igual. Para MOSTRAR: las cuentas se hacen sobre los tickets."""
+    salida, grupos = [], {}
+    for t in tickets or []:
+        j = (t.get("jugada") or "") if isinstance(t, dict) else ""
+        if not j:
+            salida.append(t)
+            continue
+        clave = (t.get("cliente_id"), j)
+        if clave not in grupos:
+            grupos[clave] = []
+            salida.append(clave)
+        grupos[clave].append(t)
+    out = []
+    for x in salida:
+        if not isinstance(x, tuple):
+            out.append(x)
+            continue
+        partes = sorted(grupos[x], key=lambda p: TIPOS_DE_JUGADA.index(p.get("tipo"))
+                        if p.get("tipo") in TIPOS_DE_JUGADA else 9)
+        if len(partes) == 1:
+            out.append(partes[0])
+            continue
+        g = dict(partes[0])
+        g["codigo"] = x[1]
+        g["tipo"] = " + ".join(p.get("tipo") or "" for p in partes)
+        for k in ("monto", "total_apuesta", "premio", "reembolso_monto", "monto_moneda"):
+            g[k] = sum(float(p.get(k) or (p.get("monto") if k == "total_apuesta" else 0) or 0)
+                       for p in partes)
+        g["anulado"] = all(p.get("anulado") for p in partes)
+        g["cobrado"] = any(p.get("cobrado") for p in partes)
+        _res = [p.get("resultado") or "pendiente" for p in partes if not p.get("anulado")]
+        g["resultado"] = ("ganador" if "ganador" in _res else
+                          "pendiente" if "pendiente" in _res else
+                          (_res[0] if _res else "anulado"))
+        g["_partes"] = partes
+        out.append(g)
+    return out
 
 
 def _fila_para_enviar(fila) -> dict:
@@ -4132,9 +4186,9 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.89"
+VERSION_APP = "1.1.90"
 
-ESQUEMA_VERSION = 14  # 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
+ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
                       # 10: los indices de tickets por (cliente, local, fecha, monto) y
                       #     (cliente, fecha, monto). Sin subir este numero, init_db sale
@@ -4736,7 +4790,11 @@ def init_db():
     # tasa (Bs por dolar). Vacio = la moneda de siempre del local.
     _tk_cols = {row[1] for row in conn.execute("PRAGMA table_info(tickets)")}
     for _c, _t in (("moneda", "TEXT DEFAULT ''"), ("tasa", "REAL DEFAULT 0"),
-                   ("monto_moneda", "REAL DEFAULT 0")):
+                   ("monto_moneda", "REAL DEFAULT 0"),
+                   # LA JUGADA: Ganador, Place y Show al mismo caballo en UN papel.
+                   # Cada parte es un ticket normal; este campo las une (el codigo
+                   # de la primera). Vacio = ticket suelto. Ver agrupar_jugadas.
+                   ("jugada", "TEXT DEFAULT ''")):
         if _c not in _tk_cols:
             conn.execute("ALTER TABLE tickets ADD COLUMN %s %s" % (_c, _t))
     # Los ADMIN viven en esta misma tabla con tipo='admin': tienen usuario y clave
@@ -5867,8 +5925,8 @@ def save_ticket(ticket):
              tipo, caballos, monto, premio, anulado, cobrado,
              caja_id, cajero_nombre, num_caja, resultado,
              caballos_por_puesto, total_apuesta, reembolso_monto, db_carrera_id, cliente_id, caja_num,
-             local_id, pick_legs, moneda, tasa, monto_moneda)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             local_id, pick_legs, moneda, tasa, monto_moneda, jugada)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         ticket["id"],
         ticket["codigo"],
@@ -5905,6 +5963,7 @@ def save_ticket(ticket):
         ticket.get("moneda") or "",
         float(ticket.get("tasa") or 0),
         float(ticket.get("monto_moneda") or 0),
+        ticket.get("jugada") or "",
     ))
     conn.commit()
     conn.close()
@@ -6101,6 +6160,7 @@ def load_tickets(cliente_id=None, desde=None, hasta=None, codigo=None,
             "moneda":           (r["moneda"] if "moneda" in r.keys() else "") or "",
             "tasa":             (r["tasa"] if "tasa" in r.keys() else 0) or 0,
             "monto_moneda":     (r["monto_moneda"] if "monto_moneda" in r.keys() else 0) or 0,
+            "jugada":           (r["jugada"] if "jugada" in r.keys() else "") or "",
         })
     return tickets
 
@@ -24377,6 +24437,8 @@ class UIManagerMixin:
         self.entry_monto.pack(side="left", fill="x", expand=True, padx=(2, 10), ipady=6)
         self._registrar_entry_monto(self.entry_monto)
         self.entry_monto.bind("<Return>", lambda e: self._emitir_directo())
+        self.entry_monto.bind("<plus>", self._agregar_parte_jugada)
+        self.entry_monto.bind("<KP_Add>", self._agregar_parte_jugada)
 
         fila_btns = tk.Frame(content, bg=T["panel"])
         fila_btns.pack(fill="x", pady=2)
@@ -24692,6 +24754,9 @@ class UIManagerMixin:
     # --- _seleccionar_tipo ---
     def _seleccionar_tipo(self, tipo, focus_entry=False):
         T   = self.T
+        if getattr(self, "_jugada_partes", None) and tipo not in TIPOS_DE_JUGADA:
+            self._mostrar_aviso("Hay una jugada en curso: emítela (Enter) o bórrala (Esc)")
+            return
         # Verificar disponibilidad para la carrera actual
         disponibles = set(
             self.carrera_actual.get("tipos_disponibles", TIPOS_APUESTA)
@@ -24729,12 +24794,21 @@ class UIManagerMixin:
             self.var_num_caballo.set("")
             self.lbl_ayuda_tipo.configure(
                 text="Escriba el N° del caballo y pulse Enter → monto → Enter")
+            # CON UNA JUGADA EN CURSO EL CABALLO SE QUEDA: es el mismo en todas.
+            if getattr(self, "_jugada_partes", None):
+                _cj = self._jugada_partes[0]["caballo"]
+                self.caballos_seleccionados = [_cj]
+                self.caballo_simple_sel = _cj
+                self.var_num_caballo.set(str(_cj.get("num", "")))
 
         self._actualizar_vista_caballos(tipo)
         self._actualizar_panel_derecho()
 
         if focus_entry and tipo not in TIPOS_COMBINADOS:
-            self.root.after(10, self._focus_num_caballo)
+            if getattr(self, "_jugada_partes", None):
+                self.root.after(10, lambda: self.entry_monto.focus_set())
+            else:
+                self.root.after(10, self._focus_num_caballo)
 
 
     # --- _refrescar_botones_tipo ---
@@ -26349,6 +26423,18 @@ class UIManagerMixin:
                     lineas.append(
                         f"  {jugadas} jugadas × {formato_monto(self.monto)}"
                         f" = {formato_monto(self.monto * jugadas)}")
+            elif getattr(self, "_jugada_partes", None):
+                _pj = self._jugada_partes
+                _c0 = _pj[0]["caballo"]
+                lineas[-1] = "Jugada: #%s %s" % (_c0["num"], _c0["nombre"])
+                _tot = 0
+                for _p in _pj:
+                    lineas.append("  %s: %s" % (_p["tipo"], self._fmt_apuesta(_p["monto"])))
+                    _tot += _p["monto"]
+                if self.monto:
+                    lineas.append("  %s: %s (sin agregar)" % (tipo, self._fmt_apuesta(self.monto)))
+                    _tot += self.monto
+                lineas.append("  TOTAL: %s" % self._fmt_apuesta(_tot))
             else:
                 lineas.append(f"  Monto: {formato_monto(self.monto)}")
                 if self.caballos_seleccionados:
@@ -26359,6 +26445,11 @@ class UIManagerMixin:
             self.lbl_resumen.configure(text="\n".join(lineas))
 
         motivo = self._validar_apuesta()
+        # Con una jugada en curso se puede emitir sin escribir otro monto.
+        if (motivo is not None and getattr(self, "_jugada_partes", None) and not self.monto
+                and not (self.carrera_actual and carrera_cerrada_para_local(
+                    self.carrera_actual, getattr(self, "local_id", None), self.cliente_id))):
+            motivo = None
         if motivo is None:
             self.btn_emitir.configure(state="normal", bg=COLOR_NARANJA, cursor="hand2")
             self.lbl_estado.configure(text="", fg=T["texto_sec"])
@@ -27030,6 +27121,14 @@ class UIManagerMixin:
                     # de decir lo mismo en el mismo ticket.
                     _txt = "-".join(str(n) for n in _nums)
                     _lineas_jugada += _partir(_txt, f"{POS_LABELS_SHORT.get(int(_p), _p)}: ")
+        elif ticket.get("_partes"):
+            # LA JUGADA: una linea por parte, con su monto (ver _emitir_jugada).
+            _tot_j = 0
+            for _pt in ticket["_partes"]:
+                _lineas_jugada += _partir("%s: %s  %s" % (
+                    _pt["tipo"], cab_nums, monto_del_ticket(_pt, _pt["monto"])))
+                _tot_j += _pt["monto"]
+            monto_txt = monto_del_ticket(ticket, _tot_j)
         else:
             _lineas_jugada = _partir(f"{ticket['tipo']}: {cab_nums}")
 
@@ -27096,6 +27195,9 @@ class UIManagerMixin:
         r.bind("<Return>", lambda e: self._kb_enter())
         # ESC limpia selección
         r.bind("<Escape>", lambda e: self._kb_limpiar())
+        # "+" agrega la parte a la jugada (Ganador + Place + Show en un papel)
+        r.bind("<plus>", self._agregar_parte_jugada)
+        r.bind("<KP_Add>", self._agregar_parte_jugada)
         # F1-F11: selección de tipo
         for i, tipo in enumerate(TIPOS_APUESTA, 1):
             r.bind(f"<F{i}>", lambda e, t=tipo: self._seleccionar_tipo(t, focus_entry=True))
@@ -27248,6 +27350,9 @@ class UIManagerMixin:
 
     # --- _kb_limpiar ---
     def _kb_limpiar(self):
+        if getattr(self, "_jugada_partes", None):
+            self._jugada_partes = []
+            self._actualizar_panel_derecho()
         if self._foco_es_entry():
             self._limpiar_busqueda_hip()
             return
@@ -28424,6 +28529,22 @@ class TicketManagerMixin:
 
     # --- _emitir_directo ---
     def _emitir_directo(self):
+        if getattr(self, "_jugada_partes", None):
+            # LA JUGADA SE CONFIRMA CON SUS PARTES Y EL TOTAL.
+            from tkinter import messagebox as _mb
+            _pj = list(self._jugada_partes)
+            _c0 = _pj[0]["caballo"]
+            _lin = ["%s: %s" % (p["tipo"], self._fmt_apuesta(p["monto"])) for p in _pj]
+            _tot = sum(p["monto"] for p in _pj)
+            if self.monto:
+                _lin.append("%s: %s" % (self.tipo_apuesta.get(), self._fmt_apuesta(self.monto)))
+                _tot += self.monto
+            if _mb.askyesno("Confirmar jugada",
+                            "#%s %s\n\n%s\n\nTOTAL: %s\n\n¿Emitir?"
+                            % (_c0["num"], _c0["nombre"], "\n".join(_lin),
+                               self._fmt_apuesta(_tot)), parent=self.root):
+                self._procesar_emision()
+            return
         try:
             motivo = self._validar_apuesta()
             if motivo is not None:
@@ -28642,7 +28763,164 @@ class TicketManagerMixin:
 
 
     # --- _procesar_emision ---
+    def _agregar_parte_jugada(self, event=None):
+        """"+": lo que esta en pantalla (Ganador, Place o Show, con su monto) pasa
+        a la jugada, y se sigue con el siguiente tipo al MISMO caballo."""
+        try:
+            tipo = self.tipo_apuesta.get()
+            if tipo not in TIPOS_DE_JUGADA:
+                self._mostrar_aviso("Solo Ganador, Place y Show van juntos en un ticket")
+                return "break"
+            motivo = self._validar_apuesta()
+            if motivo is not None:
+                self._mostrar_aviso(motivo or "Falta el caballo o el monto")
+                return "break"
+            cab = self.caballos_seleccionados[0]
+            car = self.carrera_actual
+            partes = self._jugada_partes
+            if partes and (partes[0]["carrera_id"] != car["id"]
+                           or partes[0]["caballo"]["num"] != cab["num"]):
+                self._mostrar_aviso("La jugada es al #%s de la carrera %s: emítela o bórrala (Esc)"
+                                    % (partes[0]["caballo"]["num"], partes[0]["carrera_num"]))
+                return "break"
+            if any(p["tipo"] == tipo for p in partes):
+                self._mostrar_aviso("%s ya está en la jugada" % tipo)
+                return "break"
+            parte = {"tipo": tipo, "monto": self.monto, "carrera_id": car["id"],
+                     "carrera_num": car.get("numero"), "caballo": dict(cab)}
+            if getattr(self, "es_venezuela", False):
+                parte["moneda"] = self.moneda_apuesta
+                parte["monto_moneda"] = self._monto_tecleado
+                if self.moneda_apuesta == "VES":
+                    parte["tasa"] = self._tasa_actual()
+            partes.append(parte)
+            self.var_monto.set("")
+            _sig = next((t for t in TIPOS_DE_JUGADA if not any(p["tipo"] == t for p in partes)), None)
+            if _sig:
+                self._seleccionar_tipo(_sig, focus_entry=True)
+            else:
+                self._actualizar_panel_derecho()
+        except Exception as e:
+            _log_error("agregar a la jugada: %r" % (e,))
+        return "break"
+
+    def _premio_de_parte(self, tipo, monto, cab):
+        """El premio estimado de UNA parte, igual que _calcular_premio."""
+        try:
+            odds = float(cab.get("odds") or 0)
+        except Exception:
+            odds = 0.0
+        factor = {"Ganador": 1.0, "Place": 0.5, "Show": 0.25}.get(tipo, 1.0)
+        _inc = self._incentivo_pago(monto, tipo)
+        base = con_tope_de_pago(int(monto * (odds + 1.0) * factor), monto,
+                                getattr(self, "cliente_id", None),
+                                getattr(self, "local_id", None), tipo)
+        return int(base) + _inc
+
+    def _emitir_jugada(self):
+        """Emite la jugada: un ticket normal por parte, unidas por `jugada`, con el
+        mismo PIN, en UN solo papel."""
+        from tkinter import messagebox as _mb
+        partes = [dict(p) for p in self._jugada_partes]
+        car = self.carrera_actual
+        if not car or car.get("id") != partes[0]["carrera_id"]:
+            self._mostrar_aviso("La jugada es de la carrera %s: vuelve a ella o bórrala (Esc)"
+                                % partes[0]["carrera_num"])
+            return
+        if carrera_cerrada_para_local(car, getattr(self, "local_id", None), self.cliente_id):
+            self._mostrar_aviso("No se emitió: la carrera ya cerró apuestas")
+            return
+        if self.monto:
+            tipo = self.tipo_apuesta.get()
+            motivo = self._validar_apuesta()
+            if motivo is not None:
+                self._mostrar_aviso("No se emitió: %s" % motivo)
+                return
+            if any(p["tipo"] == tipo for p in partes):
+                self._mostrar_aviso("%s ya está en la jugada" % tipo)
+                return
+            if self.caballos_seleccionados[0]["num"] != partes[0]["caballo"]["num"]:
+                self._mostrar_aviso("La jugada es al #%s" % partes[0]["caballo"]["num"])
+                return
+            _p = {"tipo": tipo, "monto": self.monto, "caballo": partes[0]["caballo"]}
+            if getattr(self, "es_venezuela", False):
+                _p["moneda"] = self.moneda_apuesta
+                _p["monto_moneda"] = self._monto_tecleado
+                if self.moneda_apuesta == "VES":
+                    _p["tasa"] = self._tasa_actual()
+            partes.append(_p)
+        _apagada, _porque = cuenta_apagada()
+        if _apagada:
+            _mb.showerror("No se puede emitir", "%s\n\nLos tickets ya emitidos se pueden "
+                          "cobrar y anular con normalidad." % _porque, parent=self.root)
+            return
+        _a_pdf = pdf_sin_impresora(self.cliente_id)
+        hay_impresora, porque = (True, "") if _a_pdf else impresora_disponible()
+        if EXIGIR_IMPRESORA and not hay_impresora:
+            _mb.showerror("No se puede emitir: sin impresora",
+                          f"{porque}\n\nEl ticket NO se emitió.", parent=self.root)
+            return
+        pin = self._generar_pin()
+        fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.proximo_id = max(self.proximo_id, _max_ticket_id() + 1)
+        num0 = _proximo_num_caja(self.caja_id, self.cliente_id)
+        codigo0 = f"{self.caja_id}-{num0:04d}"
+        _carrera_nombre = f"#{car['numero']} {car['nombre']}"
+        _dbid = car.get("db_carrera_id") or asegurar_carrera_db(car, self.hipodromo_actual)
+        tickets = []
+        for i, p in enumerate(partes):
+            num = num0 + i
+            t = {
+                "id": self.proximo_id + i, "codigo": f"{self.caja_id}-{num:04d}", "pin": pin,
+                "fecha": fecha, "hipodromo": self.hipodromo_actual["nombre"],
+                "carrera_id": car["id"], "db_carrera_id": _dbid,
+                "carrera_nombre": _carrera_nombre,
+                "carrera": f"{self.hipodromo_actual['nombre']} · {_carrera_nombre}",
+                "tipo": p["tipo"], "caballos": [p["caballo"]], "monto": p["monto"],
+                "jugadas": 1, "apuesta_unitaria": p["monto"], "total_apuesta": p["monto"],
+                "caballos_por_puesto": {},
+                "premio": self._premio_de_parte(p["tipo"], p["monto"], p["caballo"]),
+                "anulado": False, "cobrado": False, "resultado": "pendiente",
+                "caja_id": self.caja_id, "cliente_id": self.cliente_id,
+                "caja_num": self.caja_num, "cajero_nombre": self.cajero_nombre,
+                "num_caja": num, "local_id": getattr(self, "local_id", None),
+                "jugada": codigo0,
+            }
+            for k in ("moneda", "monto_moneda", "tasa"):
+                if k in p:
+                    t[k] = p[k]
+            tickets.append(t)
+        papel = dict(tickets[0], _partes=tickets)
+        _ya_impreso = False
+        if not (MODO_PRUEBA_SIN_IMPRESORA or _a_pdf):
+            if not self._imprimir_y_confirmar(self._mostrar_ticket_impreso(papel, solo_texto=True)):
+                _mb.showerror("No se imprimió: el ticket NO se creó",
+                              "%s\n\nEl ticket no se emitió y no quedó registrado."
+                              % (_motivo_impresion["txt"] or "La impresora no respondió."),
+                              parent=self.root)
+                return
+            _ya_impreso = True
+        for t in tickets:
+            self.tickets.append(t)
+            self.total_sesion += t["total_apuesta"]
+            save_ticket(t)
+            threading.Thread(target=_encolar_sincronizacion, args=(t["id"],),
+                             daemon=True).start()
+        self.proximo_id += len(tickets)
+        self._jugada_partes = []
+        self._actualizar_contadores()
+        self._refrescar_ventana_historial()
+        self.caballos_seleccionados = []
+        self.caballo_simple_sel = None
+        self.var_num_caballo.set("")
+        self.var_monto.set("")
+        self._seleccionar_tipo("Ganador")
+        self._mostrar_ticket_impreso(papel, ya_impreso=_ya_impreso)
+        self.root.after(50, self._focus_busq_hip_entry)
+
     def _procesar_emision(self):
+        if getattr(self, "_jugada_partes", None):
+            return self._emitir_jugada()
         # ÚLTIMO CONTROL, justo antes de guardar. La apuesta se valida al pulsar
         # Emitir, pero el ticket se ARMA acá, después de que el cajero confirma en
         # el modal — y en ese rato la app sigue repintando. Si un repintado (una
@@ -29485,6 +29763,14 @@ class DataManagerMixin:
             self.lbl_res_cobrar.configure(
                 text="PIN no encontrado en esta caja.", fg=COLOR_ROJO)
             return
+        # LA JUGADA (Ganador + Place + Show) SE COBRA ENTERA, con un solo PIN.
+        if ticket.get("jugada"):
+            _partes = [t for t in matches if t.get("jugada") == ticket["jugada"]]
+            if len(_partes) > 1:
+                self.lbl_res_cobrar.configure(text="")
+                self.var_pin_cobrar.set("")
+                self._cobrar_jugada(_partes)
+                return
         # Vencimiento: pasado el plazo (24h por defecto) desde la EMISIÓN exacta,
         # el ticket ganador ya no se paga.
         try:
@@ -29671,6 +29957,93 @@ class DataManagerMixin:
 
 
     # --- _buscar_anulacion ---
+    def _cobrar_jugada(self, partes):
+        """Cobra TODAS las partes de una jugada con las mismas reglas de un ticket
+        suelto (dividendo oficial + incentivo, reembolso por retiro o
+        suspension, perdedor) y se paga todo junto en una sola ventana."""
+        from tkinter import messagebox as _mb
+        codigo = partes[0].get("jugada") or partes[0]["codigo"]
+        if all(p.get("anulado") for p in partes):
+            self._ventana_cobro("Ticket anulado", "SIN PAGO", "Ticket %s está anulado." % codigo,
+                                COLORES_COBRO["anulado"], ticket=partes[0])
+            return
+        vivas = [p for p in partes if not p.get("anulado") and not p.get("cobrado")]
+        if not vivas:
+            self._ventana_cobro("Ya fue cobrado", "SIN PAGO", "Ticket %s ya se pagó antes." % codigo,
+                                COLORES_COBRO["espera"], ticket=partes[0])
+            return
+        try:
+            horas_cobro = horas_cobro_de(getattr(self, "cliente_id", None),
+                                         getattr(self, "local_id", None))
+            femi = datetime.strptime(partes[0].get("fecha", "")[:19], "%Y-%m-%d %H:%M:%S")
+            if (datetime.now() - femi).total_seconds() > horas_cobro * 3600:
+                self._ventana_cobro("Ticket vencido", "NO HAY PAGO",
+                                    "Pasaron más de %g día(s) desde que se emitió. El plazo "
+                                    "de cobro venció." % (horas_cobro / 24),
+                                    COLORES_COBRO["anulado"], ticket=partes[0])
+                return
+        except Exception:
+            pass
+        _car = _carrera_viva(partes[0]) or {}
+        _susp = _carrera_suspendida_para_ticket(_car, _car.get("track_codigo", ""),
+                                                _car.get("numero"), partes[0].get("local_id"),
+                                                partes[0].get("cliente_id"))
+        _retirado = self._ticket_tiene_caballo_retirado(partes[0])
+        # Primero se calcula todo; si a alguna parte le falta el dividendo no se
+        # paga NADA y se espera (no se paga una jugada a medias).
+        pagos = []
+        for p in vivas:
+            res = p.get("resultado") or "pendiente"
+            monto_p = p.get("total_apuesta") or p.get("monto", 0)
+            if res in ("reembolso", "suspendida") or _susp or (res == "pendiente" and _retirado):
+                pagos.append((p, "reembolso", p.get("reembolso_monto") or monto_p))
+            elif res == "perdedor":
+                pagos.append((p, "perdedor", 0))
+            elif res != "ganador":
+                self._ventana_cobro("Todavía sin resultado", "",
+                                    "La carrera no ha cerrado. Espera el resultado e "
+                                    "inténtalo de nuevo.", COLORES_COBRO["espera"],
+                                    ticket=partes[0])
+                return
+            else:
+                premio_real = p.get("premio") or 0
+                if premio_real <= 0:
+                    premio_real, hay = _resultado_ticket(p)
+                    if not hay:
+                        _mb.showinfo("Dividendos aún no disponibles",
+                                     f"Ticket {codigo}: la carrera ya cerró pero los "
+                                     f"DIVIDENDOS OFICIALES todavía no están publicados.\n\n"
+                                     f"Espere unos minutos e intente cobrar de nuevo.")
+                        return
+                pagos.append((p, "premio", premio_real + self._incentivo_pago(monto_p, p.get("tipo"))))
+        total, lineas = 0, []
+        for p, clase, monto in pagos:
+            if clase == "perdedor":
+                lineas.append("%s: no ganó" % p["tipo"])
+                continue
+            p["premio"] = monto
+            p["cobrado"] = True
+            update_ticket_premio(p["id"], monto)
+            update_ticket_status(p["id"], cobrado=True)
+            if clase == "reembolso":
+                p["reembolso_monto"] = monto
+                update_ticket_reembolso(p["id"], monto)
+                if (p.get("resultado") or "pendiente") == "pendiente":
+                    p["resultado"] = "reembolso"
+                    update_ticket_resultado(p["id"], "reembolso")
+                lineas.append("%s: se devuelve %s" % (p["tipo"], monto_del_ticket(p, monto)))
+            else:
+                lineas.append("%s: %s" % (p["tipo"], monto_del_ticket(p, monto)))
+            total += monto
+        self._actualizar_contadores()
+        self._refrescar_ventana_historial()
+        if total <= 0:
+            self._ventana_cobro("Ticket perdedor", "NO HAY PAGO", "\n".join(lineas),
+                                COLORES_COBRO["perdedor"], ticket=partes[0])
+            return
+        self._ventana_cobro("Pagar al apostador", monto_del_ticket(partes[0], total),
+                            "\n".join(lineas), ticket=partes[0], boton="PAGADO")
+
     def _buscar_anulacion(self):
         # DESPUES DE USAR EL PIN, EL FOCO VUELVE AL BUSCADOR DE HIPODROMOS.
         # Danny (3 nov 2026): "despues de meter el pin de cobro o anular y ya
@@ -29703,6 +30076,36 @@ class DataManagerMixin:
             return
         self.lbl_res_anular.configure(text="")
         self.var_pin_anular.set("")
+        # LA JUGADA SE ANULA ENTERA.
+        if ticket.get("jugada"):
+            _partes = [t for t in self.tickets
+                       if t.get("jugada") == ticket["jugada"] and str(t.get("pin", "")) == pin
+                       and t.get("caja_id") == self.caja_id]
+            if len(_partes) > 1:
+                _vivas = [t for t in _partes if not t.get("anulado") and not t.get("cobrado")]
+                if not _vivas:
+                    _mb.showinfo("Anulación", "La jugada %s ya está anulada o cobrada."
+                                 % ticket["jugada"])
+                    return
+                carrera = buscar_carrera(ticket["carrera_id"])
+                if not carrera or estado_carrera(carrera) == "finished":
+                    _mb.showinfo("Anulación", "No se puede anular:\nla carrera ya cerró.")
+                    return
+                _tot = sum(t["monto"] for t in _vivas)
+                if _mb.askyesno("Confirmar anulación", "¿Anular la jugada %s (%s) por %s?"
+                                % (ticket["jugada"], " + ".join(t["tipo"] for t in _vivas),
+                                   monto_del_ticket(ticket, _tot))):
+                    for t in _vivas:
+                        t["anulado"] = True
+                        update_ticket_status(t["id"], anulado=True)
+                        self.total_sesion -= t["monto"]
+                    self.lbl_res_anular.configure(
+                        text="✗ ANULADA %s\n%s devueltos." % (ticket["jugada"],
+                                                             monto_del_ticket(ticket, _tot)),
+                        fg=COLOR_ROJO)
+                    self._actualizar_contadores()
+                    self._refrescar_ventana_historial()
+                return
         codigo = ticket["codigo"]
         monto  = monto_del_ticket(ticket, ticket["monto"])
         if ticket["anulado"]:
@@ -30125,11 +30528,14 @@ class DataManagerMixin:
         # disparaban en CADA refresco del historial —y el historial se refresca
         # solo cada 4 s mientras esta abierto—, escribiendo en la consola del
         # cliente para siempre. Se quitan; la funcion no los necesitaba para nada.
-        self._indice_listbox = filtrados
+        # UNA FILA POR JUGADA (Ganador + Place + Show): ver agrupar_jugadas. Las
+        # cuentas del pie siguen sobre los tickets, parte por parte.
+        _filas = agrupar_jugadas(filtrados)
+        self._indice_listbox = _filas
 
         # Tabla (Treeview): columnas reales + filas alternas en naranja.
         self._tree_hist.delete(*self._tree_hist.get_children())
-        for idx, t in enumerate(filtrados, start=1):
+        for idx, t in enumerate(_filas, start=1):
             estado_txt, _color = self._estado_ticket_display(t)
             icono = ("✗" if t["anulado"] else
                      "✓" if t.get("cobrado") else
@@ -32098,6 +32504,7 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self._carreras_liquidadas = set()
 
         self.var_monto = tk.StringVar()
+        self._jugada_partes = []     # Ganador/Place/Show ya agregadas (ver _agregar_parte_jugada)
         self.var_monto.trace_add("write", self._on_monto_change)
 
         # Búsqueda de hipódromos
@@ -37658,7 +38065,9 @@ class DueñoApp:
 
                 filtrados.append(t)
 
-            for idx, t in enumerate(sorted(filtrados, key=lambda x: x.get("fecha", ""), reverse=True), start=1):
+            # UNA FILA POR JUGADA (Ganador + Place + Show): ver agrupar_jugadas.
+            for idx, t in enumerate(agrupar_jugadas(sorted(filtrados, key=lambda x: x.get("fecha", ""),
+                                                           reverse=True)), start=1):
                 estado = self._estado_ticket_display(t)[0]   # mismas etiquetas que el cajero
                 r = t.get("resultado", "")
                 _tag = ("anulado" if t["anulado"] else
@@ -40641,11 +41050,14 @@ class SuperAdminApp:
                     # puede calcular el movimiento de caja de la columna PAGO.
                     f"SELECT codigo, pin, fecha, cajero_nombre, caja_id, caja_num, "
                     f"hipodromo, tipo, monto, premio, anulado, cobrado, resultado, "
-                    f"carrera_nombre, caballos, local_id "
+                    f"carrera_nombre, caballos, local_id, cliente_id, "
+                    f"COALESCE(jugada,'') AS jugada, total_apuesta "
                     f"FROM tickets "
                     f"WHERE cliente_id=?{loc_clause}{fecha_clause} ORDER BY id DESC",
                     tuple([cid] + extra)).fetchall()
                 conn.close()
+                # UNA FILA POR JUGADA (Ganador + Place + Show): ver agrupar_jugadas.
+                rows = agrupar_jugadas([dict(x) for x in rows])
             except Exception:
                 rows = []
             login_sel = v_caja.get().split(" — ")[0] if " — " in v_caja.get() else None

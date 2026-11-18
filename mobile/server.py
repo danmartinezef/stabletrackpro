@@ -783,6 +783,9 @@ _CAMPOS_TICKET = (
     "caja_num", "local_id", "pick_legs", "prueba_resultado",
     # Venezuela: en que moneda se hizo, la tasa y lo que se pago en esa moneda.
     "moneda", "tasa", "monto_moneda",
+    # Ganador + Place + Show en un solo papel: el codigo de la jugada (ver
+    # core.agrupar_jugadas).
+    "jugada",
 )
 
 
@@ -3807,6 +3810,8 @@ def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None
     # Los crudos van ADEMÁS de la ficha: los botones de Cobrar y Anular de la
     # pantalla del Dueño miran `cobrado` y `anulado`, y `premio` decide si se
     # muestra el premio. Con solo los *_fmt esos botones desaparecían.
+    # UNA FILA POR JUGADA (Ganador + Place + Show): ver core.agrupar_jugadas.
+    tickets = core.agrupar_jugadas(tickets)
     return [dict(_ficha_ticket(t),
                  id=t.get("id"),
                  cajero=nombre_caja(t.get("caja_id", "")),
@@ -3835,10 +3840,77 @@ def _buscar_ticket(cid: int, codigo: str) -> dict:
     return t
 
 
+def _partes_jugada(cid: int, t: dict) -> list:
+    """Las partes de la jugada de ese ticket (Ganador + Place + Show en un papel,
+    ver core.agrupar_jugadas), o [t] si es un ticket suelto."""
+    j = t.get("jugada") or ""
+    if not j:
+        return [t]
+    import sqlite3
+    conn = sqlite3.connect(core.DB_PATH, timeout=15)
+    try:
+        cods = [r[0] for r in conn.execute(
+            "SELECT codigo FROM tickets WHERE cliente_id=? AND jugada=? ORDER BY id", (cid, j))]
+    finally:
+        conn.close()
+    partes = []
+    for c in cods:
+        partes.extend(x for x in core.load_tickets(cid, codigo=c)
+                      if (x.get("jugada") or "") == j)
+    return partes or [t]
+
+
+def _cobrar_jugada_movil(cid: int, partes: list) -> dict:
+    """Cobra TODAS las partes de una jugada con las reglas de un ticket suelto."""
+    vivas = [p for p in partes if not p.get("anulado") and not p.get("cobrado")]
+    if not vivas:
+        raise HTTPException(400, "Esta jugada ya está cobrada o anulada.")
+    pagos = []
+    for p in vivas:
+        res = p.get("resultado", "pendiente")
+        if res == "perdedor":
+            continue
+        if res in ("reembolso", "suspendida"):
+            pagos.append((p, p.get("reembolso_monto") or p.get("premio")
+                          or p.get("total_apuesta") or p.get("monto", 0)))
+            continue
+        premio_real = p.get("premio") or 0
+        if premio_real <= 0:
+            premio_real, hay = core._resultado_ticket(p)
+            if not hay:
+                raise HTTPException(400, "La carrera aún no tiene dividendos oficiales "
+                                         "publicados. Intenta de nuevo en unos minutos.")
+        if premio_real <= 0:
+            continue
+        pagos.append((p, premio_real + core.incentivo_pago(
+            p.get("total_apuesta", p.get("monto", 0)), cliente_id=cid,
+            local_id=p.get("local_id"), tipo=p.get("tipo"))))
+    if not pagos:
+        raise HTTPException(400, "Esta jugada no resultó ganadora; no hay premio.")
+    total, lineas = 0, []
+    for p, monto in pagos:
+        core.update_ticket_premio(p["id"], monto)
+        core.update_ticket_status(p["id"], cobrado=True)
+        _orden_para_la_caja(cid, p["codigo"], "cobrar", {"premio": monto, "cobrado": 1,
+                                                        "fecha": p.get("fecha", "")})
+        _log_accion_dueno(cid, "COBRO (móvil)", p, monto)
+        total += monto
+        lineas.append("%s %s" % (p.get("tipo"), core.formato_monto(monto)))
+    return {"ok": True,
+            "mensaje": "Jugada %s cobrada (%s). Pagar al apostador: %s."
+                       % (partes[0].get("jugada"), " · ".join(lineas), core.formato_monto(total))}
+
+
 @app.post("/api/dueno/ticket/cobrar")
 def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
     t = _buscar_ticket(cid, datos.codigo)
+    # LA JUGADA (Ganador + Place + Show) SE COBRA ENTERA.
+    _pj = _partes_jugada(cid, t)
+    if len(_pj) > 1:
+        if not _verificar_clave_dueno(cid, datos.password):
+            raise HTTPException(400, "Contraseña incorrecta.")
+        return _cobrar_jugada_movil(cid, _pj)
     if t.get("anulado"):
         raise HTTPException(400, "Este ticket está anulado; no se puede cobrar.")
     if t.get("cobrado"):
@@ -3891,6 +3963,20 @@ def dueno_cobrar_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
 def dueno_anular_ticket(datos: TicketAccionIn, u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
     t = _buscar_ticket(cid, datos.codigo)
+    # LA JUGADA (Ganador + Place + Show) SE ANULA ENTERA.
+    _pj = _partes_jugada(cid, t)
+    if len(_pj) > 1:
+        if not _verificar_clave_dueno(cid, datos.password):
+            raise HTTPException(400, "Contraseña incorrecta.")
+        _vivas = [p for p in _pj if not p.get("anulado")]
+        if not _vivas:
+            raise HTTPException(400, "Esta jugada ya está anulada.")
+        for p in _vivas:
+            core.update_ticket_status(p["id"], anulado=True, cobrado=False)
+            _orden_para_la_caja(cid, p["codigo"], "anular", {"anulado": 1, "cobrado": 0,
+                                                            "fecha": p.get("fecha", "")})
+            _log_accion_dueno(cid, "ANULACION (móvil)", p, 0)
+        return {"ok": True, "mensaje": "Jugada %s anulada." % t.get("jugada")}
     if t.get("anulado"):
         raise HTTPException(400, "Este ticket ya está anulado.")
     era_cobrado = bool(t.get("cobrado"))
@@ -6387,7 +6473,8 @@ def sa_cliente_tickets(cid: int, local_id: Optional[int] = None, estado: Optiona
 
     tickets = _buscar_por_tandas(cid, sirve, limite)
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
-    return [_ficha_ticket(t) for t in tickets]
+    # UNA FILA POR JUGADA (Ganador + Place + Show): ver core.agrupar_jugadas.
+    return [_ficha_ticket(t) for t in core.agrupar_jugadas(tickets)]
 
 
 # ── SUPERADMIN — gestión de vendedores/beacons ─────────────────────────────────
@@ -7013,7 +7100,8 @@ def admin_cliente_tickets(cid: int, buscar: Optional[str] = None, estado: Option
 
     tickets = _buscar_por_tandas(cid, sirve, limite)
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
-    return [_ficha_ticket(t) for t in tickets]
+    # UNA FILA POR JUGADA (Ganador + Place + Show): ver core.agrupar_jugadas.
+    return [_ficha_ticket(t) for t in core.agrupar_jugadas(tickets)]
 
 
 @app.get("/api/admin/clientes/{cid}/codigo_dueno")
