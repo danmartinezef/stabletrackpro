@@ -1199,7 +1199,7 @@ def carreras_en_vivo_para_la_caja(desde: int = 0, epoca: str = "",
 # pegado. Una carrera que cierra AÑADE una clave; una que caduca la QUITA; y
 # volver a ver la misma cerrada no cambia nada, que es justo lo que se queria.
 _ESPERA_MAX = 25.0          # luego se contesta igual, para que no caduque la conexion
-_ESPERA_PASO = 0.2          # lo que se tarda en notar un cambio
+_ESPERA_PASO = 0.1          # lo que se tarda en notar un cambio (antes 0,2 s)
 # La version se calcula UNA vez por tic y la comparten todas las cajas que estan
 # esperando: si cada una leyera los cinco archivos cada 0,2 s, con veinte
 # locales serian quinientas lecturas por segundo para no enterarse de nada.
@@ -4143,10 +4143,30 @@ def _publicar_veredictos_siempre():
     import time as _tm
     ruta = os.path.join(os.path.dirname(core.DB_PATH), "veredictos.json")
 
+    # SE DECIDE EN CUANTO LLEGA LA SEÑAL, no una vez por segundo. Danny (18 nov
+    # 2026): "si se supone que el punto es que el siempre tiene que estar
+    # observando ... menos de un segundo entre que sale en la pagina y lo pone en
+    # el programa". Parx 2 cerro 1 s despues del aviso de NYRA esperando la vuelta
+    # siguiente. Ahora se mira cada 0,1 s si cambio el archivo de Stake o el de
+    # NYRA (las dos que avisan primero) y, si cambio, se decide YA. Igual se hace
+    # la vuelta completa cada segundo, por las horas y las demas fuentes.
+    _disparan = [os.path.join(os.path.dirname(core.DB_PATH), n)
+                 for n in ("stake_cerradas.json", "nyra_off.json", "carreras_suspendidas.json")]
+
+    def _firma_senales():
+        out = []
+        for p in _disparan:
+            try:
+                out.append(os.path.getmtime(p))
+            except OSError:
+                out.append(0)
+        return tuple(out)
+
     def _ciclo():
         cerradas = {}          # clave -> (dato, cuando se miro): no se recalcula cada segundo
         abiertas_vistas = {}   # clave -> hora pautada, de las que se vieron ABIERTAS
         ultimo, ultimo_esc = None, 0.0
+        firma = _firma_senales()
         while True:
             t0 = _tm.time()
             out = {}
@@ -4203,7 +4223,13 @@ def _publicar_veredictos_siempre():
                     ultimo, ultimo_esc = out, t0
                 except Exception:
                     pass
-            _tm.sleep(max(0.2, 1.0 - (_tm.time() - t0)))
+            # Hasta el proximo segundo, mirando cada 0,1 s si llego una señal.
+            while _tm.time() - t0 < 1.0:
+                _tm.sleep(0.1)
+                _f = _firma_senales()
+                if _f != firma:
+                    firma = _f
+                    break
 
     _th.Thread(target=_ciclo, daemon=True, name="veredictos").start()
 

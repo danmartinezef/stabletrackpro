@@ -19791,7 +19791,9 @@ def _nyra_activa() -> bool:
 
 def _nyra_cargar():
     ahora = _time_mod.monotonic()
-    if ahora - _nyra["chk"] < 0.5:
+    # 0,1 s: Danny (18 nov 2026) "menos de un segundo entre que sale en la
+    # pagina y lo pone en el programa". Antes 0,5 s.
+    if ahora - _nyra["chk"] < 0.1:
         return
     _nyra["chk"] = ahora
     try:
@@ -21232,7 +21234,7 @@ def _leer_stake_cerradas():
     para que el cierre por Stake se note lo antes posible sin martillar el disco)."""
     global _stake_cache, _stake_cache_ts
     ahora = _time_mod.time()
-    if ahora - _stake_cache_ts < 0.4:
+    if ahora - _stake_cache_ts < 0.1:      # antes 0,4 s (ver _nyra_cargar)
         return _stake_cache
     d = {}
     try:
