@@ -119,6 +119,19 @@ class Lector:
                 # mucho cada minuto (NYRA bloquea si se le pregunta seguido).
                 self.refrescar_mapa(forzar=True)
             clave, pautada = self.mapa.get(rid) or (None, None)
+            # UN "CERRADA" MUCHO ANTES DE LA HORA NO ES UNA SALIDA. Danny (19 nov
+            # 2026): a las 13:00 NYRA paso Parx 4 a 9 de 1 a 7 en 20 s, con la 4
+            # saliendo a las 13:26: era NYRA cerrando sus apuestas de Parx. Si
+            # llega mas de 5 min antes de la salida pautada, no se anota.
+            try:
+                if pautada:
+                    _pe = datetime.strptime(str(pautada)[:19], "%Y-%m-%dT%H:%M:%S").replace(
+                        tzinfo=timezone.utc).timestamp()
+                    if t < _pe - 300:
+                        log("IGNORADA", clave, "estado", st, "faltaban %d min" % int((_pe - t) / 60))
+                        return
+            except Exception:
+                pass
             if clave and clave not in self.salidas:
                 self.salidas[clave] = {"t": t, "e": st, "p": pautada}
                 self.sucio = True

@@ -7162,6 +7162,25 @@ def _resultado_ticket(ticket):
         print("[REEMBOLSO] exotica devuelta por la pista en la carrera %s -> %s"
               % (dbid, ticket.get("codigo", "?")), flush=True)
         return -1, True
+    # SIN EL PAGO DE ESA EXOTICA TODAVIA, UN ACERTADO NO ES PERDEDOR. Danny (19
+    # nov 2026, urgente): Parx 3 llego 2-5-1-4 con la exacta pagada y la trifecta
+    # todavia vacia, y la trifecta en caja 1-5-2 (CAJ001-0051) salio PERDEDOR:
+    # sin dividendo, el premio daba 0. Si la combinacion coincide con la llegada,
+    # se espera a que llegue el pago; si no coincide, pierde pague lo que pague.
+    _col = {"EXACTA": "exacta", "TRIFECTA": "trifecta", "SUPERFECTA": "superfecta"}.get(tipo)
+    if _col:
+        try:
+            _cx = sqlite3.connect(DB_PATH, timeout=15)
+            _r = _cx.execute("SELECT %s_nums, pago_%s, ganador_num, segundo_num, tercero_num, "
+                             "cuarto_num FROM pagos_carrera WHERE id_carrera=? "
+                             "ORDER BY id DESC LIMIT 1" % (_col, _col), (dbid,)).fetchone()
+            _cx.close()
+        except Exception:
+            _r = None
+        if _r and not str(_r[0] or "").strip() and not float(_r[1] or 0):
+            _llegada = [str(x).strip() for x in _r[2:6] if str(x or "").strip()]
+            if len(_llegada) >= req and _gana_exotica(ticket, _llegada[:req], req):
+                return None, False      # acerto: falta el pago, no se da por perdido
     return _tope_ticket(ticket, _leer_premio_real(ticket) or 0), True
 
 
@@ -20314,7 +20333,26 @@ def _nyra_salio(codigo_track, numero_carrera, pautada=None):
     if not isinstance(pautada, datetime):
         return None
     d = _nyra["carreras"].get("%s|%s|%s" % (clave, numero_carrera, pautada.strftime("%Y-%m-%d")))
-    return float(d["t"]) if d else None
+    if not d:
+        return None
+    # UN "CERRADA" DE NYRA MUCHO ANTES DE LA HORA NO ES UNA SALIDA. Danny (19 nov
+    # 2026, urgente): a las 13:00 NYRA paso de golpe Parx 4 a 9 a estado 7
+    # ("cerrada") en 20 s; la 4 salia a las 13:26 y la 9 a las 15:41. Era NYRA
+    # cerrando SUS apuestas de Parx, no las carreras saliendo, y se cerro toda la
+    # tarjeta en las cajas. Si NYRA la marca mas de 5 minutos antes de su propia
+    # hora pautada ("p"), no se le cree; las demas fuentes siguen cerrandola.
+    try:
+        _t = float(d["t"])
+        _p = d.get("p")
+        if _p:
+            from datetime import timezone as _tz
+            _pe = datetime.strptime(str(_p)[:19], "%Y-%m-%dT%H:%M:%S").replace(
+                tzinfo=_tz.utc).timestamp()
+            if _t < _pe - 300:
+                return None
+        return _t
+    except Exception:
+        return None
 
 
 def _ts_esta_off(codigo_track: str, numero_carrera: int):
@@ -23320,8 +23358,12 @@ def _estado_carrera_calculo(carrera):
     #    primera que lo avise, que generalmente sera Stake". Delta Downs c2 quedo
     #    abierta 61 s despues de que TVG y TwinSpires ya la daban arrancada,
     #    esperando a Stake. Stake sigue mirandose primero (arriba).
-    # 0.5 NYRA BETS (ver _nyra_salio): la salida real, sin Stake y con Stake.
-    if codigo and numero and _nyra_salio(codigo, numero, carrera.get("cierre")):
+    # 0.5 NYRA BETS (ver _nyra_salio): SOLO en las pistas que Stake NO tiene.
+    #     Danny (19 nov 2026, urgente): "NYRA no puede mandar a cerrar una
+    #     carrera antes de que haya llegado la hora pautada en ningun caso que esa
+    #     misma carrera la tenga Stake. NYRA solo manda cuando el hipodromo stake
+    #     no lo tiene". Ese dia NYRA cerro Parx 4 a 9 (que Stake tenia abiertas).
+    if codigo and numero and not en_stake and _nyra_salio(codigo, numero, carrera.get("cierre")):
         _cierre_log[key] = {"fuente": "nyra", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "nyra", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
