@@ -121,13 +121,14 @@ class Lector:
             clave, pautada = self.mapa.get(rid) or (None, None)
             # UN "CERRADA" MUCHO ANTES DE LA HORA NO ES UNA SALIDA. Danny (19 nov
             # 2026): a las 13:00 NYRA paso Parx 4 a 9 de 1 a 7 en 20 s, con la 4
-            # saliendo a las 13:26: era NYRA cerrando sus apuestas de Parx. Si
-            # llega mas de 5 min antes de la salida pautada, no se anota.
+            # saliendo a las 13:26 (y Monticello 4 a 11 antes): NYRA pasa a 7
+            # todas las que siguen cuando sale una. Antes de la salida pautada,
+            # nunca se anota (Danny: no se cierra antes de la hora pautada).
             try:
                 if pautada:
                     _pe = datetime.strptime(str(pautada)[:19], "%Y-%m-%dT%H:%M:%S").replace(
                         tzinfo=timezone.utc).timestamp()
-                    if t < _pe - 300:
+                    if t < _pe:
                         log("IGNORADA", clave, "estado", st, "faltaban %d min" % int((_pe - t) / 60))
                         return
             except Exception:

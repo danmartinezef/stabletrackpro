@@ -20339,8 +20339,10 @@ def _nyra_salio(codigo_track, numero_carrera, pautada=None):
     # 2026, urgente): a las 13:00 NYRA paso de golpe Parx 4 a 9 a estado 7
     # ("cerrada") en 20 s; la 4 salia a las 13:26 y la 9 a las 15:41. Era NYRA
     # cerrando SUS apuestas de Parx, no las carreras saliendo, y se cerro toda la
-    # tarjeta en las cajas. Si NYRA la marca mas de 5 minutos antes de su propia
-    # hora pautada ("p"), no se le cree; las demas fuentes siguen cerrandola.
+    # tarjeta en las cajas (y Monticello 4 a 11 dos minutos antes: NYRA pasa a 7
+    # todas las que siguen en cuanto sale una). Danny: nunca se cierra "antes de
+    # la hora pautada a menos que salga como suspendida". Si NYRA la marca antes
+    # de su propia hora pautada ("p"), no se le cree; las demas fuentes siguen.
     try:
         _t = float(d["t"])
         _p = d.get("p")
@@ -20348,7 +20350,7 @@ def _nyra_salio(codigo_track, numero_carrera, pautada=None):
             from datetime import timezone as _tz
             _pe = datetime.strptime(str(_p)[:19], "%Y-%m-%dT%H:%M:%S").replace(
                 tzinfo=_tz.utc).timestamp()
-            if _t < _pe - 300:
+            if _t < _pe:
                 return None
         return _t
     except Exception:
@@ -23358,12 +23360,12 @@ def _estado_carrera_calculo(carrera):
     #    primera que lo avise, que generalmente sera Stake". Delta Downs c2 quedo
     #    abierta 61 s despues de que TVG y TwinSpires ya la daban arrancada,
     #    esperando a Stake. Stake sigue mirandose primero (arriba).
-    # 0.5 NYRA BETS (ver _nyra_salio): SOLO en las pistas que Stake NO tiene.
-    #     Danny (19 nov 2026, urgente): "NYRA no puede mandar a cerrar una
-    #     carrera antes de que haya llegado la hora pautada en ningun caso que esa
-    #     misma carrera la tenga Stake. NYRA solo manda cuando el hipodromo stake
-    #     no lo tiene". Ese dia NYRA cerro Parx 4 a 9 (que Stake tenia abiertas).
-    if codigo and numero and not en_stake and _nyra_salio(codigo, numero, carrera.get("cierre")):
+    # 0.5 NYRA BETS (ver _nyra_salio): cierra la PRIMERA que avise, tambien en
+    #     las pistas de Stake. Danny (19 nov 2026): "nyra si puede cerrar una
+    #     carrera antes que stake porque la regla es que es el que primero salga
+    #     pero lo que no puede pasar es cerrar una carrera antes de la hora
+    #     pautada a menos que salga como suspendida" (eso lo cuida _nyra_salio).
+    if codigo and numero and _nyra_salio(codigo, numero, carrera.get("cierre")):
         _cierre_log[key] = {"fuente": "nyra", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "nyra", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
