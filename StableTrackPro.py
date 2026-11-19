@@ -27271,9 +27271,11 @@ class UIManagerMixin:
 
         threading.Thread(target=_reiniciar_daemon, daemon=True).start()
 
-        # 4. Limpiar selección actual
+        # 4. EL TICKET DE CERO, en la misma pista y carrera: es para lo que lo usan
+        #    las cajeras (Danny, 19 nov 2026). Antes solo soltaba el caballo y el
+        #    monto y las casillas se quedaban escritos.
         try:
-            self._limpiar_seleccion_simple()
+            self._nuevo_ticket()
         except Exception:
             pass
 
@@ -27613,6 +27615,9 @@ class UIManagerMixin:
         r.bind("<Return>", lambda e: self._kb_enter())
         # ESC limpia selección
         r.bind("<Escape>", lambda e: self._kb_limpiar())
+        # F12 (o Ctrl+N, ver _atajo_ctrl_numero): ticket de cero, en la misma
+        # pista y carrera. Lo mismo que el boton Refrescar.
+        r.bind("<F12>", self._nuevo_ticket)
         # F1-F11: selección de tipo
         for i, tipo in enumerate(TIPOS_APUESTA, 1):
             r.bind(f"<F{i}>", lambda e, t=tipo: self._seleccionar_tipo(t, focus_entry=True))
@@ -27629,6 +27634,9 @@ class UIManagerMixin:
     # --- _atajo_ctrl_numero ---
     def _atajo_ctrl_numero(self, event):
         kc = getattr(event, "keycode", 0) or 0
+        # Ctrl+N = ticket nuevo (la N se lee por la tecla: vale en cualquier teclado)
+        if kc == 78 or str(getattr(event, "keysym", "")).lower() == "n":
+            return self._nuevo_ticket()
         if 48 <= kc <= 57:
             n = kc - 48                       # fila de numeros
         elif 96 <= kc <= 105:
@@ -27766,6 +27774,35 @@ class UIManagerMixin:
 
 
     # --- _kb_limpiar ---
+    def _nuevo_ticket(self, event=None):
+        """EMPEZAR EL TICKET DE CERO, quedandose en la pista y la carrera. Danny
+        (19 nov 2026): las cajeras usan «Refrescar» "para borrar todo lo que este
+        escrito y comenzar un ticket de 0... pero quedarse en el hipodromo que
+        este en el momento", y "deberia haber un comando de teclado". Borra
+        caballos, monto y las casillas de Place/Show; se quedan la pista, la
+        carrera y el tipo. Teclas: F12 o Ctrl+N (en el computador 3 las F son de
+        volumen). Escape NO: Danny quiere que haga lo de siempre."""
+        try:
+            self.var_monto.set("")
+            self._limpiar_partes()
+        except Exception:
+            pass
+        self._en_nav_hip    = False
+        self._ultimo_num_kb = None
+        self._limpiar_busqueda_hip()
+        self._refrescar_botones_hipodromo()
+        if self.carrera_actual:
+            self._caballos_por_puesto = {1: [], 2: [], 3: [], 4: [], "box": []}
+            self._chk_vars            = {}
+            tipo = self.tipo_apuesta.get()
+            if tipo not in TIPOS_COMBINADOS:
+                self._limpiar_seleccion_simple()
+            else:
+                self.caballos_seleccionados = []
+                self._actualizar_vista_caballos(tipo)
+            self._actualizar_panel_derecho()
+        return "break"
+
     def _kb_limpiar(self):
         if self._foco_es_entry():
             self._limpiar_busqueda_hip()
