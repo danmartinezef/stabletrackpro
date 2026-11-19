@@ -25183,9 +25183,9 @@ class UIManagerMixin:
         _dcard.pack(fill="both", expand=True, padx=16, pady=(12, 6))
         frame = _dcard.inner
         estado_txt, estado_color = self._estado_ticket_display(ticket)
-        jugadas   = ticket.get("jugadas", 1)
-        monto_lbl = (f"{monto_del_ticket(ticket, ticket['apuesta_unitaria'])} × {jugadas} jugadas"
-                     f" = {monto_del_ticket(ticket, ticket['total_apuesta'])}"
+        jugadas, _unit, _total = jugadas_del_ticket(ticket)
+        monto_lbl = (f"{monto_del_ticket(ticket, _unit)} × {jugadas} jugadas"
+                     f" = {monto_del_ticket(ticket, _total)}"
                      if jugadas > 1 else monto_del_ticket(ticket, ticket["monto"]))
         for etq, val, col in [
             ("Ticket #:",  ticket["codigo"],  T["titulo"]),
@@ -30230,13 +30230,11 @@ class DataManagerMixin:
                       ("Carrera", texto_carrera_ticket(ticket) or "—"),
                       ("Apuesta", ticket.get("tipo", "—") or "—"),
                       ("Caballos", _caballos_nums(ticket) or "—")]
-            _jug = ticket.get("jugadas", 1) or 1
+            _jug, _unit, _total = jugadas_del_ticket(ticket)
             if _jug > 1:
                 _datos.append(("Jugadas", "%d × %s = %s" % (
-                    _jug, monto_del_ticket(ticket, ticket.get("apuesta_unitaria",
-                                                   ticket.get("monto", 0))),
-                    monto_del_ticket(ticket, ticket.get("total_apuesta",
-                                             ticket.get("monto", 0))))))
+                    _jug, monto_del_ticket(ticket, _unit),
+                    monto_del_ticket(ticket, _total))))
             else:
                 _datos.append(("Jugó", formato_monto(
                     ticket.get("total_apuesta", ticket.get("monto", 0)))))
@@ -37838,9 +37836,9 @@ class DueñoApp:
         _dcard.pack(fill="both", expand=True, padx=16, pady=(12, 6))
         frame = _dcard.inner
         estado_txt, estado_color = self._estado_ticket_display(ticket)
-        jugadas   = ticket.get("jugadas", 1)
-        monto_lbl = (f"{monto_del_ticket(ticket, ticket['apuesta_unitaria'])} × {jugadas} jugadas"
-                     f" = {monto_del_ticket(ticket, ticket['total_apuesta'])}"
+        jugadas, _unit, _total = jugadas_del_ticket(ticket)
+        monto_lbl = (f"{monto_del_ticket(ticket, _unit)} × {jugadas} jugadas"
+                     f" = {monto_del_ticket(ticket, _total)}"
                      if jugadas > 1 else monto_del_ticket(ticket, ticket["monto"]))
         for etq, val, col in [
             ("Ticket #:",  ticket["codigo"],  T["titulo"]),
@@ -45366,6 +45364,22 @@ def fmt_pagado(estado, premio, ticket=None):
     if not v:
         return "-"
     return monto_del_ticket(ticket, v) if ticket else formato_monto(v)
+
+
+def jugadas_del_ticket(ticket):
+    """(combinaciones, monto por combinacion, total) de un ticket.
+
+    Al emitirlo la caja sabe cuantas combinaciones son (`jugadas`), pero el
+    ticket que se lee de la base no lo trae: la ficha mostraba solo el monto de
+    UNA combinacion. Danny (19 nov 2026): "en el detalle dice que lo apostado fue
+    1000 pero en el historial dice que 6000" (trifecta en caja de 3 = 6 x 1000).
+    Se saca de lo guardado: total / monto por combinacion."""
+    unit = float(ticket.get("apuesta_unitaria") or ticket.get("monto") or 0)
+    total = float(ticket.get("total_apuesta") or unit or 0)
+    n = int(ticket.get("jugadas") or 0)
+    if n <= 0:
+        n = int(round(total / unit)) if unit > 0 else 1
+    return max(1, n), unit, total
 
 
 def fila_premio_ficha(estado, premio, T):
