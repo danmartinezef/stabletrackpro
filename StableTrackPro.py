@@ -4186,7 +4186,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.91"
+VERSION_APP = "1.1.92"
 
 ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -24532,8 +24532,6 @@ class UIManagerMixin:
         self.entry_monto.pack(side="left", fill="x", expand=True, padx=(2, 10), ipady=6)
         self._registrar_entry_monto(self.entry_monto)
         self.entry_monto.bind("<Return>", lambda e: self._emitir_directo())
-        self.entry_monto.bind("<plus>", self._agregar_parte_jugada)
-        self.entry_monto.bind("<KP_Add>", self._agregar_parte_jugada)
 
         fila_btns = tk.Frame(content, bg=T["panel"])
         fila_btns.pack(fill="x", pady=2)
@@ -24557,6 +24555,38 @@ class UIManagerMixin:
                       bg=COLOR_ROJO, fg="white", app_bg=T["panel"], padx=6, pady=8,
                       command=self._limpiar_monto
                       ).grid(row=0, column=5, padx=2, sticky="ew")
+
+        # LAS OTRAS PARTES DEL MISMO TICKET (Ganador / Place / Show). Danny (18
+        # nov 2026): en la columna derecha, una casilla por parte para llenarla.
+        # El cuadro grande es el del tipo elegido; aqui salen los otros dos.
+        self._fila_btns_monto = fila_btns
+        self._fr_partes = tk.Frame(content, bg=T["panel"])
+        self._filas_partes = {}
+        self._var_partes = {}
+        self._lbl_moneda_partes = []
+        self._entries_partes = []
+        for _t in TIPOS_DE_JUGADA:
+            _fila = tk.Frame(self._fr_partes, bg=T["panel"])
+            tk.Label(_fila, text=_t.upper(), bg=T["panel"], fg=T["titulo"],
+                     font=self.f_normal_bold, width=8, anchor="w").pack(side="left")
+            _caja = tk.Frame(_fila, bg=T["borde"], padx=1, pady=1)
+            _caja.pack(side="left", fill="x", expand=True)
+            _in = tk.Frame(_caja, bg=T["suave"])
+            _in.pack(fill="x")
+            _lm = tk.Label(_in, text="$", bg=T["suave"], fg=T["titulo"],
+                           font=self.f_normal_bold)
+            _lm.pack(side="left", padx=(8, 2))
+            self._lbl_moneda_partes.append(_lm)
+            _v = tk.StringVar()
+            _e = tk.Entry(_in, font=self.f_normal_bold, textvariable=_v,
+                          bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
+                          relief="flat", justify="right", highlightthickness=0)
+            _e.pack(side="left", fill="x", expand=True, padx=(2, 8), ipady=3)
+            _e.bind("<Return>", lambda e: (self._emitir_directo(), "break")[1])
+            _v.trace_add("write", lambda *a, v=_v, en=_e: self._on_parte_change(v, en))
+            self._var_partes[_t] = _v
+            self._filas_partes[_t] = _fila
+            self._entries_partes.append(_e)
 
         tk.Frame(content, bg=T["borde"], height=1).pack(fill="x", pady=3)
 
@@ -24849,9 +24879,6 @@ class UIManagerMixin:
     # --- _seleccionar_tipo ---
     def _seleccionar_tipo(self, tipo, focus_entry=False):
         T   = self.T
-        if getattr(self, "_jugada_partes", None) and tipo not in TIPOS_DE_JUGADA:
-            self._mostrar_aviso("Hay una jugada en curso: emítela (Enter) o bórrala (Esc)")
-            return
         # Verificar disponibilidad para la carrera actual
         disponibles = set(
             self.carrera_actual.get("tipos_disponibles", TIPOS_APUESTA)
@@ -24889,21 +24916,12 @@ class UIManagerMixin:
             self.var_num_caballo.set("")
             self.lbl_ayuda_tipo.configure(
                 text="Escriba el N° del caballo y pulse Enter → monto → Enter")
-            # CON UNA JUGADA EN CURSO EL CABALLO SE QUEDA: es el mismo en todas.
-            if getattr(self, "_jugada_partes", None):
-                _cj = self._jugada_partes[0]["caballo"]
-                self.caballos_seleccionados = [_cj]
-                self.caballo_simple_sel = _cj
-                self.var_num_caballo.set(str(_cj.get("num", "")))
 
         self._actualizar_vista_caballos(tipo)
         self._actualizar_panel_derecho()
 
         if focus_entry and tipo not in TIPOS_COMBINADOS:
-            if getattr(self, "_jugada_partes", None):
-                self.root.after(10, lambda: self.entry_monto.focus_set())
-            else:
-                self.root.after(10, self._focus_num_caballo)
+            self.root.after(10, self._focus_num_caballo)
 
 
     # --- _refrescar_botones_tipo ---
@@ -26241,6 +26259,7 @@ class UIManagerMixin:
         # se cobran, y eso solo salia en "Ticket en curso". Lo de UNA jugada se
         # escribe en "Monto" de la barra de abajo; aqui se ve lo que se cobra, y
         # no se escribe. En las simples, el cuadro es el de siempre.
+        self._pintar_partes(tipo)
         ent = getattr(self, "entry_monto", None)
         if _widget_vivo(ent):
             if getattr(self, "_var_total_derecha", None) is None:
@@ -26521,18 +26540,22 @@ class UIManagerMixin:
                     lineas.append(
                         f"  {jugadas} jugadas × {formato_monto(self.monto)}"
                         f" = {formato_monto(self.monto * jugadas)}")
-            elif getattr(self, "_jugada_partes", None):
-                _pj = self._jugada_partes
-                _c0 = _pj[0]["caballo"]
-                lineas[-1] = "Jugada: #%s %s" % (_c0["num"], _c0["nombre"])
-                _tot = 0
+            elif self._hay_jugada():
+                _pj = self._partes_de_jugada()
+                lineas[-1] = "Tipo: " + " + ".join(p["tipo"] for p in _pj)
                 for _p in _pj:
                     lineas.append("  %s: %s" % (_p["tipo"], self._fmt_apuesta(_p["monto"])))
-                    _tot += _p["monto"]
-                if self.monto:
-                    lineas.append("  %s: %s (sin agregar)" % (tipo, self._fmt_apuesta(self.monto)))
-                    _tot += self.monto
-                lineas.append("  TOTAL: %s" % self._fmt_apuesta(_tot))
+                lineas.append("  TOTAL: %s" % self._fmt_apuesta(sum(p["monto"] for p in _pj)))
+                if self.caballos_seleccionados:
+                    c = self.caballos_seleccionados[0]
+                    lineas.append(f"  #{c['num']} {c['nombre']} ({_fmt_odds(c)})")
+                    try:
+                        self.lbl_premio.configure(text=self._fmt_apuesta(sum(
+                            self._premio_de_parte(p["tipo"], p["monto"], c) for p in _pj)))
+                    except Exception:
+                        pass
+                else:
+                    lineas.append("  (sin caballo seleccionado)")
             else:
                 lineas.append(f"  Monto: {formato_monto(self.monto)}")
                 if self.caballos_seleccionados:
@@ -26542,12 +26565,7 @@ class UIManagerMixin:
                     lineas.append("  (sin caballo seleccionado)")
             self.lbl_resumen.configure(text="\n".join(lineas))
 
-        motivo = self._validar_apuesta()
-        # Con una jugada en curso se puede emitir sin escribir otro monto.
-        if (motivo is not None and getattr(self, "_jugada_partes", None) and not self.monto
-                and not (self.carrera_actual and carrera_cerrada_para_local(
-                    self.carrera_actual, getattr(self, "local_id", None), self.cliente_id))):
-            motivo = None
+        motivo = (self._validar_jugada() if self._hay_jugada() else self._validar_apuesta())
         if motivo is None:
             self.btn_emitir.configure(state="normal", bg=COLOR_NARANJA, cursor="hand2")
             self.lbl_estado.configure(text="", fg=T["texto_sec"])
@@ -27293,9 +27311,6 @@ class UIManagerMixin:
         r.bind("<Return>", lambda e: self._kb_enter())
         # ESC limpia selección
         r.bind("<Escape>", lambda e: self._kb_limpiar())
-        # "+" agrega la parte a la jugada (Ganador + Place + Show en un papel)
-        r.bind("<plus>", self._agregar_parte_jugada)
-        r.bind("<KP_Add>", self._agregar_parte_jugada)
         # F1-F11: selección de tipo
         for i, tipo in enumerate(TIPOS_APUESTA, 1):
             r.bind(f"<F{i}>", lambda e, t=tipo: self._seleccionar_tipo(t, focus_entry=True))
@@ -27371,6 +27386,8 @@ class UIManagerMixin:
                            self.entry_pin_cobrar, self.entry_pin_anular):
                 return
             if isinstance(focused, tk.Entry) and focused in getattr(self, "_entries_monto", []):
+                return
+            if focused in getattr(self, "_entries_partes", []):
                 return
             # EN COMBINADAS EL NUMERO VA AL MONTO, no a elegir caballo.
             #
@@ -27448,9 +27465,6 @@ class UIManagerMixin:
 
     # --- _kb_limpiar ---
     def _kb_limpiar(self):
-        if getattr(self, "_jugada_partes", None):
-            self._jugada_partes = []
-            self._actualizar_panel_derecho()
         if self._foco_es_entry():
             self._limpiar_busqueda_hip()
             return
@@ -28635,24 +28649,9 @@ class TicketManagerMixin:
 
     # --- _emitir_directo ---
     def _emitir_directo(self):
-        if getattr(self, "_jugada_partes", None):
-            # LA JUGADA SE CONFIRMA CON SUS PARTES Y EL TOTAL.
-            from tkinter import messagebox as _mb
-            _pj = list(self._jugada_partes)
-            _c0 = _pj[0]["caballo"]
-            _lin = ["%s: %s" % (p["tipo"], self._fmt_apuesta(p["monto"])) for p in _pj]
-            _tot = sum(p["monto"] for p in _pj)
-            if self.monto:
-                _lin.append("%s: %s" % (self.tipo_apuesta.get(), self._fmt_apuesta(self.monto)))
-                _tot += self.monto
-            if _mb.askyesno("Confirmar jugada",
-                            "#%s %s\n\n%s\n\nTOTAL: %s\n\n¿Emitir?"
-                            % (_c0["num"], _c0["nombre"], "\n".join(_lin),
-                               self._fmt_apuesta(_tot)), parent=self.root):
-                self._procesar_emision()
-            return
         try:
-            motivo = self._validar_apuesta()
+            motivo = (self._validar_jugada() if self._hay_jugada()
+                      else self._validar_apuesta())
             if motivo is not None:
                 self._mostrar_aviso(motivo)
                 return
@@ -28779,6 +28778,20 @@ class TicketManagerMixin:
                 ("Apuesta unitaria:", formato_monto(self.monto)),
                 ("Total apuesta:",    formato_monto(self.monto * jugadas)),
             ]
+        elif self._hay_jugada():
+            cab     = self.caballos_seleccionados[0]
+            cab_txt = f"#{cab['num']} {cab['nombre']}  ({_fmt_odds(cab)})"
+            _pj = self._partes_de_jugada()
+            datos = [
+                ("Hipódromo:",       self.hipodromo_actual["nombre"]),
+                ("Carrera:",         f"#{self.carrera_actual['numero']} "
+                                     f"{self.carrera_actual['nombre']}"),
+                ("Tipo:",            " + ".join(p["tipo"] for p in _pj)),
+                ("Caballo:",         cab_txt),
+            ]
+            for _p in _pj:
+                datos.append(("%s:" % _p["tipo"], formato_monto(_p["monto"])))
+            datos.append(("Total apuesta:", formato_monto(sum(p["monto"] for p in _pj))))
         else:
             cab     = self.caballos_seleccionados[0]
             cab_txt = f"#{cab['num']} {cab['nombre']}  ({_fmt_odds(cab)})"
@@ -28869,46 +28882,103 @@ class TicketManagerMixin:
 
 
     # --- _procesar_emision ---
-    def _agregar_parte_jugada(self, event=None):
-        """"+": lo que esta en pantalla (Ganador, Place o Show, con su monto) pasa
-        a la jugada, y se sigue con el siguiente tipo al MISMO caballo."""
-        try:
-            tipo = self.tipo_apuesta.get()
-            if tipo not in TIPOS_DE_JUGADA:
-                self._mostrar_aviso("Solo Ganador, Place y Show van juntos en un ticket")
-                return "break"
-            motivo = self._validar_apuesta()
-            if motivo is not None:
-                self._mostrar_aviso(motivo or "Falta el caballo o el monto")
-                return "break"
-            cab = self.caballos_seleccionados[0]
-            car = self.carrera_actual
-            partes = self._jugada_partes
-            if partes and (partes[0]["carrera_id"] != car["id"]
-                           or partes[0]["caballo"]["num"] != cab["num"]):
-                self._mostrar_aviso("La jugada es al #%s de la carrera %s: emítela o bórrala (Esc)"
-                                    % (partes[0]["caballo"]["num"], partes[0]["carrera_num"]))
-                return "break"
-            if any(p["tipo"] == tipo for p in partes):
-                self._mostrar_aviso("%s ya está en la jugada" % tipo)
-                return "break"
-            parte = {"tipo": tipo, "monto": self.monto, "carrera_id": car["id"],
-                     "carrera_num": car.get("numero"), "caballo": dict(cab)}
-            if getattr(self, "es_venezuela", False):
-                parte["moneda"] = self.moneda_apuesta
-                parte["monto_moneda"] = self._monto_tecleado
-                if self.moneda_apuesta == "VES":
-                    parte["tasa"] = self._tasa_actual()
-            partes.append(parte)
-            self.var_monto.set("")
-            _sig = next((t for t in TIPOS_DE_JUGADA if not any(p["tipo"] == t for p in partes)), None)
-            if _sig:
-                self._seleccionar_tipo(_sig, focus_entry=True)
+    # ── LA JUGADA DESDE LAS CASILLAS DE LA COLUMNA DERECHA ──────────────────
+    def _pintar_partes(self, tipo):
+        """Muestra las casillas de las otras partes (Ganador/Place/Show) solo
+        cuando el tipo elegido es uno de esos y la carrera se puede vender."""
+        fr = getattr(self, "_fr_partes", None)
+        if not _widget_vivo(fr):
+            return
+        if getattr(self, "_partes_tipo", None) != tipo:
+            self._partes_tipo = tipo
+            self._limpiar_partes(repintar=False)
+        _ver = (tipo in TIPOS_DE_JUGADA and bool(self.carrera_actual)
+                and not carrera_cerrada_para_local(self.carrera_actual,
+                                                   getattr(self, "local_id", None),
+                                                   self.cliente_id))
+        for _f in self._filas_partes.values():
+            _f.pack_forget()
+        if not _ver:
+            fr.pack_forget()
+            return
+        _mon = getattr(self, "moneda_apuesta", "")
+        for _l in self._lbl_moneda_partes:
+            _l.configure(text="Bs" if _mon == "VES" else ("US$" if _mon == "USD" else "$"))
+        for _t in TIPOS_DE_JUGADA:
+            if _t != tipo:
+                self._filas_partes[_t].pack(fill="x", pady=(3, 0))
+        if not fr.winfo_ismapped():
+            fr.pack(fill="x", pady=(4, 0), after=self._fila_btns_monto)
+
+    def _on_parte_change(self, var, ent):
+        txt = var.get()
+        dig = "".join(c for c in txt if c.isdigit())
+        f = f"{int(dig):,}".replace(",", ".") if dig else ""
+        if f != txt:
+            var.set(f)
+            try:
+                ent.after_idle(lambda: ent.icursor(tk.END))
+            except Exception:
+                pass
+        self._actualizar_panel_derecho()
+
+    def _limpiar_partes(self, repintar=True):
+        for _v in getattr(self, "_var_partes", {}).values():
+            _v.set("")
+        if repintar:
+            self._actualizar_panel_derecho()
+
+    def _partes_de_jugada(self):
+        """Las partes con monto, en orden Ganador, Place, Show: la del cuadro
+        grande (el tipo elegido) y las de las casillas."""
+        tipo = self.tipo_apuesta.get()
+        if tipo not in TIPOS_DE_JUGADA or not getattr(self, "_var_partes", None):
+            return []
+        out = []
+        for _t in TIPOS_DE_JUGADA:
+            if _t == tipo:
+                tec = int(getattr(self, "_monto_tecleado", 0) or 0)
+                monto = self.monto
             else:
-                self._actualizar_panel_derecho()
-        except Exception as e:
-            _log_error("agregar a la jugada: %r" % (e,))
-        return "break"
+                dig = "".join(c for c in self._var_partes[_t].get() if c.isdigit())
+                tec = int(dig) if dig else 0
+                monto = self._a_la_base(tec)
+            if tec > 0:
+                out.append({"tipo": _t, "monto": monto, "tecleado": tec})
+        return out
+
+    def _hay_jugada(self):
+        """True si lo que hay que emitir es una jugada: algo escrito en las
+        casillas de las otras partes."""
+        tipo = self.tipo_apuesta.get()
+        return any(p["tipo"] != tipo for p in self._partes_de_jugada())
+
+    def _validar_jugada(self):
+        """Lo mismo que _validar_apuesta, parte por parte."""
+        if getattr(self, "moneda_apuesta", "") == "VES" and self._tasa_actual() <= 0:
+            return "No hay tasa del dólar: no se puede vender en bolívares"
+        if not self.carrera_actual:
+            return "Seleccione una carrera"
+        if carrera_cerrada_para_local(self.carrera_actual, getattr(self, "local_id", None)):
+            return f"Esta carrera ya cerró apuestas (#{self.carrera_actual['numero']})"
+        if len(self.caballos_seleccionados) != 1:
+            return f"{self.tipo_apuesta.get()}: ingrese el número del caballo y pulse Enter"
+        partes = self._partes_de_jugada()
+        if not partes:
+            return f"Monto mínimo: {formato_monto(MONTO_MINIMO)}"
+        _antes = self.monto
+        try:
+            for _p in partes:
+                if _p["monto"] < MONTO_MINIMO:
+                    return f"{_p['tipo']}: monto mínimo {formato_monto(MONTO_MINIMO)}"
+                self.monto = _p["monto"]
+                motivo = self._chequear_limite_apuesta()
+                if motivo:
+                    return f"{_p['tipo']}: {motivo}"
+            self.monto = sum(p["monto"] for p in partes)
+            return self._chequear_tope_pool()
+        finally:
+            self.monto = _antes
 
     def _premio_de_parte(self, tipo, monto, cab):
         """El premio estimado de UNA parte, igual que _calcular_premio."""
@@ -28927,31 +28997,18 @@ class TicketManagerMixin:
         """Emite la jugada: un ticket normal por parte, unidas por `jugada`, con el
         mismo PIN, en UN solo papel."""
         from tkinter import messagebox as _mb
-        partes = [dict(p) for p in self._jugada_partes]
         car = self.carrera_actual
-        if not car or car.get("id") != partes[0]["carrera_id"]:
-            self._mostrar_aviso("La jugada es de la carrera %s: vuelve a ella o bórrala (Esc)"
-                                % partes[0]["carrera_num"])
+        motivo = self._validar_jugada()
+        if motivo is not None:
+            self._mostrar_aviso("No se emitió: %s" % motivo)
             return
-        if carrera_cerrada_para_local(car, getattr(self, "local_id", None), self.cliente_id):
-            self._mostrar_aviso("No se emitió: la carrera ya cerró apuestas")
-            return
-        if self.monto:
-            tipo = self.tipo_apuesta.get()
-            motivo = self._validar_apuesta()
-            if motivo is not None:
-                self._mostrar_aviso("No se emitió: %s" % motivo)
-                return
-            if any(p["tipo"] == tipo for p in partes):
-                self._mostrar_aviso("%s ya está en la jugada" % tipo)
-                return
-            if self.caballos_seleccionados[0]["num"] != partes[0]["caballo"]["num"]:
-                self._mostrar_aviso("La jugada es al #%s" % partes[0]["caballo"]["num"])
-                return
-            _p = {"tipo": tipo, "monto": self.monto, "caballo": partes[0]["caballo"]}
+        _cab = dict(self.caballos_seleccionados[0])
+        partes = []
+        for _q in self._partes_de_jugada():
+            _p = {"tipo": _q["tipo"], "monto": _q["monto"], "caballo": _cab}
             if getattr(self, "es_venezuela", False):
                 _p["moneda"] = self.moneda_apuesta
-                _p["monto_moneda"] = self._monto_tecleado
+                _p["monto_moneda"] = _q["tecleado"]
                 if self.moneda_apuesta == "VES":
                     _p["tasa"] = self._tasa_actual()
             partes.append(_p)
@@ -29013,7 +29070,7 @@ class TicketManagerMixin:
             threading.Thread(target=_encolar_sincronizacion, args=(t["id"],),
                              daemon=True).start()
         self.proximo_id += len(tickets)
-        self._jugada_partes = []
+        self._limpiar_partes()
         self._actualizar_contadores()
         self._refrescar_ventana_historial()
         self.caballos_seleccionados = []
@@ -29025,7 +29082,7 @@ class TicketManagerMixin:
         self.root.after(50, self._focus_busq_hip_entry)
 
     def _procesar_emision(self):
-        if getattr(self, "_jugada_partes", None):
+        if self._hay_jugada():
             return self._emitir_jugada()
         # ÚLTIMO CONTROL, justo antes de guardar. La apuesta se valida al pulsar
         # Emitir, pero el ticket se ARMA acá, después de que el cajero confirma en
@@ -32624,7 +32681,6 @@ class CajeroApp(CarreraManagerMixin, DataManagerMixin, NetworkManagerMixin, Pago
         self._carreras_liquidadas = set()
 
         self.var_monto = tk.StringVar()
-        self._jugada_partes = []     # Ganador/Place/Show ya agregadas (ver _agregar_parte_jugada)
         self.var_monto.trace_add("write", self._on_monto_change)
 
         # Búsqueda de hipódromos
