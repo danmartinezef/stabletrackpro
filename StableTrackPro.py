@@ -677,13 +677,26 @@ def _desocultar_ruta(ruta):
     """Quita el atributo oculto en Windows. Necesario ANTES de reescribir un archivo
     oculto en modo 'w': Windows rechaza abrir-para-truncar un archivo oculto
     (PermissionError). Después se vuelve a ocultar con _ocultar_ruta."""
+    # Con la API de Windows, como _ocultar_ruta: el `attrib` de antes era un
+    # proceso nuevo, ~50 ms, y config.json lo pagaba en cada guardado mientras
+    # las lecturas esperan. Si la API no responde, se usa attrib como antes.
     try:
         if os.name == "nt" and os.path.exists(ruta):
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            attrs = k32.GetFileAttributesW(str(ruta))
+            if attrs != 0xFFFFFFFF and attrs & 0x02:
+                if not k32.SetFileAttributesW(str(ruta), (attrs & ~0x02) or 0x80):
+                    raise OSError("SetFileAttributesW")
+            elif attrs == 0xFFFFFFFF:
+                raise OSError("GetFileAttributesW")
+    except Exception:
+        try:
             import subprocess
             subprocess.run(["attrib", "-h", ruta], capture_output=True, timeout=5,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except Exception:
-        pass
+        except Exception:
+            pass
 
 
 _CONFIG_LOCK = threading.RLock()
@@ -9626,8 +9639,8 @@ def crear_local(cliente_id, nombre, limite_cajeros=3, direccion="", ciudad="",
             conn.close()
             if not ya:
                 generar_codigo_local(lid, cliente_id=cliente_id, num_cajeros=limite_cajeros)
-        except Exception:
-            pass
+        except Exception as e:
+            _log_error("crear_local %s: no se genero el codigo del dueño: %s" % (lid, e))
         return lid
     except Exception:
         return None
@@ -9675,8 +9688,11 @@ def actualizar_local(local_id, **campos):
                 _anotar_cambio_pct(conn, _v[0], local_id, _v[1], sets["porcentaje"])
         conn.execute(f"UPDATE locales SET {cols} WHERE id=?", vals)
         conn.commit(); conn.close()
-    except Exception:
-        pass
+    except Exception as e:
+        # NO SE CALLA: la ventana decia "Guardado" aunque no se hubiera guardado.
+        # Asi la ventana (o el servidor, al escritorio) muestra que no se hizo.
+        _log_error("actualizar_local(%s, %s): %s" % (local_id, sorted(sets), e))
+        raise DatosIncompletos("No se pudo guardar el local. Inténtalo de nuevo.")
 
 
 def set_local_activo(local_id, activo: bool):
@@ -9690,8 +9706,9 @@ def set_local_activo(local_id, activo: bool):
         conn.execute("UPDATE locales SET activo=? WHERE id=?",
                      (1 if activo else 0, local_id))
         conn.commit(); conn.close()
-    except Exception:
-        pass
+    except Exception as e:
+        _log_error("set_local_activo(%s, %s): %s" % (local_id, activo, e))
+        raise DatosIncompletos("No se pudo cambiar el local. Inténtalo de nuevo.")
 
 
 def contar_cajeros_local(local_id):
@@ -10489,8 +10506,8 @@ def crear_cajero(cliente_id, nombre, password, local_id=None, usuario_login=None
                 return None, (u"Este local ya usó su cupo de %d cajero%s. Para crear otro, "
                               u"elimina uno o pide al Admin que le suba el límite."
                               % (cupo, "" if cupo == 1 else "s"))
-        except Exception:
-            pass
+        except Exception as e:
+            _log_error("crear_cajero: no se pudo mirar el cupo del local %s: %s" % (local_id, e))
     try:
         conn = sqlite3.connect(DB_PATH, timeout=15); conn.row_factory = sqlite3.Row
         prev = conn.execute(
