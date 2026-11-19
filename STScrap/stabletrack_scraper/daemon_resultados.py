@@ -294,6 +294,10 @@ TVG_SIN_COBERTURA: set[str] = {
 
 # Carreras ya procesadas en esta sesión (id_carrera DB)
 _ya_procesadas: set[int] = set()
+# Cuando se vio OFICIAL cada carrera y cuando se repaso por ultima vez: se
+# vuelve a leer cada minuto durante 40 para completar pagos que lleguen tarde.
+_ro_visto: dict = {}
+_ro_repaso: dict = {}
 _lock = threading.Lock()
 
 # Status TVG más reciente: track_code -> set(numero_carrera) en RO/IC
@@ -1029,7 +1033,19 @@ def _hilo_tvg_status():
                     # ADEMAS se le pregunta a OTB, que es para lo que sirve.
                     prev = prev_ro.get(track, set())
                     recien_ro = nums - prev
+                    # SE SIGUE MIRANDO 40 MIN DESPUES DE OFICIAL, cada minuto: TVG
+                    # publica algunos pagos (la trifecta de Parx 3, 19 nov 2026)
+                    # minutos despues de marcarla oficial. Volver a procesarla
+                    # completa lo que falto (ver _guardar_pago_carrera).
+                    _ahora_ro = time.time()
                     for num in recien_ro:
+                        _ro_visto.setdefault((track, num), _ahora_ro)
+                    _otra_vez = {num for num in nums - recien_ro
+                                 if _ahora_ro - _ro_visto.setdefault((track, num), _ahora_ro) < 2400
+                                 and _ahora_ro - _ro_repaso.get((track, num), 0) >= 60}
+                    for num in _otra_vez:
+                        _ro_repaso[(track, num)] = _ahora_ro
+                    for num in sorted(recien_ro | _otra_vez):
                         rc_data = races_by_key.get(f"{track}_{num}")
                         _trae_pagos = bool((rc_data or {}).get("results", {}).get("payoffs"))
                         if track in TVG_SIN_COBERTURA and not _trae_pagos:

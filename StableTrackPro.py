@@ -6500,7 +6500,7 @@ def _leer_premio_real(ticket: dict) -> int | None:
 
     if tipo in ("WIN", "GANADOR", "WIN/PLACE/SHOW"):
         if gan_num and gan_num in nums:
-            return int(monto * (pago_win or 0))
+            return int(monto * pago_win) if pago_win else None
         if tipo == "WIN/PLACE/SHOW":
             if seg_num and seg_num in nums:
                 return int(monto * (pago_place or 0))
@@ -6523,12 +6523,21 @@ def _leer_premio_real(ticket: dict) -> int | None:
             return _premio
         # Sin acertar ninguna: se devuelve None igual que antes para que el que
         # llama decida (puede ser que la carrera aun no tenga esa exotica).
+    # PLACE Y SHOW: esta tabla guarda UN pago de place y UNO de show, y son los
+    # del GANADOR. Un place al que llego 2.o se pagaba con el place del 1.o (Parx
+    # 3, 19 nov 2026: 3 por cada $1 en vez de 2). Solo se usa para el ganador;
+    # para el 2.o o el 3.o se devuelve None y se espera el pago en vivo de TVG,
+    # que trae el de cada caballo. Y sin pago (0) tampoco se da premio 0.
     elif tipo == "PLACE":
-        if gan_num in nums or (seg_num and seg_num in nums):
-            return int(monto * (pago_place or 0))
+        if gan_num in nums:
+            return int(monto * pago_place) if pago_place else None
+        if seg_num and seg_num in nums:
+            return None
     elif tipo == "SHOW":
-        if any(n in nums for n in [gan_num, seg_num, ter_num] if n):
-            return int(monto * (pago_show or 0))
+        if gan_num in nums:
+            return int(monto * pago_show) if pago_show else None
+        if any(n in nums for n in [seg_num, ter_num] if n):
+            return None
     return None
 
 
@@ -6755,22 +6764,33 @@ def _premio_wps_poll(ticket, carrera):
     monto = ticket.get("monto", 0)
     nums  = {str(c.get("num", "")) for c in ticket.get("caballos", [])}
     by_num = {d["num"]: d for d in res}
+    # UN ACERTADO SIN SU PAGO TODAVIA NO ES PERDEDOR. TVG a veces publica el
+    # orden de llegada antes que los pagos: con el pago en 0 el premio daba 0 y
+    # el ticket salia PERDEDOR. Danny (19 nov 2026): "lo mas GRAVE fue lo de
+    # poner como perdedor un ticket ganador". Si el caballo esta en un puesto
+    # que paga y su pago no llego, se espera (None, False).
     if tipo in ("GANADOR", "WIN"):
         for n in nums:
             d = by_num.get(n)
             if d and d["pos"] == 1:
+                if not d.get("win"):
+                    return None, False
                 return int(monto * (d["win"] / 2.0)), True
         return 0, True
     if tipo == "PLACE":
         for n in nums:
             d = by_num.get(n)
             if d and d["pos"] in (1, 2):
+                if not d.get("place"):
+                    return None, False
                 return int(monto * (d["place"] / 2.0)), True
         return 0, True
     if tipo == "SHOW":
         for n in nums:
             d = by_num.get(n)
             if d and d["pos"] in (1, 2, 3):
+                if not d.get("show"):
+                    return None, False
                 return int(monto * (d["show"] / 2.0)), True
         return 0, True
     return None, False
@@ -7103,6 +7123,27 @@ def _resultado_pick(ticket):
     return None, False
 
 
+def _acerto_wps_por_llegada(ticket, dbid) -> bool:
+    """True si el caballo del ticket llego en un puesto que paga para su tipo
+    (ganador 1.o; place 1.o o 2.o; show 1.o a 3.o), segun la llegada guardada."""
+    tipo = (ticket.get("tipo") or "").upper()
+    puestos = {"GANADOR": 1, "WIN": 1, "PLACE": 2, "SHOW": 3}.get(tipo)
+    if not puestos:
+        return False
+    try:
+        _cx = sqlite3.connect(DB_PATH, timeout=15)
+        _r = _cx.execute("SELECT ganador_num, segundo_num, tercero_num FROM pagos_carrera "
+                         "WHERE id_carrera=? ORDER BY id DESC LIMIT 1", (dbid,)).fetchone()
+        _cx.close()
+    except Exception:
+        return False
+    if not _r:
+        return False
+    llegada = [str(x).strip() for x in _r[:puestos] if str(x or "").strip()]
+    nums = {str(c.get("num", "")) for c in (ticket.get("caballos") or [])}
+    return bool(nums & set(llegada))
+
+
 def _resultado_ticket(ticket):
     """(premio_oficial, hay_resultado) del ticket. TODO sale del feed EN VIVO de
     TVG (sin depender del daemon): W/P/S por runner, exóticas y picks por payoffs.
@@ -7125,7 +7166,10 @@ def _resultado_ticket(ticket):
             car = _carrera_viva(ticket)
             dbid = car.get("db_carrera_id") if car else None
         if dbid and _hay_resultado_oficial(dbid):
-            return _tope_ticket(ticket, _leer_premio_real(ticket) or 0), True
+            _pr = _leer_premio_real(ticket)
+            if not _pr and _acerto_wps_por_llegada(ticket, dbid):
+                return None, False      # acerto: falta su pago, no se da por perdido
+            return _tope_ticket(ticket, _pr or 0), True
         return None, False
     if ticket.get("pick_legs") or ticket.get("tipo") in TIPOS_PICK:
         _p, _h = _resultado_pick(ticket)
@@ -7145,6 +7189,11 @@ def _resultado_ticket(ticket):
             # las pago al comprarse.
             _todas = entry.get("todas") or [[entry["sel"], entry["div"]]]
             _premio = 0
+            # Acerto la combinacion pero TVG la trae sin pago: se espera, no
+            # se da por perdida (ver _premio_wps_poll, mismo caso).
+            if any(_s and not _d and _gana_exotica(ticket, str(_s).split("-"), req)
+                   for _s, _d in _todas):
+                return None, False
             for _sel, _div in _todas:
                 if _sel and _gana_exotica(ticket, str(_sel).split("-"), req):
                     # El tope es por combinacion ganadora: con empate se ganan

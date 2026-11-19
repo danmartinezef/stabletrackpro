@@ -460,13 +460,34 @@ def _guardar_pago_carrera(conn: sqlite3.Connection, id_carrera: int, res: dict) 
     except Exception:
         pass          # si algo falla aqui, se guarda como venia: nunca se pierde el resultado
     existing = conn.execute(
-        "SELECT id FROM pagos_carrera WHERE id_carrera = ?", (id_carrera,)
+        "SELECT id, exacta_nums, pago_exacta, trifecta_nums, pago_trifecta, "
+        "superfecta_nums, pago_superfecta FROM pagos_carrera WHERE id_carrera = ?",
+        (id_carrera,)
     ).fetchone()
     if existing:
-        # Aunque ya exista, actualizamos mercados por si los dividendos
-        # dan tipos nuevos que no estaban al cargar el día
+        # LOS PAGOS QUE LLEGAN TARDE SE COMPLETAN. Danny (19 nov 2026): Parx 3 se
+        # guardo a las 13:13 con la trifecta en blanco —TVG la publico minutos
+        # despues— y como el registro ya existia, nunca se completo; la trifecta
+        # en caja 1-5-2 (CAJ001-0051) salio PERDEDOR. Solo se llena lo VACIO:
+        # lo que ya estaba escrito no se toca.
+        _cambios = {}
+        for _i, (_n, _p) in enumerate((("exacta_nums", "pago_exacta"),
+                                         ("trifecta_nums", "pago_trifecta"),
+                                         ("superfecta_nums", "pago_superfecta"))):
+            _vn, _vp = existing[1 + 2 * _i], existing[2 + 2 * _i]
+            if (not str(_vn or "").strip() or not float(_vp or 0)) \
+                    and str(res.get(_n) or "").strip() and float(res.get(_p) or 0):
+                _cambios[_n] = res.get(_n)
+                _cambios[_p] = res.get(_p)
+        if _cambios:
+            conn.execute("UPDATE pagos_carrera SET %s WHERE id = ?"
+                         % ", ".join("%s = ?" % k for k in _cambios),
+                         list(_cambios.values()) + [existing[0]])
+            conn.commit()
+            log.info("[PAGOS] carrera %s completada con %s", id_carrera,
+                     ", ".join(k for k in _cambios if k.endswith("_nums")))
         _actualizar_mercados_desde_dividendos(conn, id_carrera, res)
-        return False
+        return bool(_cambios)
     conn.execute(
         """INSERT OR IGNORE INTO pagos_carrera
            (id_carrera, ganador_num, ganador_nombre, segundo_num, tercero_num, cuarto_num,
@@ -634,27 +655,39 @@ def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
             actualizados += 1
             continue
 
+        # SOLO LO QUE SE SABE CON CERTEZA. Danny (19 nov 2026): "lo mas GRAVE
+        # fue lo de poner como perdedor un ticket ganador". Esta tabla tiene UN
+        # pago de place y UNO de show (los del ganador) y las exoticas pueden
+        # llegar tarde: un acierto sin su pago, o el place/show de un caballo
+        # que no gano, NO se toca aqui (lo resuelve el programa con el pago de
+        # cada caballo). Perdedor solo cuando no acerto, sin duda.
         if tipo_up in ("WIN", "GANADOR", "WIN/PLACE/SHOW"):
             if ganador_num and ganador_num in nums:
+                if not pago_win:
+                    continue
                 ganador = True
                 premio  = int(monto * pago_win)
             elif tipo_up == "WIN/PLACE/SHOW":
-                if segundo_num and segundo_num in nums:
-                    ganador = True
-                    premio  = int(monto * pago_place)
-                elif tercero_num and tercero_num in nums:
-                    ganador = True
-                    premio  = int(monto * pago_show)
+                if any(n in nums for n in [segundo_num, tercero_num] if n):
+                    continue
 
         elif tipo_up == "PLACE":
-            if ganador_num in nums or (segundo_num and segundo_num in nums):
+            if ganador_num and ganador_num in nums:
+                if not pago_place:
+                    continue
                 ganador = True
                 premio  = int(monto * pago_place)
+            elif segundo_num and segundo_num in nums:
+                continue
 
         elif tipo_up == "SHOW":
-            if any(n in nums for n in [ganador_num, segundo_num, tercero_num] if n):
+            if ganador_num and ganador_num in nums:
+                if not pago_show:
+                    continue
                 ganador = True
                 premio  = int(monto * pago_show)
+            elif any(n in nums for n in [segundo_num, tercero_num] if n):
+                continue
 
         # SE SUMAN las combinaciones acertadas, no se toma la primera. Con una
         # apuesta derecha solo puede acertar una, asi que no cambia nada. Con una
@@ -682,6 +715,11 @@ def _actualizar_tickets(conn: sqlite3.Connection, id_carrera: int, res: dict,
                     ganador = True
                     premio += int(monto * _div)
 
+        # Una exotica que no se pudo dar por acertada aqui (falta su pago, o es
+        # un box de mas caballos que esta cuenta no sabe leer) no se marca
+        # perdedora: la decide el programa, que si lee el box.
+        if tipo_up in ("EXACTA", "TRIFECTA", "SUPERFECTA") and not ganador:
+            continue
         nuevo_resultado = "ganador" if ganador else "perdedor"
         conn.execute(
             "UPDATE tickets SET resultado = ?, premio = ? WHERE id = ?",
