@@ -22245,7 +22245,15 @@ def _stake_provisional(codigo, numero) -> bool:
 
 def es_resultado_provisional(carrera) -> bool:
     """En una CAJA: el servidor dice que la llegada de esa carrera es provisional
-    (ver _stake_provisional) y todavia no hay resultado oficial."""
+    (ver _stake_provisional) y todavia no hay resultado oficial.
+
+    APAGADO. Danny (19 nov 2026): "Cuando una carrera cierra, sale eso de
+    «Resultado provisional» cuando apenas esta corriendo... vamos a quitar lo de
+    poder ver si una carrera esta en reclamo, simplemente sale todavia como
+    cerrada, asi como era antes". La señal de Stake llegaba antes de tiempo. Se
+    devuelve siempre False: el cartel dice CERRADA y el cobro "Todavía sin
+    resultado", como antes del 18 nov."""
+    return False
     if not carrera or carrera.get("_resultado") or carrera.get("_posiciones"):
         return False
     try:
