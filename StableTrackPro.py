@@ -684,7 +684,8 @@ def _desocultar_ruta(ruta):
         if os.name == "nt" and os.path.exists(ruta):
             import ctypes
             k32 = ctypes.windll.kernel32
-            attrs = k32.GetFileAttributesW(str(ruta))
+            # & 0xFFFFFFFF: ctypes la devuelve con signo, y su "fallo" llega como -1.
+            attrs = k32.GetFileAttributesW(str(ruta)) & 0xFFFFFFFF
             if attrs != 0xFFFFFFFF and attrs & 0x02:
                 if not k32.SetFileAttributesW(str(ruta), (attrs & ~0x02) or 0x80):
                     raise OSError("SetFileAttributesW")

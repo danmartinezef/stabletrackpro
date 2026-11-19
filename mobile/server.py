@@ -6026,7 +6026,10 @@ class LocalActivoIn(BaseModel):
 def sa_local_activo(lid: int, datos: LocalActivoIn, u: dict = Depends(solo_superadmin)):
     if not _clave_sa_ok(u, datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
-    core.set_local_activo(lid, datos.activo)
+    try:
+        core.set_local_activo(lid, datos.activo)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))   # el motivo, no un 500
     return {"ok": True}
 
 
@@ -6037,7 +6040,10 @@ def admin_local_activo(lid: int, datos: LocalActivoIn, u: dict = Depends(solo_ad
     _local_en_cartera_admin(u["admin_id"], lid)
     if not core._verificar_password_vendedor_id(u["admin_id"], datos.password):
         raise HTTPException(400, "Contraseña incorrecta.")
-    core.set_local_activo(lid, datos.activo)
+    try:
+        core.set_local_activo(lid, datos.activo)
+    except core.DatosIncompletos as e:
+        raise HTTPException(400, str(e))   # el motivo, no un 500
     return {"ok": True}
 
 
