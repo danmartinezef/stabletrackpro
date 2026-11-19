@@ -659,12 +659,12 @@ function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") 
       ${PERIODOS_RESUMEN_DUENO.map(p => `<div class="periodo-chip${(!conFechas && p.id === periodo) ? " activo" : ""}" data-id="${p.id}">${p.nombre}</div>`).join("")}
     </div>
     <div class="filtros-grid" style="align-items:flex-end">
-      <label style="flex:1 1 30%;min-width:120px;font-size:11px;color:var(--texto-sec)">Desde
+      <label style="flex:1 1 0;min-width:0;font-size:11px;color:var(--texto-sec)">Desde
         <input type="date" id="resumen-desde" value="${esc(PERIODO_ELEGIDO.borrador_desde ?? d1)}"
-               style="width:100%;margin-top:3px"></label>
-      <label style="flex:1 1 30%;min-width:120px;font-size:11px;color:var(--texto-sec)">Hasta
+               style="display:block;width:100%;min-width:0;margin-top:3px"></label>
+      <label style="flex:1 1 0;min-width:0;font-size:11px;color:var(--texto-sec)">Hasta
         <input type="date" id="resumen-hasta" value="${esc(PERIODO_ELEGIDO.borrador_hasta ?? d2)}"
-               style="width:100%;margin-top:3px"></label>
+               style="display:block;width:100%;min-width:0;margin-top:3px"></label>
       <button class="btn${conFechas ? " btn-verde" : ""}" id="resumen-ver-rango"
               style="flex:1 1 100%;padding:8px">Ver rango</button>
     </div>
@@ -690,7 +690,7 @@ function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") 
     </div>
     <div class="card">
       <div class="card-titulo">Tickets ${txt}</div>
-      <div class="card-sub">${r.emitidos_hoy} emitidos · ${r.anulados_hoy} anulados
+      <div class="card-sub">${r.emitidos_hoy} emitidos · ${r.cobrados_hoy ?? 0} cobrados · ${r.anulados_hoy} anulados
         · ${r.vencidos_hoy} vencidos · ${r.reembolso_hoy} reembolsados</div>
       ${r.reembolso_hoy ? `<div class="card-sub">Monto reembolsado: ${r.reembolso_hoy_fmt}</div>` : ""}
     </div>

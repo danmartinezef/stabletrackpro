@@ -3669,13 +3669,21 @@ def dueno_resumen(local_id: Optional[int] = None, periodo: str = "hoy",
     apostado, pagado, _utilidad_hoy = core.cuentas_de_tickets(hoy_t)
     deuda = core.calcular_deuda_cliente(cid)
     _vencido = core.vencido_cliente(cid)
-    vencidos_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "vencido")
-    reembolso_hoy = sum(1 for t in hoy_t if not t.get("anulado") and t.get("resultado") == "reembolso")
+    # LAS CANTIDADES CUENTAN TICKETS: una jugada Ganador + Place + Show es uno
+    # (core.agrupar_jugadas). El dinero se sigue sumando parte por parte.
+    _g = core.agrupar_jugadas(hoy_t)
+    vencidos_hoy = sum(1 for t in _g if not t.get("anulado") and t.get("resultado") == "vencido")
+    reembolso_hoy = sum(1 for t in _g if not t.get("anulado") and t.get("resultado") == "reembolso")
+    # COBRADOS: premios ya pagados (un reembolso devuelto no es un cobro).
+    # Danny (19 nov 2026): "no te dice los tickets cobrados, agrega eso".
+    cobrados_hoy = sum(1 for t in _g if not t.get("anulado") and t.get("cobrado")
+                       and t.get("resultado") not in ("reembolso", "suspendida"))
     monto_reembolso_hoy = sum(t.get("total_apuesta") or t.get("monto", 0) for t in hoy_t
                               if not t.get("anulado") and t.get("resultado") == "reembolso")
     return {
-        "emitidos_hoy": len(hoy_t),
-        "anulados_hoy": sum(1 for t in hoy_t if t.get("anulado")),
+        "emitidos_hoy": len(_g),
+        "anulados_hoy": sum(1 for t in _g if t.get("anulado")),
+        "cobrados_hoy": cobrados_hoy,
         "vencidos_hoy": vencidos_hoy,
         "reembolso_hoy": reembolso_hoy, "reembolso_hoy_fmt": _fmt(monto_reembolso_hoy),
         "apostado_hoy": apostado, "apostado_hoy_fmt": _fmt(apostado),
