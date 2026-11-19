@@ -622,14 +622,26 @@ async function vistaResumen() {
       chip.addEventListener("click", () => {
         PERIODO_ELEGIDO.resumen = chip.dataset.id;
         PERIODO_ELEGIDO.resumen_desde = PERIODO_ELEGIDO.resumen_hasta = "";
+        PERIODO_ELEGIDO.borrador_desde = PERIODO_ELEGIDO.borrador_hasta = undefined;
         cargar();
       }));
+    // LAS FECHAS NO RECARGAN SOLAS. Danny (19 nov 2026): "el escoge la fecha
+    // solo sin darme chance de yo ponerla". Al cambiar la primera se recargaba
+    // la pantalla entera. Ahora se eligen las dos y se aplica con «Ver rango».
+    // Lo elegido y sin aplicar se guarda, para que un repintado no lo borre.
     ["resumen-desde", "resumen-hasta"].forEach(id =>
       document.getElementById(id)?.addEventListener("change", () => {
-        PERIODO_ELEGIDO.resumen_desde = document.getElementById("resumen-desde").value;
-        PERIODO_ELEGIDO.resumen_hasta = document.getElementById("resumen-hasta").value;
-        cargar();
+        PERIODO_ELEGIDO.borrador_desde = document.getElementById("resumen-desde").value;
+        PERIODO_ELEGIDO.borrador_hasta = document.getElementById("resumen-hasta").value;
       }));
+    document.getElementById("resumen-ver-rango")?.addEventListener("click", () => {
+      const a = document.getElementById("resumen-desde").value;
+      const b = document.getElementById("resumen-hasta").value;
+      if (!a && !b) { mostrarError("Elige al menos la fecha «Desde»."); return; }
+      PERIODO_ELEGIDO.resumen_desde = a;
+      PERIODO_ELEGIDO.resumen_hasta = b;
+      cargar();
+    });
   }
   await cargar();
 }
@@ -646,9 +658,15 @@ function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") 
     <div class="periodo-chips" id="resumen-periodos">
       ${PERIODOS_RESUMEN_DUENO.map(p => `<div class="periodo-chip${(!conFechas && p.id === periodo) ? " activo" : ""}" data-id="${p.id}">${p.nombre}</div>`).join("")}
     </div>
-    <div class="filtros-grid">
-      <input type="date" id="resumen-desde" value="${esc(d1)}" title="Desde (o un día exacto)">
-      <input type="date" id="resumen-hasta" value="${esc(d2)}" title="Hasta">
+    <div class="filtros-grid" style="align-items:flex-end">
+      <label style="flex:1 1 30%;min-width:120px;font-size:11px;color:var(--texto-sec)">Desde
+        <input type="date" id="resumen-desde" value="${esc(PERIODO_ELEGIDO.borrador_desde ?? d1)}"
+               style="width:100%;margin-top:3px"></label>
+      <label style="flex:1 1 30%;min-width:120px;font-size:11px;color:var(--texto-sec)">Hasta
+        <input type="date" id="resumen-hasta" value="${esc(PERIODO_ELEGIDO.borrador_hasta ?? d2)}"
+               style="width:100%;margin-top:3px"></label>
+      <button class="btn${conFechas ? " btn-verde" : ""}" id="resumen-ver-rango"
+              style="flex:1 1 100%;padding:8px">Ver rango</button>
     </div>
     <div class="kpi-grid">
       <div class="card">

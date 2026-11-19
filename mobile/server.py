@@ -4412,11 +4412,20 @@ def _facturas_siempre():
     import time as _tm
 
     def _ciclo():
+        _ult_aviso = 0.0
         while True:
             try:
                 core.crear_facturas_de_hoy()
             except Exception:
                 pass
+            # Los avisos al dueño de sus facturas sin pagar (Telegram): cada 30
+            # min alcanza, la funcion ya lleva la cuenta de lo enviado hoy.
+            if _tm.time() - _ult_aviso >= 1800:
+                _ult_aviso = _tm.time()
+                try:
+                    core.avisar_facturas_sin_pagar()
+                except Exception as e:
+                    core._log_error("avisar_facturas_sin_pagar: %r" % (e,))
             _tm.sleep(60)
 
     _th.Thread(target=_ciclo, daemon=True, name="facturas").start()
@@ -6216,10 +6225,7 @@ def dueno_facturas(u: dict = Depends(solo_dueno)):
         lid = f.get("local_id")
         if lid not in _pagado:
             _pagado[lid] = core.cobrado_de_local(cid, lid)
-        _debia = (float(f.get("pagado_total") or 0) + float(f.get("total_a_pagar") or 0)
-                  - float(f.get("saldo_favor") or 0))
-        pagada = (float(f.get("total_a_pagar") or 0) <= 0.005
-                  or _pagado[lid] + 0.005 >= _debia)
+        pagada = core.factura_pagada(f, _pagado[lid])
         mas_nueva = lid not in _vista_local
         _vista_local.add(lid)
         f = _con_textos(f)

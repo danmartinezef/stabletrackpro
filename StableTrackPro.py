@@ -5442,6 +5442,10 @@ def set_cliente_habilitado(cliente_id, habilitado: bool):
     notificar_evento_async("cliente_estado",
                            "Ahora está HABILITADO." if habilitado else "Ahora está INHABILITADO.",
                            cliente_id)
+    if not habilitado:
+        notificar_evento_async("servicio_suspendido",
+                               "Tu servicio de StableTrack fue suspendido: tus cajas no "
+                               "pueden vender hasta que se reactive.", cliente_id)
 
 
 def listar_cajeros(cliente_id):
@@ -12059,6 +12063,137 @@ def facturas_de(cliente_id=None, local_id=None, limite=60) -> list:
     return [f for f in (leer_factura(i) for i in ids) if f]
 
 
+def factura_pagada(f, pagado_local) -> bool:
+    """Si la factura ya esta pagada: lo que el local lleva pagado (CONFIRMADO)
+    cubre todo lo que debia al cierre de esa factura. Lo que debia sale de la
+    propia factura: lo pagado hasta entonces + lo que le faltaba - lo que tenia
+    a favor. Una de $0 (periodo de prueba) no debia nada: sale pagada."""
+    total = float(f.get("total_a_pagar") or 0)
+    if total <= 0.005:
+        return True
+    debia = (float(f.get("pagado_total") or 0) + total - float(f.get("saldo_favor") or 0))
+    return float(pagado_local or 0) + 0.005 >= debia
+
+
+def facturas_sin_pagar(cliente_id) -> list:
+    """Las facturas de ese cliente que todavia no estan pagadas, de la mas nueva a
+    la mas vieja. Si el local ya no debe nada, ninguna suya cuenta como sin
+    pagar: es la red para no decirle a nadie que debe lo que no debe."""
+    pagado, debe, out = {}, {}, []
+    for f in facturas_de(cliente_id=cliente_id):
+        lid = f.get("local_id")
+        if lid not in pagado:
+            pagado[lid] = cobrado_de_local(cliente_id, lid)
+            debe[lid] = deuda_de_local(cliente_id, lid)
+        if debe[lid] > 0.005 and not factura_pagada(f, pagado[lid]):
+            out.append(f)
+    return out
+
+
+_FACTURAS_AVISADAS_PATH = _ruta_datos("facturas_avisadas.json")
+# Desde que hora se manda (hora de Colombia): como los demas avisos de cobro,
+# para no despertar a nadie. La factura nace a las 11:59 pm.
+HORA_AVISO_FACTURAS = 9
+
+
+def avisar_facturas_sin_pagar() -> int:
+    """Telegram al DUEÑO por sus facturas sin pagar. Corre en el servidor.
+
+    Danny (19 nov 2026): "les tiene que llegar un mensaje como que «Hay una nueva
+    factura sin pagar» y recordarle cada dia a traves de telegram hasta que
+    marque como pagado y el admin o superadmin confirmen el pago".
+
+    · Factura que nunca se le aviso -> "Hay una nueva factura sin pagar".
+    · Las demas sin pagar -> un recordatorio por dia, con todas juntas.
+    Para de llegar cuando el pago queda CONFIRMADO (los pagos reportados y sin
+    confirmar todavia no cuentan como pagados).
+
+    La PRIMERA vez que corre no avisa de "nuevas" las que ya existian: se dan por
+    avisadas, y desde la vuelta siguiente entran en el recordatorio."""
+    ahora = ahora_colombia()
+    if ahora.hour < HORA_AVISO_FACTURAS:
+        return 0
+    hoy = ahora.strftime("%Y-%m-%d")
+    primera_vez = not os.path.exists(_FACTURAS_AVISADAS_PATH)
+    try:
+        avisadas = set(int(x) for x in (_leer_json_dict(_FACTURAS_AVISADAS_PATH).get("ids") or []))
+    except Exception:
+        avisadas = set()
+    if primera_vez:
+        for c in listar_clientes():
+            for f in facturas_de(cliente_id=c["id"]):
+                avisadas.add(int(f["id"]))
+        _escribir_json(_FACTURAS_AVISADAS_PATH, {"ids": sorted(avisadas)})
+        return 0
+    enviados = 0
+    for c in listar_clientes():
+        cid = c["id"]
+        try:
+            pendientes = facturas_sin_pagar(cid)
+        except Exception as e:
+            _log_error("avisar_facturas_sin_pagar(%s): %s" % (cid, e))
+            continue
+        if not pendientes:
+            continue
+        clave = "%s|facturas|%s" % (hoy, cid)
+        nuevas = [f for f in pendientes if int(f["id"]) not in avisadas]
+        if not nuevas and _aviso_cobro_ya_enviado(clave):
+            continue
+
+        def _linea(f):
+            try:
+                d = datetime.strptime(f["desde"], "%Y-%m-%d %H:%M:%S").strftime("%d/%m")
+                h = (datetime.strptime(f["hasta"], "%Y-%m-%d %H:%M:%S")
+                     - timedelta(seconds=1)).strftime("%d/%m")
+                per = " · del %s al %s" % (d, h)
+            except Exception:
+                per = ""
+            # La COMISION de esa semana, no su "total a pagar": el total de cada
+            # factura ya trae lo que quedo sin pagar de la anterior, y listar dos
+            # totales haria creer que se debe la suma de los dos.
+            return "· %s · %s%s — comisión %s" % (
+                f.get("numero"), f.get("local") or "Local", per,
+                formato_de_cliente(cid, f.get("comision", f.get("total_a_pagar")) or 0))
+        # LO QUE FALTA DE VERDAD: por local, lo que debia al cierre de su factura
+        # sin pagar mas nueva menos todo lo que ya pago (confirmado).
+        _falta = 0.0
+        _vistos = set()
+        for f in pendientes:                       # de la mas nueva a la mas vieja
+            lid = f.get("local_id")
+            if lid in _vistos:
+                continue
+            _vistos.add(lid)
+            _debia = (float(f.get("pagado_total") or 0) + float(f.get("total_a_pagar") or 0)
+                      - float(f.get("saldo_favor") or 0))
+            _falta += max(0.0, _debia - cobrado_de_local(cid, lid))
+        if nuevas:
+            texto = ("Hay una nueva factura sin pagar." if len(nuevas) == 1
+                     else "Hay %d facturas nuevas sin pagar." % len(nuevas))
+            lineas = [_linea(f) for f in nuevas]
+            viejas = [f for f in pendientes if f not in nuevas]
+            if viejas:
+                lineas += ["", "Y siguen sin pagar:"] + [_linea(f) for f in viejas]
+        else:
+            texto = ("Recordatorio: tienes una factura sin pagar." if len(pendientes) == 1
+                     else "Recordatorio: tienes %d facturas sin pagar." % len(pendientes))
+            lineas = [_linea(f) for f in pendientes]
+        lineas += ["", "Total a pagar: %s" % formato_de_cliente(cid, _falta)]
+        lineas += ["", "Puedes verlas y reportar el pago en el Resumen general, en "
+                       "Facturas. Este aviso se repite cada dia hasta que el pago quede "
+                       "confirmado."]
+        try:
+            notificar_evento("factura_sin_pagar", texto, cid, chr(10).join(lineas))
+            enviados += 1
+        except Exception as e:
+            _log_error("avisar_facturas_sin_pagar envio (%s): %s" % (cid, e))
+            continue
+        for f in nuevas:
+            avisadas.add(int(f["id"]))
+        _marcar_aviso_cobro(clave)
+    _escribir_json(_FACTURAS_AVISADAS_PATH, {"ids": sorted(avisadas)})
+    return enviados
+
+
 def crear_facturas_de_hoy() -> int:
     """La vispera de cada dia de cobro, desde las 11:59 pm, la factura de cada local
     (y el mismo dia de cobro, por si a las 11:59 el servidor no estaba). Devuelve
@@ -18035,6 +18170,11 @@ RUTEO_NOTIFICACIONES = {
     # Respuestas a lo que el dueño pidio. Sin estos, reportaba un pago o pedia
     # eliminar un ticket y se quedaba sin saber en que quedo.
     "pago_confirmado":     ("dueno",),
+    # Danny (19 nov 2026): al dueño le llega cuando hay una factura nueva sin
+    # pagar, se le recuerda cada dia hasta que el pago este CONFIRMADO, y se le
+    # avisa si le suspenden el servicio.
+    "factura_sin_pagar":   ("dueno",),
+    "servicio_suspendido": ("dueno",),
     "solicitud_resuelta":  ("dueno",),
     # Las cuentas que no cuadran van al grupo TECNICO, no al dueño: es un fallo
     # del programa, no algo que el pueda arreglar desde su local. Ademas puede
@@ -18111,6 +18251,8 @@ TITULO_EVENTO = {
     "cliente_transferido":  "\U0001F504 CLIENTE TRANSFERIDO",
     "cliente_deuda_alta":   "\u26A0 DEUDA ALTA",
     "cliente_estado":       "\U0001F514 CAMBIO DE ESTADO DEL CLIENTE",
+    "factura_sin_pagar":    "🧾 FACTURA SIN PAGAR",
+    "servicio_suspendido":  "⛔ SERVICIO SUSPENDIDO",
     # Sirve para las dos: cuando se cae y cuando vuelve. Antes decia "CAIDA"
     # encima del mensaje que anunciaba que ya habia vuelto.
     "fuente_caida":         "\U0001F4E1 ESTADO DE LAS FUENTES",
@@ -24682,8 +24824,9 @@ class UIManagerMixin:
         self._entries_partes = []
         for _t in TIPOS_DE_JUGADA:
             _fila = tk.Frame(self._fr_partes, bg=T["panel"])
+            # El MISMO ancho de rotulo para las tres: asi las casillas miden igual.
             tk.Label(_fila, text=_t.upper(), bg=T["panel"], fg=T["titulo"],
-                     font=self.f_normal_bold, anchor="w").pack(side="left", padx=(0, 4))
+                     font=self.f_normal_bold, anchor="w", width=8).pack(side="left", padx=(0, 4))
             _caja = tk.Frame(_fila, bg=T["borde"], padx=1, pady=1)
             _caja.pack(side="left", fill="x", expand=True)
             _in = tk.Frame(_caja, bg=T["suave"])
@@ -24696,7 +24839,7 @@ class UIManagerMixin:
             _e = tk.Entry(_in, font=self.f_normal_bold, textvariable=_v,
                           bg=T["suave"], fg=T["texto"], insertbackground=T["texto"],
                           relief="flat", justify="right", highlightthickness=0)
-            _e.pack(side="left", fill="x", expand=True, padx=(2, 8), ipady=3)
+            _e.pack(side="left", fill="x", expand=True, padx=(2, 8), ipady=5)
             _e.bind("<Return>", lambda e: (self._emitir_directo(), "break")[1])
             _v.trace_add("write", lambda *a, v=_v, en=_e: self._on_parte_change(v, en))
             self._var_partes[_t] = _v
@@ -24710,10 +24853,12 @@ class UIManagerMixin:
         self.lbl_resumen = tk.Label(
             content, text="", bg=T["suave"], fg=T["texto_sec"],
             font=self.f_pequena, justify="left", anchor="nw", padx=10, pady=3,
-            wraplength=370, height=2)
-        # height=2: lo que PIDE es poco y se estira con lo que sobre (expand). Si
-        # la pantalla es baja, cede el cuadro del ticket y no cobrar/anular, que
-        # quedaban debajo del boton de historial (Danny, 18 nov 2026).
+            wraplength=370)
+        # SIN TOPE DE RENGLONES. El 18 nov se le puso height=2 para que cobrar y
+        # anular no quedaran debajo del boton de historial, y una apuesta larga
+        # se cortaba: "si es un ticket largo no se ve toda la apuesta... el cuadro
+        # ese se vuelve inutil" (Danny, 19 nov 2026). El sitio sale ahora de no
+        # dejar huecos vacios debajo de los BUSCAR (ver _etiqueta_que_se_esconde).
         # EL CUADRO DEL TICKET SE LLEVA EL ALTO QUE SOBRE.
         #
         # Iba con height=4 (cuatro renglones fijos) y fill="x": ni crecia ni cedia.
@@ -24760,7 +24905,36 @@ class UIManagerMixin:
         tk.Frame(content, bg=T["borde"], height=1).pack(fill="x", pady=3)
         self._construir_panel_gestion(content)
         tk.Frame(content, bg=T["borde"], height=1).pack(fill="x", pady=3)
+        # LO DE ABAJO TIENE SU SITIO ASEGURADO; EL TICKET, LO QUE SOBRE.
+        # Tk reparte el alto en el orden en que se empaca: lo ultimo (cobrar y
+        # anular) era lo primero en quedarse sin sitio y terminaba debajo del
+        # boton de historial. Se empacan ahora desde abajo y ANTES del cuadro del
+        # ticket, que se lleva todo lo que quede, sin tope (Danny, 19 nov 2026).
+        _abajo = content.pack_slaves()
+        _abajo = _abajo[_abajo.index(self.lbl_resumen) + 1:]
+        for _w in reversed(_abajo):
+            _w.pack_configure(side="bottom", before=self.lbl_resumen)
 
+
+    @staticmethod
+    def _etiqueta_que_se_esconde(lbl, **como):
+        """La etiqueta solo ocupa sitio cuando tiene texto. Vacia, una Label de Tk
+        reserva igual el alto de un renglon: era el hueco sin sentido debajo de
+        los BUSCAR de cobrar y anular (Danny, 19 nov 2026)."""
+        _orig = lbl.configure
+
+        def _conf(cnf=None, **kw):
+            r = _orig(cnf, **kw)
+            if "text" in kw:
+                try:
+                    if kw["text"]:
+                        lbl.pack(**como)
+                    else:
+                        lbl.pack_forget()
+                except Exception:
+                    pass
+            return r
+        lbl.configure = lbl.config = _conf
 
     # --- _construir_panel_gestion ---
     def _construir_panel_gestion(self, parent):
@@ -24806,7 +24980,7 @@ class UIManagerMixin:
         self.lbl_res_cobrar = tk.Label(
             fc, text="", bg=bg, fg=T["texto_sec"],
             font=self.f_mini, justify="left", anchor="nw", wraplength=185)
-        self.lbl_res_cobrar.pack(fill="x", pady=(2, 4))
+        self._etiqueta_que_se_esconde(self.lbl_res_cobrar, fill="x", pady=(2, 4))
         # AQUI NO VA NINGUN BOTON.
         #
         # Habia uno que decia PAGAR y su funcion era, literalmente, `pass`: el
@@ -24848,7 +25022,7 @@ class UIManagerMixin:
         self.lbl_res_anular = tk.Label(
             fa, text="", bg=bg, fg=T["texto_sec"],
             font=self.f_mini, justify="left", anchor="nw", wraplength=185)
-        self.lbl_res_anular.pack(fill="x", pady=(2, 4))
+        self._etiqueta_que_se_esconde(self.lbl_res_anular, fill="x", pady=(2, 4))
         # AQUI TAMPOCO VA NINGUN BOTON, igual que en el cuadro de cobrar.
         #
         # _buscar_anulacion ya hace el flujo entero: busca el ticket, pregunta
@@ -27207,6 +27381,8 @@ class UIManagerMixin:
             tickets_hoy = [t for t in self.tickets
                            if t.get("fecha", "").startswith(hoy)
                            and t.get("caja_id") == self.caja_id]
+            # UNA JUGADA ES UN TICKET (ver agrupar_jugadas).
+            tickets_hoy = agrupar_jugadas(tickets_hoy)
             emitidos = len(tickets_hoy)
             anulados = sum(1 for t in tickets_hoy if t.get("anulado"))
             pagados = sum(1 for t in tickets_hoy if t.get("cobrado"))
@@ -29026,16 +29202,18 @@ class TicketManagerMixin:
         _mon = getattr(self, "moneda_apuesta", "")
         for _l in self._lbl_moneda_partes:
             _l.configure(text="Bs" if _mon == "VES" else ("US$" if _mon == "USD" else "$"))
-        # LAS DOS EN UNA SOLA FILA: con una debajo de la otra la columna no
-        # cabia y cobrar/anular quedaban debajo del boton de historial.
-        fr.grid_columnconfigure(0, weight=1, uniform="partes")
-        fr.grid_columnconfigure(1, weight=1, uniform="partes")
-        _col = 0
+        # UNA DEBAJO DE LA OTRA, A TODO EL ANCHO Y DEL MISMO TAMAÑO. Danny (19
+        # nov 2026): al lado una de la otra "se ve raro y se recorta". El sitio
+        # para cobrar/anular ya no depende de esto: lo de abajo de la columna
+        # tiene su alto asegurado y el que cede es el cuadro del ticket.
+        fr.grid_columnconfigure(0, weight=1)
+        fr.grid_columnconfigure(1, weight=0)
+        _fil = 0
         for _t in TIPOS_DE_JUGADA:
             if _t != tipo:
-                self._filas_partes[_t].grid(row=0, column=_col, sticky="ew",
-                                            padx=((0, 3) if _col == 0 else (3, 0)))
-                _col += 1
+                self._filas_partes[_t].grid(row=_fil, column=0, sticky="ew",
+                                            pady=((0, 3) if _fil == 0 else (0, 0)))
+                _fil += 1
         if not fr.winfo_ismapped():
             fr.pack(fill="x", pady=(4, 0), after=self._fila_btns_monto)
 
@@ -30897,12 +31075,14 @@ class DataManagerMixin:
         except (tk.TclError, AttributeError):
             return
 
-        emitidos   = len(filtrados)
-        cobrados   = sum(1 for t in filtrados if t.get("cobrado"))
-        pendientes = sum(1 for t in filtrados
+        # Las CANTIDADES por ticket (una jugada es uno); el dinero, por parte.
+        _grup      = agrupar_jugadas(filtrados)
+        emitidos   = len(_grup)
+        cobrados   = sum(1 for t in _grup if t.get("cobrado"))
+        pendientes = sum(1 for t in _grup
                         if not t["anulado"] and not t.get("cobrado")
                         and t.get("resultado") == "ganador")
-        anulados   = sum(1 for t in filtrados if t["anulado"])
+        anulados   = sum(1 for t in _grup if t["anulado"])
         apostado, pagado, utilidad = cuentas_de_tickets(filtrados)
         u_color    = COLOR_VERDE if utilidad >= 0 else "#FCA5A5"
 
@@ -31369,7 +31549,7 @@ class DataManagerMixin:
         p.row("Resumen del periodo  ·  %s  ·  Estado: %s" % (periodo_txt, estado),
               size=9, bold=True, rgb=AZL)
         p.gap(3)
-        _res = [("Tickets", str(len(filtrados))),
+        _res = [("Tickets", str(r.get("n", 0))),
                 ("Apostado", formato_monto(r.get("apostado", 0))),
                 ("Pagado", formato_monto(r.get("pagado", 0))),
                 ("En caja", fmt_movimiento(r.get("en_caja", 0)))]
@@ -31393,13 +31573,14 @@ class DataManagerMixin:
         p.gap(8)
 
         # 3. LOS TICKETS: las mismas columnas que el historial de la pantalla.
-        p.row("Tickets (%d)" % len(filtrados), size=9, bold=True, rgb=AZL)
+        _grup_pdf = agrupar_jugadas(filtrados)      # una fila por jugada
+        p.row("Tickets (%d)" % len(_grup_pdf), size=9, bold=True, rgb=AZL)
         p.gap(3)
         _COLS = [("CODIGO", 64, "l"), ("FECHA", 48, "l"), ("HORA", 30, "l"),
                  ("HIPODROMO", 78, "l"), ("APUESTA", 52, "l"), ("CARRERA", 38, "l"),
                  ("MONTO", 50, "r"), ("PAGO", 50, "r"), ("ESTADO", 85, "l")]
         _filas_tk = []
-        for t in filtrados:
+        for t in _grup_pdf:
             _estado_txt, _ = self._estado_ticket_display(t)
             _filas_tk.append([
                 t["codigo"], (t.get("fecha") or "")[:10], (t.get("fecha") or "")[11:16],
@@ -31508,7 +31689,7 @@ class DataManagerMixin:
         L.append(SEP)
 
         L.append(C("MOVIMIENTOS"))
-        L.append(self._linea_cierre("Tickets del periodo", str(len(tickets))))
+        L.append(self._linea_cierre("Tickets del periodo", str(contar_tickets(tickets))))
         L.append("")
         # Se listan TODOS los estados que aparecieron, con su monto al lado: el
         # conteo solo no alcanza para cuadrar, hay que ver cuánta plata hay en
@@ -31550,7 +31731,7 @@ class DataManagerMixin:
                 _r = resumen_historial(filas_resumen(_tm, self._estado_ticket_display))
                 _f = lambda v, m=_mon: formato_en_moneda(v, m)
                 L.append(SEP)
-                L.append(C(_tit + " (%d tickets)" % len(_tm)))
+                L.append(C(_tit + " (%d tickets)" % contar_tickets(_tm)))
                 L.append(self._linea_cierre("Vendido", _f(_r["apostado"])))
                 L.append(self._linea_cierre("Pagado en premios", "-" + _f(_r["pagado"])))
                 if _r["devuelto"]:
@@ -31861,7 +32042,7 @@ class DataManagerMixin:
                              self.usuario_actual.get("login", ""),
                              getattr(self, "caja_num", 0),
                              self.usuario_actual.get("nombre", ""),
-                             esperado, contado, tickets=len(tickets), texto=final)
+                             esperado, contado, tickets=contar_tickets(tickets), texto=final)
             # EL AVISO AL DUEÑO, según lo que él eligió en su Configuración. No se
             # decide acá qué es importante: un dueño quiere enterarse de todo y
             # otro solo de los descuadres grandes.
@@ -35876,10 +36057,20 @@ class DueñoApp:
         # Reportar un pago que YA se hizo. Ojo: esto no baja la deuda — la baja el
         # encargado cuando confirma que el dinero llegó. Si bajara sola, cualquiera
         # se borraría la deuda diciendo que pagó.
-        RoundedButton(wrap, text="💵  Reportar pago a StableTrack", bg=COLOR_VERDE,
+        # LAS FACTURAS, AL LADO DEL PAGO (Danny, 19 nov 2026: "En la computadora
+        # tambien tiene que salir lo de facturas"). En la MISMA fila del boton de
+        # pago para no alargar el panel: ya apenas cabe en 768 de alto.
+        _fila_pago = tk.Frame(wrap, bg=T["panel"]); _fila_pago.pack(fill="x", pady=(10, 2))
+        RoundedButton(_fila_pago, text="💵  Reportar pago a StableTrack", bg=COLOR_VERDE,
                       fg="white", app_bg=T["panel"], font=self.f_deuda_tit,
                       padx=10, pady=7, cursor="hand2",
-                      command=self._ventana_reportar_pago).pack(fill="x", pady=(10, 2))
+                      command=self._ventana_reportar_pago).pack(side="left", fill="x", expand=True)
+        self._btn_facturas = RoundedButton(
+            _fila_pago, text="🧾  Facturas", bg=COLOR_AZUL, fg="white", app_bg=T["panel"],
+            font=self.f_deuda_tit, padx=10, pady=7, cursor="hand2",
+            command=self._ventana_facturas)
+        self._btn_facturas.pack(side="left", padx=(6, 0))
+        self._contar_facturas_sin_pagar()
         # Lo ya reportado y todavía sin confirmar, para que no lo reporte dos veces
         # y para que sepa que está en manos del encargado.
         try:
@@ -35905,6 +36096,172 @@ class DueñoApp:
                         _c.get("telefono") or _c.get("email")),
                      bg=T["panel"], fg=T["texto_sec"], font=self.f_mini,
                      justify="left", wraplength=280).pack(anchor="w", pady=(6, 0))
+
+    # ── FACTURAS del Dueño (las da el servidor: alli se hacen) ──────────────
+    # Pagadas (y las de $0 del periodo de prueba) en gris, la mas nueva de cada
+    # local en verde y las que faltan por pagar en rojo: lo mismo que el telefono.
+    _COLOR_FACT = {"pagada": "#64748B", "nueva": "#16A34A", "debe": "#DC2626"}
+
+    def _facturas_del_servidor(self, forzar=False):
+        """Las facturas del dueño (lista) o None si no se pudo hablar con el
+        servidor. Se guardan 60 s: el panel se repinta cada pocos segundos."""
+        import time as _t
+        _c = getattr(self, "_cache_facturas", None)
+        if not forzar and _c and _t.time() - _c[0] < 60:
+            return _c[1]
+        if not (_SESION_CENTRAL.activa and _SESION_CENTRAL.token):
+            return None
+        try:
+            r = _hablar_con_central("/api/dueno/facturas", sesion=_SESION_CENTRAL.token,
+                                    timeout=15)
+        except Exception as e:
+            _log_error("facturas del dueño: %r" % (e,))
+            r = None
+        if r is None:
+            return None
+        fs = list((r or {}).get("facturas") or [])
+        self._cache_facturas = (_t.time(), fs)
+        return fs
+
+    def _contar_facturas_sin_pagar(self):
+        """Pone en el boton cuantas faltan por pagar. En un hilo: es un pedido al
+        servidor y el panel no se puede quedar esperando."""
+        def _bg():
+            fs = self._facturas_del_servidor()
+            if fs is None:
+                return
+            if self.local_seleccionado:
+                fs = [f for f in fs if f.get("local_id") == self.local_seleccionado]
+            n = sum(1 for f in fs if not f.get("pagada"))
+            def _ui():
+                b = getattr(self, "_btn_facturas", None)
+                if b is not None and _widget_vivo(b):
+                    try:
+                        b.configure(text=("🧾  Facturas · %d sin pagar" % n) if n
+                                    else "🧾  Facturas")
+                    except Exception:
+                        pass
+            try:
+                self.root.after(0, _ui)
+            except Exception:
+                pass
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _ventana_facturas(self):
+        from tkinter import messagebox
+        T = self.T
+        fs = self._facturas_del_servidor(forzar=True)
+        if fs is None:
+            messagebox.showerror("Facturas", "No se pudo hablar con el servidor. "
+                                 "Revisa la conexión e inténtalo de nuevo.", parent=self.root)
+            return
+        if self.local_seleccionado:
+            fs = [f for f in fs if f.get("local_id") == self.local_seleccionado]
+        v = tk.Toplevel(self.root); v.title("Facturas")
+        v.configure(bg=T["app"]); v.grab_set()
+        geom(v, 620, 560)
+        tk.Label(v, text="🧾  FACTURAS", bg=COLOR_AZUL, fg="white",
+                 font=self.f_subtitulo, pady=8).pack(fill="x")
+        RoundedButton(v, text="💵  Reportar pago a StableTrack", bg=COLOR_VERDE, fg="white",
+                      app_bg=T["app"], font=self.f_normal_bold, padx=10, pady=7,
+                      cursor="hand2",
+                      command=lambda: (v.destroy(), self._ventana_reportar_pago())
+                      ).pack(fill="x", padx=14, pady=(10, 6))
+        RoundedButton(v, text="Cerrar", bg="#475569", fg="white", app_bg=T["app"],
+                      font=self.f_normal, pady=6, cursor="hand2",
+                      command=v.destroy).pack(side="bottom", fill="x", padx=14, pady=(4, 12))
+        cont = tk.Frame(v, bg=T["app"]); cont.pack(fill="both", expand=True, padx=14)
+        cv = tk.Canvas(cont, bg=T["app"], highlightthickness=0)
+        sb = tk.Scrollbar(cont, orient="vertical", command=cv.yview)
+        cv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y"); cv.pack(side="left", fill="both", expand=True)
+        lista = tk.Frame(cv, bg=T["app"]); _wid = cv.create_window((0, 0), window=lista, anchor="nw")
+        lista.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(_wid, width=e.width))
+        cv.bind("<Enter>", lambda e: cv.bind_all("<MouseWheel>",
+                lambda ev: cv.yview_scroll(int(-ev.delta / 120), "units")))
+        cv.bind("<Leave>", lambda e: cv.unbind_all("<MouseWheel>"))
+        if not fs:
+            tk.Label(lista, text="Todavía no hay facturas.", bg=T["app"], fg=T["texto_sec"],
+                     font=self.f_normal).pack(pady=20)
+        for f in fs:
+            col = (self._COLOR_FACT["pagada"] if f.get("pagada") else
+                   self._COLOR_FACT["nueva"] if f.get("mas_nueva") else self._COLOR_FACT["debe"])
+            fila = tk.Frame(lista, bg=T["panel"], highlightthickness=1,
+                            highlightbackground=T["borde"], cursor="hand2")
+            fila.pack(fill="x", pady=3)
+            tk.Frame(fila, bg=col, width=5).pack(side="left", fill="y")
+            txt = tk.Frame(fila, bg=T["panel"]); txt.pack(side="left", fill="x", expand=True,
+                                                         padx=10, pady=6)
+            tk.Label(txt, text="🧾 %s · %s" % (f.get("numero"), f.get("local") or ""),
+                     bg=T["panel"], fg=col, font=self.f_normal_bold, anchor="w").pack(fill="x")
+            tk.Label(txt, text="%s al %s · total %s" % (f.get("desde_txt") or "",
+                                                       f.get("hasta_txt") or "",
+                                                       f.get("total_a_pagar_fmt") or ""),
+                     bg=T["panel"], fg=T["texto_sec"], font=self.f_pequena,
+                     anchor="w").pack(fill="x")
+            for w in (fila, txt, *txt.winfo_children()):
+                w.bind("<Button-1>", lambda e, _f=f: self._ver_factura_dueno(_f, v))
+
+    def _ver_factura_dueno(self, fa, padre):
+        T = self.T
+        v = tk.Toplevel(padre); v.title("Factura %s" % fa.get("numero"))
+        v.configure(bg=T["app"]); v.resizable(False, False); v.grab_set()
+        tk.Label(v, text="FACTURA %s" % fa.get("numero"), bg=COLOR_AZUL, fg="white",
+                 font=self.f_subtitulo, pady=8).pack(fill="x")
+        f = tk.Frame(v, bg=T["app"], padx=22, pady=12); f.pack(fill="both")
+        # Sin "gano/perdio": la factura es la que se le entrega al cliente.
+        filas = [("Fecha de emisión", fa.get("creada_txt")), ("Cliente", fa.get("cliente")),
+                 ("Local", fa.get("local")),
+                 ("Periodo cobrado", "del %s al %s" % (fa.get("desde_txt"), fa.get("hasta_txt"))),
+                 ("Día de cobro", fa.get("cobro_txt")),
+                 ("Tickets vendidos", fa.get("tickets")), ("Tickets anulados", fa.get("anulados")),
+                 ("Total vendido", fa.get("vendido_fmt")), ("Premios ganados", fa.get("premios_fmt")),
+                 ("Reembolsos", fa.get("reembolsos_fmt")),
+                 ("Comisión (%s%%)" % _fmt_pct(fa.get("porcentaje", 0)), fa.get("comision_fmt"))]
+        if fa.get("saldo_anterior"):
+            filas.append(("Saldo pendiente anterior", fa.get("saldo_anterior_fmt")))
+        if fa.get("favor_anterior"):
+            filas.append(("Pagado de más antes", "- " + str(fa.get("favor_anterior_fmt"))))
+        filas.append(("TOTAL A PAGAR", fa.get("total_a_pagar_fmt")))
+        for i, (k, val) in enumerate(filas):
+            tk.Label(f, text=k + ":", bg=T["app"], fg=T["texto_sec"], font=self.f_normal_bold,
+                     anchor="e").grid(row=i, column=0, sticky="e", pady=2, padx=(0, 10))
+            tk.Label(f, text=str(val if val not in (None, "") else "—"), bg=T["app"],
+                     fg=T["texto"], font=self.f_normal, anchor="w").grid(row=i, column=1,
+                                                                        sticky="w", pady=2)
+        bts = tk.Frame(v, bg=T["app"], padx=22); bts.pack(fill="x", pady=(0, 14))
+        RoundedButton(bts, text="⬇ Descargar PDF", bg=COLOR_AZUL, fg="white", app_bg=T["app"],
+                      font=self.f_normal_bold, pady=6, cursor="hand2",
+                      command=lambda: self._descargar_factura_dueno(fa, v)).pack(side="left")
+        RoundedButton(bts, text="Cerrar", bg="#475569", fg="white", app_bg=T["app"],
+                      font=self.f_normal_bold, pady=6, cursor="hand2",
+                      command=v.destroy).pack(side="right")
+
+    def _descargar_factura_dueno(self, fa, padre):
+        from tkinter import filedialog, messagebox
+        ruta = filedialog.asksaveasfilename(defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                                            initialfile="factura_%s.pdf" % fa.get("numero"),
+                                            title="Guardar factura (PDF)", parent=padre)
+        if not ruta:
+            return
+        import urllib.request
+        try:
+            pedido = urllib.request.Request(
+                _url_para_hablar() + "/api/dueno/facturas/%d.pdf" % int(fa["id"]))
+            pedido.add_header("Authorization", "Bearer " + (_SESION_CENTRAL.token or ""))
+            with urllib.request.urlopen(pedido, timeout=30) as resp:
+                datos = resp.read()
+            with open(ruta, "wb") as fh:
+                fh.write(datos)
+        except Exception as e:
+            messagebox.showerror("No se pudo descargar",
+                                 "No se pudo bajar la factura del servidor.\n\n%s" % e, parent=padre)
+            return
+        try:
+            os.startfile(ruta)
+        except Exception:
+            pass
 
     def _ventana_reportar_pago(self):
         """El dueno avisa que ya le pago a StableTrack.
@@ -44993,10 +45350,36 @@ def filas_resumen(tickets, estado_fn):
     Va acá afuera y no dentro de una clase porque los tres paneles la necesitan y
     no comparten antepasado: metida en un mixin, el Dueño se quedaba sin ella.
     """
-    return [(estado_fn(t)[0],
-             t.get("total_apuesta", t.get("monto", 0)) or 0,
-             t.get("premio", 0) or 0)
+    # Cada fila lleva tambien DE QUE TICKET es (`.ticket`): las partes de una
+    # jugada (Ganador + Place + Show) son UN ticket. El dinero se sigue sumando
+    # parte por parte; solo las CANTIDADES cuentan la jugada como uno. Danny (19
+    # nov 2026): "cuenta el ticket como si fueran 3, y en realidad es un solo
+    # ticket con varios tipos de apuesta".
+    return [_FilaResumen((estado_fn(t)[0],
+                          t.get("total_apuesta", t.get("monto", 0)) or 0,
+                          t.get("premio", 0) or 0), _clave_de_ticket(t))
             for t in tickets]
+
+
+def _clave_de_ticket(t):
+    """Que ticket es: la jugada si es parte de una, si no el propio ticket."""
+    j = (t.get("jugada") or "") if isinstance(t, dict) else ""
+    if j:
+        return ("jugada", t.get("cliente_id"), j)
+    return ("ticket", t.get("id"), t.get("codigo"), id(t))
+
+
+class _FilaResumen(tuple):
+    """(estado, monto, premio), y ademas `.ticket`: a que ticket pertenece."""
+    def __new__(cls, valores, ticket=None):
+        o = super().__new__(cls, valores)
+        o.ticket = ticket
+        return o
+
+
+def contar_tickets(tickets) -> int:
+    """Cuantos TICKETS son: una jugada Ganador + Place + Show cuenta como uno."""
+    return len({_clave_de_ticket(t) for t in tickets or []})
 
 
 def tickets_en_su_moneda(tickets, moneda):
@@ -45041,13 +45424,21 @@ def resumen_historial(filas):
     hiciera por su lado, tarde o temprano el papel y la pantalla se contradicen y
     no hay forma de saber cuál miente."""
     por_estado = {}
-    for est, monto, premio in filas:
+    _vistos_estado = set()
+    _vistos = set()
+    for i, fila in enumerate(filas):
+        est, monto, premio = fila
+        _t = getattr(fila, "ticket", None) or ("fila", i)
+        _vistos.add(_t)
         d = por_estado.setdefault(est, {"n": 0, "monto": 0.0, "premio": 0.0})
-        d["n"] += 1
+        # Una jugada cuenta UNA vez en cada estado (sus partes van juntas).
+        if (est, _t) not in _vistos_estado:
+            _vistos_estado.add((est, _t))
+            d["n"] += 1
         d["monto"] += monto or 0
         d["premio"] += premio or 0
     return {
-        "n": len(filas),
+        "n": len(_vistos),
         "apostado": sum(m or 0 for e, m, _p in filas if e != "ANULADO"),
         "pagado": sum(p or 0 for e, _m, p in filas if e == "COBRADO"),
         "devuelto": sum(p or 0 for e, _m, p in filas if e == "REEMBOLSADO"),
