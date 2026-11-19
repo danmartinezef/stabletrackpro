@@ -670,9 +670,6 @@ function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") 
           (del cobro del ${esc(r.dia_cobro_txt)}): ${esc(r.vencido_fmt)}</div>` : ""}
       </div>
     </div>
-    ${r.deuda > 0 ? `<button class="btn btn-verde" id="res-pagar"
-        style="margin-bottom:10px">\u{1F4B5} Reportar pago a StableTrack</button>
-      <div id="res-pago-form"></div>` : ""}
     <div class="card">
       <div class="card-titulo">Tickets ${txt}</div>
       <div class="card-sub">${r.emitidos_hoy} emitidos · ${r.anulados_hoy} anulados
@@ -681,6 +678,10 @@ function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") 
     </div>
     <div class="card">
       <div class="card-titulo">Facturas</div>
+      <!-- EL PAGO SE REPORTA DESDE LAS FACTURAS (Danny, 19 nov 2026). -->
+      ${r.deuda > 0 ? `<button class="btn btn-verde" id="res-pagar"
+          style="margin-bottom:8px">\u{1F4B5} Reportar pago a StableTrack</button>
+        <div id="res-pago-form"></div>` : ""}
       <div id="res-facturas"><div class="cargando">Cargando…</div></div>
     </div>
   `;
@@ -690,7 +691,7 @@ function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") 
       const rf = await api("/api/dueno/facturas");
       let fs = rf.facturas || [];
       if (localSel) fs = fs.filter(f => String(f.local_id) === String(localSel));
-      pintarFacturas(fc, fs, false);
+      pintarFacturas(fc, fs, false, true);
     } catch (e) { if (fc) fc.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; }
   })();
   const bpag = document.getElementById("res-pagar");
@@ -2485,18 +2486,30 @@ function detalleFacturaHtml(f, conPdf) {
   </div>`;
 }
 
-function pintarFacturas(cont, facturas, conPdf) {
+// El color de una factura en el Resumen del Dueño: pagada en gris (tambien las
+// de $0 del periodo de prueba), la mas nueva de cada local en verde y las que
+// faltan por pagar en rojo (Danny, 19 nov 2026).
+function colorFactura(f) {
+  if (f.pagada) return "#64748B";
+  if (f.mas_nueva) return "#4ADE80";
+  return "#F87171";
+}
+
+function pintarFacturas(cont, facturas, conPdf, conEstado = false) {
   if (!cont) return;
   if (!facturas.length) { cont.innerHTML = '<div class="vacio">Todavía no hay facturas.</div>'; return; }
-  cont.innerHTML = facturas.map(f => `
-    <div class="fila" data-fid="${f.id}" style="cursor:pointer">
+  cont.innerHTML = facturas.map(f => {
+    const c = conEstado ? colorFactura(f) : "";
+    return `
+    <div class="fila" data-fid="${f.id}" style="cursor:pointer${c ? `;border-left:4px solid ${c}` : ""}">
       <div class="fila-izq">
-        <div class="fila-nombre">🧾 ${esc(f.numero)} · ${esc(f.local || "")}</div>
-        <div class="fila-detalle">${esc(f.desde_txt || "")} al ${esc(f.hasta_txt || "")} · total ${esc(f.total_a_pagar_fmt || "")}</div>
+        <div class="fila-nombre"${c ? ` style="color:${c}"` : ""}>🧾 ${esc(f.numero)} · ${esc(f.local || "")}</div>
+        <div class="fila-detalle">${esc(f.desde_txt || "")} al ${esc(f.hasta_txt || "")} · total ${
+          c ? `<b style="color:${c}">${esc(f.total_a_pagar_fmt || "")}</b>` : esc(f.total_a_pagar_fmt || "")}</div>
       </div>
       ${conPdf ? `<span style="flex-shrink:0;color:${f.positivo ? "#4ADE80" : "#FCA5A5"}">${f.resultado > 0 ? "ganó" : (f.resultado < 0 ? "perdió" : "en cero")}</span>` : ""}
     </div>
-    <div class="oculto" id="fac-det-${f.id}"></div>`).join("");
+    <div class="oculto" id="fac-det-${f.id}"></div>`; }).join("");
   cont.querySelectorAll(".fila[data-fid]").forEach(el => el.addEventListener("click", () => {
     const f = facturas.find(x => String(x.id) === el.dataset.fid);
     const det = document.getElementById("fac-det-" + f.id);
