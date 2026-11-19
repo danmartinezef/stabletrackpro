@@ -23420,7 +23420,15 @@ def _estado_carrera_calculo(carrera):
         carrera["cierre"] = ahora
         return "finished"
 
-    if codigo and numero:
+    # SOLO STAKE O NYRA CIERRAN. Danny (19 nov 2026): "los CIERRES solo los
+    # pueden hacer Stake o NYRA, las demas fuentes son solo un backup si se
+    # llegasen a caer esos por alguna razon". Racing Post / Oddschecker (que
+    # entran por aqui junto con TwinSpires) cerraron Evangeline 1 a las 18:30;
+    # NYRA la vio salir a las 18:38. `_stake_cubre` y `_nyra_cubre` ya exigen que
+    # su lector este leyendo: si los dos se caen, TwinSpires y TVG vuelven a valer.
+    _manda_stake_o_nyra = bool(codigo) and (en_stake or _nyra_cubre(codigo))
+
+    if codigo and numero and not _manda_stake_o_nyra:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:
             _cierre_log[key] = {"fuente": "twinspires", "tiempo": ahora, "codigo": codigo, "numero": numero}
@@ -23475,7 +23483,7 @@ def _estado_carrera_calculo(carrera):
 
     # 1. TVG: fuente de respaldo (SK/RO, ~21s tarde).
     #    Tambien en las pistas de Stake (ver TwinSpires, arriba).
-    if codigo and numero and _tvg_esta_cerrada(codigo, numero):
+    if codigo and numero and not _manda_stake_o_nyra and _tvg_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "tvg", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "tvg", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
