@@ -8524,7 +8524,8 @@ def eliminar_ticket_db(codigo, cliente_id=None):
             cur = conn.execute("DELETE FROM tickets WHERE codigo=?", (str(codigo),))
         conn.commit(); n = cur.rowcount; conn.close()
         return n > 0 or en_servidor
-    except Exception:
+    except Exception as e:
+        _log_error("eliminar_ticket_db(%s): %s" % (codigo, e))
         return en_servidor
 
 
@@ -9140,13 +9141,39 @@ def validar_codigo_activacion(codigo):
 SERVIDOR_CENTRAL_POR_DEFECTO = "https://stabletrackpro.com"
 
 
+def _direccion_cifrada(puesta: str) -> str:
+    """Una direccion `http://` hacia afuera se usa como `https://`.
+
+    Por ella viajan la llave de la caja y las claves al entrar. Sin cifrar,
+    cualquiera en la misma red las lee. Si alguien escribe `http://` en
+    Configuracion se va al mismo servidor pero cifrado; si ese servidor no
+    habla https, la caja queda sin conexion en vez de regalar la llave.
+    En la misma maquina o en la red de la casa (192.168.x, 10.x, 172.16-31.x)
+    se deja como esta: alli no hay nadie de afuera mirando."""
+    puesta = (puesta or "").strip()
+    if not puesta.lower().startswith("http://"):
+        return puesta
+    try:
+        import ipaddress
+        from urllib.parse import urlsplit
+        host = (urlsplit(puesta).hostname or "").strip("[]")
+        if host == "localhost" or host.endswith(".localhost"):
+            return puesta
+        ip = ipaddress.ip_address(host)
+        if ip.is_loopback or ip.is_private:
+            return puesta
+    except Exception:
+        pass        # un nombre (no un numero): es de afuera
+    return "https://" + puesta[len("http://"):]
+
+
 def _url_central_para_activar() -> str:
     """La direccion del servidor: la configurada, o la de la compilacion."""
     try:
         puesta = (_cargar_config().get("servidor_central") or "").strip()
     except Exception:
         puesta = ""
-    return (puesta or SERVIDOR_CENTRAL_POR_DEFECTO).rstrip("/")
+    return (_direccion_cifrada(puesta) or SERVIDOR_CENTRAL_POR_DEFECTO).rstrip("/")
 
 
 def _guardar_lo_que_mando_el_central(datos: dict) -> bool:
@@ -9973,8 +10000,10 @@ def registrar_cuadre(cliente_id, local_id, caja_id, caja_num, cajero_nombre,
              esperado, contado, dif, int(tickets or 0), (nota or "")[:300],
              texto or ""))
         conn.commit(); conn.close()
-    except Exception:
-        pass
+    except Exception as e:
+        _log_error("registrar_cuadre: NO se guardo el cierre de la caja %s "
+                   "(cliente %s, local %s, contado %s): %s"
+                   % (caja_num, cliente_id, local_id, contado, e))
     # Las dos cuentas de Danny, justo acá: es el momento en que el papel se compara
     # contra el efectivo. Si no cuadran, queda el renglón [ERROR DINERO] antes de
     # que nadie firme nada.
@@ -10621,7 +10650,8 @@ def registrar_pago(cliente_id, monto, periodo="", nota="", registrado_por=None,
                                cliente_id, _detalle)
         auditar_dinero(cliente_id, "cobro al cliente", forzar=True)
         return True
-    except Exception:
+    except Exception as e:
+        _log_error("registrar_pago(cliente %s, monto %s): %s" % (cliente_id, monto, e))
         return False
 
 
@@ -10940,7 +10970,8 @@ def eliminar_cliente_db(cliente_id) -> bool:
         conn.execute("DELETE FROM clientes WHERE id=?", (cliente_id,))
         conn.commit(); conn.close()
         return True
-    except Exception:
+    except Exception as e:
+        _log_error("eliminar_cliente_db(%s): %s" % (cliente_id, e))
         return False
 
 
@@ -14697,7 +14728,7 @@ def _url_servidor_central():
         puesta = (_cargar_config().get("servidor_central") or "").strip()
     except Exception:
         puesta = ""
-    return (puesta or SERVIDOR_CENTRAL_POR_DEFECTO or "").strip().rstrip("/")
+    return (_direccion_cifrada(puesta) or SERVIDOR_CENTRAL_POR_DEFECTO or "").strip().rstrip("/")
 
 
 def _url_para_hablar():
