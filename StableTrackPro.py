@@ -4186,7 +4186,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.92"
+VERSION_APP = "1.1.93"
 
 ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -24568,7 +24568,7 @@ class UIManagerMixin:
         for _t in TIPOS_DE_JUGADA:
             _fila = tk.Frame(self._fr_partes, bg=T["panel"])
             tk.Label(_fila, text=_t.upper(), bg=T["panel"], fg=T["titulo"],
-                     font=self.f_normal_bold, width=8, anchor="w").pack(side="left")
+                     font=self.f_normal_bold, anchor="w").pack(side="left", padx=(0, 4))
             _caja = tk.Frame(_fila, bg=T["borde"], padx=1, pady=1)
             _caja.pack(side="left", fill="x", expand=True)
             _in = tk.Frame(_caja, bg=T["suave"])
@@ -24595,7 +24595,10 @@ class UIManagerMixin:
         self.lbl_resumen = tk.Label(
             content, text="", bg=T["suave"], fg=T["texto_sec"],
             font=self.f_pequena, justify="left", anchor="nw", padx=10, pady=3,
-            wraplength=370)
+            wraplength=370, height=2)
+        # height=2: lo que PIDE es poco y se estira con lo que sobre (expand). Si
+        # la pantalla es baja, cede el cuadro del ticket y no cobrar/anular, que
+        # quedaban debajo del boton de historial (Danny, 18 nov 2026).
         # EL CUADRO DEL TICKET SE LLEVA EL ALTO QUE SOBRE.
         #
         # Iba con height=4 (cuatro renglones fijos) y fill="x": ni crecia ni cedia.
@@ -26543,9 +26546,9 @@ class UIManagerMixin:
             elif self._hay_jugada():
                 _pj = self._partes_de_jugada()
                 lineas[-1] = "Tipo: " + " + ".join(p["tipo"] for p in _pj)
-                for _p in _pj:
-                    lineas.append("  %s: %s" % (_p["tipo"], self._fmt_apuesta(_p["monto"])))
-                lineas.append("  TOTAL: %s" % self._fmt_apuesta(sum(p["monto"] for p in _pj)))
+                lineas.append("  " + " · ".join("%s %s" % (_p["tipo"], self._fmt_apuesta(_p["monto"]))
+                                                for _p in _pj)
+                              + "  = %s" % self._fmt_apuesta(sum(p["monto"] for p in _pj)))
                 if self.caballos_seleccionados:
                     c = self.caballos_seleccionados[0]
                     lineas.append(f"  #{c['num']} {c['nombre']} ({_fmt_odds(c)})")
@@ -27530,13 +27533,12 @@ class CarreraManagerMixin:
         try:
             if _SENALES_NUEVAS.is_set():
                 _SENALES_NUEVAS.clear()
-                if getattr(self, "_tick_pendiente", None):
-                    try:
-                        self.root.after_cancel(self._tick_pendiente)
-                    except Exception:
-                        pass
-                    self._tick_pendiente = None
-                self._tick()
+                # SOLO LA CARRERA EN PANTALLA, NO LA VUELTA ENTERA. La vuelta de
+                # cada segundo lleva las tareas "cada N vueltas" (redibujar
+                # logros, reordenar pistas, reembolsos...): llamada con cada
+                # señal, corrian varias veces por segundo y la pantalla se
+                # redibujaba de mas y se veia trabada (Danny, 18 nov 2026).
+                self._tick(solo_senal=True)
         except tk.TclError:
             return
         except Exception:
@@ -27546,7 +27548,7 @@ class CarreraManagerMixin:
         except tk.TclError:
             pass
 
-    def _tick(self):
+    def _tick(self, solo_senal=False):
         try:
             # Si la impresión (que corre en otro hilo) dejó un aviso, se pinta acá,
             # que es el hilo de la pantalla. Ver `_enviar_a_impresora`.
@@ -27606,8 +27608,11 @@ class CarreraManagerMixin:
             # visto). Fuera de esa ventana el estado se recalcula igual, pero cada
             # 30 s en vez de cada segundo, por si a alguna le cambian la hora.
             _ahora_t = datetime.now()
-            self._tick_lento = getattr(self, "_tick_lento", 0) + 1
-            if self._tick_lento % 30 != 0:
+            if not solo_senal:
+                self._tick_lento = getattr(self, "_tick_lento", 0) + 1
+            if solo_senal:
+                _todas = [self.carrera_actual] if self.carrera_actual is not None else []
+            elif self._tick_lento % 30 != 0:
                 _cerca = []
                 for _c in _todas:
                     _ci = _c.get("cierre")
@@ -27691,6 +27696,8 @@ class CarreraManagerMixin:
                     self._reordenar_hipodromos()
             self._actualizar_panel_derecho()
             self._actualizar_countdown(ahora)
+            if solo_senal:
+                return        # lo demas, en su vuelta de cada segundo
             self._refrescar_scratches_vivo()   # retiros reflejados al instante
             # Verificar scratches de la DB cada 30 segundos
             # REORDENAR CADA MINUTO, ADEMAS DE CUANDO CAMBIA ALGO CERCA.
@@ -28897,16 +28904,23 @@ class TicketManagerMixin:
                                                    getattr(self, "local_id", None),
                                                    self.cliente_id))
         for _f in self._filas_partes.values():
-            _f.pack_forget()
+            _f.grid_forget()
         if not _ver:
             fr.pack_forget()
             return
         _mon = getattr(self, "moneda_apuesta", "")
         for _l in self._lbl_moneda_partes:
             _l.configure(text="Bs" if _mon == "VES" else ("US$" if _mon == "USD" else "$"))
+        # LAS DOS EN UNA SOLA FILA: con una debajo de la otra la columna no
+        # cabia y cobrar/anular quedaban debajo del boton de historial.
+        fr.grid_columnconfigure(0, weight=1, uniform="partes")
+        fr.grid_columnconfigure(1, weight=1, uniform="partes")
+        _col = 0
         for _t in TIPOS_DE_JUGADA:
             if _t != tipo:
-                self._filas_partes[_t].pack(fill="x", pady=(3, 0))
+                self._filas_partes[_t].grid(row=0, column=_col, sticky="ew",
+                                            padx=((0, 3) if _col == 0 else (3, 0)))
+                _col += 1
         if not fr.winfo_ismapped():
             fr.pack(fill="x", pady=(4, 0), after=self._fila_btns_monto)
 
