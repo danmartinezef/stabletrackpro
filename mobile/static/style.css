@@ -231,6 +231,21 @@ html, body { overflow-x: hidden; }
    deja caber en su mitad de fila. */
 .filtros-grid input[type="date"] { color-scheme: dark; min-width: 0; max-width: 100%; }
 .filtros-grid label { min-width: 0; }
+/* Las fechas del Resumen: una debajo de la otra, a todo el ancho. Sin
+   `appearance: none` el navegador del iPhone ignora el ancho que se le pide a una
+   casilla de fecha y la dibuja mas ancha que la pantalla; asi respeta el 100%.
+   Al tocarla abre el calendario del telefono igual. */
+.fecha-rango { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.fecha-rango label { display: block; font-size: 11px; color: var(--texto-sec); min-width: 0; }
+.fecha-rango input[type="date"], .filtros-grid input[type="date"] {
+  -webkit-appearance: none; appearance: none;
+}
+.fecha-rango input[type="date"] {
+  display: block; width: 100%; max-width: 100%; min-width: 0; margin-top: 3px;
+  min-height: 38px; text-align: left;
+  background: var(--panel); color: var(--texto); border: 1px solid var(--borde);
+  border-radius: 8px; padding: 8px 10px; font-size: 14px; color-scheme: dark;
+}
 
 /* ── Selector de período (chips) ── */
 .periodo-chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; }
