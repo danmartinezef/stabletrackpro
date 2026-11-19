@@ -726,7 +726,24 @@ def _guardar_config(cfg: dict):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(base, f, ensure_ascii=False, indent=2)
         _desocultar_ruta(CONFIG_PATH)   # Windows: no deja reemplazar un archivo oculto
-        os.replace(tmp, CONFIG_PATH)
+        # Windows no deja reemplazar un archivo que otro tiene abierto PARA LEER
+        # en ese instante (se lee muy seguido). Se espera un poco y se reintenta;
+        # si sigue ocupado, se escribe encima como se hacia antes: nunca se
+        # pierde lo que se queria guardar.
+        import time as _t
+        for _ in range(40):
+            try:
+                os.replace(tmp, CONFIG_PATH)
+                break
+            except PermissionError:
+                _t.sleep(0.025)
+        else:
+            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(base, f, ensure_ascii=False, indent=2)
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
         _ocultar_ruta(CONFIG_PATH)
 
 
