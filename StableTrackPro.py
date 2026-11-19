@@ -20281,6 +20281,7 @@ def _nyra_cargar():
                 d = json.load(f)
             _nyra["carreras"] = d.get("carreras") or {}
             _nyra["lista"] = list(d.get("pistas") or [])
+            _nyra["canceladas"] = d.get("canceladas") or {}
             _nyra["ts"] = float(d.get("ts") or 0)
             _nyra["mt"] = mt
         except Exception:
@@ -20289,6 +20290,7 @@ def _nyra_cargar():
     if _time_mod.time() - _nyra["ts"] > 90:
         _nyra["carreras"] = {}
         _nyra["lista"] = []
+        _nyra["canceladas"] = {}
     sig = tuple(sorted(h.get("codigo", "") for h in HIPODROMOS))
     if sig != _nyra["sig"]:
         pistas = {k.split("|", 1)[0] for k in _nyra["carreras"]}
@@ -20404,6 +20406,22 @@ def _nyra_salio(codigo_track, numero_carrera, pautada=None):
         return _t
     except Exception:
         return None
+
+
+def _nyra_cancelada(codigo_track, numero_carrera, pautada=None) -> bool:
+    """True si NYRA paso esa carrera a CANCELADA (estado 6). Misma clave que
+    _nyra_salio (con la fecha de nuestra hora pautada). Danny (19 nov 2026):
+    NYRA, igual que Stake, tiene que avisar las suspendidas."""
+    if not _nyra_activa() or not isinstance(pautada, datetime):
+        return False
+    _nyra_cargar()
+    canc = _nyra.get("canceladas") or {}
+    if not canc:
+        return False
+    clave = _nyra_clave_de(codigo_track)
+    if not clave:
+        return False
+    return ("%s|%s|%s" % (clave, numero_carrera, pautada.strftime("%Y-%m-%d"))) in canc
 
 
 def _ts_esta_off(codigo_track: str, numero_carrera: int):
@@ -23385,6 +23403,14 @@ def _estado_carrera_calculo(carrera):
 
     # 0. SUSPENDIDA ('Abandoned' de Stake o manual): deja de aceptar apuestas.
     #     Los tickets de esta carrera se reembolsan solos (_auto_marcar_suspendidas).
+    #     NYRA "cancelada" (estado 6) se marca aqui igual que el No Contest de
+    #     TVG: por la clave exacta del codigo.
+    try:
+        if codigo and numero and _nyra_cancelada(codigo, numero, carrera.get("cierre"))                 and not _carrera_suspendida(codigo, numero):
+            print("[SUSPENDIDA] NYRA cancelo %s c%s -> se suspende" % (codigo, numero), flush=True)
+            _stake_suspender("", numero, codigo=codigo)
+    except Exception:
+        pass
     if codigo and numero and _carrera_suspendida(codigo, numero):
         carrera["cierre"] = carrera.get("cierre") or ahora
         _fijar_favorito(carrera)   # congelar el favorito AL CERRAR

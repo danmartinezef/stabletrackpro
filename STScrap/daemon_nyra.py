@@ -75,6 +75,17 @@ class Lector:
         self.mapa_ts = 0.0
         self.estado = {}         # raceId -> ultimo estado
         self.salidas = {}        # "pista|numero" -> {"t", "e"}
+        self.canceladas = {}     # misma clave -> {"t", "p"}: NYRA la paso a 6
+        # AL ARRANCAR SE RECUPERA LO YA ANOTADO: sin esto, reiniciar el lector
+        # borraba las salidas de hoy y una carrera ya corrida sin resultado
+        # todavia podia volver a abrirse en las cajas.
+        try:
+            with open(OUT_PATH, encoding="utf-8") as f:
+                _d = json.load(f) or {}
+            self.salidas = dict(_d.get("carreras") or {})
+            self.canceladas = dict(_d.get("canceladas") or {})
+        except Exception:
+            pass
         self.escrito = 0.0
         self.sucio = True
 
@@ -113,6 +124,19 @@ class Lector:
             return
         antes = self.estado.get(rid)
         self.estado[rid] = st
+        # CANCELADA (estado 6): el programa la SUSPENDE, igual que el
+        # "Abandoned" de Stake y el "No Contest" de TVG. Danny (19 nov 2026):
+        # "asegurate de que tanto Stake como NYRA muestre cuando una carrera o
+        # hipodromo es suspendido... sino la carrera quedaria abierta y sacarias
+        # tickets en falso". Vale tambien al conectar (antes = None).
+        if st == 6 and antes != 6:
+            if rid not in self.mapa and time.time() - self.mapa_ts > 60:
+                self.refrescar_mapa(forzar=True)
+            clave, pautada = self.mapa.get(rid) or (None, None)
+            if clave and clave not in self.canceladas:
+                self.canceladas[clave] = {"t": t, "p": pautada}
+                self.sucio = True
+                log("CANCELADA", clave)
         if antes == 1 and st in SALIO:
             if rid not in self.mapa and time.time() - self.mapa_ts > 60:
                 # Una carrera que no estaba en la lista: se pide otra vez, como
@@ -144,6 +168,7 @@ class Lector:
             return
         # Solo las de las ultimas 12 horas: el archivo no crece sin fin.
         self.salidas = {k: v for k, v in self.salidas.items() if ahora - v["t"] < 12 * 3600}
+        self.canceladas = {k: v for k, v in self.canceladas.items() if ahora - v["t"] < 12 * 3600}
         tmp = OUT_PATH + ".tmp"
         # LAS PISTAS QUE TIENE NYRA HOY, aunque todavia no haya salido ninguna
         # carrera: el programa no le pone el tope de 2 min a una pista que NYRA
@@ -151,7 +176,8 @@ class Lector:
         # tope"). Antes solo se sabia cuando ya habia salido la primera.
         pistas = sorted({c.split("|", 1)[0] for c, _ in self.mapa.values()})
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"ts": ahora, "carreras": self.salidas, "pistas": pistas}, f)
+            json.dump({"ts": ahora, "carreras": self.salidas, "pistas": pistas,
+                       "canceladas": self.canceladas}, f)
         os.replace(tmp, OUT_PATH)
         self.escrito, self.sucio = ahora, False
 
