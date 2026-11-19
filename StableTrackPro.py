@@ -1590,6 +1590,25 @@ def _pintar_campos_cliente(frm, campos, valores=None, colores=None, columnas=2):
     return vs
 
 
+def renglones_vacios(vs, campos):
+    """Los renglones de la ficha que quedaron sin llenar (sus etiquetas).
+
+    Danny (19 nov 2026): "Deberia ser obligatorio llenar todos los renglones en
+    clientes, en locales, en admins y todo, igual despues se puede editar". Solo
+    se exige AL CREAR: al editar, una ficha vieja con huecos se sigue pudiendo
+    guardar. El dia de cobro cuenta como vacio si quedo en "Sin día fijo"."""
+    import tkinter as _tk
+    faltan = []
+    for lbl, key, _dflt, tipo in campos:
+        v = vs.get(key)
+        if v is None:
+            continue
+        val = (v.get("1.0", "end") if isinstance(v, _tk.Text) else v.get()).strip()
+        if not val or (tipo == "dia" and val not in DIAS_SEMANA):
+            faltan.append(lbl)
+    return faltan
+
+
 def leer_campos_cliente(vs, rol):
     """Convierte lo escrito en el formulario a los datos que espera la base.
     Devuelve (datos, error). El día se guarda como número (0=lunes … 6=domingo)."""
@@ -1710,6 +1729,9 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
     lbl_e.pack()
 
     def _crear():
+        _faltan = [lbl for lbl, key, _d in campos if not vs[key].get().strip()]
+        if _faltan:
+            lbl_e.configure(text="Falta llenar: " + ", ".join(_faltan) + "."); return
         nombre = vs["nombre"].get().strip()
         if not nombre:
             lbl_e.configure(text="El local necesita un nombre."); return
@@ -36274,6 +36296,15 @@ class DueñoApp:
             tk.Entry(f, textvariable=v, font=self.f_normal, width=24, relief="flat"
                      ).grid(row=i, column=1, sticky="w", pady=3, ipady=3)
         def _crear():
+            from tkinter import messagebox as _mb2
+            _et = {"nombre": "Nombre del local", "encargado": "Encargado",
+                   "direccion": "Dirección", "ciudad": "Ciudad", "pais": "País",
+                   "telefono": "Teléfono", "porcentaje": "% por ticket",
+                   "limite_cajeros": "Límite cajeros"}
+            _faltan = [_et[k] for k in _et if not vs[k].get().strip()]
+            if _faltan:
+                _mb2.showerror("Nuevo local", "Falta llenar: " + ", ".join(_faltan) + ".",
+                               parent=dlg); return
             nombre = vs["nombre"].get().strip()
             if not nombre:
                 return
@@ -38526,8 +38557,11 @@ class DueñoApp:
                  justify="left").pack(padx=20, pady=(2, 6))
         def _crear():
             nombre = v_nom.get().strip()
-            if not nombre:
-                return
+            _faltan = [et for et, v in (("Nombre", v_nom), ("Usuario de acceso", v_user),
+                                        ("Contraseña", v_pw)) if not v.get().strip()]
+            if _faltan:
+                messagebox.showerror("Nuevo cajero", "Falta llenar: " + ", ".join(_faltan) + ".",
+                                     parent=dlg); return
             user = v_user.get().strip()
             if not user:
                 messagebox.showerror("Usuario", "Escribe el usuario de acceso.", parent=dlg); return
@@ -42921,6 +42955,13 @@ class SuperAdminApp:
         lbl_e = tk.Label(dlg, text="", bg="#0F172A", fg="#F87171", font=self.f_norm)
         lbl_e.pack()
         def _crear():
+            _et = {"nombre": "Nombre", "apellido": "Apellido", "pais": "País",
+                   "email": "Email", "telefono": "Teléfono", "usuario": "Usuario"}
+            _faltan = [_et[k] for k in _et if not vs[k].get().strip()]
+            if not v_pw.get().strip():
+                _faltan.append("Clave de acceso")
+            if _faltan:
+                lbl_e.configure(text="Falta llenar: " + ", ".join(_faltan) + "."); return
             usr = vs["usuario"].get().strip()
             if not usr:
                 lbl_e.configure(text="El usuario (identificador) es obligatorio"); return
@@ -43192,6 +43233,9 @@ class SuperAdminApp:
         lbl_e.pack()
 
         def _crear():
+            _faltan = renglones_vacios(vars_, campos)
+            if _faltan:
+                lbl_e.configure(text="Falta llenar: " + ", ".join(_faltan) + "."); return
             datos, err = leer_campos_cliente(vars_, _rol_pct)
             if err:
                 lbl_e.configure(text=err); return
