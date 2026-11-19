@@ -3635,6 +3635,7 @@ def _fmt(v) -> str:
 # ── DUEÑO ─────────────────────────────────────────────────────────────────────
 @app.get("/api/dueno/resumen")
 def dueno_resumen(local_id: Optional[int] = None, periodo: str = "hoy",
+                 desde: Optional[str] = None, hasta: Optional[str] = None,
                  u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
     # SOLO LOS DEL PERIODO, y se piden asi a la base. Todo lo que hay debajo mira
@@ -3650,8 +3651,15 @@ def dueno_resumen(local_id: Optional[int] = None, periodo: str = "hoy",
               "semana": _hoy - core.timedelta(days=6),
               "mes": _hoy - core.timedelta(days=29)}.get(periodo)
     _hasta = (_hoy - core.timedelta(days=1)) if periodo == "ayer" else _hoy
-    desde = _desde.isoformat() if _desde else None
-    hasta = _hasta.isoformat() if _desde else None
+    # ENTRE DOS FECHAS que elija el dueño (Danny, 19 nov 2026): mandan sobre el
+    # periodo. Con una sola, es ese dia; al reves, se ordenan solas.
+    _d1 = (desde or "")[:10]; _d2 = (hasta or "")[:10]
+    if _d1 or _d2:
+        _d1, _d2 = (_d1 or _d2), (_d2 or _d1)
+        desde, hasta = min(_d1, _d2), max(_d1, _d2)
+    else:
+        desde = _desde.isoformat() if _desde else None
+        hasta = _hasta.isoformat() if _desde else None
     tickets = core.load_tickets(cid, desde=desde, hasta=hasta)
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]

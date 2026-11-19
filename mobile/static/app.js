@@ -608,24 +608,47 @@ async function vistaResumen() {
   async function cargar() {
     // El periodo sobrevive al repintado en vivo (como los filtros del Historial).
     const periodo = PERIODO_ELEGIDO.resumen || "hoy";
+    // ENTRE DOS FECHAS (Danny, 19 nov 2026). Mandan sobre los botones.
+    const d1 = PERIODO_ELEGIDO.resumen_desde || "", d2 = PERIODO_ELEGIDO.resumen_hasta || "";
     const params = new URLSearchParams({ periodo });
+    if (d1) params.set("desde", d1);
+    if (d2) params.set("hasta", d2);
     if (localSel) params.set("local_id", localSel);
     const r = await api("/api/dueno/resumen?" + params.toString());
-    renderResumen(r, locales, localSel, periodo);
+    renderResumen(r, locales, localSel, periodo, d1, d2);
     const sel = document.getElementById("resumen-local");
     if (sel) sel.addEventListener("change", () => { localSel = sel.value; cargar(); });
     document.querySelectorAll("#resumen-periodos .periodo-chip").forEach(chip =>
-      chip.addEventListener("click", () => { PERIODO_ELEGIDO.resumen = chip.dataset.id; cargar(); }));
+      chip.addEventListener("click", () => {
+        PERIODO_ELEGIDO.resumen = chip.dataset.id;
+        PERIODO_ELEGIDO.resumen_desde = PERIODO_ELEGIDO.resumen_hasta = "";
+        cargar();
+      }));
+    ["resumen-desde", "resumen-hasta"].forEach(id =>
+      document.getElementById(id)?.addEventListener("change", () => {
+        PERIODO_ELEGIDO.resumen_desde = document.getElementById("resumen-desde").value;
+        PERIODO_ELEGIDO.resumen_hasta = document.getElementById("resumen-hasta").value;
+        cargar();
+      }));
   }
   await cargar();
 }
 
-function renderResumen(r, locales, localSel, periodo = "hoy") {
-  const txt = (PERIODOS_RESUMEN_DUENO.find(p => p.id === periodo) || PERIODOS_RESUMEN_DUENO[0]).txt;
+function renderResumen(r, locales, localSel, periodo = "hoy", d1 = "", d2 = "") {
+  const conFechas = !!(d1 || d2);
+  const _dm = (f) => f ? f.slice(8, 10) + "/" + f.slice(5, 7) : "";
+  const _a = d1 || d2, _b = d2 || d1;
+  const txt = conFechas
+    ? (_a === _b ? _dm(_a) : _dm(_a < _b ? _a : _b) + " – " + _dm(_a < _b ? _b : _a))
+    : (PERIODOS_RESUMEN_DUENO.find(p => p.id === periodo) || PERIODOS_RESUMEN_DUENO[0]).txt;
   document.getElementById("contenido").innerHTML = `
     ${htmlSelectorLocal("resumen-local", locales, localSel)}
     <div class="periodo-chips" id="resumen-periodos">
-      ${PERIODOS_RESUMEN_DUENO.map(p => `<div class="periodo-chip${p.id === periodo ? " activo" : ""}" data-id="${p.id}">${p.nombre}</div>`).join("")}
+      ${PERIODOS_RESUMEN_DUENO.map(p => `<div class="periodo-chip${(!conFechas && p.id === periodo) ? " activo" : ""}" data-id="${p.id}">${p.nombre}</div>`).join("")}
+    </div>
+    <div class="filtros-grid">
+      <input type="date" id="resumen-desde" value="${esc(d1)}" title="Desde (o un día exacto)">
+      <input type="date" id="resumen-hasta" value="${esc(d2)}" title="Hasta">
     </div>
     <div class="kpi-grid">
       <div class="card">
@@ -864,14 +887,19 @@ async function vistaHistorial(lidFijo) {
       <input type="date" id="hist-dia" title="Desde (o un día exacto)">
       <input type="date" id="hist-hasta" title="Hasta — déjalo vacío para ver un solo día">
     </div>
-    <div id="hist-lista"><div class="cargando">Cargando…</div></div>
+    <button class="btn btn-secundario" id="hist-btn-resumen" style="margin-bottom:8px">📊 Ver resumen</button>
     <div id="hist-resumen"></div>
+    <div id="hist-lista"><div class="cargando">Cargando…</div></div>
   `;
   // Arranca en HOY: lo primero que se quiere ver al abrir el historial es el día
   // que está corriendo, no todos los tickets de la historia del negocio. Pero si
   // es el repintado de la MISMA visita, se queda con lo que se había elegido.
   const _mismaVisita = FILTROS_HIST.gen === VISITA && FILTROS_HIST.lid === (lidFijo || null);
   let periodo = (_mismaVisita && FILTROS_HIST.periodo) || "hoy";
+  // EL RESUMEN VA CON UN BOTON ARRIBA (Danny, 19 nov 2026): "si hay cientos de
+  // tickets en un dia no tiene sentido tener que bajar TODOS para poder ver eso".
+  // Abierto o cerrado se recuerda en la misma visita, como los filtros.
+  let resumenAbierto = !!(_mismaVisita && FILTROS_HIST.resumenAbierto);
   if (_mismaVisita) {
     CAMPOS_HIST.forEach(id => {
       const el = document.getElementById(id);
@@ -894,7 +922,7 @@ async function vistaHistorial(lidFijo) {
     const dia = document.getElementById("hist-dia").value;
     const diaHasta = document.getElementById("hist-hasta").value;
     const buscar = document.getElementById("hist-buscar").value.trim();
-    FILTROS_HIST = { gen: VISITA, lid: lidFijo || null, periodo };
+    FILTROS_HIST = { gen: VISITA, lid: lidFijo || null, periodo, resumenAbierto };
     CAMPOS_HIST.forEach(id => {
       const el = document.getElementById(id);
       if (el) FILTROS_HIST[id] = el.value;
@@ -929,13 +957,14 @@ async function vistaHistorial(lidFijo) {
     pintarChips();
     // EL RESUMEN DEL PIE, el mismo de la computadora y con los mismos filtros
     // (Danny, 19 nov 2026: solo se veia entrando al cierre de un local).
+    ultimosParams = params.toString();
     const [tickets, resumen] = await Promise.all([
-      api("/api/dueno/historial?" + params.toString()),
-      api("/api/dueno/historial_resumen?" + params.toString()).catch(() => null),
+      api("/api/dueno/historial?" + ultimosParams),
+      resumenAbierto ? api("/api/dueno/historial_resumen?" + ultimosParams).catch(() => null)
+                     : Promise.resolve(null),
     ]);
     const lista = document.getElementById("hist-lista");
-    const resEl = document.getElementById("hist-resumen");
-    if (resEl) resEl.innerHTML = (tickets.length && resumen) ? htmlResumenHistorial(resumen) : "";
+    pintarResumen(resumen);
     if (!tickets.length) {
       // Se dice QUÉ período está vacío: "sin tickets" a secas hacía dudar de si
       // el filtro estaba funcionando o si de verdad no había nada.
@@ -959,6 +988,23 @@ async function vistaHistorial(lidFijo) {
       row.addEventListener("click", () => abrirDetalleTicket(row.dataset.codigo, cargar));
     });
   }
+  let ultimosParams = "";
+  function pintarResumen(resumen) {
+    const resEl = document.getElementById("hist-resumen");
+    const btn = document.getElementById("hist-btn-resumen");
+    if (btn) btn.textContent = resumenAbierto ? "📊 Ocultar resumen" : "📊 Ver resumen";
+    if (resEl) resEl.innerHTML = (resumenAbierto && resumen) ? htmlResumenHistorial(resumen) : "";
+  }
+  document.getElementById("hist-btn-resumen").addEventListener("click", async () => {
+    resumenAbierto = !resumenAbierto;
+    FILTROS_HIST.resumenAbierto = resumenAbierto;
+    if (!resumenAbierto) { pintarResumen(null); return; }
+    const resEl = document.getElementById("hist-resumen");
+    if (resEl) resEl.innerHTML = '<div class="cargando">Cargando…</div>';
+    let r = null;
+    try { r = await api("/api/dueno/historial_resumen?" + ultimosParams); } catch (e) { r = null; }
+    pintarResumen(r);
+  });
   ["hist-estado", "hist-tipo", "hist-hipodromo", "hist-cajero", "hist-local"]
     .forEach(id => document.getElementById(id)?.addEventListener("change", cargar));
   activarVolverAlLocal(lidFijo);
@@ -984,7 +1030,7 @@ async function vistaHistorial(lidFijo) {
 /** El resumen al pie del historial: la cuenta y cuántos tickets hay en cada estado. */
 function htmlResumenHistorial(r) {
   return `
-    <div class="card" style="margin-top:10px">
+    <div class="card">
       <div class="card-titulo">Resumen · ${r.n} ticket${r.n === 1 ? "" : "s"}</div>
       ${r.cuenta.map(c => `
         <div class="fila">
