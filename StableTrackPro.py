@@ -22260,6 +22260,11 @@ def _stake_casa(nn, sn) -> bool:
         return True
     if not (nn in sn or sn in nn):
         return False
+    # El "woodbine" de Stake es Woodbine (purasangres), NUNCA Woodbine Mohawk
+    # Park (trote): el 14 y 15 nov cerro Mohawk 1-11 con las carreras de la
+    # tarde de Woodbine, cinco horas antes de su hora.
+    if ("mohawk" in nn) != ("mohawk" in sn):
+        return False
     sig = tuple(sorted(h.get("codigo", "") for h in HIPODROMOS))
     if sig != _stake_casa_cache["sig"]:
         _stake_casa_cache["sig"] = sig
@@ -23395,9 +23400,17 @@ def _estado_carrera_calculo(carrera):
     # fuera de juego — nada cerraba por señal, todo esperaba el reloj.
     en_stake = _stake_cubre(codigo) if codigo else False
 
+    # NINGUNA FUENTE CIERRA ANTES DE LA HORA PAUTADA (la suspension va arriba).
+    # Danny (19 nov 2026): "lo que no puede pasar es cerrar una carrera antes de
+    # la hora pautada a menos que salga como suspendida". Visto en el registro de
+    # cierres: Stake cerro Woodbine Mohawk 1-11 cinco horas antes (14 y 15 nov),
+    # TVG Parx 5-9, Monticello 6-11 y Plainridge 2-10 a las 13:00 del 19 nov.
+    # Con la hora dudosa no se sabe cual es la pautada: ahi no se frena.
+    _antes_de_hora = bool(carrera.get("cierre")) and not carrera.get("_hora_dudosa")         and isinstance(carrera.get("cierre"), datetime) and ahora < carrera["cierre"]
+
     # 0. STAKE: la señal más rápida ("Closed" del userscript). SOLO cierra.
     #    Si el hipódromo está en Stake, esta es la fuente primaria.
-    if codigo and numero and _stake_esta_cerrada(codigo, numero):
+    if codigo and numero and not _antes_de_hora and _stake_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "stake", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "stake", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
@@ -23428,7 +23441,7 @@ def _estado_carrera_calculo(carrera):
     # su lector este leyendo: si los dos se caen, TwinSpires y TVG vuelven a valer.
     _manda_stake_o_nyra = bool(codigo) and (en_stake or _nyra_cubre(codigo))
 
-    if codigo and numero and not _manda_stake_o_nyra:
+    if codigo and numero and not _manda_stake_o_nyra and not _antes_de_hora:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:
             _cierre_log[key] = {"fuente": "twinspires", "tiempo": ahora, "codigo": codigo, "numero": numero}
@@ -23483,7 +23496,7 @@ def _estado_carrera_calculo(carrera):
 
     # 1. TVG: fuente de respaldo (SK/RO, ~21s tarde).
     #    Tambien en las pistas de Stake (ver TwinSpires, arriba).
-    if codigo and numero and not _manda_stake_o_nyra and _tvg_esta_cerrada(codigo, numero):
+    if codigo and numero and not _manda_stake_o_nyra and not _antes_de_hora             and _tvg_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "tvg", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "tvg", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
