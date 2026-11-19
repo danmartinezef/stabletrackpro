@@ -593,33 +593,51 @@ function htmlSelectorLocal(id, locales, actual) {
 }
 
 // ── Vistas: DUEÑO ─────────────────────────────────────────────────────────
+// Los periodos del Resumen del Dueño, los mismos de su panel en la computadora
+// (Hoy, Ayer, Semana = 7 dias, Mes = 30 dias, Todo). Danny (19 nov 2026).
+const PERIODOS_RESUMEN_DUENO = [
+  { id: "hoy", nombre: "Hoy", txt: "hoy" }, { id: "ayer", nombre: "Ayer", txt: "ayer" },
+  { id: "semana", nombre: "Semana", txt: "semana" }, { id: "mes", nombre: "Mes", txt: "mes" },
+  { id: "todo", nombre: "Todo", txt: "total" },
+];
+
 async function vistaResumen() {
   setTitulo("Resumen general", SESION.nombre_negocio || "");
   const locales = await api("/api/dueno/locales");
   let localSel = "";
   async function cargar() {
-    const r = await api("/api/dueno/resumen" + (localSel ? `?local_id=${localSel}` : ""));
-    renderResumen(r, locales, localSel);
+    // El periodo sobrevive al repintado en vivo (como los filtros del Historial).
+    const periodo = PERIODO_ELEGIDO.resumen || "hoy";
+    const params = new URLSearchParams({ periodo });
+    if (localSel) params.set("local_id", localSel);
+    const r = await api("/api/dueno/resumen?" + params.toString());
+    renderResumen(r, locales, localSel, periodo);
     const sel = document.getElementById("resumen-local");
     if (sel) sel.addEventListener("change", () => { localSel = sel.value; cargar(); });
+    document.querySelectorAll("#resumen-periodos .periodo-chip").forEach(chip =>
+      chip.addEventListener("click", () => { PERIODO_ELEGIDO.resumen = chip.dataset.id; cargar(); }));
   }
   await cargar();
 }
 
-function renderResumen(r, locales, localSel) {
+function renderResumen(r, locales, localSel, periodo = "hoy") {
+  const txt = (PERIODOS_RESUMEN_DUENO.find(p => p.id === periodo) || PERIODOS_RESUMEN_DUENO[0]).txt;
   document.getElementById("contenido").innerHTML = `
     ${htmlSelectorLocal("resumen-local", locales, localSel)}
+    <div class="periodo-chips" id="resumen-periodos">
+      ${PERIODOS_RESUMEN_DUENO.map(p => `<div class="periodo-chip${p.id === periodo ? " activo" : ""}" data-id="${p.id}">${p.nombre}</div>`).join("")}
+    </div>
     <div class="kpi-grid">
       <div class="card">
-        <div class="card-titulo">Apostado hoy</div>
+        <div class="card-titulo">Apostado ${txt}</div>
         <div class="card-valor">${r.apostado_hoy_fmt}</div>
       </div>
       <div class="card">
-        <div class="card-titulo">Pagado hoy</div>
+        <div class="card-titulo">Pagado ${txt}</div>
         <div class="card-valor" style="color:#4ADE80">${r.pagado_hoy_fmt}</div>
       </div>
       <div class="card">
-        <div class="card-titulo">Utilidad hoy</div>
+        <div class="card-titulo">Utilidad ${txt}</div>
         <div class="card-valor" style="color:${r.utilidad_hoy >= 0 ? '#4ADE80' : '#FCA5A5'}">${r.utilidad_hoy_fmt}</div>
       </div>
       <div class="card">
@@ -633,7 +651,7 @@ function renderResumen(r, locales, localSel) {
         style="margin-bottom:10px">\u{1F4B5} Reportar pago a StableTrack</button>
       <div id="res-pago-form"></div>` : ""}
     <div class="card">
-      <div class="card-titulo">Tickets hoy</div>
+      <div class="card-titulo">Tickets ${txt}</div>
       <div class="card-sub">${r.emitidos_hoy} emitidos · ${r.anulados_hoy} anulados
         · ${r.vencidos_hoy} vencidos · ${r.reembolso_hoy} reembolsados</div>
       ${r.reembolso_hoy ? `<div class="card-sub">Monto reembolsado: ${r.reembolso_hoy_fmt}</div>` : ""}

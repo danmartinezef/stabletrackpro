@@ -3634,16 +3634,29 @@ def _fmt(v) -> str:
 
 # ── DUEÑO ─────────────────────────────────────────────────────────────────────
 @app.get("/api/dueno/resumen")
-def dueno_resumen(local_id: Optional[int] = None, u: dict = Depends(solo_dueno)):
+def dueno_resumen(local_id: Optional[int] = None, periodo: str = "hoy",
+                 u: dict = Depends(solo_dueno)):
     cid = u["cliente_id"]
-    # SOLO LOS DE HOY, y se piden asi a la base. Todo lo que hay debajo mira
+    # SOLO LOS DEL PERIODO, y se piden asi a la base. Todo lo que hay debajo mira
     # `hoy_t`; traer el historial entero para quedarse con el dia era cargar 2,5
     # KB por ticket de toda la vida del cliente en cada refresco del telefono.
-    hoy = core.ahora_colombia().strftime("%Y-%m-%d")
-    tickets = core.load_tickets(cid, desde=hoy, hasta=hoy)
+    # EL PERIODO, como en la computadora (Danny, 19 nov 2026: "en el resumen
+    # general deberia tener unos filtros para yo poder ver el resumen general
+    # ayer, esta semana, este mes"). Los mismos cortes que el panel del Dueño
+    # de escritorio (_tickets_periodo): semana = 7 dias, mes = 30 dias.
+    # Los nombres *_hoy se quedan: ahora son "del periodo elegido".
+    _hoy = core.ahora_colombia().date()
+    _desde = {"hoy": _hoy, "ayer": _hoy - core.timedelta(days=1),
+              "semana": _hoy - core.timedelta(days=6),
+              "mes": _hoy - core.timedelta(days=29)}.get(periodo)
+    _hasta = (_hoy - core.timedelta(days=1)) if periodo == "ayer" else _hoy
+    desde = _desde.isoformat() if _desde else None
+    hasta = _hasta.isoformat() if _desde else None
+    tickets = core.load_tickets(cid, desde=desde, hasta=hasta)
     if local_id:
         tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
-    hoy_t = [t for t in tickets if t.get("fecha", "").startswith(hoy)]
+    hoy_t = [t for t in tickets
+             if not desde or desde <= (t.get("fecha") or "")[:10] <= hasta]
     # La MISMA cuenta del historial y del cierre (ver core.cuentas_de_tickets).
     apostado, pagado, _utilidad_hoy = core.cuentas_de_tickets(hoy_t)
     deuda = core.calcular_deuda_cliente(cid)
