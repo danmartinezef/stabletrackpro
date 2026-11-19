@@ -558,7 +558,7 @@ def _resultado_desde_tvg(race: dict) -> dict | None:
         return next((str(r.get("biNumber", "")) for r in ordered if r.get("finishPosition") == pos), "")
 
     # Parsear payoffs de exacta/trifecta/superfecta
-    # TVG devuelve: wagerType.code = "EX"/"TRI"/"SFC", selections[0].selection = "4-2"
+    # TVG devuelve: wagerType.code = "EX"/"TR"/"SU", selections[0].selection = "4-2"
     exacta_nums = ""
     pago_exacta = 0.0
     trifecta_nums = ""
@@ -566,12 +566,24 @@ def _resultado_desde_tvg(race: dict) -> dict | None:
     superfecta_nums = ""
     pago_superfecta = 0.0
 
+    # TVG MANDA "TR" Y "SU". Aca solo estaban "TRI" y "SFC"/"SF", asi que la
+    # trifecta y la superfecta de TVG NUNCA se guardaban: desde el 20 oct 2026,
+    # de 12.172 carreras solo 102 tenian trifecta. Danny (19 nov 2026): la
+    # trifecta en caja de Parx 3 (CAJ001-0051) salio PERDEDOR por esto. Los
+    # mismos codigos que ya usa el programa (_PAYOFF_CODES en StableTrackPro).
     _WAGER_MAP = {
         "EX":  "exacta",
         "EXA": "exacta",
+        "EXACTA": "exacta",
+        "TR":  "trifecta",
         "TRI": "trifecta",
+        "TRIFECTA": "trifecta",
+        "SU":  "superfecta",
+        "SUP": "superfecta",
+        "SUPER": "superfecta",
         "SFC": "superfecta",
         "SF":  "superfecta",
+        "SUPERFECTA": "superfecta",
     }
     for pay in (res_tvg.get("payoffs") or []):
         wt_code = ((pay.get("wagerType") or {}).get("code") or "").upper()
