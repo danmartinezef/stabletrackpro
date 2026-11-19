@@ -847,6 +847,7 @@ async function vistaHistorial(lidFijo) {
       <input type="date" id="hist-hasta" title="Hasta — déjalo vacío para ver un solo día">
     </div>
     <div id="hist-lista"><div class="cargando">Cargando…</div></div>
+    <div id="hist-resumen"></div>
   `;
   // Arranca en HOY: lo primero que se quiere ver al abrir el historial es el día
   // que está corriendo, no todos los tickets de la historia del negocio. Pero si
@@ -908,8 +909,15 @@ async function vistaHistorial(lidFijo) {
     if (hasta) params.set("hasta", hasta);
     if (buscar) params.set("buscar", buscar);
     pintarChips();
-    const tickets = await api("/api/dueno/historial?" + params.toString());
+    // EL RESUMEN DEL PIE, el mismo de la computadora y con los mismos filtros
+    // (Danny, 19 nov 2026: solo se veia entrando al cierre de un local).
+    const [tickets, resumen] = await Promise.all([
+      api("/api/dueno/historial?" + params.toString()),
+      api("/api/dueno/historial_resumen?" + params.toString()).catch(() => null),
+    ]);
     const lista = document.getElementById("hist-lista");
+    const resEl = document.getElementById("hist-resumen");
+    if (resEl) resEl.innerHTML = (tickets.length && resumen) ? htmlResumenHistorial(resumen) : "";
     if (!tickets.length) {
       // Se dice QUÉ período está vacío: "sin tickets" a secas hacía dudar de si
       // el filtro estaba funcionando o si de verdad no había nada.
@@ -953,6 +961,26 @@ async function vistaHistorial(lidFijo) {
     clearTimeout(timer); timer = setTimeout(cargar, 300);
   });
   await cargar();
+}
+
+/** El resumen al pie del historial: la cuenta y cuántos tickets hay en cada estado. */
+function htmlResumenHistorial(r) {
+  return `
+    <div class="card" style="margin-top:10px">
+      <div class="card-titulo">Resumen · ${r.n} ticket${r.n === 1 ? "" : "s"}</div>
+      ${r.cuenta.map(c => `
+        <div class="fila">
+          <div class="fila-izq"><div class="fila-nombre">${esc(c.etiqueta)}</div></div>
+          <div class="fila-monto" style="color:${c.color}">${esc(c.valor)}</div>
+        </div>`).join("")}
+      <div class="fila">
+        <div class="fila-izq"><div class="fila-nombre">Utilidad</div></div>
+        <div class="fila-monto" style="color:${r.utilidad >= 0 ? "#4ADE80" : "#FCA5A5"}">${esc(r.utilidad_fmt)}</div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:8px">
+        ${r.estados.map(e => `${chipEstado(e.estado)}<span style="color:var(--texto-sec);font-size:11px;margin-right:8px;">×${e.n} · ${esc(e.monto)}</span>`).join("")}
+      </div>
+    </div>`;
 }
 
 // ── Detalle de un ticket: Cobrar / Anular / Solicitar eliminación ───────────

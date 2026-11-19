@@ -3781,22 +3781,9 @@ def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None
     # ese filtro habria conservado.
     _acotan = bool(cajero or tipo or hipodromo or buscar or local_id
                    or (estado and estado != "Todos"))
-    tickets = core.load_tickets(cid, desde=desde, hasta=hasta,
-                                limite=(None if _acotan else limite))
-    if local_id:
-        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
-    if cajero:
-        tickets = [t for t in tickets if t.get("caja_id") == cajero]
-    if tipo:
-        tickets = [t for t in tickets if t.get("tipo") == tipo]
-    if hipodromo:
-        tickets = [t for t in tickets if t.get("hipodromo") == hipodromo]
-    if buscar:
-        q = buscar.strip().lower()
-        tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
-                  or q in str(t.get("hipodromo", "")).lower()]
-    if estado and estado != "Todos":
-        tickets = [t for t in tickets if _estado_ticket(t) == estado]
+    tickets = _historial_filtrado(cid, local_id, estado, tipo, cajero, hipodromo,
+                                  desde, hasta, buscar,
+                                  limite=(None if _acotan else limite))
     tickets = sorted(tickets, key=lambda x: x.get("fecha", ""), reverse=True)[:limite]
 
     cajeros_map = core.listar_cajeros(cid)
@@ -3821,6 +3808,53 @@ def dueno_historial(local_id: Optional[int] = None, estado: Optional[str] = None
                  premio=t.get("premio", 0),
                  cobrado=bool(t.get("cobrado")),
                  anulado=bool(t.get("anulado"))) for t in tickets]
+
+
+@app.get("/api/dueno/historial_resumen")
+def dueno_historial_resumen(local_id: Optional[int] = None, estado: Optional[str] = None,
+                            tipo: Optional[str] = None, cajero: Optional[str] = None,
+                            hipodromo: Optional[str] = None,
+                            desde: Optional[str] = None, hasta: Optional[str] = None,
+                            buscar: Optional[str] = None,
+                            u: dict = Depends(solo_dueno)):
+    """El resumen del pie del historial, con los MISMOS filtros que la lista.
+
+    Danny (19 nov 2026): "el historial en Dueño de telefono no tiene el resumen
+    final, solo puedes verlo si te metes en mis locales y buscas el cierre de un
+    dia especifico". Es el mismo de la computadora (core.datos_resumen): las dos
+    suman igual. Va con TODOS los tickets del filtro, no con los 100 que se
+    listan: un total de solo lo que cabe en pantalla mentiria."""
+    tickets = _historial_filtrado(u["cliente_id"], local_id, estado, tipo, cajero,
+                                  hipodromo, desde, hasta, buscar, limite=None)
+    filas = core.filas_resumen(tickets, lambda t: (_estado_ticket(t),))
+    cuenta, estados, r = core.datos_resumen(filas)
+    utilidad = r["apostado"] - r["pagado"] - r["devuelto"]
+    return {"n": r["n"],
+            "cuenta": [{"etiqueta": e, "valor": v, "color": c} for e, v, c in cuenta],
+            "estados": [{"estado": e, "n": n, "monto": m, "color": c}
+                        for e, n, m, c in estados],
+            "utilidad": utilidad, "utilidad_fmt": _fmt(utilidad)}
+
+
+def _historial_filtrado(cid, local_id, estado, tipo, cajero, hipodromo,
+                        desde, hasta, buscar, limite=None):
+    """Los tickets del historial del Dueño con sus filtros (lista y resumen)."""
+    tickets = core.load_tickets(cid, desde=desde, hasta=hasta, limite=limite)
+    if local_id:
+        tickets = [t for t in tickets if t.get("local_id") in (local_id, None)]
+    if cajero:
+        tickets = [t for t in tickets if t.get("caja_id") == cajero]
+    if tipo:
+        tickets = [t for t in tickets if t.get("tipo") == tipo]
+    if hipodromo:
+        tickets = [t for t in tickets if t.get("hipodromo") == hipodromo]
+    if buscar:
+        q = buscar.strip().lower()
+        tickets = [t for t in tickets if q in str(t.get("codigo", "")).lower()
+                  or q in str(t.get("hipodromo", "")).lower()]
+    if estado and estado != "Todos":
+        tickets = [t for t in tickets if _estado_ticket(t) == estado]
+    return tickets
 
 
 # ── Acciones sobre un ticket (cobrar / anular / solicitar eliminación) ────────
