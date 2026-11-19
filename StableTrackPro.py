@@ -682,6 +682,9 @@ def _desocultar_ruta(ruta):
         pass
 
 
+_CONFIG_LOCK = threading.RLock()
+
+
 def _guardar_config(cfg: dict):
     """Guarda la configuracion SIN borrar lo que no venga en `cfg`.
 
@@ -699,21 +702,32 @@ def _guardar_config(cfg: dict):
     Ahora se relee el archivo justo antes de escribir y se FUSIONA: lo que venga
     en `cfg` manda, y lo que solo este en disco se conserva. Una pantalla ya no
     puede borrar un ajuste que no conoce.
-    """
-    base = {}
-    try:
-        if os.path.exists(CONFIG_PATH):
-            with open(CONFIG_PATH, encoding="utf-8") as f:
-                base = json.load(f) or {}
-        if not isinstance(base, dict):
-            base = {}
-    except Exception:
+
+    DOS HILOS A LA VEZ TAMBIEN PERDIAN CLAVES. `refrescar_mi_cliente` corre en un
+    hilo y borra la llave vencida mientras la pantalla guarda el tema, el zoom o
+    la impresora. Los dos leian, fusionaban y truncaban el MISMO archivo: uno se
+    quedaba con el archivo a medio escribir (claves perdidas) o con
+    PermissionError, y el hilo moria sin borrar la llave. Ahora uno espera al otro
+    (el candado) y se escribe a un .tmp que reemplaza al archivo de una vez: nadie
+    lee nunca un config.json a medias. Visto con 2 escritores x 300 vueltas
+    (18 nov 2026)."""
+    with _CONFIG_LOCK:
         base = {}
-    base.update(cfg or {})
-    _desocultar_ruta(CONFIG_PATH)   # Windows: no deja truncar un archivo oculto
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(base, f, ensure_ascii=False, indent=2)
-    _ocultar_ruta(CONFIG_PATH)
+        try:
+            if os.path.exists(CONFIG_PATH):
+                with open(CONFIG_PATH, encoding="utf-8") as f:
+                    base = json.load(f) or {}
+            if not isinstance(base, dict):
+                base = {}
+        except Exception:
+            base = {}
+        base.update(cfg or {})
+        tmp = CONFIG_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(base, f, ensure_ascii=False, indent=2)
+        _desocultar_ruta(CONFIG_PATH)   # Windows: no deja reemplazar un archivo oculto
+        os.replace(tmp, CONFIG_PATH)
+        _ocultar_ruta(CONFIG_PATH)
 
 
 # ── Impresora ─────────────────────────────────────────────────────────────────
