@@ -6186,9 +6186,20 @@ def admin_factura_pdf(fid: int, u: dict = Depends(solo_admin)):
     return _pdf_factura_respuesta(f)
 
 
+@app.get("/api/dueno/facturas/{fid}.pdf")
+def dueno_factura_pdf(fid: int, u: dict = Depends(solo_dueno)):
+    """El PDF de UNA factura suya, para que lleve su control (Danny, 19 nov
+    2026). Es el mismo papel que se le entrega al cliente: no dice si el local
+    gano o perdio. Solo las de SU negocio: la de otro cliente no existe para el."""
+    f = core.leer_factura(fid)
+    if not f or int(f.get("cliente_id") or 0) != int(u["cliente_id"]):
+        raise HTTPException(404, "No existe esa factura.")
+    return _pdf_factura_respuesta(f)
+
+
 @app.get("/api/dueno/facturas")
 def dueno_facturas(u: dict = Depends(solo_dueno)):
-    """Las facturas de sus locales, para VERLAS (no hay PDF para el dueño).
+    """Las facturas de sus locales, para verlas y bajarlas en PDF.
 
     `pagada`: lo que el local lleva pagado HOY cubre todo lo que debia al cierre
     de esa factura. Lo que debia sale de la propia factura (lo pagado hasta

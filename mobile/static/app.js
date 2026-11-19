@@ -2514,11 +2514,15 @@ function pintarFacturas(cont, facturas, conPdf, conEstado = false) {
     const f = facturas.find(x => String(x.id) === el.dataset.fid);
     const det = document.getElementById("fac-det-" + f.id);
     if (!det.classList.contains("oculto")) { det.classList.add("oculto"); det.innerHTML = ""; return; }
-    det.innerHTML = detalleFacturaHtml(f, conPdf);
+    // EL DUEÑO TAMBIEN LA BAJA EN PDF (Danny, 19 nov 2026), por su ruta propia.
+    det.innerHTML = detalleFacturaHtml(f, conPdf || conEstado);
     det.classList.remove("oculto");
-    det.querySelector("[data-pdf]")?.addEventListener("click", (e) => {
+    det.querySelector("[data-pdf]")?.addEventListener("click", async (e) => {
       e.stopPropagation();
-      descargarArchivo(rutaRol(`facturas/${f.id}.pdf`), `factura_${f.numero}.pdf`);
+      const ruta = SESION && SESION.rol === "dueño" ? `/api/dueno/facturas/${f.id}.pdf`
+                                                     : rutaRol(`facturas/${f.id}.pdf`);
+      try { await descargarArchivo(ruta, `factura_${f.numero}.pdf`); }
+      catch (err) { mostrarError(err.message); }
     });
   }));
 }
