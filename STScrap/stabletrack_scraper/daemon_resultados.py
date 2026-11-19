@@ -1857,6 +1857,9 @@ def _escribir_multi_fuente(pistas_dict: dict):
         log.warning("[MULTI_FUENTE] Error escribiendo: %s", e)
 
 
+_mf_ignoradas: set = set()
+
+
 def _hilo_multi_fuente():
     """Cada 5 seg consulta RP/OC para carreras próximas a cerrar y escribe multi_fuente_off.json."""
     import scraper_racingpost as rp
@@ -1891,7 +1894,21 @@ def _hilo_multi_fuente():
                 except Exception:
                     cerrada_oc = None
 
+                # NUNCA ANTES DE LA HORA PAUTADA. Danny (19 nov 2026): "lo que no
+                # puede pasar es cerrar una carrera antes de la hora pautada a
+                # menos que salga como suspendida". Racing Post / Oddschecker la
+                # dan "cerrada" en cuanto entra en sus ultimos 5 minutos: cerraron
+                # Evangeline 1-7 el 18 nov y la 1 el 19 nov, 5 a 10 min antes de
+                # largar (TVG la dio salida a las 18:38, pautada 18:35).
                 if cerrada_rp or cerrada_oc:
+                    _h_pautada = _instante_utc(c.get("hora_utc"), fecha,
+                                               c.get("hora") or "00:00", codigo)
+                    if _h_pautada is not None and datetime.now(timezone.utc) < _h_pautada:
+                        if (codigo, numero) not in _mf_ignoradas:
+                            _mf_ignoradas.add((codigo, numero))
+                            log.info("[MULTI-FUENTE] %s %s IGNORADA: dice cerrada antes de su hora",
+                                     codigo, numero)
+                        continue
                     norm = _norm_pista_multi(nombre or codigo)
                     pistas = cambios.setdefault(norm, {})
                     pistas[str(numero)] = "Closed"
