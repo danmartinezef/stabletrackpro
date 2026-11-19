@@ -485,8 +485,12 @@ _CAJEROS_DEFAULT = {
 # ── Configuración de sede / cajero ────────────────────────────────────────────
 def _cargar_config():
     try:
-        with open(CONFIG_PATH, encoding="utf-8") as f:
-            cfg = json.load(f)
+        # Bajo el mismo candado que _guardar_config: nadie del programa lee el
+        # archivo justo cuando se esta reescribiendo (lo veria vacio y saldria
+        # con los valores por defecto).
+        with _CONFIG_LOCK:
+            with open(CONFIG_PATH, encoding="utf-8") as f:
+                cfg = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         cfg = {}
     cfg.setdefault("sede",           "Sede Principal")
@@ -738,6 +742,8 @@ def _guardar_config(cfg: dict):
             except PermissionError:
                 _t.sleep(0.025)
         else:
+            _log_error("_guardar_config: config.json siguio ocupado 1 s; "
+                       "se escribio encima")
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
                 json.dump(base, f, ensure_ascii=False, indent=2)
             try:
@@ -5548,7 +5554,9 @@ def hipodromos_del_negocio(cliente_id) -> dict:
     d = neg_get(cliente_id, "hipodromos", None) if cliente_id else None
     if not isinstance(d, dict):
         try:
-            cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
+            with _CONFIG_LOCK:
+                with open(CONFIG_PATH, encoding="utf-8") as f:
+                    cfg = json.load(f)
         except Exception:
             cfg = {}
         d = {"permitidos": cfg.get("hipodromos_permitidos"),
