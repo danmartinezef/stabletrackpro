@@ -1734,13 +1734,18 @@ def _dialogo_nuevo_local(parent, cliente_id, al_terminar=None):
         # central con argumentos POSICIONALES (`_en_central`), así que sumarle
         # uno dejaría sin entenderse a un servidor que todavía no se actualizó.
         # "Como el cliente" no se escribe: -1 ya es el valor con que nace.
+        _sin_dia = ""
         if _v_dia_l.get() in DIAS_SEMANA:
             try:
                 actualizar_local(lid, dia_cobro=DIAS_SEMANA.index(_v_dia_l.get()))
-            except Exception:
-                pass
+            except Exception as e:
+                # El local SI se creo; lo que no quedo es el dia. Se dice, para
+                # que no cobre callado el dia del cliente.
+                _log_error("crear local %s: no se guardo el dia de cobro: %s" % (lid, e))
+                _sin_dia = ("\n\nNo se pudo guardar el día de cobro: por ahora cobra "
+                            "el mismo día que el cliente. Cámbialo al editar el local.")
         dlg.destroy()
-        _mb.showinfo("Local creado", f"Local «{nombre}» creado.", parent=parent)
+        _mb.showinfo("Local creado", f"Local «{nombre}» creado." + _sin_dia, parent=parent)
         if al_terminar:
             try: al_terminar()
             except Exception: pass
