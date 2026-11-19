@@ -45278,6 +45278,12 @@ def pagado_al_apostador(estado, premio):
 
 def fmt_pagado(estado, premio, ticket=None):
     v = pagado_al_apostador(estado, premio)
+    # EL GANADOR SIN COBRAR DICE YA CUANTO HAY QUE PAGARLE. Danny (19 nov 2026):
+    # "no se suma todavia al total porque no lo ha cobrado pero te dice de una
+    # vez cuanto es que hay que pagarle y el estado pendiente". Solo se MUESTRA:
+    # los totales salen de resumen_historial, que no lo cuenta como pagado.
+    if not v and estado == "PENDIENTE" and (premio or 0) > 0:
+        v = premio
     if not v:
         return "-"
     return monto_del_ticket(ticket, v) if ticket else formato_monto(v)
