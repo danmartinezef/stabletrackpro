@@ -886,16 +886,29 @@ def _get_tvg_results(codigo: str, fecha_carrera: str | None = None) -> list[dict
             # Exóticas desde payoffs
             exacta_nums = trifecta_nums = superfecta_nums = ""
             pago_exacta = pago_trifecta = pago_superfecta = 0.0
+            # LOS CODIGOS REALES DE TVG ("TR", "SU") Y EL PAGO POR $1 SEGUN LA BASE
+            # DE CADA APUESTA. Antes buscaba "TRI"/"SUP" (TVG nunca los manda) y
+            # dividia todo por 2, como si siempre fuera $2: la trifecta de $0,50
+            # quedaba 4 veces mas baja (19 nov 2026). Mismo calculo que el lector
+            # principal (daemon_resultados._resultado_desde_tvg).
+            _CODIGOS = {"EX": "ex", "EXA": "ex", "EXACTA": "ex",
+                        "TR": "tri", "TRI": "tri", "TRIFECTA": "tri",
+                        "SU": "sup", "SUP": "sup", "SUPER": "sup", "SF": "sup",
+                        "SFC": "sup", "SUPERFECTA": "sup"}
             for po in (res.get("payoffs") or []):
                 code = (po.get("wagerType") or {}).get("code", "").upper()
+                kind = _CODIGOS.get(code)
                 sels = po.get("selections") or []
-                sel_str = "-".join(str(s.get("selection","")) for s in sels)
-                pago = sum(float(s.get("payoutAmount") or 0) for s in sels) / 2
-                if "EX" in code and not exacta_nums:
+                if not kind or not sels:
+                    continue
+                sel_str = str(sels[0].get("selection") or "")
+                base = float(po.get("wagerAmount") or 0) or 2.0
+                pago = float(sels[0].get("payoutAmount") or 0) / base
+                if kind == "ex" and not exacta_nums:
                     exacta_nums, pago_exacta = sel_str, pago
-                elif "TRI" in code and not trifecta_nums:
+                elif kind == "tri" and not trifecta_nums:
                     trifecta_nums, pago_trifecta = sel_str, pago
-                elif "SUP" in code and not superfecta_nums:
+                elif kind == "sup" and not superfecta_nums:
                     superfecta_nums, pago_superfecta = sel_str, pago
             resultados.append({
                 "numero_carrera":   int(race["number"]),
