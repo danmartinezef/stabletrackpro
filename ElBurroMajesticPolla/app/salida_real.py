@@ -30,6 +30,7 @@ import asyncio
 import json
 import os
 import re
+import threading
 import time
 
 CARPETA = os.getenv("BURRO_ST_DIR", "/home/azureuser/st")
@@ -165,9 +166,26 @@ def estados_con_salida_real(estados_tvg: dict, nombre_pista: str, fecha: str, ho
     return final
 
 
-async def vigilar(despertar: asyncio.Event, al_salir=None) -> None:
-    """Cada segundo mira si los archivos de Stake y NYRA cambiaron; si aparece
-    una salida nueva de una pista con jornada, despierta al vigilante."""
+def arrancar(despertar: asyncio.Event, al_salir, loop: asyncio.AbstractEventLoop) -> threading.Thread:
+    """Arranca el vigilante de Stake y NYRA en SU PROPIO HILO.
+
+    Antes corria en el mismo hilo que atiende la pagina y el arranque se
+    mandaba a la bolsa de hilos compartida: el 20 nov, con Stake marcando la
+    5a y la 6a al segundo, el aviso salio 10-14 s despues y no quedo rastro de
+    por que. En su hilo no espera a nadie, y cada paso queda en el registro
+    con su hora.
+    """
+    hilo = threading.Thread(
+        target=_vigilar, args=(despertar, al_salir, loop), daemon=True, name="salida-real"
+    )
+    hilo.start()
+    return hilo
+
+
+def _vigilar(despertar: asyncio.Event, al_salir, loop) -> None:
+    """Cada medio segundo mira si los archivos de Stake y NYRA cambiaron; si
+    aparece una salida nueva de una pista con jornada, da el arranque YA y
+    despues despierta al vigilante para la vuelta de siempre."""
     visto: dict[str, float] = {}
     conocidas: set[str] = set()
     primera = True
@@ -187,22 +205,19 @@ async def vigilar(despertar: asyncio.Event, al_salir=None) -> None:
                 if nuevas:
                     conocidas |= nuevas
                     if not primera:
-                        # El arranque YA (sin esperar la vuelta completa), y
-                        # despues la vuelta de siempre.
+                        vista = time.time()
+                        print(f"[salida real] {time.strftime('%H:%M:%S')} vista: {sorted(nuevas)}", flush=True)
                         if al_salir is not None:
                             try:
-                                await asyncio.to_thread(al_salir)
+                                al_salir()
+                                print(f"[salida real] arranque dado en {time.time() - vista:.1f} s", flush=True)
                             except Exception as e:  # noqa: BLE001
-                                # Que quede en el registro: el 20 nov fallo
-                                # callado y no se supo por que.
                                 print(f"[salida real] el arranque rapido fallo: {type(e).__name__}: {e}", flush=True)
-                        despertar.set()
+                        loop.call_soon_threadsafe(despertar.set)
             primera = False
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            pass
-        await asyncio.sleep(1)
+        except Exception as e:  # noqa: BLE001
+            print(f"[salida real] error mirando los archivos: {type(e).__name__}: {e}", flush=True)
+        time.sleep(0.5)
 
 
 def _claves_de_mis_pistas() -> set[str]:
