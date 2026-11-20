@@ -119,9 +119,10 @@ def _una_vuelta() -> None:
             .all()
         )
         cuantas = len(jornadas)
-        from app import escucha_tvg
+        from app import escucha_tvg, salida_real
 
         escucha_tvg.pistas = {(j.hipodromo_codigo or "").upper() for j in jornadas}
+        salida_real.pistas = {salida_real.normalizar(j.hipodromo_nombre) for j in jornadas}
 
         for jornada in jornadas:
             ficha = calendario.pista(jornada.fecha, jornada.hipodromo_codigo)
@@ -206,7 +207,14 @@ def _una_vuelta() -> None:
                         caballo.cuota = nueva
 
             # Con el arranque DE VERDAD de cada carrera, no el del programa.
-            estados = estados_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            # El arranque lo dicen Stake o NYRA (como en StableTrack); TVG
+            # solo si ninguno de los dos cubre la pista o estan caidos.
+            estados = salida_real.estados_con_salida_real(
+                estados_tvg(jornada.hipodromo_codigo, jornada.fecha),
+                jornada.hipodromo_nombre,
+                jornada.fecha,
+                {c.numero: c.hora_utc for c in jornada.carreras},
+            )
             movidas = pasar_los_retirados(db, jornada, estados)
             # Las que acaban de arrancar, para avisar al admin (mas abajo,
             # despues de guardar). Solo con «SK»: si ya es oficial, el aviso

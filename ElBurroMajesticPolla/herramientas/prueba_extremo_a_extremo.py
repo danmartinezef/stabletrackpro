@@ -3435,6 +3435,48 @@ def main() -> int:
         admin.get(f"/api/jornadas/{_cero}").json()["jornada"]["estado"] == "cerrada",
     )
 
+    print("\n34) El arranque de verdad lo dicen Stake y NYRA (los lectores de StableTrack)")
+    import json as _json  # noqa: PLC0415
+    import tempfile as _tmp  # noqa: PLC0415
+    import time as _t  # noqa: PLC0415
+
+    from app import salida_real as _sr  # noqa: PLC0415
+
+    _carpeta_antes = _sr.CARPETA
+    _sr.CARPETA = _tmp.mkdtemp()
+    _hoy = datetime.utcnow().replace(microsecond=0)
+    _horas = {5: _hoy - timedelta(minutes=10), 6: _hoy + timedelta(minutes=20), 7: _hoy + timedelta(minutes=50)}
+
+    def _escribir(nombre, datos):
+        with open(os.path.join(_sr.CARPETA, nombre), "w", encoding="utf-8") as f:
+            _json.dump(datos, f)
+
+    revisar(
+        "sin Stake ni NYRA, manda TVG tal cual",
+        _sr.estados_con_salida_real({5: "SK", 6: "O"}, "Gulfstream Park", "2026-11-20", _horas) == {5: "SK", 6: "O"},
+    )
+    _escribir("stake_daemon.hb", {})
+    _escribir("stake_pistas.json", {"pistas": ["gulfstream-park"]})
+    _escribir("stake_cerradas.json", {"gulfstreampark|5": _t.time(), "gulfstreampark|6": _t.time() - 7200,
+                                       "otrapista|7": _t.time()})
+    _est = _sr.estados_con_salida_real({5: "IC", 6: "O", 7: "SK"}, "Gulfstream Park", "2026-11-20", _horas)
+    revisar("Stake dice que salio la 5: arrancada aunque TVG no lo diga", _est[5] == "SK", str(_est))
+    revisar("una «Closed» mucho antes de la hora no vale", _est[6] == "O", str(_est))
+    revisar("si Stake no la da por salida, TVG no la arranca", _est[7] == "IC", str(_est))
+    revisar(
+        "el oficial de TVG se respeta",
+        _sr.estados_con_salida_real({5: "RO"}, "Gulfstream Park", "2026-11-20", _horas)[5] == "RO",
+    )
+    os.remove(os.path.join(_sr.CARPETA, "stake_daemon.hb"))
+    _escribir("nyra_off.json", {"ts": _t.time(), "carreras": {
+        "US:gulfstreampark|7|2026-11-20": {"t": _t.time(), "e": 3, "p": ""},
+        "US:gulfstreampark|5|2026-11-19": {"t": _t.time(), "e": 3, "p": ""}}})
+    _hoy_7 = {7: _hoy - timedelta(minutes=1), 5: _hoy - timedelta(minutes=1)}
+    _est = _sr.estados_con_salida_real({7: "O", 5: "O"}, "Gulfstream Park", "2026-11-20", _hoy_7)
+    revisar("con Stake caido, NYRA da la salida", _est[7] == "SK", str(_est))
+    revisar("NYRA de otro dia no cuenta", _est[5] == "O", str(_est))
+    _sr.CARPETA = _carpeta_antes
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
