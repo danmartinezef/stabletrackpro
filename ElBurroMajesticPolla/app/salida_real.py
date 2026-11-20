@@ -10,8 +10,10 @@ mismo servidor y dejan lo que ven en archivos. Se leen esos mismos archivos:
   - nyra_off.json        {"ts": epoch, "carreras": {"<PAIS>:<pista>|<num>|<AAAA-MM-DD>":
                            {"t": epoch de la salida, "e": estado, "p": salida pautada}}}
 
-LA REGLA (Danny, 20 nov 2026): la PRIMERA de las tres -TVG, Stake o NYRA- que
-la marque salida, manda. Una es el respaldo de las otras.
+LA REGLA (Danny, 20 nov 2026): "Stake y NYRA son confiables, la SALIDA la
+deben determinar ellos y los resultados TVG". La primera de las dos que la
+marque salida, manda. TVG solo da la salida si ninguna de las dos cubre la
+pista o estan caidas.
 
 OJO CON LA HORA DE STAKE: su lector la reescribe en cada repaso, asi que es
 «la ultima vez que la vio cerrada», no cuando cerro. Lo que cuenta es que la
@@ -141,17 +143,25 @@ def _no_antes(ts: float, hora) -> bool:
 
 
 def estados_con_salida_real(estados_tvg: dict, nombre_pista: str, fecha: str, horas: dict) -> dict:
-    """Los estados de TVG, con el arranque de Stake y NYRA sumado.
+    """Los estados de TVG, con la SALIDA puesta por Stake y NYRA.
 
-    La primera que la marque salida manda: si TVG todavia no la da por salida
-    y Stake o NYRA si, queda «SK». Lo que TVG ya diga (salida u oficial) se
-    respeta.
+    Si Stake o NYRA cubren la pista, ellos dicen si salio: «SK» si salio y,
+    si no, «IC» aunque TVG diga otra cosa. El oficial de TVG (RO) se respeta
+    siempre: eso es el resultado, no la salida. Si ninguna de las dos cubre la
+    pista, TVG tal cual.
     """
-    reales = salidas(nombre_pista, fecha, horas) or set()
+    reales = salidas(nombre_pista, fecha, horas)
+    if reales is None:
+        return dict(estados_tvg)
     final = dict(estados_tvg)
-    for num in reales:
-        if final.get(num) in (None, "O", "IC"):
+    for num in horas:
+        actual = estados_tvg.get(num)
+        if actual == "RO":
+            continue
+        if num in reales:
             final[num] = "SK"
+        elif actual not in (None, "O", "IC"):
+            final[num] = "IC"
     return final
 
 
@@ -182,8 +192,10 @@ async def vigilar(despertar: asyncio.Event, al_salir=None) -> None:
                         if al_salir is not None:
                             try:
                                 await asyncio.to_thread(al_salir)
-                            except Exception:  # noqa: BLE001
-                                pass
+                            except Exception as e:  # noqa: BLE001
+                                # Que quede en el registro: el 20 nov fallo
+                                # callado y no se supo por que.
+                                print(f"[salida real] el arranque rapido fallo: {type(e).__name__}: {e}", flush=True)
                         despertar.set()
             primera = False
         except asyncio.CancelledError:

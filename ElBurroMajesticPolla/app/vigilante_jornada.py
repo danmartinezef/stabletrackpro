@@ -132,6 +132,22 @@ def _una_vuelta() -> None:
             ficha = calendario.pista(jornada.fecha, jornada.hipodromo_codigo)
             slug = ficha.get("slug") if ficha else ""
 
+            # LO DE AFUERA, PRIMERO, Y LA BASE DESPUES. Antes estas preguntas
+            # a TVG y a la pagina iban mezcladas con los cambios en la base, y
+            # la base quedaba ocupada para escribir los ~10 s que tardaban: el
+            # 20 nov el arranque rapido de la 5a (Stake la marco a las 4:11:10)
+            # no pudo guardar su aviso y salio 14 s tarde. Y un jugador que
+            # sellara su polla en ese rato tambien esperaba. Ahora se pregunta
+            # todo antes de tocar nada.
+            de_la_casa = retirados_de(jornada.hipodromo_codigo, jornada.fecha)
+            del_programa = (
+                carreras_de(slug, jornada.fecha, jornada.hipodromo_codigo) if slug else []
+            )
+            cuotas = cuotas_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            estados_de_tvg = estados_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            de_tvg = resultados_tvg(jornada.hipodromo_codigo, jornada.fecha)
+            de_la_pagina = resultados_de(slug, jornada.fecha) if slug else {}
+
             # ── Retiros y horas, LEÍDOS AHORA MISMO ────────────────────────
             #
             # Esto se leía del archivo que deja el vigilante lento, y el
@@ -147,12 +163,11 @@ def _una_vuelta() -> None:
             # Los retirados, de quien de verdad los sabe (ver
             # `app/retirados_tvg.py`). Si no contesta vuelve vacio y se sigue
             # con lo que haya: un retiro que no llega es malo, pero dar por
-            # bueno que no hay ninguno seria peor.
-            de_la_casa = retirados_de(jornada.hipodromo_codigo, jornada.fecha)
+            # bueno que no hay ninguno seria peor. (Se leyeron arriba.)
 
             leidas = {}
             if slug:
-                for c in carreras_de(slug, jornada.fecha, jornada.hipodromo_codigo):
+                for c in del_programa:
                     leidas[c["numero"]] = c
             for carrera in jornada.carreras:
                 leida = leidas.get(carrera.numero)
@@ -201,7 +216,6 @@ def _una_vuelta() -> None:
             # movia a toro pasado y el punto ya no lo cogia nadie.
             # LAS CUOTAS de cada caballo, para la informacion de la carrera.
             # Las acopladas («1» y «1A») son una sola apuesta: llevan la misma.
-            cuotas = cuotas_tvg(jornada.hipodromo_codigo, jornada.fecha)
             for carrera in jornada.carreras:
                 de_esta = cuotas.get(carrera.numero) or {}
                 for caballo in carrera.caballos:
@@ -214,7 +228,7 @@ def _una_vuelta() -> None:
             # El arranque lo dicen Stake o NYRA (como en StableTrack); TVG
             # solo si ninguno de los dos cubre la pista o estan caidos.
             estados = salida_real.estados_con_salida_real(
-                estados_tvg(jornada.hipodromo_codigo, jornada.fecha),
+                estados_de_tvg,
                 jornada.hipodromo_nombre,
                 jornada.fecha,
                 {c.numero: c.hora_utc for c in jornada.carreras},
@@ -238,8 +252,6 @@ def _una_vuelta() -> None:
             # pagina del programa. TVG la da en cuanto la carrera es oficial;
             # la pagina tardaba varios minutos mas. Se mira primero TVG y, si
             # todavia no la tiene, la pagina.
-            de_tvg = resultados_tvg(jornada.hipodromo_codigo, jornada.fecha)
-            de_la_pagina = resultados_de(slug, jornada.fecha) if slug else {}
             nuevas = []
             for carrera in jornada.carreras:
                 if carrera.resultado is not None:
