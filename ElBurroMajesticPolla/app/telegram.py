@@ -30,7 +30,7 @@ TRES REGLAS QUE NO SE TOCAN
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -257,6 +257,48 @@ def reintentar_pendientes(db: Session, cuantos: int = 50) -> dict:
         else:
             siguen += 1
     return {"listo": True, "enviados": enviados, "siguen_fallando": siguen}
+
+
+def reintentar_recientes(db: Session, minutos: int = 20) -> int:
+    """Vuelve a mandar SOLO los avisos de los ultimos minutos que no salieron.
+
+    Lo llama el vigilante en cada vuelta. El 20 nov 2026 Telegram no contesto
+    de 3:08 a 3:15 pm y la hoja de la 3a carrera se quedo sin llegar: el
+    aviso estaba guardado como fallido y nadie lo volvia a intentar.
+
+    - Solo los de los ultimos `minutos`: uno de hace horas ya no sirve.
+    - No los del ultimo minuto: pueden estar saliendo en este momento.
+    - Si su PDF ya se rehizo despues (salio otra hoja mas nueva), no se manda:
+      la hoja vieja con el texto viejo confundiria. Queda «descartado».
+    """
+    if not configurado():
+        return 0
+    ahora = ahora_utc()
+    avisos = (
+        db.query(Aviso)
+        .filter(
+            Aviso.estado.in_([AVISO_PENDIENTE, AVISO_FALLIDO]),
+            Aviso.creado_utc >= ahora - timedelta(minutes=minutos),
+            Aviso.creado_utc <= ahora - timedelta(minutes=1),
+        )
+        .order_by(Aviso.id)
+        .all()
+    )
+    enviados = 0
+    for aviso in avisos:
+        if aviso.archivo:
+            ruta = Path(aviso.archivo)
+            if ruta.exists():
+                hecho = datetime.fromtimestamp(ruta.stat().st_mtime, timezone.utc).replace(tzinfo=None)
+                if hecho > aviso.creado_utc + timedelta(minutes=1):
+                    aviso.estado = "descartado"
+                    aviso.error = (aviso.error or "") + " | ya salio una hoja mas nueva"
+                    db.commit()
+                    continue
+        _intentar(db, aviso)
+        if aviso.estado == AVISO_ENVIADO:
+            enviados += 1
+    return enviados
 
 
 def probar(db: Session) -> dict:

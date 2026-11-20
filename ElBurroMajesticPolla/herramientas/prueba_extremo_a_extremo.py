@@ -3477,6 +3477,30 @@ def main() -> int:
     revisar("NYRA de otro dia no cuenta", _est[5] == "O", str(_est))
     _sr.CARPETA = _carpeta_antes
 
+    print("\n35) Un aviso de Telegram que falla se vuelve a intentar solo")
+    from app import telegram as _tg  # noqa: PLC0415
+    from app.modelos import Aviso as _Avi  # noqa: PLC0415
+
+    _conf, _mand = _tg.configurado, _tg._mandar
+    _tg.configurado = lambda: True
+    _tg._mandar = lambda destino, texto, archivo, otra_vez=True: ""
+    _pdf_viejo = Path(os.path.join(os.path.dirname(BASE_DE_PRUEBA), "hoja_prueba.pdf"))
+    _pdf_viejo.write_bytes(b"%PDF")
+    with Sesion() as _s:
+        _hace = lambda m: datetime.utcnow() - timedelta(minutes=m)  # noqa: E731
+        _rec = _Avi(destino="grupo", clase="prueba_reciente", texto="x", estado="fallido", creado_utc=_hace(5))
+        _vie = _Avi(destino="grupo", clase="prueba_vieja", texto="x", estado="fallido", creado_utc=_hace(120))
+        _nue = _Avi(destino="grupo", clase="prueba_hoja_nueva", texto="x", estado="fallido",
+                    creado_utc=_hace(10), archivo=str(_pdf_viejo))
+        _s.add_all([_rec, _vie, _nue])
+        _s.commit()
+        _tg.reintentar_recientes(_s)
+        _s.refresh(_rec), _s.refresh(_vie), _s.refresh(_nue)
+        revisar("el que fallo hace 5 minutos se manda otra vez", _rec.estado == "enviado", _rec.estado)
+        revisar("uno de hace 2 horas no se manda (ya no sirve)", _vie.estado == "fallido", _vie.estado)
+        revisar("si su hoja ya se rehizo, no se manda la vieja", _nue.estado == "descartado", _nue.estado)
+    _tg.configurado, _tg._mandar = _conf, _mand
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

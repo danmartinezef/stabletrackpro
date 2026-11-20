@@ -452,6 +452,15 @@ def _hacer_las_cuentas_que_tocan() -> int:
     return len(hechas)
 
 
+def _reintentar_avisos() -> None:
+    """Los avisos de Telegram de los ultimos minutos que no salieron, otra vez."""
+    from app import telegram
+    from app.db import Sesion
+
+    with Sesion() as db:
+        telegram.reintentar_recientes(db)
+
+
 async def mirar_la_jornada() -> None:
     """El bucle. Cuando TVG avisa, o cada CADA_SEGUNDOS si no avisa."""
     pronto = False
@@ -464,6 +473,12 @@ async def mirar_la_jornada() -> None:
             # Una vuelta que se cae no tumba al vigilante ni al servidor: se
             # anota y se vuelve a intentar en un minuto.
             ultima_vuelta["error"] = f"{type(e).__name__}: {e}"
+        try:
+            await asyncio.to_thread(_reintentar_avisos)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            pass
         # Espera el aviso en vivo de TVG o, si no llega, el minuto de siempre.
         espera = OTRA_VUELTA_EN if pronto else CADA_SEGUNDOS
         pronto = False
