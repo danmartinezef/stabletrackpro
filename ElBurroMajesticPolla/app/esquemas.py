@@ -110,6 +110,8 @@ class NuevaJornada(BaseModel):
     # La cuota ya no viene de aqui: es fija (config.CUOTA_POLLA).
     moneda: str = Field(default="USD", max_length=8)
     nota: str = ""
+    # Cuantos minutos antes de la 1a cierra; 0 = al arrancar la 1a.
+    cierre_antes_min: int | None = Field(default=None, ge=0, le=120)
     # Si no hay base de StableTrackPro, el admin manda el programa a mano.
     carreras_manuales: list["CarreraManual"] | None = None
 

@@ -49,6 +49,7 @@ COLUMNAS_NUEVAS = [
     ("usuarios", "pago_sin_clave_hasta", "DATETIME"),
     ("caballos", "cuota", "TEXT DEFAULT ''"),
     ("jornadas", "limpiada_utc", "DATETIME"),
+    ("jornadas", "cierre_antes_min", "INTEGER"),
 ]
 
 

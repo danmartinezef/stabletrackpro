@@ -277,8 +277,14 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         # LA HORA, Y LO QUE ESA HORA ES. Ya no es «cuando larga»: la polla
         # se sella DIEZ MINUTOS ANTES de que largue la primera, para que
         # nadie juegue con los caballos ya en el aparato.
-        f"<b>Cierra a las {datos['jornada']['cierre_oficial']}</b>, 1 "
-        f"minuto antes de que largue la 1ª carrera.",
+        + (
+            "<b>Cierra al arrancar la primera carrera.</b>"
+            if datos["jornada"]["al_arrancar"]
+            else f"<b>Cierra a las {datos['jornada']['cierre_oficial']}</b>, "
+            f"{datos['jornada']['minutos_antes']} minuto"
+            f"{'' if datos['jornada']['minutos_antes'] == 1 else 's'} antes de que "
+            f"largue la 1ª carrera."
+        ),
         clase="jornada_abierta",
     )
     notificaciones.para_todos_los_jugadores(
@@ -286,7 +292,11 @@ def _jornada_abierta(db, id_jornada: int) -> None:
         "jornada_abierta",
         f"¡Polla abierta! {jornada.hipodromo_nombre}",
         f"{datos['jornada']['fecha_larga']} · monto {_plata(jornada, jornada.pozo)}. "
-        f"Cierra a las {datos['jornada']['cierre_oficial']} ({PAIS_OFICIAL}).",
+        + (
+            "Cierra al arrancar la primera carrera."
+            if datos["jornada"]["al_arrancar"]
+            else f"Cierra a las {datos['jornada']['cierre_oficial']} ({PAIS_OFICIAL})."
+        ),
         f"/jornada/{jornada.id}/jugar",
     )
 

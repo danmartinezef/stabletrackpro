@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from app.config import CIERRE_ANTES_MIN
 from app.horas import ahora_utc
 from app.modelos import (
     CARRERA_CANCELADA,
@@ -53,6 +54,18 @@ def reabierta(jornada: Jornada) -> bool:
     return (jornada.gracia_min or 0) >= GRACIA_REABIERTA
 
 
+def minutos_antes(jornada: Jornada) -> int:
+    """Cuantos minutos antes de la 1a cierra esta jornada."""
+    if jornada.cierre_antes_min is None:
+        return CIERRE_ANTES_MIN
+    return jornada.cierre_antes_min
+
+
+def al_arrancar(jornada: Jornada) -> bool:
+    """Cierra cuando la 1a ARRANCA de verdad (TVG la marca salida), no a una hora."""
+    return minutos_antes(jornada) == 0 and not reabierta(jornada)
+
+
 def limite_utc(jornada: Jornada):
     """El instante exacto en que deja de aceptarse una polla. None si no se sabe."""
     if jornada.cierre_utc is None:
@@ -63,6 +76,9 @@ def limite_utc(jornada: Jornada):
 def esta_abierta(jornada: Jornada) -> bool:
     if jornada.estado != JORNADA_ABIERTA:
         return False
+    if al_arrancar(jornada):
+        # No hay hora: la cierra el vigilante en cuanto la 1a arranca.
+        return True
     tope = limite_utc(jornada)
     if tope is None:
         # Sin hora de la primera carrera no hay como cerrar: mejor no aceptar

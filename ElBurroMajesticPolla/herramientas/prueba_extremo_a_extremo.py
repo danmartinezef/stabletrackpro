@@ -3373,6 +3373,68 @@ def main() -> int:
         "Pista VJA" not in admin.get("/").text and "Pista NVA" not in admin.get("/").text,
     )
 
+    print("\n32) Cuantos minutos antes cierra: se elige al crear la jornada")
+    from app.modelos import Aviso as _Av, Jornada as _Jo  # noqa: PLC0415
+    from app.vigilante_jornada import _cerrar_las_que_ya_largaron as _cerrar_solas  # noqa: PLC0415
+
+    revisar(
+        "al crear se puede elegir «Al arrancar la primera carrera»",
+        '<option value="0">Al arrancar la primera carrera</option>' in admin.get("/").text,
+    )
+
+    def _jornada_con_cierre(minutos, pista):
+        dia = (datetime.now() + timedelta(days=2)).date()
+        r = admin.post("/api/jornadas", json={
+            "fecha": str(dia), "hipodromo_codigo": pista, "pozo": 100000, "moneda": "COP",
+            "cierre_antes_min": minutos,
+            "carreras_manuales": [
+                {"numero": n, "hora_pista": f"{dia} {13 + i:02d}:10", "distancia": "6F", "superficie": "Dirt",
+                 "caballos": [{"numero": str(k), "nombre": f"C {n}-{k}"} for k in range(1, 9)]}
+                for i, n in enumerate(range(1, 7))
+            ],
+        })
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    _diez = _jornada_con_cierre(10, "CDX")
+    with Sesion() as _s:
+        _j = _s.get(_Jo, _diez)
+        _primera = next(c for c in _j.carreras if c.orden == 1)
+        revisar(
+            "con 10 minutos, cierra 10 minutos antes de la 1a",
+            _j.cierre_utc == _primera.hora_utc - timedelta(minutes=10),
+            f"{_j.cierre_utc} / {_primera.hora_utc}",
+        )
+
+    _cero = _jornada_con_cierre(0, "CDY")
+    admin.post(f"/api/jornadas/{_cero}/abrir")
+    with Sesion() as _s:
+        # La hora de la 1a ya paso, pero TVG todavia no la marca salida.
+        for c in _s.get(_Jo, _cero).carreras:
+            c.hora_utc = datetime.utcnow() - timedelta(minutes=5) + timedelta(minutes=30 * (c.orden - 1))
+        _s.get(_Jo, _cero).cierre_utc = datetime.utcnow() - timedelta(minutes=5)
+        _s.commit()
+    _cerrar_solas()
+    _pag = admin.get(f"/jornada/{_cero}").text
+    revisar(
+        "al arrancar: pasada la hora y sin arrancar, sigue abierta",
+        admin.get(f"/api/jornadas/{_cero}").json()["jornada"]["estado"] == "abierta"
+        and "Cierra al arrancar la primera carrera." in _pag,
+    )
+    revisar(
+        "al arrancar: se sigue pudiendo llenar la polla",
+        juan.post(f"/api/jornadas/{_cero}/pollas",
+                  json={"elecciones": {str(i): str(i) for i in range(1, 7)}}).status_code == 201,
+    )
+    with Sesion() as _s:
+        _s.add(_Av(destino="admin", clase=f"arranco_{_cero}_1", texto="arranco", estado="sin configurar"))
+        _s.commit()
+    _cerrar_solas()
+    revisar(
+        "al arrancar: cuando TVG marca salida la 1a, se cierra sola",
+        admin.get(f"/api/jornadas/{_cero}").json()["jornada"]["estado"] == "cerrada",
+    )
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")

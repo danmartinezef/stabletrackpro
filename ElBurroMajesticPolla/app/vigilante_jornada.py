@@ -91,6 +91,7 @@ def _una_vuelta() -> None:
         Jornada,
         Resultado,
     )
+    from app.jugadas import minutos_antes, reabierta
     from app.puntos import hay_empate, recalcular_polla
     from app.retirados_tvg import cuotas_de as cuotas_tvg
     from app.retirados_tvg import estados_de as estados_tvg
@@ -166,8 +167,10 @@ def _una_vuelta() -> None:
                     # Si se movio la PRIMERA de las 6, se mueve el cierre con
                     # ella: la polla cierra cuando larga esa carrera, no
                     # cuando iba a largar.
-                    if carrera.orden == 1:
-                        jornada.cierre_utc = nueva_hora
+                    if carrera.orden == 1 and not reabierta(jornada):
+                        jornada.cierre_utc = nueva_hora - timedelta(
+                            minutes=minutos_antes(jornada)
+                        )
                 # Los de la casa de apuestas MANDAN, y los de la pagina del
                 # programa se suman. La pagina casi nunca marca un retiro
                 # -el dia de Lone Star no marco ninguno y habia seis
@@ -330,8 +333,8 @@ def _cerrar_las_que_ya_largaron() -> int:
     from app import avisos
     from app.db import Sesion
     from app.horas import ahora_utc
-    from app.jugadas import limite_utc, reabierta
-    from app.modelos import JORNADA_ABIERTA, JORNADA_CERRADA, Jornada
+    from app.jugadas import al_arrancar, limite_utc, reabierta
+    from app.modelos import JORNADA_ABIERTA, JORNADA_CERRADA, Aviso, Jornada
 
     # Aqui NO se mira que dia es, al reves que en lo demas. Lo demas lee una
     # fuente de afuera y por eso le importa que la fuente sea de hoy; esto no
@@ -359,6 +362,21 @@ def _cerrar_las_que_ya_largaron() -> int:
                 jornada.estado = JORNADA_CERRADA
                 jornada.cerrada_utc = min(llegadas)
                 jornada.gracia_min = 0
+                cerradas.append(jornada.id)
+                continue
+            # AL ARRANCAR LA 1a: se cierra cuando TVG la marca salida (el
+            # aviso de arranque) o, si TVG no dijo nada, cuando ya tiene
+            # llegada.
+            if al_arrancar(jornada):
+                arranco = db.query(Aviso).filter(
+                    Aviso.clase == f"arranco_{jornada.id}_1"
+                ).first() is not None or any(
+                    c.resultado is not None for c in jornada.carreras if c.orden == 1
+                )
+                if not arranco:
+                    continue
+                jornada.estado = JORNADA_CERRADA
+                jornada.cerrada_utc = ahora_utc()
                 cerradas.append(jornada.id)
                 continue
             paro = limite_utc(jornada)

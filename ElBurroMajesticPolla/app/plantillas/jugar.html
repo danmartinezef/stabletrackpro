@@ -47,14 +47,15 @@
 {% endif %}
 
 <div class="reloj" style="margin-bottom:12px">
-  {% if not jornada.reabierta %}
+  {% if not jornada.reabierta and not jornada.al_arrancar %}
   <div>
     <div class="dice">Cierra en</div>
     <div class="cuenta" id="cuenta">—</div>
   </div>
   {% endif %}
   <div class="dice">
-    {% if not jornada.reabierta %}Hasta <b>{{ jornada.limite_local }}</b> en tu hora.<br>{% endif %}
+    {% if jornada.al_arrancar %}Cierra al arrancar la primera carrera.<br>
+    {% elif not jornada.reabierta %}Hasta <b>{{ jornada.limite_local }}</b> en tu hora.<br>{% endif %}
     El monto va completo para el primero: <b>{{ jornada.pozo | plata(jornada.moneda) }}</b>.
   </div>
 </div>

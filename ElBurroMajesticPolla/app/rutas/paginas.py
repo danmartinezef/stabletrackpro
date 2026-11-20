@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app.config import CUOTA_POLLA, PLANTILLAS
+from app.config import CIERRE_ANTES_MIN, CUOTA_POLLA, PLANTILLAS
 from app import dinero, limpieza
 from app.acceso import usuario_opcional
 from app.db import dame_db
@@ -225,6 +225,7 @@ def pantalla_jornadas(
         # Colombia y se cobra en pesos, asi que abrir en dolares era invitar
         # a crear una jornada en la moneda equivocada de un clic.
         moneda_por_defecto=dinero.POR_DEFECTO,
+        cierre_antes_min=CIERRE_ANTES_MIN,
         cuota_polla=CUOTA_POLLA,
         jornadas=lista,
         hoy=date.today().isoformat(),

@@ -42,6 +42,14 @@
         {% endfor %}
       </select>
     </label>
+    <label class="campo">Cierre de la polla
+      <select id="cierre_antes_min">
+        <option value="0">Al arrancar la primera carrera</option>
+        {% for n in (1, 2, 3, 5, 10, 15, 20, 30) %}
+        <option value="{{ n }}"{{ ' selected' if n == cierre_antes_min }}>{{ n }} minuto{{ '' if n == 1 else 's' }} antes</option>
+        {% endfor %}
+      </select>
+    </label>
   </div>
   <p class="ayuda" style="margin:0 0 10px">
     Se toman solas las <b>últimas 6 carreras</b> del programa de esa pista. El
@@ -240,7 +248,8 @@ async function crear() {
     fecha: document.getElementById("fecha").value,
     hipodromo_codigo: document.getElementById("pista").value,
     pozo: aNumero(document.getElementById("pozo").value),
-    moneda: document.getElementById("moneda").value || "{{ moneda_por_defecto }}"
+    moneda: document.getElementById("moneda").value || "{{ moneda_por_defecto }}",
+    cierre_antes_min: Number(document.getElementById("cierre_antes_min").value)
   };
   if (!cuerpo.hipodromo_codigo) { avisar("Elige un hipódromo."); return; }
   if (!(cuerpo.pozo > 0)) { avisar("Falta el monto del pozo. Llénalo antes de crear la jornada."); return; }

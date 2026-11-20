@@ -41,7 +41,7 @@ from app.modelos import (
 )
 from app.traspaso import pasar_los_retirados
 from app.puntos import hay_empate, recalcular_polla
-from app.jugadas import GRACIA_REABIERTA, reabierta
+from app.jugadas import GRACIA_REABIERTA, minutos_antes, reabierta
 from app.vista import armar
 
 ruta = APIRouter(prefix="/api", tags=["jornadas"])
@@ -246,6 +246,9 @@ def crear_jornada(
         moneda=dinero.moneda_valida(datos.moneda),
         nota=(datos.nota + (" " + aviso if aviso else "")).strip(),
         gracia_min=GRACIA_MIN,
+        cierre_antes_min=(
+            CIERRE_ANTES_MIN if datos.cierre_antes_min is None else datos.cierre_antes_min
+        ),
         estado=JORNADA_BORRADOR,
     )
     db.add(jornada)
@@ -330,7 +333,7 @@ def _poner_carreras(db: Session, jornada: Jornada, crudas, manuales, zona: str) 
 
 
 def _fijar_cierre(db: Session, jornada: Jornada) -> None:
-    """DIEZ MINUTOS ANTES de que largue la 1a de las 6.
+    """LOS MINUTOS QUE SE ELIGIERON AL CREARLA antes de que largue la 1a.
 
     Antes se cerraba justo al largar. Dejarlo ahi tenia dos problemas: se
     podia jugar con los caballos ya en el aparato -cuando media carrera se
@@ -340,7 +343,7 @@ def _fijar_cierre(db: Session, jornada: Jornada) -> None:
     db.refresh(jornada)
     primera = next((c for c in jornada.carreras if c.orden == 1), None)
     jornada.cierre_utc = (
-        primera.hora_utc - timedelta(minutes=CIERRE_ANTES_MIN)
+        primera.hora_utc - timedelta(minutes=minutos_antes(jornada))
         if primera and primera.hora_utc
         else None
     )

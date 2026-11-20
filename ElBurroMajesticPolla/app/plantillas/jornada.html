@@ -10,7 +10,11 @@
 <div id="estado-jornada">
 {% if jornada.estado == 'abierta' %}
 <div class="reloj no-imprimir" style="margin-bottom:10px">
-  {% if not jornada.reabierta %}
+  {% if jornada.al_arrancar %}
+  <div>
+    <div class="dice">Cierra al arrancar la primera carrera.</div>
+  </div>
+  {% elif not jornada.reabierta %}
   <div>
     <div class="dice">Cierra en</div>
     <div class="cuenta" id="cuenta">—</div>
@@ -20,7 +24,7 @@
    que largue la primera: asi nadie juega con los caballos ya en el aparato,
    cuando media carrera se ve venir. Se dice el cuanto y el porque, porque
    «cierra a las 5:50» a secas invita a pensar que es un capricho. #}
-    <div class="dice">Cierra 1 minuto antes de que largue la 1ª carrera.</div>
+    <div class="dice">Cierra {{ jornada.minutos_antes }} minuto{{ '' if jornada.minutos_antes == 1 else 's' }} antes de que largue la 1ª carrera.</div>
     <div class="dice"><b>{{ jornada.limite_local }}</b> en tu hora ({{ jornada.zona_vista }})</div>
   </div>
   {% endif %}

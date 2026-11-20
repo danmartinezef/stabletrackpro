@@ -140,6 +140,9 @@ class Jornada(Base):
     # Salida de la 1a de las 6: es la hora de cierre. La gracia se suma aparte.
     cierre_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     gracia_min: Mapped[int] = mapped_column(Integer, default=0)
+    # Minutos antes de la 1a en que cierra; 0 = al arrancar la 1a de verdad.
+    # Vacio en las jornadas de antes: vale lo de config (CIERRE_ANTES_MIN).
+    cierre_antes_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     nota: Mapped[str] = mapped_column(Text, default="")
     creada_utc: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
