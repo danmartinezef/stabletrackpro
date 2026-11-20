@@ -139,8 +139,12 @@ def vuelta(car, visto, hechas):
         if not SECO:
             cerrar_a_mano(cid)
             try:
-                core.notificar_evento("sistema", "\U0001f6df RED DE CIERRES: cerre a mano %s carrera %s. %s la vio "
-                                      "salir y el servidor la seguia teniendo abierta." % (cod, num, fuente))
+                pista = next((h.get("nombre") for h in core.HIPODROMOS if h.get("codigo") == cod), cod)
+                core.notificar_evento("sistema", "\U0001f6df CARRERA CERRADA POR LA RED DE RESPALDO\n%s, carrera %s: "
+                                      "%s ya la vio arrancar y el servidor la seguia teniendo abierta, asi que la red "
+                                      "la cerro a mano. Desde ya no se venden tickets de esa carrera. Quiere decir "
+                                      "que el servidor fallo en cerrarla solo: hay que revisar por que."
+                                      % (pista, num, fuente))
             except Exception:
                 pass
 

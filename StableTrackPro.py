@@ -20398,9 +20398,11 @@ def _marca_ignorada(fuente, codigo, numero, pautada, marca_epoch=None):
         os.makedirs(carpeta, exist_ok=True)
         with open(os.path.join(carpeta, "marcas_ignoradas_%s.jsonl" % dia), "a", encoding="utf-8") as f:
             f.write(json.dumps(fila, ensure_ascii=False) + "\n")
-        texto = ("\u26a0\ufe0f MARCA IGNORADA: %s marco %s carrera %s cerrada a las %s y su hora es %s. "
-                 "Se ignoro (la carrera sigue abierta). Si de verdad salio, cierrala a mano."
-                 % (fuente, fila["pista"], numero, fila["marco_cerrada"][:5], fila["hora_pautada"][:5]))
+        texto = ("\u26a0\ufe0f AVISO DE CIERRE QUE NO SE CREYO\n%s, carrera %s: %s la marco como cerrada a "
+                 "las %s, pero su hora de salida es %s. Como una carrera no arranca tanto antes de su hora, "
+                 "se tomo como una marca falsa y la carrera SIGUE ABIERTA. Si de verdad ya arranco (porque la "
+                 "adelantaron), hay que cerrarla a mano."
+                 % (fila["pista"], numero, fuente, fila["marco_cerrada"][:5], fila["hora_pautada"][:5]))
         import threading as _th
         _th.Thread(target=lambda: notificar_evento("sistema", texto), daemon=True).start()
     except Exception:
