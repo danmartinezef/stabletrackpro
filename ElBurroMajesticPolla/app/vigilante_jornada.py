@@ -56,9 +56,15 @@ import asyncio
 import json
 from datetime import date, datetime, timedelta
 
-# Cada minuto: es lo que tarda en verse un resultado una vez publicado.
-# Son cuatro peticiones por vuelta, y solo con una jornada en curso.
+# Cada minuto, COMO RESPALDO. Lo normal es que TVG avise en vivo (ver
+# `app/escucha_tvg.py`) y la vuelta se haga en ese momento.
 CADA_SEGUNDOS = 60
+
+# Lo despierta el aviso en vivo de TVG.
+despertar = asyncio.Event()
+# Tras una vuelta despertada, otra a los pocos segundos: la llegada oficial
+# puede tardar un poco mas en salir en la pagina de TVG que en el aviso.
+OTRA_VUELTA_EN = 15
 
 ultima_vuelta: dict = {
     "cuando": None,
@@ -112,6 +118,9 @@ def _una_vuelta() -> None:
             .all()
         )
         cuantas = len(jornadas)
+        from app import escucha_tvg
+
+        escucha_tvg.pistas = {(j.hipodromo_codigo or "").upper() for j in jornadas}
 
         for jornada in jornadas:
             ficha = calendario.pista(jornada.fecha, jornada.hipodromo_codigo)
@@ -418,7 +427,8 @@ def _hacer_las_cuentas_que_tocan() -> int:
 
 
 async def mirar_la_jornada() -> None:
-    """El bucle. Cada CADA_SEGUNDOS mientras el servidor esté encendido."""
+    """El bucle. Cuando TVG avisa, o cada CADA_SEGUNDOS si no avisa."""
+    pronto = False
     while True:
         try:
             await asyncio.to_thread(_una_vuelta)
@@ -428,4 +438,14 @@ async def mirar_la_jornada() -> None:
             # Una vuelta que se cae no tumba al vigilante ni al servidor: se
             # anota y se vuelve a intentar en un minuto.
             ultima_vuelta["error"] = f"{type(e).__name__}: {e}"
-        await asyncio.sleep(CADA_SEGUNDOS)
+        # Espera el aviso en vivo de TVG o, si no llega, el minuto de siempre.
+        espera = OTRA_VUELTA_EN if pronto else CADA_SEGUNDOS
+        pronto = False
+        try:
+            await asyncio.wait_for(despertar.wait(), espera)
+        except asyncio.TimeoutError:
+            continue
+        despertar.clear()
+        pronto = True
+        # Dos segundos para que la pagina de TVG se ponga al dia con su aviso.
+        await asyncio.sleep(2)

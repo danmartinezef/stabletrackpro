@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 
-from app import programa, telegram, vigilante, vigilante_jornada
+from app import escucha_tvg, programa, telegram, vigilante, vigilante_jornada
 from app.acceso import admin_actual
 from app.config import BURRO_DB, STABLETRACK_DB
 from app.db import crear_tablas
@@ -105,6 +105,8 @@ async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
     mirando = [
         asyncio.create_task(vigilante.mirar_el_programa()),
         asyncio.create_task(vigilante_jornada.mirar_la_jornada()),
+        # TVG en vivo: despierta al de la jornada en cuanto algo cambia.
+        asyncio.create_task(escucha_tvg.escuchar(vigilante_jornada.despertar)),
     ]
     try:
         yield
