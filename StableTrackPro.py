@@ -23597,9 +23597,13 @@ def _estado_carrera_calculo(carrera):
             # la jornada en "Race Off" desde las 12:25 (se cayo despues de la 1)
             # y TwinSpires se quedo pegado en "Open": cada carrera, al pasar su
             # hora, se reabria por TwinSpires y avisaba retraso.
+            # Tope duro (Danny, 20 nov 2026: "nunca ... deje una carrera abierta
+            # para siempre"): una fuente pegada en "abierta" no la sostiene mas de
+            # 2 horas despues de la hora mas temprana conocida.
             demorada = (ahora >= pautada + timedelta(minutes=REABRIR_SIN_STAKE_MIN)
                         and (_ts_estado(codigo, numero) == "Open" or _tvg_la_da_abierta)
-                        and not _tvg_esta_cerrada(codigo, numero))
+                        and not _tvg_esta_cerrada(codigo, numero)
+                        and ahora < (min(_pautadas) if _pautadas else pautada) + timedelta(hours=2))
             if demorada:
                 carrera["_demorada"] = True     # para poder avisarlo en pantalla
                 # El AVISO ya no se manda desde aca. Vivia enterrado en esta rama,
@@ -23652,6 +23656,27 @@ def _estado_carrera_calculo(carrera):
         # cierra: contaria desde una hora que nadie dio.
         if (not carrera.get("_hora_dudosa")
                 and ahora >= carrera["cierre"] + timedelta(minutes=espera)):
+            # UNA CARRERA MUY RETRASADA NO SE CIERRA POR RELOJ MIENTRAS UNA FUENTE
+            # VIVA LA SIGA MOSTRANDO ABIERTA. Danny (20 nov 2026): "que pasa por
+            # ejemplo con las carreras que se retrasan un monton por lluvia o algo?
+            # ... para que nunca cierre mucho antes o deje una carrera abierta para
+            # siempre". Si TVG (con cuenta atras) o TwinSpires ("Open") la dan
+            # abierta, todavia no salio: la cierra la primera fuente que la vea
+            # salir. Tope duro de 2 horas desde la hora mas temprana conocida.
+            try:
+                with _tvg_lock:
+                    _abierta_tvg = int(numero) in _tvg_abiertas.get(codigo, set())
+                _abierta_tvg = _abierta_tvg and not _tvg_esta_caido()
+            except Exception:
+                _abierta_tvg = False
+            try:
+                _abierta_ts = _ts_estado(codigo, numero) == "Open"
+            except Exception:
+                _abierta_ts = False
+            _tope_duro = (min(_pautadas) if _pautadas else carrera["cierre"]) + timedelta(hours=2)
+            if (_abierta_tvg or _abierta_ts) and ahora < _tope_duro:
+                carrera["_demorada"] = True
+                return "open"
             _cierre_log[key] = {"fuente": "reloj", "tiempo": ahora, "codigo": codigo, "numero": numero}
             _registrar_cierre(key, "reloj", codigo, numero, carrera.get("cierre"), ahora)
             carrera["cierre"] = ahora

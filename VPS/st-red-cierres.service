@@ -1,0 +1,14 @@
+[Unit]
+Description=StableTrack - red de cierres (cierra a mano si una fuente vio salir la carrera y el central no)
+After=network-online.target stabletrack.service
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/st
+ExecStart=/home/azureuser/venv/bin/python /home/azureuser/st/red_cierres.py
+Restart=always
+RestartSec=5
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

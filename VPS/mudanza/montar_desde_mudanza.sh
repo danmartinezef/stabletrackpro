@@ -21,7 +21,7 @@ PAQUETE="${1:-/tmp/mudanza.tgz}"
 LLAVE_PUB="${2:-}"
 USUARIO="azureuser"
 CASA="/home/$USUARIO"
-SERVICIOS="stabletrack st-resultados st-stake st-twinspires st-nyra st-pantalla st-pantalla-web vigilante-plan"
+SERVICIOS="stabletrack st-resultados st-stake st-twinspires st-nyra st-red-cierres st-pantalla st-pantalla-web vigilante-plan"
 
 [ "$(id -u)" -eq 0 ] || { echo "Correlo como root: sudo bash $0 $PAQUETE"; exit 1; }
 [ -f "$PAQUETE" ] || { echo "No encuentro el paquete $PAQUETE"; exit 1; }
