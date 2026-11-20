@@ -514,6 +514,9 @@ def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
     res = next((r for r in res_list if r["numero_carrera"] == num_car), None)
     if not res or not res.get("ganador_num"):
         return False
+    # Si TVG la dio por suspendida (devolvio todo), otra fuente no le pone ganador.
+    if _suspendida_por_tvg(codigo, num_car):
+        return False
 
     if _guardar_pago_carrera(conn, id_car, res):
         log.info("RESULTADO %s C%s: ganador #%s win=$%.2f",
@@ -750,6 +753,11 @@ def _procesar_resultado_tvg_inline(race: dict, track: str, fecha: str):
         num_car = int(race.get("number") or 0)
         if not num_car:
             return
+        if _tvg_devolvio_todo(race):
+            if not _suspendida_por_tvg(track, num_car):
+                log.info("[TVG] %s C%s: devolvio TODAS las apuestas -> suspendida", track, num_car)
+            _guardar_suspendida_tvg(track, num_car)
+            return
         res = _resultado_desde_tvg(race)
         if not res or not res.get("ganador_num"):
             return
@@ -873,6 +881,50 @@ def _guardar_suspendida_tvg(track, num):
         log.info("  [SUSPENDIDA] TVG %s carrera %s", track, num)
     except Exception:
         pass
+
+
+# TODO DEVUELTO = SUSPENDIDA. Danny (20 nov 2026): Woodbine 3 corrio, Stake la
+# paso a "Abandoned" y TVG la dejo "Race Official" pero pago "Refund" en TODAS
+# las apuestas (el orden de llegada que muestra es de relleno). Eso es una
+# carrera suspendida: se anota como tal y su "resultado" NO se guarda, o la
+# caja la daria por corrida con un ganador que no cobra nada.
+_PALABRAS_DEVOLUCION = {"refund", "refunded"}
+
+
+def _tvg_devolvio_todo(race: dict) -> bool:
+    """True si TVG pago devolucion en las apuestas de ESTA carrera.
+
+    El Ganador tiene que venir devuelto. Las demas, devueltas tambien, salvo las
+    de varias carreras (Daily Double, Pick 3...) que terminan en esta: esas
+    pagan con esta pata como "ALL" -todos los caballos-, que es justo como se
+    paga una pata anulada (Woodbine 3: DB "7-ALL", P3 "1-7-ALL").
+    """
+    pagos = ((race.get("results") or {}).get("payoffs")) or []
+    win = False
+    for pay in pagos:
+        codigo = ((pay.get("wagerType") or {}).get("code") or "").upper()
+        sels = pay.get("selections") or []
+        if not sels:
+            return False
+        for s in sels:
+            sel = str(s.get("selection") or "").strip().lower()
+            if sel in _PALABRAS_DEVOLUCION:
+                continue
+            if "all" in sel.split("-")[-1:]:
+                continue
+            return False
+        if codigo == "WN":
+            win = True
+    return win
+
+
+def _suspendida_por_tvg(track, num) -> bool:
+    """True si ya esta anotada como suspendida por TVG (clave "cod:")."""
+    try:
+        with open(SUSP_PATH, encoding="utf-8") as f:
+            return f"cod:{str(track).upper()}|{num}" in (json.load(f) or {})
+    except Exception:
+        return False
 
 
 def _clasificar_estado_tvg(track, num, codigo, nombre):
