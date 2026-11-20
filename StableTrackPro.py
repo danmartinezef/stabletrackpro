@@ -4264,7 +4264,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.104"
+VERSION_APP = "1.1.105"
 
 ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -20301,7 +20301,7 @@ def _nyra_cargar():
 
 # Pistas que NYRA llama de otra forma (el comienzo de su nombre normalizado).
 # Charlottetown sale como "Chartown Red Sh. Eve (H)" (Red Shores, de noche).
-_NYRA_ALIAS = {"charlottetown": "chartown"}
+_NYRA_ALIAS = {"charlottetown": "chartown", "harrahsphiladelphia": "harrahsphilly"}
 # Tarjetas de NYRA que juntan varias pistas ("Japan"): no se sabe de cual es cada
 # carrera, asi que no se usan para cerrar.
 _NYRA_NO = {"japan"}
@@ -23455,7 +23455,24 @@ def _estado_carrera_calculo(carrera):
 
     # 0. STAKE: la señal más rápida ("Closed" del userscript). SOLO cierra.
     #    Si el hipódromo está en Stake, esta es la fuente primaria.
-    if codigo and numero and not _antes_de_hora and _stake_esta_cerrada(codigo, numero):
+    # Danny (20 nov 2026): FUERA LA REGLA DE "ANTES DE LA HORA". "SI ALGUIEN LA VE
+    # QUE SALE, LA CIERRA DE UNA VEZ, CUALQUIERA DE LAS FUENTES PERO CON NYRA Y
+    # STAKE DE PRIORIDAD". Churchill 1 quedo abierta 5 min con NYRA diciendo que
+    # salio: la hora con la que se comparaba es la que TVG va corriendo (la movio
+    # a 13:01:14 y despues de salir la sigue moviendo), no la pautada.
+    _antes_de_hora = False
+    # PERO UN "CERRADA" DE TVG O TWINSPIRES MAS DE 2 MIN ANTES DE LA HORA PAUTADA
+    # NO ES UNA SALIDA (el mismo filtro que ya tiene NYRA en _nyra_salio). Danny
+    # (20 nov 2026): "recuerda lo que vimos ayer en Parx... no vuelvas a dañar
+    # eso". El 19 nov a las 13:00 TVG dio cerradas Parx 5-9, Monticello 6-11 y
+    # Plainridge 2-10, que salian horas despues. Se mide contra la hora MAS
+    # TEMPRANA que se conoce de la carrera (la original o la de TVG), no contra
+    # la que TVG va corriendo: asi no frena una salida real (Churchill 1).
+    _pautadas = [x for x in (carrera.get("_cierre_original"), carrera.get("cierre"))
+                 if isinstance(x, datetime)]
+    _muy_temprano = bool(_pautadas) and not carrera.get("_hora_dudosa") \
+        and ahora < min(_pautadas) - timedelta(minutes=2)
+    if codigo and numero and _stake_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "stake", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "stake", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
@@ -23474,7 +23491,7 @@ def _estado_carrera_calculo(carrera):
     #     pautada a menos que salga como suspendida" (eso lo cuida _nyra_salio).
     # Y TAMPOCO ANTES DE NUESTRA HORA (`_antes_de_hora`, igual que Stake):
     # `_nyra_salio` compara con la hora de NYRA, que puede no ser la nuestra.
-    if codigo and numero and not _antes_de_hora             and _nyra_salio(codigo, numero, carrera.get("cierre")):
+    if codigo and numero and _nyra_salio(codigo, numero, carrera.get("cierre")):
         _cierre_log[key] = {"fuente": "nyra", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "nyra", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
@@ -23488,7 +23505,10 @@ def _estado_carrera_calculo(carrera):
     # su lector este leyendo: si los dos se caen, TwinSpires y TVG vuelven a valer.
     _manda_stake_o_nyra = bool(codigo) and (en_stake or _nyra_cubre(codigo))
 
-    if codigo and numero and not _manda_stake_o_nyra and not _antes_de_hora:
+    # Y CUALQUIERA QUE LA VEA PRIMERO CIERRA (Danny, 20 nov 2026: "fue error mio
+    # decirte que solo nyra y stake"): TwinSpires y TVG tambien en las pistas de
+    # Stake o NYRA. Stake y NYRA van antes porque se miran primero.
+    if codigo and numero and not _muy_temprano:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:
             _cierre_log[key] = {"fuente": "twinspires", "tiempo": ahora, "codigo": codigo, "numero": numero}
@@ -23543,7 +23563,7 @@ def _estado_carrera_calculo(carrera):
 
     # 1. TVG: fuente de respaldo (SK/RO, ~21s tarde).
     #    Tambien en las pistas de Stake (ver TwinSpires, arriba).
-    if codigo and numero and not _manda_stake_o_nyra and not _antes_de_hora             and _tvg_esta_cerrada(codigo, numero):
+    if codigo and numero and not _muy_temprano and _tvg_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "tvg", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "tvg", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
