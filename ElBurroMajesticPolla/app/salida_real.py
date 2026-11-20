@@ -10,8 +10,12 @@ mismo servidor y dejan lo que ven en archivos. Se leen esos mismos archivos:
   - nyra_off.json        {"ts": epoch, "carreras": {"<PAIS>:<pista>|<num>|<AAAA-MM-DD>":
                            {"t": epoch de la salida, "e": estado, "p": salida pautada}}}
 
-LA REGLA ES LA DE STABLETRACK: el arranque lo dicen Stake o NYRA. TVG solo
-cuando ninguno de los dos esta vivo o no cubre esa pista.
+LA REGLA (Danny, 20 nov 2026): la PRIMERA de las tres -TVG, Stake o NYRA- que
+la marque salida, manda. Una es el respaldo de las otras.
+
+OJO CON LA HORA DE STAKE: su lector la reescribe en cada repaso, asi que es
+«la ultima vez que la vio cerrada», no cuando cerro. Lo que cuenta es que la
+carrera ESTE en el archivo.
 
 Y no se pregunta cada tanto: `vigilar` mira cada segundo si esos archivos
 cambiaron (leer un archivo del mismo disco no es preguntarle a nadie) y, si
@@ -101,7 +105,9 @@ def salidas(nombre_pista: str, fecha: str, horas: dict[int, object]) -> dict | N
                 continue
             if sn != pista or num not in horas or time.time() - ts > VALE_SEGUNDOS:
                 continue
-            if _no_antes(ts, horas[num]):
+            # Su hora es la del ultimo repaso: basta con que la hora pautada
+            # este cerca (no una «Closed» de otro dia con el mismo numero).
+            if _no_antes(time.time(), horas[num]):
                 salieron.add(num)
 
     # NYRA
@@ -135,24 +141,17 @@ def _no_antes(ts: float, hora) -> bool:
 
 
 def estados_con_salida_real(estados_tvg: dict, nombre_pista: str, fecha: str, horas: dict) -> dict:
-    """Los estados de TVG, con el arranque puesto por Stake/NYRA.
+    """Los estados de TVG, con el arranque de Stake y NYRA sumado.
 
-    Si Stake o NYRA cubren la pista, ellos dicen si salio: «SK» si salio y,
-    si no, lo que TVG diga que sea anterior a salir. El oficial de TVG (RO) se
-    respeta siempre: es la llegada, no la salida.
+    La primera que la marque salida manda: si TVG todavia no la da por salida
+    y Stake o NYRA si, queda «SK». Lo que TVG ya diga (salida u oficial) se
+    respeta.
     """
-    reales = salidas(nombre_pista, fecha, horas)
-    if reales is None:
-        return dict(estados_tvg)
+    reales = salidas(nombre_pista, fecha, horas) or set()
     final = dict(estados_tvg)
-    for num in horas:
-        actual = estados_tvg.get(num)
-        if actual == "RO":
-            continue
-        if num in reales:
+    for num in reales:
+        if final.get(num) in (None, "O", "IC"):
             final[num] = "SK"
-        elif actual not in (None, "O", "IC"):
-            final[num] = "IC"
     return final
 
 

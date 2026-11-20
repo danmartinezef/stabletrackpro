@@ -3462,7 +3462,7 @@ def main() -> int:
     _est = _sr.estados_con_salida_real({5: "IC", 6: "O", 7: "SK"}, "Gulfstream Park", "2026-11-20", _horas)
     revisar("Stake dice que salio la 5: arrancada aunque TVG no lo diga", _est[5] == "SK", str(_est))
     revisar("una «Closed» mucho antes de la hora no vale", _est[6] == "O", str(_est))
-    revisar("si Stake no la da por salida, TVG no la arranca", _est[7] == "IC", str(_est))
+    revisar("si TVG la da por salida primero, tambien vale", _est[7] == "SK", str(_est))
     revisar(
         "el oficial de TVG se respeta",
         _sr.estados_con_salida_real({5: "RO"}, "Gulfstream Park", "2026-11-20", _horas)[5] == "RO",
