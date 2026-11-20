@@ -4264,7 +4264,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.105"
+VERSION_APP = "1.1.106"
 
 ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -25602,7 +25602,10 @@ class UIManagerMixin:
         # devuelve el pick entero (ver _resultado_pick, "UNA PATA ANULADA
         # DEVUELVE EL TICKET"). El cartel quedo viejo y le decia al cajero que
         # pagara un pick que el programa devuelve.
-        tk.Label(f, text=("Esta carrera fue suspendida o cancelada. Ya no acepta apuestas." + "\n\n"
+        # "SUSPENDIDA", NO "SUSPENDIDA O CANCELADA". Danny (20 nov 2026): "fue
+        # SUSPENDIDA, una carrera cerrada es una cosa distinta... son dos cosas
+        # distintas sea por algo oficial o por que se hizo de manera manual".
+        tk.Label(f, text=("Esta carrera fue SUSPENDIDA. No acepta apuestas." + "\n\n"
                           "Apuestas de ESTA carrera (ganador, exacta, trifecta...): se devuelve el dinero." + "\n"
                           "Picks (Pick 3, Pick 4...) que incluyen esta carrera: se devuelve el dinero del pick entero."),
                  bg=T["panel"], fg=T["texto"], font=("Segoe UI", 11),

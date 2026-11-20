@@ -4188,6 +4188,75 @@ _CARTELERA_SEGUNDOS = 30      # cada cuánto se refresca la jornada
 _CARTELERA_ARRANCADA = False  # el hilo arranca UNA sola vez por proceso
 
 
+def _sin_perder_pistas(viejos, nuevos):
+    """La jornada nueva, SIN perder una pista que ya estaba y que todavia tiene
+    carreras por correr.
+
+    Danny (20 nov 2026): en la caja DEMO no salian Churchill ni Woodbine, con las
+    dos corriendo. "Eso no deberia pasar de ninguna forma y es un error GRAVE".
+    Cada 30 s se reemplazaba la jornada ENTERA con lo que trajera TVG: si en esa
+    vuelta TVG contestaba a medias, la pista que faltaba desaparecia del servidor
+    y la caja que cargara en ese momento se quedaba sin ella. Una pista solo se va
+    cuando ya no le queda ninguna carrera de hoy por correr (su ultima hora, mas 3
+    horas de margen para resultados)."""
+    if not viejos:
+        return nuevos
+    # LAS CARRERAS QUE YA TIENEN RESULTADO OFICIAL NO SE TOCAN. Danny (20 nov
+    # 2026): "el servidor NO DEBE reemplazar la cartelera de las carreras que YA
+    # TIENEN RESULTADOS, solo las que vienen, las carreras que ya pasaron y tienen
+    # resultados oficiales no van a tener nuevas actualizaciones". Se queda la
+    # que ya estaba, con todo lo que se le sumo (suspension, cierre, resultado).
+    try:
+        def _dia(c):
+            x = c.get("_cierre_original") or c.get("cierre")
+            return x.strftime("%Y-%m-%d") if isinstance(x, datetime) else ""
+
+        viejas_por = {}
+        for h in viejos:
+            for c in h.get("carreras") or []:
+                # El DIA va en la clave: la Woodbine 3 de mañana no es la de hoy.
+                viejas_por[(h.get("codigo"), c.get("numero"), _dia(c))] = c
+
+        def _terminada(c):
+            if c.get("_resultado") or c.get("_posiciones"):
+                return True
+            dbid = c.get("db_carrera_id")
+            try:
+                return bool(dbid) and core._hay_resultado_oficial(dbid)
+            except Exception:
+                return False
+
+        for h in nuevos:
+            cars = h.get("carreras") or []
+            for i, c in enumerate(cars):
+                vieja = viejas_por.get((h.get("codigo"), c.get("numero"), _dia(c)))
+                if vieja is not None and _terminada(vieja):
+                    cars[i] = vieja
+    except Exception:
+        pass
+    try:
+        ya = {h.get("codigo") for h in nuevos}
+        ahora = core.ahora_colombia()
+        hoy = ahora.strftime("%Y-%m-%d")
+        conservadas = []
+        for h in viejos:
+            cod = h.get("codigo")
+            if not cod or cod in ya:
+                continue
+            horas = [c.get("_cierre_original") or c.get("cierre") for c in h.get("carreras") or []]
+            horas = [x for x in horas if isinstance(x, datetime)]
+            if horas and max(horas).strftime("%Y-%m-%d") == hoy \
+                    and max(horas) + timedelta(hours=3) > ahora:
+                conservadas.append(h)
+        if conservadas:
+            print("[CARTELERA] TVG no trajo %s en esta vuelta: se conservan (les quedan carreras hoy)"
+                  % ", ".join(sorted(h.get("codigo") for h in conservadas)), flush=True)
+            return list(nuevos) + conservadas
+    except Exception:
+        pass
+    return nuevos
+
+
 def _refrescar_cartelera_siempre():
     """Mantiene la jornada cargada EN EL SERVIDOR, refrescándola sola.
 
@@ -4215,7 +4284,7 @@ def _refrescar_cartelera_siempre():
             try:
                 hips, _ = core._cargar_desde_tvg()
                 if hips:
-                    core.HIPODROMOS = hips
+                    core.HIPODROMOS = _sin_perder_pistas(core.HIPODROMOS, hips)
             except Exception:
                 pass      # si falla, se conserva la última que sí llegó
             _tm.sleep(_CARTELERA_SEGUNDOS)
