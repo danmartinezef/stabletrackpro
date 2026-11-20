@@ -25829,6 +25829,24 @@ class UIManagerMixin:
         if not self.carrera_actual:
             return
 
+        # SUSPENDIDA ANTES QUE NADA, AUNQUE TVG TRAIGA UNA LLEGADA. Danny (20 nov
+        # 2026): Woodbine 3 estaba suspendida y la pantalla mostraba el cuadro de
+        # resultados de TVG (que devolvio todas las apuestas): "ahi simplemente
+        # tendria que salir el mensaje de CARRERA SUSPENDIDA y el aviso de que se
+        # devuelven los tickets". El refresco de la pantalla entra por aca sin
+        # pasar por _actualizar_vista_caballos, que era el unico que lo miraba.
+        try:
+            _susp = _carrera_suspendida_para_ticket(
+                self.carrera_actual, self.carrera_actual.get("track_codigo", ""),
+                self.carrera_actual.get("numero"), getattr(self, "local_id", None),
+                self.cliente_id)
+        except Exception:
+            _susp = False
+        if _susp:
+            self._barra_posiciones(False)
+            self._render_suspendida()
+            return
+
         # Si la carrera ya terminó y hay resultado de TVG → mostrar RESULTADOS
         if (estado_carrera(self.carrera_actual) == "finished"
                 and self.carrera_actual.get("_resultado")):
