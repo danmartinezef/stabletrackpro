@@ -22673,10 +22673,12 @@ def _carrera_suspendida(codigo, numero):
     # suspendia a mano— y este guard, pensado para las lecturas malas de las
     # fuentes, le borraba la decision en silencio. El boton confirmaba, avisaba
     # por Telegram y no hacia nada.
-    if a_mano:
-        return True
-    if str(_ts_estado(codigo, numero) or "").strip().lower() == "open":
-        return False
+    # YA NO SE ESPERA A TWINSPIRES. Danny (20 nov 2026): "si las fuentes la
+    # marcan como suspendida, eso debe cerrar de una vez". Con TwinSpires en
+    # "Open" se ignoraba la marca de Stake, NYRA o TVG hasta que TwinSpires se
+    # actualizara. Lo del 13 ago ya lo cuida cada lector: TwinSpires solo marca
+    # tras 5 lecturas seguidas y borra su marca si la carrera vuelve a abrir, y
+    # Stake borra la suya en cuanto deja de mostrarla suspendida.
     return True
 
 

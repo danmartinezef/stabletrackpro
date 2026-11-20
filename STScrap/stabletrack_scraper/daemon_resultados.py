@@ -517,6 +517,17 @@ def _procesar_carrera(conn, id_car: int, codigo: str, num_car: int, fecha: str,
     # Si TVG la dio por suspendida (devolvio todo), otra fuente no le pone ganador.
     if _suspendida_por_tvg(codigo, num_car):
         return False
+    # Y SI LA SUSPENDIO CUALQUIER OTRA FUENTE (Stake "Abandoned", NYRA cancelada,
+    # TwinSpires, o a mano) tampoco se le pone una llegada SIN PAGOS. Danny (20 nov
+    # 2026): "si Stake o NYRA la marcan como suspendida tambien es informacion
+    # clave... fue gracias a Stake que supimos". Woodbine 3: Stake la paso a
+    # Abandoned a las 14:16 y a las 15:15 este camino le guardo "gano el 4, win
+    # $0". Con PAGOS de verdad si se guarda: es que corrio y la suspension era
+    # falsa (Finger Lakes 2, 18 nov: Stake la marco y despues se corrio).
+    if not float(res.get("pago_win") or 0) > 0 and _suspendida_por_alguna(conn, codigo, num_car):
+        log.info("[SUSPENDIDA] %s C%s: llegada sin pagos de una carrera suspendida -> no se guarda",
+                 codigo, num_car)
+        return False
 
     if _guardar_pago_carrera(conn, id_car, res):
         log.info("RESULTADO %s C%s: ganador #%s win=$%.2f",
@@ -916,6 +927,44 @@ def _tvg_devolvio_todo(race: dict) -> bool:
         if codigo == "WN":
             win = True
     return win
+
+
+def _suspendida_por_alguna(conn, track, num) -> bool:
+    """True si CUALQUIER fuente marco la carrera suspendida en las ultimas 4 horas
+    (el mismo archivo y la misma vigencia que usa la app): TVG ("cod:"), Stake,
+    TwinSpires o el dueño ("man:"), y NYRA (que escribe por la app con "cod:").
+    El nombre se compara EXACTO: "woodbine" no es "woodbinemohawkpark"."""
+    import re
+    try:
+        with open(SUSP_PATH, encoding="utf-8") as f:
+            d = json.load(f) or {}
+    except Exception:
+        return False
+    try:
+        fila = conn.execute("SELECT nombre FROM hipodromos WHERE codigo=?", (track,)).fetchone()
+        nombre = re.sub(r"[^a-z0-9]", "", str(fila[0] if fila else "").lower())
+    except Exception:
+        nombre = ""
+    cod = str(track).upper()
+    ahora = time.time()
+    for k, ts in d.items():
+        try:
+            if ahora - float(ts) >= 4 * 3600:
+                continue
+            k = str(k)
+            if k.startswith("man:"):
+                k = k[4:]
+            clave, _, n = k.rpartition("|")
+            if str(n) != str(num):
+                continue
+            if clave.startswith("cod:"):
+                if clave[4:].upper() == cod:
+                    return True
+            elif nombre and clave == nombre:
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def _suspendida_por_tvg(track, num) -> bool:
