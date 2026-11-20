@@ -20365,6 +20365,48 @@ def _nyra_cubre(codigo_track) -> bool:
     return bool(_nyra_clave_de(codigo_track))
 
 
+_marcas_ignoradas_vistas = set()
+
+
+def _marca_ignorada(fuente, codigo, numero, pautada, marca_epoch=None):
+    """Una fuente marco "cerrada" una carrera y el filtro NO le creyo (antes de la
+    hora pautada). Danny (20 nov 2026), paso 1: que quede anotado y le llegue un
+    Telegram en el momento, por si alguna vez es una salida real adelantada. Solo
+    en el servidor, solo EE.UU./Canada, una vez por fuente y carrera. NO cambia
+    como se cierra nada."""
+    try:
+        if not globals().get("ES_EL_SERVIDOR_CENTRAL") or not codigo or not numero:
+            return
+        h = next((x for x in HIPODROMOS if x.get("codigo") == codigo), None)
+        if not h or str(h.get("pais") or "").strip().upper() not in ("USA", "US", "CA", "CAN"):
+            return
+        dia = ahora_colombia().strftime("%Y-%m-%d")
+        k = (dia, fuente, codigo, int(numero))
+        if k in _marcas_ignoradas_vistas:
+            return
+        _marcas_ignoradas_vistas.add(k)
+        ahora = ahora_colombia()
+        marca = (datetime.fromtimestamp(marca_epoch, ZONA_COLOMBIA).replace(tzinfo=None)
+                 if marca_epoch else ahora)
+        fila = {"pista": h.get("nombre") or codigo, "codigo": codigo, "carrera": int(numero),
+                "fuente": fuente, "marco_cerrada": marca.strftime("%H:%M:%S"),
+                "hora_pautada": pautada.strftime("%H:%M:%S") if isinstance(pautada, datetime) else "",
+                "minutos_antes": (round((pautada - marca).total_seconds() / 60.0, 1)
+                                  if isinstance(pautada, datetime) else None),
+                "que_se_hizo": "IGNORADA: la carrera sigue abierta"}
+        carpeta = os.path.join(os.path.dirname(DB_PATH), "registro_cierres")
+        os.makedirs(carpeta, exist_ok=True)
+        with open(os.path.join(carpeta, "marcas_ignoradas_%s.jsonl" % dia), "a", encoding="utf-8") as f:
+            f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+        texto = ("\u26a0\ufe0f MARCA IGNORADA: %s marco %s carrera %s cerrada a las %s y su hora es %s. "
+                 "Se ignoro (la carrera sigue abierta). Si de verdad salio, cierrala a mano."
+                 % (fuente, fila["pista"], numero, fila["marco_cerrada"][:5], fila["hora_pautada"][:5]))
+        import threading as _th
+        _th.Thread(target=lambda: notificar_evento("sistema", texto), daemon=True).start()
+    except Exception:
+        pass
+
+
 def _nyra_salio(codigo_track, numero_carrera, pautada=None):
     """Epoch en que NYRA vio SALIR la carrera, o None (sin dato / apagada).
 
@@ -20402,6 +20444,8 @@ def _nyra_salio(codigo_track, numero_carrera, pautada=None):
             _pe = datetime.strptime(str(_p)[:19], "%Y-%m-%dT%H:%M:%S").replace(
                 tzinfo=_tz.utc).timestamp()
             if _t < _pe:
+                _marca_ignorada("NYRA", codigo_track, numero_carrera,
+                                pautada if isinstance(pautada, datetime) else None, _t)
                 return None
         return _t
     except Exception:
@@ -23508,6 +23552,14 @@ def _estado_carrera_calculo(carrera):
     # Y CUALQUIERA QUE LA VEA PRIMERO CIERRA (Danny, 20 nov 2026: "fue error mio
     # decirte que solo nyra y stake"): TwinSpires y TVG tambien en las pistas de
     # Stake o NYRA. Stake y NYRA van antes porque se miran primero.
+    if codigo and numero and _muy_temprano:
+        try:
+            if _ts_esta_off(codigo, numero):
+                _marca_ignorada("TwinSpires", codigo, numero, min(_pautadas))
+            if _tvg_esta_cerrada(codigo, numero):
+                _marca_ignorada("TVG", codigo, numero, min(_pautadas))
+        except Exception:
+            pass
     if codigo and numero and not _muy_temprano:
         ts_off = _ts_esta_off(codigo, numero)
         if ts_off:
