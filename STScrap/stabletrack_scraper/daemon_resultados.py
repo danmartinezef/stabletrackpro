@@ -1566,6 +1566,7 @@ def _hilo_scratches():
 
 # ── Hilo 5: Tickets pendientes de días anteriores ────────────────────────────
 
+_pasados_avisados: set = set()
 HORAS_TIMEOUT_TICKET = 48   # ticket pendiente >48 h sin resultado → perdedor automático
 
 
@@ -1633,21 +1634,24 @@ def _hilo_pasados():
                     horas_pendiente = (ahora_dt - fecha_dt).total_seconds() / 3600
                 except Exception:
                     horas_pendiente = 0
+                # NUNCA PERDEDOR SIN HABER VISTO EL RESULTADO. Danny (19 nov
+                # 2026): un ganador marcado perdedor es de lo mas grave. Estos
+                # tres casos (por tiempo, pista que no esta, carrera que no
+                # aparece) escribian 'perdedor' a ciegas. Ahora se quedan en
+                # pendiente —que es la verdad— y se anota una vez.
                 if horas_pendiente >= HORAS_TIMEOUT_TICKET:
-                    log.info("[PASADOS] Ticket #%d — %s %s — lleva %.0fh sin resultado → perdedor (timeout)",
-                             tk_id, hip_nombre, car_nombre, horas_pendiente)
-                    conn.execute("UPDATE tickets SET resultado='perdedor' WHERE id=?", (tk_id,))
-                    conn.commit()
+                    if tk_id not in _pasados_avisados:
+                        _pasados_avisados.add(tk_id)
+                        log.warning("[PASADOS] Ticket #%d — %s %s — lleva %.0fh sin resultado: queda PENDIENTE (revisar a mano)",
+                                    tk_id, hip_nombre, car_nombre, horas_pendiente)
                     continue
 
                 # Caso C: hipódromo no está en nuestro sistema (pista internacional eliminada)
                 if hip_nombre not in hipodromos_validos:
-                    log.info("[PASADOS] Ticket #%d — hipódromo '%s' no está en el sistema → perdedor",
-                             tk_id, hip_nombre)
-                    conn.execute(
-                        "UPDATE tickets SET resultado='perdedor' WHERE id=?", (tk_id,)
-                    )
-                    conn.commit()
+                    if tk_id not in _pasados_avisados:
+                        _pasados_avisados.add(tk_id)
+                        log.warning("[PASADOS] Ticket #%d — hipódromo '%s' no está en el sistema: queda PENDIENTE",
+                                    tk_id, hip_nombre)
                     continue
 
                 # Caso B: carrera_id no existe en DB (ID stale de DB reseteada)
@@ -1680,12 +1684,10 @@ def _hilo_pasados():
                             car_existe = True
                         else:
                             # No se puede encontrar la carrera → perdedor
-                            log.info("[PASADOS] Ticket #%d — carrera_id=%d no existe y no hay alternativa → perdedor",
-                                     tk_id, car_id)
-                            conn.execute(
-                                "UPDATE tickets SET resultado='perdedor' WHERE id=?", (tk_id,)
-                            )
-                            conn.commit()
+                            if tk_id not in _pasados_avisados:
+                                _pasados_avisados.add(tk_id)
+                                log.warning("[PASADOS] Ticket #%d — carrera_id=%d no existe y no hay alternativa: queda PENDIENTE",
+                                            tk_id, car_id)
                             continue
 
                 # Caso A: intentar procesar carrera normal si aún no lo hemos hecho

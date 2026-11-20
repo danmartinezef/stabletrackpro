@@ -80,9 +80,15 @@ def revisar(con):
         if tk.get("pick_legs") or (tk.get("tipo") or "") in getattr(core, "TIPOS_PICK", ()):
             continue                       # los picks van por revisar_picks.py
         try:
-            premio = core._leer_premio_real(tk) or 0
+            premio = core._leer_premio_real(tk)
         except Exception as e:
             print("   (no se pudo calcular %s: %s)" % (t["codigo"], e))
+            continue
+        # None = la base no tiene el pago de ESA apuesta (el place o el show de
+        # un caballo que no gano, una exotica que llego tarde). Contarlo como 0
+        # pasaba a PERDEDOR tickets que ganaron (19 nov 2026: siete, todos =
+        # TVG). Sin prueba no se cambia nada.
+        if premio is None:
             continue
         debia = "ganador" if premio > 0 else "perdedor"
         if debia != (t["resultado"] or ""):

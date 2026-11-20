@@ -22278,6 +22278,10 @@ def _stake_casa(nn, sn) -> bool:
         return True
     if not (nn in sn or sn in nn):
         return False
+    # Un nombre corto casa por casualidad dentro de otro: el "oi" de Stake (Oi,
+    # Japon) esta dentro de "assiniboiadowns". Corto, solo si es identico.
+    if min(len(nn), len(sn)) < 5:
+        return False
     # El "woodbine" de Stake es Woodbine (purasangres), NUNCA Woodbine Mohawk
     # Park (trote): el 14 y 15 nov cerro Mohawk 1-11 con las carreras de la
     # tarde de Woodbine, cinco horas antes de su hora.
@@ -22288,6 +22292,21 @@ def _stake_casa(nn, sn) -> bool:
         _stake_casa_cache["sig"] = sig
         _stake_casa_cache["d"] = {}
         _stake_casa_cache["nombres"] = {_norm_pista(h.get("nombre", "")) for h in HIPODROMOS}
+        # TAMBIEN LAS PISTAS QUE HOY NO CORREN. Si solo se miran las de hoy, el
+        # nombre de Stake de una pista que no esta en la lista cae en la mas
+        # parecida que si este: asi el "woodbine" de Stake cerro Woodbine Mohawk
+        # (14 y 15 nov). Con todas las de la base, gana siempre la mas parecida.
+        # Solo EE.UU. y Canada: el "belmont-park" de Stake es el Belmont de
+        # EE.UU. y no puede perderlo por el Belmont Park de Australia.
+        try:
+            _cn = sqlite3.connect(DB_PATH, timeout=5)
+            _stake_casa_cache["nombres"] |= {_norm_pista(r[0] or "") for r in
+                                             _cn.execute("SELECT nombre FROM hipodromos "
+                                                         "WHERE pais IN ('USA','CA')")}
+            _cn.close()
+        except Exception:
+            pass
+        _stake_casa_cache["nombres"].discard("")
     r = _stake_casa_cache["d"].get((nn, sn))
     if r is None:
         otros = _stake_casa_cache["nombres"] - {nn}
@@ -23453,7 +23472,9 @@ def _estado_carrera_calculo(carrera):
     #     carrera antes que stake porque la regla es que es el que primero salga
     #     pero lo que no puede pasar es cerrar una carrera antes de la hora
     #     pautada a menos que salga como suspendida" (eso lo cuida _nyra_salio).
-    if codigo and numero and _nyra_salio(codigo, numero, carrera.get("cierre")):
+    # Y TAMPOCO ANTES DE NUESTRA HORA (`_antes_de_hora`, igual que Stake):
+    # `_nyra_salio` compara con la hora de NYRA, que puede no ser la nuestra.
+    if codigo and numero and not _antes_de_hora             and _nyra_salio(codigo, numero, carrera.get("cierre")):
         _cierre_log[key] = {"fuente": "nyra", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "nyra", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora
