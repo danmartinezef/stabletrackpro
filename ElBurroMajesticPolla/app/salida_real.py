@@ -155,7 +155,7 @@ def estados_con_salida_real(estados_tvg: dict, nombre_pista: str, fecha: str, ho
     return final
 
 
-async def vigilar(despertar: asyncio.Event) -> None:
+async def vigilar(despertar: asyncio.Event, al_salir=None) -> None:
     """Cada segundo mira si los archivos de Stake y NYRA cambiaron; si aparece
     una salida nueva de una pista con jornada, despierta al vigilante."""
     visto: dict[str, float] = {}
@@ -177,6 +177,13 @@ async def vigilar(despertar: asyncio.Event) -> None:
                 if nuevas:
                     conocidas |= nuevas
                     if not primera:
+                        # El arranque YA (sin esperar la vuelta completa), y
+                        # despues la vuelta de siempre.
+                        if al_salir is not None:
+                            try:
+                                await asyncio.to_thread(al_salir)
+                            except Exception:  # noqa: BLE001
+                                pass
                         despertar.set()
             primera = False
         except asyncio.CancelledError:

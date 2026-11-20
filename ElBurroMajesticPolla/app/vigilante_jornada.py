@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from datetime import date, datetime, timedelta
 
 # Cada minuto, COMO RESPALDO. Lo normal es que TVG avise en vivo (ver
@@ -62,6 +63,9 @@ CADA_SEGUNDOS = 60
 
 # Lo despierta el aviso en vivo de TVG.
 despertar = asyncio.Event()
+# El aviso de arranque lo puede dar la vuelta o el arranque rapido (Stake o
+# NYRA): con el candado no salen dos.
+_candado_arranque = threading.Lock()
 # Tras una vuelta despertada, otra a los pocos segundos: la llegada oficial
 # puede tardar un poco mas en salir en la pagina de TVG que en el aviso.
 OTRA_VUELTA_EN = 15
@@ -287,10 +291,11 @@ def _una_vuelta() -> None:
             # guardar, no se manda una tabla que no existe.
             # Arranco una: se avisa UNA vez. El aviso queda guardado con su
             # clase, y eso es lo que dice si ya salio.
-            for orden in arrancaron:
-                clase = f"arranco_{jornada.id}_{orden}"
-                if db.query(Aviso).filter(Aviso.clase == clase).first() is None:
-                    avisos.arranco_carrera(jornada.id, orden)
+            with _candado_arranque:
+                for orden in arrancaron:
+                    clase = f"arranco_{jornada.id}_{orden}"
+                    if db.query(Aviso).filter(Aviso.clase == clase).first() is None:
+                        avisos.arranco_carrera(jornada.id, orden)
             if nuevas:
                 avisos.tras_carrera(jornada.id, max(nuevas))
 
@@ -450,6 +455,43 @@ def _hacer_las_cuentas_que_tocan() -> int:
     for id_jornada in hechas:
         avisos.resultados(id_jornada)
     return len(hechas)
+
+
+def arranque_rapido() -> None:
+    """Stake o NYRA acaban de marcar una salida: el arranque se da YA.
+
+    Danny (20 nov 2026): NYRA la marco y El Burro tardo 12 s. Era la vuelta
+    completa: esperaba 2 s y le pedia a TVG y a la pagina retirados, horas,
+    cuotas, estados y resultados antes de llegar al arranque. Aqui no se pide
+    nada a nadie: se lee el archivo de Stake y NYRA, se da el aviso de arranque
+    y se cierra la polla que cierra «al arrancar». La vuelta completa sigue
+    despues, como siempre.
+    """
+    from app import avisos, salida_real
+    from app.db import Sesion
+    from app.modelos import JORNADA_ABIERTA, JORNADA_CERRADA, Aviso, Jornada
+
+    dias = [date.today().isoformat(), (date.today() - timedelta(days=1)).isoformat()]
+    with _candado_arranque:
+        with Sesion() as db:
+            jornadas = (
+                db.query(Jornada)
+                .filter(
+                    Jornada.fecha.in_(dias),
+                    Jornada.estado.in_([JORNADA_ABIERTA, JORNADA_CERRADA]),
+                )
+                .all()
+            )
+            for jornada in jornadas:
+                horas = {c.numero: c.hora_utc for c in jornada.carreras}
+                reales = salida_real.salidas(jornada.hipodromo_nombre, jornada.fecha, horas) or set()
+                for c in sorted(jornada.carreras, key=lambda c: c.orden):
+                    if c.numero not in reales or c.resultado is not None:
+                        continue
+                    clase = f"arranco_{jornada.id}_{c.orden}"
+                    if db.query(Aviso).filter(Aviso.clase == clase).first() is None:
+                        avisos.arranco_carrera(jornada.id, c.orden)
+    _cerrar_las_que_ya_largaron()
 
 
 def _reintentar_avisos() -> None:

@@ -108,7 +108,7 @@ async def al_arrancar(_: FastAPI) -> AsyncIterator[None]:
         # TVG en vivo: despierta al de la jornada en cuanto algo cambia.
         asyncio.create_task(escucha_tvg.escuchar(vigilante_jornada.despertar)),
         # Stake y NYRA (los lectores de StableTrack): el arranque de verdad.
-        asyncio.create_task(salida_real.vigilar(vigilante_jornada.despertar)),
+        asyncio.create_task(salida_real.vigilar(vigilante_jornada.despertar, vigilante_jornada.arranque_rapido)),
     ]
     try:
         yield

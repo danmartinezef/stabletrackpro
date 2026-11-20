@@ -3501,6 +3501,41 @@ def main() -> int:
         revisar("si su hoja ya se rehizo, no se manda la vieja", _nue.estado == "descartado", _nue.estado)
     _tg.configurado, _tg._mandar = _conf, _mand
 
+    print("\n36) Stake o NYRA marcan la salida: el arranque se da en ese instante")
+    from app import salida_real as _sr2, vigilante_jornada as _vj  # noqa: PLC0415
+    from app.modelos import Aviso as _Av2, Jornada as _Jo2  # noqa: PLC0415
+
+    _rapida = _jornada_con_cierre(0, "CDZ")
+    admin.post(f"/api/jornadas/{_rapida}/abrir")
+    with Sesion() as _s:
+        _jr = _s.get(_Jo2, _rapida)
+        _jr.fecha = datetime.utcnow().date().isoformat()
+        for c in _jr.carreras:
+            c.hora_utc = datetime.utcnow() - timedelta(minutes=1) + timedelta(minutes=30 * (c.orden - 1))
+        _nombre = _jr.hipodromo_nombre
+        _num1 = next(c.numero for c in _jr.carreras if c.orden == 1)
+        _s.commit()
+    _carpeta_antes2 = _sr2.CARPETA
+    _sr2.CARPETA = _tmp.mkdtemp()
+    for _n, _d in (("stake_daemon.hb", {}), ("stake_pistas.json", {"pistas": [_nombre]}),
+                   ("stake_cerradas.json", {f"{_sr2.normalizar(_nombre)}|{_num1}": _t.time()})):
+        with open(os.path.join(_sr2.CARPETA, _n), "w", encoding="utf-8") as f:
+            _json.dump(_d, f)
+    _t0 = _t.time()
+    _vj.arranque_rapido()
+    with Sesion() as _s:
+        # Cuanto tardo el aviso de arranque en quedar (despues va el PDF del cierre).
+        _av = _s.query(_Av2).filter(_Av2.clase == f"arranco_{_rapida}_1").first()
+        _dura = (_av.creado_utc - datetime.utcfromtimestamp(_t0)).total_seconds() if _av else 99
+    _vj.arranque_rapido()
+    with Sesion() as _s:
+        _n_av = _s.query(_Av2).filter(_Av2.clase == f"arranco_{_rapida}_1").count()
+        _est = _s.get(_Jo2, _rapida).estado
+    revisar("Stake la marca salida: el aviso de arranque sale una sola vez", _n_av == 1, str(_n_av))
+    revisar("y la polla que cierra al arrancar queda cerrada", _est == "cerrada", _est)
+    revisar("el aviso de arranque sale en menos de 1 s (sin preguntarle a TVG ni a la pagina)", _dura < 1, f"{_dura:.2f} s")
+    _sr2.CARPETA = _carpeta_antes2
+
     print("\n" + "=" * 62)
     if fallos:
         print(f"FALLARON {len(fallos)} de {pasos} comprobaciones:")
