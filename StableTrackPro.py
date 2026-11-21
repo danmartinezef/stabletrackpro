@@ -12327,6 +12327,25 @@ def avisar_facturas_sin_pagar() -> int:
         except Exception as e:
             _log_error("avisar_facturas_sin_pagar envio (%s): %s" % (cid, e))
             continue
+        # Y LA FACTURA NUEVA EN PDF, EN EL MISMO CHAT. Danny (20 nov 2026): "las
+        # facturas de las personas las deberia mandar en PDF de una vez, sin que
+        # ellos tengan que descargarlo". Solo las NUEVAS (el recordatorio diario no
+        # repite el archivo) y solo si el dueño quiere este aviso.
+        if nuevas:
+            try:
+                _chat_f = (neg_get(cid, "alertas_tg_chat_id", None)
+                           if _dueno_quiere(cid, "factura_sin_pagar") else None)
+            except Exception:
+                _chat_f = None
+            if _chat_f:
+                for f in nuevas:
+                    try:
+                        _fa = leer_factura(int(f["id"])) or f
+                        _tg_enviar_documento(_chat_f, "Factura %s.pdf" % (_fa.get("numero") or f["id"]),
+                                             generar_pdf_factura(_fa),
+                                             "Factura %s · %s" % (_fa.get("numero") or "", _fa.get("local") or ""))
+                    except Exception as e:
+                        _log_error("factura en PDF por Telegram (%s/%s): %r" % (cid, f.get("id"), e))
         for f in nuevas:
             avisadas.add(int(f["id"]))
         _marcar_aviso_cobro(clave)
@@ -18402,6 +18421,27 @@ TITULO_EVENTO = {
     "caballo_retirado":     "\U0001F40E CABALLO RETIRADO",
     "sistema":              "\u2699 SISTEMA",
 }
+
+
+def _tg_enviar_documento(chat_id, nombre, datos, texto=""):
+    """Manda un ARCHIVO (PDF) por Telegram con el bot del proveedor. Solo en quien
+    tiene el bot (el servidor). Devuelve True si Telegram lo recibio. Danny (20 nov
+    2026): las facturas y el reporte del dia, en PDF, sin tener que descargarlos."""
+    tok, _ = _equipo_tg_cfg()
+    if not tok or not chat_id or not datos:
+        return False
+    try:
+        import requests as _rq
+        r = _rq.post("https://api.telegram.org/bot%s/sendDocument" % tok,
+                     data={"chat_id": str(chat_id), "caption": (texto or "")[:1000]},
+                     files={"document": (nombre, datos, "application/pdf")}, timeout=60)
+        ok = bool(r.ok and (r.json() or {}).get("ok"))
+        if not ok:
+            _log_error("Telegram no recibio el documento %s: %s" % (nombre, str(r.text)[:200]))
+        return ok
+    except Exception as e:
+        _log_error("Telegram documento %s: %r" % (nombre, e))
+        return False
 
 
 def _tg_enviar(chat_id, texto):
