@@ -73,7 +73,7 @@ try {
     if (Test-Path $localB) {
         Apunta "El Burro ya estaba: $nombreB"
     } else {
-        $r = EnElServidor "bash ~/respaldo_elburro.sh $nombreB"
+        $r = EnElServidor "bash ~/st/respaldo_elburro.sh $nombreB"
         if ("$r" -notmatch "BIEN") { throw "no se pudo armar la copia de El Burro en el servidor" }
         & scp -i $Llave -o StrictHostKeyChecking=no "${Servidor}:/tmp/$nombreB" $localB
         EnElServidor "sudo rm -f /tmp/$nombreB" | Out-Null
@@ -98,7 +98,7 @@ try {
                 $hasta = (Get-Date).AddDays(-$DiasAviso).ToString("dd/MM/yyyy")
                 $txt = "🗂️ RESPALDOS: YA PUEDES BORRAR LOS VIEJOS`nEn tu computador hay $($viejos.Count) copias de respaldo de antes del $hasta (mas de 30 dias), que ocupan unos $mb MB. Si quieres, borralas de la carpeta Desktop\stabletrack\respaldos_del_servidor. Las de los ultimos 30 dias dejalas: son las que sirven para volver atras."
                 $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($txt))
-                $r = EnElServidor "~/venv/bin/python ~/avisar_b64.py $b64"
+                $r = EnElServidor "~/venv/bin/python ~/st/avisar_b64.py $b64"
                 if ("$r" -match "MANDADO") { Apunta "Aviso de borrar mandado ($($viejos.Count) copias, $mb MB)." }
                 else { throw "no se pudo mandar el aviso por Telegram" }
             } else {

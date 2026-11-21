@@ -1,0 +1,7 @@
+[Unit]
+Description=StableTrack - guardian
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/st
+ExecStart=/home/azureuser/venv/bin/python /home/azureuser/st/guardian.py

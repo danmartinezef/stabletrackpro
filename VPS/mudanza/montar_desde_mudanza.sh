@@ -88,6 +88,8 @@ for s in st-stake st-twinspires st-nyra st-pantalla st-pantalla-web; do
   [ -f "/etc/systemd/system/$s.service" ] && systemctl start "$s.service"
 done
 [ -f /etc/systemd/system/podar-respaldos.timer ] && systemctl enable --now podar-respaldos.timer
+# El guardian (avisa por Telegram si un programa del servidor se apaga), 21 nov 2026.
+[ -f /etc/systemd/system/st-guardian.timer ] && systemctl enable --now st-guardian.timer
 [ -f /etc/systemd/system/vigilante-plan.timer ] && systemctl enable vigilante-plan.timer
 
 if [ -d "$TMP/elburro" ]; then

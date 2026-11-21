@@ -84,7 +84,7 @@ ULT=$(ls -t /home/azureuser/st/respaldos/stabletrack_*.db.gz 2>/dev/null | head 
 mkdir -p /tmp/mudanza/pkg/stabletrackpro && cp -a /home/azureuser/.stabletrackpro/. /tmp/mudanza/pkg/stabletrackpro/
 /home/azureuser/venv/bin/pip freeze > /tmp/mudanza/pkg/requisitos.txt
 mkdir -p /tmp/mudanza/pkg/systemd
-for s in SERVICIOS podar-respaldos; do
+for s in SERVICIOS podar-respaldos st-guardian; do
   for ext in service timer; do
     [ -f /etc/systemd/system/$s.$ext ] && cp /etc/systemd/system/$s.$ext /tmp/mudanza/pkg/systemd/
   done

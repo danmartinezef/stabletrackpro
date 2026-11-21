@@ -1,0 +1,7 @@
+[Unit]
+Description=StableTrack - guardian cada 2min
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+[Install]
+WantedBy=timers.target
