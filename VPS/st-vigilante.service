@@ -1,0 +1,14 @@
+[Unit]
+Description=StableTrack - vigilante permanente (compara cierres, resultados y tickets contra TVG; solo mira)
+After=network-online.target stabletrack.service
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/st
+ExecStart=/home/azureuser/venv/bin/python /home/azureuser/st/vigilante.py
+Restart=always
+RestartSec=10
+MemoryMax=500M
+
+[Install]
+WantedBy=multi-user.target

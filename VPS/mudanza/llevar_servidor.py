@@ -42,7 +42,7 @@ _AQUI = os.path.dirname(os.path.abspath(__file__))
 _RAIZ = os.path.dirname(os.path.dirname(_AQUI))
 _SERVIDOR_TXT = os.path.join(os.path.dirname(_AQUI), "servidor.txt")
 LLAVE = r"C:\Users\valen05\.ssh\stabletrack_key.pem"
-SERVICIOS = ["stabletrack", "st-resultados", "st-stake", "st-twinspires", "st-nyra", "st-red-cierres",
+SERVICIOS = ["stabletrack", "st-resultados", "st-stake", "st-twinspires", "st-nyra", "st-red-cierres", "st-vigilante",
              "st-pantalla", "st-pantalla-web", "vigilante-plan"]
 try:
     VIEJO = open(_SERVIDOR_TXT, encoding="utf-8").read().split()[0].strip() or "azureuser@20.55.34.81"
