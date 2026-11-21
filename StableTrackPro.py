@@ -20001,6 +20001,10 @@ _cierre_log: dict[str, dict] = {}     # {key: {fuente, tiempo, codigo, numero}}
 # (clave = nombre TVG normalizado, valor = clave TwinSpires normalizada).
 _TS_ALIAS = {
     "losalamitosquarterhorse": "losalamitosqh",
+    # 21 nov 2026: TwinSpires las llama asi; comprobado carrera por carrera
+    # (Lone Star 1-12, Evangeline 1-8). El nombre exacto, si aparece, gana.
+    "lonestarpark": "lonestar",
+    "evangelinedowns": "evangelinedownsqh",
 }
 
 # TwinSpires nombra sus pistas con PREFIJO DE PAIS y, si son galgos, con "gh"
