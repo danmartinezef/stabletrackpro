@@ -2,14 +2,15 @@
 {% block titulo %}Mi cuenta — El Burro Majestic{% endblock %}
 
 {% block estilos %}
-.semaforo { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid #EEF2F7; }
+/* SIN SCROLL DE LADO: si el texto no cabe, baja a otra linea. */
+.semaforo { display: flex; align-items: center; gap: 4px 10px; padding: 9px 2px; border-bottom: 1px solid #EEF2F7; flex-wrap: wrap; }
 .semaforo:last-child { border-bottom: 0; }
 .luz { width: 12px; height: 12px; border-radius: 999px; flex: none; }
 .luz.bien { background: var(--verde); }
 .luz.mal { background: var(--rojo); }
 .luz.tibio { background: var(--ambar); }
-.semaforo .que { flex: 1; min-width: 180px; font-weight: 700; }
-.semaforo .dice { color: #5A6B80; font-size: 9.5pt; text-align: right; }
+.semaforo .que { flex: 1 1 160px; min-width: 0; font-weight: 700; }
+.semaforo .dice { color: #5A6B80; font-size: 9.5pt; text-align: right; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .cuadro { display: flex; gap: 10px; flex-wrap: wrap; }
 .cuadro > div { flex: 1; min-width: 150px; text-align: center; background: #F7FAFD;
                 border: 1px solid var(--borde); border-radius: 10px; padding: 10px; }

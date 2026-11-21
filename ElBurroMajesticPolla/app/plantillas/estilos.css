@@ -519,7 +519,11 @@ label.campo input:focus, label.campo select:focus { outline: 2px solid var(--ver
     flex-wrap: nowrap;
   }
   .barra .marca { font-size: 11pt; flex: none; }
-  .barra .arriba-derecha { margin-left: auto; }
+  /* En un telefono angosto (320 px) el nombre y la campana se pasaban 8 px de
+     la pantalla y salia scroll de lado. El nombre se recorta; la campana, no. */
+  .barra .arriba-derecha { margin-left: auto; min-width: 0; gap: 8px; }
+  .barra .quien-soy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .campana { flex: none; }
 
   /* ── EL MENU, ABAJO ──────────────────────────────────────────────────────
      Antes iba arriba, en una tira que se deslizaba de lado: cabian "Jornadas"

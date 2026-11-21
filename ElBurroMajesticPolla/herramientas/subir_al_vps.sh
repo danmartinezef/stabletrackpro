@@ -33,7 +33,7 @@
 set -u
 
 LLAVE="${LLAVE:-C:\\Users\\valen05\\.ssh\\stabletrack_key.pem}"
-SERVIDOR="${SERVIDOR:-azureuser@20.55.34.81}"
+SERVIDOR="${SERVIDOR:-azureuser@3.22.192.168}"   # AWS desde el 20 nov 2026 (antes Azure 20.55.34.81)
 SITIO="${SITIO:-https://elburromajestic.com}"
 DONDE="/opt/elburro"
 

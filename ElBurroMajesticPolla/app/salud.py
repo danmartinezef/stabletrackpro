@@ -298,10 +298,24 @@ def _dias(cuantos: int = 4) -> list[dict]:
 
 
 def _burro(db) -> dict:
-    from app.modelos import AVISO_ENVIADO, Aviso, Jornada, Polla, Usuario
+    from app.modelos import (
+        AVISO_FALLIDO,
+        AVISO_PENDIENTE,
+        AVISO_SIN_CONFIGURAR,
+        Aviso,
+        Jornada,
+        Polla,
+        Usuario,
+    )
 
     tamano = BURRO_DB.stat().st_size / 1048576 if BURRO_DB.exists() else 0
-    sin_salir = db.query(Aviso).filter(Aviso.estado != AVISO_ENVIADO).count()
+    # Los «descartados» no cuentan: se reemplazaron por otro que si salio
+    # (los de la 3a del 20 nov). Contarlos dejaba la luz en rojo para siempre.
+    sin_salir = (
+        db.query(Aviso)
+        .filter(Aviso.estado.in_([AVISO_PENDIENTE, AVISO_FALLIDO, AVISO_SIN_CONFIGURAR]))
+        .count()
+    )
     return {
         "base_mb": round(tamano, 2),
         "usuarios": db.query(Usuario).count(),
