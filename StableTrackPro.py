@@ -6747,6 +6747,78 @@ def _hay_resultado_oficial(db_carrera_id) -> bool:
     return db_carrera_id in _ids_con_resultado_oficial()
 
 
+def _hay_pago_real(db_carrera_id) -> bool:
+    """True si la carrera tiene un resultado CON PAGOS de verdad (ganador, place o
+    show por encima de 0). Una carrera suspendida puede traer una llegada "de
+    relleno" sin pagos (Woodbine 3, 20 nov 2026: TVG devolvio todas las apuestas y
+    otro camino guardo "gano el 4, win $0"): eso no es un resultado y no puede
+    dejar un ticket perdedor ni deshacer un reembolso."""
+    if not db_carrera_id:
+        return False
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        try:
+            r = conn.execute("SELECT COALESCE(pago_win,0), COALESCE(pago_place,0), COALESCE(pago_show,0) "
+                             "FROM pagos_carrera WHERE id_carrera=?", (db_carrera_id,)).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return False
+    return bool(r) and any(float(x or 0) > 0 for x in r)
+
+
+def _reembolsar_tickets_de_suspendidas():
+    """EN EL SERVIDOR, cada minuto: los tickets de HOY de una carrera SUSPENDIDA (por
+    cualquier fuente) pasan a reembolso, tambien los que ya quedaron PERDEDOR, si la
+    carrera no tiene un resultado con pagos de verdad. Danny (21 nov 2026): que un
+    ticket quede mal decidido "es GRAVE y lo mas importante de todo".
+
+    No toca: cobrados, anulados, picks (manejo aparte), ganadores, ni carreras con
+    pagos reales (Finger Lakes 2, 18 nov: Stake la marco y despues se corrio). Si un
+    PERDEDOR pasa a reembolso, se avisa al equipo. Devuelve cuantos cambio."""
+    if not globals().get("ES_EL_SERVIDOR_CENTRAL"):
+        return 0
+    hoy = ahora_colombia().strftime("%Y-%m-%d")
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn.row_factory = sqlite3.Row
+        filas = conn.execute(
+            """SELECT t.id, t.codigo, t.tipo, t.resultado, t.monto, t.total_apuesta, t.pick_legs,
+                      t.db_carrera_id, h.codigo AS pista, h.nombre AS nombre_pista, c.numero AS num
+                 FROM tickets t
+                 JOIN carreras c ON c.id = t.db_carrera_id
+                 JOIN hipodromos h ON h.id = c.id_hipodromo
+                WHERE COALESCE(t.anulado,0)=0 AND COALESCE(t.cobrado,0)=0
+                  AND t.resultado IN ('pendiente','perdedor')
+                  AND c.fecha = ?""", (hoy,)).fetchall()
+        conn.close()
+    except Exception:
+        return 0
+    cambiados = 0
+    for r in filas:
+        try:
+            if (r["tipo"] or "") in TIPOS_PICK or (r["pick_legs"] and r["pick_legs"] not in ("[]", "")):
+                continue
+            if not _carrera_suspendida(r["pista"], int(r["num"])):
+                continue
+            if _hay_pago_real(r["db_carrera_id"]):
+                continue
+            monto = int(r["total_apuesta"] or r["monto"] or 0)
+            update_ticket_resultado(r["id"], "suspendida")
+            update_ticket_premio(r["id"], monto)
+            update_ticket_reembolso(r["id"], monto)
+            cambiados += 1
+            print("[SUSPENDIDA] ticket %s (%s) -> reembolso de %s" % (r["codigo"], r["resultado"], monto), flush=True)
+            if r["resultado"] == "perdedor":
+                notificar_evento("sistema", "✅ TICKET CORREGIDO A REEMBOLSO\nEl ticket %s (%s, %s carrera %s) "
+                                 "estaba como PERDEDOR, pero esa carrera fue SUSPENDIDA y no tiene un resultado con "
+                                 "pagos. Ya quedó para REEMBOLSO de %s." % (r["codigo"], r["tipo"], r["nombre_pista"],
+                                                                         r["num"], formato_monto(monto)))
+        except Exception:
+            continue
+    return cambiados
+
+
 def _olvidar_resultados_cacheados():
     """Obliga a releer. Se llama cuando se acaba de escribir un resultado, para
     que quien pregunte enseguida vea lo nuevo sin esperar los 3 segundos."""
@@ -28611,12 +28683,14 @@ class CarreraManagerMixin:
             # que su reembolso no se toca aunque la marca se venza.
             if (t.get("resultado") or "") == "suspendida":
                 _car = _carrera_viva(t)
+                # Y SOLO CON UN RESULTADO CON PAGOS DE VERDAD (Danny, 21 nov 2026).
+                # Una llegada "de relleno" sin pagos (todo devuelto) no deshace el
+                # reembolso: era la que dejaba el ticket pendiente y luego perdedor.
                 if (_car and not _carrera_suspendida_para_ticket(
                         _car, _car.get("track_codigo", ""), _car.get("numero"),
                         t.get("local_id"), t.get("cliente_id"))
-                        and (_car.get("_resultado") or _car.get("_posiciones")
-                             or (_car.get("db_carrera_id")
-                                 and _hay_resultado_oficial(_car["db_carrera_id"])))):
+                        and _car.get("db_carrera_id")
+                        and _hay_pago_real(_car["db_carrera_id"])):
                     t["resultado"] = "pendiente"
                     t["premio"] = 0
                     t["reembolso_monto"] = 0
@@ -28630,7 +28704,11 @@ class CarreraManagerMixin:
                           % t.get("codigo"), flush=True)
                     cambios = True
                 continue
-            if (t.get("resultado") or "pendiente") not in ("pendiente", "reembolso"):
+            # UN PERDEDOR DE UNA CARRERA SUSPENDIDA SIN PAGOS REALES TAMBIEN SE
+            # DEVUELVE (Danny, 21 nov 2026): si un resultado de relleno lo dejo
+            # perdedor antes de que llegara la suspension, nadie lo corregia.
+            _res_t = (t.get("resultado") or "pendiente")
+            if _res_t not in ("pendiente", "reembolso", "perdedor"):
                 continue
             car = _carrera_viva(t)
             if not car:
@@ -28639,6 +28717,8 @@ class CarreraManagerMixin:
                                                     car.get("numero"), t.get("local_id"),
                                                     t.get("cliente_id")):
                 continue
+            if _res_t == "perdedor" and _hay_pago_real(car.get("db_carrera_id")):
+                continue          # corrio de verdad: el perdedor es perdedor
             monto = t.get("total_apuesta") or t.get("monto", 0) or 0
             t["resultado"] = "suspendida"
             t["premio"] = monto

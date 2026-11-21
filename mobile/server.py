@@ -8210,6 +8210,12 @@ def _iniciar_colectores():
                     core._revisar_veredictos_decididos()
                 except Exception:
                     pass
+                # LOS TICKETS DE UNA CARRERA SUSPENDIDA SE DEVUELVEN, aunque ya
+                # hubieran quedado perdedor con una llegada sin pagos (21 nov 2026).
+                try:
+                    core._reembolsar_tickets_de_suspendidas()
+                except Exception:
+                    pass
 
                 # ¿LE CAMBIARON EL CODIGO A UNA PISTA?
                 #
