@@ -25158,6 +25158,17 @@ class UIManagerMixin:
         # combinaciones se ve entera sin empujar nada, y premio/emitir/gestion
         # bajan al fondo en vez de dejar un vacio detras.
         self.lbl_resumen.pack(fill="both", expand=True, pady=(3, 2))
+        # EL TEXTO USA TODO EL ANCHO DEL CUADRO. Con wraplength fijo en 370 se
+        # partia antes de llegar al borde y salian renglones de mas que no cabian
+        # (Danny, 20 nov 2026: tickets de Ganador + Place + Show ilegibles).
+        def _ancho_resumen(e, _l=self.lbl_resumen):
+            try:
+                _w = max(200, int(e.width) - 24)
+                if abs(int(float(_l.cget("wraplength"))) - _w) > 4:
+                    _l.configure(wraplength=_w)
+            except Exception:
+                pass
+        self.lbl_resumen.bind("<Configure>", _ancho_resumen, add="+")
 
         fila_premio = tk.Frame(content, bg=T["panel"])
         fila_premio.pack(fill="x")
@@ -27139,21 +27150,27 @@ class UIManagerMixin:
                         f"  {jugadas} jugadas × {formato_monto(self.monto)}"
                         f" = {formato_monto(self.monto * jugadas)}")
             elif self._hay_jugada():
+                # EN TRES RENGLONES. Danny (20 nov 2026): con varios tipos a la vez
+                # (Ganador + Place + Show) el cuadro no dejaba leer el ticket. El
+                # renglon "Tipo: Ganador + Place + Show" repetia lo que ya dice el
+                # de los montos, y el caballo va antes que los montos.
                 _pj = self._partes_de_jugada()
-                lineas[-1] = "Tipo: " + " + ".join(p["tipo"] for p in _pj)
-                lineas.append("  " + " · ".join("%s %s" % (_p["tipo"], self._fmt_apuesta(_p["monto"]))
-                                                for _p in _pj)
+                lineas.pop()          # el "Tipo: ..." de arriba: lo dice el renglon de montos
+                if self.caballos_seleccionados:
+                    c = self.caballos_seleccionados[0]
+                    lineas.append(f"#{c['num']} {c['nombre']} ({_fmt_odds(c)})")
+                else:
+                    lineas.append("(sin caballo seleccionado)")
+                lineas.append(" · ".join("%s %s" % (_p["tipo"], self._fmt_apuesta(_p["monto"]))
+                                         for _p in _pj)
                               + "  = %s" % self._fmt_apuesta(sum(p["monto"] for p in _pj)))
                 if self.caballos_seleccionados:
                     c = self.caballos_seleccionados[0]
-                    lineas.append(f"  #{c['num']} {c['nombre']} ({_fmt_odds(c)})")
                     try:
                         self.lbl_premio.configure(text=self._fmt_apuesta(sum(
                             self._premio_de_parte(p["tipo"], p["monto"], c) for p in _pj)))
                     except Exception:
                         pass
-                else:
-                    lineas.append("  (sin caballo seleccionado)")
             else:
                 lineas.append(f"  Monto: {formato_monto(self.monto)}")
                 if self.caballos_seleccionados:
