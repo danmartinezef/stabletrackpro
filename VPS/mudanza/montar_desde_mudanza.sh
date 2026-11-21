@@ -29,7 +29,7 @@ SERVICIOS="stabletrack st-resultados st-stake st-twinspires st-nyra st-red-cierr
 echo ">>> 1/6 Lo del sistema"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y python3 python3-venv python3-pip xvfb sqlite3 curl ca-certificates \
+apt-get install -y python3 python3-venv python3-pip python3-tk xvfb sqlite3 curl ca-certificates \
                    debian-keyring debian-archive-keyring apt-transport-https gnupg \
                    x11vnc novnc websockify python3-websockify
 if ! command -v google-chrome-stable >/dev/null; then
