@@ -23535,7 +23535,12 @@ def _estado_carrera_calculo(carrera):
                  if isinstance(x, datetime)]
     _muy_temprano = bool(_pautadas) and not carrera.get("_hora_dudosa") \
         and ahora < min(_pautadas) - timedelta(minutes=2)
-    if codigo and numero and _stake_esta_cerrada(codigo, numero):
+    # STAKE TAMBIEN, CON EL MISMO FILTRO. Sus cerradas se guardan SIN FECHA
+    # (pista|numero, 4 h): el 21 nov a las 00:34 las de anoche cerraron Lone
+    # Star 7, 8 y 9 de HOY, que salian a las 21:41, 22:07 y 22:33.
+    if codigo and numero and _muy_temprano and _stake_esta_cerrada(codigo, numero):
+        _marca_ignorada("Stake", codigo, numero, min(_pautadas))
+    if codigo and numero and not _muy_temprano and _stake_esta_cerrada(codigo, numero):
         _cierre_log[key] = {"fuente": "stake", "tiempo": ahora, "codigo": codigo, "numero": numero}
         _registrar_cierre(key, "stake", codigo, numero, carrera.get("cierre"), ahora)
         carrera["cierre"] = ahora

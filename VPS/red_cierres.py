@@ -120,6 +120,12 @@ def vuelta(car, visto, hechas):
         horas = [x for x in (pau, v.get("h")) if x]
         temprana = min(horas) if horas else None
         fuente = None
+        # Ni Stake ni nadie cuenta mas de 2 min antes de la hora mas temprana: las
+        # cerradas de Stake van sin fecha y las de anoche cerraron Lone Star 7-9 de
+        # hoy a las 00:34 (21 nov 2026).
+        if not temprana or ahora < temprana - 120:
+            visto.pop(k, None)
+            continue
         if core._stake_esta_cerrada(cod, num):
             fuente = "Stake"
         elif nyra_salio(cod, num, pau):
