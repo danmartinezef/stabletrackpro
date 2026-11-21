@@ -24,7 +24,11 @@ RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ProtectHome=true
+# /home queda vacio (tmpfs) salvo la carpeta donde los lectores de StableTrack
+# dejan la salida de Stake y NYRA, de SOLO LECTURA. Con ProtectHome=true no se
+# veia y El Burro nunca leyo esas senales (descubierto el 21 nov 2026).
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/azureuser/st
 ReadWritePaths=/opt/elburro
 
 [Install]

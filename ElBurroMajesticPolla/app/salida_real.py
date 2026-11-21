@@ -175,11 +175,25 @@ def arrancar(despertar: asyncio.Event, al_salir, loop: asyncio.AbstractEventLoop
     por que. En su hilo no espera a nadie, y cada paso queda en el registro
     con su hora.
     """
-    hilo = threading.Thread(
-        target=_vigilar, args=(despertar, al_salir, loop), daemon=True, name="salida-real"
-    )
-    hilo.start()
-    return hilo
+    global _hilo, _args
+    _args = (despertar, al_salir, loop)
+    _hilo = threading.Thread(target=_vigilar, args=_args, daemon=True, name="salida-real")
+    _hilo.start()
+    print(f"[salida real] hilo arrancado ({CARPETA})", flush=True)
+    return _hilo
+
+
+_hilo: threading.Thread | None = None
+_args: tuple = ()
+estado: dict = {"vueltas": 0, "cambios": 0, "ultima": 0.0}
+
+
+def revisar_hilo() -> None:
+    """Lo llama el vigilante de la jornada en cada vuelta: si el hilo murio,
+    lo vuelve a arrancar y lo deja escrito."""
+    if _hilo is not None and not _hilo.is_alive() and _args:
+        print("[salida real] el hilo estaba muerto: lo arranco otra vez", flush=True)
+        arrancar(*_args)
 
 
 def _vigilar(despertar: asyncio.Event, al_salir, loop) -> None:
@@ -189,8 +203,20 @@ def _vigilar(despertar: asyncio.Event, al_salir, loop) -> None:
     visto: dict[str, float] = {}
     conocidas: set[str] = set()
     primera = True
+    latido = 0.0
     while True:
         try:
+            estado["vueltas"] += 1
+            estado["ultima"] = time.time()
+            # Un latido en el registro cada 5 minutos: el 21 nov este hilo no
+            # dejo NI UNA linea en todo el dia y no se pudo saber por que.
+            if time.time() - latido >= 300:
+                latido = time.time()
+                print(
+                    f"[salida real] latido: pistas={sorted(pistas)} conocidas={len(conocidas)} "
+                    f"vueltas={estado['vueltas']} cambios={estado['cambios']}",
+                    flush=True,
+                )
             cambio = False
             for nombre in ("stake_cerradas.json", "nyra_off.json"):
                 try:
@@ -200,6 +226,7 @@ def _vigilar(despertar: asyncio.Event, al_salir, loop) -> None:
                 if visto.get(nombre) != m:
                     visto[nombre] = m
                     cambio = True
+                    estado["cambios"] += 1
             if cambio and pistas:
                 nuevas = _claves_de_mis_pistas() - conocidas
                 if nuevas:

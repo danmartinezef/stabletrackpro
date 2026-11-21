@@ -528,6 +528,12 @@ async def mirar_la_jornada() -> None:
             # anota y se vuelve a intentar en un minuto.
             ultima_vuelta["error"] = f"{type(e).__name__}: {e}"
         try:
+            from app import salida_real
+
+            salida_real.revisar_hilo()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             await asyncio.to_thread(_reintentar_avisos)
         except asyncio.CancelledError:
             raise
