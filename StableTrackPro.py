@@ -3208,7 +3208,7 @@ def _copiar_senales_del_central(esperando=False):
             with _stake_lock:
                 _escribir_json(ruta, {k: v for k, v in (contenido or {}).items()
                                       if not isinstance(v, (int, float))
-                                      or _t.time() - v < _STAKE_TTL})
+                                      or _susp_vigente(v)})
             continue
         if nombre in ("stake_cerradas.json",):
             with _stake_lock:
@@ -4264,7 +4264,7 @@ DB_PATH = os.path.join(_DIR, "stabletrack.db")
 #
 # Formato: MAYOR.MENOR.PARCHE, se comparan como numeros (asi 1.0.10 es mayor que
 # 1.0.9, que comparando texto no lo seria).
-VERSION_APP = "1.1.106"
+VERSION_APP = "1.1.107"
 
 ESQUEMA_VERSION = 15  # 15: tickets.jugada (Ganador+Place+Show en un papel). 14: 14: clientes.referido_de (cupones por referido). 13: 13: tickets.moneda/tasa/monto_moneda (Venezuela). 12: clientes.demo y vendedores.demo (la cuenta DEMO aparte). 11: tickets.cambio + tickets_borrados + sus triggers (el espejo
                       #     del servidor que leen los paneles de escritorio)
@@ -22445,6 +22445,21 @@ _susp_cache: dict = {}
 _susp_cache_ts: float = 0.0
 
 
+# UNA SUSPENSION VALE TODO EL DIA EN QUE SE MARCO (hora de Colombia), y como
+# minimo 4 h por las carreras de madrugada. Danny (20 nov 2026): Woodbine 3
+# (todas las apuestas devueltas) volvio a mostrar el cuadro de TVG a las 4 h,
+# cuando su marca se vencio. El dia en la regla evita cruzarla con la carrera
+# del mismo numero de manana.
+def _susp_vigente(ts, ahora=None):
+    import time as _t
+    ahora = _t.time() if ahora is None else ahora
+    try:
+        ts = float(ts)
+    except Exception:
+        return False
+    return (ahora - ts) < 4 * 3600 or _t.gmtime(ts - 5 * 3600)[:3] == _t.gmtime(ahora - 5 * 3600)[:3]
+
+
 def _leer_suspendidas():
     """{(slug_norm, numero): epoch} desde el archivo compartido (caché de 1s)."""
     global _susp_cache, _susp_cache_ts
@@ -22638,7 +22653,7 @@ def _carrera_suspendida(codigo, numero):
     marcada = False
     a_mano = False
     for (sn, num), ts in _leer_suspendidas().items():
-        if num != numero or (ahora_s - ts) >= _STAKE_TTL:
+        if num != numero or not _susp_vigente(ts, ahora_s):
             continue
         _manual = sn.startswith("man:")
         _sn = sn[4:] if _manual else sn

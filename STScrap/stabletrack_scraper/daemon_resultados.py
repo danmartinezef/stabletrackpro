@@ -929,6 +929,21 @@ def _tvg_devolvio_todo(race: dict) -> bool:
     return win
 
 
+# UNA SUSPENSION VALE TODO EL DIA EN QUE SE MARCO (hora de Colombia), y como
+# minimo 4 h por las carreras de madrugada. Danny (20 nov 2026): Woodbine 3
+# (todas las apuestas devueltas) volvio a mostrar el cuadro de TVG a las 4 h,
+# cuando su marca se vencio. El dia en la regla evita cruzarla con la carrera
+# del mismo numero de manana.
+def _susp_vigente(ts, ahora=None):
+    import time as _t
+    ahora = _t.time() if ahora is None else ahora
+    try:
+        ts = float(ts)
+    except Exception:
+        return False
+    return (ahora - ts) < 4 * 3600 or _t.gmtime(ts - 5 * 3600)[:3] == _t.gmtime(ahora - 5 * 3600)[:3]
+
+
 def _suspendida_por_alguna(conn, track, num) -> bool:
     """True si CUALQUIER fuente marco la carrera suspendida en las ultimas 4 horas
     (el mismo archivo y la misma vigencia que usa la app): TVG ("cod:"), Stake,
@@ -949,7 +964,7 @@ def _suspendida_por_alguna(conn, track, num) -> bool:
     ahora = time.time()
     for k, ts in d.items():
         try:
-            if ahora - float(ts) >= 4 * 3600:
+            if not _susp_vigente(ts, ahora):
                 continue
             k = str(k)
             if k.startswith("man:"):

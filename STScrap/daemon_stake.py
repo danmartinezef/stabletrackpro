@@ -885,6 +885,21 @@ def _quitar_suspensiones(vistas):
         os.replace(tmp, SUSP_PATH)
 
 
+# UNA SUSPENSION VALE TODO EL DIA EN QUE SE MARCO (hora de Colombia), y como
+# minimo 4 h por las carreras de madrugada. Danny (20 nov 2026): Woodbine 3
+# (todas las apuestas devueltas) volvio a mostrar el cuadro de TVG a las 4 h,
+# cuando su marca se vencio. El dia en la regla evita cruzarla con la carrera
+# del mismo numero de manana.
+def _susp_vigente(ts, ahora=None):
+    import time as _t
+    ahora = _t.time() if ahora is None else ahora
+    try:
+        ts = float(ts)
+    except Exception:
+        return False
+    return (ahora - ts) < 4 * 3600 or _t.gmtime(ts - 5 * 3600)[:3] == _t.gmtime(ahora - 5 * 3600)[:3]
+
+
 def _merge_escribir(path, nuevos, ttl):
     """Lee el archivo, poda por TTL, agrega/actualiza los nuevos con epoch=now,
     y reescribe atómico. Formato {"slug|num": epoch}. Con candado: lo escriben la
@@ -902,7 +917,10 @@ def _merge_escribir_sin_candado(path, nuevos, ttl):
                 d = json.load(f) or {}
     except Exception:
         d = {}
-    d = {k: v for k, v in d.items() if (ahora - float(v)) < ttl}
+    if path == SUSP_PATH:
+        d = {k: v for k, v in d.items() if _susp_vigente(v, ahora)}
+    else:
+        d = {k: v for k, v in d.items() if (ahora - float(v)) < ttl}
     for slug, num in nuevos:
         d[f"{_norm(slug)}|{int(num)}"] = ahora
     tmp = path + ".tmp"

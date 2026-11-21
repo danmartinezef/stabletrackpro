@@ -649,6 +649,21 @@ TTL_SUSP = 4 * 3600          # igual que el daemon de Stake: no arrastrar días 
 _susp_seguidas = {}          # "pista|num" -> cuántas lecturas seguidas lleva
 
 
+# UNA SUSPENSION VALE TODO EL DIA EN QUE SE MARCO (hora de Colombia), y como
+# minimo 4 h por las carreras de madrugada. Danny (20 nov 2026): Woodbine 3
+# (todas las apuestas devueltas) volvio a mostrar el cuadro de TVG a las 4 h,
+# cuando su marca se vencio. El dia en la regla evita cruzarla con la carrera
+# del mismo numero de manana.
+def _susp_vigente(ts, ahora=None):
+    import time as _t
+    ahora = _t.time() if ahora is None else ahora
+    try:
+        ts = float(ts)
+    except Exception:
+        return False
+    return (ahora - ts) < 4 * 3600 or _t.gmtime(ts - 5 * 3600)[:3] == _t.gmtime(ahora - 5 * 3600)[:3]
+
+
 def _guardar_suspendidas(nuevas, abiertas=()):
     """Anota las suspensiones en el archivo COMPARTIDO con Stake, pero solo después
     de verlas varias veces seguidas; y borra la marca si la carrera vuelve a estar
@@ -682,7 +697,7 @@ def _guardar_suspendidas(nuevas, abiertas=()):
 
         # Podar lo viejo (el de Stake ya lo hacía; este no, y por eso una marca
         # equivocada seguía viva al día siguiente).
-        d = {k: v for k, v in d.items() if (ahora - float(v)) < TTL_SUSP}
+        d = {k: v for k, v in d.items() if _susp_vigente(v, ahora)}
 
         for idk in confirmadas:
             if idk not in d:
