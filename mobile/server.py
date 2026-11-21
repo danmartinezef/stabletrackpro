@@ -4279,15 +4279,76 @@ def _refrescar_cartelera_siempre():
     import threading as _th
     import time as _tm
 
+    # LA CARTELERA SE PIDE CUANDO ALGO CAMBIA, NO A CIEGAS CADA 30 s. Danny (20 nov
+    # 2026): "¿para que sirve eso de cada 30 segundos si se supone que ahora todas
+    # las fuentes tienen un vigilante...?". La lectura en vivo de TVG (cada pocos
+    # segundos, ya la hace el servidor) hace de vigilante: si aparece una carrera o
+    # una pista nueva (o el dia nuevo), o a una carrera ABIERTA le cambian los
+    # caballos o los tipos de apuesta, se pide la jornada completa. Los estados,
+    # retiros y horas ya llegan por la lectura en vivo y no esperan a esto.
+    # Respaldos: si la lectura en vivo no anda, como antes (cada 5 min), y una carga
+    # de seguridad cada 30 min por si algo se escapara.
+    def _firma_en_vivo(races):
+        f = {}
+        for rc in races or []:
+            try:
+                st = ((rc.get("status") or {}).get("code") or "")
+                cod = ((rc.get("track") or {}).get("code") or "")
+                k = (cod, int(rc.get("number") or 0), str(rc.get("postTime") or "")[:10])
+                if st not in ("O", "IC"):
+                    f[k] = None          # cerrada o corrida: solo cuenta que existe
+                    continue
+                bis = tuple(sorted(str(b.get("biNumber")) for b in (rc.get("bettingInterests") or [])))
+                wts = tuple(sorted(str(((w.get("type") or {}).get("code")) or "")
+                                   for w in (rc.get("wagerTypes") or [])))
+                f[k] = (bis, wts)
+            except Exception:
+                continue
+        return f
+
     def _ciclo():
+        ultima, firma_cargada = 0.0, None
         while True:
             try:
-                hips, _ = core._cargar_desde_tvg()
-                if hips:
-                    core.HIPODROMOS = _sin_perder_pistas(core.HIPODROMOS, hips)
+                ahora = _tm.time()
+                races = core._tvg_ultima_lectura.get("races") or []
+                edad = ahora - float(core._tvg_ultima_lectura.get("t") or 0)
+                en_vivo = bool(races) and edad < 120
+                firma = _firma_en_vivo(races) if en_vivo else None
+                motivo = None
+                if not core.HIPODROMOS:
+                    motivo = "arranque"
+                elif not en_vivo:
+                    if ahora - ultima >= 300:
+                        motivo = "sin lectura en vivo"
+                elif firma_cargada is None:
+                    motivo = "primera lectura en vivo"
+                elif firma != firma_cargada:
+                    # Que una carrera arranque o termine NO es motivo (eso ya llega
+                    # en vivo): solo una carrera nueva, o una que sigue ABIERTA y le
+                    # cambiaron los caballos o los tipos de apuesta.
+                    nuevas = [k for k in firma if k not in firma_cargada]
+                    cambiadas = [k for k in firma if k in firma_cargada and firma[k] is not None
+                                 and firma_cargada[k] is not None and firma[k] != firma_cargada[k]]
+                    if nuevas:
+                        motivo = "carreras nuevas: %d" % len(nuevas)
+                    elif cambiadas:
+                        motivo = "cambiaron caballos o apuestas en %d carrera(s)" % len(cambiadas)
+                    else:
+                        firma_cargada = firma      # solo cambios de estado: nada que pedir
+                elif ahora - ultima >= 1800:
+                    motivo = "carga de seguridad (30 min)"
+                if motivo and ahora - ultima >= 20:
+                    hips, _ = core._cargar_desde_tvg()
+                    if hips:
+                        core.HIPODROMOS = _sin_perder_pistas(core.HIPODROMOS, hips)
+                        ultima = ahora
+                        firma_cargada = firma
+                        if motivo not in ("primera lectura en vivo",):
+                            print("[CARTELERA] recargada (%s)" % motivo, flush=True)
             except Exception:
                 pass      # si falla, se conserva la última que sí llegó
-            _tm.sleep(_CARTELERA_SEGUNDOS)
+            _tm.sleep(5)
 
     _th.Thread(target=_ciclo, daemon=True).start()
 
